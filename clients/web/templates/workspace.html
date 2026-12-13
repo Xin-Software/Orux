@@ -1,0 +1,409 @@
+{{ define "sessions" }}
+  <div class="split">
+    <aside
+      class="panelbox"
+      hx-boost="true"
+      hx-target="#workspace"
+      hx-select="#workspace"
+      hx-swap="outerHTML"
+      hx-push-url="true"
+    >
+      <h2>{{ if .Archived }}Archived sessions{{ else }}Active sessions{{ end }}</h2>
+      <form action="{{ .Base }}/action/start" method="post">
+        {{ template "csrf" . }}<label
+          >Published workflow<select name="workflow" required>
+            {{ range .Workflows }}<option>{{ .name }}</option>{{ end }}
+          </select></label
+        >{{ if .Workspaces }}<label>Workspace<select name="workspaceId"><option value="">No workspace</option>
+            {{ range .Workspaces }}<option value="{{ .id }}">{{ .id }}</option>{{ end }}
+          </select></label>{{ end }}<button class="primary">New session</button>
+      </form>
+      <hr />
+      <a href="{{ .Base }}/sessions?archived={{ not .Archived }}"
+        >Show {{ if .Archived }}active{{ else }}archived{{ end }} sessions</a
+      >{{ range .Items }}
+        <a class="listrow" {{ if and $.Session (eq .sessionId $.Session.sessionId) }}aria-current="page"{{ end }} href="{{ $.Base }}/sessions?id={{ .sessionId }}"
+          >{{ or .title .workflow }}</a
+        >
+      {{ end }}
+    </aside>
+    <section class="panelbox">
+      {{ if .Session }}
+        <h2>{{ or .Session.title .Session.workflow }}</h2>
+        <details>
+          <summary>Session settings</summary>
+          {{ if .Session.workspaceId }}<p>Workspace · {{ .Session.workspaceId }}</p>{{ end }}
+          <form method="post" action="{{ .Base }}/action/rename">
+            {{ template "csrf" . }}<input
+              name="id"
+              type="hidden"
+              value="{{ .Session.sessionId }}"
+            /><label
+              >Session title<input
+                name="title"
+                maxlength="96"
+                required /></label
+            ><button>Rename</button>
+          </form>
+          <form method="post" action="{{ .Base }}/action/archive">
+            {{ template "csrf" . }}<input
+              name="id"
+              type="hidden"
+              value="{{ .Session.sessionId }}"
+            /><input
+              type="hidden"
+              name="archive"
+              value="{{ not .Session.archived }}"
+            /><button>
+              {{ if .Session.archived }}Restore{{ else }}Archive{{ end }}
+              session
+            </button>
+          </form>
+          {{ if .Session.workspace }}
+            <form method="post" action="{{ .Base }}/action/attach">
+              {{ template "csrf" . }}<input
+                name="id"
+                type="hidden"
+                value="{{ .Session.sessionId }}"
+              /><label
+                >Text attachment<input type="file" data-attachment /></label
+              ><label>Filename<input name="name" required /></label
+              ><label>Contents<textarea name="text" required></textarea></label
+              ><button>Attach</button>
+            </form>
+          {{ end }}
+        </details>
+        <div id="snapshot" data-stream="{{ .Stream }}">
+          {{ range .Turns }}
+            <article class="turn">
+              <h3>You</h3>
+              <p class="literal">{{ .prompt }}</p>
+              <h3>Workflow</h3>
+              {{ if .actions }}<details><summary>{{ .lastAction }}</summary><ul>
+                {{ range .actions }}<li>{{ . }}</li>{{ end }}
+              </ul></details>{{ end }}
+              {{ if isString .result }}
+                <div class="markdown" hx-disable>{{ markdown .result }}</div>
+              {{ else if .hasTypedResult }}
+                <pre>{{ pretty .result }}</pre>
+              {{ end }}<a href="{{ $.Base }}/executions?id={{ .runId }}"
+                >{{ .state }} · Execution details →</a
+              >
+            </article>
+          {{ else }}
+            <p class="empty">Send the first input to this workflow.</p>
+          {{ end }}{{ if .Stream }}<section hidden data-assistant-preview><h3>Response in progress</h3><p class="literal"></p></section>{{ end }}{{ template "requests" . }}
+        </div>
+        <form
+          method="post"
+          hx-boost="true"
+          hx-target="#workspace"
+          hx-select="#workspace"
+          hx-swap="outerHTML"
+          action="{{ .Base }}/action/submit"
+        >
+          {{ template "csrf" . }}<input
+            type="hidden"
+            name="id"
+            value="{{ .Session.sessionId }}"
+          /><input
+            type="hidden"
+            name="key"
+            value="{{ key }}"
+          />{{ $entry:=.Session.entry }}{{ if .TestTool }}
+            <input type="hidden" name="typedValue"><div data-context-structure="{{ pretty $.ContextStructure }}" data-value-schema="{{ pretty .TestTool.capabilities.inputSchema }}"></div>
+            <p>This test executes {{ .TestTool.id }} with your grants and can perform real actions.</p><button>Run tool test</button>
+          {{ else if $entry.inputSchema }}
+            <input type="hidden" name="typedValue"><div data-context-structure="{{ pretty $.ContextStructure }}" data-value-schema="{{ pretty $entry.inputSchema }}"></div>
+            <button class="primary">Start workflow</button>
+          {{ else if or (not $entry) (eq $entry.kind "Text input") }}
+            <label
+              >{{ or $entry.text "Message" }}<textarea
+                name="prompt"
+                required
+              ></textarea></label
+            ><button class="primary">Send message</button>
+          {{ else if or (eq $entry.kind "Choice") (eq $entry.kind "Confirmation") }}
+            <label
+              >{{ $entry.text }}<select name="prompt">
+                {{ range $entry.options }}<option value="{{ .value }}">{{ .label }}</option>{{ end }}
+              </select></label
+            >{{ if and (eq $entry.kind "Confirmation") (eq .Role "runner") }}
+              {{ if .Operator }}
+                <button
+                  formaction="/s/{{ .ID }}/operator/action/authorize-entry"
+                >
+                  Authorize start
+                </button>
+              {{ else }}
+                <a href="/connections#operator">Unlock operator access</a>
+              {{ end }}
+            {{ else }}
+              <button>Start</button>
+            {{ end }}
+          {{ else }}
+            <button class="primary">Start workflow</button>
+          {{ end }}
+        </form>
+      {{ else }}
+        <h2>Open a session</h2>
+        <p>
+          Resume an existing session or start one with a published workflow.
+        </p>
+      {{ end }}
+    </section>
+  </div>
+{{ end }}
+{{ define "requests" }}
+  {{ if or .Pending (eq .Area "Interactions") }}
+    <section class="requests">
+      <h2>Pending requests</h2>
+      {{ range .Pending }}
+        <article class="item">
+          <h3>{{ .title }}</h3>
+          <p>{{ .description }}</p>
+          <p>
+            {{ .authority }} approval · Expires {{ .expiresAt }} ·
+            <a href="{{ $.Base }}/executions?id={{ .runId }}"
+              >Requesting execution</a
+            >
+          </p>
+          {{ if and (eq .authority "operator") (not $.Operator) }}
+            <a href="/connections#operator">Unlock operator access</a>
+          {{ else }}
+            <form
+              action="{{ if eq .authority "operator" }}/s/{{ $.ID }}/operator{{ else }}{{ $.Base }}{{ end }}/action/respond"
+              method="post"
+            >
+              <input type="hidden" name="returnRole" value="{{ $.Role }}" />
+              {{ if $.Session }}<input type="hidden" name="session" value="{{ $.Session.sessionId }}" />
+              {{ else if $.Detail }}<input type="hidden" name="execution" value="{{ $.Run }}" />
+              {{ end }}
+              {{ template "csrf" $ }}<input
+                type="hidden"
+                name="key"
+                value="{{ key }}"
+              /><input
+                type="hidden"
+                name="id"
+                value="{{ .interactionId }}"
+              /><input
+                type="hidden"
+                name="revision"
+                value="{{ .revision }}"
+              /><input
+                type="hidden"
+                name="kind"
+                value="{{ .kind }}"
+              />{{ if .responseSchema }}
+                <input type="hidden" name="typedValue"><div data-context-structure="{{ pretty $.ContextStructure }}" data-value-schema="{{ pretty .responseSchema }}"></div>
+                <button>Submit answer</button>
+              {{ else if .optionDescriptors }}
+                {{ range .optionDescriptors }}
+                  <button name="answer" value="{{ .id }}">{{ .label }}</button>
+                {{ end }}
+              {{ else if .options }}
+                {{ range .options }}
+                  <button name="answer" value="{{ . }}">{{ . }}</button>
+                {{ end }}
+              {{ else }}
+                <label
+                  >Answer<textarea
+                    name="answer"
+                    required
+                    maxlength="2048"
+                  ></textarea></label
+                ><button>Submit answer</button>
+              {{ end }}
+            </form>
+          {{ end }}
+        </article>
+      {{ else }}
+        <p>No pending requests for this authority.</p>
+      {{ end }}
+    </section>
+  {{ end }}
+{{ end }}
+{{ define "executions" }}
+  {{ if .Detail }}
+    <div id="snapshot" data-stream="{{ .Stream }}">
+      <section class="panelbox">
+        <div class="listrow">
+          <h2>{{ .Detail.workflowId }}</h2>
+          <strong>{{ .Detail.status }}</strong>
+        </div>
+        <p class="muted">
+          Pinned revision <code>{{ .Detail.workflowRevision }}</code> · Started
+          {{ .Detail.admittedAt }}
+        </p>
+        {{ if .Detail.reason }}
+          <p class="alert">{{ .Detail.reason }}</p>
+        {{ end }}{{ if .Stream }}
+          <form method="post" action="{{ .Base }}/action/cancel">
+            {{ template "csrf" . }}<input
+              type="hidden"
+              name="id"
+              value="{{ .Run }}"
+            /><button data-confirm="Cancel this execution?">
+              Cancel execution
+            </button>
+          </form>
+        {{ end }}
+        <div id="execution-graph" data-run="{{ .Run }}"></div>
+        <h3>Activity occurrences</h3>
+        {{ range .Visits }}
+          <details id="visit-{{ .id }}" data-block="{{ .activityId }}">
+            <summary>{{ or .title .activityId }} · Occurrence {{ .number }} · {{ .status }}</summary>
+            <p>{{ .resultCase }} {{ .behavior }} · {{ .observedDurationMs }} ms</p>
+            <p>Outcomes: {{ range .outcomes }}{{ . }} {{ end }}</p>
+            <a href="{{ $.Base }}/executions?id={{ $.Run }}&amp;occurrence={{ .id }}#value-evidence">Inspect value evidence</a>
+            {{ if .provenance }}<pre>{{ pretty .provenance }}</pre>{{ end }}
+            {{ if .phases }}<pre>{{ pretty .phases }}</pre>{{ end }}
+            {{ if .modelBinding }}<pre>{{ pretty .modelBinding }}</pre>{{ end }}
+          </details>
+        {{ else }}<p>No authored activity occurrences recorded.</p>{{ end }}
+        {{ if .RecordCursor }}<a href="{{ .Base }}/executions?id={{ .Run }}&amp;occurrencesAfter={{ .RecordCursor }}">Next occurrences</a>{{ end }}
+        {{ if .ValueEvidence }}<section id="value-evidence"><h3>Value evidence</h3>
+          {{ range .ValueEvidence }}<h4>{{ .direction }} · {{ .portId }} · {{ .availability }}</h4>
+          {{ if or (eq .availability "available") (eq .availability "redacted") }}<pre>{{ pretty .value }}</pre>{{ end }}{{ end }}
+        </section>{{ end }}
+        {{ if .Tools }}<h3>Tool invocations</h3>{{ range .Tools }}<details><summary>{{ .tool }} · {{ .status }}</summary><pre>{{ pretty . }}</pre>{{ if eq .kind "registered" }}<a href="{{ $.Base }}/executions?id={{ $.Run }}&amp;toolInvocation={{ .id }}#tool-evidence">Inspect tool evidence</a>{{ end }}</details>{{ end }}{{ end }}
+        {{ if .ToolEvidence }}<section id="tool-evidence"><h3>Tool evidence · {{ .ToolEvidence.availability }}</h3>{{ if .ToolEvidence.value }}<pre>{{ pretty .ToolEvidence.value }}</pre>{{ end }}</section>{{ end }}
+        {{ if .ToolCursor }}<a href="{{ .Base }}/executions?id={{ .Run }}&amp;toolsAfter={{ .ToolCursor }}">Next tools</a>{{ end }}
+        {{ if .ChildCursor }}<a href="{{ .Base }}/executions?id={{ .Run }}&amp;childrenAfter={{ .ChildCursor }}">Next child invocations</a>{{ end }}
+        {{ range .Children }}
+          <a class="listrow" href="{{ $.Base }}/executions?id={{ .child }}"
+            >Child · {{ .binding }} <span>{{ .state }} →</span></a
+          >
+        {{ end }}
+        {{ if .Artifacts }}<h3>Retained output</h3>{{ range .Artifacts }}
+          <a class="listrow" href="{{ $.Base }}/executions?id={{ $.Run }}&amp;artifact={{ .id }}#artifact">Retained output · {{ .bytes }} bytes</a>
+        {{ end }}{{ end }}
+        {{ if .Artifact }}<section id="artifact"><h3>Retained output</h3><pre>{{ .Artifact.text }}</pre>
+          {{ if .Artifact.more }}<a href="{{ .Base }}/executions?id={{ .Run }}&amp;artifact={{ .Artifact.id }}&amp;offset={{ .NextOffset }}#artifact">Next section</a>{{ end }}</section>{{ end }}
+        {{ if .ModelCalls }}
+          <h3>Model calls</h3>
+          <ol>
+          {{ range .ModelCalls }}
+            <li>{{ or .model "Model call" }} · {{ .status }} · {{ .occurrenceId }}
+              {{ if or (eq .requestEvidence "available") (eq .requestEvidence "redacted") (eq .responseEvidence "available") }}
+                <a href="{{ $.Base }}/executions?id={{ $.Run }}&amp;attempt={{ .id }}#model-prompt">Inspect messages</a>
+              {{ else }} · Request evidence {{ .requestEvidence }}{{ end }}
+            </li>
+          {{ end }}
+          </ol>
+          {{ if .ModelCursor }}<a href="{{ .Base }}/executions?id={{ .Run }}&amp;modelsAfter={{ .ModelCursor }}">Next models</a>{{ end }}
+          {{ if .Attempt }}
+            <section id="model-prompt">
+              <h3>Model request and response evidence</h3>
+              {{ range .ModelEvidence }}<h4>{{ .direction }} — {{ .availability }}</h4>{{ if .value }}<pre><code>{{ pretty .value }}</code></pre>{{ end }}{{ end }}
+            </section>
+          {{ end }}
+        {{ else if and (not .PromptSupport) .Usage.calls }}
+          <p>This server does not provide recorded model prompts.</p>
+        {{ end }}
+        <h3>Usage including children</h3>
+        <p>
+          {{ .Usage.calls }} calls · {{ .Usage.reportedInput }} input tokens ·
+          {{ .Usage.reportedOutput }} output tokens
+        </p>
+        {{ if isString .Detail.value }}
+          <h3>Result</h3><div class="markdown" hx-disable>{{ markdown .Detail.value }}</div>
+        {{ else if ne .Detail.value nil }}
+          <h3>Result</h3><pre>{{ pretty .Detail.value }}</pre>
+        {{ end }}
+        {{ if .Detail.failure }}<h3>Operational failure</h3><pre>{{ pretty .Detail.failure }}</pre>{{ end }}
+        {{ if .Detail.cancellation }}<h3>Operational cancellation</h3><pre>{{ pretty .Detail.cancellation }}</pre>{{ end }}
+        <p class="muted">Native checkpoint observed: {{ or .Detail.nativeCheckpointObservedAt "not confirmed" }}. This is the last successful checkpoint observation, not confirmation that current activity records or working values were checkpointed. Settled receipts and consumed results have independent durability boundaries.</p>
+      </section>
+      {{ template "requests" . }}
+    </div>
+  {{ else }}
+    <section class="panelbox">
+      <h2>Recent executions</h2>
+      {{ if .ExecutionCursor }}<a href="{{ .Base }}/executions?after={{ .ExecutionCursor }}">Next executions</a>{{ end }}
+      {{ range .Items }}
+        <a
+          class="listrow"
+          hx-boost="true"
+          hx-target="#workspace"
+          hx-select="#workspace"
+          hx-swap="outerHTML"
+          href="{{ $.Base }}/executions?id={{ .id }}"
+          ><strong>{{ .workflowId }}</strong
+          ><span>{{ .status }} · {{ .admittedAt }} →</span></a
+        >
+      {{ else }}
+        <p>Executions appear here when a workflow starts.</p>
+      {{ end }}
+    </section>
+  {{ end }}
+{{ end }}
+{{ define "resources" }}
+  {{ if .ResourceTabs }}
+  <nav class="resource-tabs" aria-label="Resource types">
+    {{ range .ResourceTabs }}<a href="{{ $.Base }}/resources?type={{ .Kind }}" {{ if eq .Kind $.ResourceType }}aria-current="page"{{ end }}>{{ .Label }}</a>{{ end }}
+  </nav>
+  {{ end }}
+  {{ if and (eq .Role "operator") (eq .ResourceType "type") }}
+    <section class="panelbox" data-type-admin></section>
+  {{ end }}
+  {{ if and .ToolRegistration (eq .ResourceType "tool") }}
+    {{ if eq .Role "operator" }}
+      {{ if .Notice }}<p role="status">{{ .Notice }}</p>{{ end }}
+      {{ template "tool-builder" . }}
+      <details class="panelbox" id="register-tool">
+        <summary>Import an existing tool package</summary>
+        <form method="post" enctype="multipart/form-data" action="{{ .Base }}/action/tool-register">{{ template "csrf" . }}
+          <label>Tool manifest (tool.toml)<input required type="file" name="manifest" accept=".toml"></label>
+          <label>Implementation file (if declared)<input type="file" name="implementation"></label>
+          <p>Choose files from your computer. Registration saves a revision on {{ .Name }}. Restart the server to activate it.</p>
+          <button>Register tool</button>
+        </form>
+      </details>
+    {{ else if .Operator }}
+      <a class="primary" href="/s/{{ .ID }}/operator/resources?type=tool">Manage tools</a>
+    {{ else }}
+      <a href="/connections#operator">Unlock operator access to register tools</a>
+    {{ end }}
+  {{ end }}
+  <section class="panelbox">
+    {{ if .Items }}<label
+      >Find resources<input
+        type="search"
+        data-filter
+        placeholder="Filter by name or description" /></label>{{ end }}
+    <div class="resource-grid">{{ range .Items }}
+      <article class="item" data-filter-item>
+        <h3>{{ .id }}{{ if eq $.ResourceType "type" }} · revision {{ .revision }}{{ if .retired }} · retired{{ end }}{{ end }}</h3>
+        <p>{{ .description }}</p>
+        {{ if .capabilities }}<details><summary>Capability details</summary><pre>{{ pretty .capabilities }}</pre></details>{{ end }}
+        {{ if .testBinding }}
+          <form method="post" action="{{ $.Base }}/action/tool-test">{{ template "csrf" $ }}
+            <input type="hidden" name="tool" value="{{ .testBinding }}"/>
+            {{ if $.Workspaces }}<label>Workspace<select name="workspaceId"><option value="">No workspace</option>
+            {{ range $.Workspaces }}<option>{{ .id }}</option>{{ end }}</select></label>{{ end }}
+            <button>Prepare tool test</button>
+          </form>
+        {{ end }}
+        {{ if eq .type "provider" }}
+          <a
+            hx-boost="true"
+            hx-target="#workspace"
+            hx-select="#workspace"
+            hx-swap="outerHTML"
+            href="{{ $.Base }}/resources?type=provider&amp;id={{ .id }}"
+            >Discover models →</a
+          >
+        {{ end }}
+      </article>
+    {{ else }}<p>No resources are available here.</p>{{ end }}</div>{{ if .Detail }}
+      <h2>Model discovery · {{ .Detail.status }}</h2>
+      {{ range .Detail.models }}
+        <p class="listrow">
+          {{ .id }} · Tool calling {{ or .capabilities.toolCalling "unknown" }}
+        </p>
+      {{ end }}
+    {{ end }}
+  </section>
+{{ end }}

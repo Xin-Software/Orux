@@ -1,0 +1,40 @@
+[Documentation](README.md)
+
+# Work with sessions and requests
+
+A **workflow** defines the steps to follow. A **session** keeps the inputs, results and previous turns for one piece of work. An **execution** is one attempt started by an input in that session. If a workflow needs your answer before it can continue, it adds a **request** to the session.
+
+| Open | To do this |
+| --- | --- |
+| **Sessions** | Start work with a published workflow or reopen previous work. |
+| **Requests** | Find decisions and answers waiting for your current access level. |
+| **Executions** | Inspect the steps an attempt took, its result and any errors. |
+| **Workflows** | Browse published workflows or open the editor with operator access. |
+| **Resources** | Browse the activities, tools and other resources your server makes available. |
+| **Connections** | Choose a saved server, check a connection or unlock operator access. |
+
+## Find or organise your sessions
+
+1. Open **Sessions** and select an item under **Active sessions**. If the list is empty, check the server name and **runner** or **operator** label in the top bar. Sessions created with different access levels are stored separately.
+2. Open **Session settings** and use **Session title** and **Rename** to make the session easier to recognise.
+3. Choose **Archive session** in the same menu to take it out of the active list. Select **Show archived sessions** to find it again. Open it and select **Restore session** to return it to the active list.
+
+Each session keeps the workflow revision it started with. Start a **New session** after publication to use a newer revision. A session accepts one unfinished execution at a time. If it is waiting, check its pending requests before trying to submit another input.
+
+On servers that offer a **Workspace** choice, you can select an authorised collection of files when opening a new session. A session that supports attachments offers **Text attachment** in **Session settings**. Choose a text file, check **Filename** and **Contents**, then select **Attach**. The workflow needs permission to read that material. [Workspace tools and permissions](tools.md#use-files-from-a-workspace).
+
+## Answer a request
+
+1. In your session, look under **Pending requests**. To find requests across your work, open **Requests**.
+2. Read the question and choose a response or enter an answer. The request shows when it expires. Open **Requesting execution** if you need more context before responding.
+3. If a request asks for operator access, open **Connections** in a second browser tab and select **Unlock operator access**. Reload the request in the original tab and submit your decision. If it has expired or someone answered it already, reopen the execution to see its current state.
+
+## Review an execution
+
+1. Select **Execution details** alongside a result in **Sessions**, or open **Executions** and select an entry.
+2. Use the activity graph and **Activity occurrences** to see which steps ran and what each step produced. Expand a visit and select **Inspect value evidence** when available to see the inputs and outputs recorded for that visit.
+3. For an AI step, use **Model calls** and **Inspect messages** where available to see the conversation and instructions sent to the model. An older or expired record may lack this evidence. Inputs and outputs can include sensitive material supplied to a workflow. The server can retain that material in its data and backups.
+
+A completed execution can return a rejection such as `false`. Check the result as well as the execution state. If Orux shows an interrupted or uncertain execution that used an external service, check the recorded evidence and verify what happened with that service before repeating the action.
+
+[Fix a stalled or failed execution](troubleshooting.md#models-and-executions) · [Build and edit workflows](workflows.md)

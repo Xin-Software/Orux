@@ -1,0 +1,103 @@
+{
+  "id": "retry-count-input",
+  "title": "retry-count-input",
+  "start": "entry",
+  "scheduling": "explicit",
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "retry-count-input",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "null"
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "integer"
+        }
+      }
+    ],
+    "grants": [
+      "workflow/retry-count-iteration"
+    ]
+  },
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Entry",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "loop"
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "title": "Loop",
+      "kind": "Loop",
+      "text": "",
+      "routes": [
+        {
+          "id": "6f568d23381dc2c4290f1abb7669a3a419c7901e4bced61d07feaf2eff9d12ce",
+          "label": "6F568D23381Dc2C4290F1Abb7669A3A419C7901E4Bced61D07Feaf2Eff9D12Ce",
+          "to": "ret"
+        },
+        {
+          "id": "operational",
+          "label": "Operational",
+          "to": "operation-return"
+        }
+      ],
+      "tools": [
+        "workflow:retry-count-iteration@replace-with-published-revision"
+      ],
+      "repeatOutcome": "repeat",
+      "value": {
+        "kind": "reference",
+        "source": "ports.entry.done"
+      }
+    },
+    {
+      "id": "ret",
+      "title": "Ret",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.loop.6f568d23381dc2c4290f1abb7669a3a419c7901e4bced61d07feaf2eff9d12ce"
+      }
+    },
+    {
+      "id": "operation-return",
+      "title": "Operation Return",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ]
+    }
+  ]
+}

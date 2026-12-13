@@ -1,0 +1,107 @@
+{
+  "id": "review-to-summary",
+  "title": "Review to summary",
+  "start": "request",
+  "rows": [
+    {
+      "id": "request",
+      "title": "Request",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "review"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "title": "Review",
+      "kind": "Orux.InvokeTool",
+      "text": "",
+      "routes": [
+        {
+          "id": "Done",
+          "label": "Done",
+          "to": "summary"
+        }
+      ],
+      "configuration": {
+        "tool": "review_changes"
+      },
+      "value": {
+        "kind": "object",
+        "properties": {
+          "description": {
+            "kind": "reference",
+            "source": "ports.request.done"
+          }
+        }
+      }
+    },
+    {
+      "id": "summary",
+      "title": "Summary",
+      "kind": "Orux.InvokeTool",
+      "text": "",
+      "routes": [
+        {
+          "id": "Done",
+          "label": "Done",
+          "to": "return-summary-Done"
+        }
+      ],
+      "configuration": {
+        "tool": "review_summary"
+      },
+      "value": {
+        "kind": "reference",
+        "source": "ports.review.Done"
+      }
+    },
+    {
+      "id": "return-summary-Done",
+      "title": "Return Summary Done",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.summary.Done"
+      }
+    }
+  ],
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "Review to summary",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "string"
+      }
+    },
+    "grants": [],
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  "scheduling": "explicit"
+}

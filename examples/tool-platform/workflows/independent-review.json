@@ -1,0 +1,130 @@
+{
+  "id": "independent-review",
+  "title": "Independent Review",
+  "start": "entry",
+  "scheduling": "explicit",
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "independent-review",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "string"
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "accepted": {
+              "type": "boolean"
+            },
+            "findings": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "accepted",
+            "findings"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "grants": [
+      "provider/local"
+    ]
+  },
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Entry",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "review"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "title": "Review",
+      "kind": "Managed Inference",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "response",
+          "to": "ret"
+        },
+        {
+          "id": "operational",
+          "label": "operational",
+          "to": "op"
+        }
+      ],
+      "provider": "local",
+      "model": "qwen3.5:4b",
+      "responseSchema": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "findings": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accepted",
+          "findings"
+        ],
+        "additionalProperties": false
+      },
+      "value": {
+        "kind": "template",
+        "value": "Independently evaluate the request, implementation report and verification observations below. Accept only when verification passed and the change is supported by evidence.\n{{input}}"
+      }
+    },
+    {
+      "id": "ret",
+      "title": "Ret",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.review.done"
+      }
+    },
+    {
+      "id": "op",
+      "title": "Op",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "$finish"
+        }
+      ]
+    }
+  ]
+}

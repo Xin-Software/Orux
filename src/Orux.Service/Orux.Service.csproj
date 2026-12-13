@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredPGO" Value="false" />
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+    <ProjectReference Include="../Orux.Hosting/Orux.Hosting.csproj" />
+  </ItemGroup>
+</Project>

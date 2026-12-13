@@ -1,0 +1,92 @@
+{
+  "id": "optional-tool-summary",
+  "title": "Use an optional tool summary",
+  "start": "request",
+  "rows": [
+    {
+      "id": "request",
+      "title": "Request",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "review"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "title": "Review",
+      "kind": "Orux.InvokeTool",
+      "text": "",
+      "routes": [
+        {
+          "id": "Done",
+          "label": "Done",
+          "to": "return-review-Done"
+        }
+      ],
+      "configuration": {
+        "tool": "optional_summary"
+      },
+      "value": {
+        "kind": "object",
+        "properties": {
+          "description": {
+            "kind": "reference",
+            "source": "ports.request.done"
+          }
+        }
+      }
+    },
+    {
+      "id": "return-review-Done",
+      "title": "Return Review Done",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "coalesce",
+        "source": "ports.review.Done",
+        "property": "summary",
+        "fallback": {
+          "kind": "literal",
+          "value": "No summary available"
+        }
+      }
+    }
+  ],
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "Use an optional tool summary",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "string"
+      }
+    },
+    "grants": [],
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  "scheduling": "explicit"
+}

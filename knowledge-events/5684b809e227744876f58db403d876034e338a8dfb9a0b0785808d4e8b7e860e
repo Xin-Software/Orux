@@ -1,0 +1,16 @@
+ÉÄêx$cbdb98da-7d5a-447e-b533-ce5f6f7d7182x2concept:engineering/architecture/execution-recordsgConceptyN## Ownership
+
+Orux owns public execution and occurrence records, not Elsa's native scheduling internals. Mandatory relationships and receipts remain separate from optional evidence. The application ledger records admissions, accounting, resource consumption, session visits and child invocation edges.
+
+## Record semantics
+
+- Record revisions are invalidation tokens, not an ordered durable event stream.
+- A live or reconnecting client must fetch authoritative records after an invalidation.
+- Native checkpoint observation, record persistence and external settlement are separate facts.
+- Optional prompt, response and tool evidence may be unavailable, redacted, truncated or expired without changing execution correctness.
+- Known server-secret redaction is not a general classification guarantee.
+
+## Recovery
+
+The owner, pinned workflow revision and invocation occurrence identify the work. Repeated deliveries require exact idempotency keys or stable visit identities. A consumed callback with no matching checkpoint result is uncertain, while the child and received evidence remain inspectable.
+qExecution recordsx<Migrated from engineering/architecture/execution-records.md.fStablex!2026-12-13T23:31:29.1037728+00:00ˆx@2d6ca75290690b3795a6f30c67fe128e0cd0c83eebc5a891dac82c344527a84fhguidanceÑlarchitectureqexecution-recordshevidencehrecoveryÜÉx6source:src/Orux.Persistence.Sqlite/ExecutionRecords.csˆˆÉx+source:src/Orux.Hosting/ExecutionChanges.csˆˆÉx5source:src/Orux.Persistence.Sqlite/EvidenceCapture.csˆˆÉx9source:src/Orux.Persistence.Sqlite/WorkflowInvocations.csˆˆÉrsource:docs/api.mdˆˆÉx"source:docs/workflow-invocation.mdˆˆÄÄ

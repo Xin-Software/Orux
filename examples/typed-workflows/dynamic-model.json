@@ -1,0 +1,228 @@
+{
+  "id": "dynamic-model",
+  "title": "Dynamic Model",
+  "start": "task",
+  "rows": [
+    {
+      "id": "task",
+      "title": "Task",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "classify"
+        }
+      ]
+    },
+    {
+      "id": "classify",
+      "title": "Classify",
+      "kind": "Managed Inference",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "branch"
+        }
+      ],
+      "provider": "local",
+      "model": "classifier",
+      "value": {
+        "kind": "template",
+        "value": "Classify this task as routine or complex: {{ports.task.done}}"
+      },
+      "responseSchema": {
+        "type": "string",
+        "enum": [
+          "routine",
+          "complex"
+        ]
+      }
+    },
+    {
+      "id": "branch",
+      "title": "Branch",
+      "kind": "Condition",
+      "text": "",
+      "routes": [
+        {
+          "id": "true",
+          "label": "true",
+          "to": "large"
+        },
+        {
+          "id": "false",
+          "label": "false",
+          "to": "small"
+        },
+        {
+          "id": "operational",
+          "label": "Operational",
+          "to": "operation-return"
+        }
+      ],
+      "value": {
+        "kind": "reference",
+        "source": "ports.classify.done"
+      },
+      "right": {
+        "kind": "literal",
+        "value": "complex"
+      },
+      "op": "equals"
+    },
+    {
+      "id": "large",
+      "title": "Large",
+      "kind": "Set variable",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "merge-answer"
+        }
+      ],
+      "op": "set",
+      "variable": "model",
+      "value": {
+        "kind": "literal",
+        "value": "deep-model"
+      }
+    },
+    {
+      "id": "small",
+      "title": "Small",
+      "kind": "Set variable",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "merge-answer"
+        }
+      ],
+      "op": "set",
+      "variable": "model",
+      "value": {
+        "kind": "literal",
+        "value": "fast-model"
+      }
+    },
+    {
+      "id": "answer",
+      "title": "Answer",
+      "kind": "Managed Agent",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "return-answer-done"
+        }
+      ],
+      "model": "",
+      "inferenceSettings": {
+        "provider": {
+          "kind": "reference",
+          "source": "vars.provider"
+        },
+        "model": {
+          "kind": "reference",
+          "source": "vars.model"
+        }
+      },
+      "value": {
+        "kind": "reference",
+        "source": "ports.task.done"
+      }
+    },
+    {
+      "id": "return-answer-done",
+      "title": "Return Answer Done",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.answer.done"
+      }
+    },
+    {
+      "id": "operation-return",
+      "title": "Operation Return",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ]
+    },
+    {
+      "id": "merge-answer",
+      "title": "Merge Answer",
+      "kind": "Merge",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "answer"
+        }
+      ]
+    }
+  ],
+  "data": {
+    "version": 2,
+    "variables": [
+      {
+        "name": "provider",
+        "scope": "run",
+        "schema": {
+          "type": "string"
+        },
+        "initialValue": "local"
+      },
+      {
+        "name": "model",
+        "scope": "run",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  "callable": {
+    "description": "Dynamic Model",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "string"
+      }
+    },
+    "grants": [],
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  "scheduling": "explicit"
+}

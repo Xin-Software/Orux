@@ -1,0 +1,2159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Orux JSON-RPC v1",
+  "description": "Typed workflow authoring uses workflow/manage/contracts for comparison operators, inference settings, success and failure contracts. workflow/manage/bindings accepts an optional outcome with after=true. See docs/typed-workflows.md for binding fields and resource authority. Typed Choice routes declare output.schema and output.value. Contracts discovery includes outputPorts keyed by stable outcome ID; bindings use ports.ACTIVITY.OUTCOME. Typed Choice responses submit option IDs, with optionDescriptors supplying labels. Workflow Input and Return are explicit typed boundary activities. Their schemas come from the declared callable contract; explicit-boundary graphs require one entry and terminal Return paths. Named callable contracts declare outcomes [{id,label,schema}] instead of output; Return selects row.outcome. contracts returns declaredOutcomes and outputPorts, with no common output for independently typed activities. Intelligent Dispatch toolAssignmentIds maps pinned callable bindings to stable assignment IDs. Runs and child receipts expose the selected outcome separately from result/output. See docs/typed-workflows.md for projection and encoding. WorkflowDesign.scheduling=\"explicit\" pins native token execution for typed acyclic Input/Return workflows. Merge converges exclusive alternatives and Join synchronises complete parallel regions. Publication rejects incompatible convergence and cycles. See docs/typed-workflows.md. Construct Object, Construct Array, Convert and Fallback declare responseSchema; Format text produces String. Array bindings use kind=array and ordered items containing bindings. Within construction, kind=optional with source and property explicitly omits absent optional fields/items; present null is preserved. The server checks required properties, item contracts and bounds. See docs/typed-workflows.md. Explicit scheduling also supports cancellationSources (stable Cancel/Race activity IDs), independently typed Race ports and Wait for settlement. Cancellation is best effort, not confirmation of settlement. Loop selects one pinned callable body with repeatOutcome and a typed initial value; native Elsa While owns repetition. See docs/typed-workflows.md. Intrinsic operational cases are internal; public schemas describe successful values only. Activity recoveryInput replaces the input for Failure only. Cancelled always propagates. An explicit operational continuation intercepts either case without recovering it. contracts exposes recoveryInput and operationalContinuationRequired. bindings accepts recovery=true to offer the standard error contract and sources guaranteed on recovery paths. Operational connections are optional. implicitDestination reports the inferred target or $finish when resolved. Operational-only Return omits outcome and value and is permitted only where successful activation cannot occur. Native operation cancellation completes with a value and normal completion token; it is distinct from native path/workflow termination. execution/occurrences returns OccurrencePage; execution/occurrence returns ActivityOccurrence, defined in $defs. nativeCheckpointObservedAt is the last observed successful native checkpoint only, not a durability watermark for current execution records. The AI catalogue contains Managed Inference (String), Custom Inference (Context), Managed Agent (String), Custom Agent (Context), and Intelligent Dispatch (String). Custom activities return ContextResult and optionally assign contextWorkflow {binding,outcome,revision}; publication pins the revision and validates a Context input and selected Context output. Context is declared in shared contracts as {type:\"context\"}; the Context definition describes its wire value. Dispatch requires one assigned callable and has no free-text response port. initialize/capabilities exposes contextStructure, the server-owned structural view used to render nominal Context values in session, interaction and tool-input forms.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/success"
+    },
+    {
+      "$ref": "#/$defs/failure"
+    },
+    {
+      "$ref": "#/$defs/event"
+    },
+    {
+      "$ref": "#/$defs/preview"
+    }
+  ],
+  "$defs": {
+    "request": {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "method": {
+          "enum": [
+            "initialize",
+            "workflow/list",
+            "workflow/default",
+            "session/start",
+            "session/get",
+            "session/list",
+            "session/rename",
+            "session/archive",
+            "run/submit",
+            "run/get",
+            "run/list",
+            "run/cancel",
+            "run/input",
+            "interaction/get",
+            "interaction/list",
+            "interaction/respond",
+            "execution/subscribe",
+            "execution/unsubscribe",
+            "usage/get",
+            "resource/list",
+            "type/list",
+            "type/register",
+            "type/validate",
+            "type/retire",
+            "type/dependencies",
+            "workflow/manage/bindings",
+            "workflow/manage/contracts",
+            "tool/list",
+            "tool/register",
+            "execution/artifacts",
+            "execution/artifact",
+            "workflow/manage/tool-test-session",
+            "models/list",
+            "execution/history",
+            "execution/annotate",
+            "execution/metrics",
+            "session/transcript",
+            "session/attach",
+            "workflow/manage/list",
+            "workflow/manage/get",
+            "workflow/manage/save",
+            "workflow/manage/check",
+            "workflow/manage/try",
+            "workflow/manage/revision",
+            "workflow/manage/publish",
+            "workflow/manage/unpublish",
+            "workflow/manage/discard",
+            "workflow/manage/rebase",
+            "run/authorize-entry",
+            "execution/list",
+            "execution/detail",
+            "execution/occurrences",
+            "execution/occurrence",
+            "execution/value-evidence",
+            "execution/models",
+            "execution/model-evidence",
+            "execution/tools",
+            "execution/tool-evidence",
+            "execution/expire-evidence",
+            "execution/children"
+          ]
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "initialize"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "protocolVersion": {
+                    "const": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "workflow/list"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "session/list"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "archived": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "run/list"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "resource/list"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "workflow/default"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "workflow": {
+                    "type": "string",
+                    "maxLength": 128
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "session/start"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "workflow": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "workspaceId": {
+                    "type": "string",
+                    "maxLength": 48
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "session/get"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "sessionId"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "session/archive"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "archived": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "sessionId",
+                  "archived"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "session/rename"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 96
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "sessionId",
+                  "title"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "run/get"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "runId"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "run/cancel"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "runId"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "usage/get"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "runId"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/metrics"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "runId"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/unsubscribe"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "executionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "executionId"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/subscribe"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "previews": {
+                    "type": "boolean"
+                  },
+                  "executionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "executionId"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "interaction/list"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "interaction/get"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "interactionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "interactionId"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "interaction/respond"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "interactionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "response": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2048
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "answer": {
+                            "type": "string",
+                            "maxLength": 2048
+                          }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                          "answer"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "interactionId",
+                  "expectedRevision",
+                  "idempotencyKey",
+                  "response"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/history"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "workflow": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 32
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "workflow"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/annotate"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 512
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "runId",
+                  "note"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/trace"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "afterSequence": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "eventType": {
+                    "type": "string",
+                    "maxLength": 96
+                  },
+                  "activityId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "workflow": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "workflowVersion": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "from": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "until": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "resourceId": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "outcome": {
+                    "type": "string",
+                    "maxLength": 128
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "runId"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "run/submit"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "workflow": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "workflowVersion": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "sessionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "input": {
+                    "type": "object",
+                    "properties": {
+                      "prompt": {
+                        "type": "string",
+                        "maxLength": 8192
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "prompt"
+                    ]
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "maxLength": 128
+                  }
+                },
+                "additionalProperties": false,
+                "required": []
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "session/transcript"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "sessionId"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "session/attach"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 8192
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "sessionId",
+                  "name",
+                  "text"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/list"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "after": {
+                    "type": "string"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "workflow": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/detail"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "executionId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "executionId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/occurrences"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "executionId": {
+                    "type": "string"
+                  },
+                  "after": {
+                    "type": "string"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "executionId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/occurrence"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "executionId": {
+                    "type": "string"
+                  },
+                  "occurrenceId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "executionId",
+                  "occurrenceId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/value-evidence"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "executionId": {
+                    "type": "string"
+                  },
+                  "occurrenceId": {
+                    "type": "string"
+                  },
+                  "direction": {
+                    "type": "string"
+                  },
+                  "portId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "executionId",
+                  "occurrenceId",
+                  "direction",
+                  "portId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/models"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "executionId": {
+                    "type": "string"
+                  },
+                  "after": {
+                    "type": "string"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "executionId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/tools"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "executionId": {
+                    "type": "string"
+                  },
+                  "after": {
+                    "type": "string"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "executionId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/children"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "executionId": {
+                    "type": "string"
+                  },
+                  "after": {
+                    "type": "string"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "executionId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/model-evidence"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "executionId": {
+                    "type": "string"
+                  },
+                  "invocationId": {
+                    "type": "string"
+                  },
+                  "direction": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "executionId",
+                  "invocationId",
+                  "direction"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/tool-evidence"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "executionId": {
+                    "type": "string"
+                  },
+                  "invocationId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "executionId",
+                  "invocationId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/expire-evidence"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "executionId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "executionId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "execution/unsubscribe"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "executionId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "executionId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        }
+      ]
+    },
+    "success": {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "result": {}
+      },
+      "additionalProperties": false,
+      "required": [
+        "jsonrpc",
+        "id",
+        "result"
+      ]
+    },
+    "failure": {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "id": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "integer"
+            },
+            "message": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "data": {}
+          },
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "jsonrpc",
+        "id",
+        "error"
+      ]
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "method": {
+          "const": "execution/changed"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "executionId": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "executionId",
+            "revision",
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    "preview": {
+      "type": "object",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0"
+        },
+        "method": {
+          "const": "execution/preview"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "assistant.preview",
+                "process.preview"
+              ]
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 8192
+            },
+            "executionId": {
+              "type": "string"
+            },
+            "provisional": {
+              "const": true
+            }
+          },
+          "required": [
+            "executionId",
+            "kind",
+            "text",
+            "provisional"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    "EvidenceReference": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string"
+        },
+        "visitId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "runId",
+        "visitId"
+      ],
+      "additionalProperties": false
+    },
+    "OperationalOrigin": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sourceId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceReference"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "sourceId",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "OriginObservation": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/OperationalOrigin"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "UnsuccessfulContribution": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "string"
+        },
+        "case": {
+          "enum": [
+            "failure",
+            "cancelled"
+          ]
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceReference"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "input",
+        "case",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "InputContributions": {
+      "type": "object",
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UnsuccessfulContribution"
+          }
+        }
+      },
+      "required": [
+        "inputs"
+      ],
+      "additionalProperties": false
+    },
+    "RecoveryObservation": {
+      "type": "object",
+      "properties": {
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceReference"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "RaceWinner": {
+      "type": "object",
+      "properties": {
+        "visit": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "port": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "visit",
+        "source",
+        "port"
+      ],
+      "additionalProperties": false
+    },
+    "CancellationObservation": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "winner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RaceWinner"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "winner"
+      ],
+      "additionalProperties": false
+    },
+    "CompactionObservation": {
+      "type": "object",
+      "properties": {
+        "omittedMessages": {
+          "type": "integer"
+        },
+        "beforeBytes": {
+          "type": "integer"
+        },
+        "afterBytes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "omittedMessages",
+        "beforeBytes",
+        "afterBytes"
+      ],
+      "additionalProperties": false
+    },
+    "OccurrenceProvenance": {
+      "type": "object",
+      "properties": {
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OriginObservation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contributions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InputContributions"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "recovery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecoveryObservation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cancellationRequest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CancellationObservation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cancellationSettlement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CancellationObservation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "continuation": {
+          "type": ["object", "null"],
+          "properties": {
+            "inferred": { "type": "boolean" },
+            "destination": { "type": "string" }
+          },
+          "required": ["inferred", "destination"],
+          "additionalProperties": false
+        },
+        "compaction": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompactionObservation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "origin",
+        "contributions",
+        "recovery",
+        "cancellationRequest",
+        "cancellationSettlement",
+        "compaction"
+      ],
+      "additionalProperties": false
+    },
+    "PhaseObservation": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "observedAt": {
+          "type": "string"
+        },
+        "durationMs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "observedAt",
+        "durationMs"
+      ],
+      "additionalProperties": false
+    },
+    "BackgroundPhases": {
+      "type": "object",
+      "properties": {
+        "dispatch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhaseObservation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "background": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhaseObservation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delivery": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhaseObservation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "dispatch",
+        "background",
+        "delivery"
+      ],
+      "additionalProperties": false
+    },
+    "EffectiveModelBinding": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "revision": {
+          "type": "string"
+        },
+        "maxOutputTokens": {
+          "type": "integer"
+        },
+        "contextBytes": {
+          "type": "integer"
+        },
+        "reasoning": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "temperature": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "providerOptions": {}
+      },
+      "required": [
+        "provider",
+        "model",
+        "revision",
+        "maxOutputTokens",
+        "contextBytes",
+        "reasoning",
+        "temperature",
+        "providerOptions"
+      ],
+      "additionalProperties": false
+    },
+    "ActivityOccurrence": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "executionId": {
+          "type": "string"
+        },
+        "activityId": {
+          "type": "string"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "number": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string"
+        },
+        "resultCase": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "behavior": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outcomes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "startedAt": {
+          "type": "string"
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "completedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "observedDurationMs": {
+          "type": "number"
+        },
+        "activations": {
+          "type": "integer"
+        },
+        "provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OccurrenceProvenance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "phases": {
+          "$ref": "#/$defs/BackgroundPhases"
+        },
+        "modelBinding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EffectiveModelBinding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "executionId",
+        "activityId",
+        "title",
+        "number",
+        "status",
+        "resultCase",
+        "behavior",
+        "outcomes",
+        "startedAt",
+        "updatedAt",
+        "completedAt",
+        "observedDurationMs",
+        "activations",
+        "provenance",
+        "phases",
+        "modelBinding"
+      ],
+      "additionalProperties": false
+    },
+    "OccurrencePage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActivityOccurrence"
+          }
+        },
+        "nextCursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "items",
+        "nextCursor"
+      ],
+      "additionalProperties": false
+    },
+    "ContextContent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "text"
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 8192
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "call"
+            },
+            "callId": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "arguments": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "kind",
+            "callId",
+            "name",
+            "arguments"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "callId": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "value": {}
+          },
+          "required": [
+            "kind",
+            "callId",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "image"
+            },
+            "data": {
+              "type": "string",
+              "maxLength": 8192
+            },
+            "mediaType": {
+              "enum": [
+                "image/png",
+                "image/jpeg",
+                "image/webp"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "data",
+            "mediaType"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ContextMessage": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "enum": [
+            "system",
+            "user",
+            "assistant",
+            "tool"
+          ]
+        },
+        "content": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/ContextContent"
+          }
+        }
+      },
+      "required": [
+        "role",
+        "content"
+      ],
+      "additionalProperties": false
+    },
+    "Context": {
+      "type": "object",
+      "properties": {
+        "messages": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/ContextMessage"
+          }
+        }
+      },
+      "required": [
+        "messages"
+      ],
+      "additionalProperties": false,
+      "description": "Portable caller-owned Context, at most 65536 UTF-8 bytes. Call/result identity and role sequencing are server-validated. Provider continuation state is not author-editable."
+    },
+    "ModelResponse": {
+      "type": "object",
+      "properties": {
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContextMessage"
+          }
+        },
+        "text": {
+          "type": "string"
+        },
+        "finishReason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "messages",
+        "text",
+        "finishReason"
+      ],
+      "additionalProperties": false
+    },
+    "ContextResult": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/Context"
+        },
+        "response": {
+          "$ref": "#/$defs/ModelResponse"
+        }
+      },
+      "required": [
+        "context",
+        "response"
+      ],
+      "additionalProperties": false
+    },
+    "ContextWorkflowAssignment": {
+      "type": "object",
+      "properties": {
+        "binding": {
+          "type": "string"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "binding",
+        "outcome"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+root=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+profile=$(<"$root/PROFILE")
+binary="$root/bin/Orux.AI"
+[[ $profile == ai ]] || binary="$root/bin/Orux.Service"
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/orux
+unit=orux.service
+help() {
+    cat <<'HELP'
+Usage: orux COMMAND [OPTIONS]
+  setup [--non-interactive]        Initialise configuration and credentials
+  run [--port PORT]                Run in the foreground
+  start | stop | restart           Control the systemd user service
+  enable | disable                 Manage automatic startup at login
+  status [--json] | logs [--follow] Inspect the service
+  update [--check] [--version TAG]        Install a verified release
+  version | doctor                 Inspect this installation
+  types list | show ID | dependencies ID
+  types validate FILE | register FILE | export ID REVISION | retire ID | remove ID
+  editor                           Launch the independent web client
+  provider list | add | edit | show | test | remove
+  config path | reference | get KEY | set KEY VALUE
+  config show [--effective] | edit [--resume DRAFT] | validate    Manage config.toml
+  auth login NAME [--stdin]        Store a provider API key
+  auth logout NAME | list | status Inspect or remove credentials
+  auth set REF [--stdin]           Store a module or event credential
+  config migrate-env FILE          Import a protected legacy environment file
+  workspace create NAME              Prepare an authorised workspace directory
+  tools list | show NAME | validate PATH | register PATH [--replace] | retire NAME
+  tools test NAME --stdin [--workspace NAME]   Execute with operator grants
+  models list | refresh [--provider NAME] [--json]
+  uninstall [--purge]              Remove binaries, retaining data by default
+HELP
+}
+for option in "$@"; do
+    if [[ $option == --help || $option == -h ]]; then
+        case ${1:-} in
+            provider) echo 'orux provider add|edit [NAME [TYPE [ENDPOINT [CREDENTIAL-REFERENCE]]]]
+orux provider list [--json] | show NAME [--json] | test NAME [--json] | remove NAME --yes' ;;
+            config) echo 'orux config show [--effective] | reference | path | get KEY | set KEY VALUE
+orux config validate | edit [--resume DRAFT] | migrate-env FILE' ;;
+            auth) echo 'orux auth login NAME [--stdin] | logout NAME [--yes] | list | status | set REF [--stdin]' ;;
+            models) echo 'orux models list|refresh [--provider CONNECTION] [--json]' ;;
+            update) echo 'orux update [--check] [--version vX.Y.Z]' ;;
+            status) echo 'orux status [--json] · inspect the installation, service and workflow activity' ;;
+            *) help ;;
+        esac
+        exit 0
+    fi
+done
+case ${1:---help} in
+    -h|--help|help) help ;;
+    editor)
+        shift
+        [[ $# == 0 ]] || { help >&2; exit 2; }
+        if command -v orux-web >/dev/null; then exec orux-web; fi
+        echo 'Install the web client on your workstation and run orux-web:
+  curl -fsSL https://github.com/Xin-Software/orux/releases/latest/download/install-web.sh | bash
+For a private release, download install-web.sh with authenticated gh release download.' >&2
+        exit 1 ;;
+    version) cat "$root/VERSION"; echo "$profile" ;;
+    start|stop|restart|enable|disable)
+        [[ $# == 1 ]] || { help >&2; exit 2; }
+        systemctl --user "$1" "$unit" || { echo "User service command failed. Inspect orux logs or use orux run in the foreground." >&2; exit 1; }
+        if [[ $1 == start || $1 == restart ]]; then
+            address=$("$binary" --admin address)
+            for ((i=0; i<60; i++)); do
+                main=$(systemctl --user show "$unit" -p MainPID --value) || break
+                if [[ $main =~ ^[1-9][0-9]*$ ]] && curl --noproxy '*' -fsSI --max-time 1 "$address/health/ready" 2>/dev/null | tr -d '\r' | grep -Fxiq "X-Orux-Pid: $main"; then echo "Ready at $address"; exit 0; fi
+                systemctl --user is-failed --quiet "$unit" && break
+                sleep .25
+            done
+            echo "Service failed to reach readiness. Run orux logs and orux doctor." >&2
+            exit 1
+        fi ;;
+    logs)
+        shift
+        case "$*" in
+            --follow) exec journalctl --user-unit="$unit" -f ;;
+            '') exec journalctl --user-unit="$unit" -n 100 --no-pager ;;
+            *) help >&2; exit 2 ;;
+        esac ;;
+    update) shift; exec bash "$root/install.sh" "$@" ;;
+    config)
+        if [[ ${2:-} == edit ]]; then
+            test -f "$conf/config.toml" || { echo 'Run orux setup first.' >&2; exit 1; }
+            # Validate edits before replacing the active configuration.
+            exec "$binary" --admin "$@"
+        fi
+        exec "$binary" --admin "$@" ;;
+    status)
+        shift
+        [[ $# == 0 || ( $# == 1 && $1 == --json ) ]] || { help >&2; exit 2; }
+        export ORUX_CLI_VERSION=$(<"$root/VERSION") ORUX_CLI_PROFILE=$profile
+        export ORUX_CLI_STATE="$(systemctl --user is-active "$unit" 2>/dev/null || true)"
+        export ORUX_CLI_ENABLED="$(systemctl --user is-enabled "$unit" 2>/dev/null || true)"
+        export ORUX_CLI_PID="$(systemctl --user show "$unit" -p MainPID --value 2>/dev/null || true)"
+        exec "$binary" --admin status "$@" ;;
+    doctor)
+        if systemctl --user show-environment >/dev/null 2>&1; then
+            systemctl --user show "$unit" -p LoadState -p ActiveState || echo "WARN  Service registration unavailable. Re-run the installer."
+        else echo 'WARN  User systemd unavailable. Use orux run.'; fi
+        [[ -x "$binary" && -s "$root/VERSION" && -s "$root/ARCHIVE-SHA256" ]] && echo 'PASS  Release files present' || echo 'WARN  Incomplete release; reinstall from the verified archive.'
+        case $(uname -sm) in "Linux x86_64"|"Linux aarch64"|"Linux arm64") echo 'PASS  Supported Linux platform';; *) echo 'WARN  Unsupported platform';; esac
+        exec "$binary" --admin doctor ;;
+    setup)
+        "$binary" --admin "$@"
+        if [[ $# == 1 && -t 0 && -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$unit" ]]; then
+            read -r -p 'Start automatically at login? [y/N] ' response
+            if [[ $response == [Yy] ]]; then "$root/orux" enable; fi
+            read -r -p 'Start the service now? [y/N] ' response
+            if [[ $response == [Yy] ]]; then "$root/orux" start; fi
+        fi ;;
+    uninstall)
+        shift
+        [[ $# == 0 || ( $# == 1 && $1 == --purge ) ]] || { help >&2; exit 2; }
+        library=${ORUX_INSTALL_ROOT:-$HOME/.local/lib/orux}
+        bin=${ORUX_BIN_DIR:-$HOME/.local/bin}/orux
+        [[ "$root" == "$(readlink -f "$library/current")" && -L "$bin" && "$(readlink -f "$bin")" == "$root/orux" ]] || { echo 'Installation paths do not match.' >&2; exit 1; }
+        registration=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$unit
+        if [[ -e "$registration" ]]; then
+            grep -qx '# Managed by orux' "$registration" || { echo 'Unmanaged service unit.' >&2; exit 1; }
+            systemctl --user disable --now "$unit"
+            rm -- "$registration"
+            systemctl --user daemon-reload
+        fi
+        if [[ ${1:-} == --purge ]]; then
+            [[ -z ${ORUX_STATE:-} ]] || { echo 'Remove custom data directories manually.' >&2; exit 1; }
+            read -r -p 'Delete credentials, configuration, and all workflow data? Type DELETE: ' response
+            [[ $response == DELETE ]] || exit 1
+            rm -rf -- "$conf" "${XDG_DATA_HOME:-$HOME/.local/share}/orux" "${XDG_CACHE_HOME:-$HOME/.cache}/orux"
+        fi
+        rm -- "$bin" "$library/current"
+        # Remove only managed versions, leaving arbitrary files untouched.
+        for directory in "$library"/versions/*; do
+            if [[ -f "$directory/PROFILE" && -f "$directory/VERSION" && -x "$directory/orux" ]]; then rm -rf -- "$directory"; fi
+        done
+        rm -f -- "${XDG_STATE_HOME:-$HOME/.local/state}/orux/installation.json"
+        echo 'Uninstalled Orux.' ;;
+    auth|models|provider|tools|types|workspace|run) exec "$binary" --admin "$@" ;;
+    *) help >&2; exit 2 ;;
+esac

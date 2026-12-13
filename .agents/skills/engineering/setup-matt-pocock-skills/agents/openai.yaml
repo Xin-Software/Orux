@@ -1,0 +1,5 @@
+interface:
+  display_name: "Setup Matt Pocock Skills"
+  short_description: "Initialise Cylon and install optional skills"
+policy:
+  allow_implicit_invocation: false

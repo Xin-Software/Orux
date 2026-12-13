@@ -1,0 +1,16 @@
+bin/
+obj/
+
+orux-state/
+__pycache__/
+
+artifacts/
+App_Data/
+
+.venv/
+*.egg-info/
+
+clients/build/
+clients/web/tmp/
+clients/web/orux-web
+clients/web/development/

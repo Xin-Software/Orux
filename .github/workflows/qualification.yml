@@ -1,0 +1,165 @@
+name: Framework qualification
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check release version for main
+        if: github.event_name == 'push'
+        env:
+          BASE: ${{ github.event.before }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 - <<'PY'
+          import re, subprocess, xml.etree.ElementTree as ET
+          from pathlib import Path
+          def version(xml):
+              value = ET.fromstring(xml).findtext("./PropertyGroup/Version", "")
+              if not re.fullmatch(r"(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}", value):
+                  raise SystemExit(f"Expected a numeric major.minor.patch version, got {value!r}")
+              return value, tuple(map(int, value.split(".")))
+          current, numbers = version(Path("Directory.Build.props").read_bytes())
+          _, previous = version(subprocess.check_output(["git", "show", "FETCH_HEAD:Directory.Build.props"]))
+          if numbers <= previous or not Path(f"docs/releases/v{current}.md").is_file():
+              raise SystemExit("Increment Directory.Build.props Version and add matching release notes.")
+          PY
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install websocket-client==1.9.0
+      - name: Install isolated process tooling
+        run: bash .github/scripts/qualify-sandbox.sh
+      - run: ./scripts/qualify.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orux-linux
+          path: artifacts/
+          if-no-files-found: error
+  web:
+    strategy:
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, rid: linux-x64}
+          - {runner: ubuntu-24.04-arm, rid: linux-arm64}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: clients/web/go.mod
+          cache-dependency-path: clients/web/go.sum
+      - run: |
+          cd clients/web
+          go test -race ./...
+          node --test tests/graph.test.mjs
+          version=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' ../../Directory.Build.props)
+          release/package.sh "$version" "$RUNNER_TEMP/web/v$version"
+          tests/install.sh "$RUNNER_TEMP/web/v$version" "$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orux-web-${{ matrix.rid }}
+          path: ${{ runner.temp }}/web/
+  web-browser:
+    needs: [qualification, web]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: clients/web/go.mod
+          cache-dependency-path: clients/web/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: orux-linux
+          path: server-release
+      - uses: actions/download-artifact@v4
+        with:
+          name: orux-web-linux-x64
+          path: web-release
+      - name: Exercise packaged applications in Chromium
+        run: |
+          set -eu
+          bash .github/scripts/qualify-sandbox.sh
+          pip install playwright==1.59.0
+          playwright install --with-deps chromium
+          tar xzf server-release/v*/orux-ai-*-linux-x64.tar.gz -C "$RUNNER_TEMP"
+          tar xzf web-release/v*/orux-web-*-linux-x64.tar.gz -C "$RUNNER_TEMP"
+          (cd clients/web; go build -o "$RUNNER_TEMP/tls-gateway" ./tests/tlsgateway)
+          web=$(echo "$RUNNER_TEMP"/orux-web-*/orux-web)
+          python clients/web/tests/browser.py "$web" "$RUNNER_TEMP"/orux-ai-*/bin/Orux.AI --tls-gateway "$RUNNER_TEMP/tls-gateway"
+          python clients/web/tests/browser.py "$web" "$RUNNER_TEMP"/orux-ai-*/bin/Orux.AI --tls-gateway "$RUNNER_TEMP/tls-gateway" --functional
+          python clients/web/tests/browser.py "$web" "$RUNNER_TEMP"/orux-ai-*/bin/Orux.AI --tls-gateway "$RUNNER_TEMP/tls-gateway" --tool-package examples/tools/calculate-statistics
+          dotnet restore tests/qualification/ModuleAuthoring --locked-mode
+          dotnet build tests/qualification/ModuleAuthoring --no-restore
+          python clients/web/tests/browser.py "$web" tests/qualification/ModuleAuthoring/bin/Debug/net11.0/ModuleAuthoring --module
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [qualification, web, web-browser]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Identify merged pull request
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            --jq '.[] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == env.GITHUB_SHA) | .number')
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.merge.outputs.number != ''
+        with:
+          name: orux-linux
+          path: dist
+      - uses: actions/download-artifact@v4
+        if: steps.merge.outputs.number != ''
+        with:
+          pattern: orux-web-linux-*
+          path: dist
+          merge-multiple: true
+      - name: Publish qualified Linux archives
+        if: steps.merge.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' Directory.Build.props)
+          TAG=v$version
+          cd "dist/$TAG"
+          sha256sum --check SHA256SUMS
+          test -f orux-ai-"${TAG#v}"-linux-x64.tar.gz
+          test -f orux-service-"${TAG#v}"-linux-arm64.tar.gz
+          for rid in linux-x64 linux-arm64; do sha256sum --check "web-checksums-$rid"; done
+          ../../scripts/release-checksums.sh .
+          if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            git fetch --depth=1 origin "refs/tags/$TAG"
+            test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
+            # A failed asset upload can leave an unpublished draft. Surface it for recovery.
+            test "$(gh release view "$TAG" --repo "$REPOSITORY" --json isDraft --jq .isDraft)" = false
+            exit 0
+          fi
+          if [[ -n "$(git ls-remote --tags origin "refs/tags/$TAG")" ]]; then
+            git fetch --depth=1 origin "refs/tags/$TAG"
+            test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
+          fi
+          gh release create "$TAG" --repo "$REPOSITORY" --target "$GITHUB_SHA" --title "Orux $TAG" --notes-file "../../docs/releases/$TAG.md" install.sh install-web.sh SHA256SUMS *.tar.gz

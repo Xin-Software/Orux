@@ -1,0 +1,120 @@
+using System.Runtime.CompilerServices;
+
+namespace Orux.Core;
+
+// Published graphs are immutable. Cache the analysis for the lifetime of each revision.
+internal sealed class ControlFlow
+{
+    internal const string Exit = "$finish";
+    private static readonly ConditionalWeakTable<WorkflowDesign, ControlFlow> Plans = new();
+    internal static ControlFlow For(WorkflowDesign graph) => Plans.GetValue(graph, static design => new(design));
+
+    internal HashSet<string> RequiresSettlement { get; } = [];
+    internal Dictionary<string, WorkflowRoute> Derived { get; } = [];
+    internal Dictionary<string, string[]> Forward { get; }
+    internal Dictionary<string, string[]> Predecessors { get; }
+    internal List<string> Order { get; } = [];
+    internal Dictionary<string, HashSet<string>> Guaranteed { get; } = [];
+
+    internal IEnumerable<WorkflowRoute> Routes(WorkflowRow row) =>
+        Derived.TryGetValue(row.Id, out var route) ? row.Routes.Append(route) : row.Routes;
+
+    internal ControlFlow(WorkflowDesign graph)
+    {
+        var rows = graph.Rows.ToDictionary(row => row.Id);
+        var incoming = rows.Keys.ToDictionary(id => id, _ => new List<string>());
+        Forward = rows.Values.ToDictionary(row => row.Id, row =>
+            row.Routes.Select(route => route.To!).Where(id => id != Exit).Distinct().ToArray());
+        foreach (var (id, successors) in Forward)
+            foreach (var next in successors)
+            {
+                if (!incoming.TryGetValue(next, out var sources)) throw new InvalidDataException($"Unknown destination from {id}.");
+                sources.Add(id);
+            }
+        Predecessors = incoming.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray());
+        var degree = incoming.ToDictionary(pair => pair.Key, pair => pair.Value.Count);
+        var ready = new Queue<string>(degree.Where(pair => pair.Value == 0).Select(pair => pair.Key));
+        while (ready.TryDequeue(out var id))
+        {
+            Order.Add(id);
+            foreach (var next in Forward[id]) if (--degree[next] == 0) ready.Enqueue(next);
+        }
+        if (Order.Count != rows.Count) throw new InvalidDataException("Explicit scheduling requires an acyclic graph. Use a callable Loop for iteration.");
+
+        // First project only application edges. In reverse order the nearest common
+        // post-dominator has the largest set (all the others are its strict suffix).
+        Dictionary<string, HashSet<string>> application = new() { [Exit] = [Exit] };
+        Guaranteed[Exit] = [Exit];
+        foreach (var id in Order.AsEnumerable().Reverse())
+        {
+            var row = rows[id];
+            var choices = row.Routes.Where(route => route.Id is not ("operational" or "failed")).ToArray();
+            var common = Common(choices, application);
+            if (choices.Length > 1 && row.Kind != "Parallel" && choices.Length == row.Routes.Length)
+            {
+                var boundary = common.MaxBy(next => application[next].Count)!;
+                if (boundary != Exit && rows[boundary].Kind is "Join" or "Race")
+                    throw new InvalidDataException($"{id} · Cannot bypass alternatives into {boundary}. Converge them with Merge before {rows[boundary].Kind}.");
+                // Grants attenuate inherited authority. If any bypassed route limits
+                // access, no selection has authorised carrying resources across it.
+                var restricted = boundary != Exit && RestrictsAccess(id, boundary, rows);
+                Derived.Add(id, new("operational", "Implicit propagation", boundary, restricted ? [] : null));
+                if (boundary != Exit && !Forward[id].Contains(boundary))
+                {
+                    Forward[id] = [.. Forward[id], boundary];
+                    Predecessors[boundary] = [.. Predecessors[boundary], id];
+                }
+            }
+            common.Add(id);
+            application[id] = common;
+            // Join guarantees include every explicit handler and inferred bypass.
+            Guaranteed[id] = Common(Routes(row), Guaranteed);
+            Guaranteed[id].Add(id);
+        }
+
+        // A Race may have a different mandatory wait on each winning route.
+        // If a bypass crosses those waits, settle at the source before delivery.
+        if (!rows.Values.Any(row => row.Kind == "Race")) return;
+        HashSet<string> waits = [];
+        foreach (var id in Order.AsEnumerable().Reverse())
+            if (rows[id].Kind == "Wait for settlement" || rows[id].Routes.All(edge => waits.Contains(edge.To!)))
+                waits.Add(id);
+        HashSet<string> outstanding = [];
+        foreach (var id in Order)
+        {
+            if (rows[id].Kind == "Wait for settlement" || rows[id].Kind != "Race" && !outstanding.Contains(id)) continue;
+            foreach (var edge in rows[id].Routes) outstanding.Add(edge.To!);
+            if (!Derived.TryGetValue(id, out var route)) continue;
+            if (waits.Contains(route.To!)) outstanding.Add(route.To!);
+            else RequiresSettlement.Add(id);
+        }
+    }
+
+    private static bool RestrictsAccess(string entry, string boundary, Dictionary<string, WorkflowRow> rows)
+    {
+        var pending = new Stack<string>();
+        pending.Push(entry);
+        HashSet<string> seen = [];
+        while (pending.TryPop(out var id))
+        {
+            if (id == boundary || !seen.Add(id)) continue;
+            foreach (var route in rows[id].Routes.Where(route => route.Id != "operational"))
+            {
+                if (route.Grants != null) return true;
+                if (route.To != Exit) pending.Push(route.To!);
+            }
+        }
+        return false;
+    }
+
+    private static HashSet<string> Common(IEnumerable<WorkflowRoute> routes, Dictionary<string, HashSet<string>> sets)
+    {
+        HashSet<string>? result = null;
+        foreach (var route in routes)
+        {
+            if (result == null) result = new(sets[route.To!]);
+            else result.IntersectWith(sets[route.To!]);
+        }
+        return result ?? [Exit];
+    }
+}

@@ -1,0 +1,106 @@
+{
+  "id": "optional-summary",
+  "title": "Optional Summary",
+  "start": "entry",
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Entry",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "summary"
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "title": "Summary",
+      "kind": "Set variable",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "return-summary-done"
+        }
+      ],
+      "op": "set",
+      "variable": "summary",
+      "value": {
+        "kind": "coalesce",
+        "source": "input",
+        "property": "summary",
+        "fallback": {
+          "kind": "literal",
+          "value": "No summary available"
+        }
+      }
+    },
+    {
+      "id": "return-summary-done",
+      "title": "Return Summary Done",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.summary.done"
+      }
+    }
+  ],
+  "data": {
+    "version": 2,
+    "variables": [
+      {
+        "name": "summary",
+        "scope": "run",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  "callable": {
+    "description": "Read an optional summary",
+    "grants": [],
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  "scheduling": "explicit"
+}

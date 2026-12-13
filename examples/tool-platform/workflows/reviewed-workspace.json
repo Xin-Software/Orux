@@ -1,0 +1,114 @@
+{
+  "id": "reviewed-workspace",
+  "title": "Reviewed Workspace",
+  "start": "entry",
+  "scheduling": "explicit",
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "reviewed-workspace",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "string"
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "grants": []
+  },
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Entry",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "loop"
+        }
+      ]
+    },
+    {
+      "id": "loop",
+      "title": "Loop",
+      "kind": "Loop",
+      "text": "",
+      "routes": [
+        {
+          "id": "6f568d23381dc2c4290f1abb7669a3a419c7901e4bced61d07feaf2eff9d12ce",
+          "label": "6f568d23381dc2c4290f1abb7669a3a419c7901e4bced61d07feaf2eff9d12ce",
+          "to": "ret"
+        },
+        {
+          "id": "operational",
+          "label": "operational",
+          "to": "op"
+        }
+      ],
+      "tools": [
+        "workflow:reviewed-workspace-iteration@SELECT-PUBLISHED-REVISION"
+      ],
+      "repeatOutcome": "repeat",
+      "value": {
+        "kind": "object",
+        "properties": {
+          "task": {
+            "kind": "reference",
+            "source": "ports.entry.done"
+          },
+          "attempt": {
+            "kind": "literal",
+            "value": 0
+          },
+          "feedback": {
+            "kind": "literal",
+            "value": ""
+          }
+        }
+      }
+    },
+    {
+      "id": "ret",
+      "title": "Ret",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.loop.6f568d23381dc2c4290f1abb7669a3a419c7901e4bced61d07feaf2eff9d12ce"
+      }
+    },
+    {
+      "id": "op",
+      "title": "Op",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "$finish"
+        }
+      ]
+    }
+  ]
+}

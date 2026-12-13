@@ -1,0 +1,84 @@
+[Documentation](README.md)
+
+# Workflow data reference
+
+For graphical editing and draft testing, see [Build and edit workflows](workflows.md). This reference describes the values an authored workflow can accept, pass between activities and return to callers.
+
+## Contracts and compatibility
+
+A workflow has one **Workflow Input** and at least one named outcome. A **Return** selects an outcome and supplies its value. Several exclusive routes can return the same outcome. For integrations, use `data.version = 2`, `scheduling = "explicit"`, `callable.input` and `callable.outcomes`. Each of the 1–16 outcomes has an `id`, `label` and `schema`. A Return uses `outcome` and a `value` binding. See [OpenAPI](openapi.json) and the [RPC reference](api.md).
+
+| Type or feature | Supported contract |
+| --- | --- |
+| Primitives | `string`, `boolean`, `integer`, `number`, `null` |
+| Nullable | Two-element type array containing one base type and `null` |
+| Number | Inclusive bounds, absolute value up to 9,007,199,254,740,991 and an exact supported round trip |
+| String | `maxLength` up to 8,192 Unicode scalar values |
+| Array | One `items` schema, optional `maxItems` up to 256 |
+| Object | Up to 64 named properties, `required` and Boolean `additionalProperties`, which defaults to `true` |
+| Enumeration | 1–64 distinct values within the enclosing type |
+| Metadata and references | `description`, or a schema consisting only of a qualified `$ref` |
+| Model Context | `{"type":"context"}` for bounded structured model messages |
+
+Unknown schema keywords are errors. Patterns, formats, arbitrary unions, recursive types, external schemas and array indexing are outside the supported subset. Treat dates as strings. Schema compilation is bounded to a depth of 12, 256 visits and 128 KiB of schema text. Ordinary values have a 16 KiB limit, with smaller limits on some boundaries, including 8 KiB for packaged tools. Context has its own size limits.
+
+Assignment is directional. The source schema must guarantee the destination's required fields, type, bounds and nullability. An integer can widen to a number. An open object cannot satisfy a closed destination. An explicit conversion can check a value at runtime when the editor cannot establish compatibility in advance.
+
+## Variables, expressions and operations
+
+| Binding | Meaning |
+| --- | --- |
+| `literal` | A value entered directly, preserving its type. |
+| `reference` | A specific output or variable, such as `ports.ACTIVITY.PORT`, `vars.NAME` or `vars.session.NAME`. |
+| `template` | Text with inserted values. Objects are formatted as JSON. |
+| `object`, `array` | Values built from individually bound fields or ordered items. |
+| `convert` | An explicit conversion, such as parsing JSON text or choosing how to round an integer. |
+| `has` | Test whether the named property exists. A present null counts as present. |
+| `safe` | Read a property, using null when the parent or property is absent or null. |
+| `require` | Read a property and fail when the parent or property is absent or null. |
+| `coalesce` | Use a fallback binding when the parent or named property is absent or null. |
+| `optional` | Omit an optional field or array item when its source property is absent. A present null remains a value. |
+
+A variable has a name, scope, schema and optional initial value. An uninitialised variable has no value. Explicit null is an initial value only for a nullable schema. **Run** scope starts fresh for each execution. **Session** scope uses the previous successful turn's saved value. Failed or cancelled turns leave saved session values in place. Child executions receive only the values passed through their input. Initialise numeric variables before using **Add**.
+
+## Routes, outcomes and recovery
+
+- **Choice** and **Confirmation** select an outcome from the answer. **Condition** uses an equality or numeric comparison. An application outcome such as rejected can still be a completed execution.
+- **Parallel** starts each branch. **Join** waits for all expected parallel contributions. **Merge** brings alternative paths together. Converge an alternative within a branch before it enters Join. Publication rejects conflicting concurrent variable access, premature Return, unavailable values and unsupported cycles.
+- **Loop** repeats a pinned callable workflow. Choose the repeat outcome and supply an initial value. The repeat outcome's result becomes the next input. The other child outcomes become exit ports. Keep one exit outcome in addition to the repeat outcome.
+- **Call workflow** exposes a port for each child outcome. **Intelligent Dispatch** exposes ports for the outcomes of each assigned callable. Obtain declared port IDs from `workflow/manage/contracts` when integrating through the API.
+- **Race** selects a winner. Use **Wait for settlement** where required before returning from the workflow. Cancellation requests are best-effort. Check actual settlement before relying on a cancelled operation's side effects.
+
+<a id="intrinsic-operational-propagation-net-11"></a>
+
+### Handle failure and cancellation
+
+The editor shows where **Failure** and **Cancelled** continue. They can bypass a step that requires successful input. Use **Add operational continuation** to choose a handler explicitly. Use **Recover from upstream failure** to supply a compatible replacement input for Failure, using values available on that path. A recovery binding can use `error.code`, `error.message` and available error evidence. Cancellation still propagates. **Executions** records which routes ran. A run can complete with an operational failure or cancellation independently of the named application outcomes.
+
+## Catalogue and revision lifetime
+
+A workflow can define a type locally and reference it with `{"$ref":"local:Finding"}`. Server-wide types use `global:ReviewResult` or an exact revision such as `global:ReviewResult@2`. Orux resolves them from the selected catalogue. Published workflows and registered tools retain the resolved types they were checked against.
+
+Use **Resources → Types** with operator access to register, inspect, export or retire shared types. Check dependencies before retiring or removing a type. Retirement removes the latest alias while preserving exact revisions. CLI catalogue changes are loaded at server startup. See `orux types --help` and the [API reference](api.md#workflow-management).
+
+## Model activities
+
+| Activity | Use it to |
+| --- | --- |
+| **Managed Inference** | Make one model request from text. |
+| **Managed Agent** | Have a conversation from text and let the model call assigned tools. |
+| **Custom Inference** | Make one model request with explicit Context. |
+| **Custom Agent** | Manage the model's Context while allowing it to call assigned tools. |
+| **Intelligent Dispatch** | Use one model request to select one assigned callable workflow and continue from its outcome. |
+
+The provider and model belong to the activity. Dynamic settings can narrow assigned tools and skills. Workflow-owned tool arguments stay under workflow control, and the model cannot supply those fields. Assign tools explicitly and check the caller's permissions. A provider can restrict model settings or structured output. Orux checks a declared result schema before passing the result downstream.
+
+Use **Create Context**, **Append Context** or **Select Context** to build or transform explicit model messages. A callable Context manager for a custom activity must return Context on the selected outcome before the model request proceeds. Custom activities take their instructions and prior messages from the supplied Context. Managed Agent history, when enabled, is local to that activity within its session.
+
+[Editable workflow examples](../examples/typed-workflows/README.md) · [Compatibility and development state](development.md#development-state)
+
+<a id="upgrading-workflows"></a>
+
+## Upgrade stored workflows
+
+Suspended work keeps its pinned revision. If a workflow relies on a skipped numeric initialisation during failure recovery, finish its active executions and initialise the variable on every relevant path before publishing a corrected revision. Use the [administrator migration guidance](administration.md#migrate-an-existing-manually-configured-installation) for installed state and [development state guidance](development.md#development-state) for incompatible pre-release formats.

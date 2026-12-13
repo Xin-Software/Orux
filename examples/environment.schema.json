@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Environment settings for the core and optional AI executable",
+  "type": "object",
+  "properties": {
+    "OPENAI_API_KEY": {
+      "type": "string"
+    },
+    "OTEL_EXPORTER_OTLP_ENDPOINT": {
+      "type": "string"
+    },
+    "ORUX_COMMANDS": {
+      "type": "string"
+    },
+    "ORUX_DATABASE_MIB": {
+      "type": "string"
+    },
+    "ORUX_DEFAULT_WORKFLOW": {
+      "type": "string"
+    },
+    "ORUX_EVENT_SECRET": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 256,
+      "writeOnly": true
+    },
+    "ORUX_EVENT_SOURCE": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+    },
+    "ORUX_EVENT_TOKEN": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 256,
+      "writeOnly": true
+    },
+    "ORUX_WORKFLOW_CACHE_ENTRIES": {
+      "type": "string",
+      "pattern": "^(?:[1-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-6])$",
+      "default": "16"
+    },
+    "ORUX_EXECUTION_SLOTS": {
+      "type": "string",
+      "pattern": "^[1-8]$"
+    },
+    "ORUX_EXTERNAL_CONTRACT": {
+      "type": "string"
+    },
+    "ORUX_LIMITS": {
+      "type": "string"
+    },
+    "ORUX_MODEL": {
+      "type": "string"
+    },
+    "ORUX_NETWORK": {
+      "type": "string",
+      "enum": [
+        "none",
+        "whitelist",
+        "yes"
+      ]
+    },
+    "ORUX_NETWORK_TARGETS": {
+      "type": "string"
+    },
+    "ORUX_OPERATOR_TOKEN": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 256,
+      "writeOnly": true
+    },
+    "ORUX_PORT": {
+      "type": "string"
+    },
+    "ORUX_PREVIOUS_EVENT_SECRET": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 256,
+      "writeOnly": true
+    },
+    "ORUX_PROFILES": {
+      "type": "string"
+    },
+    "ORUX_PROVIDER": {
+      "type": "string",
+      "enum": [
+        "fixture",
+        "openai",
+        "ollama"
+      ]
+    },
+    "ORUX_QUALIFIED_MODELS": {
+      "type": "string"
+    },
+    "ORUX_REVIEW_MODEL": {
+      "type": "string"
+    },
+    "ORUX_RUNNER_TOKEN": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 256,
+      "writeOnly": true
+    },
+    "ORUX_SKILLS": {
+      "type": "string"
+    },
+    "ORUX_STATE": {
+      "type": "string"
+    },
+    "ORUX_WORKFLOWS": {
+      "type": "string"
+    },
+    "ORUX_MODEL_PROFILES": {
+      "type": "string"
+    },
+    "ORUX_WORKSPACE_TOOLS": {
+      "enum": [
+        "read"
+      ]
+    },
+    "ORUX_EXAMPLE_WORKFLOWS": {
+      "enum": [
+        "0",
+        "1"
+      ]
+    },
+    "ORUX_OLLAMA_PORT": {
+      "type": "string",
+      "description": "Local Ollama listener port. Defaults to 11434."
+    }
+  },
+  "required": [
+    "ORUX_OPERATOR_TOKEN",
+    "ORUX_RUNNER_TOKEN"
+  ],
+  "additionalProperties": false
+}

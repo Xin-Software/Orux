@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="Orux.Tests" />
+    <InternalsVisibleTo Include="Orux.AI.Module" />
+    <InternalsVisibleTo Include="Orux.Tools" />
+    <ProjectReference Include="../Orux.Core/Orux.Core.csproj" />
+    <PackageReference Include="Elsa.Workflows.Runtime" Version="3.11.0" />
+  </ItemGroup>
+</Project>

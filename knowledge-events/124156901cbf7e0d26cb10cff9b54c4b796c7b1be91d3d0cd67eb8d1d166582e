@@ -1,0 +1,17 @@
+ÉÄêx$4259e012-3fc1-4c9c-8750-6f81d7db882cx2concept:engineering/architecture/functional-valuesgConcepty## Operational semantics
+
+Successful typed values and operational outcomes are distinct. The public workflow graph carries named terminal outcomes, typed successful values, Failure and Cancelled separately.
+
+## Binding invariants
+
+- Optional property absence and explicit JSON `null` remain distinguishable.
+- Lazy fallback bindings must not evaluate missing or irrelevant branches merely to propagate an earlier failure.
+- Ordinary activities consume successful values; operational continuations are explicit where required.
+- Native path termination is not a successful strict-join contribution.
+- Parallel variable access must be conflict-free or rejected during publication.
+- A cancellation request is an intent, not proof that a side effect was reversed or that an execution completed cancelled.
+
+## Persistence
+
+Operational envelopes persist with the native run value slots. Missing slots, successful `null` and unsuccessful operational values must survive restart and strict-join synchronization without erasing the logical type.
+qFunctional valuesx<Migrated from engineering/architecture/functional-values.md.fStablex!2026-12-13T23:31:28.9200618+00:00ˆx@1b5aeffecb027dd4dd6edc0ceb4a4f5cee9ea4763bbd7c2be13055c55131f1achguidanceÑlarchitectureiworkflowsroperational-valueskpersistenceÜÉx$source:src/Orux.Core/WorkflowData.csˆˆÉx+source:src/Orux.Core/WorkflowConnections.csˆˆÉx&source:src/Orux.Elsa/WorkflowValues.csˆˆÉx0source:src/Orux.Elsa/OperationalStorageDriver.csˆˆÉxsource:docs/typed-workflows.mdˆˆÉx$source:tests/workflow_operational.pyˆˆÄÄ

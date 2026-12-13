@@ -1,0 +1,32 @@
+root = "."
+tmp_dir = "tmp"
+
+[build]
+cmd = "go build -o ./tmp/web ."
+entrypoint = ["./tmp/web", "--dev", "--no-browser", "--port", "7332"]
+
+include_ext = [
+    "go",
+    "html",
+    "css",
+    "js",
+    "mjs",
+    "json",
+    "svg"
+]
+
+exclude_dir = ["tmp", "vendor", "testdata", "tests", "release", "artifacts", "dist", "build", "docs"]
+exclude_regex = ["_test\\.go"]
+
+delay = 300
+stop_on_error = true
+send_interrupt = true
+kill_delay = 500
+
+# Air 1.67.5's proxy binds to all interfaces and injects inline JavaScript.
+# Orux's authenticated same-origin reload stream keeps CSP and loopback binding.
+[proxy]
+enabled = false
+
+[misc]
+clean_on_exit = true

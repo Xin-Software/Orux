@@ -1,0 +1,5 @@
+interface:
+  display_name: "To Work Items"
+  short_description: "Split a plan into verifiable work items"
+policy:
+  allow_implicit_invocation: false

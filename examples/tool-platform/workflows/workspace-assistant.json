@@ -1,0 +1,96 @@
+{
+  "id": "workspace-assistant",
+  "title": "Workspace Assistant",
+  "start": "entry",
+  "scheduling": "explicit",
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "workspace-assistant",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "string"
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "grants": []
+  },
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Entry",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "work"
+        }
+      ]
+    },
+    {
+      "id": "work",
+      "title": "Work",
+      "kind": "Managed Agent",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "ret"
+        }
+      ],
+      "tools": [
+        "workspace_list",
+        "workspace_read",
+        "workspace_search",
+        "workspace_patch",
+        "workspace_create",
+        "verify_workspace"
+      ],
+      "history": true,
+      "provider": "local",
+      "model": "qwen3.5:4b",
+      "contextBytes": 16128,
+      "maxOutputTokens": 1024,
+      "skills": [
+        "development"
+      ],
+      "streamResponse": true,
+      "value": {
+        "kind": "reference",
+        "source": "ports.entry.done"
+      }
+    },
+    {
+      "id": "ret",
+      "title": "Ret",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.work.done"
+      }
+    }
+  ]
+}

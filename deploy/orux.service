@@ -1,0 +1,19 @@
+# Managed by orux
+[Unit]
+Description=Orux local workflow service
+
+[Service]
+Type=exec
+ExecStart=@CLI@ run
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=@DATA@
+KillMode=control-group
+Restart=on-failure
+TimeoutStopSec=40
+
+[Install]
+WantedBy=default.target
