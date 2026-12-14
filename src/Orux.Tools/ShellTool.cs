@@ -13,10 +13,11 @@ internal sealed record ShellTool(bool Approval, int Maximum) : IExecutableComman
         }
     );
 
-    public string Name => "shell";
+    public string Name => BuiltInTools.Shell;
     public string Protocol => "command";
     public CallValue Input() => Arguments;
-    public string Revision(string runtime) => runtime;
+    public JsonElement? StructuredOutput => null;
+    public (string Revision, ProgramIdentity? Identity) Identify(string runtime) => (runtime, null);
     public Executable Bind(JsonElement input) => Command(input.GetProperty("command").GetString()!);
     public string Description =>
         $"Run {MxcRuntime.Shell} on {MxcRuntime.Platform} in the selected workspace "

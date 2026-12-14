@@ -120,7 +120,7 @@ public sealed class WorkspaceTools
             );
 
         yield return Tool(
-            "workspace_list",
+            BuiltInTools.WorkspaceList,
             "List up to 64 entries in a workspace-relative directory. Use . for the root.",
             false,
             new { path = "string" },
@@ -159,7 +159,7 @@ public sealed class WorkspaceTools
             }
         );
         yield return Tool(
-            "workspace_read",
+            BuiltInTools.WorkspaceRead,
             "Read numbered lines of a UTF-8 text file. Start at line 1 and request up to 64 lines.",
             false,
             new { path = "string", start = "number", count = "number" },
@@ -167,7 +167,7 @@ public sealed class WorkspaceTools
             (rootPath, args, _, _) => WorkspaceFiles.Read(rootPath, args)
         );
         yield return Tool(
-            "workspace_search",
+            BuiltInTools.WorkspaceSearch,
             "Find literal text in workspace files. Returns up to 24 matching lines.",
             false,
             new { query = "string" },
@@ -179,7 +179,7 @@ public sealed class WorkspaceTools
             (rootPath, args, _, ct) => WorkspaceFiles.Search(rootPath, args, ct)
         );
         yield return Tool(
-            "workspace_create",
+            BuiltInTools.WorkspaceCreate,
             "Create a new UTF-8 file. The parent directory must exist.",
             true,
             new { path = "string", text = "string" },
@@ -187,7 +187,7 @@ public sealed class WorkspaceTools
             (rootPath, args, intent, ct) => WorkspaceFiles.Write(rootPath, args, intent, ct, false)
         );
         yield return Tool(
-            "workspace_patch",
+            BuiltInTools.WorkspacePatch,
             "Replace one exact, unique text occurrence in a managed workspace file.",
             true,
             new { path = "string", expected = "string", replacement = "string" },
@@ -280,7 +280,7 @@ file sealed class WorkspaceTool : GovernedTool
 
         if (
             arguments.TryGetProperty("path", out JsonElement path)
-            && (Descriptor.Name != "workspace_list" || path.GetString() != ".")
+            && (Descriptor.Name != BuiltInTools.WorkspaceList || path.GetString() != ".")
         )
             ContainedFile.Validate(path.GetString()!);
         ProcessObservation result = await provider.Dispatch(

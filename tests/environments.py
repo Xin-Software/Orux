@@ -12,6 +12,7 @@ from pathlib import Path
 
 import websocket
 from registered_tools import HOST, open_service, request
+from workflow_invocation import ref, ret, typed_graph
 
 home, project = map(Path, sys.argv[1:3])
 if len(sys.argv) == 4:
@@ -60,7 +61,35 @@ with tempfile.TemporaryDirectory() as temp:
     def register(*args):
         admin("environment", "register", "dev", str(home), *args)
 
-    register()
+    programs = root / "programs"
+    programs.mkdir()
+    program = programs / "calculate"
+    program.write_text("""#!/usr/bin/python3 -I
+import json, sys
+from pathlib import Path
+try:
+    Path(__file__).with_name("forbidden").touch()
+except PermissionError:
+    pass
+except OSError as error:
+    assert error.errno == 30
+else:
+    sys.exit(2)
+print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
+""")
+    program.chmod(0o700)
+    (programs / "alias").symlink_to(program)
+    private = root / "hidden"
+    private.write_text("#!/usr/bin/bash\necho 42\n")
+    private.chmod(0o700)
+    (programs / "escape").symlink_to(private)
+    broken = programs / "broken"
+    broken.write_text("#!/missing/interpreter\n")
+    broken.chmod(0o700)
+    register("--programs=" + str(programs))
+    isolated = root / "isolated"
+    isolated.mkdir()
+    admin("environment", "register", "isolated", str(isolated))
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -162,16 +191,111 @@ with tempfile.TemporaryDirectory() as temp:
              executable="/usr/bin/head", arguments=["-c", "32769", "/dev/zero"]),
         dict(name="pause", description="Wait.", executable="/usr/bin/sleep", arguments=["5"]),
     ]
+    output = dict(type="object", properties=dict(count=dict(type="integer"),
+                  padding=dict(type="string")), required=["count", "padding"],
+                  additionalProperties=False)
+    calculate = dict(name="calculate", description="Count characters.",
+                     executable=str(programs / "alias"),
+                     arguments=["--", {"text": {"type": "string"}}], output=output)
+    definitions.extend([
+        calculate,
+        dict(name="escape", description="Denied.", executable=str(programs / "escape"),
+             arguments=[], output={"type": "integer"}),
+        dict(name="broken", description="Missing interpreter.", executable=str(broken),
+             arguments=[]),
+        dict(name="normal_exit", description="Exit like a failed launcher.",
+             executable="/usr/bin/bash", arguments=["-c", "exit 126"]),
+        dict(name="bad_encoding", description="Invalid UTF-8.", executable="/usr/bin/printf",
+             arguments=[r'"\377"'], output={"type": "string"}),
+        dict(name="malformed", description="Invalid JSON.", executable="/usr/bin/printf",
+             arguments=["1 2"], output={"type": "integer"}),
+        dict(name="mismatch", description="Wrong type.", executable="/usr/bin/printf",
+             arguments=["true"], output={"type": "integer"}),
+        dict(name="nonzero", description="Fail.", executable="/usr/bin/false",
+             arguments=[], output={"type": "integer"}),
+    ])
     registry = root / "state/executable-tools.json"
-    registry.write_text(json.dumps(definitions))
-    grants = ["environment/dev", "model/default", "workflow/print-agent"]
+    candidate = root / "candidate.json"
+
+    def save(definition, *options):
+        candidate.write_text(json.dumps(definition))
+        return admin("tools", "register", str(candidate), *options)
+
+    def reject(definition, *options):
+        before = registry.read_bytes()
+        try:
+            save(definition, *options)
+            raise AssertionError("accepted invalid definition")
+        except subprocess.CalledProcessError:
+            assert registry.read_bytes() == before
+
+    marker.unlink()
+    probe = dict(name="probe", description="Must never run.", executable="/usr/bin/touch",
+                 arguments=[str(marker)])
+    candidate.write_text(json.dumps(probe))
+    checked = json.loads(admin("tools", "validate", str(candidate)))
+    assert not registry.exists()
+    save(probe)
+    original = registry.stat().st_ino
+    save(probe)
+    assert registry.stat().st_ino == original and not marker.exists()
+    assert json.loads(admin("tools", "inspect", "probe")) == checked
+    reject(dict(probe, description="Different."))
+    reject(dict(probe, name="shell"))
+    reject(dict(probe, output={"type": "unknown"}), "--replace")
+    reject(dict(probe, executable=str(root / "missing")), "--replace")
+    admin("tools", "retire", "probe")
+    assert json.loads(admin("tools", "list")) == []
+    for definition in definitions:
+        save(definition)
+    save(dict(calculate, name="unassigned"))
+    grants = ["environment/dev", "model/default", "workflow/print-agent", "workflow/measure"]
     grants.extend("tool/" + item["name"] for item in definitions)
+    grants.extend(["workflow/measure-agent", "environment/isolated"])
     configure(grants)
     start()
     try:
         available = rpc("workflow/manage/list")["toolDescriptors"]
         names = {item["id"] for item in available}
         assert "print_value" in names and "shell" not in names, names
+        assert "unassigned" not in names
+        descriptor = next(d["capabilities"] for d in available if d["id"] == "calculate")
+        assert descriptor["outputSchema"] == output, descriptor
+        unavailable = rpc("workflow/manage/tool-test-session", tool="calculate",
+                          environmentId="isolated")["sessionId"]
+        rid = submit(unavailable, {"text": "test"})
+        settled(rid, "failed")
+        receipt, = rpc("execution/tools", executionId=rid)["items"]
+        assert receipt["settled"] and receipt["process"]["error"] == "executable_unavailable"
+        assert run(tool("calculate"), text="test") == {"count": 4, "padding": "x" * 1500}
+        kind = next(b["kind"] for b in rpc("workflow/manage/list")["blocks"]
+                    if b["kind"].endswith("InvokeTool"))
+        step = dict(id="work", title="Count", kind=kind, text="", configuration={"tool":"calculate"},
+                    value=ref("ports.entry.done"), routes=[dict(id="Done", label="Done", to="ret")])
+        design = typed_graph("measure", [step, ret("ret", "ports.work.Done.count")],
+                             {"type": "integer"}, ["environment/dev", "tool/calculate"])
+        design["callable"]["input"]["contract"] = descriptor["inputSchema"]
+        rev = rpc("workflow/manage/save", id="measure", revision=0, design=design)["revision"]
+        rpc("workflow/manage/publish", id="measure", revision=rev)
+        measure = rpc("session/start", workflow="measure", environmentId="dev")["sessionId"]
+        assert run(measure, text="hello") == 5
+        for name, code in [("malformed", 0), ("mismatch", 0), ("nonzero", 1),
+                           ("escape", None), ("broken", None), ("bad_encoding", 0)]:
+            rid = submit(tool(name), {})
+            settled(rid, "failed")
+            receipt, = rpc("execution/tools", executionId=rid)["items"]
+            assert receipt["settled"] and not receipt.get("uncertain"), receipt
+            assert receipt["process"].get("exitCode") == code, receipt
+            if code is None:
+                assert receipt["process"]["error"] == "executable_unavailable", receipt
+        assert run(tool("normal_exit"))["exitCode"] == 126
+        assert not (programs / "forbidden").exists()
+        program.write_text(program.read_text() + "# changed\n")
+        rid = submit(tool("calculate"), {"text": "changed"})
+        settled(rid, "failed")
+        receipt, = rpc("execution/tools", executionId=rid)["items"]
+        assert not receipt["dispatched"], receipt
+        program.write_text(program.read_text().removesuffix("# changed\n"))
         literal = "value $HOME; $(pwd)"
         args = {"text": literal, "count": 2}
         requires_environment("print_value", args, "tool_requires_environment")
@@ -186,16 +310,20 @@ with tempfile.TemporaryDirectory() as temp:
             (Path(__file__).resolve().parents[1]
              / "examples/tool-platform/workflows/shell-agent.json").read_text()
         )
-        design["id"] = key = "print-agent"
-        design["rows"][1]["tools"] = ["print_value"]
-        design["callable"]["grants"] = ["environment/dev", "model/default", "tool/print_value"]
-        rev = rpc("workflow/manage/save", id=key, revision=0, design=design)["revision"]
-        rpc("workflow/manage/publish", id=key, revision=rev)
-        agent = rpc("session/start", workflow=key, environmentId="dev")["sessionId"]
-        rid = submit(agent, json.dumps(args))
-        assert json.loads(settled(rid, "completed")["result"])["stdout"] == literal + ":2"
-        receipt, = rpc("execution/tools", executionId=rid)["items"]
-        assert receipt["tool"] == "print_value" and receipt["settled"], receipt
+        for key, name, payload, field, expected in [
+            ("print-agent", "print_value", args, "stdout", literal + ":2"),
+            ("measure-agent", "calculate", {"text": literal}, "count", len(literal)),
+        ]:
+            design["id"] = key
+            design["rows"][1]["tools"] = [name]
+            design["callable"]["grants"] = ["environment/dev", "model/default", "tool/" + name]
+            rev = rpc("workflow/manage/save", id=key, revision=0, design=design)["revision"]
+            rpc("workflow/manage/publish", id=key, revision=rev)
+            agent = rpc("session/start", workflow=key, environmentId="dev")["sessionId"]
+            rid = submit(agent, json.dumps(payload))
+            assert json.loads(settled(rid, "completed")["result"])[field] == expected
+            receipt, = rpc("execution/tools", executionId=rid)["items"]
+            assert receipt["tool"] == name and receipt["settled"], receipt
         rid = submit(tool("overflow"), {})
         settled(rid, "failed")
         receipt, = rpc("execution/tools", executionId=rid)["items"]
@@ -210,8 +338,16 @@ with tempfile.TemporaryDirectory() as temp:
         assert receipt["settled"], receipt
         stop()
         definitions[0]["arguments"][1] = "changed:%s:%s"
-        registry.write_text(json.dumps(definitions))
+        save(definitions[0], "--replace")
+        admin("tools", "retire", "calculate")
+        admin("environment", "retire", "isolated")
         start()
+        assert "calculate" not in {d["id"] for d in rpc("workflow/manage/list")["toolDescriptors"]}
+        try:
+            submit(measure, {"text": "hello"})
+            raise AssertionError("retired tool still active")
+        except ValueError as error:
+            assert "workflow" in str(error), error
         try:
             submit(session, args)
             raise AssertionError("old tool test accepted a replacement executable definition")

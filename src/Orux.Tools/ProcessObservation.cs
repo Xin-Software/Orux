@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Orux.Core;
 
@@ -10,6 +11,24 @@ internal sealed record ProcessObservation(
     long DurationMs
 )
 {
+    // Preserve lossy display previews, but never repair invalid JSON bytes silently.
+    internal bool StdoutValidUtf8 { get; private init; } = true;
+
+    internal static ProcessObservation Decode(
+        int exitCode,
+        ReadOnlyMemory<byte> stdout,
+        ReadOnlyMemory<byte> stderr,
+        long duration
+    ) => new(
+        exitCode,
+        Encoding.UTF8.GetString(stdout.Span),
+        Encoding.UTF8.GetString(stderr.Span),
+        duration
+    )
+    {
+        StdoutValidUtf8 = System.Text.Unicode.Utf8.IsValid(stdout.Span),
+    };
+
     internal static JsonElement Schema =>
         JsonSerializer.SerializeToElement(
             new

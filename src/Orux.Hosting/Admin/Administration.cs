@@ -19,6 +19,8 @@ internal static partial class Administration
         FileCredentials store = paths.Store;
         try
         {
+            if (args is ["tools", not "test", ..])
+                return ExecutableCommand(paths, args);
             if (args.FirstOrDefault() == "types")
                 return TypeAdministration.Command(paths.Data, args);
             if (args.FirstOrDefault() == "environment" || args is ["workspace", "register", ..])

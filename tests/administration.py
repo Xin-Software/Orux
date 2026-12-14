@@ -92,7 +92,7 @@ def exercise(root, endpoint):
     reference = cli("config", "reference")
     assert "modules.local_tools.shell_approval" in reference
     assert "modules.local_tools.network" not in reference
-    cli("tools", "list", success=False)
+    assert json.loads(cli("tools", "list")) == []
     cli("tools", "register", str(root), success=False)
     config.write_text("# retained comment\nschema_version = 1\n")
     cli("config", "set", "server.port", "7334")

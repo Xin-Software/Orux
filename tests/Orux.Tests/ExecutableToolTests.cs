@@ -17,7 +17,7 @@ public sealed class ExecutableToolTests
     [InlineData("/usr/bin/orux-missing-executable", "[]")]
     [InlineData("printf", "[]")]
     [InlineData("/usr/bin/../bin/printf", "[]")]
-    [InlineData("/tmp/printf", "[]")]
+    [InlineData("/dev/null", "[]")]
     public void RejectInvalidDefinition(string path, string arguments)
     {
         if (!OperatingSystem.IsLinux())
@@ -61,6 +61,44 @@ public sealed class ExecutableToolTests
             revision,
             Register(definition with { Arguments = [] }).Resource.Revision
         );
+    }
+
+    /// <summary>Pin the output contract and the target of an executable link.</summary>
+    [Fact]
+    public void InstalledProgramRevision()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        DirectoryInfo root = Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = Path.Combine(root.FullName, "print");
+            File.CreateSymbolicLink(path, "/usr/bin/printf");
+            var definition = new ExecutableDefinition("print", "Print.", path, []);
+            JsonElement schema = JsonSerializer.SerializeToElement(new { type = "integer" });
+            ExecutableTool tool = Register(definition with { Output = schema });
+            Assert.True(JsonElement.DeepEquals(schema, tool.Descriptor.OutputSchema));
+            Assert.NotEqual(Register(definition).Resource.Revision, tool.Resource.Revision);
+            JsonElement other = JsonSerializer.SerializeToElement(new { type = "string" });
+            Assert.NotEqual(
+                Register(definition with { Output = other }).Resource.Revision,
+                tool.Resource.Revision
+            );
+            File.Delete(path);
+            string copy = Path.Combine(root.FullName, "copy");
+            File.Copy("/usr/bin/printf", copy);
+            File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            File.CreateSymbolicLink(path, copy);
+            Assert.NotEqual(tool.Resource.Revision, tool.Revision());
+            string revision = tool.Revision();
+            File.Delete(copy);
+            File.Copy("/usr/bin/wc", copy);
+            Assert.NotEqual(revision, tool.Revision());
+        }
+        finally
+        {
+            root.Delete(true);
+        }
     }
 
     /// <summary>A fixed separator can itself be an option value.</summary>
@@ -109,6 +147,31 @@ public sealed class ExecutableToolTests
                 () => ExecutableDefinition.Read(root.FullName).ToArray()
             );
             Assert.Contains("executable-tools.json", error.Message);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    /// <summary>Reject duplicate names in the definition file.</summary>
+    [Fact]
+    public void DuplicateDefinitionsAreAmbiguous()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        DirectoryInfo root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var tool = new ExecutableDefinition("print", "Print.", "/usr/bin/printf", []);
+            File.WriteAllText(
+                ExecutableDefinition.FilePath(root.FullName),
+                JsonSerializer.Serialize(new[] { tool, tool }, JsonSerializerOptions.Web)
+            );
+            InvalidDataException error = Assert.Throws<InvalidDataException>(
+                () => ExecutableDefinition.Read(root.FullName)
+            );
+            Assert.Contains("Duplicate", error.Message);
         }
         finally
         {

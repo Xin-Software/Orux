@@ -15,7 +15,8 @@ public sealed record Sandbox(
     string Access,
     string Revision,
     Dictionary<string, string>? Shared = null,
-    int TimeoutSeconds = 30
+    int TimeoutSeconds = 30,
+    Mount[]? Programs = null
 );
 
 /// <summary>Stores registered project and environment definitions.</summary>
@@ -42,11 +43,7 @@ public sealed record EnvironmentRegistry(
             && !MxcRuntime.Supported
         )
             return new([], []);
-        foreach (
-            Mount? mount in registry.Projects.Values.Concat(
-                registry.Environments.Values.Select(e => e.Home)
-            )
-        )
+        foreach (Mount mount in registry.Storage.Concat(registry.Programs))
             StoragePaths.ValidateDirectory(mount.Path);
         return registry;
     }
@@ -54,13 +51,46 @@ public sealed record EnvironmentRegistry(
     /// <summary>Reads the filesystem identity of a directory.</summary>
     public static Mount Inspect(string path) => StoragePaths.Inspect(path);
 
+    private IEnumerable<Mount> Storage =>
+        Projects.Values.Concat(Environments.Values.Select(e => e.Home));
+
+    private IEnumerable<Mount> Programs =>
+        Environments.Values.SelectMany(e => e.Programs ?? []);
+
     /// <summary>Rejects overlapping and protected directory grants.</summary>
     public void ValidateNew(Mount mount, string state, string config, string? replace = null)
     {
         ValidateHostPath(mount.Path, state, config);
-        foreach (Mount known in Projects.Values.Concat(
-            Environments.Values.Where(e => e.Id != replace).Select(e => e.Home)
-        ))
+        CheckOverlap(
+            mount,
+            Projects.Values.Concat(
+                Environments.Values.Where(e => e.Id != replace).Select(e => e.Home)
+            ).Concat(Programs)
+        );
+    }
+
+    /// <summary>Checks read-only program directories against private and mutable storage.</summary>
+    public void ValidatePrograms(
+        Mount[] programs,
+        string state,
+        string config,
+        Mount home
+    )
+    {
+        List<Mount> mounts = [];
+        foreach (Mount mount in programs)
+        {
+            if (!OperatingSystem.IsLinux())
+                throw new InvalidDataException("Program directories require Linux MXC.");
+            ValidateHostPath(mount.Path, state, config, program: true);
+            CheckOverlap(mount, Storage.Append(home).Concat(mounts));
+            mounts.Add(mount);
+        }
+    }
+
+    private static void CheckOverlap(Mount mount, IEnumerable<Mount> existing)
+    {
+        foreach (Mount known in existing)
             if (Below(mount.Path, known.Path) || Below(known.Path, mount.Path)
                 || mount.Identity == known.Identity)
                 throw new InvalidDataException("Overlapping or duplicate storage.");
@@ -79,7 +109,12 @@ public sealed record EnvironmentRegistry(
                     ? StringComparison.OrdinalIgnoreCase
                     : StringComparison.Ordinal
             );
-    private static void ValidateHostPath(string path, string state, string config)
+    private static void ValidateHostPath(
+        string path,
+        string state,
+        string config,
+        bool program = false
+    )
     {
         string[] protectedPaths =
         [
@@ -123,13 +158,18 @@ public sealed record EnvironmentRegistry(
             || path == Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
         )
             throw new InvalidDataException("Protected host path.");
-        if (protectedPaths.Any(p => Below(path, p) || Below(p, path))
-            || new[] { "/usr", "/proc", "/etc", "/dev", "/sys", "/run", "/boot", "/root" }.Any(
-                p =>
-                Below(path, p)
-            )
-        )
+        if (ProtectedSystemPath(path, program))
+            throw new InvalidDataException("Protected system path.");
+        if (protectedPaths.Any(p => Below(path, p) || Below(p, path)))
             throw new InvalidDataException("Protected host path.");
+    }
+
+    private static bool ProtectedSystemPath(string path, bool program)
+    {
+        if (Below(path, "/usr"))
+            return !program || !path.StartsWith("/usr/local/", StringComparison.Ordinal);
+        return new[] { "/proc", "/etc", "/dev", "/sys", "/run", "/boot", "/root" }
+            .Any(p => Below(path, p));
     }
 
     internal IEnumerable<IRegisteredTool> Load(Catalog catalog, bool approval, string state)

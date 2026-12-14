@@ -6,7 +6,15 @@ namespace Orux.Tools;
 
 internal abstract record ProcessInvocation;
 
-internal sealed record Executable(string Path, params string[] Arguments) : ProcessInvocation;
+internal sealed record ProgramIdentity(string Target, string Digest);
+
+internal sealed record Executable(string Path, params string[] Arguments) : ProcessInvocation
+{
+    internal ProgramIdentity? Identity { get; init; }
+
+    internal string[] Argv => System.IO.Path.IsPathFullyQualified(Path)
+        ? [Path, .. Arguments] : throw new SandboxFailure("invalid_executable");
+}
 
 internal sealed record ProjectOperation(
     string Workspace,
@@ -31,7 +39,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
         string revision = tool is ExecutableTool executable
             ? executable.Revision() : MxcRuntime.Digest(descriptor.RequiresApproval);
         if (tool.Resource.Revision != revision)
-            throw new InvalidDataException("tool_runtime_revision_changed");
+            throw ValueSchema.Error(descriptor.Name, "tool_runtime_revision_changed");
         cancellation.ThrowIfCancellationRequested();
         EnvironmentAccess access = invocation is ProjectOperation project
             ? new(
@@ -63,27 +71,25 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
             cancellation.ThrowIfCancellationRequested();
             if (failure.Message == "output_limit" && invocation is Executable)
                 throw ValueSchema.Error(descriptor.Name, "Output exceeded 32768 bytes per stream.");
+            if (failure.Message == "executable_unavailable")
+                throw ValueSchema.Error(
+                    descriptor.Name,
+                    "Check read-only program directories, executable identity and interpreter."
+                );
             throw new InvalidDataException(failure.Message);
         }
     }
 
-    internal Task<ProcessObservation> Execute(
+    internal async Task<ProcessObservation> Execute(
         ProcessInvocation invocation,
         EnvironmentAccess access,
         object contracts,
         CancellationToken cancellation
     )
     {
-        string[]? argv = invocation switch
-        {
-            Executable program when Path.IsPathFullyQualified(program.Path) =>
-                [program.Path, .. program.Arguments],
-            ProjectOperation => null,
-            _ => throw new SandboxFailure("invalid_executable"),
-        };
+        var program = invocation as Executable;
         var project = invocation as ProjectOperation;
         LaunchPaths paths = PrepareLaunch(invocation, access);
-        string cwd = paths.Workspace ?? paths.Home!.Path;
         var snapshot = new
         {
             sessionId = access.Session,
@@ -94,15 +100,20 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
             home = paths.Home?.Path ?? (MxcRuntime.Windows ? null : "/tmp"),
             platform = MxcRuntime.Platform,
             shell = MxcRuntime.Shell,
-            workingDirectory = cwd,
+            workingDirectory = paths.WorkingDirectory,
             access = paths.Mode,
             access.PotentiallyModified,
             contracts,
         };
+        // Only the trusted launcher sees this marker. A program can also exit with 126.
+        string launchFailure = Guid.NewGuid().ToString("N");
         byte[] payload = JsonSerializer.SerializeToUtf8Bytes(
             new
             {
-                argv,
+                argv = program?.Argv,
+                identity = program?.Identity,
+                launchFailure,
+                programs = paths.Programs,
                 operation = project?.Name,
                 arguments = project?.Arguments,
                 snapshot,
@@ -113,26 +124,12 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
         );
         if (payload.Length > 60000)
             throw new SandboxFailure("request_limit");
-        ContainerRequest request = MxcRuntime.Request(
-            MxcRuntime.Script,
-            cwd,
-            paths.Workspace,
-            access.Write,
-            paths.Home?.Path,
-            paths.Shared,
-            paths.Seconds
-        );
-        return MxcExecution.Run(request, payload, cancellation);
+        ContainerRequest request = MxcRuntime.Request(paths);
+        ProcessObservation result = await MxcExecution.Run(request, payload, cancellation);
+        if (result.ExitCode == 126 && result.Stderr == launchFailure)
+            throw new SandboxFailure("executable_unavailable");
+        return result;
     }
-
-    private sealed record LaunchPaths(
-        Mount? Home,
-        Mount? Project,
-        string? Workspace,
-        Dictionary<string, string> Shared,
-        string Mode,
-        int Seconds
-    );
 
     private Sandbox? Authorize(ProcessInvocation invocation, EnvironmentAccess access)
     {
@@ -163,7 +160,8 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
             throw new SandboxFailure("invalid_environment_timeout");
         (string? workspace, Dictionary<string, string> shared) =
             ResolvePaths(project, ref home, access, env);
-        return new(home, project, workspace, shared, mode, seconds);
+        Mount[] programs = env?.Programs ?? [];
+        return new(home, project, workspace, shared, mode, seconds, programs);
     }
 
     private static (string? Workspace, Dictionary<string, string> Shared) ResolvePaths(
@@ -177,6 +175,8 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
         string? workspace = project?.Path;
         try
         {
+            foreach (Mount mount in env?.Programs ?? [])
+                StoragePaths.ValidateDirectory(mount.Path);
             if (home != null)
                 StoragePaths.ValidateDirectory(home.Path);
             if (access.Subdirectory is { } relative)

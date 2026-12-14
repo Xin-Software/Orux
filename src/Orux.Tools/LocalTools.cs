@@ -28,10 +28,10 @@ public sealed class LocalTools
     internal IEnumerable<IRegisteredTool> Capabilities()
     {
         var text = new CallValue("string");
-        yield return Attachment("list_files", "list", new("array", Items: text));
-        yield return Attachment("read_file", "read", text, "name");
+        yield return Attachment(BuiltInTools.ListFiles, "list", new("array", Items: text));
+        yield return Attachment(BuiltInTools.ReadFile, "read", text, "name");
         if (Writable)
-            yield return Attachment("write_file", "write", text, "name", "text");
+            yield return Attachment(BuiltInTools.WriteFile, "write", text, "name", "text");
     }
 
     private NativeTool Attachment(
@@ -161,13 +161,13 @@ public sealed class LocalTools
         switch (op)
         {
             case "list":
-                store.DemandResource(run, "tool", "list_files");
+                store.DemandResource(run, "tool", BuiltInTools.ListFiles);
                 Fields.Object(p, "operation");
                 return JsonSerializer.Serialize(
                     Directory.EnumerateFiles(dir).Select(Path.GetFileName).Order().Take(32)
                 );
             case "read":
-                store.DemandResource(run, "tool", "read_file");
+                store.DemandResource(run, "tool", BuiltInTools.ReadFile);
                 Fields.Object(p, "operation", "name");
                 return new UTF8Encoding(false, true).GetString(
                     Skills.ReadFile(
@@ -179,7 +179,7 @@ public sealed class LocalTools
                 )
                 );
             case "write" when Writable:
-                store.DemandResource(run, "tool", "write_file");
+                store.DemandResource(run, "tool", BuiltInTools.WriteFile);
                 Fields.Object(p, "operation", "name", "text");
                 string file = Path.Combine(dir, FileName(p));
                 string value = Fields.Text(p, "text", 4096)

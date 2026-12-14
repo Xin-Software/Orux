@@ -43,6 +43,7 @@ internal sealed class RegisteredFunction(
         tool.Descriptor.Implementation == "mxc" || tool.Descriptor.Protocol == "json";
     public override string Name => tool.Descriptor.Name;
     public override string Description => tool.Resource.Description;
+    public override JsonElement? ReturnJsonSchema => tool.Descriptor.OutputSchema;
     public override JsonElement JsonSchema => tool.Descriptor.InputSchema;
 
     protected override async ValueTask<object?> InvokeCoreAsync(

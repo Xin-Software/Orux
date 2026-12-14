@@ -89,7 +89,7 @@ internal static class MxcExecution
         }
         );
         bool overflow = false;
-        async Task<string> Read(Stream stream)
+        async Task<ReadOnlyMemory<byte>> Read(Stream stream)
         {
             byte[] bytes = new byte[32769];
             int count = await stream.ReadAtLeastAsync(bytes, bytes.Length, false);
@@ -99,10 +99,10 @@ internal static class MxcExecution
                 interrupt();
                 await stream.CopyToAsync(Stream.Null);
             }
-            return System.Text.Encoding.UTF8.GetString(bytes, 0, count);
+            return bytes.AsMemory(0, count);
         }
-        Task<string> stdout = Read(process.StandardOutput!);
-        Task<string> stderr = Read(process.StandardError!);
+        Task<ReadOnlyMemory<byte>> stdout = Read(process.StandardOutput!);
+        Task<ReadOnlyMemory<byte>> stderr = Read(process.StandardError!);
         try
         {
             using Stream stdin = process.StandardInput!;
@@ -123,7 +123,12 @@ internal static class MxcExecution
             throw new SandboxFailure("output_limit");
         if (result.TimedOut || stop.IsCancellationRequested)
             throw new SandboxFailure("timeout");
-        return new(result.ExitCode, await stdout, await stderr, timer.ElapsedMilliseconds);
+        return ProcessObservation.Decode(
+            result.ExitCode,
+            await stdout,
+            await stderr,
+            timer.ElapsedMilliseconds
+        );
     }
 }
 

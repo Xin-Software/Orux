@@ -3,6 +3,31 @@ using System.Text.Json.Serialization;
 
 namespace Orux.Core;
 
+// Reserve these bindings even when their module or environment is disabled.
+internal static class BuiltInTools
+{
+    internal const string Shell = "shell";
+    internal const string ServiceName = "service_name";
+    internal const string ReadArtifact = "read_artifact";
+    internal const string StoreArtifact = "store_artifact";
+    internal const string ListFiles = "list_files";
+    internal const string ReadFile = "read_file";
+    internal const string WriteFile = "write_file";
+    internal const string WorkspaceList = "workspace_list";
+    internal const string WorkspaceRead = "workspace_read";
+    internal const string WorkspaceSearch = "workspace_search";
+    internal const string WorkspaceCreate = "workspace_create";
+    internal const string WorkspacePatch = "workspace_patch";
+
+    private static readonly HashSet<string> Bindings =
+    [
+        Shell, ServiceName, ReadArtifact, StoreArtifact, ListFiles, ReadFile, WriteFile,
+        WorkspaceList, WorkspaceRead, WorkspaceSearch, WorkspaceCreate, WorkspacePatch,
+    ];
+
+    internal static bool Reserved(string name) => Bindings.Contains(name);
+}
+
 /// <summary>Describes a registered tool and its execution contract.</summary>
 /// <param name="Name">The registered tool name.</param>
 /// <param name="Version">The tool revision.</param>

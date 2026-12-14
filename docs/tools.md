@@ -40,50 +40,67 @@ For an agent, select the tool on its activity under **Tools and callable revisio
 ## Register a specific executable
 
 A Linux administrator can offer one operation without granting Shell.
-Use a trusted system program that works inside the [selected MXC environment](environments.md#prepare-a-computational-environment).
-Orux supplies no additional mounts, network access or host fallback.
+Install a trusted executable on the server. This example uses `/opt/statistics/bin/calculate`.
+The program accepts `-- DATASET` and writes one JSON object such as `{"mean":4.5,"median":4}`.
 
-1. Drain active work and stop the server.
-2. Register an environment such as `dev` if necessary.
-3. Save the following JSON array as `executable-tools.json` in the private server data directory.
-   The default location is `~/.local/share/orux`. Respect any `XDG_DATA_HOME` or `ORUX_STATE` override.
-
-```json
-[
-  {
-    "name": "print_label",
-    "description": "Print a literal label and a count.",
-    "executable": "/usr/bin/printf",
-    "arguments": ["--", "%s: %s", {"label": {"type": "string"}},
-                  {"count": {"type": "integer", "minimum": 1, "maximum": 10}}]
-  },
-  {
-    "name": "count_readme",
-    "description": "Count bytes or lines in README.md.",
-    "executable": "/usr/bin/wc",
-    "arguments": [{"mode": {"type": "string", "enum": ["-c", "-l"]}}, "--", "README.md"],
-    "approval": true
-  }
-]
-```
-
-4. Add `tool/print_label` and `environment/dev` to `[access].grants` in `config.toml`.
-   Include the workspace grant when applicable. Grant `tool/count_readme` separately if needed.
-5. Start the server and check **Resources → Tools**.
-6. Test in the web client or run this command.
+1. Drain active work. Resolve uncertain operations. Stop the server.
+2. Prepare a private home as described in [execution environments](environments.md).
+3. Expose the installed program directory to the environment.
 
 ```sh
-printf '%s' '{"label":"new files","count":3}' | orux tools test print_label --stdin --environment dev
+orux environment register dev /srv/agent-home --programs=/opt/statistics
 ```
 
-Select the tool in **Tool Call** or assign it to an Agent.
-Select the environment when you start the session. Include the required grants in each callable workflow.
-Leave `tool/shell` unassigned for these operations.
+Use `environment update` for an existing environment. Repeat all applicable workspace and option arguments.
+Each `--programs=/absolute/path` gives **every process in that environment** read-only access to the directory.
+Include only trusted code and dependencies. Keep secrets outside these directories.
+Keep program directories separate from workspaces and private homes.
+Use real directory roots. Executable links must resolve to the same target inside MXC.
+Expose any required additional directories explicitly. Orux leaves the search path unchanged.
+
+4. Save one definition as `statistics.json`.
+
+```json
+{
+  "name": "calculate_statistics",
+  "description": "Calculate statistics for a dataset.",
+  "executable": "/opt/statistics/bin/calculate",
+  "arguments": ["--", {"dataset": {"type": "string"}}],
+  "output": {
+    "type": "object",
+    "properties": {"mean": {"type": "number"}, "median": {"type": "number"}},
+    "required": ["mean", "median"],
+    "additionalProperties": false
+  }
+}
+```
+
+5. Check the contract and register the tool. Neither command runs the program.
+
+```sh
+orux tools validate statistics.json
+orux tools register statistics.json
+orux tools list
+orux tools inspect calculate_statistics
+```
+
+6. Add `tool/calculate_statistics` and `environment/dev` to `[access].grants` in `config.toml`.
+   Include any required workspace grant. Leave `tool/shell` unassigned.
+7. Start the server. Check **Resources → Tools**. Test with an installed dataset.
+
+```sh
+printf '%s' '{"dataset":"sample"}' | orux tools test calculate_statistics --stdin --environment dev
+```
+
+8. Select the tool in **Tool Call**. Bind the next activity to `mean` on the **Done** route.
+   Alternatively, assign the tool to an Agent. Include the grants in each callable workflow.
+   Select `dev` when you start the session.
 
 ### Definition rules
 
 - Use unique names of 1–64 ASCII letters, digits, underscores or hyphens. Supply a description of 1–512 characters.
-- Use a directly installed executable under `/usr/bin` with the execute bit for others. Orux rejects symbolic links.
+- Supply an absolute path to a regular file that the service account can read and execute.
+  MXC must expose the target read-only. System programs such as `/usr/bin/wc` usually need no extra directory.
 - Supply up to 64 arguments. Each string supplies one fixed argument. Use `[]` for no arguments.
 - Each object declares one required input and occupies one argument position. Use strings, integers or booleans.
   Orux passes each value literally. It uses decimal integers and lowercase `true` or `false`.
@@ -97,13 +114,26 @@ Review the program's own argument grammar and its use of workspace configuration
 Never accept unrestricted code, command text or format strings for a narrow tool.
 An argument separator cannot disable these behaviours. MXC limits the process to its environment.
 
-Each invocation returns the Shell result structure.
+### Results and revisions
+
+Omit `output` to receive the Shell result structure.
 Inspect `exitCode`, `stdout`, `stderr`, `durationMs`, `truncated` and the optional `artifact` reference.
 A nonzero exit is a process result. Output overflow fails the operation.
 
-To change or remove a tool, drain work, stop the server, edit the file and restart.
+Supply an inline Orux value schema in `output` to receive a typed result.
+The program must exit with code zero and write one UTF-8 JSON value to standard output.
+Send diagnostics to standard error. Each stream has a 32 KiB limit. Normal value limits also apply.
+Orux validates the complete output. A nonzero exit, invalid JSON or schema mismatch fails the tool call.
+The execution record retains the confirmed exit code. Orux does not retry the operation.
+
+For changes, drain work and stop the server.
+Registering the same definition again leaves the file unchanged.
+Use `orux tools register statistics.json --replace` to change a definition.
+Use `orux tools retire calculate_statistics` to remove it. Remove obsolete grants.
+Restart the server.
 Review and republish affected workflows. Prepare fresh tool tests.
-Orux pins the definition, executable bytes and MXC runtime revision.
+Orux pins the definition, resolved target, executable bytes and MXC runtime revision.
+Validation checks the host file. Test each environment to verify access and dependencies.
 Keep the executable and host dependencies stable while serving.
 Orux cannot pin shared libraries, interpreters, plugins or workspace content.
 

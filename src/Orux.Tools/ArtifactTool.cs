@@ -35,7 +35,7 @@ internal sealed class ArtifactTool : GovernedTool
                     more = "boolean"
                 }
             );
-        string name = store ? "store_artifact" : "read_artifact";
+        string name = store ? BuiltInTools.StoreArtifact : BuiltInTools.ReadArtifact;
         Descriptor = new(
             name,
             "1",

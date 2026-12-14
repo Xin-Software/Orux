@@ -54,7 +54,12 @@ The first invocation creates the named session. Reuse requires matching configur
 
 ## Prepare a computational environment
 
-Computational tools are optional. Shell uses the Microsoft MXC SDK. Linux requires an unprivileged account, user namespaces, the MXC Bubblewrap backend, Bash and system Python 3.12 or later. Use an ordinary local directory for the persistent home and optionally another for the workspace. Keep them separate from application state, configuration, credentials and installed code. Use trusted system runtime directories. Avoid symlinked roots, nested mounts, hard links, special files and Windows reparse points. Keep roots and their ancestors stable while serving. Offline registration checks existing hard links, special files and nested mounts. Commands do not rescan the tree. Never introduce host sockets, external hard links or mounts into a live grant. Use a dedicated project directory controlled by trusted users.
+Shell and [specific executable tools](tools.md#register-a-specific-executable) use MXC.
+Linux administrators can repeat `--programs=/absolute/path` during environment registration or updates.
+These read-only directories apply to every process in the environment, including delegated calls.
+They grant no tool permissions.
+
+Computational tools are optional. Linux requires an unprivileged account, user namespaces, the MXC Bubblewrap backend, Bash and system Python 3.12 or later. Use an ordinary local directory for the persistent home and optionally another for the workspace. Keep them separate from application state, configuration, credentials and installed code. Use trusted system runtime directories. Avoid symlinked roots, nested mounts, hard links, special files and Windows reparse points. Keep roots and their ancestors stable while serving. Offline registration checks existing hard links, special files and nested mounts. Commands do not rescan the tree. Never introduce host sockets, external hard links or mounts into a live grant. Use a dedicated project directory controlled by trusted users.
 
 Windows uses native MXC ProcessContainer with PowerShell and an administrator-selected absolute `ORUX_PYTHON` interpreter path. Windows Server qualification covers workflows and backend unavailability. Native Windows containment remains unqualified. See [Microsoft's supported builds](https://github.com/microsoft/mxc/blob/main/docs/backends/process-container/os-version-support.md). There is no WSL, Docker or unrestricted execution fallback.
 

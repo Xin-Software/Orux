@@ -46,6 +46,33 @@ internal static class ContainedFile
         return new SafeFileHandle(fd, ownsHandle: true);
     }
 
+    [DllImport("libc")]
+    private static extern int access(string path, int mode);
+
+    internal static (string Target, byte[] Digest) InspectExecutable(string path)
+    {
+        if (!OperatingSystem.IsLinux() || !Path.IsPathFullyQualified(path)
+            || path.Any(char.IsControl) || Path.GetFullPath(path) != path)
+            throw new InvalidDataException("Use an absolute Linux executable path without dots.");
+        try
+        {
+            // O_PATH and RESOLVE_NO_MAGICLINKS. Inspect before opening for data.
+            using SafeFileHandle handle = Open(-100, path, 0x200000, 2);
+            string source = ProcPath(handle);
+            if (statx(-100, source, 0, 0x7ff, out Stat stat) != 0
+                || (stat.Mode & 0xf000) != 0x8000 || access(source, 1) != 0)
+                throw new InvalidDataException($"Expected a regular executable file at {path}.");
+            string target = new FileInfo(source).LinkTarget!;
+            using FileStream stream = File.OpenRead(source);
+            GC.KeepAlive(handle);
+            return (target, System.Security.Cryptography.SHA256.HashData(stream));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidDataException($"Missing or inaccessible executable at {path}.", error);
+        }
+    }
+
     internal static SafeFileHandle DirectoryHandle(string rootPath, string relative)
     {
         using SafeFileHandle root = Open(-100, Path.GetFullPath(rootPath), 0x210000, 4);

@@ -4,6 +4,19 @@ using Orux.Core;
 
 namespace Orux.Tools;
 
+internal sealed record LaunchPaths(
+    Mount? Home,
+    Mount? Project,
+    string? Workspace,
+    Dictionary<string, string> Shared,
+    string Mode,
+    int Seconds,
+    Mount[] Programs
+)
+{
+    internal string WorkingDirectory => Workspace ?? Home!.Path;
+}
+
 internal static class MxcRuntime
 {
     internal static readonly string Script = Path.Combine(
@@ -54,8 +67,7 @@ internal static class MxcRuntime
             return false;
         try
         {
-            ContainerRequest request =
-                Request(Path.Combine(Library, "probe.py"), Library, null, false, null);
+            ContainerRequest request = Request(null);
             if (Windows && MxcContainer.Probe(request).Tier == null)
                 return false;
             return MxcExecution.Run(request, [], default).GetAwaiter().GetResult().ExitCode == 0;
@@ -68,24 +80,26 @@ internal static class MxcRuntime
     );
     internal static bool Supported => Available.Value;
 
-    internal static ContainerRequest Request(
-        string script,
-        string cwd,
-        string? project,
-        bool write,
-        string? home,
-        Dictionary<string, string>? shared = null,
-        int seconds = 30
-    )
+    private static void Grant(FilesystemPolicy fs, LaunchPaths paths)
     {
+        bool write = paths.Mode == "write";
+        foreach (Mount mount in paths.Programs)
+            fs.ReadonlyPaths.Add(mount.Path);
+        if (paths.Workspace != null)
+            (write ? fs.ReadwritePaths : fs.ReadonlyPaths).Add(paths.Workspace);
+        if (paths.Home != null)
+            fs.ReadwritePaths.Add(paths.Home.Path);
+        foreach ((string path, string mode) in paths.Shared)
+            (write && mode == "write" ? fs.ReadwritePaths : fs.ReadonlyPaths).Add(path);
+    }
+
+    internal static ContainerRequest Request(LaunchPaths? paths)
+    {
+        string script = paths == null ? Path.Combine(Library, "probe.py") : Script;
         var fs = new FilesystemPolicy();
         fs.ReadonlyPaths.Add(Library);
-        if (project != null)
-            (write ? fs.ReadwritePaths : fs.ReadonlyPaths).Add(project);
-        if (home != null)
-            fs.ReadwritePaths.Add(home);
-        foreach ((string? path, string? mode) in shared ?? [])
-            (write && mode == "write" ? fs.ReadwritePaths : fs.ReadonlyPaths).Add(path);
+        if (paths != null)
+            Grant(fs, paths);
         Dictionary<string, string> environment = [];
         if (Windows)
         {
@@ -107,8 +121,8 @@ internal static class MxcRuntime
             Containment = Windows
                 ? new Containment.ProcessContainer()
                 : new Containment.Bubblewrap(),
-            WorkingDirectory = cwd,
-            TimeoutMs = checked((uint)seconds * 1000),
+            WorkingDirectory = paths?.WorkingDirectory ?? Library,
+            TimeoutMs = checked((uint)(paths?.Seconds ?? 30) * 1000),
             Filesystem = fs,
             Network = new NetworkPolicy(),
             Environment = environment,

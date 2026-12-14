@@ -53,9 +53,22 @@ The supervisor allows five seconds for cleanup. An expired wait leaves intent op
 The SDK task retains its resources until cleanup ends. A stalled native call can outlive its caller.
 Recovery never replays uncertain operations.
 
-The Linux [definition file](../tools.md#register-a-specific-executable) uses the existing server data directory alongside the environment registry.
+Linux [tool administration](../tools.md#register-a-specific-executable) updates `executable-tools.json` under the offline writer lock.
+It checks for outstanding work and atomically replaces the private file.
+Only environment registration and updates can add read-only program directories. The launcher verifies their mounted identities.
+The host opens the executable with O_PATH and checks its type before reading the same inode.
+The revision includes the resolved path, binary digest, runtime and full definition, including any output schema.
+The launcher checks the mounted path and digest against that pin. It requires a read-only mount.
+MXC determines which system paths and dependencies the process can see.
 The host hashes the executable again before recording intent. Trusted administrators must prevent replacement between inspection and launch.
-Registration adds no executable mount. The program must already exist inside the MXC view.
+The launcher executes the verified canonical path and preserves the requested program name in argv.
+Scripts can depend on their filename. Executing a descriptor would change that path and interpreter behaviour.
+The host must keep installed code stable through exec.
+A per-request marker distinguishes a failed launch from a program that returns the same exit code.
+Tool registration adds no executable mount. The program must already exist inside the MXC view.
+The provider settles the process before `ExecutableTool` interprets the result.
+Structured calls require zero exit and valid UTF-8. `GovernedTool` checks complete JSON, capacity, schema and protected values.
+Process mode retains previews and optional artefacts.
 Review each option grammar. Only administrator-approved values can precede a fixed option terminator.
 
 During root cancellation the dispatcher waits for active operation settlement. If a cancelled background receipt wins the native instance lock first, its owner bookmarks for native cancellation. It must not run a downstream Return while cancellation is pending. Branch cancellation continues to propagate normally.

@@ -30,7 +30,9 @@ Usage: orux COMMAND [OPTIONS]
   workspace create NAME              Prepare an authorised workspace directory
   workspace register NAME PATH       Register an existing project directory
   environment register NAME HOME [WORKSPACE read|write]
+    [--programs=/absolute/path]    Expose a read-only program directory (repeatable)
   environment list | update NAME HOME [WORKSPACE read|write] | retire NAME
+  tools validate FILE | register FILE [--replace] | list | inspect NAME | retire NAME
   tools test NAME --stdin [--workspace NAME|--environment NAME]   Execute with instance grants
   models list | refresh [--provider NAME] [--json]
   uninstall [--purge]              Remove binaries, retaining data by default

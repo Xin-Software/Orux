@@ -6,15 +6,20 @@ namespace Orux.Hosting;
 
 internal static partial class Administration
 {
-    private static int EnvironmentCommand(InstallPaths paths, string[] args)
+    private static FileStream Offline(InstallPaths paths)
     {
         paths.Prepare();
-        using var offline = new FileStream(
+        return new FileStream(
             Path.Combine(paths.Data, "writer.lock"),
             FileMode.OpenOrCreate,
             FileAccess.ReadWrite,
             FileShare.None
         );
+    }
+
+    private static int EnvironmentCommand(InstallPaths paths, string[] args)
+    {
+        using FileStream offline = Offline(paths);
         var registry = EnvironmentRegistry.Read(paths.Data, verify: false);
         if (args is ["environment", "list"])
         {
@@ -126,9 +131,12 @@ internal static partial class Administration
             throw new InvalidDataException(
                 "Expected registered workspace and read or write."
             );
-        int seconds = ParseEnvironmentOptions(args.Skip(4 + options), workspace, shared);
+        List<string> programs = [];
+        int seconds = ParseEnvironmentOptions(args.Skip(4 + options), workspace, shared, programs);
         Mount home = EnvironmentRegistry.Inspect(storage);
         registry.ValidateNew(home, paths.Data, paths.ConfigDir, name);
+        Mount[] mounts = programs.Select(path => EnvironmentRegistry.Inspect(path)).ToArray();
+        registry.ValidatePrograms(mounts, paths.Data, paths.ConfigDir, home);
         registry.Environments[name] = new(
             name,
             home,
@@ -136,20 +144,27 @@ internal static partial class Administration
             access,
             Guid.NewGuid().ToString("N"),
             shared,
-            seconds
+            seconds,
+            mounts
         );
     }
 
     private static int ParseEnvironmentOptions(
         IEnumerable<string> arguments,
         string? workspace,
-        Dictionary<string, string> shared
+        Dictionary<string, string> shared,
+        List<string> programs
     )
     {
         int seconds = 30;
         foreach (string option in arguments)
         {
             string[] pair = option.Split('=', 2);
+            if (pair is ["--programs", var path])
+            {
+                programs.Add(path);
+                continue;
+            }
             if (
                 pair is ["--timeout", var duration]
                 && int.TryParse(duration, out seconds)
@@ -162,7 +177,7 @@ internal static partial class Administration
                 || !AddSharedLocation(shared, relative, pair[0])
             )
                 throw new InvalidDataException(
-                    "Use --timeout=1..600 or --share-read=relative/path or "
+                    "Use --programs=/path, --timeout=1..600, --share-read=relative/path or "
                         + "--share-write=relative/path with a workspace."
                 );
         }

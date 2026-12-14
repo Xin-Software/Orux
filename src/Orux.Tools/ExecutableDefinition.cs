@@ -8,14 +8,20 @@ namespace Orux.Tools;
 
 // Only the administrator supplies the program and fixed arguments. Each schema
 // occupies exactly one argv position and names one required input property.
-internal sealed record ExecutableDefinition(
+/// <summary>Describes a program with literal and typed arguments.</summary>
+public sealed record ExecutableDefinition(
     string Name,
     string Description,
     string Executable,
     JsonElement[] Arguments,
-    bool Approval = false
+    bool Approval = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    JsonElement Output = default
 ) : IExecutableCommand
 {
+    /// <summary>Maximum combined size of all executable definitions in bytes.</summary>
+    public const int MaximumBytes = 65536;
+
     string IExecutableCommand.Protocol => "argv";
 
     private static readonly JsonSerializerOptions options = new()
@@ -27,37 +33,73 @@ internal sealed record ExecutableDefinition(
         RespectRequiredConstructorParameters = true,
     };
 
-    internal static IEnumerable<ExecutableDefinition> Read(string state)
+    /// <summary>Returns the authoritative definition file for this server.</summary>
+    public static string FilePath(string state) => Path.Combine(state, "executable-tools.json");
+
+    /// <summary>Reads one candidate definition without invoking the program.</summary>
+    public static ExecutableDefinition Parse(string path) => ReadFile<ExecutableDefinition>(path);
+
+    /// <summary>Loads the definition array and rejects ambiguous registrations.</summary>
+    public static ExecutableDefinition[] Read(string state)
     {
-        string path = Path.Combine(state, "executable-tools.json");
+        string path = FilePath(state);
         if (!File.Exists(path))
             return [];
+        ExecutableDefinition[] definitions = ReadFile<ExecutableDefinition[]>(path);
+        HashSet<string> names = [];
+        foreach (ExecutableDefinition definition in definitions)
+        {
+            if (definition == null)
+                throw new InvalidDataException("Expected an array of executable definitions.");
+            if (!names.Add(definition.Name))
+                throw new InvalidDataException($"Duplicate executable tool {definition.Name}.");
+        }
+        return definitions;
+    }
+
+    private static T ReadFile<T>(string path) where T : class
+    {
         if (!OperatingSystem.IsLinux())
             throw new InvalidDataException("Executable definitions require Linux MXC.");
         try
         {
-            byte[] data = Skills.ReadFile(path, 65536);
-            ExecutableDefinition[]? definitions =
-                JsonSerializer.Deserialize<ExecutableDefinition[]>(data, options);
-            if (definitions == null || definitions.Any(d => d == null))
-                throw new InvalidDataException("Expected an array in executable-tools.json.");
-            return definitions;
+            return JsonSerializer.Deserialize<T>(Skills.ReadFile(path, MaximumBytes), options)
+                ?? throw new InvalidDataException($"Expected a definition in {path}.");
         }
         catch (JsonException error)
         {
             throw new InvalidDataException(
-                $"Invalid executable-tools.json at line {error.LineNumber + 1}. "
-                    + "Check field names and types.",
+                $"Invalid {path} at line {error.LineNumber + 1}, field {error.Path}. "
+                    + "Check required fields, duplicate names and types.",
                 error
             );
         }
     }
 
-    public CallValue Input()
+    /// <summary>Checks both schemas and returns the current tool revision.</summary>
+    public string Validate()
     {
+        Input().CheckSchema();
+        _ = StructuredOutput;
+        return Identify(MxcRuntime.Digest(Approval)).Revision;
+    }
+
+    private JsonElement? StructuredOutput => Output.ValueKind == JsonValueKind.Undefined
+        ? null : ValueSchema.Compile(Output).Document;
+
+    JsonElement? IExecutableCommand.StructuredOutput => StructuredOutput;
+
+    CallValue IExecutableCommand.Input() => Input();
+
+    private CallValue Input()
+    {
+        if (BuiltInTools.Reserved(Name))
+            throw new InvalidDataException($"Built-in tool name {Name} is reserved.");
         if (!WorkflowDesign.Identifier(Name) || string.IsNullOrWhiteSpace(Description)
             || Description.Length > 512 || Arguments.Length > 64)
-            throw new InvalidDataException("Invalid executable tool definition.");
+            throw new InvalidDataException(
+                "Check name, description (1–512 characters) and arguments (up to 64)."
+            );
         Dictionary<string, JsonElement> fields = [];
         bool operands = false;
         foreach (JsonElement argument in Arguments)
@@ -106,7 +148,7 @@ internal sealed record ExecutableDefinition(
         return value;
     }
 
-    public Executable Bind(JsonElement input) =>
+    Executable IExecutableCommand.Bind(JsonElement input) =>
         new(Executable, Arguments.Select(a => Argument(a, input)).ToArray());
 
     private static string Argument(JsonElement argument, JsonElement input)
@@ -129,17 +171,16 @@ internal sealed record ExecutableDefinition(
         return value.GetBoolean() ? "true" : "false";
     }
 
-    public string Revision(string runtime)
+    (string Revision, ProgramIdentity? Identity) IExecutableCommand.Identify(string runtime) =>
+        Identify(runtime);
+
+    private (string Revision, ProgramIdentity Identity) Identify(string runtime)
     {
-        if (!OperatingSystem.IsLinux() || Path.GetDirectoryName(Executable) != "/usr/bin"
-            || Path.GetFullPath(Executable) != Executable)
-            throw new InvalidDataException("Expected a canonical Linux path in /usr/bin.");
-        if (!File.Exists(Executable) || new FileInfo(Executable).LinkTarget != null
-            || !File.GetUnixFileMode(Executable).HasFlag(UnixFileMode.OtherExecute))
-            throw new InvalidDataException("Expected an executable file directly in /usr/bin.");
-        using FileStream file = File.OpenRead(Executable);
-        byte[] binary = SHA256.HashData(file);
-        byte[] contract = JsonSerializer.SerializeToUtf8Bytes(new { runtime, binary, tool = this });
-        return Convert.ToHexStringLower(SHA256.HashData(contract));
+        (string target, byte[] binary) = ContainedFile.InspectExecutable(Executable);
+        byte[] contract = JsonSerializer.SerializeToUtf8Bytes(
+            new { runtime, target, binary, tool = this }
+        );
+        string revision = Convert.ToHexStringLower(SHA256.HashData(contract));
+        return (revision, new(target, Convert.ToHexStringLower(binary)));
     }
 }

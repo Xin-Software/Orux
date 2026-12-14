@@ -11,11 +11,14 @@ internal interface IExecutableCommand
     bool Approval { get; }
     CallValue Input();
     Executable Bind(JsonElement input);
-    string Revision(string runtime);
+    JsonElement? StructuredOutput { get; }
+    (string Revision, ProgramIdentity? Identity) Identify(string runtime);
 }
 
 internal sealed class ExecutableTool : GovernedTool
 {
+    private readonly ProgramIdentity? identity;
+    private readonly bool structured;
     private readonly MxcProvider provider;
     private readonly IExecutableCommand command;
     protected override CallValue Input { get; }
@@ -32,13 +35,16 @@ internal sealed class ExecutableTool : GovernedTool
         this.provider = provider;
         this.command = command;
         Input = command.Input();
+        (string revision, identity) = Identify();
+        JsonElement? output = command.StructuredOutput;
+        structured = output.HasValue;
         Descriptor = new(
             command.Name,
             "1",
             "process",
             "mxc",
             Input.ToolParameters(),
-            ProcessObservation.Schema,
+            output ?? ProcessObservation.Schema,
             command.Protocol,
             "environment",
             "none",
@@ -49,7 +55,7 @@ internal sealed class ExecutableTool : GovernedTool
             "tool",
             command.Name,
             1,
-            Revision(),
+            revision,
             command.Description
         )
         {
@@ -57,7 +63,20 @@ internal sealed class ExecutableTool : GovernedTool
         };
     }
 
-    internal string Revision() => command.Revision(MxcRuntime.Digest(command.Approval));
+    private (string Revision, ProgramIdentity? Identity) Identify() =>
+        command.Identify(MxcRuntime.Digest(command.Approval));
+
+    internal string Revision()
+    {
+        try
+        {
+            return Identify().Revision;
+        }
+        catch (InvalidDataException)
+        {
+            throw ValueSchema.Error(command.Name, "Executable missing or inaccessible.");
+        }
+    }
 
     private protected override void ValidateArguments(JsonElement arguments) =>
         _ = command.Bind(arguments);
@@ -71,13 +90,26 @@ internal sealed class ExecutableTool : GovernedTool
     )
     {
         ProcessObservation observation = await provider.Dispatch(
-            command.Bind(args),
+            command.Bind(args) with { Identity = identity },
             this,
             ledger,
             run,
             call,
             cancellation
         );
-        return observation.Result(ledger, run, call);
+        if (!structured)
+            return observation.Result(ledger, run, call);
+        if (observation.ExitCode != 0)
+            throw ValueSchema.Error(
+                command.Name,
+                $"Executable exited with code {observation.ExitCode}. "
+                    + "Check the program and its dependencies in the selected environment."
+            );
+        if (!observation.StdoutValidUtf8)
+            throw new InvalidDataException("Expected UTF-8 JSON on standard output.")
+            {
+                Data = { ["orux.diagnostic"] = "tool_output" },
+            };
+        return observation.Stdout;
     }
 }
