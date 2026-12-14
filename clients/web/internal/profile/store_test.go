@@ -54,3 +54,17 @@ func TestPrivateProfiles(t *testing.T) {
 		t.Fatal("symlink accepted")
 	}
 }
+
+func TestPrivateReadRejectsOversizedFile(t *testing.T) {
+	d := t.TempDir()
+	if err := os.Chmod(d, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const name = "large.json"
+	if err := os.WriteFile(filepath.Join(d, name), make([]byte, (1<<20)+1), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := read(d, name); err == nil {
+		t.Fatal("oversized private file accepted")
+	}
+}

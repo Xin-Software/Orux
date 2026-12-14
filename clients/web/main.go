@@ -19,7 +19,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
-
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -59,7 +58,10 @@ func main() {
 			fmt.Println(version)
 			return
 		case "update", "uninstall":
-			path, _ := os.Executable()
+			path, e := os.Executable()
+			if e != nil {
+				log.Fatal("cannot locate the installer: ", e)
+			}
 			script := filepath.Join(filepath.Dir(path), "install-web.sh")
 			args := []string{script}
 			if os.Args[1] == "uninstall" {

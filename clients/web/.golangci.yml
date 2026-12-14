@@ -1,0 +1,41 @@
+version: "2"
+run:
+  tests: true
+linters:
+  default: none
+  enable:
+    - staticcheck
+    - govet
+    - errcheck
+    - errorlint
+    - gosec
+    - revive
+    - unused
+    - gocritic
+    - gocyclo
+    - gocognit
+    - funlen
+    - dupl
+    - nolintlint
+  settings:
+    gocyclo:
+      min-complexity: 10
+    gocognit:
+      min-complexity: 15
+    funlen:
+      lines: 100
+      statements: 50
+    dupl:
+      threshold: 150
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    generated: disable
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+formatters:
+  enable:
+    - gofmt

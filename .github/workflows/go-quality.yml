@@ -1,0 +1,46 @@
+name: Go client quality
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  go-quality:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: clients/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: clients/web/go.mod
+          cache-dependency-path: clients/web/go.sum
+      - name: Verify dependencies
+        run: go mod verify
+      - name: Reject analyzer suppression directives
+        run: |
+          if grep -REn --include='*.go' '//[[:space:]]*(nolint|lint:ignore|lint:file-ignore|#nosec|gosec:disable)' .; then
+            exit 1
+          fi
+      - name: Static analysis
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.5.0
+          working-directory: clients/web
+          args: --timeout=5m
+      - name: Check formatting
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then
+            printf '%s\n' "$files"
+            exit 1
+          fi
+      - name: Race and coverage qualification
+        run: go test -race -coverprofile=coverage.out ./...
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-client-coverage
+          path: clients/web/coverage.out

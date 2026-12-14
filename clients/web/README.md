@@ -35,6 +35,14 @@ uv run --script tests/browser.py ./orux-web /path/to/Orux.AI --tls-gateway /tmp/
 
 A native browser installation can be selected with `--chromium /path/to/chrome`. The browser test creates disposable state, uses a local inference fixture, and stops only the processes it starts. Run with the module qualification host and `--module` to check third-party activity controls. Browser tooling and the test TLS gateway are development dependencies.
 
+## Static analysis
+
+Run `go vet ./...` and `go test -race ./...` from this directory.
+Install golangci-lint v2.5.0 and run `golangci-lint run ./...`.
+Run `golangci-lint fmt --diff` to check formatting.
+Resolve findings without adding suppressions or exclusions unless a maintainer approves them.
+Complexity limits are acceptance criteria, not instructions to split cohesive functions arbitrarily.
+
 ## Configuration and security
 
 Orux Web uses `$XDG_CONFIG_HOME/orux-web` (default `~/.config/orux-web`). Its TOML configuration contains the selected connection, display names, endpoints, credential references and the application preferences:

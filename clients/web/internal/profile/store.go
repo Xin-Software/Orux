@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/BurntSushi/toml"
 	"io"
 	"net"
 	"net/url"
@@ -17,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/BurntSushi/toml"
 )
 
 func ID() string { var b [24]byte; rand.Read(b[:]); return hex.EncodeToString(b[:]) }
@@ -76,7 +77,14 @@ func read(d, n string) ([]byte, error) {
 	if !i.Mode().IsRegular() || i.Mode().Perm() != 0600 || int(st.Uid) != os.Getuid() || st.Nlink != 1 || i.Size() > 1<<20 {
 		return nil, errors.New("expected a private credential or configuration file (0600)")
 	}
-	return io.ReadAll(f)
+	b, e := io.ReadAll(io.LimitReader(f, (1<<20)+1))
+	if e != nil {
+		return nil, e
+	}
+	if len(b) > 1<<20 {
+		return nil, errors.New("credential or configuration file exceeds 1 MiB")
+	}
+	return b, nil
 }
 func write(d, n string, b []byte) error {
 	if _, e := read(d, n); e != nil && !os.IsNotExist(e) {
