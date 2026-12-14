@@ -61,6 +61,27 @@ internal sealed record ProcessObservation(
     }
 }
 
+// Offline programs can only modify their disposable sandbox. Process exit alone
+// cannot confirm external effects for a command with network access.
+internal sealed class SandboxCall(
+    IToolOperations ledger,
+    string run,
+    string call,
+    string? workspace
+)
+{
+    internal void Dispatch() => ledger.LocalIntent(run, call);
+
+    internal void Confirm(int? exitCode, string? error) =>
+        ledger.SettleProcess(
+            run,
+            call,
+            new EnvironmentAccess("", "", "", workspace, false, false),
+            exitCode,
+            error
+        );
+}
+
 internal static class SandboxProcess
 {
     private const string CompletionMarker = "ORUX_EXIT=";
@@ -70,6 +91,7 @@ internal static class SandboxProcess
         CommandDefinition command,
         string input,
         CancellationToken ct,
+        SandboxCall receipt,
         int timeout = 8,
         string? script = null,
         int outputLimit = 8192,
@@ -92,6 +114,8 @@ internal static class SandboxProcess
             command.Network == "whitelist" ? new NetworkGrant(command.Targets!) : null;
         ConfigureSandbox(info, limits, grant, command.Network);
         ConfigureCommand(info, dir, script, packaged, workingDirectory, limits, command);
+        ct.ThrowIfCancellationRequested();
+        receipt.Dispatch();
         Stopwatch elapsed = Stopwatch.StartNew();
         using Process process =
             Process.Start(info) ?? throw new InvalidOperationException("sandbox_unavailable");
@@ -107,11 +131,16 @@ internal static class SandboxProcess
                     process.Kill(entireProcessTree: true);
             }
             catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                // The bounded exit check below still requires confirmation.
+            }
         }
         using CancellationTokenRegistration registration = deadline.Token.Register(Kill);
         Task<byte[]> Read(Stream stream, string name) =>
             ReadOutput(stream, name, deadline.Token, outputLimit, Kill, preview);
 
+        int? confirmedCode = null;
         Task<byte[]> stdout = Read(process.StandardOutput.BaseStream, "stdout");
         Task<byte[]> stderr = Read(process.StandardError.BaseStream, "stderr");
         try
@@ -124,6 +153,7 @@ internal static class SandboxProcess
             int code = process.ExitCode;
             if (packaged)
                 code = ReadExitCode(code, ref errors);
+            confirmedCode = code;
             return new(code, encoding.GetString(await stdout), errors, elapsed.ElapsedMilliseconds);
         }
         catch (OperationCanceledException)
@@ -134,7 +164,9 @@ internal static class SandboxProcess
         finally
         {
             Kill();
-            await process.WaitForExitAsync(CancellationToken.None);
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            if (command.Network == "none")
+                receipt.Confirm(confirmedCode, confirmedCode == null ? "process_failed" : null);
         }
     }
 

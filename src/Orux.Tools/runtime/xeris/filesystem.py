@@ -4,6 +4,7 @@ import fnmatch
 import os
 import stat
 import tempfile
+import warnings
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -95,33 +96,60 @@ def patch_file(
     _write(_path(path), result, True)
 
 
-def search_files(
-    pattern: str, limit: int = 4096, *, entries: int = 100000
-) -> Iterator[str]:
-    """Yield matching regular files with bounded traversal, skipping unreadable subtrees."""
+class SearchIncomplete(ValueError):
+    """The search omitted possible matches. Earlier results remain valid."""
+
+
+def _validate(pattern, **limits):
+    if not isinstance(pattern, str) or not pattern:
+        raise ValueError("expected a filename pattern")
+    for name, value in limits.items():
+        if type(value) is not int or value <= 0:
+            raise ValueError(f"expected positive {name}")
+
+
+def _walk(pattern: str, entries: int, *, strict: bool) -> Iterator[str]:
     pending = [Path(".")]
+    incomplete = False
     while pending:
         directory = pending.pop()
         try:
-            scan = os.scandir(directory)
-        except PermissionError:
+            with os.scandir(directory) as children:
+                for entry in children:
+                    entries -= 1
+                    if entries < 0:
+                        raise SearchIncomplete("tree limit")
+                    try:
+                        if os.name == "nt" and entry.is_junction():
+                            continue
+                        if entry.is_dir(follow_symlinks=False):
+                            pending.append(Path(entry.path))
+                        elif entry.is_file(follow_symlinks=False) and fnmatch.fnmatchcase(
+                            entry.name, pattern
+                        ):
+                            yield Path(entry.path).as_posix()
+                    except OSError:
+                        incomplete = True
+        except OSError:
             if directory == Path("."):
                 raise
-            continue
-        with scan as children:
-            for entry in children:
-                entries -= 1
-                if entries < 0:
-                    raise ValueError("tree limit")
-                if entry.is_dir(follow_symlinks=False):
-                    pending.append(Path(entry.path))
-                elif entry.is_file(follow_symlinks=False) and fnmatch.fnmatchcase(
-                    entry.name, pattern
-                ):
-                    if limit <= 0:
-                        return
-                    limit -= 1
-                    yield str(Path(entry.path))
+            incomplete = True
+    if incomplete:
+        if strict:
+            raise SearchIncomplete("unreadable entries")
+        warnings.warn("unreadable entries", RuntimeWarning, stacklevel=3)
+
+
+def search_files(
+    pattern: str, limit: int = 4096, *, entries: int = 100000
+) -> Iterator[str]:
+    """List up to limit files. Warn about unreadable entries."""
+    _validate(pattern, limit=limit, entries=entries)
+    for name in _walk(pattern, entries, strict=False):
+        yield name
+        limit -= 1
+        if not limit:
+            return
 
 
 def search_text(
@@ -131,25 +159,34 @@ def search_text(
     *,
     budget: int = 32 << 20,
     entries: int = 100000,
+    strict: bool = False,
 ) -> Iterator[str]:
-    """Yield file:line:snippet literal matches. Skip binary files and bound bytes scanned."""
-    if not query:
-        raise ValueError("empty query")
-    for name in search_files(pattern, entries, entries=entries):
-        size = Path(name).stat().st_size
-        if size > budget:
-            raise ValueError("search byte limit")
-        budget -= size
+    """Yield literal UTF-8 matches. Set strict to fail on unreadable directories."""
+    if not isinstance(query, str) or not query:
+        raise ValueError("expected a nonempty query")
+    _validate(pattern, limit=limit, entries=entries, budget=budget)
+    incomplete = False
+    for name in _walk(pattern, entries, strict=strict):
         try:
-            text = read_file(name, min(size, 1 << 20))
+            size = _path(name).stat().st_size
+            if size > min(budget, 1 << 20):
+                incomplete = True
+                continue
+            budget -= size
+            text = read_file(name, size)
         except UnicodeDecodeError:
+            continue
+        except (OSError, ValueError):
+            incomplete = True
             continue
         if "\0" in text:
             continue
         for line, value in enumerate(text.splitlines(), 1):
             offset = value.find(query)
             if offset >= 0:
+                if not limit:
+                    raise SearchIncomplete("match limit")
                 yield f"{name}:{line}: {value[offset : offset + 100]}"
                 limit -= 1
-                if limit <= 0:
-                    return
+    if incomplete:
+        raise SearchIncomplete("unreadable file or search byte limit")

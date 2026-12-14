@@ -8,6 +8,56 @@ namespace Orux.Tests;
 /// <summary>Checks native command execution with MXC.</summary>
 public sealed class NativeShellTests
 {
+    /// <summary>Cancellation before spawn has a definite outcome.</summary>
+    [Fact]
+    public async Task CancelledBeforeLaunch()
+    {
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        SandboxFailure error = await Assert.ThrowsAsync<SandboxFailure>(
+            () => MxcExecution.Supervise(
+                (_, _) => throw new InvalidOperationException(),
+                TimeSpan.FromSeconds(1),
+                cancelled.Token,
+                TimeSpan.FromSeconds(1)
+            )
+        );
+        Assert.Equal("cancelled", error.Message);
+    }
+
+    /// <summary>A kill request cannot establish exit or stream closure.</summary>
+    [Fact]
+    public async Task StalledCleanupRemainsUnconfirmed()
+    {
+        var stalled = new TaskCompletionSource<ProcessObservation>();
+        using var cancellation = new CancellationTokenSource();
+        var started = new TaskCompletionSource<CancellationToken>();
+        Task<ProcessObservation> operation = MxcExecution.Supervise(
+            (stop, _) =>
+            {
+                started.SetResult(stop);
+                return stalled.Task;
+            },
+            TimeSpan.FromMinutes(1),
+            cancellation.Token,
+            TimeSpan.FromMilliseconds(50)
+        );
+        CancellationToken termination = await started.Task;
+        cancellation.Cancel();
+        try
+        {
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => operation.WaitAsync(TimeSpan.FromSeconds(5))
+            );
+            Assert.Equal("process_settlement_uncertain", error.Message);
+            Assert.True(termination.IsCancellationRequested);
+        }
+        finally
+        {
+            stalled.SetCanceled();
+        }
+    }
+
     /// <summary>Checks shell isolation and the Python environment.</summary>
     [Fact]
     public async Task NativeShellAndIsolatedPython()

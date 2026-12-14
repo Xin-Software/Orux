@@ -13,6 +13,28 @@ from xeris import filesystem as files
 
 
 class Files(unittest.TestCase):
+    def test_search_preserves_partial_results(self):
+        from contextlib import chdir
+        from xeris.entry import dispatch
+
+        with TemporaryDirectory() as directory, chdir(directory):
+            Path("large").write_bytes(b"x" * ((1 << 20) + 1))
+            Path("binary").write_bytes(b"hit\0")
+            Path("bad").write_bytes(b"\xff")
+            Path("nested").mkdir()
+            Path("nested/useful").write_text("hit")
+            self.assertEqual(
+                dispatch("workspace_search", {"query": "hit"}),
+                {"matches": ["nested/useful:1: hit"], "truncated": True},
+            )
+            self.assertEqual(list(files.search_text("hit", "useful", budget=3)), ["nested/useful:1: hit"])
+            for options in ({"entries": 1}, {"budget": 2}):
+                with self.assertRaises(files.SearchIncomplete):
+                    list(files.search_text("hit", **options))
+            for options in ({"limit": 0}, {"budget": -1}, {"entries": False}):
+                with self.assertRaises(ValueError):
+                    list(files.search_text("hit", **options))
+
     def test_operations(self):
         with TemporaryDirectory() as directory:
             previous = Path.cwd()

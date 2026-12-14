@@ -307,6 +307,8 @@ file sealed class WorkspaceTool : GovernedTool
             ContainedFile.Validate(path.GetString()!);
         if (write)
             ledger.ReserveWorkspaceWrite(run, call, id, 8192);
+        else
+            ledger.LocalIntent(run, call);
         var access = new EnvironmentAccess(
             "",
             "",
@@ -325,8 +327,7 @@ file sealed class WorkspaceTool : GovernedTool
                 Array.Empty<object>(),
                 cancellation
             );
-            if (write)
-                ledger.SettleProcess(run, call, access, result.ExitCode, null);
+            ledger.SettleProcess(run, call, access, result.ExitCode, null);
             if (result.ExitCode != 0)
                 throw new InvalidDataException("workspace_operation_failed");
             output.Validate(result.Stdout);
@@ -334,8 +335,7 @@ file sealed class WorkspaceTool : GovernedTool
         }
         catch (SandboxFailure ex)
         {
-            if (write)
-                ledger.SettleProcess(run, call, access, null, ex.Message);
+            ledger.SettleProcess(run, call, access, null, ex.Message);
             cancellation.ThrowIfCancellationRequested();
             throw new InvalidDataException(ex.Message);
         }
@@ -494,6 +494,7 @@ internal static class WorkspaceFiles
             throw new InvalidDataException("invalid_search");
         var matches = new List<string>();
         int remaining = 4 * 1024 * 1024;
+        bool truncated = false;
         foreach ((string Path, bool Directory) entry in ContainedFile.Walk(
             rootPath,
             ct
@@ -501,21 +502,24 @@ internal static class WorkspaceFiles
             e => !e.Directory
         ))
         {
-            byte[] bytes = ContainedFile.Read(
-                rootPath,
-                entry.Path,
-                Math.Min(
-                remaining,
-                1024 * 1024
-            )
-            );
+            byte[] bytes;
+            try
+            {
+                bytes = ContainedFile.Read(rootPath, entry.Path, Math.Min(remaining, 1024 * 1024));
+            }
+            catch (Exception ex)
+                when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                truncated = true;
+                continue;
+            }
             remaining -= bytes.Length;
             if (bytes.Contains((byte)0))
                 continue;
             if (FindMatches(bytes, entry.Path, query, matches))
                 return new { matches, truncated = true };
         }
-        return new { matches, truncated = false };
+        return new { matches, truncated };
     }
 
     private static bool FindMatches(byte[] bytes, string path, string query, List<string> matches)

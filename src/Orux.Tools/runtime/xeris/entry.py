@@ -27,10 +27,14 @@ def dispatch(tool, args):
     if tool == "workspace_search":
         if len(args["query"]) > 256:
             raise ValueError("invalid_search")
-        matches = list(
-            fs.search_text(args["query"], limit=25, budget=4 << 20, entries=512)
-        )
-        return {"matches": matches[:24], "truncated": len(matches) > 24}
+        matches = []
+        try:
+            matches.extend(
+                fs.search_text(args["query"], limit=24, budget=4 << 20, entries=512, strict=True)
+            )
+        except fs.SearchIncomplete:
+            return {"matches": matches, "truncated": True}
+        return {"matches": matches, "truncated": False}
     if tool == "workspace_create":
         fs.create_file(args["path"], args["text"])
     elif tool == "workspace_patch":

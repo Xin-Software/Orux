@@ -157,7 +157,8 @@ file sealed class LocalToolInvocation(
         using JsonDocument json = JsonDocument.Parse(prompt);
         JsonElement p = json.RootElement;
         string? op = Fields.Text(p, "operation", 32);
-        string dir = Path.Combine(workspaces, store.Workspace(run));
+        string workspace = store.Workspace(run);
+        string dir = Path.Combine(workspaces, workspace);
         Directory.CreateDirectory(dir);
         Skills.CheckPath(dir);
         switch (op)
@@ -219,13 +220,12 @@ file sealed class LocalToolInvocation(
                     throw new InvalidOperationException("command_denied");
                 store.DemandResource(run, "command", command.Name);
                 string stdin = Fields.Text(p, "stdin", 4096) ?? "";
-                if (command.Network != "none")
-                    store.LocalIntent(run, call);
                 ProcessObservation result = await SandboxProcess.RunProcess(
                     dir,
                     command,
                     stdin,
-                    ct
+                    ct,
+                    new SandboxCall(store, run, call, workspace)
                 );
                 if (result.ExitCode != 0)
                     throw new InvalidOperationException("sandbox_command_failed");

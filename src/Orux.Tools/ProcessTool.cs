@@ -154,6 +154,7 @@ internal sealed class ProcessTool : GovernedTool
                 "stdin"
             ).GetString()!,
                 cancellation,
+                new SandboxCall(ledger, run, call, workspace),
                 deadline,
                 outputLimit: 32768,
                 packaged: true,

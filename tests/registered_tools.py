@@ -1069,6 +1069,15 @@ def exercise(directory, live_model=None, simulator=None):
             )["state"]
             == "failed"
         )
+        large = workspace / "large.txt"
+        large.write_bytes(b"x" * ((1 << 20) + 1))
+        try:
+            result = test_tool("workspace_search", {"query": "sum(values)"})["result"]
+            assert result["truncated"] and any(
+                match.startswith("src/report.py:") for match in result["matches"]
+            ), result
+        finally:
+            large.unlink()
         protected = directory / "outside"
         protected.write_text("private")
         (workspace / "linked").symlink_to(protected)

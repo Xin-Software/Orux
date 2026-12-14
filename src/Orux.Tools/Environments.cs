@@ -236,10 +236,7 @@ internal static class MxcRuntime
                 Request(Path.Combine(Library, "probe.py"), Library, null, false, null);
             if (Windows && MxcContainer.Probe(request).Tier == null)
                 return false;
-            using MxcProcess probe = MxcContainer.Spawn(request);
-            probe.StandardInput?.Dispose();
-            WaitResult result = probe.Wait();
-            return result.ExitCode == 0 && !result.TimedOut;
+            return MxcExecution.Run(request, [], default).GetAwaiter().GetResult().ExitCode == 0;
         }
         catch (Exception)
         {
@@ -348,7 +345,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry) : IExecutionEnvi
             paths.Shared,
             paths.Seconds
         );
-        return await MxcExecution.Run(request, payload, paths.Seconds, cancellation);
+        return await MxcExecution.Run(request, payload, cancellation);
     }
 
     private sealed record LaunchPaths(
@@ -421,76 +418,6 @@ internal sealed class MxcProvider(EnvironmentRegistry registry) : IExecutionEnvi
         return (workspace, shared);
     }
 }
-
-file static class MxcExecution
-{
-    internal static async Task<ProcessObservation> Run(
-        ContainerRequest request,
-        byte[] payload,
-        int seconds,
-        CancellationToken cancellation
-    )
-    {
-        cancellation.ThrowIfCancellationRequested();
-        var timer = Stopwatch.StartNew();
-        using MxcProcess process = MxcContainer.Spawn(request);
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellation,
-            deadline.Token
-        );
-        using CancellationTokenRegistration signal = stop.Token.Register(
-            () =>
-        {
-            try
-            {
-                process.Kill();
-            }
-            catch (Exception)
-            { /* Wait and pipe closure still required. */
-            }
-        }
-        );
-        bool overflow = false;
-        async Task<string> Read(Stream stream)
-        {
-            byte[] bytes = new byte[32769];
-            int count = await stream.ReadAtLeastAsync(bytes, bytes.Length, false);
-            if (count == bytes.Length)
-            {
-                overflow = true;
-                stop.Cancel();
-                await stream.CopyToAsync(Stream.Null);
-            }
-            return System.Text.Encoding.UTF8.GetString(bytes, 0, count);
-        }
-        Task<string> stdout = Read(process.StandardOutput!);
-        Task<string> stderr = Read(process.StandardError!);
-        try
-        {
-            using Stream stdin = process.StandardInput!;
-            await stdin.WriteAsync(payload);
-        }
-        catch (Exception)
-        {
-            stop.Cancel();
-            await process.WaitAsync();
-            await Task.WhenAll(stdout, stderr);
-            throw;
-        }
-        WaitResult result = await process.WaitAsync();
-        await Task.WhenAll(stdout, stderr);
-        if (cancellation.IsCancellationRequested)
-            throw new SandboxFailure("cancelled");
-        if (overflow)
-            throw new SandboxFailure("output_limit");
-        if (result.TimedOut || deadline.IsCancellationRequested)
-            throw new SandboxFailure("timeout");
-        return new(result.ExitCode, await stdout, await stderr, timer.ElapsedMilliseconds);
-    }
-}
-
-internal sealed class SandboxFailure(string reason) : Exception(reason);
 
 internal sealed class ShellTool : GovernedTool
 {

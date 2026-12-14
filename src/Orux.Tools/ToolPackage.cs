@@ -151,10 +151,14 @@ public sealed class ToolPackage : GovernedTool
         try
         {
             string? scriptPath = await PrepareScript(temp, cancellation);
-            string? workspace = PrepareWorkspace(temp, ledger, run, cancellation);
+            string? workspace = SelectWorkspace(ledger, run);
+            string? directory = workspace == null
+                ? null
+                : WorkspaceFiles.Snapshot(state!, workspace, temp, cancellation);
             ProcessObservation observed = await PackageProcess.Execute(
                 command,
                 exec,
+                directory,
                 workspace,
                 scriptPath,
                 stdin,
@@ -201,22 +205,14 @@ public sealed class ToolPackage : GovernedTool
         return scriptPath;
     }
 
-    private string? PrepareWorkspace(
-        DirectoryInfo temp,
-        IToolOperations ledger,
-        string run,
-        CancellationToken cancellation
-    )
+    private string? SelectWorkspace(IToolOperations ledger, string run)
     {
-        string? workspace = null;
-        if (manifest.Permissions.Workspace == "read")
-        {
-            string selected = ledger.SelectedWorkspace(run, false);
-            if (ledger.WorkspaceDirectory(run) != null)
-                throw new InvalidOperationException("tool_requires_full_workspace");
-            workspace = WorkspaceFiles.Snapshot(state!, selected, temp, cancellation);
-        }
-        return workspace;
+        if (manifest.Permissions.Workspace != "read")
+            return null;
+        string selected = ledger.SelectedWorkspace(run, false);
+        if (ledger.WorkspaceDirectory(run) != null)
+            throw new InvalidOperationException("tool_requires_full_workspace");
+        return selected;
     }
 }
 
@@ -261,6 +257,7 @@ file static class PackageProcess
     internal static async Task<ProcessObservation> Execute(
         CommandDefinition command,
         Execution exec,
+        string? directory,
         string? workspace,
         string? scriptPath,
         string stdin,
@@ -273,10 +270,11 @@ file static class PackageProcess
     {
         long sequence = 0;
         return await SandboxProcess.RunProcess(
-            workspace,
+            directory,
             command,
             stdin,
             cancellation,
+            new SandboxCall(ledger, run, call, workspace),
             exec.TimeoutSeconds,
             scriptPath,
             exec.Protocol == "command" ? 32768 : Capacity.Current.ToolBytes,
