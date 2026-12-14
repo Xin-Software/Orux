@@ -34,3 +34,13 @@ SQLite admits attempts under the existing writer transaction across the root and
 Managed Agent reads only its workflow, revision and activity checkpoint. The transcript page size is a presentation limit. Neither inference activity reads historical run rows. Select complete turns at each request after adding tool and schema costs. Keep governing messages, the latest user turn and its tool exchanges, preferring the initial objective over older intermediate turns. Request omissions leave the SDK checkpoint untouched. On checkpoint overflow use the SDK history provider and binary search the same turn boundaries against actual serialized session bytes. The serialized SDK state has different framing from a request. Only the selected checkpoint proceeds to the existing session transaction. Occurrence compaction describes the most recent omission.
 
 The typed envelope ceiling is a fixed aggregate bound even for arrays of Context. New values above the ordinary limit separately account for actual Context nodes, declared portable message arrays and matching text projections. All other fields and metadata share the general value allowance. Restoration retains the existing safety envelope.
+
+### Provider rejection
+
+Local validation and cancellation before reservation do not consume a provider attempt.
+After dispatch, an HTTP error can identify a failure reason without proving zero usage.
+The shared OpenAI-compatible transport accepts different endpoints.
+No common rejection receipt guarantees that execution never started.
+Keep reservations when usage lacks trustworthy confirmation.
+A partial completion with valid usage settles before Orux reports incomplete output.
+Estimated token counts cannot enforce exact financial limits.

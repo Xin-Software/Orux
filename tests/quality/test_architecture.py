@@ -21,6 +21,10 @@ class ArchitectureTests(unittest.TestCase):
     def test_forbidden_edges(self):
         for module, dependency in [
             ("Orux.Core", "Orux.Hosting"),
+            ("Orux.Core", "Microsoft.Mxc.Sdk"),
+            ("Orux.AI.Module", "Microsoft.Mxc.Sdk"),
+            ("Orux.Elsa", "Microsoft.Mxc.Sdk"),
+            ("Orux.Tools", "Dapper"),
             ("Orux.Core", "Elsa.Workflows.Core"),
             ("Orux.Core", "Microsoft.AspNetCore.Http"),
             ("Orux.Elsa", "Orux.Persistence.Sqlite"),

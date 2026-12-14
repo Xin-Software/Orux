@@ -12,9 +12,10 @@ import (
 
 func TestNegotiationAndCorrelation(t *testing.T) {
 	for _, tc := range []struct {
+		rpc         string
 		version, id int
 		ok          bool
-	}{{1, 1, true}, {2, 1, false}, {1, 2, false}} {
+	}{{"2.0", 1, 1, true}, {"2.0", 2, 1, false}, {"2.0", 1, 2, false}, {"1.0", 1, 1, false}} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Header.Get("Authorization") != "Bearer runner" {
 				http.Error(w, "unauthorized", 401)
@@ -35,7 +36,7 @@ func TestNegotiationAndCorrelation(t *testing.T) {
 			if request.Method != "initialize" || request.ID != 1 {
 				t.Error("missing initialization")
 			}
-			wsjson.Write(r.Context(), ws, map[string]any{"id": tc.id, "result": map[string]any{"protocolVersion": tc.version, "features": []string{"sessions", "execution-records"}}})
+			wsjson.Write(r.Context(), ws, map[string]any{"jsonrpc": tc.rpc, "id": tc.id, "result": map[string]any{"protocolVersion": tc.version, "features": []string{"sessions", "execution-records"}}})
 		}))
 		c := Client{Endpoint: "ws" + strings.TrimPrefix(server.URL, "http"), Token: "runner"}
 		s, e := c.Connect(context.Background())

@@ -53,6 +53,7 @@ internal sealed class GuardedClient(
         );
         ConfigureLimits(options);
         int reservation = inputCap ?? estimate;
+        cancellationToken.ThrowIfCancellationRequested();
         string attempt = Reserve(requestBytes, reservation, ModelEvidence.Prompt(history, options));
         using System.Diagnostics.Activity? span = Observability.Source.StartActivity(
             "provider.call"

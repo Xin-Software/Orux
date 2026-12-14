@@ -91,11 +91,13 @@ func (s *Socket) Call(ctx context.Context, method string, p, out any) error {
 		return errors.New("connection interrupted; inspect the server before retrying")
 	}
 	var reply struct {
-		ID     int
-		Result json.RawMessage
-		Error  *RPCError
+		JSONRPC string
+		ID      int
+		Result  json.RawMessage
+		Error   *RPCError
 	}
-	if e := wsjson.Read(ctx, s.ws, &reply); e != nil || reply.ID != s.next {
+	if e := wsjson.Read(ctx, s.ws, &reply); e != nil || reply.ID != s.next ||
+		reply.JSONRPC != "2.0" || (reply.Error == nil) == (reply.Result == nil) {
 		return errors.New("response unavailable; inspect the server before retrying")
 	}
 	if reply.Error != nil {

@@ -23,10 +23,12 @@ def architecture(module, dependency):
     ):
         reason = "Keep inference SDKs in the AI module and its executable."
     if module in {"Orux.Core", "Orux.Elsa", "Orux.Tools", "Orux.AI.Module"} and name.startswith(
-        ("microsoft.data.sqlite", "sqlitepclraw", "system.data.sqlite", "elsa.persistence",
+        ("dapper", "microsoft.data.sqlite", "sqlitepclraw", "system.data.sqlite", "elsa.persistence",
          "microsoft.entityframeworkcore", "orux.persistence")
     ):
         reason = "Use Core persistence contracts. The ledger and host own database access."
+    if module in {"Orux.Core", "Orux.Elsa", "Orux.AI.Module", "Orux.Persistence.Sqlite"} and name.startswith("microsoft.mxc"):
+        reason = "Keep process containment in the tools module."
     if reason:
         return f"{module} references {dependency}. {reason}"
 
