@@ -123,8 +123,8 @@ file static class HostConfiguration
         builder.Services.AddSingleton(new ExecutionConcurrency(slots));
         Catalog catalog = capabilities ?? new Catalog();
         builder.Services.AddSingleton(catalog);
-        catalog.RegisterPrincipal(principals.Runner);
-        catalog.RegisterPrincipal(principals.Operator);
+        catalog.Access.Register(principals.Runner);
+        catalog.Access.Register(principals.Operator);
         builder.Services.AddSingleton(principals);
         builder.Logging.SetMinimumLevel(
             Enum.Parse<LogLevel>(config["ORUX_LOG_LEVEL"] ?? "Warning", true)

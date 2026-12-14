@@ -504,30 +504,17 @@ internal sealed class FixtureClient : IChatClient
         ChatOptions? options
     )
     {
-        ChatMessage message;
-        switch (last)
-        {
-            case { Role: var role } when options?.Tools?.Any(t => t.Name == "service_name") == true
-                && role != ChatRole.Tool:
-                message = new(
-                    ChatRole.Assistant,
-                    [new FunctionCallContent("fixture-name", "service_name")]
-                );
-                break;
-            case var _ when last.Contents.OfType<FunctionResultContent>()
-                .FirstOrDefault(t => t.CallId == "fixture-workflow") is { } receipt:
-                {
-                    message = Receipt(receipt, options, messages);
-                    break;
-                }
-            default:
-                message = new(
-                    ChatRole.Assistant,
-                    last.Role == ChatRole.Tool ? "orux" : "fixture: " + last.Text
-                );
-                break;
-        }
-        return message;
+        if (options?.Tools?.Any(t => t.Name == "service_name") == true
+            && last.Role != ChatRole.Tool)
+            return new(
+                ChatRole.Assistant,
+                [new FunctionCallContent("fixture-name", "service_name")]
+            );
+        if (last.Contents.OfType<FunctionResultContent>()
+            .FirstOrDefault(t => t.CallId == "fixture-workflow") is { } receipt)
+            return Receipt(receipt, options, messages);
+        string reply = last.Role == ChatRole.Tool ? "orux" : "fixture: " + last.Text;
+        return new(ChatRole.Assistant, reply);
     }
 
     private static ChatMessage Receipt(

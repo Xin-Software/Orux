@@ -1,58 +1,90 @@
-# Coding standards
+# C# coding standards
 
-- Build with warnings treated as errors.
-- Keep C# source within 100 columns, counting tabs at four-column stops.
-- Use an explicit local type when the initializer does not make the type apparent. Use explicit
-  built-in types.
-- Document public classes and methods with XML summaries. StyleCop also checks exposed members
-  such as properties and constructors.
-- Cover remaining values with a fallback in switch statements and expressions. Handle named enum
-  members explicitly.
-- Use statically checked types throughout. Avoid `dynamic`.
-- When a parameter or argument list wraps, put each item and the closing delimiter on separate
-  lines.
-- Put `if` and `return` statements on their own lines.
-- Use pattern matching when a conditional would need two or more `else if` branches.
-- Remove unused `using` directives.
-
-## SonarAnalyzer rules
-
-SonarAnalyzer runs during C# lint. The rule settings are in `.editorconfig` and
-`SonarLint.xml`.
-
-| Rule | Requirement |
-| --- | --- |
-| `S110` | Limit classes to five ancestors. |
-| `S1200` | Limit a class to 30 type dependencies. |
-| `S1541` | Keep cyclomatic complexity at or below 15. |
-| `S3776` | Keep method cognitive complexity at or below 15. |
-| `S1067` | Use at most three conditional operators in an expression. |
-| `S3358` | Use a separate statement or pattern matching for nested ternaries. |
-| `S1125` | Remove redundant Boolean literals. |
-| `S1854` | Remove assignments whose values are never used. |
-
-## Analyzer scope and exceptions
-
-The SDK checks ordinary builds. The lint build adds the rules selected in `.editorconfig`
-and `SonarLint.xml`. The lint and editor profile in `lint/roslyn.globalconfig` keeps unselected
-analyzer defaults out of this profile. Both builds treat warnings as errors.
-
-- In `.editorconfig`, `IDE0011` stays off because braces are optional. `ORUX004` checks line breaks.
-- `CS1591` covers public documentation, including implicit public interface members.
-  `SA1604` checks summaries. `stylecop.json` excludes private and internal elements.
-  The profile excludes the overlapping `SA1600` check and other StyleCop defaults.
-  The lint build always generates XML documentation, so it does not need `SA0001`.
-- The pinned Agent Framework marks two required options as experimental.
-  Each assignment locally suppresses `MAAI001` and immediately restores it.
-  - `src/Orux.AI.Module/ModelRequest.cs` sets `EnableInvocableFunctionBypassing` so local
-    functions can run alongside externally handled calls.
-  - `tests/qualification/HarnessReview/Program.cs` sets `DisableCompaction` to preserve the full
-    session history for the comparison.
-
-## Verification
-
-Run `python3 scripts/lint.py` from the repository root. Use the SDK from `global.json`,
-Python 3, and Node.js with npm. The command checks all tracked and non-ignored untracked C#
-files. It restores locked packages, checks formatting, and rebuilds the solution and standalone
-projects in lint mode. Any violation fails the check, including violations on unchanged lines.
+Read these rules before changing C# code. Run `python3 scripts/lint.py` from the repository root.
+Use Git, Python 3.10 or later and the .NET SDK from `global.json`.
 Pull requests and pushes to main run the same command.
+
+## Mandatory checks
+
+- Treat warnings as errors, except for the advisory measurements below.
+- Keep lines within 100 columns. Tabs advance to four-column stops (`ORUX001`).
+- Use explicit built-in types. Use an explicit local type when the initializer obscures the type.
+- Use statically checked types. `ORUX002` rejects the dynamic type but permits unrelated names.
+- Document public classes, methods and other exposed members with XML summaries.
+- Handle named enum members explicitly. Switch expressions must cover other values too.
+  Switch statements can ignore irrelevant values. Reject unexpected values when an operation
+  needs exhaustive handling. Avoid empty defaults.
+- Start each `if` and `return` on its own line. Use a new line after each condition
+  and before the body of an `else` (`ORUX004`). Braces remain optional.
+- When a parameter or argument list wraps, start each item on a separate line.
+  Put the closing delimiter on its own line (`ORUX005`). This includes attribute arguments.
+- Prefer pattern matching when it improves readability. Use `else if` chains where they read better.
+- Remove unused imports.
+
+## Analysis and measurements
+
+The ordinary build uses the SDK profile without Sonar. Lint enables code style and XML documentation.
+`.editorconfig` selects mandatory diagnostics. `lint/roslyn.globalconfig` excludes unselected defaults
+from the lint and editor profile. `Directory.Build.props` pins the analyzers.
+
+`SonarLint.xml` sets the numerical limits. Keep inheritance shallow (S110) and dependencies
+focused (S1200). Limit independent paths (S1541), cognitive complexity (S3776) and conditional
+operators (S1067). Avoid nested ternaries (S3358), redundant Boolean literals (S1125)
+and dead assignments (S1854).
+
+`lint/advisory.globalconfig` selects four measurements. Only these warnings allow lint to pass.
+
+| Rule | Review question |
+| --- | --- |
+| S104 | Does this file combine unrelated responsibilities? |
+| S107 | Do these parameters express a coherent operation? Review injected services separately. |
+| S134 | Can early exits make nested control flow easier to follow? |
+| S138 | Does this method combine distinct operations? Consider SQL and registration lists separately. |
+
+Do not split cohesive code or hide dependencies to reduce a count.
+Sonar counts code lines, excluding blank lines and comments.
+The installed S3776 uses the method threshold for accessor detection and the property threshold
+for its message. Keep both values equal.
+
+## Architecture
+
+The checks use project declarations and resolved MSBuild references, including transitive references.
+These reveal unwanted dependencies even before code calls them.
+[ArchUnitNET](https://github.com/TNG/ArchUnitNET) and [NetArchTest](https://github.com/BenMorris/NetArchTest)
+offer type-level tests. The current constraints need only project information and .NET reflection.
+
+- Keep project references acyclic so projects can build independently in dependency order.
+- Core defines contracts. Keep the host, ASP.NET, Elsa and adapters outside Core.
+- The SQLite ledger implements Core contracts independently of Elsa.
+  Keep database access in persistence and host integration code.
+- Elsa depends on Core. Tools and AI activities use Core and Elsa contracts.
+  Keep those adapters independent so hosts can compose them separately.
+- Keep inference libraries in the AI module and executable. The base service must work without them.
+- Preserve the public registration methods on `IOruxModule`. New required methods break existing
+  extensions. Review other public additions individually. The tests do not freeze the entire API.
+
+See [the architecture reference](docs/architecture.md) for the design.
+
+## Exceptions and review
+
+- `.editorconfig` disables IDE0011 for optional braces. CS1591 covers missing public documentation,
+  including implicit interface members. SA1604 checks summaries. `stylecop.json` excludes private
+  and internal elements. SA1600 overlaps CS1591. Lint always emits XML, so SA0001 adds no coverage.
+- `lint/rules/SwitchDefaults.cs` suppresses IDE0010 only when Roslyn reports no missing named cases.
+  This replaces the unconditional default requirement (ORUX003). ORUX006 no longer mandates patterns.
+- The pinned Agent Framework marks two required settings experimental. Each assignment immediately
+  restores MAAI001.
+  - `src/Orux.AI.Module/ModelRequest.cs` enables local functions alongside externally handled calls
+    through `EnableInvocableFunctionBypassing`.
+  - `tests/qualification/HarnessReview/Program.cs` sets `DisableCompaction` to compare full histories.
+
+Lint restores locked packages and checks formatting across solution and standalone projects.
+It rebuilds one combined graph in separate output directories. It checks compiler inputs against
+tracked and non-ignored untracked sources. It rejects local overrides and suppression markers.
+The SDK builds the lint tool before loading its analyzers into the other projects.
+Regression tests compile temporary fixtures, including changed thresholds, to detect ignored settings.
+
+Obtain explicit approval for any suppression or weaker check. Document its location and rationale.
+Repository scripts cannot protect themselves from edits. Configure [GitHub code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
+for shared settings, lint code, quality tests and workflows. Require independent owner review
+and the lint check on the protected branch. Restrict bypass permissions.

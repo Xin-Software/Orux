@@ -1,0 +1,7 @@
+is_global = true
+
+# Measurements only. Directory.Build.props exempts these from promotion to errors.
+dotnet_diagnostic.S104.severity = warning
+dotnet_diagnostic.S107.severity = warning
+dotnet_diagnostic.S134.severity = warning
+dotnet_diagnostic.S138.severity = warning

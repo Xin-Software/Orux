@@ -150,7 +150,7 @@ public sealed partial class RunStore : IWorkflowInvocations
                 {
                     Scope(parent, ""),
                     block?.Run == parent ? Scope(parent, block.Value.Block) : null,
-                    Catalog.SubjectGrants(owner)?.ToArray(),
+                    Catalog.Access.For(owner)?.ToArray(),
                 }.OfType<string[]>();
                 SaveScope(
                     child.RunId,

@@ -265,19 +265,14 @@ public sealed class ValueSchema
             ? (int)limit : throw Error(path, $"Invalid {key}.");
     }
 
-    private static bool AllowAdditional(JsonElement schema, string path) =>
-        !schema.TryGetProperty("additionalProperties", out JsonElement ap) || ap.ValueKind switch
-        {
-            JsonValueKind.True => true,
-            JsonValueKind.False => false,
-            JsonValueKind.Undefined => throw Error(path, "Expected boolean additionalProperties."),
-            JsonValueKind.Object => throw Error(path, "Expected boolean additionalProperties."),
-            JsonValueKind.Array => throw Error(path, "Expected boolean additionalProperties."),
-            JsonValueKind.String => throw Error(path, "Expected boolean additionalProperties."),
-            JsonValueKind.Number => throw Error(path, "Expected boolean additionalProperties."),
-            JsonValueKind.Null => throw Error(path, "Expected boolean additionalProperties."),
-            _ => throw Error(path, "Expected boolean additionalProperties.")
-        };
+    private static bool AllowAdditional(JsonElement schema, string path)
+    {
+        if (!schema.TryGetProperty("additionalProperties", out JsonElement value))
+            return true;
+        if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw Error(path, "Expected boolean additionalProperties.");
+        return value.GetBoolean();
+    }
 
     private void LoadProperties(
         JsonElement schema,
@@ -443,7 +438,8 @@ public sealed class ValueSchema
                 child.ValidateNode(field.Value, path + "." + field.Name);
             else if (!additional)
                 throw Error(path, "Unexpected property.");
-            else ValidateExtra(field.Value, path, 1);
+            else
+                ValidateExtra(field.Value, path, 1);
         }
         foreach (string name in required)
             if (!seen.Contains(name))

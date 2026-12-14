@@ -162,8 +162,9 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim slot) 
             case JsonValueKind.True:
             case JsonValueKind.False:
             case JsonValueKind.Null:
+                return;
             default:
-                break;
+                throw new InvalidDataException("Cannot inspect an unknown JSON value kind.");
         }
     }
 

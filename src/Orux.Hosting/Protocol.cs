@@ -350,21 +350,6 @@ file sealed class RpcSession(
         };
     }
 
-    private object? ExecutionRequest(string method, JsonElement p) =>
-        method switch
-        {
-            "execution/subscribe" or "execution/unsubscribe" => Subscribe(method, p),
-            "execution/history" or "execution/metrics" or "execution/annotate" => ExecutionData(
-                method,
-                p
-            ),
-            "execution/topology" or "execution/artifacts" or "execution/artifact" => ExecutionData(
-                method,
-                p
-            ),
-            _ => ExecutionRecord(method, p),
-        };
-
     private static bool Boolean(JsonElement value, string error = "expected_boolean")
     {
         if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
@@ -452,10 +437,13 @@ file sealed class RpcSession(
         }
     }
 
-    private object? ExecutionData(string method, JsonElement p)
+    private object? ExecutionRequest(string method, JsonElement p)
     {
         switch (method)
         {
+            case "execution/subscribe":
+            case "execution/unsubscribe":
+                return Subscribe(method, p);
             case "execution/history":
                 long limit = Fields.Number(p, "limit", 16);
                 if (limit > 32)
@@ -509,7 +497,7 @@ file sealed class RpcSession(
                     Fields.Number(p, "offset", 0)
                 );
             default:
-                throw new RpcError(-32601, "method_not_found");
+                return ExecutionRecord(method, p);
         }
     }
 

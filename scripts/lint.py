@@ -1,96 +1,88 @@
 #!/usr/bin/env python3
-"""Enforce C# style across the repository."""
+"""Enforce the repository's C# profile, including standalone projects."""
 
-import json
 import os
 from pathlib import Path
-import re
 import subprocess
+import sys
+import tempfile
 import xml.etree.ElementTree as ET
+
+from quality import compilation_checks, preflight
 
 
 ROOT = Path(__file__).resolve().parents[1]
-AST_GREP = ("npx", "--yes", "--package=@ast-grep/cli@0.51.4", "--", "ast-grep")
 
 
-def git(*args):
-    return subprocess.check_output(["git", *args], text=True)
-
-
-def syntax_issues(files):
-    if not files:
-        return
-    result = subprocess.run(
-        [*AST_GREP, "scan", "--json=compact", "--", *map(str, files)],
-        text=True, stdout=subprocess.PIPE, check=True,
+def tracked(*patterns):
+    names = subprocess.check_output(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *patterns],
+        text=True,
     )
-    for match in json.loads(result.stdout or "[]"):
-        path = Path(match["file"])
-        lines = files[path]
-        rule = match["ruleId"]
-        start = match["range"]["start"]
-        end = match["range"]["end"]
-        first = start["line"]
-        last = end["line"]
-        before = lines[first][:start["column"]].strip()
-        after = lines[last][end["column"]:].strip()
-        comment_or_empty = not after or after.startswith(("//", "/*"))
-        if rule == "ORUX004":
-            if match["text"].startswith("if"):
-                if before in ("", "else") and first != last:
-                    continue
-            elif not before and comment_or_empty:
-                continue
-        if rule == "ORUX005" and not before and re.fullmatch(r",?\s*(?://.*|/\*.*\*/)?", after):
-            continue
-        yield path, first + 1, rule, match["message"]
+    return sorted({Path(name) for name in names.split("\0") if name and Path(name).is_file()})
 
 
-def build(target):
-    subprocess.run(["dotnet", "restore", str(target), "--locked-mode"], check=True)
+def build(projects, reports):
+    # One graph prevents rebuilding common dependencies for each standalone probe.
+    solution = reports / "All.slnx"
+    root = ET.Element("Solution")
+    for project in projects:
+        ET.SubElement(root, "Project", Path=os.path.relpath(project, reports))
+    ET.ElementTree(root).write(solution)
     subprocess.run(
-        ["dotnet", "format", "whitespace", str(target), "--no-restore", "--verify-no-changes"],
+        ["dotnet", "restore", solution, "--locked-mode", "-p:OruxLint=true"], check=True
+    )
+    subprocess.run(
+        ["dotnet", "format", "whitespace", solution, "--no-restore", "--verify-no-changes"],
         check=True,
     )
+    # Recompile once so analyzer configuration changes and advisories are always visible.
     subprocess.run(
-        ["dotnet", "build", str(target), "--no-restore", "-t:Rebuild", "-p:OruxLint=true"],
+        ["dotnet", "msbuild", solution, "-t:Rebuild", "-m", "-v:minimal", "-tl:off",
+         "-clp:NoSummary", "-p:OruxLint=true", f"-p:OruxLintReports={reports}"],
         check=True,
     )
 
 
-def build_projects():
-    solution = Path("Orux.slnx")
-    build(solution)
-    members = {Path(project.attrib["Path"]) for project in ET.parse(solution).iter("Project")}
-    projects = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.csproj")
-    for project in sorted({Path(name) for name in projects.split("\0") if name} - members):
-        if project.is_file():
-            build(project)
+def report(issues):
+    failed = False
+    for message in issues:
+        print(message, file=sys.stderr)
+        failed = True
+    return failed
 
 
 def main():
     os.chdir(ROOT)
-    sources = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.cs")
-    files = {}
-    issues = set()
-    for name in sorted(filter(None, sources.split("\0"))):
-        path = Path(name)
-        if not path.is_file():
-            continue
-        lines = path.read_text(encoding="utf-8-sig").splitlines()
-        files[path] = lines
-        for number, line in enumerate(lines, 1):
-            if len(line.expandtabs(4)) > 100:
-                issues.add((path, number, "ORUX001", "Keep lines at or below 100 columns."))
-    issues.update(syntax_issues(files))
-    for path, line, rule, message in sorted(issues):
-        print(f"{path}:{line}: error {rule}: {message}")
-    try:
-        build_projects()
-    except subprocess.CalledProcessError as error:
-        return error.returncode
-    return bool(issues)
+    projects = tracked("*.csproj")
+    configs = tracked(".editorconfig", "*/.editorconfig", "*.globalconfig",
+                      "Directory.Build.props", "*/Directory.Build.props",
+                      "Directory.Build.targets", "*/Directory.Build.targets")
+    if report(preflight(projects, configs)):
+        return 1
+
+    sources = tracked("*.cs")
+    Path("artifacts").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ROOT / "artifacts") as directory:
+        reports = Path(directory)
+        build(projects, reports)
+        failed = report(compilation_checks(projects, sources, reports))
+    subprocess.run(
+        ["dotnet", "lint/bin/lint/net11.0/Orux.Lint.dll"],
+        input="".join(f"{path}\n" for path in sources), text=True, check=True,
+    )
+    subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests/quality"], check=True)
+    subprocess.run(
+        ["dotnet", "test", "tests/Orux.Tests", "--no-build", "-p:OruxLint=true",
+         "--filter", "FullyQualifiedName~ModuleContractTests",
+         "--", "RunConfiguration.TreatNoTestsAsError=true"],
+        check=True,
+    )
+    return int(failed)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(error.returncode) from None

@@ -16,49 +16,39 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
     public IReadOnlyDictionary<string, ModuleSetting> Settings { get; } =
         new Dictionary<string, ModuleSetting>
         {
-            [
-            "workspace"
-        ] = new(
-            "ORUX_WORKSPACE_TOOLS",
-            "string",
-            "Enable read-only workspace tools",
-            ["read"]
-        ),
-            [
-            "memory_mib"
-        ] = new(
-            "Sandbox:MemoryMiB",
-            "integer",
-            "External tool process address-space ceiling in MiB (32–2048)"
-        ),
-            [
-            "cpu_seconds"
-        ] = new(
-            "Sandbox:CpuSeconds",
-            "integer",
-            "External tool per-process CPU ceiling (1–30 seconds)"
-        ),
+            ["workspace"] = new(
+                "ORUX_WORKSPACE_TOOLS",
+                "string",
+                "Enable read-only workspace tools",
+                ["read"]
+            ),
+            ["memory_mib"] = new(
+                "Sandbox:MemoryMiB",
+                "integer",
+                "External tool process address-space ceiling in MiB (32–2048)"
+            ),
+            ["cpu_seconds"] = new(
+                "Sandbox:CpuSeconds",
+                "integer",
+                "External tool per-process CPU ceiling (1–30 seconds)"
+            ),
             ["processes"] = new(
                 "Sandbox:Processes",
                 "integer",
                 "External tool process limit (4–128)"
             ),
-            [
-            "temporary_mib"
-        ] = new(
-            "Sandbox:TemporaryMiB",
-            "integer",
-            "External tool temporary filesystem ceiling in MiB (1–32)"
-        ),
+            ["temporary_mib"] = new(
+                "Sandbox:TemporaryMiB",
+                "integer",
+                "External tool temporary filesystem ceiling in MiB (1–32)"
+            ),
             ["commands"] = new("ORUX_COMMANDS", "string", "Command catalogue path"),
-            [
-            "network"
-        ] = new(
-            "ORUX_NETWORK",
-            "string",
-            "Network access ceiling",
-            ["none", "whitelist", "yes"]
-        ),
+            ["network"] = new(
+                "ORUX_NETWORK",
+                "string",
+                "Network access ceiling",
+                ["none", "whitelist", "yes"]
+            ),
             ["network_targets"] = new("ORUX_NETWORK_TARGETS", "string", "Allowed egress endpoints"),
         };
 

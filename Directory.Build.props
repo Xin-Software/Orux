@@ -12,6 +12,10 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <PropertyGroup Condition="'$(OruxLint)' == 'true'">
+    <!-- Keep lint compilation separate from the binaries used by application tests. -->
+    <IntermediateOutputPath>obj/lint/</IntermediateOutputPath>
+    <OutputPath>bin/lint/</OutputPath>
+    <WarningsNotAsErrors>S104;S107;S134;S138</WarningsNotAsErrors>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
@@ -23,13 +27,24 @@
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)stylecop.json" />
   </ItemGroup>
   <ItemGroup Condition="'$(OruxLint)' == 'true'">
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)lint/advisory.globalconfig" />
     <Analyzer Include="$(PkgStyleCop_Analyzers_Unstable)/analyzers/dotnet/cs/StyleCop.Analyzers.dll" />
     <Analyzer Include="$(PkgSonarAnalyzer_CSharp)/analyzers/SonarAnalyzer.CSharp.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(OruxLint)' == 'true' Or '$(DesignTimeBuild)' == 'true'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)lint/Orux.Lint.csproj"
+                      Condition="'$(MSBuildProjectName)' != 'Orux.Lint'"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)SonarLint.xml" />
     <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)lint/roslyn.globalconfig" />
   </ItemGroup>
+  <!-- Record evaluated inputs so lint can detect missing sources and transitive dependencies. -->
+  <Target Name="RecordLintInputs" BeforeTargets="CoreCompile"
+          Condition="'$(OruxLint)' == 'true' And '$(OruxLintReports)' != ''">
+    <WriteLinesToFile File="$(OruxLintReports)/$(MSBuildProjectName).txt"
+                      Lines="@(Compile->'source|%(FullPath)');@(ReferencePath->'reference|%(Filename)');@(Analyzer->'analyzer|%(Filename)');@(AdditionalFiles->'config|%(Filename)%(Extension)');@(GlobalAnalyzerConfigFiles->'config|%(Filename)%(Extension)')"
+                      Overwrite="true" />
+  </Target>
   <!-- The lint command owns Sonar enforcement, including when NuGet adds the analyzer. -->
   <Target Name="RemoveSonarAnalyzerFromOrdinaryBuilds" BeforeTargets="CoreCompile"
           Condition="'$(OruxLint)' != 'true' And '$(DesignTimeBuild)' != 'true'">

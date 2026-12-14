@@ -83,7 +83,8 @@ public partial class WorkflowBlock
             await WorkflowCancellation.Signal(c, graph, row);
             if (operation is Successful<JsonElement> value)
                 await Follow(c, row, value.Value.GetRawText(), [port]);
-            else await Propagate(c, row, operation);
+            else
+                await Propagate(c, row, operation);
         }
 
         private async ValueTask WaitForSettlement(WorkflowRow row)
@@ -98,13 +99,14 @@ public partial class WorkflowBlock
             c.WorkflowExecutionContext.SetProperty(key, c.Id);
             if (WorkflowCancellation.Settled(c))
                 await CompleteSettlement(c, graph, row);
-            else c.CreateBookmark(
-                new CreateBookmarkArgs
-                {
-                    BookmarkName = WorkflowCancellation.SettlementBookmark,
-                    Callback = block.ResumeSettlement
-                }
-            );
+            else
+                c.CreateBookmark(
+                    new CreateBookmarkArgs
+                    {
+                        BookmarkName = WorkflowCancellation.SettlementBookmark,
+                        Callback = block.ResumeSettlement
+                    }
+                );
         }
 
         private async ValueTask ExecuteValue(

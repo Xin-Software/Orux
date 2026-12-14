@@ -11,10 +11,8 @@ internal sealed partial class WorkflowModel
         IBlockState db = context.GetRequiredService<IBlockState>();
         if (row.Provider != null)
         {
-            string provider = row.Provider;
-            string model = row.Model;
-            catalog.Secrets.Reject(provider);
-            catalog.Secrets.Reject(model);
+            catalog.Secrets.Reject(row.Provider);
+            catalog.Secrets.Reject(row.Model);
             try
             {
                 return OpenProvider(row, run, context, db);
@@ -63,9 +61,7 @@ internal sealed partial class WorkflowModel
         int size = row.ContextBytes ?? 12000;
         if (catalog.Resources.FirstOrDefault(r => r.Type == "provider" && r.Id == provider)
             ?.Capabilities is IWorkflowResourceValidation capabilities
-            && capabilities.Validate(
-                row with { Provider = provider, Model = model, ReasoningEffort = reasoning }
-            ) != null)
+            && capabilities.Validate(row) != null)
         {
             throw new InvalidDataException("invalid_model_settings");
         }

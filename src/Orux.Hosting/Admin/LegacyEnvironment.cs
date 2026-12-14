@@ -125,35 +125,27 @@ internal static class LegacyEnvironment
         Dictionary<string, string> secrets
     )
     {
-        switch (key)
+        if (key == "ORUX_STATE")
         {
-            case "ORUX_STATE":
-                {
-                    if (Path.GetFullPath(value) != paths.Data)
-                        throw new InvalidDataException(
-                            "Set ORUX_STATE to the existing database directory " +
-                            "before importing."
-                        );
-                    break;
-                }
-            case var _ when Settings.Contains(key):
-                legacy[key] = value;
-                break;
-            case "ORUX_OPERATOR_TOKEN" or "ORUX_RUNNER_TOKEN":
-                string role = key == "ORUX_RUNNER_TOKEN" ? "runner" : "operator";
-                secrets["server." + role] = value;
-                break;
-            case var _ when IsSecretVariable(key):
-                {
-                    references[key] = key;
-                    secrets["legacy." + key] = value;
-                    break;
-                }
-            default:
+            if (Path.GetFullPath(value) != paths.Data)
                 throw new InvalidDataException(
-                    $"Unsupported setting {key}. Migrate it explicitly."
+                    "Set ORUX_STATE to the existing database directory before importing."
                 );
         }
+        else if (Settings.Contains(key))
+            legacy[key] = value;
+        else if (key is "ORUX_OPERATOR_TOKEN" or "ORUX_RUNNER_TOKEN")
+        {
+            string role = key == "ORUX_RUNNER_TOKEN" ? "runner" : "operator";
+            secrets["server." + role] = value;
+        }
+        else if (IsSecretVariable(key))
+        {
+            references[key] = key;
+            secrets["legacy." + key] = value;
+        }
+        else
+            throw new InvalidDataException($"Unsupported setting {key}. Migrate it explicitly.");
     }
 
     private static bool SecretSuffix(string name) =>

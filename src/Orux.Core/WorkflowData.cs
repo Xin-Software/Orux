@@ -1011,7 +1011,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
             next.Remove(failure);
             if (row.Kind is not ("Choice" or "Race") && !(row.Kind == "Intelligent Dispatch"))
                 next.Add(row.Id);
-            else next.Remove(row.Id);
+            else
+                next.Remove(row.Id);
             if (row.Kind == "Set variable")
                 next.Add(row.VariableKey());
         }

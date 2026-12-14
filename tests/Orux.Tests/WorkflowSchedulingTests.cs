@@ -567,7 +567,8 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             Assert.True(flow.Guaranteed[row.Id].SetEquals(common));
             if (row.Routes.Length > 1)
                 Assert.Equal(common[1], flow.Derived[row.Id].To);
-            else Assert.False(flow.Derived.ContainsKey(row.Id));
+            else
+                Assert.False(flow.Derived.ContainsKey(row.Id));
         }
     }
 
@@ -1034,7 +1035,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                     }
                     break;
                 default:
-                    break;
+                    throw new ArgumentOutOfRangeException(nameof(shape), shape, "Unknown plan.");
             }
             return start;
         }

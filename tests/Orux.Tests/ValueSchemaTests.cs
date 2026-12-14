@@ -28,7 +28,8 @@ public sealed class ValueSchemaTests
         ValueSchema schema = Compile($$"""{"type":"{{type}}"}""");
         if (valid)
             schema.Validate(Json(value));
-        else Assert.Throws<InvalidDataException>(() => schema.Validate(Json(value)));
+        else
+            Assert.Throws<InvalidDataException>(() => schema.Validate(Json(value)));
     }
 
     /// <summary>

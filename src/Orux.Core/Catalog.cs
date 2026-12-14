@@ -333,12 +333,6 @@ internal sealed class CatalogGrants
 
 internal static class CatalogContracts
 {
-    internal static void RegisterPrincipal(this Catalog catalog, ExecutionPrincipal principal) =>
-        catalog.Access.Register(principal);
-
-    internal static IReadOnlySet<string>? SubjectGrants(this Catalog catalog, string owner) =>
-        catalog.Access.For(owner);
-
     internal static object Entry(WorkflowDesign graph) =>
         new
         {

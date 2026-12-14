@@ -343,8 +343,6 @@ internal sealed class WorkflowBindingValidation(
                 break;
             case (not null, _):
                 throw new InvalidDataException("Unexpected activity input.");
-            default:
-                break;
         }
     }
 }

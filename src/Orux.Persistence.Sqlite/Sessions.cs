@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Orux.Core;
+
 namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
@@ -195,22 +197,21 @@ public sealed partial class RunStore
                 FROM (SELECT rowid AS position,id,prompt,result,state,version FROM runs
                     WHERE session=$0 AND owner=$1 ORDER BY rowid DESC LIMIT 16) t ORDER BY position
                 """,
-                r => new
+                r =>
                 {
-                    runId = r.GetString(0),
-                    prompt = r.GetString(1),
-                    hasTypedResult = !r.IsDBNull(5) && !r.IsDBNull(2),
-                    result = r switch
+                    string? result = r.IsDBNull(2) ? null : r.GetString(2);
+                    bool typed = result != null && !r.IsDBNull(5);
+                    return new
                     {
-                        _ when r.IsDBNull(2) => null,
-                        _ when r.IsDBNull(5) => (object)r.GetString(2),
-                        _ => System.Text.Json.JsonSerializer
-                            .Deserialize<System.Text.Json.JsonElement>(r.GetString(2))
-                    },
-                    state = r.GetString(3),
-                    activity =
-                        System.Text.Json.JsonSerializer.Deserialize<string[]>(r.GetString(4)),
-                    questions = Answered(r.GetString(0))
+                        runId = r.GetString(0),
+                        prompt = r.GetString(1),
+                        hasTypedResult = typed,
+                        result = typed ? (object)JsonSerializer.Deserialize<JsonElement>(result!)
+                            : result,
+                        state = r.GetString(3),
+                        activity = JsonSerializer.Deserialize<string[]>(r.GetString(4)),
+                        questions = Answered(r.GetString(0))
+                    };
                 },
                 id,
                 owner

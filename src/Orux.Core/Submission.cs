@@ -121,25 +121,16 @@ public sealed record Submission(
     )
     {
         WorkflowRow entry = graph.Entry;
-        switch (entry)
-        {
-            case var _ when graph.Data != null && graph.Callable is { } callable &&
-                callable.Input.Type == "schema":
-                ValidateCallable(callable, typed, prompt, entry);
-                break;
-            case { Kind: "Text input", ResponseSchema: { } answer }:
-                ValidateAnswer(typed, input, answer);
-                break;
-            case var _ when typed:
-                throw new ApiError(422, "unexpected_typed_input");
-            case { Kind: var kind } when WorkflowDesign.Human(kind):
-                ValidateHuman(entry, supplied, prompt, operatorEntry);
-                break;
-            case var _ when supplied != null:
-                throw new ApiError(422, "entry_requires_start");
-            default:
-                break;
-        }
+        if (graph.Data != null && graph.Callable is { Input.Type: "schema" } callable)
+            ValidateCallable(callable, typed, prompt, entry);
+        else if (entry is { Kind: "Text input", ResponseSchema: { } answer })
+            ValidateAnswer(typed, input, answer);
+        else if (typed)
+            throw new ApiError(422, "unexpected_typed_input");
+        else if (WorkflowDesign.Human(entry.Kind))
+            ValidateHuman(entry, supplied, prompt, operatorEntry);
+        else if (supplied != null)
+            throw new ApiError(422, "entry_requires_start");
     }
 
     private static void ValidateCallable(

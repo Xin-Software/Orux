@@ -78,19 +78,12 @@ public sealed partial class Execution
         {
             // Elsa owns completion delivery. Never replay the operation.
             if (run.State != "suspended")
-                blocks.WaitQuestions(
-                    run,
-                    state.Bookmarks.Where(
-                    b => !BackgroundBookmark(run, b)
-                        && !ReceiptBookmark(run, b)
-                        && !SettlementBookmark(run, b)
-                        && !OperationBookmark(run, b)
-                ).Select(b => b.ActivityInstanceId!)
-                );
+                blocks.WaitQuestions(run, OrdinaryVisits(run, state.Bookmarks));
             await services
                 .GetRequiredService<IBookmarkQueueSignaler>().TriggerAsync(stoppingToken);
         }
-        else store.Observe(run, store.Ambiguous(run.RunId) ? "uncertain" : "interrupted");
+        else
+            store.Observe(run, store.Ambiguous(run.RunId) ? "uncertain" : "interrupted");
         return true;
     }
 

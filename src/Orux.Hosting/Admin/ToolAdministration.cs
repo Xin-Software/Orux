@@ -246,9 +246,11 @@ internal static class ToolAdministration
             )
             );
         }
-        else foreach (ToolPackage? tool in tools) Console.WriteLine(
-            $"{tool.Resource.Id} {tool.Descriptor.Version}  {tool.Resource.Description}"
-        );
+        else
+            foreach (ToolPackage? tool in tools)
+                Console.WriteLine(
+                    $"{tool.Resource.Id} {tool.Descriptor.Version}  {tool.Resource.Description}"
+                );
         return 0;
     }
 }

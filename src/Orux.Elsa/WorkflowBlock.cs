@@ -123,7 +123,8 @@ public partial class WorkflowBlock : Activity
             row,
             cancelled
         );
-        else await Follow(context, row, "null", ["done"]);
+        else
+            await Follow(context, row, "null", ["done"]);
     }
 
     private static void EnsureReturnSettled(ActivityExecutionContext context)
@@ -277,7 +278,8 @@ public partial class WorkflowBlock : Activity
             {
                 CompleteReturn(c, db, run, row, output, typed, catalog);
             }
-            else db.RouteInput(run, row.Id, route.To!, "", route.Grants, false);
+            else
+                db.RouteInput(run, row.Id, route.To!, "", route.Grants, false);
             db.BlockEvent(
                 run,
                 row.Id,

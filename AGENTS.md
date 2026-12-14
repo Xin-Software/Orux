@@ -83,6 +83,20 @@ You are a developer and long-term maintainer of this project.
 - Continue until you achieve the requested outcome or encounter a genuine blocker.
 - Report significant decisions, limitations and unresolved risks.
 
+# Code quality
+
+- Read [CODING_STANDARDS.md](CODING_STANDARDS.md) before you change C# code.
+- Run `python3 scripts/lint.py` before you complete C# changes.
+- Resolve all mandatory violations.
+- Treat thresholds as minimum acceptance criteria.
+- Fix the design problem behind each finding.
+- Preserve the intent of each rule.
+- Avoid restructuring code solely to meet a metric.
+- Give each extracted component a clear responsibility.
+- Avoid arbitrary method splits and unnecessary abstractions.
+- Prefer pattern matching when it improves readability.
+- Obtain explicit approval before you weaken checks or suppress diagnostics.
+
 # Testing
 
 Run the smallest relevant build or test first. Run `./scripts/qualify.sh` for framework, persistence, packaging or cross-module changes. Do not add an implementation plan or historical qualification report to the repository; use the PR description for the change summary.

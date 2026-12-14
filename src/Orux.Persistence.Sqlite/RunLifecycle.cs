@@ -47,21 +47,21 @@ public sealed partial class RunStore
             return original;
         List<(string Id, string Workflow, string Version, string Prompt, string? Session)> prior =
             writer.Rows(
-            "SELECT id,workflow,version,prompt,session FROM runs WHERE owner=$0 AND key=$1",
-            r =>
-            (Id: r.GetString(0), Workflow: r.GetString(
-                1
-            ), Version: r.GetString(2), Prompt: r.GetString(
-                3
-            ), Session: r.IsDBNull(4) ? null : r.GetString(4)),
-            owner,
-            input.Key
-        );
+                "SELECT id,workflow,version,prompt,session FROM runs WHERE owner=$0 AND key=$1",
+                r => (
+                    Id: r.GetString(0),
+                    Workflow: r.GetString(1),
+                    Version: r.GetString(2),
+                    Prompt: r.GetString(3),
+                    Session: r.IsDBNull(4) ? null : r.GetString(4)
+                ),
+                owner,
+                input.Key
+            );
         if (prior.Count != 0)
         {
-            (string Id, string Workflow, string Version, string Prompt, string? Session) p = prior[
-                0
-            ];
+            (string Id, string Workflow, string Version, string Prompt, string? Session) p =
+                prior[0];
             if (p.Workflow != input.Workflow || p.Version != input.Version
                 || p.Prompt != input.Prompt || p.Session != input.SessionId)
                 throw new ApiError(409, "idempotency_conflict");
@@ -115,7 +115,7 @@ public sealed partial class RunStore
                 );
         }
 
-        if (Catalog.SubjectGrants(owner) is { } grants)
+        if (Catalog.Access.For(owner) is { } grants)
             SaveScope(id, "", grants);
         writer.Exec("INSERT INTO admissions VALUES($0,$1)", id, input.Fingerprint);
         writer.Exec("INSERT INTO policies VALUES($0,$1)", id, Catalog.PolicyRevision);

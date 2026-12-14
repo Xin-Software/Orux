@@ -123,8 +123,6 @@ public static class ContextContract
                     throw ValueSchema.Error("context.data", "Expected base64 image bytes.");
                 }
                 break;
-            default:
-                break;
         }
     }
 }
