@@ -29,7 +29,7 @@ if request["argv"] is not None:
         runtime["home"] = os.environ["TEMP"]
     env = {
         "HOME": runtime["home"],
-        "XERIS_RUNTIME": json.dumps(runtime),
+        "ORUX_RUNTIME": json.dumps(runtime),
         "PYTHONPATH": library,
         "PYTHONNOUSERSITE": "1",
         "PYTHONSAFEPATH": "1",
@@ -56,6 +56,6 @@ if request["argv"] is not None:
     argv[0] = os.path.basename(executable)
     os.execve(executable, argv, env)
 else:
-    from xeris.entry import dispatch
+    from project_tools import dispatch
 
     print(json.dumps(dispatch(request["operation"], request["arguments"])))

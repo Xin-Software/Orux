@@ -45,7 +45,7 @@ internal sealed class ShellTool : GovernedTool
             1,
             MxcRuntime.Digest(approval),
             $"Run {MxcRuntime.Shell} on {MxcRuntime.Platform} in the selected workspace "
-                + "or private home. Use pwd for the working directory and python -m xeris "
+                + "or private home. Use pwd for the working directory and python -m orux "
                 + $"--help. Deadline depends on the selected environment (up to {maximum}s). "
                 + "Use assigned callable workflows for delegation. Never start Orux from Shell."
         )

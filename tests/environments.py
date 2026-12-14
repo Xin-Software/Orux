@@ -181,12 +181,26 @@ test ! -e /proc/1/root/etc/passwd
 test ! -e /etc/passwd
 test ! -e /run/docker.sock
 test -d "$PWD"
-python -m xeris --help >/dev/null
+python -m orux --help | grep -q search_text
 cat > "$HOME/check.py" <<'PYTHON'
-import xeris
-from xeris.filesystem import create_file
-assert xeris.runtime()['access']=='write'
-create_file('example.txt','demo',overwrite=True)
+import inspect
+from contextlib import redirect_stdout
+from io import StringIO
+
+import orux
+from orux import filesystem as fs
+
+assert "budget" in inspect.signature(fs.search_text).parameters
+assert "SearchIncomplete" in inspect.getdoc(fs.search_text)
+assert ">>>" in inspect.getdoc(fs.patch_file)
+with redirect_stdout(StringIO()) as guide:
+    help(fs.search_text)
+assert "except SearchIncomplete" in guide.getvalue()
+context = orux.runtime()
+assert orux.Runtime.__required_keys__ <= context.keys()
+assert context['access']=='write'
+fs.create_file('example.txt','demo',overwrite=True)
+assert list(fs.search_text('demo', 'example.txt')) == ['example.txt:1: demo']
 print('ok')
 PYTHON
 python "$HOME/check.py"
@@ -405,7 +419,7 @@ git log -1 --format=%s""",
         answer = run(
             shell,
             command="""python - <<'PY'
-from xeris.filesystem import search_files,read_file
+from orux.filesystem import search_files,read_file
 print(sum(int(read_file(p)) for p in search_files('sample[123].txt')))
 PY""",
         )

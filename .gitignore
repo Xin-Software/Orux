@@ -14,3 +14,4 @@ clients/build/
 clients/web/tmp/
 clients/web/orux-web
 clients/web/development/
+/orux/dist/

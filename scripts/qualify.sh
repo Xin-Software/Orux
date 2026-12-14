@@ -15,6 +15,7 @@ dotnet build lint/Orux.Lint.csproj
 dotnet format Orux.slnx --no-restore --verify-no-changes --severity warn
 python3 tests/administration.py
 python3 tests/registered_tools.py
+./orux/check.sh
 python3 -B tests/python_library.py
 ./scripts/package-release.sh
 ./tests/install.sh

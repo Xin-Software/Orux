@@ -159,7 +159,7 @@ public sealed class NativeShellTests
             ProcessObservation result = await Run(win ? "Write-Output native" : "echo native");
             Assert.Equal("native", result.Stdout.Trim());
             ProcessObservation python = await Run(
-                "python -c \"import xeris,pathlib; print(xeris.runtime()['shell']); "
+                "python -c \"import orux,pathlib; print(orux.runtime()['shell']); "
                     + "pathlib.Path('flag').write_text('yes'); "
                     + "pathlib.Path.home().joinpath('keep').touch()\" "
             );

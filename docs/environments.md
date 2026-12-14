@@ -88,13 +88,13 @@ The worktree and writable common Git directory allow staging and commits without
 
 ## Running commands
 
-Send `{"command":"python -m xeris --help"}`. Shell starts in the project, or the private home without a project. On Linux, a single command can run a program such as
+Send `{"command":"python -m orux --help"}`. Shell starts in the project, or the private home without a project. On Linux, a single command can run a program such as
 
 ```bash
 python - <<'PY'
-import xeris
-from xeris.filesystem import read_file, search_files
-print(xeris.runtime()["workingDirectory"])
+import orux
+from orux.filesystem import read_file, search_files
+print(orux.runtime()["workingDirectory"])
 print(sum("TODO" in read_file(name) for name in search_files("*.py")))
 PY
 ```
@@ -110,7 +110,7 @@ Iterate inside a try block to keep earlier matches.
 Unreadable subdirectories produce a warning by default. Use `strict=True` to include them in incomplete results.
 The workspace search tool reports partial results with `truncated=true`.
 
-Use `xeris.runtime()` for the effective platform, shell, workspace, home, access, advisory modification flag and assigned callable descriptions. The snapshot grants no authority. Invoke workflows through the model's assigned functions or native activities. Direct project tools use the same Python functions with a fixed isolated entry point. Shell can also use ordinary programs and Python's standard library.
+Use `orux.runtime()` for the effective platform, shell, workspace, home, access, advisory modification flag and assigned callable descriptions. The snapshot grants no authority. Invoke workflows through the model's assigned functions or native activities. Direct project tools use the same Python functions with a fixed isolated entry point. Shell can also use ordinary programs and Python's standard library.
 
 Each command gets a fresh process tree. Shell defaults to 30 seconds. Operators can set `--timeout=1` through `--timeout=600` in seconds at environment registration or update. The runtime snapshot includes `timeoutSeconds` and the effective `shared` locations. Workflow deadlines still apply. Output contains `exitCode`, `stdout`, `stderr`, `durationMs`, `truncated` and a nullable `artifact`. Nonzero command exits are data. Above 1,024 combined characters the artifact retains the full result. Exceeding 32 KiB on either stream stops the command. Treat artifacts and evidence as sensitive.
 

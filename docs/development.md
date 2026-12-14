@@ -6,12 +6,12 @@ See [Contributing](../CONTRIBUTING.md) for repository conventions and [engineeri
 
 ## Run the qualification suite
 
-Install the exact Linux SDK in `global.json` and Python 3.12. From a clean checkout:
+Install the exact Linux SDK in `global.json`, Python 3.12 and Node.js for Pyright. From a clean checkout:
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install websocket-client==1.9.0
+python -m pip install websocket-client==1.9.0 uv==0.13.1
 ./scripts/qualify.sh
 ```
 
@@ -20,6 +20,14 @@ The ModuleAuthoring qualification host supplies compiled test tools when `ORUX_T
 Use its binary for `scripts/measure-types.py`. Production hosts do not include these fixtures.
 
 Production code lives in `src/`, clients in `clients/`, application tests in `tests/` and independent framework and module probes in `tests/qualification/`. Both release hosts cross-publish for Linux x64 and ARM64. Service tests execute the binary matching the local architecture.
+
+## Python library
+
+Run `./orux/check.sh` to check the [standalone package](../orux/README.md).
+Run `cd orux && uv build` to build it independently.
+Orux.Tools links the sources from `orux/src/orux` into the read-only runtime directory.
+The MXC launcher and typed workspace adapter stay in `src/Orux.Tools/runtime`.
+Neither host needs uv, Node.js, a package download or a separate Python library installation.
 
 ## NuGet dependencies
 
