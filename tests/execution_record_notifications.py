@@ -20,7 +20,7 @@ def exercise(state):
         first = waiting(api, run)
         def connect_ws():
             ws = websocket.create_connection(api.base.replace('http:', 'ws:') + '/v1/ws', suppress_origin=True,
-                header=['Authorization: Bearer ' + api.operator_token], timeout=10)
+                header=['Authorization: Bearer ' + api.token], timeout=10)
             request(ws, 'initialize', {})
             # Read the response and initial invalidation in either order.
             ws.send(json.dumps({'jsonrpc':'2.0','id':123,'method':'execution/subscribe','params':{'executionId':run}}))
@@ -32,7 +32,7 @@ def exercise(state):
                     return value['params']
         def connect_sse():
             return urllib.request.urlopen(urllib.request.Request(api.base+'/v1/executions/'+run+'/changes',
-                headers={'Authorization':'Bearer '+api.operator_token}), timeout=10)
+                headers={'Authorization':'Bearer '+api.token}), timeout=10)
         def sse_change(stream, after=-1):
             while True:
                 line=stream.readline().decode()
@@ -60,7 +60,7 @@ def exercise(state):
         finish(api,run)
         def get(path):
             with urllib.request.urlopen(urllib.request.Request(api.base+path,
-                    headers={'Authorization':'Bearer '+api.operator_token})) as response:
+                    headers={'Authorization':'Bearer '+api.token})) as response:
                 return json.load(response)
         rpc=api('execution/occurrences',executionId=run)
         rest=get('/v1/executions/'+run+'/occurrences')

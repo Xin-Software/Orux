@@ -54,3 +54,46 @@ func TestPrivateProfiles(t *testing.T) {
 		t.Fatal("symlink accepted")
 	}
 }
+
+func TestLocalTokenFollowsReplacement(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := localDir()
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := write(dir, "config.toml", []byte("[server]\nport=7373\n")); err != nil {
+		t.Fatal(err)
+	}
+	for _, token := range []string{"initial", "replacement"} {
+		if err := write(dir, "auth.json", []byte(`{"version":1,"credentials":{"server.token":"`+token+`","provider.example":"unrelated"}}`)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := LocalToken("ws://127.0.0.1:7373/v1/ws"); err != nil || got != token {
+			t.Fatal("local token unavailable")
+		}
+		if _, err := LocalToken("ws://127.0.0.1:7374/v1/ws"); err == nil {
+			t.Fatal("credential available to another endpoint")
+		}
+	}
+}
+
+func TestProfileRejectsUnreadableSize(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	s, err := Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.Secret("demo", "original"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Secret("demo", strings.Repeat("x", 1<<20)); err == nil {
+		t.Fatal("oversized file accepted")
+	}
+	if s.Tokens["demo"] != "original" {
+		t.Fatal("credential lost")
+	}
+	if _, err := read(s.Dir, "auth.json"); err != nil {
+		t.Fatal(err)
+	}
+}

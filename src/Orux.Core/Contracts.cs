@@ -111,8 +111,6 @@ public sealed record Decision(
     )]
     public bool ResponseOmitted { get; init; }
 
-    /// <summary>Gets the role authorized to answer the interaction.</summary>
-    public string Authority => Kind is "confirm" or "live-agent" ? "operator" : "owner";
     /// <summary>Gets the operation associated with this interaction, when present.</summary>
     public string? Operation => Kind == "live-agent" ? "service_name:{}" : null;
     /// <summary>Gets the structured descriptors for the available options.</summary>

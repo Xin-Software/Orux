@@ -4,7 +4,7 @@
 
 Create an assistant that turns short meeting notes into a plan. You will choose a model, give the assistant instructions and ask a follow-up in the same session.
 
-You need a [connected Orux workstation](getting-started.md), operator access and an AI-enabled server. If your administrator already supplied a provider connection and model, go straight to [create the assistant](#create-the-assistant).
+You need a [connected Orux workstation](getting-started.md) and an AI-enabled server. If your administrator already supplied a provider connection and model, go straight to [create the assistant](#create-the-assistant).
 
 ## Connect a model provider
 
@@ -39,7 +39,7 @@ After the test succeeds, restart the Orux server. If you used `orux run`, press 
 
 ## Create the assistant
 
-1. Open the operator workflow library. If the top bar shows **runner**, open **Connections** and select **Unlock operator access**. In the library, select **Create workflow**.
+1. Open **Workflows**. Select **Create workflow**.
 2. Enter `notes-assistant` as the **Workflow ID** and `Meeting notes assistant` as the **Title**. Choose **Conversational agent** under **Template**, then **Create draft**.
 3. Select the **Assistant** block on the canvas. In **Provider connection**, enter your connection name, such as `openai` or `local`. Press **Tab** to apply it.
 4. Select **Discover models**. Choose or type an available chat model in **Model identifier**. If discovery is unavailable, ask your administrator for the exact model identifier and enter it manually. If no connection appears, check that the server has AI enabled and was restarted after configuration.

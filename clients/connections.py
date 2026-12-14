@@ -1,4 +1,4 @@
-"""Negotiate public protocol connections for the server qualification probes."""
+"""Negotiate public protocol connections for CLI clients and qualification probes."""
 import ipaddress
 from urllib.parse import urlsplit
 
@@ -41,7 +41,7 @@ def endpoint(value):
     return f"{scheme}://{parts.netloc}{path}"
 
 
-def open_service(url, token):
+def open_service(url, token, *, timeout=5):
     url = endpoint(url)
     if (
         not isinstance(token, str)
@@ -50,11 +50,11 @@ def open_service(url, token):
         or any(ord(c) < 33 or ord(c) > 126 for c in token)
     ):
         raise ValueError(
-            "Runner or operator credential required. Enter the token issued for this server."
+            "API credential required. Enter the token issued for this server."
         )
     ws = websocket.create_connection(
         url,
-        timeout=5,
+        timeout=timeout,
         suppress_origin=True,
         redirect_limit=0,
         header=["Authorization: Bearer " + token],

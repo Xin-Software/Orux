@@ -83,7 +83,6 @@
             "workflow/manage/unpublish",
             "workflow/manage/discard",
             "workflow/manage/rebase",
-            "run/authorize-entry",
             "execution/list",
             "execution/detail",
             "execution/occurrences",

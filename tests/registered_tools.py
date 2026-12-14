@@ -1,6 +1,6 @@
-from record_queries import records
 """Exercise registered tools through the installed CLI, Elsa, Agent Framework and public RPC."""
 
+from contextlib import contextmanager
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,6 +18,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "clients"))
+from record_queries import records
 from connections import open_service
 from orux import request
 
@@ -103,13 +104,28 @@ def exercise(directory, live_model=None, simulator=None):
             file.write(
                 "\n[limits]\nprovider_timeout_seconds=120\nmax_calls=16\nmax_tool_calls=32\nmax_input_tokens=262144\nmax_output_tokens=16384\nreuse_settled_reservations=true\n"
             )
-        grants = '"tool/shell","environment/checks",' if native else ""
-        file.write(
-            f'\n[access]\nrunner_grants=["workspace/lab","tool/workspace_read","tool/workspace_patch"]\noperator_grants=[{grants}"workflow/collection-review","workflow/echo-string","workflow/echo-int","workflow/echo-bool","workflow/echo-array","workflow/echo-null","workflow/echo-object","workflow/echo-legacy","tool/optional_summary","tool/invalid_review","workflow/review-with-approval","tool/review_summary","tool/review_changes", "tool/calculate_statistics", "tool/count_words", "model/default", "provider/local", "workflow/independent-review", "workflow/reviewed-workspace-iteration", "workflow/approval-wrapper", "tool/workspace_read", "tool/workspace_list", "tool/workspace_search", "tool/workspace_create", "tool/workspace_patch", "workspace/lab", "workspace-write/lab", "tool/approved_wait", "tool/approved_count", "skill/development"]\n'
-        )
-    operator = secrets.token_hex(32)
-    runner = secrets.token_hex(32)
-    env.update(ORUX_OPERATOR_TOKEN=operator, ORUX_RUNNER_TOKEN=runner)
+    base = config.read_text()
+
+    def configure(grants):
+        config.write_text(base + "\n[access]\ngrants=" + json.dumps(grants) + "\n")
+
+    grants = [
+        "workflow/collection-review", "workflow/echo-string", "workflow/echo-int",
+        "workflow/echo-bool", "workflow/echo-array", "workflow/echo-null",
+        "workflow/echo-object", "workflow/echo-legacy", "tool/optional_summary",
+        "tool/invalid_review", "workflow/review-with-approval", "tool/review_summary",
+        "tool/review_changes", "tool/calculate_statistics", "tool/count_words",
+        "model/default", "provider/local", "workflow/independent-review",
+        "workflow/reviewed-workspace-iteration", "workflow/approval-wrapper", "tool/workspace_read",
+        "tool/workspace_list", "tool/workspace_search", "tool/workspace_create",
+        "tool/workspace_patch", "workspace/lab", "workspace-write/lab",
+        "tool/approved_wait", "tool/approved_count", "skill/development",
+    ]
+    if native:
+        grants.extend(["tool/shell", "environment/checks"])
+    configure(grants)
+    token = secrets.token_hex(32)
+    env.update(ORUX_TOKEN=token)
     admin("workspace", "create", "lab")
     if native:
         home = directory / "home"
@@ -146,7 +162,7 @@ def exercise(directory, live_model=None, simulator=None):
             if proc.poll() is not None:
                 raise RuntimeError((directory / "host.log").read_text())
             try:
-                ws = open_service(url, operator)
+                ws = open_service(url, token)
                 break
             except OSError:
                 time.sleep(0.1)
@@ -167,7 +183,7 @@ def exercise(directory, live_model=None, simulator=None):
                 )
             for _ in range(180):
                 try:
-                    ws = open_service(url, operator)
+                    ws = open_service(url, token)
                     break
                 except Exception:
                     if proc.poll() is not None:
@@ -175,6 +191,16 @@ def exercise(directory, live_model=None, simulator=None):
                     time.sleep(0.05)
             else:
                 raise AssertionError("Restart timed out")
+
+        @contextmanager
+        def restricted():
+            configure(["workspace/lab", "tool/workspace_read", "tool/workspace_patch"])
+            try:
+                restart()
+                yield ws
+            finally:
+                configure(grants)
+                restart()
 
         def rpc(method, **params):
             return request(ws, method, params)
@@ -184,7 +210,7 @@ def exercise(directory, live_model=None, simulator=None):
         except ValueError as error:
             assert error.args[0]["code"] == -32601, error
         else:
-            raise AssertionError("Operator package registration remains available")
+            raise AssertionError("Executable package registration remains available")
         test_env = dict(env, ORUX_PORT=str(port))
         cli = subprocess.run(
             [host, "--admin", "tools", "test", "calculate_statistics", "--stdin"],
@@ -351,7 +377,7 @@ def exercise(directory, live_model=None, simulator=None):
                 if pending: break
                 time.sleep(.05)
             assert pending, records(rpc, rid, "tools")
-            assert pending[0]["authority"]=="operator"
+            assert "authority" not in pending[0]
             assert "Review approval in engineering?" in json.dumps(pending[0]), pending[0]
             child_edge, = records(rpc,rid,"children")
             assert child_edge["binding"] == agent["tools"][1]
@@ -461,14 +487,11 @@ def exercise(directory, live_model=None, simulator=None):
             else:
                 assert value == {"mean": 5, "median": 3}, value
             if name == "calculation":
-                other = open_service(url, runner)
-                try:
+                with restricted() as other:
                     denied = execute(
                         request(other, "session/start", {"workflow": name})["sessionId"], payload, other
                     )
                     assert denied["state"] == "failed", denied
-                finally:
-                    other.close()
 
         def test_tool(name, arguments, workspace_id="lab"):
             session = rpc("workflow/manage/tool-test-session", tool=name, workspaceId=workspace_id)
@@ -565,7 +588,7 @@ def exercise(directory, live_model=None, simulator=None):
             )
             assert execute(session, "simple task")["result"] == "Recorded"
             assert simulator.models[-2:] == ["classifier", "fast-model"]
-            # Dynamic identifiers are rechecked using the runner identity before HTTP dispatch.
+            # Dynamic identifiers are rechecked against the restricted instance grants before HTTP dispatch.
             only_agent = json.loads(json.dumps(selection))
             only_agent.update(
                 id="dynamic-denied",
@@ -575,16 +598,13 @@ def exercise(directory, live_model=None, simulator=None):
             only_agent["rows"][0]["routes"][0]["to"] = "answer"
             only_agent["data"]["variables"][1]["initialValue"] = "fast-model"
             publish_typed(only_agent)
-            connection = open_service(url, runner)
-            try:
+            with restricted() as connection:
                 sid = request(
                     connection, "session/start", {"workflow": only_agent["id"]}
                 )["sessionId"]
                 count = len(simulator.models)
                 assert execute(sid, "denied", connection)["state"] == "failed"
                 assert len(simulator.models) == count
-            finally:
-                connection.close()
             only_agent["id"] = "dynamic-unavailable"
             only_agent["data"]["variables"][0]["initialValue"] = "missing-provider"
             publish_typed(only_agent)
@@ -640,7 +660,7 @@ def exercise(directory, live_model=None, simulator=None):
             )["runId"]
             stream_request = urllib.request.Request(
                 f"http://127.0.0.1:{port}/v1/executions/{run}/changes",
-                headers={"Authorization": "Bearer " + operator},
+                headers={"Authorization": "Bearer " + token},
             )
             with urllib.request.urlopen(stream_request, timeout=12) as response:
                 chunks = []
@@ -815,9 +835,8 @@ def exercise(directory, live_model=None, simulator=None):
             observation["state"] == "completed"
             and int(observation["result"]) == expected_words
         ), observation
-        # This principal can select the workspace and the patch tool but lacks its write capability.
-        read_only = open_service(url, runner)
-        try:
+        # This instance can select the workspace and the patch tool but lacks its write capability.
+        with restricted() as read_only:
             descriptor=next(t["capabilities"] for t in info["toolDescriptors"] if t["id"]=="workspace_patch")
             patch=dict(id="patch",title="Patch",kind=kind,text="",value=ref("ports.entry.done"),configuration={"tool":"workspace_patch"},routes=[dict(id="Done",label="Done",to="ret")])
             design=typed_graph("readonly-check",[patch,ret("ret","ports.patch.Done")],descriptor["outputSchema"])
@@ -834,8 +853,6 @@ def exercise(directory, live_model=None, simulator=None):
                 read_only,
             )
             assert denied["state"] == "failed" and (workspace / "notes.txt").read_bytes() == original_note
-        finally:
-            read_only.close()
         try:
             test_tool("calculate_statistics", {"values": ["wrong type"]})
             raise AssertionError("Invalid numeric argument was admitted")
@@ -900,7 +917,7 @@ def exercise(directory, live_model=None, simulator=None):
             if decisions:
                 break
             time.sleep(0.05)
-        assert decisions and decisions[0]["runId"] != rid and decisions[0]["authority"] == "operator", (
+        assert decisions and decisions[0]["runId"] != rid and decisions[0]["kind"] == "confirm", (
             decisions
         )
         decision = decisions[0]
@@ -967,7 +984,7 @@ def exercise(directory, live_model=None, simulator=None):
             if answer == "approve":
                 restart()
             decision = rpc("interaction/list", runId=pending["runId"])[0]
-            assert decision["authority"] == "operator" and "one two" in decision["description"], decision
+            assert decision["kind"] == "confirm" and "one two" in decision["description"], decision
             rpc(
                 "interaction/respond",
                 interactionId=decision["interactionId"],

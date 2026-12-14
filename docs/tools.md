@@ -17,7 +17,7 @@ Use the agent’s callable assignment to preserve cancellation, authority and cu
 
 ## Test a tool
 
-1. Unlock operator access in Orux Web.
+1. Connect to your server in Orux Web.
 2. Open **Resources → Tools**.
 3. Select an authorised workspace or environment if the tool requires one.
 4. Select **Prepare tool test** for the tool.
@@ -40,7 +40,7 @@ For an agent, select the tool on its activity under **Tools and callable revisio
 ## Govern executable operations
 
 Orux uses MXC for workflow processes. Shell requires an explicit grant and an execution environment.
-Set `modules.local_tools.shell_approval` to `true` to require operator approval for each Shell call.
+Set `modules.local_tools.shell_approval` to `true` to require approval for each Shell call.
 An interrupted operation can leave an uncertain result. Check its record before retrying.
 
 Orux does not accept executable uploads or command manifests.

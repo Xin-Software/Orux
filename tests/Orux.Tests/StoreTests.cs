@@ -94,7 +94,7 @@ public sealed class StoreTests : IDisposable
                     i => i.State == "pending"
                 ).InteractionId
                 );
-                store.Respond("owner", "owner", question, "approve", 1, "answer-" + index);
+                store.Respond("owner", question, "approve", 1, "answer-" + index);
                 Assert.Equal("visit", store.ResolvedVisit(run.RunId, ["visit"]));
                 using var operation = new OperationScope(
                     run.RunId,
@@ -452,7 +452,6 @@ public sealed class StoreTests : IDisposable
         Assert.Throws<ApiError>(
             () => store.Respond(
             "owner",
-            "owner",
             i.InteractionId,
             "approve",
             1,
@@ -512,6 +511,21 @@ public sealed class StoreTests : IDisposable
         Assert.Equal("queued", bounded.Execution("owner", first.RunId).Status);
     }
 
+    /// <summary>Checks that startup cannot silently abandon work under another identity.</summary>
+    [Fact]
+    public void InstanceRejectsForeignLedgerBeforeDispatch()
+    {
+        string path = Path.Combine(dir.FullName, "previous.db");
+        using (var prior = new RunStore(path))
+            prior.Admit("previous", new("echo", "orux-echo-v1", "hello", "key", null, "key"));
+
+        var catalog = new Catalog();
+        catalog.Access.Configure("local", null);
+        Assert.Throws<InvalidDataException>(() => new RunStore(path, catalog: catalog));
+        using var original = new RunStore(path);
+        Assert.Equal("queued", original.List("previous").Single().State);
+    }
+
     /// <summary>Checks recovery of queued work before dispatch.</summary>
     [Fact]
     public void QueuedAdmissionReopensBeforeAnyAcknowledgmentOrDispatch()
@@ -526,9 +540,9 @@ public sealed class StoreTests : IDisposable
             "fingerprint"
         );
         Run initial;
-        using (var first = new RunStore(path)) initial = first.Admit("runner", submitted);
+        using (var first = new RunStore(path)) initial = first.Admit("owner", submitted);
         using var recovered = new RunStore(path);
-        Assert.Equal(initial.RunId, recovered.Admit("runner", submitted).RunId);
+        Assert.Equal(initial.RunId, recovered.Admit("owner", submitted).RunId);
         Assert.Equal(initial.RunId, recovered.Next()!.Value.Run.RunId);
         Assert.Null(recovered.Next());
     }
@@ -555,7 +569,7 @@ public sealed class StoreTests : IDisposable
                     expires TEXT,response TEXT,key TEXT,actor TEXT
                 );
                 INSERT INTO runs VALUES(
-                    'prior','runner','key','echo','orux-echo-v1','hello',
+                    'prior','owner','key','echo','orux-echo-v1','hello',
                     'completed','2026-01-01','hello'
                 );
                 INSERT INTO journal VALUES('prior',1,'2026-01-01','execution.completed');
@@ -617,7 +631,6 @@ public sealed class StoreTests : IDisposable
         Decision i = store.Interactions("owner").Single();
         Assert.Throws<ApiError>(
             () => store.Respond(
-            "owner",
             "owner",
             i.InteractionId,
             "approve",

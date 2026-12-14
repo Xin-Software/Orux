@@ -191,17 +191,55 @@ func TestBrowserBoundary(t *testing.T) {
 	}
 	s.Config.Default = "first"
 	s.Config.Connections["first"] = profile.Connection{Endpoint: "wss://example.org/v1/ws", Credential: "first"}
-	s.Tokens["first"] = "runner"
+	s.Tokens["first"] = "credential"
 	r := httptest.NewRequest("GET", "/", nil)
 	r.SetPathValue("server", "second")
-	r.SetPathValue("role", "runner")
 	if _, _, e := a.client(r); e == nil {
 		t.Fatal("foreign server scope")
 	}
 	r.SetPathValue("server", "first")
-	r.SetPathValue("role", "operator")
-	if _, _, e := a.client(r); e == nil {
-		t.Fatal("implicit operator authority")
+	if c, _, e := a.client(r); e != nil || c.Token != "credential" {
+		t.Fatal("selected credential unavailable")
+	}
+}
+
+func TestReplaceConnectionToken(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	s, err := profile.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	a := &app{store: s}
+	a.scope, a.cancel = context.WithCancel(context.Background())
+	defer a.cancelScope()
+	for _, token := range []string{"original-private-credential-for-tests", "replacement-private-credential-for-tests", strings.Repeat("x", 257)} {
+		oldScope := a.scope
+		form := url.Values{"id": {s.Config.Default}, "name": {"test"}, "endpoint": {"https://example.org"}, "token": {token}}
+		r := httptest.NewRequest("POST", "/connections/save", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.SetPathValue("action", "save")
+		w := httptest.NewRecorder()
+		a.connection(w, r)
+		id := s.Config.Default
+		if len(token) > 256 {
+			if w.Code != 200 || !strings.Contains(w.Body.String(), "API token") || oldScope.Err() != nil || s.Tokens[s.Config.Connections[id].Credential] != "replacement-private-credential-for-tests" {
+				t.Fatal("invalid replacement disturbed saved connection")
+			}
+			continue
+		}
+		if w.Code != 303 || w.Header().Get("Location") != "/s/"+id+"/workflows" || oldScope.Err() == nil {
+			t.Fatal("connection did not switch cleanly")
+		}
+		r.SetPathValue("server", id)
+		if c, _, e := a.client(r); e != nil || c.Token != token || len(s.Tokens) != 1 {
+			t.Fatal("credential replacement failed")
+		}
+		view := httptest.NewRecorder()
+		render(view, r, a.page("Connections"))
+		if strings.Contains(view.Body.String(), "private-credential") {
+			t.Fatal("saved token exposed")
+		}
 	}
 }
 func TestUntrustedOutput(t *testing.T) {

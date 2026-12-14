@@ -25,8 +25,7 @@ public sealed record Submission(
         string? key,
         string? fallback,
         IRunAdmission db,
-        string owner,
-        bool operatorEntry = false
+        string owner
     )
     {
         Fields.Object(data, "workflow", "workflowVersion", "input", "idempotencyKey", "sessionId");
@@ -65,7 +64,7 @@ public sealed record Submission(
             fallback
         );
         if (db.Catalog.DesignFor(version) is { } graph)
-            ValidateEntry(graph, typed, prompt, supplied, input, operatorEntry);
+            ValidateEntry(graph, typed, prompt, supplied, input);
         else if (typed || supplied == null)
             throw new ApiError(422, "prompt_required");
         if (requestedVersion != null && requestedVersion != version)
@@ -120,8 +119,7 @@ public sealed record Submission(
         bool typed,
         string prompt,
         string? supplied,
-        JsonElement input,
-        bool operatorEntry
+        JsonElement input
     )
     {
         WorkflowRow entry = graph.Entry;
@@ -132,7 +130,7 @@ public sealed record Submission(
         else if (typed)
             throw new ApiError(422, "unexpected_typed_input");
         else if (WorkflowDesign.Human(entry.Kind))
-            ValidateHuman(entry, supplied, prompt, operatorEntry);
+            ValidateHuman(entry, supplied, prompt);
         else if (supplied != null)
             throw new ApiError(422, "entry_requires_start");
     }
@@ -177,14 +175,11 @@ public sealed record Submission(
     private static void ValidateHuman(
         WorkflowRow entry,
         string? supplied,
-        string prompt,
-        bool operatorEntry
+        string prompt
     )
     {
         if (string.IsNullOrWhiteSpace(supplied))
             throw new ApiError(422, "entry_answer_required");
-        if (entry.Kind == "Confirmation" && !operatorEntry)
-            throw new ApiError(403, "operator_required");
         if (entry.Kind != "Text input" && !entry.Routes.Any(
             r => r.Label == prompt && r.Id is not ("failed" or "operational")
         ))

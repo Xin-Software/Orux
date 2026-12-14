@@ -22,13 +22,12 @@ from orux import request
 def measure(binary, directory, repetitions, startup_only=False):
     examples = ROOT / "examples/typed-workflows"
     state = directory / "state"
-    operator = secrets.token_hex(32)
+    token = secrets.token_hex(32)
     env = dict(
         os.environ,
         ORUX_STATE=str(state),
         XDG_CONFIG_HOME=str(directory / "config"),
-        ORUX_OPERATOR_TOKEN=operator,
-        ORUX_RUNNER_TOKEN=secrets.token_hex(32),
+        ORUX_TOKEN=token,
     )
 
     def admin(*args):
@@ -41,7 +40,7 @@ def measure(binary, directory, repetitions, startup_only=False):
         env["ORUX_TEST_TOOLS"] = "1"
         admin("types", "register", examples / "review-result.json")
         with (directory / "config/orux/config.toml").open("a") as config:
-            config.write('\n[access]\noperator_grants=["tool/review_changes"]\n')
+            config.write('\n[access]\ngrants=["tool/review_changes"]\n')
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
@@ -54,7 +53,7 @@ def measure(binary, directory, repetitions, startup_only=False):
     try:
         for _ in range(300):
             try:
-                connection = open_service(f"ws://127.0.0.1:{port}/v1/ws", operator)
+                connection = open_service(f"ws://127.0.0.1:{port}/v1/ws", token)
                 break
             except Exception:
                 if host.poll() is not None:

@@ -102,13 +102,7 @@ internal static partial class Administration
         Capacity.Load(key => config[key]);
         ExecutionLimits.Validate(config.GetSection("Limits").Get<ExecutionLimits>() ?? new());
         InvocationLimits.Validate(config.GetSection("Invocation").Get<InvocationLimits>() ?? new());
-        string? runner = config["ORUX_RUNNER_TOKEN"];
-        string? op = config["ORUX_OPERATOR_TOKEN"];
-        if (
-            runner is not { Length: >= 32 and <= 256 }
-            || op is not { Length: >= 32 and <= 256 }
-            || runner == op
-        )
+        if (!BearerToken.Valid(config["ORUX_TOKEN"]))
             throw new InvalidDataException(
                 "Missing or invalid server credentials. Run orux setup."
             );
@@ -162,15 +156,10 @@ file sealed class InstallationCommands(
         store.Change(
             map =>
             {
-                foreach (string key in new[] { "server.runner", "server.operator" })
-                    if (!map.ContainsKey(key))
-                        map.Add(key, FileCredentials.NewToken());
+                if (!map.ContainsKey("server.token"))
+                    map.Add("server.token", FileCredentials.NewToken());
             }
         );
-        string client = Path.Combine(paths.ConfigDir, "runner.token");
-        string runner = store.Find("server.runner")!;
-        if (!PrivateFiles.Check(client) || File.ReadAllText(client) != runner)
-            PrivateFiles.Write(client, Encoding.UTF8.GetBytes(runner));
         Console.WriteLine(
             $"Configuration ready in {paths.ConfigDir}. Run orux start "
                 + "(or orux run in the foreground). Open orux-web on your workstation."
@@ -262,7 +251,7 @@ file sealed class InstallationCommands(
         }
         Console.WriteLine(
             "# providers.NAME: configure a named connection with orux provider add.\n"
-                + "# access.runner_grants and access.operator_grants: arrays of resource keys."
+                + "# access.grants: array of resource keys."
         );
         return 0;
     }
@@ -443,7 +432,7 @@ file sealed class ConfiguredCommands(
         )
             return await ToolAdministration.TestTool(
                 address,
-                config["ORUX_OPERATOR_TOKEN"]!,
+                config["ORUX_TOKEN"]!,
                 args[2],
                 args.Length == 6 ? args[5] : null,
                 args.Length == 6 && args[4] == "--environment"
@@ -491,26 +480,15 @@ file sealed class ConfiguredCommands(
     private async Task<int> Start()
     {
         Directory.SetCurrentDirectory(paths.Data);
-        IReadOnlySet<string>? Grants(string key) =>
-            config[key]
-                ?.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .ToHashSet(StringComparer.Ordinal);
-        var principals = new LocalPrincipals(
-            LocalPrincipals.Dedicated.Runner with
-            {
-                ResourceGrants = Grants("access.runner_grants"),
-            },
-            LocalPrincipals.Dedicated.Operator with
-            {
-                ResourceGrants = Grants("access.operator_grants"),
-            }
-        );
+        IReadOnlySet<string>? grants = config["access.grants"]
+            ?.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .ToHashSet(StringComparer.Ordinal);
         var catalog = new Catalog();
         store.Protect(catalog.Secrets);
         await HostApplication.RunAsync(
             [],
             capabilities: catalog,
-            principals: principals,
+            resourceGrants: grants,
             modules: modules,
             settings: values
         );
@@ -586,13 +564,12 @@ file sealed class ConfigurationDisplay(
                         "string",
                         "Configured connection"
                     );
-        foreach (string key in new[] { "access.runner_grants", "access.operator_grants" })
-            schema[key] = new(
-                key,
-                "string",
-                "Principal resource grants",
-                DefaultValue: "(unrestricted)"
-            );
+        schema["access.grants"] = new(
+            "access.grants",
+            "string",
+            "Instance resource grants",
+            DefaultValue: "(catalogue defaults)"
+        );
         return schema;
     }
 
@@ -791,7 +768,7 @@ file static class ModelCommands
         };
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
-            config["ORUX_OPERATOR_TOKEN"]
+            config["ORUX_TOKEN"]
         );
         bool machine = args.LastOrDefault() == "--json";
         if (machine)

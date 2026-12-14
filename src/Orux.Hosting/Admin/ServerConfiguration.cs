@@ -204,8 +204,7 @@ internal static class ServerConfiguration
             ["Installed"] = "true",
             ["ORUX_STATE"] = paths.Data,
             ["ORUX_SKILLS"] = Path.Combine(paths.Data, "skills"),
-            ["ORUX_RUNNER_TOKEN"] = credentials.Find("server.runner"),
-            ["ORUX_OPERATOR_TOKEN"] = credentials.Find("server.operator"),
+            ["ORUX_TOKEN"] = credentials.Find("server.token"),
         };
         Dictionary<string, ModuleSetting> schema = Schema(modules);
         foreach (ModuleSetting rule in schema.Values)
@@ -240,7 +239,7 @@ file sealed class ConfigurationBinder(
     {
         switch ((field, value))
         {
-            case ("access.runner_grants" or "access.operator_grants", TomlArray grants):
+            case ("access.grants", TomlArray grants):
                 BindGrants(field, grants);
                 break;
             case ("access", TomlTable access):

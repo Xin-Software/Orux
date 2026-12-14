@@ -47,9 +47,9 @@ port = 7332
 open_browser = true
 ```
 
-Use the connection form to maintain named profiles. The credential store is **plaintext protected by filesystem permissions**. The private directory requires mode 0700. Files require mode 0600 and a single link, owned by the current user. Writes use atomic replacement. One process holds the profile directory lock. Protect your account and its backups. Browser-side storage holds canvas coordinates. Runner tokens stay in the Go backend after entry. Provider secrets remain on the execution server.
+Use the connection form to maintain named profiles. The credential store is **plaintext protected by filesystem permissions**. The private directory requires mode 0700. Files require mode 0600 and a single link, owned by the current user. Writes use atomic replacement. One process holds the profile directory lock. Protect your account and its backups. Browser-side storage holds canvas coordinates. API tokens stay in the Go backend after entry. Provider secrets remain on the execution server.
 
 The local browser and other programs running under the same workstation account are trusted. The HTTP listener binds to IPv4 loopback and validates Host, Origin, a private launch session and mutation CSRF tokens. Use the browser locally. Exposing this listener through a public reverse proxy or a shared host requires a separate security design. Serve the **execution server** over TLS when connecting remotely.
 
-Orux Web negotiates Orux protocol 1 and requires sessions and execution-records. Workflow editing requires authoring capability and operator access. The pinned graph requires execution-topology. Native workflows without a graphical projection remain inspectable through structured records.
+Orux Web negotiates Orux protocol 1 and requires sessions and execution-records. Workflow editing requires authoring capability. The pinned graph requires execution-topology. Native workflows without a graphical projection remain inspectable through structured records.
 

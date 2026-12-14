@@ -111,8 +111,7 @@ def measure(args):
         env.update(
             ORUX_PORT=str(port),
             ORUX_STATE=str(root),
-            ORUX_OPERATOR_TOKEN=token,
-            ORUX_RUNNER_TOKEN=secrets.token_hex(32),
+            ORUX_TOKEN=token,
             ORUX_EXAMPLE_WORKFLOWS="1",
             ORUX_PROVIDER="fixture",
         )

@@ -14,7 +14,7 @@ cp "$assets"/orux-web-*.tar.gz "$release/v$version/"
 export HOME=$tmp/account XDG_CONFIG_HOME=$tmp/config ORUX_RELEASE_BASE=file://$tmp/releases
 mkdir -p "$HOME" "$XDG_CONFIG_HOME/orux-web" "$XDG_CONFIG_HOME/orux"
 echo independent > "$XDG_CONFIG_HOME/orux/sentinel"
-echo '{"runner":"qualification-only"}' > "$XDG_CONFIG_HOME/orux-web/auth.json"
+echo '{"test":"qualification-only"}' > "$XDG_CONFIG_HOME/orux-web/auth.json"
 echo 'schema_version = 1' > "$XDG_CONFIG_HOME/orux-web/config.toml"
 original=$(sha256sum "$XDG_CONFIG_HOME"/orux-web/{auth.json,config.toml})
 chmod 600 "$XDG_CONFIG_HOME/orux-web/auth.json"

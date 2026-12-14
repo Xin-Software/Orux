@@ -8,11 +8,9 @@ namespace Orux.Hosting;
 
 public sealed partial class Delegation
 {
-    /// <summary>Submits an operator response to the current external checkpoint.</summary>
+    /// <summary>Submits a response to the current external checkpoint.</summary>
     public async Task<IResult> Respond(HttpContext ctx, RunStore db, string id)
     {
-        if (!Protocol.Principal(ctx).IsOperator)
-            throw new ApiError(403, "operator_required");
         if (contract.Respond == null || contract.InputState == null
             || contract.CheckpointField == null)
             throw new ApiError(403, "external_input_disabled");
@@ -65,8 +63,7 @@ public sealed partial class Delegation
             id,
             key,
             checkpoint,
-            digest,
-            Protocol.Owner(ctx)
+            digest
         );
         if (existing != null)
             return Receipt(existing);
@@ -88,11 +85,9 @@ public sealed partial class Delegation
         return await SubmitDecision(db, id, key, request);
     }
 
-    /// <summary>Submits an operator cancellation for the external run.</summary>
+    /// <summary>Submits a cancellation for the external run.</summary>
     public async Task<IResult> Cancel(HttpContext ctx, RunStore db, string id)
     {
-        if (!Protocol.Principal(ctx).IsOperator)
-            throw new ApiError(403, "operator_required");
         if (contract.Cancel == null)
             throw new ApiError(403, "remote_cancel_disabled");
         using JsonDocument doc = await JsonDocument.ParseAsync(
@@ -111,8 +106,7 @@ public sealed partial class Delegation
             id,
             key,
             cancel,
-            cancel,
-            Protocol.Owner(ctx)
+            cancel
         );
         if (existing != null)
             return Receipt(existing);

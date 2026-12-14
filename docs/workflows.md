@@ -6,9 +6,9 @@ Use the workflow editor when you want the same steps to apply to each new reques
 
 ## Change the approval question
 
-This example updates the agenda review so the person answering knows what to check. You need operator access and the published `review-agenda` workflow.
+This example updates the agenda review so the person answering knows what to check. You need the published `review-agenda` workflow.
 
-1. In **Connections**, select **Unlock operator access**, then open `review-agenda` from the workflow library.
+1. Open `review-agenda` from the workflow library.
 2. Select the **Confirmation** block. In **Question**, add `Check the topics and timing. ` before the existing question. Keep the text inside the double braces. It inserts the agenda description supplied in the session.
 3. Select **Save draft**, then **Validate**. Select **Test** and confirm to open a session for the saved draft. Enter `the revised planning agenda` in **Answer** and choose **Start workflow**. You should see **Check the topics and timing. Approve the revised planning agenda?**
 4. Select **reject** and check that the result is `false`. Return to the editor through **Workflows**. Select **Publish** and confirm when you are ready to use this version in new sessions.

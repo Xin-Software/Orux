@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import threading
@@ -58,14 +59,14 @@ def exercise(root, endpoint):
         return result.stdout
 
     old_env = root / "old.env"
-    old_env.write_text("ORUX_RUNNER_TOKEN=" + "r" * 40 + "\nORUX_OPERATOR_TOKEN=" + "o" * 40 +
+    old_env.write_text("ORUX_TOKEN=" + "r" * 40 +
                        "\nORUX_PROVIDER=fixture\nOPENAI_API_KEY=old-private-key\n")
     old_env.chmod(0o600)
     legacy_env = dict(env, XDG_CONFIG_HOME=str(root / "legacy-config"))
     for _ in range(2):
         subprocess.run(command + ["config", "migrate-env", str(old_env)], env=legacy_env, check=True, capture_output=True)
     imported = root / "legacy-config/orux"
-    assert json.loads((imported / "auth.json").read_text())["credentials"]["server.runner"] == "r" * 40
+    assert json.loads((imported / "auth.json").read_text())["credentials"]["server.token"] == "r" * 40
     assert "old-private-key" not in (imported / "config.toml").read_text()
     subprocess.run(command + ["config", "validate"], env=legacy_env, check=True, capture_output=True)
     cli("setup", "--non-interactive")
@@ -127,6 +128,8 @@ def exercise(root, endpoint):
     assert not json.loads(cli("provider", "list", "--json"))
     endpoint.lookups = 0
     config.write_text("schema_version = 1\n")
+    api_key = json.loads(auth.read_text())["credentials"]["server.token"]
+    assert api_key not in cli("config", "show") + cli("auth", "status")
     original = auth.read_bytes()
     cli("setup", "--non-interactive")
     assert original == auth.read_bytes() and auth.stat().st_mode & 0o777 == 0o600
@@ -148,9 +151,9 @@ def exercise(root, endpoint):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    config.write_text(f'schema_version = 1\n[server]\nport=7332\n[access]\nrunner_grants=["provider/first"]\n[invocation]\nmax_depth=3\n[limits]\nmax_calls=5\n' + ''.join(
+    config.write_text(f'schema_version = 1\n[server]\nport=7332\n[access]\ngrants=["provider/first","provider/second","provider/empty"]\n[invocation]\nmax_depth=3\n[limits]\nmax_calls=5\n' + ''.join(
         f'[providers.{name}]\ntype="openai"\ncredential="{name}"\nbase_url="http://127.0.0.1:{endpoint.server_port}/v1"\n'
-        for name in ["first", "second", "empty"]))
+        for name in ["first", "second", "empty", "hidden"]))
     with concurrent.futures.ThreadPoolExecutor() as pool:
         list(pool.map(lambda name: cli("auth", "login", name, "--stdin", secret="private-secret-" + name), ("first", "second")))
     assert "private-secret" not in cli("config", "show") + cli("auth", "status")
@@ -168,14 +171,14 @@ def exercise(root, endpoint):
         else: raise AssertionError("service readiness timeout")
         assert not endpoint.calls and not endpoint.lookups
         keys = json.loads(auth.read_text())["credentials"]
-        denied = Request(f"http://127.0.0.1:{port}/v1/models/second", headers={"Authorization": "Bearer " + keys["server.runner"]})
+        denied = Request(f"http://127.0.0.1:{port}/v1/models/hidden", headers={"Authorization": "Bearer " + keys["server.token"]})
         try:
             urlopen(denied).close()
-            raise AssertionError("runner discovered an ungranted connection")
+            raise AssertionError("client discovered an ungranted connection")
         except HTTPError as error:
             assert error.code == 404
         ws = websocket.create_connection(f"ws://127.0.0.1:{port}/v1/ws", suppress_origin=True,
-                                         header=["Authorization: Bearer " + keys["server.operator"]])
+                                         header=["Authorization: Bearer " + keys["server.token"]])
         def rpc(method, **params):
             return request(ws, method, params)
         rpc("initialize")
@@ -239,7 +242,7 @@ def exercise(root, endpoint):
                 except OSError:
                     time.sleep(.05)
             ws = websocket.create_connection(f"ws://127.0.0.1:{port}/v1/ws", suppress_origin=True,
-                                             header=["Authorization: Bearer " + keys["server.operator"]])
+                                             header=["Authorization: Bearer " + keys["server.token"]])
             rpc("initialize")
             result = turn("changed-" + str(changed), "manual-0")
             if changed:
@@ -251,6 +254,14 @@ def exercise(root, endpoint):
         if "ws" in locals(): ws.close()
         proc.terminate()
         proc.wait(timeout=15)
+
+    cli("upgrade-preflight")
+    ledger = root / "data/orux/orux.db"
+    with sqlite3.connect(ledger) as db:
+        db.execute("INSERT INTO preferences(owner,workflow) VALUES('previous','example')")
+    cli("upgrade-preflight", success=False)
+    with sqlite3.connect(ledger) as db:
+        assert db.execute("SELECT workflow FROM preferences WHERE owner='previous'").fetchone() == ("example",)
 
 
 if __name__ == "__main__":

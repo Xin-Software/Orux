@@ -2,7 +2,7 @@
 
 A workflow can carry more conversation than a model can process in one call. For example, keep a 300 KiB Context in a session and use a callable workflow to select the messages needed for a 32 KiB request. Configure that workflow on Custom Inference or Custom Agent and set the activity's `contextBytes` to 32768. The manager runs once before each substantive request. Its chosen successful outcome replaces working Context. Keep call IDs and matching results together. An unsuccessful manager, an invalid replacement or a request still over budget prevents dispatch.
 
-## Operator settings
+## Server settings
 
 Use `[capacity]` in config.toml. Validate with `orux config validate` and restart. Values are whole bytes. Direct development hosts use `ORUX_CONTEXT_BYTES`, `ORUX_VALUE_BYTES`, `ORUX_REQUEST_BYTES`, `ORUX_RESPONSE_BYTES` and `ORUX_TOOL_BYTES` respectively. RPC `initialize` and HTTP capabilities expose effective `capacity` and `capacityCeilings`.
 

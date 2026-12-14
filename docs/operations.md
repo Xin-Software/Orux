@@ -7,15 +7,15 @@ A **workflow** defines the steps to follow. A **session** keeps the inputs, resu
 | Open | To do this |
 | --- | --- |
 | **Sessions** | Start work with a published workflow or reopen previous work. |
-| **Requests** | Find decisions and answers waiting for your current access level. |
+| **Requests** | Find decisions and answers that need a response. |
 | **Executions** | Inspect the steps an attempt took, its result and any errors. |
-| **Workflows** | Browse published workflows or open the editor with operator access. |
+| **Workflows** | Browse published workflows or open the editor. |
 | **Resources** | Browse the activities, tools and other resources your server makes available. |
-| **Connections** | Choose a saved server, check a connection or unlock operator access. |
+| **Connections** | Choose a saved server, check a connection or replace an API token. |
 
 ## Find or organise your sessions
 
-1. Open **Sessions** and select an item under **Active sessions**. If the list is empty, check the server name and **runner** or **operator** label in the top bar. Sessions created with different access levels are stored separately.
+1. Open **Sessions** and select an item under **Active sessions**. If the list is empty, check the server name in the top bar.
 2. Open **Session settings** and use **Session title** and **Rename** to make the session easier to recognise.
 3. Choose **Archive session** in the same menu to take it out of the active list. Select **Show archived sessions** to find it again. Open it and select **Restore session** to return it to the active list.
 
@@ -29,7 +29,7 @@ Select an [execution environment](environments.md) for Shell access to a persist
 
 1. In your session, look under **Pending requests**. To find requests across your work, open **Requests**.
 2. Read the question and choose a response or enter an answer. The request shows when it expires. Open **Requesting execution** if you need more context before responding.
-3. If a request asks for operator access, open **Connections** in a second browser tab and select **Unlock operator access**. Reload the request in the original tab and submit your decision. If it has expired or someone answered it already, reopen the execution to see its current state.
+3. If it has expired or someone answered it already, reopen the execution to see its current state.
 
 ## Review an execution
 

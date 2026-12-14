@@ -35,8 +35,8 @@ func (a *app) editorRPC(w http.ResponseWriter, r *http.Request) {
 	case "type-dependencies", "type-list", "type-validate", "type-register", "type-retire":
 		m = strings.Replace(op, "-", "/", 1)
 	case "bindings", "contracts", "get", "list", "save", "check", "try", "publish", "revision":
-		if r.PathValue("role") != "operator" || !slices.Contains(s.Caps.Features, "workflow-authoring") {
-			http.Error(w, "Workflow authoring requires operator access and a compatible server.", 403)
+		if !slices.Contains(s.Caps.Features, "workflow-authoring") {
+			http.Error(w, "Workflow authoring requires a compatible server.", 403)
 			return
 		}
 	default:

@@ -65,7 +65,6 @@ public sealed class ProviderLifetimeTests
         listener.Stop();
         var provider = new CountingProvider();
         string token = Guid.NewGuid().ToString("N");
-        string operatorToken = Guid.NewGuid().ToString("N");
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         Task host = HostApplication.RunAsync(
             [],
@@ -77,8 +76,7 @@ public sealed class ProviderLifetimeTests
                 ["ORUX_STATE"] = root.FullName,
                 ["ORUX_PORT"] = port.ToString(),
                 ["ORUX_PROVIDER"] = provider.Id,
-                ["ORUX_RUNNER_TOKEN"] = token,
-                ["ORUX_OPERATOR_TOKEN"] = operatorToken,
+                ["ORUX_TOKEN"] = token,
                 ["ORUX_EXECUTION_SLOTS"] = "2",
                 ["ORUX_EXAMPLE_WORKFLOWS"] = "0"
             },
@@ -107,11 +105,6 @@ public sealed class ProviderLifetimeTests
             string resources = await client.GetStringAsync("/v1/resources?type=model", stop.Token);
             Assert.Contains("review", resources);
             Assert.Empty(provider.Created);
-            using var admin = new HttpClient { BaseAddress = client.BaseAddress };
-            admin.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
-                "Bearer",
-                operatorToken
-            );
             foreach (string alias in new[] { "default", "review" })
             {
                 JsonElement graph = JsonSerializer.Deserialize<JsonElement>(
@@ -145,7 +138,7 @@ public sealed class ProviderLifetimeTests
                 }
                 """
                 );
-                using HttpResponseMessage saved = await admin.PostAsJsonAsync(
+                using HttpResponseMessage saved = await client.PostAsJsonAsync(
                     "/v1/workflows/manage/save",
                     new { id = alias, revision = 0, design = graph, dataVersion = 2 },
                     stop.Token
@@ -154,7 +147,7 @@ public sealed class ProviderLifetimeTests
                 int revision = (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty(
                     "revision"
                 ).GetInt32();
-                using HttpResponseMessage published = await admin.PostAsJsonAsync(
+                using HttpResponseMessage published = await client.PostAsJsonAsync(
                     "/v1/workflows/manage/publish",
                     new { id = alias, revision },
                     stop.Token

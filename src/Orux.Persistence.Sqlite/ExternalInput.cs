@@ -39,8 +39,7 @@ public sealed partial class RunStore
         string run,
         string key,
         string checkpoint,
-        string digest,
-        string actor
+        string digest
     ) =>
         writer.Write<(string, string?)>(
             () =>

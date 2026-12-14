@@ -1,4 +1,4 @@
-"""Disposable operator-provisioned home and project. Never point at live data."""
+"""Disposable administrator-provisioned home and project. Never point at live data."""
 
 import json
 import os
@@ -22,8 +22,7 @@ with tempfile.TemporaryDirectory() as temp:
         **os.environ,
         "ORUX_STATE": str(root / "state"),
         "XDG_CONFIG_HOME": str(root / "config"),
-        "ORUX_OPERATOR_TOKEN": secrets.token_hex(32),
-        "ORUX_RUNNER_TOKEN": secrets.token_hex(32),
+        "ORUX_TOKEN": secrets.token_hex(32),
         "ORUX_CAPTURE_EVIDENCE": "false",
         "ORUX_PROVIDER": "fixture",
         "TEST_SECRET": "private",
@@ -35,7 +34,7 @@ with tempfile.TemporaryDirectory() as temp:
     admin("setup", "--non-interactive")
     with (root / "config/orux/config.toml").open("a") as config:
         config.write(
-            '\n[access]\nrunner_grants=["model/default","tool/shell","workspace/code","environment/dev"]\noperator_grants=["workflow/shell-agent","model/default","tool/shell","workspace/code","workspace-write/code","environment/dev","tool/workspace_read","tool/workspace_patch"]\n'
+            '\n[access]\ngrants=["workflow/shell-agent","model/default","tool/shell","workspace/code","workspace-write/code","environment/dev","tool/workspace_read","tool/workspace_patch"]\n'
         )
     # Existing hard links cross an inode boundary that pathname policy cannot hide.
     marker = root / "private"
@@ -62,7 +61,7 @@ with tempfile.TemporaryDirectory() as temp:
         for _ in range(120):
             try:
                 ws = open_service(
-                    f"ws://127.0.0.1:{port}/v1/ws", env["ORUX_OPERATOR_TOKEN"]
+                    f"ws://127.0.0.1:{port}/v1/ws", env["ORUX_TOKEN"]
                 )
                 return
             except (OSError, websocket.WebSocketBadStatusException):
@@ -112,8 +111,7 @@ with tempfile.TemporaryDirectory() as temp:
     try:
         shell = tool("shell")
         assert run(shell, command='printf %s "$0"')["stdout"] == "bash"
-        for name in ("ORUX_OPERATOR_TOKEN", "ORUX_RUNNER_TOKEN"):
-            assert run(shell, command=f'test -z "${{{name}+present}}"')["exitCode"] == 0
+        assert run(shell, command='test -z "${ORUX_TOKEN+present}"')["exitCode"] == 0
         assert (
             run(shell, command="pwd; test ! -e /workspace")["stdout"]
             == str(home) + "\n"
@@ -250,7 +248,7 @@ exit 7""",
                     page.goto(entry)
                     page.get_by_label("Display name").fill("Disposable environment")
                     page.get_by_label("Server address").fill(f"http://127.0.0.1:{port}")
-                    page.get_by_label("Runner token").fill(env["ORUX_RUNNER_TOKEN"])
+                    page.get_by_label("API token").fill(env["ORUX_TOKEN"])
                     page.get_by_role("button", name="Save and connect").click()
                     page.get_by_role("link", name="Sessions", exact=True).click()
                     page.get_by_label("Published workflow").select_option(key)

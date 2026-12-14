@@ -28,9 +28,9 @@ def exercise(binary, directory):
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
     base = f"http://127.0.0.1:{port}"
-    runner, operator = secrets.token_hex(32), secrets.token_hex(32)
+    api_token = secrets.token_hex(32)
     env = dict(os.environ, ORUX_EXAMPLE_WORKFLOWS="1", ORUX_PORT=str(port), ORUX_STATE=directory,
-               ORUX_RUNNER_TOKEN=runner, ORUX_OPERATOR_TOKEN=operator,
+               ORUX_TOKEN=api_token,
                ORUX_WORKFLOWS=os.path.abspath("examples/workflows"), ORUX_SKILLS=os.path.abspath("examples/skills"),
                ORUX_PROVIDER="fixture")
     workflows = os.path.join(directory, "workflows")
@@ -123,7 +123,7 @@ def exercise(binary, directory):
     env["ORUX_WORKSPACE_TOOLS"] = "read-write"
     env.pop("ORUX_DEFAULT_WORKFLOW", None)
 
-    def http(path, body=None, token=runner, status=200):
+    def http(path, body=None, token=api_token, status=200):
         req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json", "Authorization": "Bearer " + token})
         try:
@@ -168,14 +168,14 @@ def exercise(binary, directory):
 
     def connect():
         ws = websocket.create_connection(base.replace("http:", "ws:") + "/v1/ws", timeout=6,
-                                         suppress_origin=True, header=["Authorization: Bearer " + runner])
+                                         suppress_origin=True, header=["Authorization: Bearer " + api_token])
         assert rpc(ws, "initialize")["protocolVersion"] == 1
         return ws
 
     submit = dict(workflow="confirm", input={"value": "persisted"}, idempotencyKey="gate")
     proc = start()
     def publish_graph(graph, revision=0, basis=None):
-        socket_client=websocket.create_connection(base.replace("http:","ws:")+"/v1/ws",suppress_origin=True,header=["Authorization: Bearer "+operator])
+        socket_client=websocket.create_connection(base.replace("http:","ws:")+"/v1/ws",suppress_origin=True,header=["Authorization: Bearer "+api_token])
         try:
             rpc(socket_client,"initialize")
             saved=rpc(socket_client,"workflow/manage/save",id=graph["id"],revision=revision,published=basis,dataVersion=2,design=graph)
@@ -211,7 +211,7 @@ def exercise(binary, directory):
         time.sleep(1)
         print(f"idle_cpu_percent={(ticks()-start_ticks)*100/os.sysconf('SC_CLK_TCK')/(time.monotonic()-began):.2f}")
         http("/v1/runs", token="wrong", status=401)
-        http("/v1/runs", dict(submit, input={"value": runner}), status=422)
+        http("/v1/runs", dict(submit, input={"value": api_token}), status=422)
         http("/v1/runs", {"input": {"value": "x"}}, status=422)
         with concurrent.futures.ThreadPoolExecutor(8) as pool:
             ids = {r["runId"] for r in pool.map(lambda _: http("/v1/runs", submit, status=202), range(12))}
@@ -255,11 +255,8 @@ def exercise(binary, directory):
         assert slow_notice["executionId"] == gate and slow_notice["revision"] > 0
         slow.close()
         ws.close()
-        owned = http("/v1/runs", dict(submit, workflow="echo"), token=operator, status=202)["runId"]
-        http("/v1/operator/runs/" + owned, status=403)
-        assert http("/v1/operator/runs/" + owned, token=operator)["runId"] == owned
-        http("/v1/runs/" + owned, status=404)
-        http("/v1/runs/" + owned + "/cancel", {}, status=404)
+        assert http("/v1/runs/" + gate)["runId"] == gate
+        http("/v1/runs/" + gate + "/cancel", {}, token="wrong", status=401)
         if os.name == "posix":
             files = http("/v1/sessions", {"workflow": "local"})
             for n, action in enumerate([dict(operation="write", name="hello", text="world"),
@@ -298,8 +295,8 @@ def exercise(binary, directory):
             assert http("/v1/runs/" + live + "/usage")["calls"] == 0
             decision = dict(expectedRevision=1, response="approve", idempotencyKey="live-decision")
             interaction_path = "/v1/interactions/" + pending[0]["interactionId"] + "/respond"
-            http(interaction_path, decision, status=403)
-            http(interaction_path, decision, token=operator)
+            http(interaction_path, decision, token="wrong", status=401)
+            http(interaction_path, decision)
             assert wait(live, "completed")["result"] == "orux"
             interrupted = http("/v1/runs", dict(submit, workflow="smoke-live", idempotencyKey="interrupt"), status=202)["runId"]
             for _ in range(100):
@@ -330,9 +327,9 @@ def exercise(binary, directory):
         rpc(ws, "execution/subscribe", executionId=gate)
         response = dict(expectedRevision=1, response="approve", idempotencyKey="decision")
         authored = http("/v1/interactions?runId="+author_gate)[0]
-        assert authored["kind"] == "confirm" and authored["authority"] == "operator"
-        http("/v1/interactions/"+authored["interactionId"]+"/respond", response, status=403)
-        http("/v1/interactions/"+authored["interactionId"]+"/respond", response, token=operator)
+        assert authored["kind"] == "confirm" and "authority" not in authored
+        http("/v1/interactions/"+authored["interactionId"]+"/respond", response, token="wrong", status=401)
+        http("/v1/interactions/"+authored["interactionId"]+"/respond", response)
         assert wait(author_gate, "completed")["result"] == "persisted"
         newer = http("/v1/runs", dict(submit, workflow="approve-request", idempotencyKey="new-gate"), status=202)["runId"]
         wait(newer, "suspended")
@@ -341,11 +338,11 @@ def exercise(binary, directory):
         http("/v1/interactions/"+replacement_gate["interactionId"]+"/respond", dict(response, response="new reply"))
         assert wait(newer, "completed")["result"] == "new reply"
         path = "/v1/interactions/" + i["interactionId"] + "/respond"
-        http(path, dict(response, expectedRevision="1"), token=operator, status=422)
-        http(path, response, status=403)
+        http(path, dict(response, expectedRevision="1"), status=422)
+        http(path, response, token="wrong", status=401)
         resume_start = time.monotonic()
-        assert http(path, response, token=operator) == http(path, response, token=operator)
-        http(path, dict(response, response="reject"), token=operator, status=409)
+        assert http(path, response) == http(path, response)
+        http(path, dict(response, response="reject"), status=409)
         assert wait(gate, "completed")["result"] is True
         print(f"resume_and_poll_seconds={time.monotonic()-resume_start:.3f}")
         measure("resumed")
@@ -370,16 +367,16 @@ def exercise(binary, directory):
             if view["humanOnlyCheckpoint"]: break
             time.sleep(.1)
         assert view["humanOnlyCheckpoint"] == "request-1" and not view["historyComplete"]
-        http("/v1/interactions/request-1/respond", response, token=operator, status=404)
+        http("/v1/interactions/request-1/respond", response, status=404)
         external_input = "/v1/runs/"+delegated+"/external/input"
         reply = dict(checkpoint="request-1", response="continue", idempotencyKey="external-decision")
-        http(external_input, reply, token=operator, status=403)
-        human_approved.set()
-        http(external_input, reply, token=operator, status=409)
-        reply["checkpoint"] = "request-2"
         http(external_input, reply, status=403)
-        http(external_input, reply, token=operator, status=202)
-        http(external_input, reply, token=operator, status=202)
+        human_approved.set()
+        http(external_input, reply, status=409)
+        reply["checkpoint"] = "request-2"
+        http(external_input, reply, token="wrong", status=401)
+        http(external_input, reply, status=202)
+        http(external_input, reply, status=202)
         assert len(responses) == 1
         assert wait(delegated, "completed")["result"] == "verified remote result"
         assert len(set(remote_keys)) == 1 and len(remote_keys) == 2
@@ -388,10 +385,10 @@ def exercise(binary, directory):
         wait(stopping, "suspended")
         stop_path = "/v1/runs/"+stopping+"/external/cancel"
         stop_key = {"idempotencyKey":"stop-remote"}
-        http(stop_path, stop_key, status=403)
-        http(stop_path, stop_key, token=operator, status=202)
+        http(stop_path, stop_key, token="wrong", status=401)
+        http(stop_path, stop_key, status=202)
         wait(stopping, "cancelled")
-        http(stop_path, stop_key, token=operator, status=202)
+        http(stop_path, stop_key, status=202)
         assert len(cancellations) == 1
         eid = uuid.uuid4().hex
         stamp = int(time.time())
@@ -424,7 +421,7 @@ def exercise(binary, directory):
                 reply = exc
             with reply:
                 assert reply.status == expected, reply.read()
-        for credential, expected in [(operator, 401), (runner, 401), (env["ORUX_EVENT_TOKEN"], 202)]:
+        for credential, expected in [(api_token, 401), (env["ORUX_EVENT_TOKEN"], 202)]:
             request = urllib.request.Request(base + "/v1/events", data=body, headers={
                 "Authorization": "Bearer " + credential, "Orux-Event-Id": eid,
                 "Orux-Timestamp": str(stamp), "Content-Type": "application/json"})
@@ -449,7 +446,7 @@ def exercise(binary, directory):
         assert http("/v1/runs", submit, status=202)["runId"] == gate
         http("/v1/runs/"+gate+"/annotations", {"note": "reviewed"})
         assert http("/v1/runs/"+gate+"/annotations")[0]["note"] == "reviewed"
-        request = urllib.request.Request(base + "/v1/executions/" + gate + "/changes", headers={"Authorization":"Bearer "+runner})
+        request = urllib.request.Request(base + "/v1/executions/" + gate + "/changes", headers={"Authorization":"Bearer "+api_token})
         with urllib.request.urlopen(request, timeout=5) as stream:
             notice = next(json.loads(line[6:]) for line in stream if line.startswith(b"data: "))
         assert notice["executionId"] == gate and notice["status"] == "completed"
@@ -493,18 +490,18 @@ def exercise(binary, directory):
         with sqlite3.connect(os.path.join(env["ORUX_STATE"], "orux.db")) as connection:
             connection.execute("DROP TRIGGER lose_terminal")
         proc = start()
-        assert http(f"/v1/operator/runs/{terminals[0]}/reconcile", {}, token=operator)["state"] == "completed"
-        assert http(f"/v1/operator/runs/{terminals[1]}/reconcile", {}, token=operator, status=409)["error"] == "session_recovery_required"
+        assert http(f"/v1/runs/{terminals[0]}/reconcile", {})["state"] == "completed"
+        assert http(f"/v1/runs/{terminals[1]}/reconcile", {}, status=409)["error"] == "session_recovery_required"
         assert http(f"/v1/sessions/{session}")["revision"] == 0
         assert http(f"/v1/executions/{terminals[0]}")["status"] == "completed"
         proc.terminate()
         proc.wait(timeout=15)
         replacement = secrets.token_hex(32)
-        env["ORUX_RUNNER_TOKEN"] = replacement
+        env["ORUX_TOKEN"] = replacement
         env["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://127.0.0.1:1"
         env["OTEL_BSP_SCHEDULE_DELAY"] = "100"
         proc = start()
-        http("/v1/runs/" + gate, token=runner, status=401)
+        http("/v1/runs/" + gate, token=api_token, status=401)
         assert http("/v1/runs/" + gate, token=replacement)["state"] == "completed"
         after_rotation = http("/v1/runs", dict(submit, workflow="echo", idempotencyKey="rotation"),
                               token=replacement, status=202)["runId"]

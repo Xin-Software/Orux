@@ -49,12 +49,6 @@
     "ORUX_MODEL": {
       "type": "string"
     },
-    "ORUX_OPERATOR_TOKEN": {
-      "type": "string",
-      "minLength": 32,
-      "maxLength": 256,
-      "writeOnly": true
-    },
     "ORUX_PORT": {
       "type": "string"
     },
@@ -81,7 +75,8 @@
     "ORUX_REVIEW_MODEL": {
       "type": "string"
     },
-    "ORUX_RUNNER_TOKEN": {
+    "ORUX_TOKEN": {
+      "pattern": "^[A-Za-z0-9._~+/-]+=*$",
       "type": "string",
       "minLength": 32,
       "maxLength": 256,
@@ -117,8 +112,7 @@
     }
   },
   "required": [
-    "ORUX_OPERATOR_TOKEN",
-    "ORUX_RUNNER_TOKEN"
+    "ORUX_TOKEN"
   ],
   "additionalProperties": false
 }

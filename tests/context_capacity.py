@@ -36,7 +36,7 @@ def durable(state):
         publish(api, workflow("large-parent", [call, *returns]))
         submit = dict(sessionId=session, workflow="large-parent", input={"value": value}, idempotencyKey="big")
         request = urllib.request.Request(api.base + "/v1/runs", data=json.dumps(submit).encode(),
-            headers={"Authorization": "Bearer " + api.operator_token, "Content-Type": "application/json"})
+            headers={"Authorization": "Bearer " + api.token, "Content-Type": "application/json"})
         with urllib.request.urlopen(request) as reply:
             rid = json.load(reply)["runId"]
         question = waiting(api, rid)

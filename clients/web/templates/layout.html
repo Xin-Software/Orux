@@ -62,7 +62,7 @@
             >
           </nav>
           <div class="utilities">
-            <a class="server-link" href="/connections"><span class="dot {{ if .Connected }}online{{ end }}"></span>{{ or .Name "No server selected" }}{{ if .Connected }} <small>· {{ .Role }}</small>{{ end }}</a>
+            <a class="server-link" href="/connections"><span class="dot {{ if .Connected }}online{{ end }}"></span>{{ or .Name "No server selected" }}</a>
             <label class="theme-picker"><span class="sr-only">Appearance</span><select id="appearance" aria-label="Appearance"><option value="system">System theme</option><option value="light">Light theme</option><option value="dark">Dark theme</option></select></label>
           </div>
         </header>
@@ -93,16 +93,10 @@
       {{ if and .ID (eq .Area "Workflows") (not .Editor) }}
         {{ if not .Author }}
           <span>Authoring unavailable</span>
-        {{ else if eq .Role "operator" }}
+        {{ else }}
           <a class="primary" href="{{ .Base }}/workflows?id="
             >＋ Create workflow</a
           >
-        {{ else if .Operator }}
-          <a class="primary" href="/s/{{ .ID }}/operator/workflows"
-            >Open authoring</a
-          >
-        {{ else }}
-          <a class="primary" href="/connections#operator">Unlock authoring</a>
         {{ end }}
       {{ end }}
     </header>
@@ -189,7 +183,7 @@
                     value="{{ $c.Endpoint }}"
                     required /></label
                 ><label
-                  >Replacement runner token<input
+                  >Replacement API token<input
                     type="password"
                     name="token"
                     autocomplete="off"
@@ -201,39 +195,8 @@
       {{ else }}
         <p>
           Connect to the server that hosts your workflows. Ask its administrator
-          for the HTTPS address and a runner token.
+          for the HTTPS address and an API token.
         </p>
-      {{ end }}
-      {{ if .ID }}
-        <section id="operator">
-          <h2>Operator access</h2>
-          <p>
-            Authorize workflow editing and operator decisions on {{ .Name }} for
-            this launch.
-          </p>
-          <form
-            method="post"
-            action="/connections/{{ if .Operator }}lock{{ else }}unlock{{ end }}"
-          >
-            {{ template "csrf" . }}<input
-              type="hidden"
-              name="id"
-              value="{{ .ID }}"
-            />{{ if .Operator }}
-              <button>Lock operator access</button>
-            {{ else }}
-              {{ if not (index .Profiles .ID).Local }}
-                <label
-                  >Operator token<input
-                    name="operator"
-                    type="password"
-                    required
-                    autocomplete="off"
-                /></label>
-              {{ end }}<button>Unlock operator access</button>
-            {{ end }}
-          </form>
-        </section>
       {{ end }}
     </section>
     <section class="panelbox">
@@ -251,7 +214,7 @@
             placeholder="https://agent.example.com"
             required /></label
         ><label
-          >Runner token<input
+          >API token<input
             type="password"
             name="token"
             required
@@ -295,13 +258,13 @@
   {{ else }}
     <section class="panelbox workflow-library">
       <h2>
-        {{ if eq .Role "operator" }}
+        {{ if .Author }}
           Workflow library
         {{ else }}
           Published workflows
         {{ end }}
       </h2>
-      {{ if eq .Role "operator" }}
+      {{ if .Author }}
         {{ range .Items }}
           <a class="listrow" href="{{ $.Base }}/workflows?id={{ .name }}"
             ><strong>{{ .name }}</strong><span>Open editor →</span></a
@@ -323,8 +286,7 @@
           </form>
         {{ else }}
           <p>
-            This server has no published workflows. Unlock authoring to create
-            one.
+            This server has no published workflows.
           </p>
         {{ end }}
       {{ end }}

@@ -2,7 +2,12 @@
 
 [Documentation](README.md)
 
-REST, JSON-RPC and SSE project the same owner-authorized execution records. The [OpenAPI](openapi.json) and [JSON-RPC envelope](rpc.schema.json) schemas describe the supported requests. See [server administration](administration.md) for setup.
+Use `Authorization: Bearer TOKEN` for REST, SSE and the WebSocket upgrade.
+The Python CLI reads `ORUX_TOKEN`. Use HTTPS or WSS for remote connections.
+A missing or invalid token returns HTTP 401. All authenticated clients share the same sessions, records and permissions.
+The live and ready health checks are public. Event ingress independently authenticates the configured source.
+
+The [OpenAPI](openapi.json) and [JSON-RPC envelope](rpc.schema.json) schemas describe the supported requests. See [server administration](administration.md) for setup.
 
 ### JSON-RPC
 
@@ -11,7 +16,7 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | Method | Parameters | Result |
 |---|---|---|
 | initialize | {} | Version, feature and capacity information |
-| workflow/manage/{action} | Operator-only management request, described below | Draft, catalog, validation or publication result |
+| workflow/manage/{action} | Management request, described below | Draft, catalog, validation or publication result |
 | execution/list | Optional after, limit, workflow, status | Execution page, newest first |
 | execution/detail | executionId | Execution, pinned revision, terminal application outcome, operational case and checkpoint observation |
 | execution/occurrences | executionId, optional after, limit | Occurrence page, oldest first |
@@ -20,16 +25,16 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | execution/models, execution/tools | executionId, optional after, limit | Model attempts or tool admissions, including callable tools |
 | execution/model-evidence | executionId, invocationId, direction (request/response) | Bounded optional structured messages and evidence availability |
 | execution/tool-evidence | executionId, invocationId | Bounded optional registered-tool result evidence |
-| execution/expire-evidence | executionId | Expire optional evidence for a settled owned execution; rejects active/uncertain state |
+| execution/expire-evidence | executionId | Expire optional evidence for a settled execution; rejects active/uncertain state |
 | workflow/list, run/list | {} | Bounded collection |
 | workflow/default | workflow or {} to clear | Saved preference |
 | session/start | Optional preferred workflow, environmentId and workspaceId | New independent session |
 | session/list | optional archived boolean (default false) | Up to 100 sessions in the selected archive view |
-| session/rename | sessionId, title | Set the owned session’s display title (up to 96 characters) |
-| session/archive | sessionId, archived | Move the owned session between active and archived lists. Runs and pins remain accessible. |
+| session/rename | sessionId, title | Set the session’s display title (up to 96 characters) |
+| session/archive | sessionId, archived | Move the session between active and archived lists. Runs and pins remain accessible. |
 | session/get | sessionId | Session preference, resource selection and state revision |
 | session/children | sessionId | Owned child names, identifiers, environments and closure state |
-| session/close-child | sessionId, name | Retire an idle owned child and return the updated list |
+| session/close-child | sessionId, name | Retire an idle child and return the updated list |
 | run/submit | input.value for typed workflows, idempotencyKey, optional workflow, workflowVersion and sessionId | Persisted run or selectionRequired |
 | run/get, run/cancel | runId | Current run |
 | execution/subscribe | executionId, optional previews | Acknowledgment followed by current and changed record invalidations |
@@ -39,7 +44,7 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | interaction/respond | interactionId, expectedRevision, response, idempotencyKey | Persisted decision |
 | resource/list | {} | Available resource metadata |
 | execution/metrics | runId | Execution budget, usage and incompleteness snapshot |
-| execution/history | workflow, optional limit (1–32) | Owned historical outcomes |
+| execution/history | workflow, optional limit (1–32) | Historical outcomes |
 | execution/annotate | runId, note | Attributed append-only note |
 | usage/get | runId | Calls, reservations, reported tokens and unsettled count |
 | run/input | runId | Unsupported checkpoint error. Use interaction/respond for an offered input gate |
@@ -54,15 +59,15 @@ Execution and child pages may end early to bound result bytes. Follow nextCursor
 
 Evidence availability is one of available, notCaptured, redacted, truncated, expired or unavailable. Missing evidence does not imply missing execution. Requests and responses are independently bounded to 64 KiB; oversized evidence is marked truncated without malformed partial JSON. Working values and mandatory receipts are unaffected. An evidence reference confers no authority. Record completion, native checkpoint observation and settled side effects are distinct facts.
 
-### Workflows and authorities
+### Example workflows
 
 The table describes bundled example workflows enabled by ORUX_EXAMPLE_WORKFLOWS=1. Installed modules and server-published revisions determine the workflows a caller can actually select.
 
 | Workflow | Inputs and behavior |
 |---|---|
 | echo | Returns input.prompt deterministically |
-| confirm | Operator chooses approve or reject. Approval returns the original prompt |
-| text, choice, structured | Owner or operator replies with a bounded string, draft/review, or an object containing a string answer. The structured workflow returns serialized JSON in result |
+| confirm | Choose approve or reject. Approval returns the original prompt |
+| text, choice, structured | Reply with a bounded string, draft/review, or an object containing a string answer. The structured workflow returns serialized JSON in result |
 | skill | With configured skills, reads the registered skill named by the prompt |
 | local | With read-write attachments, supply a JSON string with operation list, read or write. |
 | wait-event | Optional. A verified input.available event provides the output |
@@ -77,7 +82,7 @@ The table describes bundled example workflows enabled by ORUX_EXAMPLE_WORKFLOWS=
 | budget-review | An Elsa condition evaluates a remaining-budget observation before inference |
 | live-agent | MAF blocks at the service_name tool boundary on exact-operation approval. A host restart invalidates the outstanding continuation |
 
-Decisions use expected revision 1 and a fresh operation key. An identical retry returns the saved response. Conflicting, expired and cancelled decisions return a conflict. Durable gates last up to an hour. Live approval has a 45-second deadline and may retain the execution slot. A runner credential cannot approve either confirmation workflow. Input and choice workflows allow their owner to respond.
+Decisions use expected revision 1 and a fresh operation key. An identical retry returns the saved response. Conflicting, expired and cancelled decisions return a conflict. Durable gates last up to an hour. Live approval has a 45-second deadline and may retain the execution slot. Any authenticated client can respond, including the client that submitted the workflow.
 
 ### Webhooks
 
@@ -94,29 +99,29 @@ input.available addresses only wait-event workflows. task.changed takes an empty
 GET /v1/runs/{id}/external returns the configured contract revision, external identifier and latest observed human-only checkpoint. Remote history completeness is reported explicitly. A human-only checkpoint must be acted on at the external service. A locally submitted interaction response cannot close it.
 
 
-GET and POST /v1/runs/{id}/metrics read and append a bounded custom metric (name and numeric value). GET /v1/operator/runs/{id} and POST /v1/operator/runs/{id}/reconcile require operator authority. Reconciliation inspects existing pinned Elsa state. Ambiguous effects or absent independent evidence return a conflict.
+GET and POST /v1/runs/{id}/metrics read and append a bounded custom metric (name and numeric value). POST /v1/runs/{id}/reconcile inspects existing pinned Elsa state. Ambiguous effects or absent independent evidence return a conflict.
 
-An external contract may offer ordinary input with inputState, respond and checkpointField. POST /v1/runs/{id}/external/input accepts checkpoint, response and idempotencyKey with operator authorization. Orux reads current remote status, rejects a stale or human-only checkpoint, persists the intent and sends a conditional write with If-Match and a stable key. Configure this operation only for a service that enforces both preconditions. A 202 receipt signifies acceptance of the write. The run remains suspended until authoritative completion.
+An external contract may offer ordinary input with inputState, respond and checkpointField. POST /v1/runs/{id}/external/input accepts checkpoint, response and idempotencyKey. Orux reads current remote status, rejects a stale or human-only checkpoint, persists the intent and sends a conditional write with If-Match and a stable key. Configure this operation only for a service that enforces both preconditions. A 202 receipt signifies acceptance of the write. The run remains suspended until authoritative completion.
 
 The source name defaults to configured-source and can be set using ORUX_EVENT_SOURCE. ORUX_PREVIOUS_EVENT_SECRET enables key rotation overlap. Event IDs are scoped by source. Use ORUX_PROFILES for registered model, skill and instruction bundles. Use the authorised history, trace and metrics endpoints for bounded execution inspection.
 
-A source configured with ORUX_EVENT_TOKEN can submit the same envelope to POST /v1/events using its bearer token, Orux-Event-Id and Orux-Timestamp. The freshness, source binding and deduplication rules apply to both transports. Send exactly one of Authorization and Orux-Signature. Runner and operator credentials have no source authority.
+A source configured with ORUX_EVENT_TOKEN can submit the same envelope to POST /v1/events using its bearer token, Orux-Event-Id and Orux-Timestamp. The freshness, source binding and deduplication rules apply to both transports. Send exactly one of Authorization and Orux-Signature. The API token has no source authority.
 
 Dynamic model and resource selections are typed activity bindings, bounded by configured resources and effective execution authority. Invalid selections fail validation or execution; they do not silently fall back to a different resource.
 
-Human activities use native Elsa bookmarks with typed, persisted prompts and response contracts. Restart preserves the original prompt, activity occurrence, authority and response type. Publish the editable definition in `examples/workflows/approve-request.json` through the workflow management API; the server produces the pinned native execution definition.
+Human activities use native Elsa bookmarks with typed, persisted prompts and response contracts. Restart preserves the original prompt, activity occurrence and response type. Publish the editable definition in `examples/workflows/approve-request.json` through the workflow management API; the server produces the pinned native execution definition.
 
-An operator can request upstream cancellation at POST /v1/runs/{id}/external/cancel with an idempotencyKey if the endpoint configuration declares cancel and cancelledState. A 202 acknowledges the request. Polling must observe the configured cancelledState before the run ends as cancelled. An ambiguous write is recorded and never silently retried. The normal run cancellation endpoint controls the local execution.
+Request upstream cancellation at POST /v1/runs/{id}/external/cancel with an idempotencyKey if the endpoint configuration declares cancel and cancelledState. A 202 acknowledges the request. Polling must observe the configured cancelledState before the run ends as cancelled. An ambiguous write is recorded and never silently retried. The normal run cancellation endpoint controls the local execution.
 
-Provider connections and model identifiers are configured on Agent and Inference activities. Session creation accepts workflow and workspace selection; it does not accept a model override. Credentials remain on the server.
+Provider connections and model identifiers are configured on Agent and Inference activities. Session creation accepts workflow and workspace selection; it does not accept a model override. Provider credentials remain on the server.
 
 Declare each variable's schema and run/session scope in workflow data. Set Variable selects that declaration and validates every assignment. Missing, null and default values remain distinct; reading an uninitialised required value fails. Session defaults apply only to missing values. Quiet suspension and successful completion publish eligible changes. Nested invocations receive isolated views unless assigned an independent child session.
 
-session/transcript accepts sessionId and returns the most recent 16 turns in chronological order, scoped to their owner. Each turn contains runId, prompt, result, state and up to 32 tool/interaction activity labels. session/attach accepts sessionId, name and text for a workspace-agent session. Attachments are bounded to 32 files and 8 KiB per file; identical content can be submitted again. These RPC methods expose private session data and require the owning principal.
+session/transcript accepts sessionId and returns the most recent 16 turns in chronological order. Each turn contains runId, prompt, result, state and up to 32 tool/interaction activity labels. session/attach accepts sessionId, name and text for a workspace-agent session. Attachments are bounded to 32 files and 8 KiB per file; identical content can be submitted again. All authenticated clients can access session data.
 
 ### Workflow management
 
-Call `workflow/manage/{action}` over JSON-RPC or POST the same JSON parameters to `/v1/workflows/manage/{action}` with the operator credential. The runner catalog contains published definitions. Drafts, test sessions and revision history belong to the service.
+Call `workflow/manage/{action}` over JSON-RPC or POST the same JSON parameters to `/v1/workflows/manage/{action}`. The workflow catalog contains published definitions. Drafts, test sessions and revision history belong to the service.
 
 | Action | Parameters | Result |
 |---|---|---|
@@ -124,13 +129,13 @@ Call `workflow/manage/{action}` over JSON-RPC or POST the same JSON parameters t
 | get | id | Published revision and editable design, current draft and history; legacy definitions include their source |
 | save | id, revision, published, design | Persisted draft with a new revision; use revision 0 for a new draft |
 | check | id, revision, published | Validation errors; an empty array means the graph is valid |
-| try | id, revision, published, optional workspaceId | Operator-owned test session pinned to this draft snapshot |
+| try | id, revision, published, optional workspaceId | Test session pinned to this draft snapshot |
 | publish, unpublish | id, revision, published | Publish the reviewed draft, or remove the current published file while retaining the draft |
 | revision | id, version | Native published definition and its editable projection when available |
 | discard | id, revision, published | Discard the draft |
 | rebase | id, revision, published | Acknowledge a comparison with a changed publication and update the draft base |
 
-The `published` parameter holds the expected published content revision, or null when the workflow is unpublished. An unexpected draft revision or published base returns a conflict. Duplication saves a copy under a new ID. Restoration saves the projection of a selected revision as a draft. The entry descriptor is returned with workflow and session metadata. For a non-interactive entry omit `input` on run submission. For an interactive entry supply `input.prompt` with the text or selected label. An operator can authorize a Confirmation entry for a runner session with `run/authorize-entry`. Subsequent human requests use the normal interaction API. A graph can have several pending requests per run; consume them in queue order.
+The `published` parameter holds the expected published content revision, or null when the workflow is unpublished. An unexpected draft revision or published base returns a conflict. Duplication saves a copy under a new ID. Restoration saves the projection of a selected revision as a draft. The entry descriptor is returned with workflow and session metadata. Use `run/submit` for all entry kinds, including Confirmation. Supply `input.value` for typed inputs and `input.prompt` for untyped text or choice labels. Omit `input` when the entry requires no input. Subsequent human requests use the normal interaction API. A graph can have several pending requests per run; consume them in queue order.
 
 Servers advertising `per-tool-workflow-bindings` support per-revision argument ownership. The authoring catalogue exposes each callable’s resolved logical `inputSchema` alongside its input and output descriptors. A typed Agent or Inference row accepts `toolArguments`, a map from selected revision-qualified tool identifiers to maps of property names and typed bindings. The server checks these bindings at publication. Existing single-callable rows can retain `boundArguments`. The Inference publication check also verifies that every selectable callable output fits the declared response contract.
 
@@ -140,18 +145,18 @@ RPC `execution/children` takes `executionId` and optional `after`/`limit`. REST 
 
 Named connections appear as granted `provider` resources. `models/list` takes a `provider` connection name. REST provides `GET /v1/models/{provider}?refresh=true` for explicit refresh. Both return the connection name, status and model list. A successful empty list or incomplete capability metadata permits manual model entry.
 
-When `initialize.features` contains `execution-topology`, call `execution/topology` with an owned `runId` to inspect the pinned revision's entry, activities and named route destinations. The result contains `workflowVersion` and `design`. Native definitions without an authoring projection return a null design. This read operation omits activity configuration, prompts, route values and resource grants.
+When `initialize.features` contains `execution-topology`, call `execution/topology` with a `runId` to inspect the pinned revision's entry, activities and named route destinations. The result contains `workflowVersion` and `design`. Native definitions without an authoring projection return a null design. This read operation omits activity configuration, prompts, route values and resource grants.
 
 Servers advertising `model-evidence` expose separate bounded request and response evidence associated with mandatory attempts. Known credentials are redacted before storage. Transport headers, opaque provider metadata and hidden reasoning are excluded. Disabling or expiring evidence does not affect attempt correlation, accounting or conversation state.
 
 
 ### Registered tools and workspaces
 
-Negotiate registered-tools, session-workspaces and tool-artifacts independently. tool/list returns the principal's visible functions as resources with versioned descriptors, input/output schemas, implementation and policy metadata. Its id is the selection binding, including the callable workflow revision where applicable. workflow/manage/list includes toolDescriptors for authoring.
+Negotiate registered-tools, session-workspaces and tool-artifacts independently. tool/list returns the instance's available functions as resources with versioned descriptors, input/output schemas, implementation and policy metadata. Its id is the selection binding, including the callable workflow revision where applicable. workflow/manage/list includes toolDescriptors for authoring.
 
-session/start accepts an authorised workspaceId or an environmentId with an optional matching workspaceId. Pass workflow with sessionId to run/submit to choose another authorised workflow. Each run pins its revision at admission. See [execution environments](environments.md) for checkout and runtime inspection. The session records that selection and its revision. The operator-only workflow/manage/tool-test-session takes tool and optional workspaceId and returns a pinned session. Submit the tool argument object as input.value using ordinary run/submit with a fresh idempotency key. The same action is available at POST /v1/workflows/manage/tool-test-session. Tool tests can produce real side effects.
+session/start accepts an authorised workspaceId or an environmentId with an optional matching workspaceId. Pass workflow with sessionId to run/submit to choose another authorised workflow. Each run pins its revision at admission. See [execution environments](environments.md) for checkout and runtime inspection. The session records that selection and its revision. The workflow/manage/tool-test-session takes tool and optional workspaceId and returns a pinned session. Submit the tool argument object as input.value using ordinary run/submit with a fresh idempotency key. The same action is available at POST /v1/workflows/manage/tool-test-session. Tool tests can produce real side effects.
 
-execution/artifacts takes runId. execution/artifact takes runId, artifactId and an optional zero-based character offset; each page contains up to 4,096 characters. Both enforce run ownership. Use execution/subscribe to invalidate inspection views; query occurrences, tools, model invocations, interactions and artefacts directly.
+execution/artifacts takes runId. execution/artifact takes runId, artifactId and an optional zero-based character offset; each page contains up to 4,096 characters. Use execution/subscribe to invalidate inspection views; query occurrences, tools, model invocations, interactions and artefacts directly.
 
 
 With assistant-previews negotiated, execution/subscribe accepts previews=true. Transient execution/preview notifications carry executionId, kind (assistant.preview or process.preview), text and provisional=true. The HTTP execution stream emits the same payload as a preview event without an SSE id. Replace the preceding preview and do not treat previews as record revisions. Consumers must use the terminal snapshot for the authoritative result.

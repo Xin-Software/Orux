@@ -116,12 +116,11 @@ public interface IResourceAccounting
 public interface IHumanInteractions
 {
     /// <summary>Lists decisions matching the supplied owner, identifier, and run filters.</summary>
-    List<Decision> Interactions(string? owner, string? id = null, string? run = null);
+    List<Decision> Interactions(string owner, string? id = null, string? run = null);
 
-    /// <summary>Records an actor’s response for a specific decision revision.</summary>
+    /// <summary>Records the response for a specific decision revision.</summary>
     Decision Respond(
-        string? owner,
-        string actor,
+        string owner,
         string id,
         string response,
         long revision,

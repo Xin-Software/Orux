@@ -5,12 +5,15 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/Xin-Software/orux/clients/web/internal/profile"
 	"github.com/Xin-Software/orux/clients/web/internal/protocol"
 )
+
+var bearer = regexp.MustCompile(`^[A-Za-z0-9._~+/-]+=*$`)
 
 func (a *app) connection(w http.ResponseWriter, r *http.Request) {
 	p := a.page("Connections")
@@ -53,7 +56,7 @@ func (a *app) connection(w http.ResponseWriter, r *http.Request) {
 		}
 		if !exists || old.Endpoint != endpoint || old.Local != local {
 			if !local && token == "" {
-				err(errors.New("enter the runner token for this endpoint"))
+				err(errors.New("enter the API token for this endpoint"))
 				return
 			}
 			if exists {
@@ -64,10 +67,15 @@ func (a *app) connection(w http.ResponseWriter, r *http.Request) {
 			old = profile.Connection{Credential: id}
 		}
 		if token != "" && !local {
+			if len(token) < 32 || len(token) > 256 || !bearer.MatchString(token) {
+				err(errors.New("enter a valid API token of 32 to 256 characters"))
+				return
+			}
 			if exists && old.Credential != "" && s.Tokens[old.Credential] != "" {
 				retired = old.Credential
 				old.Credential = profile.ID()
 			}
+			old.Last = ""
 			if e = s.Secret(old.Credential, token); e != nil {
 				err(e)
 				return
@@ -79,7 +87,7 @@ func (a *app) connection(w http.ResponseWriter, r *http.Request) {
 		s.Config.Connections[id] = old
 		s.Config.Default = id
 		a.reset()
-	case "select", "remove", "test", "unlock", "lock":
+	case "select", "remove", "test":
 		if !exists {
 			http.Error(w, "Unknown connection", 404)
 			return
@@ -95,41 +103,20 @@ func (a *app) connection(w http.ResponseWriter, r *http.Request) {
 				a.reset()
 			}
 			retired = old.Credential
-		case "lock":
-			a.reset()
-		case "test", "unlock":
-			op := action == "unlock"
-			if op && s.Config.Default != id {
-				http.Error(w, "Select this server first", 409)
+		case "test":
+			client, e := a.connectionClient(old)
+			if e != nil {
+				err(e)
 				return
-			}
-			tok := s.Tokens[old.Credential]
-			if op {
-				tok = r.PostFormValue("operator")
-			}
-			if old.Local {
-				var e error
-				tok, e = profile.LocalToken(old.Endpoint, op)
-				if e != nil {
-					err(e)
-					return
-				}
 			}
 			ctx, cancel := protocol.Deadline(r.Context())
 			defer cancel()
-			sock, e := (protocol.Client{Endpoint: old.Endpoint, Token: tok}).Connect(ctx)
+			sock, e := client.Connect(ctx)
 			if e != nil {
 				err(e)
 				return
 			}
 			defer sock.Close()
-			if op {
-				if e = sock.Call(ctx, "workflow/manage/list", nil, nil); e != nil {
-					err(e)
-					return
-				}
-				a.operator = tok
-			}
 			old.Last = time.Now().UTC().Format(time.RFC3339)
 			s.Config.Connections[id] = old
 		}
@@ -158,10 +145,7 @@ func (a *app) connection(w http.ResponseWriter, r *http.Request) {
 	}
 	dest := "/connections"
 	if action == "select" || action == "save" {
-		dest = "/s/" + id + "/runner/workflows"
-	}
-	if action == "unlock" {
-		dest = "/s/" + id + "/operator/workflows"
+		dest = "/s/" + id + "/workflows"
 	}
 	http.Redirect(w, r, dest, 303)
 }
@@ -173,27 +157,22 @@ func (a *app) client(r *http.Request) (protocol.Client, context.Context, error) 
 	if !ok || a.store.Config.Default != id {
 		return protocol.Client{}, nil, errors.New("server selection changed; reopen the workspace")
 	}
-	var t string
-	switch r.PathValue("role") {
-	case "operator":
-		t = a.operator
-		if t == "" {
-			return protocol.Client{}, nil, errors.New("unlock operator access in Connections")
-		}
-	case "runner":
-		t = a.store.Tokens[p.Credential]
-		if p.Local {
-			var e error
-			t, e = profile.LocalToken(p.Endpoint, false)
-			if e != nil {
-				return protocol.Client{}, nil, e
-			}
-		}
-	default:
-		return protocol.Client{}, nil, errors.New("unknown authority")
-	}
-	return protocol.Client{Endpoint: p.Endpoint, Token: t}, a.scope, nil
+	client, err := a.connectionClient(p)
+	return client, a.scope, err
 }
+
+func (a *app) connectionClient(p profile.Connection) (protocol.Client, error) {
+	token := a.store.Tokens[p.Credential]
+	if p.Local {
+		var err error
+		token, err = profile.LocalToken(p.Endpoint)
+		if err != nil {
+			return protocol.Client{}, err
+		}
+	}
+	return protocol.Client{Endpoint: p.Endpoint, Token: token}, nil
+}
+
 func (a *app) socket(r *http.Request) (*protocol.Socket, context.Context, func(), error) {
 	c, scope, e := a.client(r)
 	if e != nil {

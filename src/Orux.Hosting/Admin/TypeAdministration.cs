@@ -20,15 +20,13 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
             ?? throw new InvalidDataException("Invalid type catalogue.")
         : [];
 
-    internal object Manage(string action, JsonElement data, bool administrator)
+    internal object Manage(string action, JsonElement data)
     {
         if (action is not ("validate" or "register" or "retire"))
             throw new ApiError(
             404,
             "unknown_type_operation"
         );
-        if (!administrator && action != "validate")
-            throw new ApiError(403, "operator_required");
         catalog.Secrets.Reject(data.GetRawText());
         using FileStream held = PrivateFiles.Lock(Path.Combine(state, ".types.lock"));
         List<TypeRevision> revisions = Read().ToList();
@@ -203,13 +201,11 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
                 "retire",
                 JsonSerializer.SerializeToElement(
                 new { id }
-            ),
-                true
+            )
             ),
             ["types", "register" or "validate", var path] => service.Manage(
                 args[1],
-                JsonSerializer.Deserialize<JsonElement>(Skills.ReadFile(path, 32768)),
-                true
+                JsonSerializer.Deserialize<JsonElement>(Skills.ReadFile(path, 32768))
             ),
             _ => throw new InvalidDataException(
                 "Use types list, show ID, validate FILE, register FILE or retire ID."

@@ -12,7 +12,7 @@ The base and AI executables each compose one local service. Both use the same HT
 
 | Project | Responsibility |
 | --- | --- |
-| Orux.Core | Plain .NET execution contracts, resource metadata, grants, principal, catalog and persisted authoring types. |
+| Orux.Core | Plain .NET execution contracts, resource metadata, grants, catalog and persisted authoring types. |
 | Orux.Elsa | Native activities, descriptor discovery, definition import, bookmark handling and execution coordination. Its persistence dependencies are Core interfaces. |
 | Orux.Persistence.Sqlite | Execution records, operational state and accounting. Commands share one write transaction when multiple records must agree. |
 | Orux.Tools | Independently registered workspace tools, MXC process execution and containment. |
@@ -20,7 +20,9 @@ The base and AI executables each compose one local service. Both use the same HT
 | Orux.AI.Module | Agent and inference activities, provider registration, model resolution and Agent Framework tool adapters. |
 | Orux.Service and Orux.AI | The original deployment entry points. The base executable has no AI SDK dependency. |
 
-The host attaches a subject and roles to each credential. A route may narrow the resources available downstream. The application ledger persists that scope and enforces it when an activity uses a resource. The service owns credentials, published files, SQLite state and workflow drafts.
+The host authenticates one API token for the instance. All authenticated clients have equal authority.
+The stable ledger owner `local` survives token replacement.
+The instance grants apply independently of the token. A route may narrow the resources available downstream. The application ledger persists that scope and enforces it when an activity uses a resource. The service owns credentials, published files, SQLite state and workflow drafts.
 
 ## Writing a module
 
@@ -88,11 +90,11 @@ Compiled modules share host privileges. Review them as host code.
 Only trusted host components and provider adapters should resolve credentials.
 Keep secrets outside grants, logs and workflow inputs.
 
-Treat workflow authors, runner requests, model output, workspace files and provider replies as untrusted inputs.
+Treat workflow definitions, API requests, model output, workspace files and provider replies as untrusted inputs.
 The host authenticates requests. The server validates definitions, checks publication and enforces grants at use.
 The web client checks reply envelopes and correlation. Its editor cannot grant authority.
 A model can propose a tool call. Governed dispatch checks the assignment and budgets before execution.
-Resource grants limit authority. They cannot establish that an authorised command serves the runner's intent.
+Resource grants limit authority. They cannot establish that an authorised command serves the user's intent.
 
 Shell can run arbitrary code inside its mounts. Python helpers support cooperating callers.
 Operating system containment enforces access. Administrators must protect mount topology and registered roots.
@@ -117,7 +119,7 @@ Elsa’s management and runtime stores use `Elsa.Persistence.Dapper` 3.11.0 with
 
 ## Installed configuration and inference bindings
 
-The shell entry point delegates administration to the selected self-contained host. Tomlyn parses versioned operator configuration. Compiled modules declare configuration fields, defaults, credential references and validation through `IConfigurableModule`. A module binds its own options from `IConfiguration`. Protected credential values enter only the trusted service configuration and redaction registry.
+The shell entry point delegates administration to the selected self-contained host. Tomlyn parses versioned server configuration. Compiled modules declare configuration fields, defaults, credential references and validation through `IConfigurableModule`. A module binds its own options from `IConfiguration`. Protected credential values enter only the trusted service configuration and redaction registry.
 
 The AI module registers named adapters through `INamedInferenceProvider`. Providers describe authentication, discovery, model capabilities and client construction. Adapters may validate activity-owned `providerOptions`; built-in connections accept the documented shared inference settings. A connection revision identifies its adapter, endpoint and credential reference. The grant key is `provider/NAME`. The bounded client cache leases one client per connection and model, and evicts idle clients. The Elsa activity records the resolved binding; the application ledger independently pins each connection revision used by a session. Neither admission nor accounting depends on the model discovery cache.
 

@@ -324,9 +324,6 @@
           "kind": {
             "type": "string"
           },
-          "authority": {
-            "type": "string"
-          },
           "operation": {
             "type": [
               "string",
@@ -1368,6 +1365,7 @@
     },
     "securitySchemes": {
       "bearer": {
+        "description": "One token grants full API access to this instance. Missing or invalid tokens return HTTP 401.",
         "type": "http",
         "scheme": "bearer"
       },
@@ -2107,37 +2105,7 @@
         }
       }
     },
-    "/v1/operator/runs/{id}": {
-      "get": {
-        "summary": "Operator run inspection",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Operator run inspection",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Run"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Authorization, validation or state error"
-          }
-        }
-      }
-    },
-    "/v1/operator/runs/{id}/reconcile": {
+    "/v1/runs/{id}/reconcile": {
       "post": {
         "summary": "Reconcile proven terminal state",
         "parameters": [
@@ -2359,7 +2327,7 @@
     },
     "/v1/workflows/manage/{action}": {
       "post": {
-        "summary": "Manage the service-owned workflow catalog (operator)",
+        "summary": "Manage the service-owned workflow catalog",
         "description": "For typed designs, contracts returns input, output, failure, operators and inferenceSettings. Bindings accepts design, activity, destination schema, optional after and outcome. Set after=true and outcome=failed to discover failure-specific sources for a terminal return.",
         "parameters": [
           {
@@ -2400,8 +2368,8 @@
           "200": {
             "description": "Action result"
           },
-          "403": {
-            "description": "Operator credential required"
+          "401": {
+            "description": "Missing or invalid API token"
           },
           "409": {
             "description": "Revision conflict"
@@ -2598,8 +2566,8 @@
     },
     "/v1/executions": {
       "get": {
-        "summary": "List owned executions",
-        "description": "Owner-authorized structured records. See docs/api.md for lifecycle and evidence semantics.",
+        "summary": "List executions",
+        "description": "Structured records for this instance. See docs/api.md for lifecycle and evidence semantics.",
         "parameters": [
           {
             "name": "after",
@@ -2632,7 +2600,7 @@
     "/v1/executions/{id}": {
       "get": {
         "summary": "Execution detail",
-        "description": "Owner-authorized structured records. See docs/api.md for lifecycle and evidence semantics. nativeCheckpointObservedAt is the latest observed successful native checkpoint, not a watermark for current record revisions or proof that subsequent activity observations are durable in native working state.",
+        "description": "Structured records for this instance. See docs/api.md for lifecycle and evidence semantics. nativeCheckpointObservedAt is the latest observed successful native checkpoint, not a watermark for current record revisions or proof that subsequent activity observations are durable in native working state.",
         "parameters": [
           {
             "name": "id",
@@ -2656,7 +2624,7 @@
     "/v1/executions/{id}/occurrences": {
       "get": {
         "summary": "List activity occurrences",
-        "description": "Owner-authorized structured records. See docs/api.md for lifecycle and evidence semantics.",
+        "description": "Structured records for this instance. See docs/api.md for lifecycle and evidence semantics.",
         "parameters": [
           {
             "name": "id",
@@ -2704,7 +2672,7 @@
     "/v1/executions/{id}/occurrences/{occurrence}": {
       "get": {
         "summary": "Activity occurrence detail",
-        "description": "Owner-authorized structured records. See docs/api.md for lifecycle and evidence semantics.",
+        "description": "Structured records for this instance. See docs/api.md for lifecycle and evidence semantics.",
         "parameters": [
           {
             "name": "id",
@@ -2743,7 +2711,7 @@
     "/v1/executions/{id}/models": {
       "get": {
         "summary": "List model invocations",
-        "description": "Owner-authorized structured records. See docs/api.md for lifecycle and evidence semantics.",
+        "description": "Structured records for this instance. See docs/api.md for lifecycle and evidence semantics.",
         "parameters": [
           {
             "name": "id",
@@ -2784,7 +2752,7 @@
     "/v1/executions/{id}/tools": {
       "get": {
         "summary": "List tool invocations",
-        "description": "Owner-authorized structured records. See docs/api.md for lifecycle and evidence semantics.",
+        "description": "Structured records for this instance. See docs/api.md for lifecycle and evidence semantics.",
         "parameters": [
           {
             "name": "id",
@@ -2825,7 +2793,7 @@
     "/v1/executions/{id}/occurrences/{occurrence}/evidence/{direction}/{port}": {
       "get": {
         "summary": "Logical value evidence",
-        "description": "Owner-authorized structured records. See docs/api.md for lifecycle and evidence semantics.",
+        "description": "Structured records for this instance. See docs/api.md for lifecycle and evidence semantics.",
         "parameters": [
           {
             "name": "id",
@@ -2873,7 +2841,7 @@
     "/v1/executions/{id}/models/{invocation}/evidence/{direction}": {
       "get": {
         "summary": "Model request or response evidence",
-        "description": "Owner-authorized structured records. See docs/api.md for lifecycle and evidence semantics.",
+        "description": "Structured records for this instance. See docs/api.md for lifecycle and evidence semantics.",
         "parameters": [
           {
             "name": "id",
@@ -2913,7 +2881,7 @@
     "/v1/executions/{id}/tools/{invocation}/evidence": {
       "get": {
         "summary": "Tool result evidence",
-        "description": "Owner-authorized structured records. See docs/api.md for lifecycle and evidence semantics.",
+        "description": "Structured records for this instance. See docs/api.md for lifecycle and evidence semantics.",
         "parameters": [
           {
             "name": "id",
@@ -2945,7 +2913,7 @@
     "/v1/executions/{id}/changes": {
       "get": {
         "summary": "Current and changed execution-record SSE invalidations",
-        "description": "Owner-authorized structured records. See docs/api.md for lifecycle and evidence semantics.",
+        "description": "Structured records for this instance. See docs/api.md for lifecycle and evidence semantics.",
         "parameters": [
           {
             "name": "id",
@@ -2968,7 +2936,7 @@
     },
     "/v1/executions/{id}/expire-evidence": {
       "post": {
-        "summary": "Expire optional evidence for a settled owned execution",
+        "summary": "Expire optional evidence for a settled execution",
         "parameters": [
           {
             "name": "id",
@@ -3021,7 +2989,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Owner-authorized invocation items and nextCursor"
+            "description": "Invocation items and nextCursor"
           }
         }
       }

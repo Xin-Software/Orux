@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Text.Json;
 
 namespace Orux.Core;
@@ -314,20 +315,21 @@ public sealed class Catalog
 
 internal sealed class CatalogGrants
 {
-    private readonly Dictionary<string, HashSet<string>?> principalGrants = new(
-        StringComparer.Ordinal
-    );
-    internal void Register(ExecutionPrincipal principal) =>
-        principalGrants.Add(
-            principal.Subject,
-            principal.ResourceGrants?.ToHashSet(StringComparer.Ordinal)
-        );
-    internal IReadOnlySet<string>? For(string owner) => principalGrants.GetValueOrDefault(owner);
-    internal bool Permits(
-        string owner,
-        string key
-    ) => (principalGrants.Count == 0 || principalGrants.ContainsKey(owner)) &&
-        (For(owner)?.Contains(key) ?? !explicitGrants.Contains(key));
+    internal string? Owner { get; private set; }
+    private HashSet<string>? resources;
+
+    internal void Configure(string owner, IReadOnlySet<string>? grants)
+    {
+        Owner = owner;
+        resources = grants?.ToHashSet(StringComparer.Ordinal);
+    }
+
+    internal IReadOnlySet<string>? For(string owner) =>
+        Owner == null || owner == Owner ? resources : FrozenSet<string>.Empty;
+
+    internal bool Permits(string owner, string key) =>
+        For(owner)?.Contains(key) ?? !explicitGrants.Contains(key);
+
     private readonly HashSet<string> explicitGrants = [];
     internal void Require(string key) => explicitGrants.Add(key);
 }

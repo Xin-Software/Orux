@@ -7,7 +7,7 @@
     <!-- Workspace tools share the internal symlink and filesystem traversal checks. -->
     <InternalsVisibleTo Include="Orux.AI.Module" />
     <InternalsVisibleTo Include="Orux.Tools" />
-    <!-- Bootstrap binds principals and seals the deployment policy before admission. -->
+    <!-- Bootstrap binds instance grants and seals the deployment policy before admission. -->
     <InternalsVisibleTo Include="Orux.Hosting" />
     <InternalsVisibleTo Include="Orux.Tests" />
     <InternalsVisibleTo Include="ElsaPorts" />

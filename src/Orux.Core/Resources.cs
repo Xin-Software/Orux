@@ -37,7 +37,7 @@ public sealed partial class Skills : IResourceProvider
     private readonly Dictionary<string, (Resource Resource, string Content)> entries =
         new(StringComparer.Ordinal);
 
-    /// <summary>Snapshots the skill files explicitly configured by the operator.</summary>
+    /// <summary>Snapshots the skill files explicitly configured by the administrator.</summary>
     public Skills(string? directory)
     {
         if (directory == null)

@@ -322,7 +322,7 @@ public sealed partial class RunStore
         }
         );
 
-    private List<Decision> Questions(string? owner, string? id, string? run) =>
+    private List<Decision> Questions(string owner, string? id, string? run) =>
         writer.Rows(
             """
             SELECT q.id,q.run,q.kind,q.title,q.description,q.options,q.state,CASE WHEN $1 IS
@@ -331,7 +331,7 @@ public sealed partial class RunStore
                     coalesce(octet_length(q.answer)>32768,0)
             FROM block_questions q
             JOIN runs r ON r.id=q.run WHERE q.state!='staged'
-            AND ($0 IS NULL OR r.owner=$0) AND ($1 IS NULL OR q.id=$1)
+            AND r.owner=$0 AND ($1 IS NULL OR q.id=$1)
             AND ($2 IS NULL OR q.run IN (SELECT child FROM run_tree WHERE ancestor=$2))
             ORDER BY (q.state='pending') DESC,q.rowid LIMIT 256
             """,

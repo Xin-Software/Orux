@@ -9,6 +9,7 @@ import sys
 import websocket
 
 
+from connections import open_service
 from orux_transport import request
 
 
@@ -16,17 +17,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("method", help="RPC method, or follow to observe execution records")
     parser.add_argument("params", nargs="?", default="{}", help="JSON object or - to read from standard input")
-    parser.add_argument("--operator", action="store_true")
     parser.add_argument("--url", default=f"ws://127.0.0.1:{os.environ.get('ORUX_PORT', '7331')}/v1/ws")
     args = parser.parse_args()
     params = json.load(sys.stdin) if args.params == "-" else json.loads(args.params)
-    token = os.environ["ORUX_OPERATOR_TOKEN" if args.operator else "ORUX_RUNNER_TOKEN"]
+    token = os.environ.get("ORUX_TOKEN")
     while True:
         try:
-            ws = websocket.create_connection(args.url, suppress_origin=True, timeout=15,
-                                             header=["Authorization: Bearer " + token])
+            ws = open_service(args.url, token, timeout=15)
             try:
-                request(ws, "initialize", {})
                 if args.method != "follow":
                     print(json.dumps(request(ws, args.method, params), indent=2))
                     return
@@ -51,9 +49,11 @@ def main():
                             break
             finally:
                 ws.close()
+        except ValueError as error:
+            parser.exit(1, f"{error}\n")
         except websocket.WebSocketBadStatusException as error:
             if error.status_code in (401, 403):
-                parser.exit(1, f"Access denied by {args.url} (HTTP {error.status_code}). Check the token and port for the running instance.\n")
+                parser.exit(1, f"Access denied (HTTP {error.status_code}). Check the token and port for the running instance.\n")
             if args.method != "follow" or error.status_code not in (502, 503, 504):
                 raise
             time.sleep(1)

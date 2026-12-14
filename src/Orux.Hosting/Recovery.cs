@@ -8,17 +8,9 @@ using Elsa.Workflows.State;
 
 namespace Orux.Hosting;
 
-/// <summary>Exposes workflow inspection and reconciliation for operators.</summary>
+/// <summary>Reconciles interrupted workflows.</summary>
 public static class Recovery
 {
-    /// <summary>Returns the run details available to an authorized operator.</summary>
-    public static Run Inspect(HttpContext context, RunStore db, string id)
-    {
-        if (!Protocol.Principal(context).IsOperator)
-            throw new ApiError(403, "operator_required");
-        return db.InspectForOperator(id);
-    }
-
     /// <summary>Reconciles a run with independently verified terminal workflow state.</summary>
     public static async Task<Run> Reconcile(
         HttpContext context,
@@ -28,7 +20,7 @@ public static class Recovery
         IWorkflowInstanceStore instances
     )
     {
-        Run run = Inspect(context, db, id);
+        Run run = db.Get(Protocol.Owner, id);
         if (run.State is not ("interrupted" or "uncertain"))
             throw new ApiError(
             409,
@@ -48,7 +40,7 @@ public static class Recovery
             "version_mismatch"
         );
         ObserveTerminalState(db, run, state);
-        return db.InspectForOperator(id);
+        return db.Get(Protocol.Owner, id);
     }
 
     private static void ObserveTerminalState(RunStore db, Run run, WorkflowState state)

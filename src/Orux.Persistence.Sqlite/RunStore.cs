@@ -26,7 +26,7 @@ public sealed partial class RunStore
     private readonly Lock wakeLock = new();
     private bool disposed;
     private readonly SemaphoreSlim wake = new(0, 8);
-    internal const int SupportedSchema = 8;
+    private const int SupportedSchema = 8;
     private const string Columns =
         "id,workflow,version,state,created,result,session,CASE WHEN result IS NOT NULL THEN "
         + "(SELECT CASE WHEN json_valid(body) THEN json_type(body,'$.customProperties.oruxData') "
@@ -73,7 +73,16 @@ public sealed partial class RunStore
             throw new InvalidDataException("Application database already exceeds configured limit");
         writer.Exec("PRAGMA journal_mode=WAL");
         writer.Exec("PRAGMA foreign_keys=ON");
-        int schema = CheckSchema();
+        int schema;
+        try
+        {
+            schema = CheckSchema(db, Catalog.Access.Owner);
+        }
+        catch
+        {
+            db.Dispose();
+            throw;
+        }
         if (schema == 0)
             writer.Write(
             () => writer.Exec(
@@ -209,22 +218,48 @@ public sealed partial class RunStore
             writer.Exec("PRAGMA user_version=8");
     }
 
-    private int CheckSchema()
+    internal static int CheckSchema(SqliteConnection connection, string? owner)
     {
-        int schema = Convert.ToInt32(writer.Scalar("PRAGMA user_version"));
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "PRAGMA user_version";
+        int schema = Convert.ToInt32(command.ExecuteScalar());
         if (schema > SupportedSchema)
-            throw new InvalidOperationException("Unsupported application database version");
-        if (schema == 7 && writer.Scalar("SELECT 1 FROM sessions LIMIT 1") != null)
-            throw new InvalidDataException(
-                "Legacy workflow-pinned sessions. Drain and archive state before "
-                    + "upgrading to independent sessions."
-            );
+            throw new InvalidDataException("Unsupported application database version");
+        if (schema == 7)
+        {
+            command.CommandText = "SELECT 1 FROM sessions LIMIT 1";
+            if (command.ExecuteScalar() != null)
+                throw new InvalidDataException(
+                    "Legacy workflow-pinned sessions. Drain and archive state before "
+                        + "upgrading to independent sessions."
+                );
+        }
         if (schema is not (0 or 7 or SupportedSchema))
             throw new InvalidDataException(
                 "Obsolete development database. Reset Orux state before "
                     + "starting the typed-only server."
             );
+        if (schema != 0 && owner != null)
+            CheckOwner(command, owner);
         return schema;
+    }
+
+    private static void CheckOwner(SqliteCommand command, string owner)
+    {
+        // Merging distinct owners can collide on idempotency keys and session defaults.
+        command.CommandText = """
+            SELECT 1 FROM runs WHERE owner<>$owner
+            UNION ALL SELECT 1 FROM sessions WHERE owner<>$owner
+            UNION ALL SELECT 1 FROM preferences WHERE owner<>$owner LIMIT 1
+            """;
+        command.Parameters.AddWithValue("$owner", owner);
+        if (command.ExecuteScalar() != null)
+        {
+            throw new InvalidDataException(
+                "Incompatible ledger ownership. Archive the original database pair "
+                    + "and start with a fresh ORUX_STATE directory."
+            );
+        }
     }
 
     /// <summary>Releases the database connection and dispatch signal.</summary>

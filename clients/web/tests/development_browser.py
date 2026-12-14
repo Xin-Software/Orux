@@ -89,7 +89,7 @@ def main():
                 # A mutation reaches the application rather than failing cookie/CSRF checks.
                 page.get_by_label("Display name", exact=True).fill("Development qualification")
                 page.get_by_label("Server address", exact=True).fill("http://remote.test")
-                page.get_by_label("Runner token", exact=True).fill("unused-test-credential")
+                page.get_by_label("API token", exact=True).fill("unused-test-credential-for-development")
                 page.get_by_role("button", name="Save and connect", exact=True).click()
                 expect(page.locator("main")).to_contain_text("remote connections require HTTPS")
                 print("Development auto-reload, authenticated restart, forms and browser boundaries passed.")

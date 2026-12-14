@@ -25,11 +25,11 @@ namespace Orux.Hosting;
 /// <summary>Configures and runs the Orux workflow host.</summary>
 public static class HostApplication
 {
-    /// <summary>Starts the host with the configured catalog, principals, and modules.</summary>
+    /// <summary>Starts the host with its catalog, resource grants and modules.</summary>
     public static async Task RunAsync(
         string[] args,
         Catalog? capabilities = null,
-        LocalPrincipals? principals = null,
+        IReadOnlySet<string>? resourceGrants = null,
         IReadOnlyList<IOruxModule>? modules = null,
         IReadOnlyDictionary<string, string?>? settings = null,
         CancellationToken stoppingToken = default
@@ -46,9 +46,8 @@ public static class HostApplication
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder(args);
         IConfiguration config = HostConfiguration.Read(settings);
         modules = HostConfiguration.Enabled(config, modules);
-        principals ??= LocalPrincipals.Dedicated;
-        Catalog catalog = HostConfiguration.Register(builder, config, capabilities, principals);
-        (byte[] runner, byte[] human) = HostCredentials.Read(catalog, config);
+        Catalog catalog = HostConfiguration.Register(builder, config, capabilities, resourceGrants);
+        byte[] token = HostCredentials.Read(catalog, config);
         string directory = HostConfiguration.StateDirectory(config);
         using FileStream writer = HostStorage.Lock(directory);
         var types = new TypeAdministration(directory, catalog);
@@ -60,8 +59,7 @@ public static class HostApplication
             builder,
             config,
             catalog,
-            human,
-            runner
+            token
         );
         ExecutionLimits limits = HostPolicy.Apply(config, catalog);
         string? fallback = HostPolicy.ConfigureLibrary(builder, config, catalog, directory);
@@ -70,7 +68,7 @@ public static class HostApplication
         EngineStorage.Configure(builder, config, connection, elsa);
         HostStorage.Register(builder, config, catalog, directory, limits);
         WebApplication app = builder.Build();
-        HostCredentials.UseAuthentication(app, principals, runner, human);
+        HostCredentials.UseAuthentication(app, token);
         ServiceRoutes.Map(app, modules, ingress);
         ServiceRoutes.MapResources(app, catalog, types);
         ServiceRoutes.MapMetrics(app);
@@ -115,7 +113,7 @@ file static class HostConfiguration
         WebApplicationBuilder builder,
         IConfiguration config,
         Catalog? capabilities,
-        LocalPrincipals principals
+        IReadOnlySet<string>? resourceGrants
     )
     {
         int slots = int.Parse(config["ORUX_EXECUTION_SLOTS"] ?? "1");
@@ -124,9 +122,7 @@ file static class HostConfiguration
         builder.Services.AddSingleton(new ExecutionConcurrency(slots));
         Catalog catalog = capabilities ?? new Catalog();
         builder.Services.AddSingleton(catalog);
-        catalog.Access.Register(principals.Runner);
-        catalog.Access.Register(principals.Operator);
-        builder.Services.AddSingleton(principals);
+        catalog.Access.Configure(Protocol.Owner, resourceGrants);
         builder.Logging.SetMinimumLevel(
             Enum.Parse<LogLevel>(config["ORUX_LOG_LEVEL"] ?? "Warning", true)
         );
@@ -174,17 +170,32 @@ file static class HostConfiguration
     }
 }
 
+internal static class BearerToken
+{
+    internal static bool Valid(string? token) =>
+        token is { Length: >= 32 and <= 256 }
+        && token[0] != '='
+        && token.TrimEnd('=').All(c => char.IsAsciiLetterOrDigit(c) || "-._~+/".Contains(c));
+
+    internal static bool Matches(IHeaderDictionary headers, byte[] expected)
+    {
+        string header = headers.Authorization.ToString();
+        if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            return false;
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(header[7..]));
+        return CryptographicOperations.FixedTimeEquals(hash, expected);
+    }
+}
+
 file static class HostCredentials
 {
-    internal static (byte[], byte[]) Read(Catalog catalog, IConfiguration config)
+    internal static byte[] Read(Catalog catalog, IConfiguration config)
     {
-        byte[] runner = Secret(catalog, config, "ORUX_RUNNER_TOKEN");
-        byte[] human = Secret(catalog, config, "ORUX_OPERATOR_TOKEN");
-        if (CryptographicOperations.FixedTimeEquals(runner, human))
+        if (!BearerToken.Valid(config["ORUX_TOKEN"]))
             throw new InvalidOperationException(
-                "Configure distinct runner and operator credentials"
+                "Set ORUX_TOKEN to a random 32–256 character bearer token"
             );
-        return (runner, human);
+        return Secret(catalog, config, "ORUX_TOKEN");
     }
 
     private static byte[] Secret(Catalog catalog, IConfiguration config, string name)
@@ -202,8 +213,7 @@ file static class HostCredentials
         WebApplicationBuilder builder,
         IConfiguration config,
         Catalog catalog,
-        byte[] human,
-        byte[] runner
+        byte[] token
     )
     {
         string? eventSecret = config["ORUX_EVENT_SECRET"];
@@ -220,7 +230,7 @@ file static class HostCredentials
                 || !source.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')
             )
                 throw new InvalidDataException("Invalid event source");
-            byte[]? tokenHash = EventToken(config, catalog, human, runner);
+            byte[]? tokenHash = EventToken(config, catalog, token);
             builder.Services.AddSingleton(
                 sp => new ResumeInput(
                 "wait-event",
@@ -252,11 +262,10 @@ file static class HostCredentials
     private static byte[]? EventToken(
         IConfiguration config,
         Catalog catalog,
-        byte[] human,
-        byte[] runner
+        byte[] token
     )
     {
-        var hashes = new List<byte[]> { human, runner };
+        var hashes = new List<byte[]> { token };
         byte[]? tokenHash = null;
         foreach (
             string name in new[]
@@ -271,7 +280,7 @@ file static class HostCredentials
                 continue;
             byte[] hash = Secret(catalog, config, name);
             if (hashes.Any(other => CryptographicOperations.FixedTimeEquals(hash, other)))
-                throw new InvalidDataException("Configure distinct source and user credentials");
+                throw new InvalidDataException("Configure distinct source and API credentials");
             hashes.Add(hash);
             if (name == "ORUX_EVENT_TOKEN")
                 tokenHash = hash;
@@ -279,12 +288,7 @@ file static class HostCredentials
         return tokenHash;
     }
 
-    internal static void UseAuthentication(
-        WebApplication app,
-        LocalPrincipals principals,
-        byte[] runner,
-        byte[] human
-    )
+    internal static void UseAuthentication(WebApplication app, byte[] token)
     {
         app.UseWebSockets();
         app.Use(
@@ -293,11 +297,12 @@ file static class HostCredentials
                 try
                 {
                     if (
-                        !ctx.Request.Path.StartsWithSegments("/health")
+                        ctx.Request.Path != "/health/live"
+                        && ctx.Request.Path != "/health/ready"
                         && ctx.Request.Path != "/v1/events"
                     )
                     {
-                        Authenticate(ctx, principals, runner, human);
+                        Authenticate(ctx, token);
                     }
                     await next();
                 }
@@ -321,21 +326,13 @@ file static class HostCredentials
         );
     }
 
-    private static void Authenticate(
-        HttpContext ctx,
-        LocalPrincipals principals,
-        byte[] runner,
-        byte[] human
-    )
+    private static void Authenticate(HttpContext ctx, byte[] token)
     {
-        string header = ctx.Request.Headers.Authorization.ToString();
-        if (!header.StartsWith("Bearer ", StringComparison.Ordinal))
+        if (!BearerToken.Matches(ctx.Request.Headers, token))
+        {
+            ctx.Response.Headers.WWWAuthenticate = "Bearer";
             throw new ApiError(401, "unauthorized");
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(header[7..]));
-        bool isHuman = CryptographicOperations.FixedTimeEquals(hash, human);
-        if (!(CryptographicOperations.FixedTimeEquals(hash, runner) | isHuman))
-            throw new ApiError(401, "unauthorized");
-        ctx.Items[typeof(ExecutionPrincipal)] = isHuman ? principals.Operator : principals.Runner;
+        }
         if (!ctx.RequestServices.GetRequiredService<Execution>().Ready)
             throw new ApiError(503, "starting");
     }
@@ -665,8 +662,7 @@ file static class ServiceRoutes
                 (HttpContext ctx, RunStore db, Execution execution) =>
                     execution.Ready ? ingress.Receive(ctx, db) : throw new ApiError(503, "starting")
             );
-        app.MapGet("/v1/operator/runs/{id}", Recovery.Inspect);
-        app.MapPost("/v1/operator/runs/{id}/reconcile", Recovery.Reconcile);
+        app.MapPost("/v1/runs/{id}/reconcile", Recovery.Reconcile);
         app.MapGet("/health/live", () => Results.Ok());
         app.MapMethods(
             "/health/ready",
@@ -688,10 +684,8 @@ file static class ServiceRoutes
         );
         app.MapGet(
             "/v1/types/{id}/dependencies",
-            (string id, HttpContext ctx) =>
+            (string id) =>
             {
-                if (!Protocol.Principal(ctx).IsOperator)
-                    throw new ApiError(403, "operator_required");
                 if (!WorkflowDesign.Identifier(id))
                     throw new ApiError(422, "invalid_type_id");
                 return types.References(id);
@@ -700,17 +694,17 @@ file static class ServiceRoutes
         app.MapGet("/v1/types", () => catalog.Types);
         app.MapPost(
             "/v1/types/{action}",
-            (string action, JsonElement data, HttpContext ctx) =>
-                types.Manage(action, data, Protocol.Principal(ctx).IsOperator)
+            (string action, JsonElement data) =>
+                types.Manage(action, data)
         );
         app.MapGet(
             "/v1/resources",
-            (HttpContext ctx, string? type, int? offset, int? limit) =>
+            (string? type, int? offset, int? limit) =>
             {
                 if (offset is < 0 or > 512 || limit is < 1 or > 128)
                     throw new ApiError(422, "resource_page_limit");
                 return catalog
-                    .Discover(Protocol.Owner(ctx))
+                    .Discover(Protocol.Owner)
                     .Where(r => type == null || r.Type == type)
                     .Skip(offset ?? 0)
                     .Take(limit ?? 128);
@@ -718,7 +712,7 @@ file static class ServiceRoutes
         );
         app.MapGet(
             "/v1/runs/{id}/resources",
-            (string id, HttpContext ctx, RunStore db) => db.Resolved(Protocol.Owner(ctx), id)
+            (string id, RunStore db) => db.Resolved(Protocol.Owner, id)
         );
         app.MapGet(
             "/v1/capabilities",
@@ -730,7 +724,7 @@ file static class ServiceRoutes
     {
         app.MapGet(
             "/v1/runs/{id}/metrics",
-            (HttpContext ctx, RunStore db, string id) => db.Metrics(Protocol.Owner(ctx), id)
+            (RunStore db, string id) => db.Metrics(Protocol.Owner, id)
         );
         app.MapPost(
             "/v1/runs/{id}/metrics",
@@ -749,7 +743,7 @@ file static class ServiceRoutes
                 )
                     throw new ApiError(422, "invalid_metric");
                 return db.RecordMetric(
-                    Protocol.Owner(ctx),
+                    Protocol.Owner,
                     id,
                     Fields.Text(data, "name", 48) ?? "",
                     value
@@ -758,12 +752,12 @@ file static class ServiceRoutes
         );
         app.MapGet(
             "/v1/history",
-            (HttpContext ctx, RunStore db, string workflow, int? limit) =>
-                db.History(Protocol.Owner(ctx), workflow, limit ?? 16)
+            (RunStore db, string workflow, int? limit) =>
+                db.History(Protocol.Owner, workflow, limit ?? 16)
         );
         app.MapGet(
             "/v1/runs/{id}/annotations",
-            (HttpContext ctx, RunStore db, string id) => db.Annotations(Protocol.Owner(ctx), id)
+            (RunStore db, string id) => db.Annotations(Protocol.Owner, id)
         );
         app.MapPost(
             "/v1/runs/{id}/annotations",
@@ -775,7 +769,7 @@ file static class ServiceRoutes
                 );
                 Fields.Object(body.RootElement, "note");
                 return db.Annotate(
-                    Protocol.Owner(ctx),
+                    Protocol.Owner,
                     id,
                     Fields.Text(body.RootElement, "note", 512)
                         ?? throw new ApiError(422, "missing_note")
@@ -784,13 +778,13 @@ file static class ServiceRoutes
         );
         app.MapGet(
             "/v1/executions/{id}/children",
-            (string id, HttpContext ctx, RunStore db, string? after, int? limit) =>
-                db.ChildInvocations(Protocol.Owner(ctx), id, after, limit ?? 50)
+            (string id, RunStore db, string? after, int? limit) =>
+                db.ChildInvocations(Protocol.Owner, id, after, limit ?? 50)
         );
         app.MapGet(
             "/v1/runs/{id}/usage",
-            (string id, bool? inclusive, HttpContext ctx, IResourceAccounting db) =>
-                db.GetUsage(Protocol.Owner(ctx), id, inclusive ?? true)
+            (string id, bool? inclusive, IResourceAccounting db) =>
+                db.GetUsage(Protocol.Owner, id, inclusive ?? true)
         );
     }
 
@@ -798,11 +792,11 @@ file static class ServiceRoutes
     {
         app.MapGet(
             "/v1/sessions",
-            (HttpContext ctx, ISessionStore db) => db.Sessions(Protocol.Owner(ctx))
+            (ISessionStore db) => db.Sessions(Protocol.Owner)
         );
         app.MapGet(
             "/v1/sessions/{id}",
-            (string id, HttpContext ctx, ISessionStore db) => db.Session(Protocol.Owner(ctx), id)
+            (string id, ISessionStore db) => db.Session(Protocol.Owner, id)
         );
         app.MapPost(
             "/v1/sessions",
@@ -812,20 +806,18 @@ file static class ServiceRoutes
                     ctx.Request.Body,
                     cancellationToken: ctx.RequestAborted
                 );
-                return Protocol.CreateSession(db, Protocol.Owner(ctx), body.RootElement, fallback);
+                return Protocol.CreateSession(db, Protocol.Owner, body.RootElement, fallback);
             }
         );
         app.MapPost(
             "/v1/workflows/manage/{action}",
-            async (string action, HttpContext ctx, WorkflowLibrary library) =>
+            async (HttpContext ctx, string action, WorkflowLibrary library) =>
             {
-                if (!Protocol.Principal(ctx).IsOperator)
-                    throw new ApiError(403, "operator_required");
                 using JsonDocument doc = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
                     cancellationToken: ctx.RequestAborted
                 );
-                return await library.Manage(action, doc.RootElement, Protocol.Owner(ctx));
+                return await library.Manage(action, doc.RootElement, Protocol.Owner);
             }
         );
         app.MapGet("/v1/workflows", () => Protocol.Workflows(catalog));
@@ -839,75 +831,73 @@ file static class ExecutionRoutes
         app.MapGet(
             "/v1/executions",
             (
-                HttpContext ctx,
                 RunStore db,
                 string? after,
                 int? limit,
                 string? workflow,
                 string? status
-            ) => db.Executions(Protocol.Owner(ctx), after, limit ?? 50, workflow, status)
+            ) => db.Executions(Protocol.Owner, after, limit ?? 50, workflow, status)
         );
         app.MapGet(
             "/v1/executions/{id}",
-            (HttpContext ctx, RunStore db, string id) => db.Execution(Protocol.Owner(ctx), id)
+            (RunStore db, string id) => db.Execution(Protocol.Owner, id)
         );
         app.MapGet(
             "/v1/executions/{id}/occurrences",
-            (HttpContext ctx, RunStore db, string id, string? after, int? limit) =>
-                db.Occurrences(Protocol.Owner(ctx), id, after, limit ?? 50)
+            (RunStore db, string id, string? after, int? limit) =>
+                db.Occurrences(Protocol.Owner, id, after, limit ?? 50)
         );
         app.MapGet(
             "/v1/executions/{id}/occurrences/{occurrence}",
-            (HttpContext ctx, RunStore db, string id, string occurrence) =>
-                db.Occurrence(Protocol.Owner(ctx), id, occurrence)
+            (RunStore db, string id, string occurrence) =>
+                db.Occurrence(Protocol.Owner, id, occurrence)
         );
         app.MapGet(
             "/v1/executions/{id}/occurrences/{occurrence}/evidence/{direction}/{port}",
             (
-                HttpContext ctx,
                 RunStore db,
                 string id,
                 string occurrence,
                 string direction,
                 string port
-            ) => db.EvidenceValue(Protocol.Owner(ctx), id, occurrence, direction, port)
+            ) => db.EvidenceValue(Protocol.Owner, id, occurrence, direction, port)
         );
         app.MapGet(
             "/v1/executions/{id}/models",
-            (HttpContext ctx, RunStore db, string id, string? after, int? limit) =>
-                db.ModelInvocations(Protocol.Owner(ctx), id, after, limit ?? 50)
+            (RunStore db, string id, string? after, int? limit) =>
+                db.ModelInvocations(Protocol.Owner, id, after, limit ?? 50)
         );
         app.MapGet(
             "/v1/executions/{id}/models/{invocation}/evidence/{direction}",
-            (HttpContext ctx, RunStore db, string id, string invocation, string direction) =>
-                db.ModelEvidence(Protocol.Owner(ctx), id, invocation, direction)
+            (RunStore db, string id, string invocation, string direction) =>
+                db.ModelEvidence(Protocol.Owner, id, invocation, direction)
         );
         app.MapGet(
             "/v1/executions/{id}/tools/{invocation}/evidence",
-            (HttpContext ctx, RunStore db, string id, string invocation) =>
-                db.ToolEvidence(Protocol.Owner(ctx), id, invocation)
+            (RunStore db, string id, string invocation) =>
+                db.ToolEvidence(Protocol.Owner, id, invocation)
         );
         app.MapPost(
             "/v1/executions/{id}/expire-evidence",
-            (HttpContext ctx, RunStore db, string id) =>
+            (RunStore db, string id) =>
             {
-                db.ExpireEvidence(Protocol.Owner(ctx), id);
+                db.ExpireEvidence(Protocol.Owner, id);
                 return new { expired = true };
             }
         );
         app.MapGet(
             "/v1/executions/{id}/tools",
-            (HttpContext ctx, RunStore db, string id, string? after, int? limit) =>
-                db.ToolInvocations(Protocol.Owner(ctx), id, after, limit ?? 50)
+            (RunStore db, string id, string? after, int? limit) =>
+                db.ToolInvocations(Protocol.Owner, id, after, limit ?? 50)
         );
     }
 
     internal static void MapRuns(WebApplication app, string? fallback)
     {
-        app.MapGet("/v1/runs", (HttpContext ctx, IRunAdmission db) => db.List(Protocol.Owner(ctx)));
+        app.MapGet("/v1/runs", (IRunAdmission db) => db.List(Protocol.Owner));
         app.MapGet(
             "/v1/runs/{id}",
-            (string id, HttpContext ctx, IRunAdmission db) => db.Get(Protocol.Owner(ctx), id)
+            (string id, IRunAdmission db) => db.Get(Protocol.Owner, id)
         );
         app.MapPost(
             "/v1/runs",
@@ -918,14 +908,13 @@ file static class ExecutionRoutes
                     cancellationToken: ctx.RequestAborted
                 );
                 Run run = db.Admit(
-                    Protocol.Owner(ctx),
+                    Protocol.Owner,
                     Submission.Parse(
                         body.RootElement,
                         ctx.Request.Headers["Idempotency-Key"].FirstOrDefault(),
                         fallback,
                         db,
-                        Protocol.Owner(ctx),
-                        Protocol.Principal(ctx).IsOperator
+                        Protocol.Owner
                     )
                 );
                 return Results.Accepted($"/v1/runs/{run.RunId}", run);
@@ -933,22 +922,22 @@ file static class ExecutionRoutes
         );
         app.MapPost(
             "/v1/runs/{id}/cancel",
-            (string id, HttpContext ctx, IRunAdmission db) => db.Cancel(Protocol.Owner(ctx), id)
+            (string id, IRunAdmission db) => db.Cancel(Protocol.Owner, id)
         );
         app.MapGet("/v1/executions/{id}/changes", ExecutionChanges.Stream);
         app.MapGet(
             "/v1/interactions",
-            (HttpContext ctx, string? runId, IHumanInteractions db) =>
-                db.Interactions(Protocol.DecisionScope(ctx), run: runId)
+            (string? runId, IHumanInteractions db) =>
+                db.Interactions(Protocol.Owner, run: runId)
         );
         app.MapGet(
             "/v1/interactions/{id}",
-            (string id, HttpContext ctx, RunStore db) =>
-                Protocol.Interaction(db, Protocol.DecisionScope(ctx), id)
+            (string id, RunStore db) =>
+                Protocol.Interaction(db, Protocol.Owner, id)
         );
         app.MapPost(
             "/v1/interactions/{id}/respond",
-            async (string id, HttpContext ctx, RunStore db) =>
+            async (HttpContext ctx, string id, RunStore db) =>
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
@@ -958,8 +947,7 @@ file static class ExecutionRoutes
                     db,
                     id,
                     body.RootElement,
-                    Protocol.Owner(ctx),
-                    Protocol.Principal(ctx).IsOperator
+                    Protocol.Owner
                 );
             }
         );

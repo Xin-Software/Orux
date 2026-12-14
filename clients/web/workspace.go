@@ -15,8 +15,6 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 		area = "sessions"
 	}
 	p := a.page(strings.Title(area))
-	p.Role = r.PathValue("role")
-	p.Base = "/s/" + r.PathValue("server") + "/" + p.Role
 	s, ctx, done, e := a.socket(r)
 	if e != nil {
 		p.Error = e.Error()
@@ -47,7 +45,7 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 	switch area {
 	case "workflows":
 		call("workflow/list", nil, &p.Workflows)
-		if p.Role == "operator" && p.Author {
+		if p.Author {
 			var cat struct{ Workflows []string }
 			call("workflow/manage/list", nil, &cat)
 			for _, n := range cat.Workflows {
@@ -249,7 +247,7 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 	case "resources":
 		p.ValueSchemas = slices.Contains(s.Caps.Features, "value-schemas-v1")
 		call("resource/list", nil, &p.Items)
-		if p.Role == "operator" && slices.Contains(s.Caps.Features, "registered-tools") {
+		if slices.Contains(s.Caps.Features, "registered-tools") {
 			var tools []M
 			call("tool/list", nil, &tools)
 			for _, item := range p.Items {
@@ -271,7 +269,7 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		if p.Role == "operator" && p.Author {
+		if p.Author {
 			var catalog struct {
 				Blocks []struct {
 					Kind            string
@@ -330,14 +328,9 @@ func (a *app) action(w http.ResponseWriter, r *http.Request) {
 	args := M{"sessionId": id}
 	dest := "sessions?id=" + url.QueryEscape(id)
 	method := r.PathValue("action")
-	returnRole := r.PathValue("role")
 	var result M
 	switch method {
 	case "tool-test":
-		if pRole := r.PathValue("role"); pRole != "operator" {
-			http.Error(w, "Operator required", 403)
-			return
-		}
 		method = "workflow/manage/tool-test-session"
 		args = M{"tool": v("tool")}
 		if env := v("environmentId"); env != "" {
@@ -367,23 +360,12 @@ func (a *app) action(w http.ResponseWriter, r *http.Request) {
 		method = "session/attach"
 		args["name"] = v("name")
 		args["text"] = v("text")
-	case "submit", "authorize-entry":
-		if method == "submit" {
-			method = "run/submit"
-		} else {
-			method = "run/authorize-entry"
-			dest = ""
-			if r.PathValue("role") != "operator" {
-				http.Error(w, "Operator required", 403)
-				return
-			}
-		}
+	case "submit":
+		method = "run/submit"
 		args["idempotencyKey"] = v("key")
 		if workflow := v("workflow"); workflow != "" {
 			args["workflow"] = workflow
-			if dest != "" {
-				dest += "&workflow=" + url.QueryEscape(workflow)
-			}
+			dest += "&workflow=" + url.QueryEscape(workflow)
 		}
 		if v("typedValue") != "" {
 			args["input"] = M{"value": json.RawMessage(v("typedValue"))}
@@ -410,10 +392,6 @@ func (a *app) action(w http.ResponseWriter, r *http.Request) {
 		} else if execution := v("execution"); identifier.MatchString(execution) {
 			dest = "executions?id=" + url.QueryEscape(execution)
 		}
-		// A runner can answer through an explicitly unlocked operator connection.
-		if v("returnRole") == "runner" {
-			returnRole = "runner"
-		}
 	default:
 		http.NotFound(w, r)
 		return
@@ -422,16 +400,12 @@ func (a *app) action(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, e.Error(), 422)
 		return
 	}
-	base := "/s/" + r.PathValue("server") + "/" + returnRole + "/"
+	base := "/s/" + r.PathValue("server") + "/"
 	if method == "session/start" {
 		dest = "sessions?id=" + url.QueryEscape(text(result, "sessionId"))
 	}
 	if method == "workflow/manage/tool-test-session" {
 		dest = "sessions?id=" + url.QueryEscape(text(result, "sessionId")) + "&tool=" + url.QueryEscape(v("tool"))
-	}
-	if dest == "" {
-		base = "/s/" + r.PathValue("server") + "/runner/"
-		dest = "sessions?id=" + url.QueryEscape(id)
 	}
 	http.Redirect(w, r, base+dest, 303)
 }

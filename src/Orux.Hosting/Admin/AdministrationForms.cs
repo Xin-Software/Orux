@@ -499,23 +499,7 @@ internal static class ServiceDiagnostics
                 "SQLite integrity check failed. Restore a verified backup."
             );
         if (Path.GetFileName(file) == "orux.db")
-        {
-            command.CommandText = "PRAGMA user_version";
-            long schema = Convert.ToInt64(command.ExecuteScalar());
-            if (schema == 7)
-            {
-                command.CommandText = "SELECT 1 FROM sessions LIMIT 1";
-                if (command.ExecuteScalar() != null)
-                    throw new InvalidDataException(
-                        "Legacy workflow-pinned sessions detected. Drain and archive "
-                            + "state before upgrading to independent sessions."
-                    );
-            }
-            if (schema > Orux.Persistence.Sqlite.RunStore.SupportedSchema)
-                throw new InvalidDataException(
-                    "This ledger requires a newer release. Keep the installed version."
-                );
-        }
+            Orux.Persistence.Sqlite.RunStore.CheckSchema(db, Protocol.Owner);
         if (Path.GetFileName(file) == "elsa.db")
         {
             command.CommandText = "SELECT 1 FROM sqlite_schema WHERE name='__EFMigrationsHistory'";
@@ -586,7 +570,7 @@ file sealed class DiagnosticReport
             {
                 if (
                     !PrivateFiles.Check(paths.ConfigDir, true)
-                    || paths.Store.Find("server.runner") == null
+                    || paths.Store.Find("server.token") == null
                 )
                     throw new InvalidDataException("Run orux setup.");
             }

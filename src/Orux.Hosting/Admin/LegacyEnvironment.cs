@@ -46,15 +46,8 @@ internal static class LegacyEnvironment
         var secrets = new Dictionary<string, string>();
         foreach ((string key, string value) in Assignments(file))
             ImportSetting(key, value, paths, legacy, references, secrets);
-        if (!secrets.TryGetValue("server.runner", out string? runner)
-            || !secrets.TryGetValue("server.operator", out string? op)
-            || !ValidTokens(runner, op))
-        {
-            throw new InvalidDataException(
-                "Include the existing distinct runner and operator tokens "
-                    + "in the protected import file."
-            );
-        }
+        if (!BearerToken.Valid(secrets.GetValueOrDefault("server.token")))
+            throw new InvalidDataException("Include a valid ORUX_TOKEN in the protected file.");
         if (legacy.Count > 0)
             root["legacy"] = legacy;
         if (references.Count > 0)
@@ -79,14 +72,7 @@ internal static class LegacyEnvironment
             }
         );
         PrivateFiles.Write(paths.Config, Encoding.UTF8.GetBytes(content));
-        PrivateFiles.Write(
-            Path.Combine(paths.ConfigDir, "runner.token"),
-            Encoding.UTF8.GetBytes(runner)
-        );
     }
-
-    private static bool ValidTokens(string runner, string op) =>
-        runner != op && runner.Length is >= 32 and <= 256 && op.Length is >= 32 and <= 256;
 
     private static IEnumerable<(string Key, string Value)> Assignments(string file)
     {
@@ -131,11 +117,8 @@ internal static class LegacyEnvironment
         }
         else if (Settings.Contains(key))
             legacy[key] = value;
-        else if (key is "ORUX_OPERATOR_TOKEN" or "ORUX_RUNNER_TOKEN")
-        {
-            string role = key == "ORUX_RUNNER_TOKEN" ? "runner" : "operator";
-            secrets["server." + role] = value;
-        }
+        else if (key == "ORUX_TOKEN")
+            secrets["server.token"] = value;
         else if (IsSecretVariable(key))
         {
             references[key] = key;
@@ -151,5 +134,5 @@ internal static class LegacyEnvironment
     internal static bool IsSecretVariable(string name) =>
         Regex.IsMatch(name, "^[A-Z][A-Z0-9_]{0,63}$") &&
         SecretSuffix(name) &&
-        name is not ("ORUX_OPERATOR_TOKEN" or "ORUX_RUNNER_TOKEN");
+        name != "ORUX_TOKEN";
 }

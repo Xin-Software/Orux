@@ -8,7 +8,7 @@ import (
 )
 
 // DevelopmentSecret uses the profile lock and private-file checks, but never
-// persists production browser credentials or server/operator authority.
+// persists production browser credentials or API credentials.
 func (s *Store) DevelopmentSecret(reset bool) ([]byte, error) {
 	d := filepath.Join(s.Dir, "development")
 	if err := os.Mkdir(d, 0700); err != nil && !os.IsExist(err) {

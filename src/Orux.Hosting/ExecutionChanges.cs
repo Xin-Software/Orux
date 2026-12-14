@@ -10,7 +10,7 @@ public static class ExecutionChanges
     /// <summary>Sends record changes and provisional previews as server-sent events.</summary>
     public static async Task Stream(HttpContext ctx, string id, RunStore db, Catalog catalog)
     {
-        string owner = Protocol.Owner(ctx);
+        string owner = Protocol.Owner;
         db.Get(owner, id);
         ctx.Response.ContentType = "text/event-stream";
         ctx.Response.Headers.CacheControl = "no-store";

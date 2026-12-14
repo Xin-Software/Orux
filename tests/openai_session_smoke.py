@@ -98,7 +98,7 @@ def exercise(root, server):
     token = secrets.token_hex(32)
     env = {key: os.environ[key] for key in ("PATH","HOME","LANG","DOTNET_ROOT") if key in os.environ}
     env.update(ORUX_EXAMPLE_WORKFLOWS="1", ORUX_STATE=str(root), ORUX_PORT=str(port), ORUX_PROVIDER="fixture", ORUX_WORKSPACE_TOOLS="read",
-               ORUX_MODEL_PROFILES=str(profile), ORUX_RUNNER_TOKEN=token, ORUX_OPERATOR_TOKEN=secrets.token_hex(32))
+               ORUX_MODEL_PROFILES=str(profile), ORUX_TOKEN=token)
     if server.provider == "ollama":
         env["ORUX_OLLAMA_PORT"] = str(server.server_port)
     url = f"ws://127.0.0.1:{port}/v1/ws"
@@ -132,12 +132,10 @@ def exercise(root, server):
                     from workflow_invocation import publish, typed_graph, row, route, ref, ret
                     work=dict(row("agent","Managed Agent","",[route("done","Done","ret")]),model="wire",history=True,
                               tools=["read_file","list_files"],value=ref("ports.entry.done"))
-                    with closing(open_service(url,env["ORUX_OPERATOR_TOKEN"])) as admin:
-                        publish(lambda method,**params:request(admin,method,params),typed_graph("wire-workspace",[work,ret("ret","ports.agent.done")]))
+                    publish(lambda method,**params:request(ws,method,params),typed_graph("wire-workspace",[work,ret("ret","ports.agent.done")]))
                     sid = request(ws, "session/start", dict(workflow="wire-workspace"))["sessionId"]
-                    with closing(open_service(url, env["ORUX_OPERATOR_TOKEN"])) as other:
-                        for method, params in [("session/transcript", {}), ("session/attach", {"name":"private.txt","text":"hidden"})]:
-                            expect_error(other, method, {"sessionId":sid, **params}, "unknown_session")
+                    with closing(open_service(url, token)) as other:
+                        assert request(other, "session/get", {"sessionId":sid})["sessionId"] == sid
                     for _ in range(2):
                         request(ws, "session/attach", dict(sessionId=sid, name="note.txt", text="violet-47"))
                     for filename, reason in [("note.txt","file_already_exists"), ("../outside","invalid_file_name")]:

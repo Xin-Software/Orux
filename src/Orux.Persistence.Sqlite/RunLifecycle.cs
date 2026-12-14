@@ -171,7 +171,7 @@ public sealed partial class RunStore
     );
 
     /// <summary>Lists decisions that match the supplied filters.</summary>
-    public List<Decision> Interactions(string? owner, string? id = null, string? run = null)
+    public List<Decision> Interactions(string owner, string? id = null, string? run = null)
     {
         lock (writer.Sync)
             return Questions(
@@ -187,8 +187,7 @@ public sealed partial class RunStore
 
     /// <summary>Records a response to a pending decision.</summary>
     public Decision Respond(
-        string? owner,
-        string actor,
+        string owner,
         string id,
         string response,
         long revision,
@@ -210,7 +209,7 @@ public sealed partial class RunStore
             && writer.Scalar(
             "SELECT key FROM block_questions WHERE id=$0 AND actor=$1",
             id,
-            actor
+            owner
         ) as string == key)
             return interaction;
         if (interaction.State != "pending" || revision != 1 || DateTimeOffset.Parse(
@@ -226,7 +225,7 @@ public sealed partial class RunStore
             id,
             response,
             key,
-            actor
+            owner
         );
         writer.DescendantProjectionChanged(interaction.RunId);
         if ((string?)writer.Scalar(
@@ -369,7 +368,7 @@ public sealed partial class RunStore
         Change(run.RunId, state, result == null ? null : Catalog.Secrets.Redact(result));
         if (state is "uncertain" or "failed" or "interrupted")
             CloseInteraction(run.RunId, "invalidated");
-        // Operator reconciliation has no dispatcher to release the checkout.
+        // Manual reconciliation has no dispatcher to release the checkout.
         if (run.State is "uncertain" or "interrupted")
             ReleaseIfIdle(TraceParent(run.RunId).Root);
         return 0;

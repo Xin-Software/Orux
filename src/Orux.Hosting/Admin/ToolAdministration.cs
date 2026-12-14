@@ -79,7 +79,7 @@ internal static class ToolAdministration
             }
             if (status == "suspended")
             {
-                Console.WriteLine("Awaiting a response. Open Requests with operator access.");
+                Console.WriteLine("Awaiting a response. Open Requests.");
                 return 0;
             }
             if (status is not ("queued" or "running" or "resuming"))

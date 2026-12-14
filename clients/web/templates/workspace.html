@@ -141,19 +141,7 @@
               >{{ $entry.text }}<select name="prompt">
                 {{ range $entry.options }}<option value="{{ .value }}">{{ .label }}</option>{{ end }}
               </select></label
-            >{{ if and (eq $entry.kind "Confirmation") (eq .Role "runner") }}
-              {{ if .Operator }}
-                <button
-                  formaction="/s/{{ .ID }}/operator/action/authorize-entry"
-                >
-                  Authorize start
-                </button>
-              {{ else }}
-                <a href="/connections#operator">Unlock operator access</a>
-              {{ end }}
-            {{ else }}
-              <button>Start</button>
-            {{ end }}
+            ><button>Start</button>
           {{ else }}
             <button class="primary">Start workflow</button>
           {{ end }}
@@ -176,19 +164,12 @@
           <h3>{{ .title }}</h3>
           <p>{{ .description }}</p>
           <p>
-            {{ .authority }} approval · Expires {{ .expiresAt }} ·
+            Expires {{ .expiresAt }} ·
             <a href="{{ $.Base }}/executions?id={{ .runId }}"
               >Requesting execution</a
             >
           </p>
-          {{ if and (eq .authority "operator") (not $.Operator) }}
-            <a href="/connections#operator">Unlock operator access</a>
-          {{ else }}
-            <form
-              action="{{ if eq .authority "operator" }}/s/{{ $.ID }}/operator{{ else }}{{ $.Base }}{{ end }}/action/respond"
-              method="post"
-            >
-              <input type="hidden" name="returnRole" value="{{ $.Role }}" />
+            <form action="{{ $.Base }}/action/respond" method="post">
               {{ if $.Session }}<input type="hidden" name="session" value="{{ $.Session.sessionId }}" />
               {{ else if $.Detail }}<input type="hidden" name="execution" value="{{ $.Run }}" />
               {{ end }}
@@ -229,10 +210,9 @@
                 ><button>Submit answer</button>
               {{ end }}
             </form>
-          {{ end }}
         </article>
       {{ else }}
-        <p>No pending requests for this authority.</p>
+        <p>No pending requests.</p>
       {{ end }}
     </section>
   {{ end }}
@@ -358,7 +338,7 @@
     {{ range .ResourceTabs }}<a href="{{ $.Base }}/resources?type={{ .Kind }}" {{ if eq .Kind $.ResourceType }}aria-current="page"{{ end }}>{{ .Label }}</a>{{ end }}
   </nav>
   {{ end }}
-  {{ if and (eq .Role "operator") (eq .ResourceType "type") }}
+  {{ if eq .ResourceType "type" }}
     <section class="panelbox" data-type-admin></section>
   {{ end }}
   <section class="panelbox">

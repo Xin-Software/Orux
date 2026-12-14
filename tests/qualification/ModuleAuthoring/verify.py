@@ -31,7 +31,7 @@ def serve(state, *args):
         port = listener.getsockname()[1]
     token = secrets.token_hex(32)
     env = {k: os.environ[k] for k in ("HOME", "PATH", "DOTNET_ROOT") if k in os.environ}
-    env.update(ORUX_OPERATOR_TOKEN=token, ORUX_RUNNER_TOKEN=secrets.token_hex(32), ORUX_PORT=str(port), ORUX_STATE=state)
+    env.update(ORUX_TOKEN=token, ORUX_PORT=str(port), ORUX_STATE=state)
     with open(Path(state) / "host.log", "a") as log:
         process = subprocess.Popen([here / "bin/Debug/net11.0/ModuleAuthoring", *args], env=env, cwd=state, stdout=log, stderr=log)
     try:

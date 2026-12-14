@@ -59,7 +59,7 @@ The editor shows where **Failure** and **Cancelled** continue. They can bypass a
 
 A workflow can define a type locally and reference it with `{"$ref":"local:Finding"}`. Server-wide types use `global:ReviewResult` or an exact revision such as `global:ReviewResult@2`. Orux resolves them from the selected catalogue. Published workflows and registered tools retain the resolved types they were checked against.
 
-Use **Resources → Types** with operator access to register, inspect, export or retire shared types. Check dependencies before retiring or removing a type. Retirement removes the latest alias while preserving exact revisions. CLI catalogue changes are loaded at server startup. See `orux types --help` and the [API reference](api.md#workflow-management).
+Use **Resources → Types** to register, inspect, export or retire shared types. Check dependencies before retiring or removing a type. Retirement removes the latest alias while preserving exact revisions. CLI catalogue changes are loaded at server startup. See `orux types --help` and the [API reference](api.md#workflow-management).
 
 ## Model activities
 

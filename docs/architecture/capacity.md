@@ -1,6 +1,6 @@
 # Capacity boundaries
 
-[Operator settings and effective defaults](../capacity.md) are part of the public contract. The host validates a single process policy at startup. Run separate processes for deployments with different settings. Capacity is a current admission constraint. The existing cumulative execution limits and resource grants remain pinned.
+[Server settings and effective defaults](../capacity.md) are part of the public contract. The host validates a single process policy at startup. Run separate processes for deployments with different settings. Capacity is a current admission constraint. The existing cumulative execution limits and resource grants remain pinned.
 
 ## Ownership and validation
 

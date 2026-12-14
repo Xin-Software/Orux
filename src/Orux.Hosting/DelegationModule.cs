@@ -106,16 +106,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
     {
         app.MapGet(
             "/v1/runs/{id}/external",
-            (
-            HttpContext ctx,
-            RunStore db,
-            string id
-        ) => db.ExternalStatus(
-            Protocol.Owner(
-            ctx
-        ),
-            id
-        )
+            (RunStore db, string id) => db.ExternalStatus(Protocol.Owner, id)
         );
         Delegation? endpoint = app.Services.GetService<Delegation>();
         if (endpoint == null)

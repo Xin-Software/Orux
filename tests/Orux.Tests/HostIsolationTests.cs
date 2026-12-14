@@ -12,6 +12,22 @@ namespace Orux.Tests;
 /// <summary>Verifies host isolation and safe handling of existing state.</summary>
 public sealed class HostIsolationTests
 {
+    /// <summary>Checks that the host fails closed before it creates storage.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("short")]
+    [InlineData("                                ")]
+    public async Task InvalidTokenPreventsStartup(string? token)
+    {
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => HostApplication.RunAsync(
+                [],
+                settings: new Dictionary<string, string?> { ["ORUX_TOKEN"] = token }
+            )
+        );
+        Assert.Contains("ORUX_TOKEN", error.Message);
+    }
+
     /// <summary>Checks that startup rejects incompatible database state without writing.</summary>
     [Theory]
     [InlineData(true)]
@@ -46,8 +62,7 @@ public sealed class HostIsolationTests
                 settings: new Dictionary<string, string?>
                 {
                     ["ORUX_STATE"] = root.FullName,
-                    ["ORUX_RUNNER_TOKEN"] = Guid.NewGuid().ToString("N"),
-                    ["ORUX_OPERATOR_TOKEN"] = Guid.NewGuid().ToString("N")
+                    ["ORUX_TOKEN"] = Guid.NewGuid().ToString("N"),
                 }
             )
             );
@@ -101,23 +116,12 @@ public sealed class HostIsolationTests
                     [],
                     capabilities: catalog,
                     modules: [delegation],
-                    principals: new(
-                        new(
-                        name,
-                        ExecutionRole.Runner
-                    ),
-                        new(
-                        name + "-admin",
-                        ExecutionRole.Operator
-                    )
-                    ),
                     settings: new Dictionary<string, string?>
                     {
                         ["ORUX_STATE"] = Path.Combine(root.FullName, name),
                         ["ORUX_EXTERNAL_CONTRACT"] = name == "first" ? contract : null,
                         ["ORUX_PORT"] = port.ToString(),
-                        ["ORUX_RUNNER_TOKEN"] = token,
-                        ["ORUX_OPERATOR_TOKEN"] = Guid.NewGuid().ToString("N"),
+                        ["ORUX_TOKEN"] = token,
                         ["ORUX_EXAMPLE_WORKFLOWS"] = "1"
                     },
                     stoppingToken: stop.Token
@@ -157,6 +161,13 @@ public sealed class HostIsolationTests
                 stop.Token
             );
             Assert.Equal(HttpStatusCode.Forbidden, configured.StatusCode);
+            Assert.Contains("remote_cancel_disabled", await configured.Content.ReadAsStringAsync());
+            using var anonymous = new HttpClient { BaseAddress = first.BaseAddress };
+            foreach (string route in new[] { "/v1/runs", "/v1/ws", "/v1/types" })
+            {
+                using HttpResponseMessage rejected = await anonymous.GetAsync(route, stop.Token);
+                Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
+            }
             Assert.Equal(HttpStatusCode.NotFound, unconfigured.StatusCode);
             string resources = await second.GetStringAsync("/v1/resources?type=test", stop.Token);
             Assert.Contains("second", resources);

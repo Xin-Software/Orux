@@ -8,14 +8,14 @@ The parent releases its worker slot while it waits for the child. The child has 
 
 ## Reuse the agenda review
 
-You need operator access and the published [agenda review](getting-started.md#create-the-review-workflow). It accepts an agenda description and returns an approval value of `true` or `false`.
+You need the published [agenda review](getting-started.md#create-the-review-workflow). It accepts an agenda description and returns an approval value of `true` or `false`.
 
 1. In **Workflows**, select **Create workflow**. Use `agenda-check` for **Workflow ID**, `Agenda check` for **Title** and **Workflow Input and Return** for **Template**. Select **Create draft**.
 2. Open **Contract**, expand **Done** and select `boolean` under **Outcome type**. The parent can now return the child's true-or-false result.
 3. Add **Call workflow** from **Activities**. Under **Tools and callable revisions**, choose the entry beginning with `workflow:review-agenda@`. Select **Add port: Done**, then **Remove obsolete port: done**. This gives the call an output matching the selected child's **Done** outcome.
 4. Select **Workflow Input** on the canvas and open its `done` route under **Outcome routes**. Set **Destination** to **Call workflow**. On the call block, set the **Done** route's **Destination** to **Return**.
 5. On the call block, set **Workflow input mode** to `reference` and choose the **Workflow Input** block's `done` output under **Workflow input binding**. In **Return**, point **Return value binding** to the **Call workflow** block's **Done** output. The bindings may display activity IDs. Select the entries for those two blocks.
-6. Validate and publish. Stay in the operator workspace, start a **New session** for `agenda-check` and enter `the workshop agenda` in **Answer**. Select **Start workflow**.
+6. Validate and publish. Start a **New session** for `agenda-check` and enter `the workshop agenda` in **Answer**. Select **Start workflow**.
 7. Approve the request. The parent returns `true`. In **Execution details**, open the **Child** link to see the agenda review's own result and activity records.
 
 The caller needs permission to invoke the workflow and delegate each resource. Orux limits each grant to the permissions of both parties.

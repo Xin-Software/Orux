@@ -96,7 +96,7 @@ def main():
     args = parser.parse_args()
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        runner, operator = secrets.token_hex(32), secrets.token_hex(32)
+        api_token = secrets.token_hex(32)
         port = free_port()
         endpoint = f"http://127.0.0.1:{port}"
         log = stack.enter_context((root / "server.log").open("w"))
@@ -104,8 +104,7 @@ def main():
             os.environ,
             ORUX_STATE=str(root / "state"),
             ORUX_WORKFLOWS=str(root / "workflows"),
-            ORUX_RUNNER_TOKEN=runner,
-            ORUX_OPERATOR_TOKEN=operator,
+            ORUX_TOKEN=api_token,
             ORUX_PORT=str(port),
             ORUX_PROVIDER="fixture",
         )
@@ -126,7 +125,7 @@ def main():
             admin("setup", "--non-interactive")
             config = root / "host-config/orux/config.toml"
             with config.open("a") as file:
-                file.write('\n[access]\noperator_grants=["tool/calculate_statistics","tool/uppercase","tool/count_words"]\n')
+                file.write('\n[access]\ngrants=["tool/calculate_statistics","tool/uppercase","tool/count_words"]\n')
             host_args = ["--admin", "run", "--port", str(port)]
         server = launch(
             stack,
@@ -202,15 +201,22 @@ def main():
         page.set_viewport_size({"width": 1460, "height": 900})
         page.get_by_label("Display name").fill("Development workstation")
         page.get_by_label("Server address").fill(address)
-        page.get_by_label("Runner token").fill(runner)
+        expired = secrets.token_hex(32)
+        page.get_by_label("API token").fill(expired)
         page.get_by_role("button", name="Save and connect").click()
+        expect(page.get_by_role("alert")).to_contain_text("authentication rejected")
+        assert expired not in page.content() and expired not in page.url
+        page.get_by_role("link", name="Manage connections").click()
+        page.get_by_text("Edit connection", exact=True).click()
+        expect(page.get_by_label("Replacement API token")).to_have_value("")
+        page.get_by_label("Replacement API token").fill(api_token)
+        page.get_by_role("button", name="Save changes").click()
+        expect(page.get_by_role("link", name="Create workflow")).to_be_visible()
+        assert api_token not in page.content() and api_token not in page.url
         page.set_viewport_size({"width": 390, "height": 844})
         expect(page.get_by_role("navigation", name="Workspace")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.set_viewport_size({"width": 1460, "height": 900})
-        page.get_by_role("link", name="Unlock authoring").click()
-        page.get_by_label("Operator token").fill(operator)
-        page.get_by_role("button", name="Unlock operator access").click()
 
         def create(id, title, template):
             page.get_by_role("link", name="Create workflow").click()
@@ -710,7 +716,7 @@ def main():
             publish()
             print('Published dynamic model configuration and a typed confirmation template in Chromium.')
 
-        # A runner's choice may lead to an operator confirmation in the same session.
+        # A choice may lead to a confirmation in the same session.
         library()
         def node(title):return page.locator('.drawflow-node').filter(has=page.locator('.node-label').filter(has_text=re.compile('^'+re.escape(title)+'$')))
         def connect_outcome(label,target):
@@ -855,7 +861,6 @@ def main():
         page.get_by_role("button", name="Discover models").click()
         expect(page.locator("#inspect")).to_contain_text("test-chat")
         publish()
-        # Use runner authority for the conversation.
         page.get_by_role("link", name="Connections", exact=True).click()
         page.get_by_role("button", name="Open workspace").click()
         start_session("chat-test", "Hello")
@@ -884,7 +889,7 @@ def main():
         page.get_by_role("link", name="Sessions", exact=True).click()
         page.get_by_role("link", name="chat-test", exact=True).click()
         expect(page.locator(".markdown")).to_contain_text("Recorded reply")
-        # A separately installed local runner can be discovered without copying tokens.
+        # A separately installed local server can be discovered without copying tokens.
         previous = page.url
         second_port = free_port()
         local_token = secrets.token_hex(32)
@@ -893,8 +898,7 @@ def main():
             ORUX_STATE=str(root / "second-state"),
             ORUX_WORKFLOWS=str(root / "second-workflows"),
             ORUX_PORT=str(second_port),
-            ORUX_RUNNER_TOKEN=local_token,
-            ORUX_OPERATOR_TOKEN=secrets.token_hex(32),
+            ORUX_TOKEN=local_token,
         )
         launch(
             stack,
@@ -909,7 +913,7 @@ def main():
         (local / "config.toml").write_text(
             f"schema_version=1\n[server]\nport={second_port}\n"
         )
-        (local / "runner.token").write_text(local_token)
+        (local / "auth.json").write_text(json.dumps({"credentials": {"server.token": local_token}}))
         for file in local.iterdir():
             file.chmod(0o600)
         for _ in range(200):
@@ -922,7 +926,7 @@ def main():
                 time.sleep(0.05)
         page.get_by_role("link", name="Connections", exact=True).click()
         page.get_by_role("button", name="Use local workstation").click()
-        expect(page.locator(".server-link")).to_contain_text("Local workstation · runner")
+        expect(page.locator(".server-link")).to_contain_text("Local workstation")
         page.goto(previous)
         expect(page.get_by_role("alert")).to_contain_text("server selection changed")
         expect(page.locator("body")).not_to_contain_text("Recorded reply")
@@ -933,7 +937,7 @@ def main():
         page.goto(previous)
         expect(page.locator(".markdown")).to_contain_text("Recorded reply")
         assert not errors, errors
-        assert runner not in page.content() and operator not in page.content()
+        assert api_token not in page.content() and local_token not in page.content()
         print("Author, validate, publish, submit, approve and inspect passed")
 
 

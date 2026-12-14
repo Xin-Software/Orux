@@ -4,7 +4,7 @@
 
 Use [Get started with Orux](getting-started.md#install-on-linux) for the first installation. The server installer defaults to the AI profile. For a server that runs workflows without AI activities, pass `--profile core` to `install.sh`. Run the installer and commands on the server as its dedicated, non-root Linux account. The examples below use `orux` for the installed command. If your terminal cannot find it, use `"$HOME/.local/bin/orux"`.
 
-Before upgrading a server with existing sessions, read the [database upgrade requirements](environments.md#upgrading). Schema 8 requires fresh state for servers with workflow-pinned sessions. Preserve the original state and workspaces.
+Before upgrading a server with existing sessions, read the [database upgrade requirements](environments.md#upgrading). Earlier builds with different ledger owners require fresh state. Preserve the original state and workspaces.
 
 ## Run Orux as a background service
 
@@ -21,12 +21,35 @@ Expect **Ready**. Use `orux stop` to shut it down, `orux restart` to apply confi
 
 1. Install and start the server. By default it listens locally on port `7331`. Keep the database and the processes that write it on one host.
 2. Provide a trusted HTTPS address through a secured gateway. Route the server's HTTPS and WebSocket traffic through it. Orux Web runs on each user's workstation and connects to the execution server. Keep the Orux Web listener local to that workstation.
-3. Share the HTTPS address and the runner token from the server's private `runner.token` file through a secure channel. Issue operator access only to people who should edit workflows or make privileged decisions. With default setup, both credentials are in the `credentials` object of `auth.json` as `server.runner` and `server.operator`. Distribute the appropriate individual credential and protect the complete file.
-4. Verify that the workstation can use **Connections → Test** with its runner access. If it needs authoring, check operator access separately. [Workstation connection instructions](getting-started.md#connect-to-an-existing-server).
+3. Share the HTTPS address and the API token through a secure channel.
+4. Verify the connection with **Connections → Test**. See [workstation setup](getting-started.md#connect-to-an-existing-server).
 
-Runner and operator permissions are separate. Configure `access.runner_grants` and `access.operator_grants` with the exact resource keys each role needs, for example `provider/local`. An omitted list permits that role's available catalogue. An empty list grants no resources. Use separate Linux accounts for people who should have runner authority only. Use [tool and workspace permissions](tools.md) for operations that access files or run programs.
+## Protect and replace the API token
 
-The credential files store plaintext protected by filesystem permissions. Keep private directories at mode 0700 and credential files at 0600, owned by the installation account. Protect configuration and backups as you would the live credentials. Orux Web also stores saved runner tokens locally. Remote operator access is cleared when you lock it, switch workspaces or exit Orux Web.
+Each instance has one trust domain. Anyone with its API token can change workflows, inspect sessions and approve requests.
+Give it only to people and applications you trust with all these operations.
+An approval cannot prove that a different person reviewed the request.
+Keep tokens out of URLs, logs, workflow inputs and execution environments.
+Configure the TLS gateway to forward the Authorization header without logging it.
+
+Setup generates a random token under `credentials` in `~/.config/orux/auth.json` with the key `server.token`.
+Share only that value. The file can also contain provider credentials.
+The server and Orux Web store credentials in plaintext. Protect backups.
+Use mode 0700 for private directories and 0600 for credential files under the installation account.
+
+To replace the token, stop the server. Replace only `server.token` with a new random value.
+Use 32 random bytes encoded as 64 hexadecimal characters.
+The environment variable `ORUX_TOKEN` overrides this value and supplies the token for a manually configured host.
+Replace the effective value before you restart the server.
+Local workstation discovery reads the file again on each connection.
+For an environment override, enter the effective token manually.
+For saved connections, use **Connections → Edit connection → Replacement API token**.
+Replacing the token preserves the instance's sessions and execution records.
+
+Set `access.grants` in `config.toml` to limit resources for the whole instance.
+For example, use `grants = ["provider/local"]` under `[access]`.
+Omit the list for catalogue defaults. An empty list grants no resources.
+See [tool and workspace permissions](tools.md).
 
 ## Configure providers and server settings
 
@@ -71,7 +94,7 @@ Restore into a separate private directory with compatible binaries, configuratio
 This procedure imports supported legacy settings and credentials. Check the state compatibility of the source installation first. The installer does not convert old EF databases or incompatible development state. Keep the original executable and paired databases for historical access.
 
 1. Stop the writer and back up both databases, workflows, configuration and credentials. Install matching server binaries and profile. Keep data in the existing private directory by setting `ORUX_STATE`, or copy it to the new installation's data directory.
-2. Prepare a private, mode-0600 file with literal assignments and both original server tokens. Combine split legacy settings into this file. Keep referenced files at their existing absolute paths. The importer rejects shell expansion, unknown fields and conflicting credentials.
+2. Prepare a private, mode-0600 file with literal assignments and the current `ORUX_TOKEN`. Combine split legacy settings into this file. Keep referenced files at their existing absolute paths. The importer rejects shell expansion, unknown fields and conflicting credentials.
 3. Run the following as the installation account. Replace the example path with the full path to your private file. Review the imported configuration before starting the service.
 
    ```bash

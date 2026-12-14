@@ -35,8 +35,7 @@ def host(state, ai, *, binary=None, args=(), crashed=False, configuration=None):
     env.update(
         ORUX_STATE=str(state),
         ORUX_PORT=str(port),
-        ORUX_OPERATOR_TOKEN=token,
-        ORUX_RUNNER_TOKEN=secrets.token_hex(32),
+        ORUX_TOKEN=token,
         ORUX_PROVIDER="fixture",
         ORUX_EXECUTION_SLOTS="1",
         ORUX_WORKFLOW_CACHE_ENTRIES="1",
@@ -66,8 +65,7 @@ def host(state, ai, *, binary=None, args=(), crashed=False, configuration=None):
             request(ws, "initialize", {})
             api = lambda method, **params: request(ws, method, params)
             api.base = f"http://127.0.0.1:{port}"
-            api.runner_token = env["ORUX_RUNNER_TOKEN"]
-            api.operator_token = token
+            api.token = token
             api.pid = proc.pid
             yield api
         finally:

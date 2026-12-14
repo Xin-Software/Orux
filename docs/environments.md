@@ -1,6 +1,6 @@
 # Sessions, Shell and Python
 
-A session preserves interaction state across runs. Create it with **New session** or call `session/start`. A preferred workflow is optional. Choose any authorised published workflow for each run. The run keeps the revision admitted at submission, including across a restart. A later submission picks up the current publication. Operator tests stay tied to their test draft. Omit `sessionId` for a standalone run.
+A session preserves interaction state across runs. Create it with **New session** or call `session/start`. A preferred workflow is optional. Choose any authorised published workflow for each run. The run keeps the revision admitted at submission, including across a restart. A later submission picks up the current publication. Draft tests stay tied to their test draft. Omit `sessionId` for a standalone run.
 
 ## Sharing state
 
@@ -56,7 +56,7 @@ The first invocation creates the named session. Reuse requires matching configur
 
 Computational tools are optional. Shell uses the Microsoft MXC SDK. Linux requires an unprivileged account, user namespaces, the MXC Bubblewrap backend, Bash and system Python 3.12 or later. Use an ordinary local directory for the persistent home and optionally another for the workspace. Keep them separate from application state, configuration, credentials and installed code. Use trusted system runtime directories. Avoid symlinked roots, nested mounts, hard links, special files and Windows reparse points. Keep roots and their ancestors stable while serving. Offline registration checks existing hard links, special files and nested mounts. Commands do not rescan the tree. Never introduce host sockets, external hard links or mounts into a live grant. Use a dedicated project directory controlled by trusted users.
 
-Windows uses native MXC ProcessContainer with PowerShell and an operator-selected absolute `ORUX_PYTHON` interpreter path. Windows Server qualification covers workflows and backend unavailability. Native Windows containment remains unqualified. See [Microsoft's supported builds](https://github.com/microsoft/mxc/blob/main/docs/backends/process-container/os-version-support.md). There is no WSL, Docker or unrestricted execution fallback.
+Windows uses native MXC ProcessContainer with PowerShell and an administrator-selected absolute `ORUX_PYTHON` interpreter path. Windows Server qualification covers workflows and backend unavailability. Native Windows containment remains unqualified. See [Microsoft's supported builds](https://github.com/microsoft/mxc/blob/main/docs/backends/process-container/os-version-support.md). There is no WSL, Docker or unrestricted execution fallback.
 
 Stop the service and drain active work before reconfiguration. Run as the service account. For example, on Linux use
 
@@ -122,7 +122,12 @@ Different sessions can edit the same files concurrently. Coordinate changes your
 
 ## Upgrading
 
-From the independent-session release (schema 8), keep the database and registrations. Drain active work before upgrading the runtime. Review and republish definitions pinned to changed computational tool revisions. New sharing settings require an updated environment and a new session. Existing child names cannot be rebound.
+A server with a single API token cannot merge state from earlier builds with multiple owners.
+Different owners can reuse the same submission key. The host rejects a ledger with another owner before dispatch.
+Resolve pending work on the previous installation. Archive the paired databases and configuration for historical access.
+Start with fresh state and configure a single list of [resource grants](administration.md#protect-and-replace-the-api-token).
+
+For compatible installations, keep the database and registrations. Drain active work before upgrading the runtime. Review and republish definitions pinned to changed computational tool revisions. New sharing settings require an updated environment and a new session. Existing child names cannot be rebound.
 
 For older workflow-pinned sessions, drain existing sessions and resolve uncertain effects on the old server. Archive the state directory and back up workspaces separately. A database containing workflow-pinned sessions requires a fresh state directory because private per-workflow values cannot safely be combined by name. No data is automatically deleted. Register existing directories again. Replace old Bash assignments and grants with Shell, rename the approval setting, and review and republish affected workflows. See [removed command and package capabilities](tools.md#govern-executable-operations).
 

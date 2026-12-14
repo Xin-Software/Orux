@@ -19,6 +19,8 @@ import (
 	"syscall"
 )
 
+const maxFileSize = 1 << 20
+
 func ID() string { var b [24]byte; rand.Read(b[:]); return hex.EncodeToString(b[:]) }
 
 type Connection struct {
@@ -73,12 +75,15 @@ func read(d, n string) ([]byte, error) {
 		return nil, e
 	}
 	st := i.Sys().(*syscall.Stat_t)
-	if !i.Mode().IsRegular() || i.Mode().Perm() != 0600 || int(st.Uid) != os.Getuid() || st.Nlink != 1 || i.Size() > 1<<20 {
+	if !i.Mode().IsRegular() || i.Mode().Perm() != 0600 || int(st.Uid) != os.Getuid() || st.Nlink != 1 || i.Size() > maxFileSize {
 		return nil, errors.New("expected a private credential or configuration file (0600)")
 	}
 	return io.ReadAll(f)
 }
 func write(d, n string, b []byte) error {
+	if len(b) > maxFileSize {
+		return errors.New("profile file exceeds size limit")
+	}
 	if _, e := read(d, n); e != nil && !os.IsNotExist(e) {
 		return e
 	}
@@ -248,14 +253,10 @@ func LocalEndpoint() (string, error) {
 	}
 	return Endpoint(fmt.Sprintf("http://127.0.0.1:%d", c.Server.Port))
 }
-func LocalToken(endpoint string, operator bool) (string, error) {
+func LocalToken(endpoint string) (string, error) {
 	u, e := LocalEndpoint()
 	if e != nil || u != endpoint {
 		return "", errors.New("local credentials require the discovered local endpoint")
-	}
-	if !operator {
-		b, e := read(localDir(), "runner.token")
-		return strings.TrimSpace(string(b)), e
 	}
 	b, e := read(localDir(), "auth.json")
 	if e != nil {
@@ -265,5 +266,5 @@ func LocalToken(endpoint string, operator bool) (string, error) {
 	if json.Unmarshal(b, &a) != nil {
 		return "", errors.New("invalid local credentials")
 	}
-	return a.Credentials["server.operator"], nil
+	return a.Credentials["server.token"], nil
 }

@@ -90,7 +90,7 @@ public sealed partial class RunStore
     }
 
     // Size the page before reading the results. One historical result must
-    // remain retrievable even after the operator reduces the admission policy.
+    // remain retrievable even after the administrator reduces the admission policy.
     private static int ResultPageSize(IEnumerable<long> sizes, int limit)
     {
         long bytes = 0;

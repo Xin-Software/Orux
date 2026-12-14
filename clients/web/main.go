@@ -43,13 +43,13 @@ var templates = template.Must(template.New("").Funcs(template.FuncMap{"isString"
 }, "last": func(a []M) int { return len(a) - 1 }, "key": profile.ID}).ParseFS(assets, "templates/*.html"))
 
 type app struct {
-	ticketUsed                           atomic.Bool
-	mu                                   sync.Mutex
-	store                                *profile.Store
-	host, ticket, cookie, csrf, operator string
-	revision                             string
-	scope                                context.Context
-	cancel                               context.CancelFunc
+	ticketUsed                 atomic.Bool
+	mu                         sync.Mutex
+	store                      *profile.Store
+	host, ticket, cookie, csrf string
+	revision                   string
+	scope                      context.Context
+	cancel                     context.CancelFunc
 }
 
 func main() {
@@ -137,7 +137,6 @@ func (a *app) cancelScope() { a.mu.Lock(); defer a.mu.Unlock(); a.cancel() }
 func (a *app) reset() {
 	a.cancel()
 	a.scope, a.cancel = context.WithCancel(context.Background())
-	a.operator = ""
 }
 
 type resourceTab struct{ Kind, Label string }
@@ -147,8 +146,8 @@ type page struct {
 	DevRevision                                                                                                   string
 	ResourceTabs                                                                                                  []resourceTab
 	PendingCount, NextOffset                                                                                      int
-	Area, Heading, ID, Name, Base, CSRF, Error, Local, Role                                                       string
-	Connected, Operator, Author, Archived                                                                         bool
+	Area, Heading, ID, Name, Base, CSRF, Error, Local                                                             string
+	Connected, Author, Archived                                                                                   bool
 	Profiles                                                                                                      map[string]profile.Connection
 	SharedSessions                                                                                                bool
 	Items, Workflows, Workspaces, Environments, Artifacts, Pending, Turns, Visits, Children, ValueEvidence, Tools []M
@@ -168,12 +167,11 @@ func (a *app) page(area string) page {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	id := a.store.Config.Default
-	p := page{Area: area, ID: id, Name: a.store.Config.Connections[id].Name, CSRF: a.csrf, Role: "runner", Profiles: map[string]profile.Connection{}, DevRevision: a.revision}
+	p := page{Area: area, ID: id, Name: a.store.Config.Connections[id].Name, CSRF: a.csrf, Profiles: map[string]profile.Connection{}, DevRevision: a.revision}
 	for k, v := range a.store.Config.Connections {
 		p.Profiles[k] = v
 	}
-	p.Base = "/s/" + id + "/runner"
-	p.Operator = a.operator != ""
+	p.Base = "/s/" + id
 	if area == "Connections" {
 		p.Local, _ = profile.LocalEndpoint()
 	}
@@ -203,10 +201,10 @@ func (a *app) handler() http.Handler {
 	})
 	mux.HandleFunc("GET /connections", func(w http.ResponseWriter, r *http.Request) { render(w, r, a.page("Connections")) })
 	mux.HandleFunc("POST /connections/{action}", a.connection)
-	mux.HandleFunc("GET /s/{server}/{role}/{area}", a.workspace)
-	mux.HandleFunc("POST /s/{server}/{role}/action/{action}", a.action)
-	mux.HandleFunc("POST /s/{server}/{role}/editor/{action}", a.editorRPC)
-	mux.HandleFunc("GET /s/{server}/{role}/events/{run}", a.events)
+	mux.HandleFunc("GET /s/{server}/{area}", a.workspace)
+	mux.HandleFunc("POST /s/{server}/action/{action}", a.action)
+	mux.HandleFunc("POST /s/{server}/editor/{action}", a.editorRPC)
+	mux.HandleFunc("GET /s/{server}/events/{run}", a.events)
 	if a.revision != "" {
 		mux.HandleFunc("GET /__dev/events", a.developmentEvents)
 	}

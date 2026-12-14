@@ -57,13 +57,15 @@ def exercise(state):
 
     with host(state,True) as api:
         assert api("workflow/list")==[]
-        runner_ws=websocket.create_connection(api.base.replace("http:","ws:")+"/v1/ws",suppress_origin=True,header=["Authorization: Bearer "+api.runner_token])
-        try:
-            request(runner_ws,"initialize",{})
-            try:request(runner_ws,"workflow/manage/list",{})
-            except ValueError as error:assert "operator_required" in str(error)
-            else:raise AssertionError("Runner accessed workflow administration")
-        finally:runner_ws.close()
+        for header in ([], ["Authorization: Bearer wrong"]):
+            try:
+                websocket.create_connection(api.base.replace("http:", "ws:") + "/v1/ws",
+                                            suppress_origin=True, header=header)
+            except websocket.WebSocketBadStatusException as error:
+                assert error.status_code == 401
+            else:
+                raise AssertionError("Unauthenticated WebSocket connected")
+        assert "workflows" in api("workflow/manage/list")
         saved=api("workflow/manage/save",id=counter["id"],revision=0,design=counter,dataVersion=2)
         try:api("workflow/manage/save",id=counter["id"],revision=0,design=counter,dataVersion=2)
         except ValueError as error:assert "changed" in str(error)

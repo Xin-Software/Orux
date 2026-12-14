@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Build navigation from the catalogue visible to this principal.
+// Build navigation from the catalogue available to this instance.
 func (p *page) selectResourceType(requested string) {
 	groups := make(map[string][]M)
 	if p.ValueSchemas {

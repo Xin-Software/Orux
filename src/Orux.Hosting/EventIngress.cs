@@ -68,13 +68,8 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
         bool verified = false;
         if (headers.ContainsKey("Authorization"))
         {
-            string header = headers.Authorization.ToString();
-            if (apiToken != null && signature.Length == 0
-                && header.StartsWith("Bearer ", StringComparison.Ordinal))
-                verified = CryptographicOperations.FixedTimeEquals(
-                    apiToken,
-                    SHA256.HashData(Encoding.UTF8.GetBytes(header[7..]))
-                );
+            verified = apiToken != null && signature.Length == 0
+                && BearerToken.Matches(headers, apiToken);
         }
         else if (signature.Length == 64)
         {

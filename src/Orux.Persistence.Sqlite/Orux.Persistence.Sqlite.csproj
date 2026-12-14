@@ -2,7 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../Orux.Core/Orux.Core.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
-    <!-- Operator recovery needs the owner-scoped lookup behind the authenticated host endpoint. -->
+    <!-- Upgrade preflight uses the same ledger compatibility checks as startup. -->
     <InternalsVisibleTo Include="Orux.Hosting" />
     <InternalsVisibleTo Include="Orux.Tests" />
   </ItemGroup>

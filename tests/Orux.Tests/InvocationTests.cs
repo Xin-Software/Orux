@@ -133,7 +133,7 @@ public sealed class InvocationTests : IDisposable
             q => q.InteractionId == "question"
         );
         before = Revision(parent.RunId);
-        store.Respond("owner", "owner", "question", "approve", 1, "response");
+        store.Respond("owner", "question", "approve", 1, "response");
         Assert.True(Revision(parent.RunId) > before);
         store.Observe(store.Get("owner", grandchild.RunId), "running");
         grandchild = store.Get("owner", grandchild.RunId);

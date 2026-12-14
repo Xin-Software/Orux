@@ -23,7 +23,7 @@ def provision(binary, root):
     for args in (["setup", "--non-interactive"], ["environment", "register", "checks", home]):
         subprocess.run([binary, "--admin", *args], env=env, check=True, timeout=30)
     with (config / "orux/config.toml").open("a") as file:
-        file.write('\n[access]\noperator_grants=["tool/shell","environment/checks",'
+        file.write('\n[access]\ngrants=["tool/shell","environment/checks",'
                    '"model/default","workflow/parent","workflow/child"]\n')
     return state, {"XDG_CONFIG_HOME": str(config), "TMPDIR": str(root)}
 
