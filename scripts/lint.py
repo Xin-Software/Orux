@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 HUNK = re.compile(r"^@@ .* \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 DOCUMENTATION_RULES = {"CS1591", "SA1604"}
-DIAGNOSTIC = re.compile(r"^(.+?)\((\d+),\d+\): warning ((?:IDE|SA|CS)\d+): (.+)")
+DIAGNOSTIC = re.compile(r"^(.+?)\((\d+),\d+\): warning ((?:IDE|SA|CS|S)\d+): (.+)")
 AST_GREP = ("npx", "--yes", "--package=@ast-grep/cli@0.51.4", "--", "ast-grep")
 
 
@@ -48,9 +48,8 @@ def syntax_issues(files):
         end = match["range"]["end"]
         first = start["line"]
         last = end["line"]
-        # ast-grep reports UTF-8 byte columns.
-        before = lines[first].encode()[:start["column"]].decode().strip()
-        after = lines[last].encode()[end["column"]:].decode().strip()
+        before = lines[first][:start["column"]].strip()
+        after = lines[last][end["column"]:].strip()
         comment_or_empty = not after or after.startswith(("//", "/*"))
         if rule == "ORUX004":
             if match["text"].startswith("if"):
@@ -127,17 +126,17 @@ def main():
         if rule == "ORUX002" or edited.intersection(range(first, last + 1)):
             issues.add((path, first, rule, message))
 
-    documentation_warnings = set()
+    existing_warnings = set()
     for path, line, rule, message in compiler_issues(changes):
         if not path.is_relative_to(ROOT):
             continue
         finding = (path.relative_to(ROOT), line, rule, message)
         if line in changes.get(path, ()):
             issues.add(finding)
-        elif rule in DOCUMENTATION_RULES:
-            documentation_warnings.add(finding)
+        elif rule in DOCUMENTATION_RULES or re.fullmatch(r"S\d+", rule):
+            existing_warnings.add(finding)
 
-    for path, line, rule, message in sorted(documentation_warnings):
+    for path, line, rule, message in sorted(existing_warnings):
         print(f"{path}:{line}: warning {rule}: {message}")
     for path, line, rule, message in sorted(issues):
         print(f"{path}:{line}: error {rule}: {message}")

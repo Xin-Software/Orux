@@ -18,7 +18,7 @@ internal static class PresenceProbe
         reference.Set(register, null);
         if (!register.HasBlock("value") || reference.Get(register) != null)
             throw new InvalidOperationException("Unexpected explicit null native memory.");
-        foreach (var value in new object[] { 0, false, "" })
+        foreach (object value in new object[] { 0, false, "" })
         {
             reference.Set(register, value);
             if (!Equals(reference.Get(register), value))

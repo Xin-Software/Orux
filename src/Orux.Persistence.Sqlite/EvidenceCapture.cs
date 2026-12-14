@@ -8,13 +8,21 @@ namespace Orux.Persistence.Sqlite;
 internal sealed record CapturedEvidence(string Availability, string? Body);
 internal static class EvidenceCapture
 {
-    internal static CapturedEvidence Capture(bool enabled, ProtectedValues secrets, JsonElement? value)
+    internal static CapturedEvidence Capture(
+        bool enabled,
+        ProtectedValues secrets,
+        JsonElement? value
+    )
     {
-        if (!enabled) return new("notCaptured", null);
-        if (value == null) return new("unavailable", null);
-        var canonical = JsonSerializer.Serialize(value.Value, JsonSerializerOptions.Web);
-        var body = JsonSerializer.Serialize(secrets.Redact(value.Value), JsonSerializerOptions.Web);
-        if (System.Text.Encoding.UTF8.GetByteCount(body) > 65536) return new("truncated", null);
+        if (!enabled)
+            return new("notCaptured", null);
+        if (value == null)
+            return new("unavailable", null);
+        string canonical = JsonSerializer.Serialize(value.Value, JsonSerializerOptions.Web);
+        string body =
+            JsonSerializer.Serialize(secrets.Redact(value.Value), JsonSerializerOptions.Web);
+        if (System.Text.Encoding.UTF8.GetByteCount(body) > 65536)
+            return new("truncated", null);
         return new(body == canonical ? "available" : "redacted", body);
     }
 }

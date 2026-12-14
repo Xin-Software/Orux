@@ -9,23 +9,53 @@ using OpenAI;
 
 namespace Orux.AI;
 
-public sealed record InferenceCapabilities(string ToolCalling = "model-dependent", string StructuredOutput = "model-dependent",
-    string Reasoning = "model-dependent", string Streaming = "unknown", int? ContextTokens = null,
-    string UsageReporting = "unknown", string Session = "client-managed");
+/// <summary>Describes the features a provider offers for an inference model.</summary>
+/// <param name="ToolCalling">The level of tool-calling support.</param>
+/// <param name="StructuredOutput">The level of structured output support.</param>
+/// <param name="Reasoning">The level of reasoning support.</param>
+/// <param name="Streaming">The level of response streaming support.</param>
+/// <param name="ContextTokens">The model's context limit, when known.</param>
+/// <param name="UsageReporting">How the provider reports token usage.</param>
+/// <param name="Session">Who manages the inference session.</param>
+public sealed record InferenceCapabilities(
+    string ToolCalling = "model-dependent",
+    string StructuredOutput = "model-dependent",
+    string Reasoning = "model-dependent",
+    string Streaming = "unknown",
+    int? ContextTokens = null,
+    string UsageReporting = "unknown",
+    string Session = "client-managed"
+);
 
+/// <summary>Describes and prepares an inference provider.</summary>
 public interface IInferenceProvider
 {
+    /// <summary>Gets the provider identifier.</summary>
     string Id { get; }
+
+    /// <summary>Describes the features available for a model.</summary>
     InferenceCapabilities Describe(string model) => new();
+
+    /// <summary>Gets the default credential reference, when one is needed.</summary>
     string? DefaultCredential => null;
+
+    /// <summary>Returns the default model for the alias.</summary>
     string DefaultModel(string alias) => "";
+
+    /// <summary>Prepares a client factory and the profile revision suffix.</summary>
     (Func<IChatClient> CreateClient, string RevisionSuffix) Prepare(ModelConfig profile);
 }
 
 internal sealed class FixtureProvider : IInferenceProvider
 {
     public string Id => "fixture";
-    public InferenceCapabilities Describe(string model) => new("fixture", "fixture", "unsupported", "unsupported", UsageReporting: "synthetic");
+    public InferenceCapabilities Describe(string model) => new(
+        "fixture",
+        "fixture",
+        "unsupported",
+        "unsupported",
+        UsageReporting: "synthetic"
+    );
     public string DefaultModel(string alias) => "fixture-" + alias;
     public (Func<IChatClient>, string) Prepare(ModelConfig profile)
     {
@@ -35,26 +65,54 @@ internal sealed class FixtureProvider : IInferenceProvider
     }
 }
 
+/// <summary>Connects named models to a configured inference endpoint.</summary>
 public interface INamedInferenceProvider : IInferenceProvider
 {
+    /// <summary>Gets the endpoint used by default.</summary>
     Uri DefaultEndpoint { get; }
+
+    /// <summary>Gets whether the provider uses an API key.</summary>
     bool UsesApiKey { get; }
+
+    /// <summary>Connects a model using the supplied endpoint and transport.</summary>
     IChatClient Connect(string model, Uri endpoint, string? key, HttpClient transport);
-    Task<IReadOnlyList<string>?> DiscoverModels(Uri endpoint, string? key, HttpClient http, CancellationToken ct) =>
+
+    /// <summary>Lists available models, or returns null when discovery is unsupported.</summary>
+    Task<IReadOnlyList<string>?> DiscoverModels(
+        Uri endpoint,
+        string? key,
+        HttpClient http,
+        CancellationToken ct
+    ) =>
         Task.FromResult<IReadOnlyList<string>?>(null);
-    Action<ChatOptions>? PrepareOptions(string model, IReadOnlyDictionary<string, JsonElement> options) =>
+
+    /// <summary>Prepares the provider-specific options for a model.</summary>
+    Action<ChatOptions>? PrepareOptions(
+        string model,
+        IReadOnlyDictionary<string, JsonElement> options
+    ) =>
         options.Count == 0 ? null : throw new InvalidDataException("unsupported_provider_options");
+
+    /// <summary>Gets whether the provider can accept reasoning options.</summary>
     bool SupportsReasoning => false;
+
+    /// <summary>Indicates whether tools disable reasoning for a model.</summary>
     bool DisableReasoningWithTools(string model) => false;
 }
 
 internal abstract class ChatCompletionsProvider
 {
-    public async Task<IReadOnlyList<string>?> DiscoverModels(Uri endpoint, string? key, HttpClient http, CancellationToken ct)
+    public async Task<IReadOnlyList<string>?> DiscoverModels(
+        Uri endpoint,
+        string? key,
+        HttpClient http,
+        CancellationToken ct
+    )
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint, "models"));
-        if (key != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
-        using var response = await http.SendAsync(request, ct);
+        if (key != null)
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        using HttpResponseMessage response = await http.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
         return doc.RootElement.GetProperty("data").EnumerateArray().Take(256)
@@ -64,39 +122,59 @@ internal abstract class ChatCompletionsProvider
     public IChatClient Connect(string model, Uri endpoint, string? key, HttpClient transport) =>
         Client(model, key ?? "ollama", endpoint, transport);
 
-    internal static IChatClient Client(string model, string key, Uri? endpoint, HttpClient? http = null)
+    internal static IChatClient Client(
+        string model,
+        string key,
+        Uri? endpoint,
+        HttpClient? http = null
+    )
     {
         var options = new OpenAIClientOptions { RetryPolicy = new ClientRetryPolicy(0) };
-        if (http != null) options.Transport = new HttpClientPipelineTransport(http);
-        if (endpoint != null) options.Endpoint = endpoint;
-        return new OpenAIClient(new ApiKeyCredential(key), options).GetChatClient(model).AsIChatClient();
+        if (http != null)
+            options.Transport = new HttpClientPipelineTransport(http);
+        if (endpoint != null)
+            options.Endpoint = endpoint;
+        return new OpenAIClient(new ApiKeyCredential(key), options)
+            .GetChatClient(model)
+            .AsIChatClient();
     }
 }
 
-internal sealed class OllamaProvider(IConfiguration config) : ChatCompletionsProvider, INamedInferenceProvider
+internal sealed class OllamaProvider(IConfiguration config)
+    : ChatCompletionsProvider, INamedInferenceProvider
 {
     public Uri DefaultEndpoint => new("http://127.0.0.1:11434/v1/");
     public bool UsesApiKey => false;
     public string Id => "ollama";
-    public InferenceCapabilities Describe(string model) => new(Streaming: "supported", UsageReporting: "reported");
+    public InferenceCapabilities Describe(string model) =>
+        new(Streaming: "supported", UsageReporting: "reported");
     public (Func<IChatClient>, string) Prepare(ModelConfig profile)
     {
         if (profile.CredentialEnvironment != null || profile.SimulatorPort != null)
             throw new InvalidDataException("Ollama requires a local endpoint without credentials");
-        if (!int.TryParse(config["ORUX_OLLAMA_PORT"] ?? "11434", out var port) || port is < 1 or > 65535)
+        if (!int.TryParse(config["ORUX_OLLAMA_PORT"] ?? "11434", out int port)
+            || port is < 1 or > 65535)
             throw new InvalidDataException("Invalid ORUX_OLLAMA_PORT");
-        return (() => Client(profile.Model, "ollama", new Uri($"http://127.0.0.1:{port}/v1/")), $"/loopback/{port}");
+        return (
+            () => Client(profile.Model, "ollama", new Uri($"http://127.0.0.1:{port}/v1/")),
+            $"/loopback/{port}"
+        );
     }
 }
 
-internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration config) : ChatCompletionsProvider, INamedInferenceProvider
+internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration config)
+    : ChatCompletionsProvider, INamedInferenceProvider
 {
     public Uri DefaultEndpoint => new("https://api.openai.com/v1/");
     public bool UsesApiKey => true;
     public bool SupportsReasoning => true;
     public bool DisableReasoningWithTools(string model) => model == "gpt-6-luna";
     public string Id => "openai";
-    public InferenceCapabilities Describe(string model) => new(Reasoning: model == "gpt-6-luna" ? "disabled-with-tools" : "model-dependent", Streaming: "supported", UsageReporting: "reported");
+    public InferenceCapabilities Describe(string model) => new(
+        Reasoning: model == "gpt-6-luna" ? "disabled-with-tools" : "model-dependent",
+        Streaming: "supported",
+        UsageReporting: "reported"
+    );
     public string DefaultCredential => "OPENAI_API_KEY";
     public (Func<IChatClient>, string) Prepare(ModelConfig profile)
     {
@@ -105,29 +183,41 @@ internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration con
         if (profile.SimulatorPort is { } port)
         {
             if (port is < 1 or > 65535 || profile.CredentialEnvironment != null)
-                throw new InvalidDataException("Simulator must use a loopback port and no credential reference");
+                throw new InvalidDataException(
+                    "Simulator must use a loopback port and no credential reference"
+                );
             key = "offline-simulator";
             endpoint = new($"http://127.0.0.1:{port}/v1");
         }
         else
         {
-            var qualified = config["ORUX_QUALIFIED_MODELS"]?.Split(',', StringSplitOptions.TrimEntries);
-            if (qualified?.Contains(profile.Model) != true || string.IsNullOrEmpty(profile.CredentialEnvironment))
-                throw new InvalidDataException("OpenAI requires a qualified model and credential reference");
+            string[]? qualified = config["ORUX_QUALIFIED_MODELS"]
+                ?.Split(',', StringSplitOptions.TrimEntries);
+            if (qualified?.Contains(profile.Model) != true
+                || string.IsNullOrEmpty(profile.CredentialEnvironment))
+            {
+                throw new InvalidDataException(
+                    "OpenAI requires a qualified model and credential reference"
+                );
+            }
             key = config[profile.CredentialEnvironment] ?? "";
-            if (string.IsNullOrWhiteSpace(key)) throw new InvalidDataException("Missing OpenAI credential");
+            if (string.IsNullOrWhiteSpace(key))
+                throw new InvalidDataException("Missing OpenAI credential");
             secrets.Register(key);
         }
         return (CreateClient, "");
 
         IChatClient CreateClient()
         {
-            var client = Client(profile.Model, key, endpoint);
+            IChatClient client = Client(profile.Model, key, endpoint);
             if (profile.Model == "gpt-6-luna")
-                client = client.AsBuilder().ConfigureOptions(options =>
-                {
-                    if (options.Tools is { Count: > 0 }) options.Reasoning = new() { Effort = ReasoningEffort.None };
-                }).Build();
+                client = client.AsBuilder().ConfigureOptions(
+                    options =>
+                    {
+                        if (options.Tools is { Count: > 0 })
+                            options.Reasoning = new() { Effort = ReasoningEffort.None };
+                    }
+                ).Build();
             return client;
         }
     }

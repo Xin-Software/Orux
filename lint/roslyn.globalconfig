@@ -1,0 +1,4 @@
+is_global = true
+
+# Lint runs the rules selected in .editorconfig. Regular builds use the SDK analyzer profile.
+dotnet_analyzer_diagnostic.severity = none

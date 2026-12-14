@@ -15,14 +15,28 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- The lint command promotes these findings after checking their source locations. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);IDE0005;IDE0008;IDE0010;IDE0072;CS8509;CS8524;CS1591;SA1604</WarningsNotAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IDE0005;IDE0008;IDE0010;IDE0072;CS8509;CS8524;CS1591;SA1604;S110;S1067;S1125;S1200;S1541;S1854;S3358;S3776</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="StyleCop.Analyzers.Unstable" Version="1.2.0.556"
+                      GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="analyzers" />
+    <PackageReference Include="SonarAnalyzer.CSharp" Version="10.38.0.16364"
                       GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="analyzers" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)stylecop.json" />
   </ItemGroup>
   <ItemGroup Condition="'$(OruxLint)' == 'true'">
     <Analyzer Include="$(PkgStyleCop_Analyzers_Unstable)/analyzers/dotnet/cs/StyleCop.Analyzers.dll" />
+    <Analyzer Include="$(PkgSonarAnalyzer_CSharp)/analyzers/SonarAnalyzer.CSharp.dll" />
   </ItemGroup>
+  <ItemGroup Condition="'$(OruxLint)' == 'true' Or '$(DesignTimeBuild)' == 'true'">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)SonarLint.xml" />
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)lint/roslyn.globalconfig" />
+  </ItemGroup>
+  <!-- The lint command owns Sonar enforcement, including when NuGet adds the analyzer. -->
+  <Target Name="RemoveSonarAnalyzerFromOrdinaryBuilds" BeforeTargets="CoreCompile"
+          Condition="'$(OruxLint)' != 'true' And '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Analyzer.Filename)' == 'SonarAnalyzer.CSharp'" />
+    </ItemGroup>
+  </Target>
 </Project>

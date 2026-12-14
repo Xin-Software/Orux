@@ -10,9 +10,9 @@ internal static class ScopeProbe
 {
     internal static void Check(string directory, string phase)
     {
-        var path = Path.Combine(directory, "scopes.db");
+        string path = Path.Combine(directory, "scopes.db");
         using var store = new RunStore(path);
-        var run = store
+        string run = store
             .Admit("owner", new Submission("echo", "orux-echo-v1", "probe", "scope", null, "scope"))
             .RunId;
         if (phase == "start")
@@ -32,27 +32,29 @@ internal static class ScopeProbe
         );
         db.Open();
         foreach (
-            var (target, expected) in new (string, string[])[]
+            (string target, string[] expected) in new (string, string[])[]
             {
                 ("join", ["tool/common"]),
                 ("alternative", ["tool/common", "tool/tests"]),
                 ("restricted", ["tool/common"]),
-                // Existing storage is run/activity-scoped: a later visit retains the earlier intersection.
+                // A later visit retains the earlier run/activity scope intersection.
                 ("repeated", ["tool/common"]),
             }
         )
         {
-            using var command = db.CreateCommand();
+            using SqliteCommand command = db.CreateCommand();
             command.CommandText =
                 "SELECT grants FROM resource_scopes WHERE run=$run AND block=$target";
             command.Parameters.AddWithValue("$run", run);
             command.Parameters.AddWithValue("$target", target);
-            var actual = JsonSerializer.Deserialize<string[]>((string)command.ExecuteScalar()!)!;
+            string[] actual =
+                JsonSerializer.Deserialize<string[]>((string)command.ExecuteScalar()!)!;
             if (!actual.Order().SequenceEqual(expected.Order()))
                 throw new InvalidOperationException("Unexpected persisted scope for " + target);
         }
         Console.WriteLine(
-            "Resource scopes: intersection, exclusive selection, narrowing and repeated-visit limitation verified."
+            "Resource scopes: intersection, exclusive selection, narrowing " +
+            "and repeated-visit limitation verified."
         );
     }
 }

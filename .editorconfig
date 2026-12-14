@@ -28,3 +28,13 @@ dotnet_analyzer_diagnostic.category-StyleCop.CSharp.ReadabilityRules.severity = 
 dotnet_analyzer_diagnostic.category-StyleCop.CSharp.SpacingRules.severity = none
 dotnet_analyzer_diagnostic.category-StyleCop.CSharp.SpecialRules.severity = none
 dotnet_diagnostic.SA0001.severity = none
+
+# Sonar rules enabled by the lint profile.
+dotnet_diagnostic.S110.severity = warning
+dotnet_diagnostic.S1067.severity = warning
+dotnet_diagnostic.S1125.severity = warning
+dotnet_diagnostic.S1200.severity = warning
+dotnet_diagnostic.S1541.severity = warning
+dotnet_diagnostic.S1854.severity = warning
+dotnet_diagnostic.S3358.severity = warning
+dotnet_diagnostic.S3776.severity = warning

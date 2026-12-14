@@ -21,17 +21,32 @@ internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWo
     public List<string> CallableRevisions()
     {
         lock (writer.Sync)
-            return writer.Rows("SELECT version FROM workflow_revisions WHERE CASE WHEN json_valid(body) THEN json_type(body,'$.customProperties.oruxCallable') END = 'object'", r => r.GetString(0));
+            return writer.Rows(
+                "SELECT version FROM workflow_revisions WHERE CASE WHEN json_valid(body) " +
+                "THEN json_type(body,'$.customProperties.oruxCallable') END = 'object'",
+                r => r.GetString(
+                0
+            )
+            );
     }
 
     public string? RevisionBody(string version)
     {
-        lock (writer.Sync) return writer.Scalar("SELECT body FROM workflow_revisions WHERE version=$0", version) as string;
+        lock (writer.Sync)
+            return writer.Scalar(
+                "SELECT body FROM workflow_revisions WHERE version=$0",
+                version
+            ) as string;
     }
 
     public bool IsPublished(string id, string version)
     {
-        lock (writer.Sync) return writer.Scalar("SELECT 1 FROM workflow_history WHERE id=$0 AND version=$1", id, version) != null;
+        lock (writer.Sync)
+            return writer.Scalar(
+                "SELECT 1 FROM workflow_history WHERE id=$0 AND version=$1",
+                id,
+                version
+            ) != null;
     }
 
     public void RecordDefinition(DefinitionFile file, bool published) =>
@@ -65,7 +80,17 @@ internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWo
 
     public JsonElement PublishedBody(string id, string version)
     {
-        lock (writer.Sync) return JsonSerializer.Deserialize<JsonElement>((string?)writer.Scalar("SELECT body FROM workflow_revisions WHERE id=$0 AND version=$1", id, version) ?? throw new ApiError(404, "unknown_revision"));
+        lock (writer.Sync)
+            return JsonSerializer.Deserialize<JsonElement>(
+                (string?)writer.Scalar(
+                "SELECT body FROM workflow_revisions WHERE id=$0 AND version=$1",
+                id,
+                version
+            ) ?? throw new ApiError(
+                404,
+                "unknown_revision"
+            )
+            );
     }
 
     public List<string> HistoryVersions(string id)
@@ -107,29 +132,40 @@ internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWo
     }
 
     public void DiscardDraft(string id, long revision) =>
-        writer.Write(() =>
+        writer.Write(
+            () =>
         {
-            if (writer.Exec("DELETE FROM workflow_drafts WHERE id=$0 AND revision=$1", id, revision) != 1)
+            if (writer.Exec(
+                "DELETE FROM workflow_drafts WHERE id=$0 AND revision=$1",
+                id,
+                revision
+            ) != 1)
                 throw new ApiError(409, "draft_changed");
             return 0;
-        });
+        }
+        );
 
     public WorkflowDraft SaveDraft(string id, long expected, string? basis, JsonElement design) =>
         writer.Write(() => WriteDraft(id, expected, basis, design));
 
-    public WorkflowDraft PublishDraft(DefinitionFile file, WorkflowDraft draft) => writer.Write(() =>
+    public WorkflowDraft PublishDraft(
+        DefinitionFile file,
+        WorkflowDraft draft
+    ) => writer.Write(
+        () =>
     {
         WriteDefinition(file, true);
         return WriteDraft(file.Id, draft.Revision, file.Version, draft.Design);
-    });
+    }
+    );
 
     private WorkflowDraft WriteDraft(string id, long expected, string? basis, JsonElement design)
     {
-        var current = Draft(id);
+        WorkflowDraft? current = Draft(id);
         if ((current?.Revision ?? 0) != expected)
             throw new ApiError(409, "draft_changed");
         writer.Exec("INSERT INTO workflow_clock DEFAULT VALUES");
-        var revision = Convert.ToInt64(writer.Scalar("SELECT last_insert_rowid()"));
+        long revision = Convert.ToInt64(writer.Scalar("SELECT last_insert_rowid()"));
         writer.Exec("DELETE FROM workflow_clock WHERE tick<$0", revision);
         writer.Exec(
             "INSERT OR REPLACE INTO workflow_drafts VALUES($0,$1,$2,$3)",

@@ -45,3 +45,20 @@ rule:
       - kind: bracketed_argument_list
       - kind: attribute_argument_list
     regex: '\n'
+---
+id: ORUX006
+language: CSharp
+severity: warning
+message: Use pattern matching instead of chaining two or more else if branches.
+rule:
+  kind: if_statement
+  not:
+    inside:
+      kind: if_statement
+      field: alternative
+  has:
+    kind: if_statement
+    field: alternative
+    has:
+      kind: if_statement
+      field: alternative

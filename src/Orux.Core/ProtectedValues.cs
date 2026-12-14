@@ -2,28 +2,34 @@ using System.Text.Json;
 
 namespace Orux.Core;
 
+/// <summary>Tracks protected strings for credential redaction and input validation.</summary>
 public sealed class ProtectedValues
 {
     private readonly HashSet<string> Values = new(StringComparer.Ordinal);
+    /// <summary>Adds a non-empty protected string to the redaction set.</summary>
     public void Register(string? value)
     {
-        if (!string.IsNullOrEmpty(value)) Values.Add(value);
+        if (!string.IsNullOrEmpty(value))
+            Values.Add(value);
     }
 
     internal string Redact(string value)
     {
-        foreach (var secret in Values) value = value.Replace(secret, "[redacted]", StringComparison.Ordinal);
+        foreach (string secret in Values)
+            value = value.Replace(secret, "[redacted]", StringComparison.Ordinal);
         return value;
     }
 
     internal string Preview(string value)
     {
         // Never publish a suffix that may be the beginning of a credential split across chunks.
-        var end = value.Length;
-        foreach (var secret in Values)
+        int end = value.Length;
+        foreach (string secret in Values)
         {
-            var start = Math.Max(0, value.Length - secret.Length + 1);
-            for (var i = value.IndexOf(secret[0], start); i >= 0; i = value.IndexOf(secret[0], i + 1))
+            int start = Math.Max(0, value.Length - secret.Length + 1);
+            for (int i = value.IndexOf(secret[0], start);
+                i >= 0;
+                i = value.IndexOf(secret[0], i + 1))
                 if (secret.AsSpan().StartsWith(value.AsSpan(i), StringComparison.Ordinal))
                 {
                     end = Math.Min(end, i);
@@ -38,18 +44,29 @@ public sealed class ProtectedValues
     {
         switch (value.ValueKind)
         {
-            case JsonValueKind.String: return Redact(value.GetString()!);
-            case JsonValueKind.Array: return value.EnumerateArray().Select(Redact).ToArray();
+            case JsonValueKind.String:
+                return Redact(value.GetString()!);
+            case JsonValueKind.Array:
+                return value.EnumerateArray().Select(Redact).ToArray();
             case JsonValueKind.Object:
                 var fields = new Dictionary<string, object?>();
-                foreach (var item in value.EnumerateObject()) fields[Redact(item.Name)] = Redact(item.Value);
+                foreach (JsonProperty item in value.EnumerateObject())
+                    fields[Redact(item.Name)] = Redact(item.Value);
                 return fields;
-            default: return value;
+            case JsonValueKind.Undefined:
+            case JsonValueKind.Number:
+            case JsonValueKind.True:
+            case JsonValueKind.False:
+            case JsonValueKind.Null:
+            default:
+                return value;
         }
     }
 
+    /// <summary>Rejects input containing a registered protected string.</summary>
     public void Reject(string input)
     {
-        if (Values.Any(secret => input.Contains(secret, StringComparison.Ordinal))) throw new ApiError(422, "credential_input_rejected");
+        if (Values.Any(secret => input.Contains(secret, StringComparison.Ordinal)))
+            throw new ApiError(422, "credential_input_rejected");
     }
 }

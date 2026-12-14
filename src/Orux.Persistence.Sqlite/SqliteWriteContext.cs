@@ -13,20 +13,35 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
     internal void ChildProjectionChanged(string run)
     {
         Changed(run);
-        foreach (var parent in Rows("SELECT parent FROM invocations WHERE child=$0", r => r.GetString(0), run)) Changed(parent);
+        foreach (string parent in Rows(
+            "SELECT parent FROM invocations WHERE child=$0",
+            r => r.GetString(0),
+            run
+        ))
+            Changed(parent);
     }
     internal void DescendantProjectionChanged(string run)
     {
         Changed(run);
-        foreach (var ancestor in Rows("SELECT ancestor FROM run_tree WHERE child=$0", r => r.GetString(0), run)) Changed(ancestor);
+        foreach (string ancestor in Rows(
+            "SELECT ancestor FROM run_tree WHERE child=$0",
+            r => r.GetString(0),
+            run
+        ))
+            Changed(ancestor);
     }
     internal void SharedCallBudgetChanged(string run)
     {
         // execution/metrics exposes root-budget remaining calls even on sibling executions.
-        var root = Scalar("SELECT root FROM invocations WHERE child=$0", run) as string ?? run;
+        string root = Scalar("SELECT root FROM invocations WHERE child=$0", run) as string ?? run;
         Changed(root);
         Changed(run);
-        foreach (var member in Rows("SELECT child FROM run_tree WHERE ancestor=$0", r => r.GetString(0), root)) Changed(member);
+        foreach (string member in Rows(
+            "SELECT child FROM run_tree WHERE ancestor=$0",
+            r => r.GetString(0),
+            root
+        ))
+            Changed(member);
     }
     internal void AfterCommit(Action action) => committed.Add(action);
 
@@ -34,35 +49,41 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
     {
         lock (Sync)
         {
-            using var transaction = db.BeginTransaction();
+            using SqliteTransaction transaction = db.BeginTransaction();
             current = transaction;
             try
             {
-                var value = operation();
-                foreach (var run in changed)
+                T value = operation();
+                foreach (string run in changed)
                     Exec("UPDATE runs SET record_revision=record_revision+1 WHERE id=$0", run);
                 transaction.Commit();
-                foreach (var action in committed) action();
+                foreach (Action action in committed) action();
                 return value;
             }
-            finally { current = null; committed.Clear(); changed.Clear(); }
+            finally
+            {
+                current = null;
+                committed.Clear();
+                changed.Clear();
+            }
         }
     }
 
     private SqliteTransaction? current;
     private SqliteCommand Command(string sql, object?[] args)
     {
-        var command = db.CreateCommand();
+        SqliteCommand command = db.CreateCommand();
         command.Transaction = current;
         command.CommandText = sql;
-        for (var i = 0; i < args.Length; ++i) command.Parameters.AddWithValue("$" + i, args[i] ?? DBNull.Value);
+        for (int i = 0; i < args.Length; ++i)
+            command.Parameters.AddWithValue("$" + i, args[i] ?? DBNull.Value);
         return command;
     }
 
     internal List<T> Rows<T>(string sql, Func<SqliteDataReader, T> read, params object?[] args)
     {
-        using var command = Command(sql, args);
-        using var reader = command.ExecuteReader();
+        using SqliteCommand command = Command(sql, args);
+        using SqliteDataReader reader = command.ExecuteReader();
         var rows = new List<T>();
         while (reader.Read()) rows.Add(read(reader));
         return rows;
@@ -70,13 +91,13 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
 
     internal int Exec(string sql, params object?[] args)
     {
-        using var command = Command(sql, args);
+        using SqliteCommand command = Command(sql, args);
         return command.ExecuteNonQuery();
     }
 
     internal object? Scalar(string sql, params object?[] args)
     {
-        using var command = Command(sql, args);
+        using SqliteCommand command = Command(sql, args);
         return command.ExecuteScalar();
     }
 

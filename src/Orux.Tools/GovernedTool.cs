@@ -4,48 +4,100 @@ using Orux.Core;
 
 namespace Orux.Tools;
 
+/// <summary>Validates tool calls and records their execution under applicable approvals.</summary>
+/// <param name="secrets">The protected values that must not appear in tool data.</param>
+/// <param name="slot">The semaphore limiting concurrent tool execution.</param>
 public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim slot) : IRegisteredTool
 {
+    /// <inheritdoc/>
     public abstract Resource Resource { get; }
+    /// <inheritdoc/>
     public abstract ToolDescriptor Descriptor { get; }
+    /// <summary>The callable schema used to validate the tool input.</summary>
     protected abstract CallValue Input { get; }
 
+    /// <inheritdoc/>
     public void ValidateInput(JsonElement arguments)
     {
-        var input = arguments.GetRawText();
-        if (Encoding.UTF8.GetByteCount(input) > 8192) throw new InvalidDataException("tool_input_limit");
+        string input = arguments.GetRawText();
+        if (Encoding.UTF8.GetByteCount(
+            input
+        ) > 8192)
+            throw new InvalidDataException(
+            "tool_input_limit"
+        );
         ValueSchema.Compile(Descriptor.InputSchema).Validate(arguments, Descriptor.Name + ".input");
         Input.Validate(input);
         RejectSecrets(arguments);
     }
 
-    public Task<string> InvokeAsync(JsonElement arguments, string run, IToolOperations ledger, CancellationToken cancellation) =>
+    /// <inheritdoc/>
+    public Task<string> InvokeAsync(
+        JsonElement arguments,
+        string run,
+        IToolOperations ledger,
+        CancellationToken cancellation
+    ) =>
         Invoke(arguments, run, ledger, cancellation);
 
-    public async Task<JsonElement> InvokeValueAsync(JsonElement arguments, string run, IToolOperations ledger, CancellationToken cancellation) =>
-        JsonSerializer.Deserialize<JsonElement>(await InvokeAsync(arguments, run, ledger, cancellation));
+    /// <inheritdoc/>
+    public async Task<JsonElement> InvokeValueAsync(
+        JsonElement arguments,
+        string run,
+        IToolOperations ledger,
+        CancellationToken cancellation
+    ) =>
+        JsonSerializer.Deserialize<JsonElement>(
+            await InvokeAsync(
+            arguments,
+            run,
+            ledger,
+            cancellation
+        )
+        );
 
-    private async Task<string> Invoke(JsonElement arguments, string run, IToolOperations ledger, CancellationToken cancellation)
+    private async Task<string> Invoke(
+        JsonElement arguments,
+        string run,
+        IToolOperations ledger,
+        CancellationToken cancellation
+    )
     {
         ValidateInput(arguments);
         ledger.RecordResource(run, Resource);
         await slot.WaitAsync(cancellation);
         try
         {
-            var call = ledger.BeginLocalCall(run, Descriptor.Name);
+            string call = ledger.BeginLocalCall(run, Descriptor.Name);
             try
             {
-                if (Descriptor.RequiresApproval) ledger.ConsumeToolApproval(run, call, Resource, arguments);
-                var result = await Dispatch(arguments, run, ledger, call, cancellation);
-                if (Encoding.UTF8.GetByteCount(result) > 8192) throw new InvalidDataException("tool_result_limit");
-                using var document = ReadOutput(result);
+                if (Descriptor.RequiresApproval)
+                    ledger.ConsumeToolApproval(
+                    run,
+                    call,
+                    Resource,
+                    arguments
+                );
+                string result = await Dispatch(arguments, run, ledger, call, cancellation);
+                if (Encoding.UTF8.GetByteCount(
+                    result
+                ) > 8192)
+                    throw new InvalidDataException(
+                    "tool_result_limit"
+                );
+                using JsonDocument document = ReadOutput(result);
                 RejectSecrets(document.RootElement);
-                ledger.EndLocalCall(run, call, true, new { tool = Resource.Id, Resource.Revision, result = document.RootElement });
+                ledger.EndLocalCall(
+                    run,
+                    call,
+                    true,
+                    new { tool = Resource.Id, Resource.Revision, result = document.RootElement }
+                );
                 return result;
             }
             catch (Exception error)
             {
-                var reason = error switch
+                string reason = error switch
                 {
                     TimeoutException => "timeout",
                     OperationCanceledException => "cancelled",
@@ -53,7 +105,12 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim slot) 
                     InvalidDataException or InvalidOperationException => error.Message,
                     _ => "tool_execution_failed"
                 };
-                ledger.EndLocalCall(run, call, false, new { tool = Resource.Id, Resource.Revision, reason });
+                ledger.EndLocalCall(
+                    run,
+                    call,
+                    false,
+                    new { tool = Resource.Id, Resource.Revision, reason }
+                );
                 throw;
             }
         }
@@ -66,7 +123,12 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim slot) 
         try
         {
             document = JsonDocument.Parse(result);
-            ValueSchema.Compile(Descriptor.OutputSchema).Validate(document.RootElement, Descriptor.Name + ".output");
+            ValueSchema.Compile(
+                Descriptor.OutputSchema
+            ).Validate(
+                document.RootElement,
+                Descriptor.Name + ".output"
+            );
             return document;
         }
         catch (Exception error) when (error is JsonException or InvalidDataException)
@@ -81,15 +143,36 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim slot) 
     {
         switch (value.ValueKind)
         {
-            case JsonValueKind.String: secrets.Reject(value.GetString()!); break;
+            case JsonValueKind.String:
+                secrets.Reject(value.GetString()!);
+                break;
             case JsonValueKind.Object:
-                foreach (var property in value.EnumerateObject()) { secrets.Reject(property.Name); RejectSecrets(property.Value); }
+                foreach (JsonProperty property in value.EnumerateObject())
+                {
+                    secrets.Reject(property.Name);
+                    RejectSecrets(property.Value);
+                }
                 break;
             case JsonValueKind.Array:
-                foreach (var item in value.EnumerateArray()) RejectSecrets(item);
+                foreach (JsonElement item in value.EnumerateArray())
+                    RejectSecrets(item);
+                break;
+            case JsonValueKind.Undefined:
+            case JsonValueKind.Number:
+            case JsonValueKind.True:
+            case JsonValueKind.False:
+            case JsonValueKind.Null:
+            default:
                 break;
         }
     }
 
-    protected abstract Task<string> Dispatch(JsonElement arguments, string run, IToolOperations ledger, string call, CancellationToken cancellation);
+    /// <summary>Executes the tool and returns its serialized result.</summary>
+    protected abstract Task<string> Dispatch(
+        JsonElement arguments,
+        string run,
+        IToolOperations ledger,
+        string call,
+        CancellationToken cancellation
+    );
 }
