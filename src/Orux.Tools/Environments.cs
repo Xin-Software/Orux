@@ -132,7 +132,7 @@ public sealed record EnvironmentRegistry(
             throw new InvalidDataException("Protected host path.");
     }
 
-    internal IEnumerable<IRegisteredTool> Load(Catalog catalog, bool approval)
+    internal IEnumerable<IRegisteredTool> Load(Catalog catalog, bool approval, string state)
     {
         if (Environments.Count == 0)
             yield break;
@@ -160,12 +160,12 @@ public sealed record EnvironmentRegistry(
                 true
             );
         }
-        yield return new ShellTool(
-            new MxcProvider(this),
-            catalog.Secrets,
-            approval,
-            Environments.Values.Max(e => e.TimeoutSeconds)
-        );
+        int maximum = Environments.Values.Max(e => e.TimeoutSeconds);
+        var provider = new MxcProvider(this);
+        var shell = new ShellTool(approval, maximum);
+        yield return new ExecutableTool(provider, catalog.Secrets, maximum, shell);
+        foreach (ExecutableDefinition definition in ExecutableDefinition.Read(state))
+            yield return new ExecutableTool(provider, catalog.Secrets, maximum, definition);
     }
 }
 

@@ -23,7 +23,8 @@ The runtime snapshot describes available callable contracts. It provides no subm
 `GovernedTool` checks inputs, resource grants and approvals. It records call admission and validates results.
 `ShellTool` selects Bash or PowerShell and builds an argument vector.
 Only Shell interprets caller input as command text.
-A fixed executable can accept individual validated arguments through the same internal `Executable` record.
+`ExecutableDefinition` binds one typed input per dynamic argument. `ExecutableTool` sends both command forms through the same MXC dispatch.
+Admission identifies process tools by their environment requirement. Each tool needs its own explicit grant.
 A project tool selects a fixed Python operation with typed input.
 Project access requires the selected workspace and grants no private home or shared directories.
 
@@ -52,8 +53,10 @@ The supervisor allows five seconds for cleanup. An expired wait leaves intent op
 The SDK task retains its resources until cleanup ends. A stalled native call can outlive its caller.
 Recovery never replays uncertain operations.
 
-[Issue 7](https://github.com/Xin-Software/orux/issues/7) tracks trusted executable registration, identity and additional containment requirements.
-A literal argument can still select unsafe program options. The internal invocation format alone cannot secure arbitrary tools.
+The Linux [definition file](../tools.md#register-a-specific-executable) uses the existing server data directory alongside the environment registry.
+The host hashes the executable again before recording intent. Trusted administrators must prevent replacement between inspection and launch.
+Registration adds no executable mount. The program must already exist inside the MXC view.
+Review each option grammar. Only administrator-approved values can precede a fixed option terminator.
 
 During root cancellation the dispatcher waits for active operation settlement. If a cancelled background receipt wins the native instance lock first, its owner bookmarks for native cancellation. It must not run a downstream Return while cancellation is pending. Branch cancellation continues to propagate normally.
 

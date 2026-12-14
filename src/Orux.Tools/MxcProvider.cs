@@ -28,7 +28,9 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
         ToolDescriptor descriptor = tool.Descriptor;
         if (invocation is Executable && descriptor.Workspace != "environment")
             throw new InvalidDataException("environment_required");
-        if (tool.Resource.Revision != MxcRuntime.Digest(descriptor.RequiresApproval))
+        string revision = tool is ExecutableTool executable
+            ? executable.Revision() : MxcRuntime.Digest(descriptor.RequiresApproval);
+        if (tool.Resource.Revision != revision)
             throw new InvalidDataException("tool_runtime_revision_changed");
         cancellation.ThrowIfCancellationRequested();
         EnvironmentAccess access = invocation is ProjectOperation project

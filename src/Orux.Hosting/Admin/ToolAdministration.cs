@@ -77,18 +77,26 @@ internal static class ToolAdministration
                 );
                 return 0;
             }
-            if (status == "suspended")
+            if (status == "suspended" && await AwaitingResponse(http, id))
             {
                 Console.WriteLine("Awaiting a response. Open Requests.");
                 return 0;
             }
-            if (status is not ("queued" or "running" or "resuming"))
+            if (status is not ("queued" or "running" or "resuming" or "suspended"))
                 throw new InvalidDataException(
                 $"Execution {status}. Inspect {id} in Executions."
             );
             await Task.Delay(250);
         }
         throw new InvalidDataException($"Execution is still active. Inspect {id} in Executions.");
+    }
+
+    private static async Task<bool> AwaitingResponse(HttpClient http, string? id)
+    {
+        JsonElement requests = await http.GetFromJsonAsync<JsonElement>(
+            "/v1/interactions?runId=" + id
+        );
+        return requests.EnumerateArray().Any(r => r.GetProperty("state").ValueEquals("pending"));
     }
 
     internal static int CreateWorkspace(InstallPaths paths, string name)

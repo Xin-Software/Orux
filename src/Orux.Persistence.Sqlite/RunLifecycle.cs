@@ -461,22 +461,27 @@ public sealed partial class RunStore
             throw new ApiError(429, "capacity");
         if (Convert.ToInt64(writer.Scalar("SELECT count(*) FROM runs")) >= 10000)
             throw new ApiError(429, "retained_run_capacity");
-        CheckSession(owner, input, RequiresShell(input.Version));
+        CheckSession(owner, input);
     }
 
-    private bool RequiresShell(string version) =>
-            Catalog.Resources.Any(
-                r =>
-                r.Type == "tool"
-                && r.Id == "shell"
-                && r.Capabilities is ToolDescriptor { Implementation: "mxc" }
-        )
-            && Catalog
-                .DesignFor(version)
-                ?.Rows.Any(
-                    r =>
-                    r.ToolContract?.Binding == "shell" || r.Tools?.Contains("shell") == true
-                ) == true;
+    private void CheckWithoutEnvironment(string version)
+    {
+        string? error = null;
+        foreach (WorkflowRow row in Catalog.DesignFor(version)?.Rows ?? [])
+        {
+            foreach (string? key in (row.Tools ?? []).Append(row.ToolContract?.Binding))
+            {
+                if (key == null || Catalog.ToolResource(key)?.Capabilities is not ToolDescriptor
+                    { Workspace: "environment" } tool)
+                    continue;
+                if (tool.Protocol == "command")
+                    throw new ApiError(422, "shell_requires_environment");
+                error = "tool_requires_environment";
+            }
+        }
+        if (error != null)
+            throw new ApiError(422, error);
+    }
 
     private void CheckEnvironmentRevision(string owner, string environment, string session)
     {
@@ -490,7 +495,7 @@ public sealed partial class RunStore
             throw new ApiError(409, "environment_revision_changed");
     }
 
-    private void CheckSession(string owner, Submission input, bool needsEnvironment)
+    private void CheckSession(string owner, Submission input)
     {
         if (input.SessionId != null)
         {
@@ -500,10 +505,10 @@ public sealed partial class RunStore
             )
                 throw new ApiError(409, "delegated_session_requires_parent");
             RunSession session = Session(owner, input.SessionId);
-            if (needsEnvironment && session.EnvironmentId == null)
-                throw new ApiError(422, "shell_requires_environment");
             if (session.EnvironmentId is { } environment)
                 CheckEnvironmentRevision(owner, environment, session.SessionId);
+            else
+                CheckWithoutEnvironment(input.Version);
             if (
                 session.Draft
                     ? session.Workflow != input.Workflow || session.WorkflowVersion != input.Version
@@ -511,8 +516,8 @@ public sealed partial class RunStore
             )
                 throw new ApiError(409, "session_workflow_mismatch");
         }
-        else if (needsEnvironment)
-            throw new ApiError(422, "shell_requires_environment");
+        else
+            CheckWithoutEnvironment(input.Version);
     }
 
     private static void ValidateResponse(Decision interaction, string response)

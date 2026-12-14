@@ -32,10 +32,20 @@ with tempfile.TemporaryDirectory() as temp:
         return subprocess.check_output([HOST, "--admin", *args], env=env, text=True)
 
     admin("setup", "--non-interactive")
-    with (root / "config/orux/config.toml").open("a") as config:
-        config.write(
-            '\n[access]\ngrants=["workflow/shell-agent","model/default","tool/shell","workspace/code","workspace-write/code","environment/dev","tool/workspace_read","tool/workspace_patch"]\n'
-        )
+    config_path = root / "config/orux/config.toml"
+    settings = config_path.read_text()
+
+    def configure(grants, *, shell_approval=False):
+        text = settings + "\n[access]\ngrants=" + json.dumps(grants) + "\n"
+        if shell_approval:
+            text += "\n[modules.local_tools]\nshell_approval=true\n"
+        config_path.write_text(text)
+
+    shell_grants = [
+        "workflow/shell-agent", "model/default", "tool/shell", "workspace/code",
+        "workspace-write/code", "environment/dev", "tool/workspace_read",
+        "tool/workspace_patch", "tool/attempt_write", "tool/pause",
+    ]
     # Existing hard links cross an inode boundary that pathname policy cannot hide.
     marker = root / "private"
     marker.write_text("private")
@@ -107,8 +117,111 @@ with tempfile.TemporaryDirectory() as temp:
             time.sleep(0.025)
         raise RuntimeError("run timeout")
 
+    def settled(rid, expected):
+        for _ in range(300):
+            status = rpc("run/get", runId=rid)
+            if status["state"] == expected and not status["checkout"]["held"]:
+                return status
+            time.sleep(0.04)
+        raise AssertionError(status)
+
+    def requires_environment(name, arguments, expected):
+        try:
+            session = rpc("workflow/manage/tool-test-session", tool=name)["sessionId"]
+            submit(session, arguments)
+            raise AssertionError("admitted process without an environment")
+        except ValueError as error:
+            assert expected in str(error), error
+
+    def cli_test(name):
+        return subprocess.check_output(
+            [HOST, "--admin", "tools", "test", name, "--stdin", "--environment", "dev"],
+            input="{}",
+            text=True,
+            timeout=30,
+            env=dict(env, ORUX_PORT=str(port)),
+        ).splitlines()
+
+    def wait_dispatch(rid):
+        for _ in range(150):
+            records = rpc("execution/tools", executionId=rid)["items"]
+            if records and records[0]["dispatched"]:
+                assert not records[0]["settled"], records
+                return
+            time.sleep(0.04)
+        raise AssertionError(records)
+
+    definitions = [
+        dict(name="print_value", description="Print text and a count.",
+             executable="/usr/bin/printf",
+             arguments=["--", "%s:%s", {"text": {"type": "string"}},
+                        {"count": {"type": "integer", "minimum": 1, "maximum": 5}}]),
+        dict(name="attempt_write", description="Create a test file.", approval=True,
+             executable="/usr/bin/touch", arguments=["forbidden"]),
+        dict(name="overflow", description="Exceed output limit.",
+             executable="/usr/bin/head", arguments=["-c", "32769", "/dev/zero"]),
+        dict(name="pause", description="Wait.", executable="/usr/bin/sleep", arguments=["5"]),
+    ]
+    registry = root / "state/executable-tools.json"
+    registry.write_text(json.dumps(definitions))
+    grants = ["environment/dev", "model/default", "workflow/print-agent"]
+    grants.extend("tool/" + item["name"] for item in definitions)
+    configure(grants)
     start()
     try:
+        available = rpc("workflow/manage/list")["toolDescriptors"]
+        names = {item["id"] for item in available}
+        assert "print_value" in names and "shell" not in names, names
+        literal = "value $HOME; $(pwd)"
+        args = {"text": literal, "count": 2}
+        requires_environment("print_value", args, "tool_requires_environment")
+        session = tool("print_value")
+        assert run(session, **args)["stdout"] == literal + ":2"
+        try:
+            submit(session, dict(args, count=6))
+            raise AssertionError("accepted out-of-range argument")
+        except ValueError as error:
+            assert "count" in str(error), error
+        design = json.loads(
+            (Path(__file__).resolve().parents[1]
+             / "examples/tool-platform/workflows/shell-agent.json").read_text()
+        )
+        design["id"] = key = "print-agent"
+        design["rows"][1]["tools"] = ["print_value"]
+        design["callable"]["grants"] = ["environment/dev", "model/default", "tool/print_value"]
+        rev = rpc("workflow/manage/save", id=key, revision=0, design=design)["revision"]
+        rpc("workflow/manage/publish", id=key, revision=rev)
+        agent = rpc("session/start", workflow=key, environmentId="dev")["sessionId"]
+        rid = submit(agent, json.dumps(args))
+        assert json.loads(settled(rid, "completed")["result"])["stdout"] == literal + ":2"
+        receipt, = rpc("execution/tools", executionId=rid)["items"]
+        assert receipt["tool"] == "print_value" and receipt["settled"], receipt
+        rid = submit(tool("overflow"), {})
+        settled(rid, "failed")
+        receipt, = rpc("execution/tools", executionId=rid)["items"]
+        assert receipt["settled"] and receipt["process"]["error"] == "output_limit", receipt
+        # A suspended background process needs no human response.
+        assert json.loads(cli_test("pause")[-1])["exitCode"] == 0
+        rid = submit(tool("pause"), {})
+        wait_dispatch(rid)
+        rpc("run/cancel", runId=rid)
+        settled(rid, "cancelled")
+        receipt, = rpc("execution/tools", executionId=rid)["items"]
+        assert receipt["settled"], receipt
+        stop()
+        definitions[0]["arguments"][1] = "changed:%s:%s"
+        registry.write_text(json.dumps(definitions))
+        start()
+        try:
+            submit(session, args)
+            raise AssertionError("old tool test accepted a replacement executable definition")
+        except ValueError as error:
+            assert "workflow" in str(error), error
+        assert run(tool("print_value"), **args)["stdout"] == "changed:" + literal + ":2"
+        stop()
+        configure(shell_grants)
+        start()
+        requires_environment("shell", {"command": "pwd"}, "shell_requires_environment")
         shell = tool("shell")
         assert run(shell, command='printf %s "$0"')["stdout"] == "bash"
         assert run(shell, command='test -z "${ORUX_TOKEN+present}"')["exitCode"] == 0
@@ -119,46 +232,45 @@ with tempfile.TemporaryDirectory() as temp:
         stop()
         admin("environment", "retire", "dev")
         register("code", "read")
-        config_path = root / "config/orux/config.toml"
-        base = config_path.read_text()
-        config_path.write_text(base + "\n[modules.local_tools]\nshell_approval=true\n")
+        configure(shell_grants, shell_approval=True)
         start()
         shell = tool("shell")
         rid = submit(shell, {"command": "touch forbidden"})
-        for _ in range(150):
-            prompts = rpc("interaction/list", runId=rid)
-            status = rpc("run/get", runId=rid)
-            if (
-                prompts
-                and prompts[0]["state"] == "pending"
-                and not status["checkout"]["held"]
-            ):
-                break
-            time.sleep(0.04)
-        else:
-            raise AssertionError(("No quiet approval", status, prompts))
-        rpc(
-            "interaction/respond",
-            interactionId=prompts[0]["interactionId"],
-            response="approve",
-            expectedRevision=1,
-            idempotencyKey="approve-once",
-        )
-        for _ in range(150):
-            status = rpc("run/get", runId=rid)
-            if status["state"] == "completed" and not status["checkout"]["held"]:
-                break
-            time.sleep(0.04)
-        assert status["state"] == "completed" and status["result"]["exitCode"] != 0, (
-            status
-        )
-        record = rpc("execution/tools", executionId=rid)["items"][0]
-        assert (
-            record["approved"]
-            and record["process"]["access"] == "read"
-            and record["settled"]
-        ), record
-        assert not (project / "forbidden").exists()
+
+        def approve_write(rid):
+            for _ in range(150):
+                prompts = rpc("interaction/list", runId=rid)
+                status = rpc("run/get", runId=rid)
+                if (
+                    prompts
+                    and prompts[0]["state"] == "pending"
+                    and not status["checkout"]["held"]
+                ):
+                    break
+                time.sleep(0.04)
+            else:
+                raise AssertionError(("No quiet approval", status, prompts))
+            rpc(
+                "interaction/respond",
+                interactionId=prompts[0]["interactionId"],
+                response="approve",
+                expectedRevision=1,
+                idempotencyKey="approve-" + rid,
+            )
+            status = settled(rid, "completed")
+            assert status["result"]["exitCode"] != 0, status
+            record = rpc("execution/tools", executionId=rid)["items"][0]
+            assert (
+                record["approved"]
+                and record["process"]["access"] == "read"
+                and record["settled"]
+            ), record
+            assert not (project / "forbidden").exists()
+
+        approve_write(rid)
+        approval = cli_test("attempt_write")
+        assert approval[-1] == "Awaiting a response. Open Requests.", approval
+        approve_write(approval[0].split()[-1])
         stop()
         admin("environment", "retire", "dev")
         register(
@@ -168,7 +280,7 @@ with tempfile.TemporaryDirectory() as temp:
             "--share-read=reference",
             "--timeout=90",
         )
-        config_path.write_text(base)
+        configure(shell_grants)
         start()
         shell = tool("shell")
         result = run(
@@ -439,14 +551,6 @@ PY""",
             != 0
         )
 
-        def settled(rid, expected):
-            for _ in range(300):
-                status = rpc("run/get", runId=rid)
-                if status["state"] == expected and not status["checkout"]["held"]:
-                    return status
-                time.sleep(0.04)
-            raise AssertionError(status)
-
         for redirect in ("", " >&2"):
             rid = submit(shell, {"command": "head -c 32769 /dev/zero" + redirect})
             settled(rid, "failed")
@@ -467,6 +571,14 @@ PY""",
         )
         time.sleep(0.8)
         assert not (project / "detached").exists()
+        interrupted = submit(tool("pause"), {})
+        wait_dispatch(interrupted)
+        stop()
+        start()
+        result = rpc("run/get", runId=interrupted)
+        assert result["state"] == "uncertain" and result["checkout"]["held"], result
+        receipt, = rpc("execution/tools", executionId=interrupted)["items"]
+        assert receipt["uncertain"] and not receipt["settled"], receipt
         for hard in (False, False, False, True):
             tag = secrets.token_hex(5)
             effect = project / tag

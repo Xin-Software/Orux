@@ -9,10 +9,158 @@ namespace Orux.Tests;
 /// <summary>Exercises a fixed executable with a real tool grant and durable dispatch.</summary>
 public sealed class ExecutableToolTests
 {
+    /// <summary>Reject unsafe definitions before dispatch, even without a live backend.</summary>
+    [Theory]
+    [InlineData("/usr/bin/printf", """[{"option":{"type":"string"}}]""")]
+    [InlineData("/usr/bin/printf", """["--",{"text":{"type":"object"}}]""")]
+    [InlineData("/usr/bin/printf", """["--",{"a":{"type":"string"}},{"a":{"type":"integer"}}]""")]
+    [InlineData("/usr/bin/orux-missing-executable", "[]")]
+    [InlineData("printf", "[]")]
+    [InlineData("/usr/bin/../bin/printf", "[]")]
+    [InlineData("/tmp/printf", "[]")]
+    public void RejectInvalidDefinition(string path, string arguments)
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        var definition = new ExecutableDefinition(
+            "literal",
+            "Print an argument.",
+            path,
+            JsonSerializer.Deserialize<JsonElement[]>(arguments)!
+        );
+        Assert.Throws<InvalidDataException>(() => Register(definition));
+    }
+
+    /// <summary>Only explicit option values are valid. Changes invalidate old pins.</summary>
+    [Fact]
+    public void ClosedOptionsAndRevision()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        var definition = new ExecutableDefinition(
+            "count",
+            "Count bytes.",
+            "/usr/bin/wc",
+            JsonSerializer.Deserialize<JsonElement[]>(
+                """[{"mode":{"type":"string","enum":["-c","-l"]}},"--","file"]"""
+            )!
+        );
+        IRegisteredTool tool = Register(definition);
+        tool.ValidateInput(JsonSerializer.SerializeToElement(new { mode = "-c" }));
+        Assert.Throws<InvalidDataException>(
+            () => tool.ValidateInput(JsonSerializer.SerializeToElement(new { mode = "--help" }))
+        );
+        string revision = tool.Resource.Revision;
+        Assert.Equal(revision, Register(definition).Resource.Revision);
+        Assert.NotEqual(revision, Register(definition with { Approval = true }).Resource.Revision);
+        Assert.NotEqual(
+            revision,
+            Register(definition with { Executable = "/usr/bin/printf" }).Resource.Revision
+        );
+        Assert.NotEqual(
+            revision,
+            Register(definition with { Arguments = [] }).Resource.Revision
+        );
+    }
+
+    /// <summary>A fixed separator can itself be an option value.</summary>
+    [Theory]
+    [InlineData("--version")]
+    [InlineData("@options")]
+    [InlineData("bad\0argument")]
+    public void RejectOptionLikeOperands(string text)
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        var definition = new ExecutableDefinition(
+            "search",
+            "Search text.",
+            "/usr/bin/grep",
+            JsonSerializer.Deserialize<JsonElement[]>(
+                """["-e","--",{"text":{"type":"string"}},"/dev/null"]"""
+            )!
+        );
+        IRegisteredTool tool = Register(definition);
+        Assert.Throws<InvalidDataException>(
+            () => tool.ValidateInput(JsonSerializer.SerializeToElement(new { text }))
+        );
+    }
+
+    private static ExecutableTool Register(ExecutableDefinition definition) =>
+        new(new MxcProvider(new([], [])), new ProtectedValues(), 30, definition);
+
+    /// <summary>Reject unsupported authority instead of ignoring the requested policy.</summary>
+    [Fact]
+    public void DefinitionCannotAddNetwork()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+        DirectoryInfo root = Directory.CreateTempSubdirectory();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(root.FullName, "executable-tools.json"),
+                """
+                [{"name":"literal","description":"Print text.","network":true,
+                  "executable":"/usr/bin/printf","arguments":["hello"]}]
+                """
+            );
+            InvalidDataException error = Assert.Throws<InvalidDataException>(
+                () => ExecutableDefinition.Read(root.FullName).ToArray()
+            );
+            Assert.Contains("executable-tools.json", error.Message);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    /// <summary>A failed MXC isolation probe withholds all process tools.</summary>
+    [Fact]
+    public void RegistrationRequiresIsolatedRuntime()
+    {
+        DirectoryInfo root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var home = new Mount(root.FullName, "test");
+            var registry = new EnvironmentRegistry(
+                [],
+                new() { ["dev"] = new("dev", home, null, "none", "rev") }
+            );
+            File.WriteAllText(
+                EnvironmentRegistry.FilePath(root.FullName),
+                JsonSerializer.Serialize(registry)
+            );
+            File.WriteAllText(
+                Path.Combine(root.FullName, "executable-tools.json"),
+                """
+                [{"name":"literal","description":"Print text.",
+                  "executable":"/usr/bin/printf","arguments":["hello"]}]
+                """
+            );
+            EnvironmentRegistry loaded = EnvironmentRegistry.Read(root.FullName);
+            IRegisteredTool[] Tools() =>
+                loaded.Load(new Catalog(), false, root.FullName).ToArray();
+            if (!MxcRuntime.Supported)
+                Assert.Empty(Tools());
+            else if (OperatingSystem.IsLinux())
+                Assert.Contains(Tools(), tool => tool.Binding == "literal");
+            else
+                Assert.Throws<InvalidDataException>(Tools);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
     /// <summary>A literal argument cannot select a program or grant Shell.</summary>
     [Fact]
     public async Task SpecificToolHasItsOwnGrantAndReceipt()
     {
+        if (!OperatingSystem.IsLinux())
+            return;
         if (!MxcRuntime.Supported)
         {
             Assert.NotEqual("1", Environment.GetEnvironmentVariable("ORUX_NATIVE_SHELL_TEST"));
@@ -27,16 +175,22 @@ public sealed class ExecutableToolTests
                 new() { ["dev"] = new("dev", home, null, "none", "rev") }
             );
             var catalog = new Catalog();
-            var provider = new MxcProvider(registry);
-            var tool = new LiteralTool(provider, catalog.Secrets);
-            var shell = new ShellTool(provider, catalog.Secrets, false, 30);
-            catalog.AddResource(shell.Resource, requiresExplicitGrant: true);
-            catalog.AddResource(tool.Resource);
-            catalog.AddResource(
-                new("environment", "dev", 1, "rev", "")
-                {
-                    Capabilities = new EnvironmentPolicy("mxc", null, "none"),
-                }
+            File.WriteAllText(
+                Path.Combine(root.FullName, "executable-tools.json"),
+                """
+                [{"name":"literal","description":"Print a literal argument.",
+                  "executable":"/usr/bin/printf",
+                  "arguments":["--","%s",{"value":{"type":"string"}}]}]
+                """
+            );
+            IRegisteredTool[] tools = registry.Load(catalog, false, root.FullName).ToArray();
+            IRegisteredTool tool = tools.Single(t => t.Binding == "literal");
+            IRegisteredTool shell = tools.Single(t => t.Binding == "shell");
+            foreach (IRegisteredTool item in tools)
+                catalog.AddResource(item.Resource, requiresExplicitGrant: true);
+            catalog.Access.Configure(
+                "owner",
+                new HashSet<string> { "tool/literal", "environment/dev" }
             );
             using var store = new RunStore(Path.Combine(root.FullName, "store"), catalog: catalog);
             RunSession session = store.CreateSession("owner", "echo", environmentId: "dev");
@@ -63,66 +217,5 @@ public sealed class ExecutableToolTests
         {
             root.Delete(true);
         }
-    }
-}
-
-file sealed class LiteralTool : GovernedTool
-{
-    private readonly MxcProvider provider;
-    protected override CallValue Input { get; } = new(
-        "object",
-        new Dictionary<string, JsonElement>
-        {
-            ["value"] = JsonSerializer.SerializeToElement("string"),
-        }
-    );
-    public override ToolDescriptor Descriptor { get; }
-    public override Resource Resource { get; }
-
-    internal LiteralTool(MxcProvider provider, ProtectedValues secrets) : base(secrets)
-    {
-        this.provider = provider;
-        Descriptor = new(
-            "literal",
-            "1",
-            "process",
-            "mxc",
-            Input.ToolParameters(),
-            ProcessObservation.Schema,
-            "native",
-            "environment",
-            "none",
-            30
-        );
-        Resource = new("tool", "literal", 1, MxcRuntime.Digest(), "Print a literal argument.")
-        {
-            Capabilities = Descriptor,
-        };
-    }
-
-    protected override async Task<string> Dispatch(
-        JsonElement arguments,
-        string run,
-        IToolOperations ledger,
-        string call,
-        CancellationToken cancellation
-    )
-    {
-        var executable = new Executable(
-            MxcRuntime.Python,
-            "-ISB",
-            "-c",
-            "import sys; print(sys.argv[1])",
-            arguments.GetProperty("value").GetString()!
-        );
-        ProcessObservation result = await provider.Dispatch(
-            executable,
-            this,
-            ledger,
-            run,
-            call,
-            cancellation
-        );
-        return result.Result(ledger, run, call);
     }
 }

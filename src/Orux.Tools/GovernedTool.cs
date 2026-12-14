@@ -25,7 +25,11 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
         ValueSchema.Compile(Descriptor.InputSchema).Validate(arguments, Descriptor.Name + ".input");
         Input.Validate(input);
         RejectSecrets(arguments);
+        ValidateArguments(arguments);
     }
+
+    // Check program-specific constraints before staging an approval.
+    private protected virtual void ValidateArguments(JsonElement arguments) { }
 
     /// <inheritdoc/>
     public Task<string> InvokeAsync(

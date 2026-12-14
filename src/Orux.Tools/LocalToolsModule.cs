@@ -38,15 +38,14 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
     )
     {
         var registry = EnvironmentRegistry.Read(stateDirectory);
-        bool shell = false;
+        bool approval = config.GetValue<bool>("Sandbox:ShellApproval");
         foreach (
             IRegisteredTool tool in WorkspaceTools.Load(stateDirectory, catalog, registry)
-                .Concat(registry.Load(catalog, config.GetValue<bool>("Sandbox:ShellApproval")))
+                .Concat(registry.Load(catalog, approval, stateDirectory))
         )
         {
             if (Environment.UserName == "root")
                 throw new InvalidDataException("Local tools require a non-root service account.");
-            shell |= tool is ShellTool;
             catalog.AddResource(tool.Resource, requiresExplicitGrant: true);
             catalog.RegisterTool(tool.Resource.Id);
             services.AddSingleton<IRegisteredTool>(tool);
@@ -67,7 +66,7 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
             if (files.Writable)
                 catalog.Register("local", "orux-local-v2");
         }
-        if (shell)
+        if (registry.Environments.Count != 0)
         {
             foreach (bool store in new[] { false, true })
             {

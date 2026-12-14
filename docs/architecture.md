@@ -32,7 +32,7 @@ Keep deterministic activities, inference and attachment operations in process.
 Use native callable assignments for child workflows.
 Extensions must route workflow processes through [governed MXC dispatch](architecture/execution-environments.md#execution-boundary).
 Use existing registered tools in workflow composition. Orux provides no public arbitrary process launcher.
-A new executable contract requires integration in Orux.Tools. Never start host processes from activities or tools.
+Use [executable definitions](tools.md#register-a-specific-executable) for fixed argument vectors. Never start host processes from activities or tools.
 
 Use `AddAuthorableActivity<T>` for a module activity. The editor discovers its version, typed inputs, defaults and outcomes from the native Elsa descriptor and the server adds any grant requirement. Bounded strings, booleans and ranged integers are supported. [Qualification module](../tests/qualification/ModuleAuthoring/ManifestModule.cs)
 
