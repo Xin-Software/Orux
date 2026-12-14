@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-dotnet restore Orux.slnx --locked-mode
+dotnet restore Orux.slnx
 for configuration in Debug Release; do
     dotnet build Orux.slnx -c "$configuration" --no-restore
 done

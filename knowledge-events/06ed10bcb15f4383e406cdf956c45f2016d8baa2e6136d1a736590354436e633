@@ -1,0 +1,20 @@
+ƒx@067b58855519b910792f563aa8cde65446a401d39d041c227ba14ba92eaa1637x$97182889-ead7-438d-a4c9-d1b9ce3d3edfx!concept:engineering/qualificationgConceptyşQualification verifies implementation boundaries and recovery behavior rather than substituting benchmarks for correctness tests.
+
+## Required coverage
+
+- Clean Debug and Release builds with exact NuGet versions from `Directory.Packages.props`.
+- Run `python3 scripts/lint.py` to check direct and transitive package pins across all projects.
+- .NET unit tests and release-configuration probes.
+- Fresh Elsa SQLite persistence across multiple processes.
+- Human bookmark and background bookmark resume after restart and hard termination.
+- Native variables, loop scopes, strict joins and operational values.
+- Managed and Custom Agent/Inference provider behavior.
+- Tool approval, process isolation, workspace authority and network restrictions.
+- Callable invocation, cancellation, nested children and consumed-result crash boundaries.
+- Public API, web client and independent module authoring.
+- Linux x64 and ARM64 package assembly and installer smoke tests.
+
+The canonical entry point is `scripts/qualify.sh`. Framework-only and isolated boundary probes remain under `tests/qualification/`.
+
+Historical qualification ledgers and raw measurements are not maintained here. Failed or resolved findings must be represented in current architecture documentation or GitHub issues.
+vQualification strategyx2Migrated from engineering/qualification/README.md.fStablex!2026-12-13T23:31:29.4925144+00:00x!2026-12-14T09:00:04.6965333+00:00x@60bb4394e2f8a03ecdd765782b44063b3a8bdaf783bf93c1853747c3fecb373bhguidance„mqualificationgtestinggreleasehrecoveryˆƒxsource:scripts/qualify.shööƒx$source:scripts/qualify-frameworks.shööƒx*source:.github/workflows/qualification.ymlööƒx5source:tests/qualification/ElsaPersistence/Program.csööƒx4source:tests/qualification/ModuleAuthoring/verify.pyööƒxsource:docs/development.mdööƒxsource:Directory.Packages.propsööƒxsource:scripts/quality.pyöö€€

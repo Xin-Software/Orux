@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="$(SqliteBundleVersion)" />
-    <PackageReference Include="SourceGear.sqlite3" Version="$(SqliteNativeVersion)" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
+    <PackageReference Include="SourceGear.sqlite3" />
     <ProjectReference Include="../Orux.Core/Orux.Core.csproj" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.9" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <!-- Operator recovery needs the owner-scoped lookup behind the authenticated host endpoint. -->
     <InternalsVisibleTo Include="Orux.Hosting" />
   </ItemGroup>

@@ -7,9 +7,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <SqliteBundleVersion>3.0.3</SqliteBundleVersion>
-    <SqliteNativeVersion>3.53.4</SqliteNativeVersion>
-    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <PropertyGroup Condition="'$(OruxLint)' == 'true'">
     <!-- Keep lint compilation separate from the binaries used by application tests. -->
@@ -20,9 +17,9 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="StyleCop.Analyzers.Unstable" Version="1.2.0.556"
+    <PackageReference Include="StyleCop.Analyzers.Unstable"
                       GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="analyzers" />
-    <PackageReference Include="SonarAnalyzer.CSharp" Version="10.38.0.16364"
+    <PackageReference Include="SonarAnalyzer.CSharp"
                       GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="analyzers" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)stylecop.json" />
   </ItemGroup>

@@ -8,7 +8,7 @@ for suite in workflow_context context_faults workflow_invocation workflow_author
 done
 python3 tests/qualification/ModuleAuthoring/verify.py
 # The design-time formatter needs the same switch diagnostic suppressor as lint.
-dotnet build lint/Orux.Lint.csproj -p:RestoreLockedMode=true
+dotnet build lint/Orux.Lint.csproj
 dotnet format Orux.slnx --no-restore --verify-no-changes --severity warn
 python3 tests/administration.py
 python3 tests/registered_tools.py

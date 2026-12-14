@@ -15,16 +15,27 @@ python -m pip install websocket-client==1.9.0
 ./scripts/qualify.sh
 ```
 
-CI runs the same script. It restores locked packages, builds Debug and Release, runs the .NET tests, qualifies Elsa persistence across three processes and exercises Microsoft Agent Framework with an offline provider. It then exercises both service profiles, workflow invocation and authoring, independent module activities and provider sessions, checks formatting and assembles the archives. Set `ORUX_TEST_SANDBOX=1` to exercise Bubblewrap on a non-root host supporting unprivileged Linux user namespaces.
+CI runs the same script. It restores centrally pinned packages, builds Debug and Release, runs the .NET tests, qualifies Elsa persistence across three processes and exercises Microsoft Agent Framework with an offline provider. It then exercises both service profiles, workflow invocation and authoring, independent module activities and provider sessions, checks formatting and assembles the archives. Set `ORUX_TEST_SANDBOX=1` to exercise Bubblewrap on a non-root host supporting unprivileged Linux user namespaces.
 
 Production code lives in `src/`, clients in `clients/`, application tests in `tests/` and independent framework and module probes in `tests/qualification/`. Both release hosts cross-publish for Linux x64 and ARM64. Service tests execute the binary matching the local architecture.
+
+## NuGet dependencies
+
+Use [Directory.Packages.props](../Directory.Packages.props) for all direct and transitive NuGet versions.
+Add a versionless `PackageReference` to the project that needs the dependency.
+Use exact versions such as `[1.2.3]` in the central file. Project conditions preserve existing
+differences between dependency graphs. Review those conditions when upgrading related packages.
+
+Run `python3 scripts/lint.py` after changes. Review new transitive dependencies before pinning them.
+Remove obsolete pins when no project needs them. Central pins enforce versions, but they do not
+record package content hashes like per-project lock files do.
 
 ## Release archives
 
 Build self-contained release packages from the repository root. This path is for developers and administrators who need packages before public downloads are available. Install the SDK pinned in [global.json](../global.json), Go as specified by [go.mod](../clients/web/go.mod), and the installer utilities listed in [Get started](getting-started.md#install-on-linux).
 
 ```bash
-dotnet restore Orux.slnx --locked-mode
+dotnet restore Orux.slnx
 version=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' Directory.Build.props)
 ./scripts/package-release.sh
 clients/web/release/package.sh "$version" "$PWD/artifacts/v$version"

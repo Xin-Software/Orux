@@ -25,7 +25,7 @@ Pull requests and pushes to main run the same command.
 
 The ordinary build uses the SDK profile without Sonar. Lint enables code style and XML documentation.
 `.editorconfig` selects mandatory diagnostics. `lint/roslyn.globalconfig` excludes unselected defaults
-from the lint and editor profile. `Directory.Build.props` pins the analyzers.
+from the lint and editor profile. `Directory.Packages.props` pins the analyzers.
 
 `SonarLint.xml` sets the numerical limits. Keep inheritance shallow (S110) and dependencies
 focused (S1200). Limit independent paths (S1541), cognitive complexity (S3776) and conditional
@@ -78,7 +78,8 @@ See [the architecture reference](docs/architecture.md) for the design.
     through `EnableInvocableFunctionBypassing`.
   - `tests/qualification/HarnessReview/Program.cs` sets `DisableCompaction` to compare full histories.
 
-Lint restores locked packages and checks formatting across solution and standalone projects.
+Lint restores centrally pinned packages and checks formatting across solution and standalone projects.
+It checks direct and transitive versions against the exact pins in `Directory.Packages.props`.
 It rebuilds one combined graph in separate output directories. It checks compiler inputs against
 tracked and non-ignored untracked sources. It rejects local overrides and suppression markers.
 The SDK builds the lint tool before loading its analyzers into the other projects.

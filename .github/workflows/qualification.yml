@@ -105,7 +105,7 @@ jobs:
           python clients/web/tests/browser.py "$web" "$RUNNER_TEMP"/orux-ai-*/bin/Orux.AI --tls-gateway "$RUNNER_TEMP/tls-gateway"
           python clients/web/tests/browser.py "$web" "$RUNNER_TEMP"/orux-ai-*/bin/Orux.AI --tls-gateway "$RUNNER_TEMP/tls-gateway" --functional
           python clients/web/tests/browser.py "$web" "$RUNNER_TEMP"/orux-ai-*/bin/Orux.AI --tls-gateway "$RUNNER_TEMP/tls-gateway" --tool-package examples/tools/calculate-statistics
-          dotnet restore tests/qualification/ModuleAuthoring --locked-mode
+          dotnet restore tests/qualification/ModuleAuthoring
           dotnet build tests/qualification/ModuleAuthoring --no-restore
           python clients/web/tests/browser.py "$web" tests/qualification/ModuleAuthoring/bin/Debug/net11.0/ModuleAuthoring --module
   release:

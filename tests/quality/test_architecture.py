@@ -1,8 +1,9 @@
+import json
 from pathlib import Path
 import unittest
 import tempfile
 
-from scripts.quality import architecture, compilation_checks, cycles, project_checks
+from scripts.quality import architecture, compilation_checks, cycles, package_checks, project_checks
 
 
 class ArchitectureTests(unittest.TestCase):
@@ -42,6 +43,7 @@ class ArchitectureTests(unittest.TestCase):
     def test_project_bypasses(self):
         for tag in [
             "<NoWarn>S110</NoWarn>", '<Compile Remove="Ignore.cs"/>',
+            '<PackageVersion Include="Example" Version="[1.0.0]"/>',
             "<RunAnalyzers>false</RunAnalyzers>", "<TreatWarningsAsErrors>false</TreatWarningsAsErrors>",
             '<PackageReference Include="Microsoft.Data.Sqlite"/>',
             '<ProjectReference Include="../Orux.Hosting/Orux.Hosting.csproj"/>',
@@ -50,6 +52,27 @@ class ArchitectureTests(unittest.TestCase):
                 self.assertTrue(list(project_checks(
                     Path("src/Orux.Core/Orux.Core.csproj"), f"<Project>{tag}</Project>"
                 )))
+
+    def test_central_pins_include_transitive_packages(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory) / "Example.csproj"
+            assets = project.parent / "obj/project.assets.json"
+            assets.parent.mkdir()
+            pins = {"Direct": "[1.0.0]"}
+            libraries = {"Direct/1.0.0": {"type": "package"}, "Child/2.0.0": {"type": "package"},
+                         "Local/1.0.0": {"type": "project"}}
+            data = {"project": {"frameworks": {"net11.0": {"centralPackageVersions": pins}}},
+                    "targets": {"net11.0": libraries, "net11.0/linux-x64": libraries}}
+            for version in (None, "2.0.0", "[1.0.0]", "[2.0.0]"):
+                if version:
+                    pins["Child"] = version
+                assets.write_text(json.dumps(data))
+                errors = list(package_checks(project))
+                if version == "[2.0.0]":
+                    self.assertEqual(errors, [])
+                else:
+                    self.assertEqual(len(errors), 1)
+                    self.assertIn("Pin Child to [2.0.0]", errors[0])
 
     def test_evaluated_inputs(self):
         with tempfile.TemporaryDirectory() as directory:

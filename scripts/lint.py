@@ -8,7 +8,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
-from quality import compilation_checks, preflight
+from quality import compilation_checks, package_checks, preflight
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,7 +30,7 @@ def build(projects, reports):
         ET.SubElement(root, "Project", Path=os.path.relpath(project, reports))
     ET.ElementTree(root).write(solution)
     subprocess.run(
-        ["dotnet", "restore", solution, "--locked-mode", "-p:OruxLint=true"], check=True
+        ["dotnet", "restore", solution, "-p:OruxLint=true"], check=True
     )
     subprocess.run(
         ["dotnet", "format", "whitespace", solution, "--no-restore", "--verify-no-changes"],
@@ -57,6 +57,7 @@ def main():
     projects = tracked("*.csproj")
     configs = tracked(".editorconfig", "*/.editorconfig", "*.globalconfig",
                       "Directory.Build.props", "*/Directory.Build.props",
+                      "Directory.Packages.props", "*/Directory.Packages.props",
                       "Directory.Build.targets", "*/Directory.Build.targets")
     if report(preflight(projects, configs)):
         return 1
@@ -67,6 +68,7 @@ def main():
         reports = Path(directory)
         build(projects, reports)
         failed = report(compilation_checks(projects, sources, reports))
+        failed |= report(issue for project in projects for issue in package_checks(project))
     subprocess.run(
         ["dotnet", "lint/bin/lint/net11.0/Orux.Lint.dll"],
         input="".join(f"{path}\n" for path in sources), text=True, check=True,

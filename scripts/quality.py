@@ -1,4 +1,5 @@
 """Check module direction and the actual inputs to each lint compilation."""
+import json
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -62,7 +63,9 @@ def project_checks(path, source):
         location = f"{path}:{line}:1: error"
         if tag in {"NoWarn", "WarningsNotAsErrors", "RunAnalyzers", "RunAnalyzersDuringBuild",
                    "EnableNETAnalyzers", "TreatWarningsAsErrors", "EnforceCodeStyleInBuild",
-                   "GenerateDocumentationFile", "OruxLint", "CodeAnalysisRuleSet",
+                   "GenerateDocumentationFile", "OruxLint", "CodeAnalysisRuleSet", "PackageVersion",
+                   "ManagePackageVersionsCentrally", "CentralPackageTransitivePinningEnabled",
+                   "CentralPackageVersionOverrideEnabled", "RestorePackagesWithLockFile",
                    "DefaultItemExcludes", "EnableDefaultCompileItems", "GeneratedCode"} or (
             tag in {"Compile", "Analyzer", "AdditionalFiles", "GlobalAnalyzerConfigFiles"}
             and any(key in element.attrib for key in ("Remove", "Exclude"))
@@ -85,8 +88,26 @@ def preflight(projects, configs):
         ]
     yield from cycles(graph, {path.stem: path for path in projects})
     for path in configs:
-        if str(path) not in {".editorconfig", "lint/roslyn.globalconfig", "lint/advisory.globalconfig", "Directory.Build.props"}:
-            yield f"{path}:1:1: error QUALITY001: Review this override of shared analyzer settings."
+        if str(path) not in {".editorconfig", "lint/roslyn.globalconfig", "lint/advisory.globalconfig",
+                             "Directory.Build.props", "Directory.Packages.props"}:
+            yield f"{path}:1:1: error QUALITY001: Remove this override of shared build settings."
+
+
+def package_checks(project):
+    """NuGet can resolve new transitive packages without a central version."""
+    assets = json.loads((project.parent / "obj/project.assets.json").read_text(encoding="utf-8-sig"))
+    issues = set()
+    for target, libraries in assets["targets"].items():
+        framework = assets["project"]["frameworks"][target.split("/")[0]]
+        pins = framework.get("centralPackageVersions", {})
+        for key, library in libraries.items():
+            if library["type"] != "package":
+                continue
+            name, version = key.split("/")
+            if pins.get(name) != f"[{version}]":
+                issues.add(f"{project}:1:1: error QUALITY004: Pin {name} to [{version}] "
+                           "in Directory.Packages.props after reviewing the dependency.")
+    yield from sorted(issues)
 
 
 def compilation_checks(projects, files, reports):
