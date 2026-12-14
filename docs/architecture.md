@@ -52,6 +52,48 @@ A session holds interaction state independently of workflows. A run pins one pub
 
 One writer coordinates the application transactions for idempotency, admission, child edges, journal entries, resource consumption and session advancement. Elsa persists instance and bookmark state separately. Recovery checks the exact workflow revision and independent evidence. When Elsa retains an already consumed delivery bookmark, the parent becomes uncertain and the child result remains inspectable. [Back up and restore](administration.md#back-up-and-restore)
 
+### Commit and recovery rules
+
+`SqliteWriteContext.Write` owns the connection lock, transaction and revision increments.
+Nested operations use that writer directly.
+Rollback discards pending revisions and notifications.
+After commit, the writer releases the lock before it signals workers and active cancellation tokens.
+A callback can delay its caller. Failure cannot reverse success or skip other signals.
+Signals can arrive late, arrive out of order or disappear during process termination.
+Workers poll the ledger and recovery reads durable state.
+An outbox would duplicate these hints. Never use a hint to deliver an external effect.
+
+Callable inputs come from the immutable admission prompt and exact workflow pin.
+The reader JSON-encodes plain strings and preserves schema input bytes.
+Terminal results, invocation identities and Elsa checkpoints retain their independent representations.
+
+Keep the databases separate. The [original experiment](https://github.com/Xin-Software/xin-agent/blob/b808b3a0ebd3e69cc6b0ca108b4e1b665194c794/engineering/experiments/sqlite/README.md)
+could enlist selected checkpoints. It could not cover earlier effects without holding a writer across execution.
+[Issue 1](https://github.com/Xin-Software/orux/issues/1) retains the measurements and decision gates.
+
+Run `python3 tests/persistence_amplification.py /absolute/path/to/Orux.AI` against both builds to compare storage.
+The probe measures Orux table payloads, page allocation and logical WAL frames.
+It uses fresh state and checkpoints between submissions. It cannot measure physical disk traffic.
+
+## Trust model
+
+The host administrator controls binaries, extensions, credentials, mounts and backend selection.
+Compiled modules share host privileges. Review them as host code.
+Only trusted host components and provider adapters should resolve credentials.
+Keep secrets outside grants, logs and workflow inputs.
+
+Treat workflow authors, runner requests, model output, workspace files and provider replies as untrusted inputs.
+The host authenticates requests. The server validates definitions, checks publication and enforces grants at use.
+The web client checks reply envelopes and correlation. Its editor cannot grant authority.
+A model can propose a tool call. Governed dispatch checks the assignment and budgets before execution.
+Resource grants limit authority. They cannot establish that an authorised command serves the runner's intent.
+
+Shell can run arbitrary code inside its mounts. Python helpers support cooperating callers.
+Operating system containment enforces access. Administrators must protect mount topology and registered roots.
+Treat writable workspaces, shared Git metadata and persistent homes as possible sources of executable content.
+Consumers coordinate external writes to files, APIs and databases.
+Session reconciliation cannot undo those effects.
+
 ## Compatibility
 
 Only the explicit typed workflow representation is accepted for publication. Workflow Input and Return implement independently declared input and terminal outcome contracts. Obsolete pre-release native definitions and string workflow authoring are not migrated; recreate development state and templates. Extension assemblies must rebuild against .NET 11/C# 15 and the typed module API. The integration namespace is `Orux.Workflows`.
