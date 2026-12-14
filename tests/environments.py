@@ -421,6 +421,17 @@ PY""",
             )["exitCode"]
             != 0
         )
+        for redirect in ("", " >&2"):
+            rid = submit(shell, {"command": "head -c 32769 /dev/zero" + redirect})
+            for _ in range(300):
+                status = rpc("run/get", runId=rid)
+                if status["state"] == "failed" and not status["checkout"]["held"]:
+                    break
+                time.sleep(0.04)
+            else:
+                raise AssertionError(status)
+            record = rpc("execution/tools", executionId=rid)["items"][0]
+            assert record["settled"] and record["process"]["error"] == "output_limit", record
         assert run(shell, command='head -c 2500 /dev/zero | tr "\\0" x')["truncated"]
         assert run(shell, command="test -f /etc/passwd")["exitCode"] != 0
         assert (
