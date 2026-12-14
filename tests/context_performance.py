@@ -2,8 +2,9 @@
 Wall time includes 2ms inspection polling; first sample includes cold execution.
 Database allocated pages/WAL length are not physical write volume.
 """
-import json, os, sqlite3, sys, tempfile, time
+import json, sys, tempfile, time
 from pathlib import Path
+from sqlite_metrics import allocation, reader
 from workflow_invocation import host, publish, typed_graph, row, route, ret, ref
 from workflow_context import graph, context
 
@@ -30,10 +31,13 @@ def run(binary,destination):
                     rss={line.split(':')[0]:int(line.split()[1]) for line in Path(f'/proc/{api.pid}/status').read_text().splitlines() if line.startswith(('VmRSS:','VmHWM:'))}
                     storage={}
                     for dbname in ['orux.db','elsa.db']:
-                        with sqlite3.connect(state/dbname) as db:
-                            storage[dbname]=db.execute('PRAGMA page_count').fetchone()[0]*db.execute('PRAGMA page_size').fetchone()[0]
-                            if dbname=='elsa.db':storage['nativeStateBytes']=db.execute('SELECT length(WorkflowState) FROM WorkflowInstances WHERE Id=?',(rid,)).fetchone()[0]
-                        wal=state/(dbname+'-wal');storage[dbname+'Wal']=wal.stat().st_size if wal.exists() else 0
+                        with reader(state / dbname) as db:
+                            storage[dbname], storage[dbname+'Wal'] = allocation(db, state / dbname)
+                            if dbname == 'elsa.db':
+                                storage['nativeStateBytes'] = db.execute(
+                                    'SELECT length(CAST(WorkflowState AS BLOB)) '
+                                    'FROM WorkflowInstances WHERE Id=?', (rid,)
+                                ).fetchone()[0]
                     samples.append(dict(kind=kind,messages=count,iteration=iteration,wallMs=elapsed,rssKiB=rss,storage=storage,usage=api('usage/get',runId=rid)))
     destination.write_text(json.dumps(samples,indent=2)+'\n')
 if __name__=='__main__':run(Path(sys.argv[1]).resolve(),Path(sys.argv[2]))

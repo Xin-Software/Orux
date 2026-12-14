@@ -95,7 +95,7 @@ Qualification from `clients/web`: run `go test ./...`, then `uv run --script tes
 
 ## Publish a release
 
-For a PR into `main`, increment the numeric `Version` in `Directory.Build.props`, and add `docs/releases/vX.Y.Z.md`. Automatic qualification runs once when a commit lands on `main`. For pre-merge qualification, select **Framework qualification → Run workflow** in Actions and choose the branch. Manual runs do not publish. After merge, GitHub Actions qualifies the merged commit, verifies the archives and publishes the corresponding GitHub release and tag. The release contains the server and web installers, Linux x64 and ARM64 archives, and a combined checksum manifest. Direct pushes qualify without publishing.
+For a PR into `main`, increment the numeric `Version` in `Directory.Build.props`, and add `docs/releases/vX.Y.Z.md`. CI qualifies each push to `main` and runs operational checks weekly. For pre-merge qualification, select **Framework qualification → Run workflow** in Actions and choose the branch. Manual runs do not publish. After merge, GitHub Actions qualifies the merged commit, verifies the archives and publishes the corresponding GitHub release and tag. The release contains the server and web installers, Linux x64 and ARM64 archives, and a combined checksum manifest. Direct pushes qualify without publishing.
 
 ## Development state
 
@@ -108,3 +108,70 @@ The single-host runtime uses Elsa's distributed bookmark queue worker with no pr
 ## Performance workloads
 
 Cylon `concept:engineering/performance` lists the maintained reproduction scripts. Run them with Release builds and record the environment alongside measurements.
+
+### Operational qualification
+
+Manual and Monday CI runs download the checked server archives from the framework job.
+The native job requires an ARM64 Linux runner. The operational job uses Ubuntu 24.04 x64.
+Both require Python 3.12 with websocket-client 1.9.0, Bash, Python inside MXC and working Bubblewrap isolation.
+Use a disposable Linux runner with two or more CPUs, 4 GiB available memory and 4 GiB free disk.
+Keep space available in the temporary directory for extraction, MXC and retained history.
+Use the same version of the source and archives.
+
+Run these commands from the repository root after the ordinary qualification build.
+
+```sh
+./scripts/qualify.sh native
+./scripts/qualify.sh operational
+```
+
+The native command selects the local architecture. CI checks the runner architecture first.
+The packaged Service resumes a bookmark after a hard stop. The packaged AI server runs the existing MXC suite.
+This includes delegated access, cancellation and interrupted process receipts.
+Only a successful native ARM64 run qualifies ARM64. Cross-publication and x64 runs provide no ARM64 execution evidence.
+
+The operational command runs these additional checks.
+
+- A separate SQLite writer blocks admission for half a second. After release, the same key must return one run.
+  A full 32 MiB tmpfs must produce `storage_full` without a new run.
+  The test checks both databases, prior results, an unrelated bookmark and fresh work after restart.
+  Local runs require unprivileged user and mount namespaces. Hosted CI mounts only the disposable volume with sudo.
+  A second test holds the writer lock while an MXC process records an external effect.
+  The test kills the server before the result can commit.
+  Recovery must retain one effect, an unsettled receipt and the checkout. An unrelated workflow must still complete.
+  These checks cannot simulate physical media damage.
+- A deterministic workflow must return an 800,000-character Context before and after memory pressure.
+  The test limits the disposable server to a 16 MiB managed heap during admission.
+  This budget permits startup but prevents allocation for the valid request on the reference runtime.
+  The test requires a connection failure within the 20-second socket timeout and an allocation failure in the log.
+  Recovery must preserve earlier results and show no partial admission.
+  Recheck the budget after runtime changes. This exercises neither kernel OOM selection nor limits on native allocations.
+- The endurance workload repeats a nested fixture inference and an MXC command in two persistent sessions for 900 seconds.
+  Each five-cycle batch must retain exactly 15 additional runs and five process results.
+  No child process, held checkout, open tool call or unsettled inference attempt may remain at sampling.
+  The first batch warms the runtime. Allow another 256 MiB RSS, 32 descriptors, four sockets and four database handles.
+  Peak RSS must stay within 1 GiB. These margins allow runtime initialization and connection pooling on the minimum runner.
+  Allow 8 MiB for page allocation steps plus 64 KiB per cycle across both databases.
+  The per-cycle allowance covers roughly three times the observed history growth.
+  This separates retained history from fixed process budgets. WAL sizes remain diagnostic.
+  Samples count server file handles and direct children. They cannot count logical pooled connections or detect every detached descendant.
+  Fifteen minutes exercises repeated checkpoints within the 45-minute job. Shorter runs cannot exclude slow leaks.
+  Use `ORUX_SOAK_SECONDS=30 ./scripts/qualify.sh operational` for diagnosis only.
+
+#### Performance limits
+
+Use the packaged Release hosts with fresh databases, one execution slot and the offline fixture.
+The following rounded limits allow about 50 percent above the initial x64 reference values.
+They detect large changes in work or storage without depending on runner speed.
+
+| Workload | Measure | Reference | Maximum |
+| --- | --- | ---: | ---: |
+| Context, 50 runs | Largest native checkpoint in bytes | 10,803 | 16,384 |
+| Queue, zero throttle | Median write calls excluding each first run | 389 | 600 |
+| Sequential and parallel construction | Largest native checkpoint in bytes | 5,263 | 8,192 |
+| Execution records, eight runs per case | Largest combined SQLite allocation in bytes | 2,347,008 | 3,670,016 |
+
+The queue probe reads Linux process counters. Write calls and allocated pages cannot establish physical write volume.
+Keep elapsed times for investigation. Shared runners cannot provide stable latency thresholds.
+Inspect the architecture-specific CI artifact or `artifacts/operational/` for logs and JSON samples.
+Compare equivalent cases on the same runner image before changing a limit.

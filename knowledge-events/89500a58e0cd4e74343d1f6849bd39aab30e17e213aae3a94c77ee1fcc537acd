@@ -1,0 +1,29 @@
+ƒx@1e65a6323ae2c774f134707d93a3e90851e48f8100bd4bb24a2f06826e09bf4dx$97182889-ead7-438d-a4c9-d1b9ce3d3edfx!concept:engineering/qualificationgConcepty$Qualification verifies implementation boundaries and recovery behavior rather than substituting benchmarks for correctness tests.
+
+## Required coverage
+
+- Clean Debug and Release builds with exact direct NuGet versions from `Directory.Packages.props`.
+- Run `python3 scripts/lint.py` to check that all projects resolve each NuGet package to one version.
+- .NET unit tests and release-configuration probes.
+- Fresh Elsa SQLite persistence across multiple processes.
+- Human bookmark and background bookmark resume after restart and hard termination.
+- Native variables, loop scopes, strict joins and operational values.
+- Managed and Custom Agent/Inference provider behavior.
+- Independent session checkout, child delegation, atomic publication and recovery after a crash.
+- Context, value, inference and tool capacity limits, including reservation settlement.
+- Tool approval, process isolation, workspace authority and network restrictions.
+- Callable invocation, cancellation, nested children and consumed-result crash boundaries.
+- Public API, web client and independent module authoring.
+- Linux x64 and ARM64 package assembly and installer smoke tests.
+
+The canonical entry point is `scripts/qualify.sh`. Linux CI sets `ORUX_NATIVE_SHELL_TEST=1` and runs `.github/scripts/qualify-environments.sh` separately. Windows CI checks native MXC availability and verifies that unavailable isolation prevents execution.
+
+Manual and Monday jobs reuse the packaged hosts from the same build.
+Run `./scripts/qualify.sh native` on a native ARM64 runner for bookmark recovery and actual MXC execution.
+Run `./scripts/qualify.sh operational` on Linux x64 for resource exhaustion, settlement, performance and sustained workloads.
+Read the operational qualification section of docs/development.md for budgets and platform limits.
+
+Framework-only and isolated boundary probes remain under `tests/qualification/`.
+
+Historical qualification ledgers and raw measurements are not maintained here. Failed or resolved findings must be represented in current architecture documentation or GitHub issues.
+vQualification strategyx2Migrated from engineering/qualification/README.md.fStablex!2026-12-13T23:31:29.4925144+00:00x!2026-12-14T16:44:02.1431362+00:00x@3cb9a7ad845a2ba52c8457f9e8c0695386e78d6a63080178b17e3bb60f707317hguidance„mqualificationgtestinggreleasehrecoveryŒƒxsource:scripts/qualify.shööƒx$source:scripts/qualify-frameworks.shööƒx*source:.github/workflows/qualification.ymlööƒx5source:tests/qualification/ElsaPersistence/Program.csööƒx4source:tests/qualification/ModuleAuthoring/verify.pyööƒxsource:docs/development.mdööƒxsource:Directory.Packages.propsööƒxsource:scripts/quality.pyööƒx source:tests/context_capacity.pyööƒx source:tests/session_contexts.pyööƒx source:tests/session_recovery.pyööƒx.source:.github/scripts/qualify-environments.shöö€€

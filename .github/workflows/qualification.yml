@@ -2,6 +2,8 @@ name: Framework qualification
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 3 * * 1'
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,6 +50,39 @@ jobs:
         with:
           name: orux-linux
           path: artifacts/
+          if-no-files-found: error
+  packaged:
+    needs: qualification
+    if: github.event_name != 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04-arm, arch: aarch64, suite: native}
+          - {runner: ubuntu-24.04, arch: x86_64, suite: operational}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install websocket-client==1.9.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: orux-linux
+          path: artifacts
+      - run: bash .github/scripts/qualify-sandbox.sh
+      - name: Exercise native packages
+        timeout-minutes: 40
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          ./scripts/qualify.sh "${{ matrix.suite }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualification-${{ matrix.arch }}
+          path: artifacts/operational/
           if-no-files-found: error
   windows-native:
     runs-on: windows-2025

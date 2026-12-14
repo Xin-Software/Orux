@@ -1,0 +1,22 @@
+ƒx@fff1d334cc647213aedced9b714494d923d2a3b3ffb31fc982befccf3a974d78x$864d5462-8e1a-4974-ac9e-b0cfe3f3a7c6xconcept:engineering/performancegConceptyiPerformance workloads are kept only while they exercise the current architecture and can be reproduced. No benchmark result is a service-level guarantee.
+
+## Reproducible entry points
+
+Use `./scripts/qualify.sh operational` with current Linux x64 packages.
+The context, queue, workflow storage and execution record probes check work and storage budgets.
+Review wall times separately. See docs/development.md for thresholds and reproduction instructions.
+Run `python3 tests/workflow_values_benchmark.py` separately for the Debug fixture.
+
+Release builds and controlled process state are required for comparisons. Database page allocation and WAL length are not proof of physical writes. Process RSS includes runtime and JIT state.
+
+## Current measurement areas
+
+- Native working-memory and checkpoint workflows.
+- Managed and Custom Inference conversion overhead.
+- Context construction and replacement.
+- Callable workflow admission and invocation.
+- Native bookmark completion and concurrent resume.
+- Runtime memory residency and proportional process consumption.
+
+Keep raw measurements with their environment in CI artifacts.
+kPerformancex0Migrated from engineering/performance/README.md.fStablex!2026-12-13T23:31:29.5188066+00:00x!2026-12-14T16:44:02.3201536+00:00x@4afd038f963d4316082e8d6df89fc8a9d1099d48697c45576571fb8658c8f220hguidanceƒkperformancelbenchmarkingoreproducibility‡ƒx#source:tests/context_performance.pyööƒx)source:tests/context_queue_performance.pyööƒx)source:tests/workflow_values_benchmark.pyööƒx*source:tests/workflow_storage_benchmark.pyööƒxsource:scripts/qualify.shööƒxsource:docs/development.mdööƒx+source:tests/execution_records_benchmark.pyöö€€

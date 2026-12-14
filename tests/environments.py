@@ -14,6 +14,8 @@ import websocket
 from registered_tools import HOST, open_service, request
 
 home, project = map(Path, sys.argv[1:3])
+if len(sys.argv) == 4:
+    HOST = Path(sys.argv[3]).resolve()
 with tempfile.TemporaryDirectory() as temp:
     root = Path(temp)
     env = {
