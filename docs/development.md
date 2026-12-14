@@ -21,14 +21,15 @@ Production code lives in `src/`, clients in `clients/`, application tests in `te
 
 ## NuGet dependencies
 
-Use [Directory.Packages.props](../Directory.Packages.props) for all direct and transitive NuGet versions.
-Add a versionless `PackageReference` to the project that needs the dependency.
-Use exact versions such as `[1.2.3]` in the central file. Project conditions preserve existing
-differences between dependency graphs. Review those conditions when upgrading related packages.
+Pin each direct dependency once in [Directory.Packages.props](../Directory.Packages.props).
+Use an exact version such as `[1.2.3]`. Add a versionless `PackageReference` to each project
+that needs the dependency. Avoid project-specific versions.
 
-Run `python3 scripts/lint.py` after changes. Review new transitive dependencies before pinning them.
-Remove obsolete pins when no project needs them. Central pins enforce versions, but they do not
-record package content hashes like per-project lock files do.
+Let NuGet resolve transitive dependencies. If projects resolve different versions of a package,
+review their requirements and select one compatible version in the central file.
+Remove alignment pins when all projects agree without them.
+Run `python3 scripts/lint.py` to verify the resolved versions across all projects.
+Central version pins do not record package content hashes.
 
 ## Release archives
 

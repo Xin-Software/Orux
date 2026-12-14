@@ -93,20 +93,33 @@ def preflight(projects, configs):
             yield f"{path}:1:1: error QUALITY001: Remove this override of shared build settings."
 
 
-def package_checks(project):
-    """NuGet can resolve new transitive packages without a central version."""
-    assets = json.loads((project.parent / "obj/project.assets.json").read_text(encoding="utf-8-sig"))
-    issues = set()
+def restored_packages(project):
+    path = project.parent / "obj/project.assets.json"
+    assets = json.loads(path.read_text(encoding="utf-8-sig"))
     for target, libraries in assets["targets"].items():
         framework = assets["project"]["frameworks"][target.split("/")[0]]
-        pins = framework.get("centralPackageVersions", {})
+        pins = {name.casefold(): pin for name, pin in framework.get("centralPackageVersions", {}).items()}
+        direct = {name.casefold() for name in framework.get("dependencies", {})}
         for key, library in libraries.items():
-            if library["type"] != "package":
-                continue
-            name, version = key.split("/")
-            if pins.get(name) != f"[{version}]":
+            if library["type"] == "package":
+                name, version = key.split("/")
+                yield name, version, name.casefold() in direct, pins.get(name.casefold())
+
+
+def package_checks(projects):
+    """Check exact direct pins and a single resolved version for every package."""
+    resolved = {}
+    issues = set()
+    for project in projects:
+        for name, version, direct, pin in restored_packages(project):
+            if (direct or pin is not None) and pin != f"[{version}]":
                 issues.add(f"{project}:1:1: error QUALITY004: Pin {name} to [{version}] "
                            "in Directory.Packages.props after reviewing the dependency.")
+            previous, source = resolved.setdefault(name.casefold(), (version, project))
+            if version != previous:
+                issues.add(f"{project}:1:1: error QUALITY004: {name} resolves to {version} "
+                           f"here and {previous} in {source}. Select one shared version "
+                           "in Directory.Packages.props.")
     yield from sorted(issues)
 
 

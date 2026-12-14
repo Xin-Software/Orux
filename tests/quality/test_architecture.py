@@ -53,26 +53,38 @@ class ArchitectureTests(unittest.TestCase):
                     Path("src/Orux.Core/Orux.Core.csproj"), f"<Project>{tag}</Project>"
                 )))
 
-    def test_central_pins_include_transitive_packages(self):
+    @staticmethod
+    def write_packages(directory, name, pins, child="2.0.0"):
+        project = Path(directory) / name / f"{name}.csproj"
+        assets = project.parent / "obj/project.assets.json"
+        assets.parent.mkdir(parents=True, exist_ok=True)
+        libraries = {"Direct/1.0.0": {"type": "package"}, f"Child/{child}": {"type": "package"},
+                     "Local/1.0.0": {"type": "project"}}
+        framework = {"centralPackageVersions": pins, "dependencies": {"Direct": {}}}
+        data = {"project": {"frameworks": {"net11.0": framework}},
+                "targets": {"net11.0": libraries, "net11.0/linux-x64": libraries}}
+        assets.write_text(json.dumps(data))
+        return project
+
+    def test_exact_direct_pins_and_optional_transitive_pins(self):
         with tempfile.TemporaryDirectory() as directory:
-            project = Path(directory) / "Example.csproj"
-            assets = project.parent / "obj/project.assets.json"
-            assets.parent.mkdir()
+            for pins in ({}, {"Direct": "1.0.0"}, {"Direct": "[2.0.0]"},
+                         {"Direct": "[1.0.0]", "Child": "[1.0.0]"}):
+                with self.subTest(pins=pins):
+                    project = self.write_packages(directory, "Example", pins)
+                    error, = package_checks([project])
+                    self.assertIn("QUALITY004: Pin", error)
+
+    def test_versions_must_agree_across_projects(self):
+        with tempfile.TemporaryDirectory() as directory:
             pins = {"Direct": "[1.0.0]"}
-            libraries = {"Direct/1.0.0": {"type": "package"}, "Child/2.0.0": {"type": "package"},
-                         "Local/1.0.0": {"type": "project"}}
-            data = {"project": {"frameworks": {"net11.0": {"centralPackageVersions": pins}}},
-                    "targets": {"net11.0": libraries, "net11.0/linux-x64": libraries}}
-            for version in (None, "2.0.0", "[1.0.0]", "[2.0.0]"):
-                if version:
-                    pins["Child"] = version
-                assets.write_text(json.dumps(data))
-                errors = list(package_checks(project))
-                if version == "[2.0.0]":
-                    self.assertEqual(errors, [])
-                else:
-                    self.assertEqual(len(errors), 1)
-                    self.assertIn("Pin Child to [2.0.0]", errors[0])
+            first = self.write_packages(directory, "First", pins)
+            second = self.write_packages(directory, "Second", pins)
+            self.assertEqual(list(package_checks([first, second])), [])
+            self.write_packages(directory, "Second", pins, child="3.0.0")
+            error, = package_checks([first, second])
+            for expected in ("First.csproj", "Second.csproj", "Child", "2.0.0", "3.0.0"):
+                self.assertIn(expected, error)
 
     def test_evaluated_inputs(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -79,7 +79,7 @@ See [the architecture reference](docs/architecture.md) for the design.
   - `tests/qualification/HarnessReview/Program.cs` sets `DisableCompaction` to compare full histories.
 
 Lint restores centrally pinned packages and checks formatting across solution and standalone projects.
-It checks direct and transitive versions against the exact pins in `Directory.Packages.props`.
+It requires exact direct pins and one resolved version per package across all projects.
 It rebuilds one combined graph in separate output directories. It checks compiler inputs against
 tracked and non-ignored untracked sources. It rejects local overrides and suppression markers.
 The SDK builds the lint tool before loading its analyzers into the other projects.

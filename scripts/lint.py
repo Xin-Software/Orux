@@ -68,7 +68,7 @@ def main():
         reports = Path(directory)
         build(projects, reports)
         failed = report(compilation_checks(projects, sources, reports))
-        failed |= report(issue for project in projects for issue in package_checks(project))
+        failed |= report(package_checks(projects))
     subprocess.run(
         ["dotnet", "lint/bin/lint/net11.0/Orux.Lint.dll"],
         input="".join(f"{path}\n" for path in sources), text=True, check=True,
