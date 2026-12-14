@@ -11,6 +11,9 @@
 - [Build and edit workflows](workflows.md) to connect activities, test a draft and publish a revision.
 - [Reuse a workflow](workflow-invocation.md) or [give a workflow a tool](tools.md).
 
+- [Run Shell and Python in an execution environment](environments.md).
+- [Configure execution capacity](capacity.md).
+
 ## Manage or integrate Orux
 
 - [Administer a Linux installation](administration.md) for shared servers, provider credentials, updates, backups and recovery.

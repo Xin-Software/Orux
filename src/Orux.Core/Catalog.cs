@@ -216,11 +216,15 @@ public sealed class Catalog
         )?.Callable != null;
     }
 
+    /// <summary>Gets the execution limits for the current policy.</summary>
+    public ExecutionLimits Limits { get; private set; } = new();
+
     /// <summary>Gets the fingerprint of the sealed host capability policy.</summary>
     public string PolicyRevision { get; private set; } = "";
     internal void SealPolicy(string? endpoint, ExecutionLimits limits)
     {
         sealedPolicy = true;
+        Limits = limits;
         PolicyRevision = CatalogContracts.Revision(Resources, endpoint, limits);
     }
 
@@ -456,6 +460,12 @@ internal static class CatalogContracts
         );
         string key = row.Configuration![field.Name].GetString()!;
         string revision = catalog.ToolRevision(key)!;
-        return new(key, revision, descriptor.InputSchema, descriptor.OutputSchema);
+        return new(
+            key,
+            revision,
+            descriptor.InputSchema,
+            descriptor.OutputSchema,
+            descriptor.Implementation == "mxc"
+        );
     }
 }

@@ -16,18 +16,18 @@ public sealed class WorkspaceTools
     /// <summary>Returns the workspace registry directory for the supplied state path.</summary>
     public static string Root(string state) => Path.Combine(state, "environments");
 
-    internal static IEnumerable<IRegisteredTool> Load(string state, Catalog catalog)
+    internal static IEnumerable<IRegisteredTool> Load(
+        string state,
+        Catalog catalog,
+        EnvironmentRegistry registry
+    )
     {
         string root = Root(state);
-        if (!Directory.Exists(root))
-            yield break;
-        Skills.CheckPath(root);
-        string[] markers = Directory.EnumerateFiles(
-            root,
-            "*.workspace"
-        ).Take(
-            MaximumRoots + 1
-        ).ToArray();
+        if (Directory.Exists(root))
+            Skills.CheckPath(root);
+        string[] markers = Directory.Exists(root)
+            ? Directory.EnumerateFiles(root, "*.workspace").Take(MaximumRoots + 1).ToArray()
+            : [];
         if (markers.Length > MaximumRoots)
             throw new InvalidDataException(
             "Workspace limit exceeded."
@@ -79,9 +79,26 @@ public sealed class WorkspaceTools
                 true
             );
         }
+        foreach ((string? id, Mount? project) in registry.Projects)
+        {
+            roots.Add(id, project.Path);
+            string revision = Convert.ToHexStringLower(
+                System.Security.Cryptography.SHA256.HashData(
+                    JsonSerializer.SerializeToUtf8Bytes(project)
+                )
+            );
+            catalog.AddResource(
+                new("workspace", id, 1, revision, "Read the selected project"),
+                true
+            );
+            catalog.AddResource(
+                new("workspace-write", id, 1, revision, "Write the selected project"),
+                true
+            );
+        }
         if (roots.Count == 0)
             yield break;
-        var slot = new SemaphoreSlim(1, 1);
+
         WorkspaceTool Tool(
             string name,
             string description,
@@ -90,7 +107,17 @@ public sealed class WorkspaceTools
             object result,
             Func<string, JsonElement, Action<int>, CancellationToken, object> invoke
         ) =>
-            new(name, description, write, properties, result, roots, catalog.Secrets, slot, invoke);
+            new(
+                name,
+                description,
+                write,
+                properties,
+                result,
+                roots,
+                catalog.Secrets,
+                invoke,
+                registry
+            );
 
         yield return Tool(
             "workspace_list",
@@ -157,7 +184,7 @@ public sealed class WorkspaceTools
             true,
             new { path = "string", text = "string" },
             new { path = "string" },
-            (rootPath, args, intent, ct) => Write(rootPath, args, intent, ct, false)
+            (rootPath, args, intent, ct) => WorkspaceFiles.Write(rootPath, args, intent, ct, false)
         );
         yield return Tool(
             "workspace_patch",
@@ -165,11 +192,160 @@ public sealed class WorkspaceTools
             true,
             new { path = "string", expected = "string", replacement = "string" },
             new { path = "string" },
-            (rootPath, args, intent, ct) => Write(rootPath, args, intent, ct, true)
+            (rootPath, args, intent, ct) => WorkspaceFiles.Write(rootPath, args, intent, ct, true)
         );
     }
 
-    private static object Write(
+
+}
+
+file sealed class WorkspaceTool : GovernedTool
+{
+    protected override CallValue Input { get; }
+    private readonly CallValue output;
+    private readonly Dictionary<string, string> roots;
+    private readonly bool write;
+    private readonly EnvironmentRegistry registry;
+    private readonly MxcProvider provider;
+    private readonly Func<string, JsonElement, Action<int>, CancellationToken, object> invoke;
+    public override ToolDescriptor Descriptor { get; }
+    public override Resource Resource { get; }
+
+    internal WorkspaceTool(
+        string name,
+        string description,
+        bool write,
+        object properties,
+        object result,
+        Dictionary<string, string> roots,
+        ProtectedValues secrets,
+        Func<string, JsonElement, Action<int>, CancellationToken, object> invoke,
+        EnvironmentRegistry registry
+        )
+        : base(secrets)
+    {
+        this.roots = roots;
+        this.registry = registry;
+        provider = new MxcProvider(registry);
+        this.write = write;
+        this.invoke = invoke;
+        CallValue Contract(
+            object fields
+        ) => new(
+            "object",
+            JsonSerializer.SerializeToElement(
+            fields
+        ).Deserialize<Dictionary<string, JsonElement>>()
+        );
+        Input = Contract(properties);
+        output = Contract(result);
+        bool direct = registry.Projects.Count > 0;
+        Descriptor = new(
+            name,
+            "1",
+            "filesystem",
+            direct ? "mxc" : "native",
+            Input.ToolParameters(),
+            JsonSerializer.SerializeToElement(
+            output.Schema()
+        ),
+            "native",
+            write ? "write" : "read",
+            "none",
+            0
+        );
+        Resource = new("tool", name, 1, direct ? MxcRuntime.Digest() : "v1", description)
+        {
+            Capabilities = Descriptor,
+        };
+    }
+
+    protected override async Task<string> Dispatch(
+        JsonElement arguments,
+        string run,
+        IToolOperations ledger,
+        string call,
+        CancellationToken cancellation
+    )
+    {
+        string id = ledger.SelectedWorkspace(run, write);
+        if (registry.Projects.ContainsKey(id))
+            return await DispatchProject(id, arguments, run, ledger, call, cancellation);
+        string root = roots[id];
+        string value = JsonSerializer.Serialize(
+            invoke(
+            root,
+            arguments,
+            bytes => ledger.ReserveWorkspaceWrite(
+            run,
+            call,
+            id,
+            bytes
+        ),
+            cancellation
+        )
+        );
+        output.Validate(value);
+        return value;
+    }
+
+    private async Task<string> DispatchProject(
+        string id,
+        JsonElement arguments,
+        string run,
+        IToolOperations ledger,
+        string call,
+        CancellationToken cancellation
+    )
+    {
+        if (MxcRuntime.Digest() != Resource.Revision)
+            throw new InvalidDataException("tool_runtime_revision_changed");
+        if (
+            arguments.TryGetProperty("path", out JsonElement path)
+            && (Descriptor.Name != "workspace_list" || path.GetString() != ".")
+        )
+            ContainedFile.Validate(path.GetString()!);
+        if (write)
+            ledger.ReserveWorkspaceWrite(run, call, id, 8192);
+        var access = new EnvironmentAccess(
+            "",
+            "",
+            Resource.Revision,
+            id,
+            write,
+            false,
+            ledger.WorkspaceDirectory(run)
+        );
+        try
+        {
+            ProcessObservation result = await provider.Execute(
+                access,
+                Descriptor.Name,
+                arguments,
+                Array.Empty<object>(),
+                cancellation
+            );
+            if (write)
+                ledger.SettleProcess(run, call, access, result.ExitCode, null);
+            if (result.ExitCode != 0)
+                throw new InvalidDataException("workspace_operation_failed");
+            output.Validate(result.Stdout);
+            return result.Stdout;
+        }
+        catch (SandboxFailure ex)
+        {
+            if (write)
+                ledger.SettleProcess(run, call, access, null, ex.Message);
+            cancellation.ThrowIfCancellationRequested();
+            throw new InvalidDataException(ex.Message);
+        }
+    }
+}
+
+
+internal static class WorkspaceFiles
+{
+    internal static object Write(
         string rootPath,
         JsonElement args,
         Action<int> intent,
@@ -253,92 +429,22 @@ public sealed class WorkspaceTools
         return new { path };
     }
 
-    private sealed class WorkspaceTool : GovernedTool
+    internal static string Source(string state, string id) =>
+        EnvironmentRegistry.Read(state).Projects.GetValueOrDefault(id)?.Path
+        ?? Path.Combine(WorkspaceTools.Root(state), id);
+
+    internal static string Snapshot(
+        string state,
+        string id,
+        DirectoryInfo temp,
+        CancellationToken cancellation
+    )
     {
-        protected override CallValue Input { get; }
-        private readonly CallValue output;
-        private readonly Dictionary<string, string> roots;
-        private readonly bool write;
-        private readonly Func<string, JsonElement, Action<int>, CancellationToken, object> invoke;
-        public override ToolDescriptor Descriptor { get; }
-        public override Resource Resource { get; }
-
-        internal WorkspaceTool(
-            string name,
-            string description,
-            bool write,
-            object properties,
-            object result,
-            Dictionary<string, string> roots,
-            ProtectedValues secrets,
-            SemaphoreSlim slot,
-            Func<string, JsonElement, Action<int>, CancellationToken, object> invoke
-        ) : base(
-                secrets,
-                slot
-            )
-        {
-            this.roots = roots;
-            this.write = write;
-            this.invoke = invoke;
-            CallValue Contract(
-                object fields
-            ) => new(
-                "object",
-                JsonSerializer.SerializeToElement(
-                fields
-            ).Deserialize<Dictionary<string, JsonElement>>()
-            );
-            Input = Contract(properties);
-            output = Contract(result);
-            Descriptor = new(
-                name,
-                "1",
-                "filesystem",
-                "native",
-                Input.ToolParameters(),
-                JsonSerializer.SerializeToElement(
-                output.Schema()
-            ),
-                "native",
-                write ? "write" : "read",
-                "none",
-                0
-            );
-            Resource = new("tool", name, 1, "v1", description) { Capabilities = Descriptor };
-        }
-
-        protected override Task<string> Dispatch(
-            JsonElement arguments,
-            string run,
-            IToolOperations ledger,
-            string call,
-            CancellationToken cancellation
-        )
-        {
-            string id = ledger.SelectedWorkspace(run, write);
-            string root = roots[id];
-            string value = JsonSerializer.Serialize(
-                invoke(
-                root,
-                arguments,
-                bytes => ledger.ReserveWorkspaceWrite(
-                run,
-                call,
-                id,
-                bytes
-            ),
-                cancellation
-            )
-            );
-            output.Validate(value);
-            return Task.FromResult(value);
-        }
+        string path = Path.Combine(temp.FullName, ".work");
+        ContainedFile.CopyTree(Source(state, id), path, cancellation);
+        return path;
     }
-}
 
-file static class WorkspaceFiles
-{
     internal static object Read(string rootPath, JsonElement args)
     {
         int start = args.GetProperty("start").GetInt32();

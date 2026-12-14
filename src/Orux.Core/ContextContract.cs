@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 
 namespace Orux.Core;
@@ -7,11 +6,8 @@ namespace Orux.Core;
 /// <remarks>Context is data, never authority.</remarks>
 public static class ContextContract
 {
-    /// <summary>The maximum size of a context object in UTF-8 bytes.</summary>
-    public const int MaximumBytes = 65536;
-
     /// <summary>The maximum number of messages in a context object.</summary>
-    public const int MaximumMessages = 128;
+    public const int MaximumMessages = 1024;
 
     /// <summary>The native schema that validates context objects.</summary>
     public static JsonElement Schema { get; } =
@@ -22,7 +18,7 @@ public static class ContextContract
     /// <summary>The structural schema for property bindings on a context object.</summary>
     public static JsonElement Structure { get; } = JsonSerializer.Deserialize<JsonElement>(
         $$$$"""
-        {"type":"object","properties":{"messages":{"type":"array","maxItems":128,"items":{
+            {"type":"object","properties":{"messages":{"type":"array","maxItems":1024,"items":{
           "type":"object","properties":{
             "role":{"type":"string","enum":["system","user","assistant","tool"]},
             "content":{"type":"array","maxItems":32,"items":{"type":"object","properties":{
@@ -37,11 +33,22 @@ public static class ContextContract
     );
 
     /// <summary>Checks the context structure, content roles, and call sequencing.</summary>
-    public static void Validate(JsonElement context, bool allowPendingCalls = true)
+    public static void Validate(
+        JsonElement context,
+        bool allowPendingCalls = true,
+        Capacity? policy = null
+    ) => ValidateAndMeasure(context, allowPendingCalls, policy);
+
+    internal static int ValidateAndMeasure(
+        JsonElement context,
+        bool allowPendingCalls,
+        Capacity? policy
+    )
     {
-        if (context.ValueKind != JsonValueKind.Object ||
-            Encoding.UTF8.GetByteCount(context.GetRawText()) > MaximumBytes)
+        if (context.ValueKind != JsonValueKind.Object)
             throw ValueSchema.Error("context", "Expected a bounded Context object.");
+        int bytes = Capacity.Size(context);
+        Capacity.Check("context", bytes, (policy ?? Capacity.Safety).ContextBytes);
         // The native context schema invokes this validator; compile the structural view
         // separately to avoid recursion. Its node validation uses the Context byte budget.
         ValueSchema.Compile(Structure).ValidateStructure(context);
@@ -69,6 +76,7 @@ public static class ContextContract
                 "context",
                 "Tool results are required before requesting inference."
             );
+        return bytes;
     }
 
     private static void CheckFields(JsonElement part, string? role)

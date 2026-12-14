@@ -13,7 +13,7 @@ internal static partial class Administration
 {
     internal static async Task<int> Execute(string[] args, IReadOnlyList<IOruxModule> modules)
     {
-        if (!OperatingSystem.IsLinux())
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException();
         var paths = new InstallPaths();
         FileCredentials store = paths.Store;
@@ -21,6 +21,8 @@ internal static partial class Administration
         {
             if (args.FirstOrDefault() == "types")
                 return TypeAdministration.Command(paths.Data, args);
+            if (args.FirstOrDefault() == "environment" || args is ["workspace", "register", ..])
+                return EnvironmentCommand(paths, args);
             if (args is ["workspace", "create", var workspace])
                 return ToolAdministration.CreateWorkspace(paths, workspace);
             if (args.FirstOrDefault() == "tools" && args.ElementAtOrDefault(1) != "test")
@@ -99,6 +101,7 @@ internal static partial class Administration
         Number("ORUX_EXECUTION_SLOTS", 1, 1, 8);
         Number("ORUX_WORKFLOW_CACHE_ENTRIES", 16, 1, 256);
         Number("ORUX_DATABASE_MIB", 512, 1, 16384);
+        Capacity.Load(key => config[key]);
         ExecutionLimits.Validate(config.GetSection("Limits").Get<ExecutionLimits>() ?? new());
         InvocationLimits.Validate(config.GetSection("Invocation").Get<InvocationLimits>() ?? new());
         string? runner = config["ORUX_RUNNER_TOKEN"];
@@ -438,13 +441,14 @@ file sealed class ConfiguredCommands(
         if (
             args
             is ["tools", "test", _, "--stdin"]
-                or ["tools", "test", _, "--stdin", "--workspace", _]
+                or ["tools", "test", _, "--stdin", "--workspace" or "--environment", _]
         )
             return await ToolAdministration.TestTool(
                 address,
                 config["ORUX_OPERATOR_TOKEN"]!,
                 args[2],
-                args.Length == 6 ? args[5] : null
+                args.Length == 6 ? args[5] : null,
+                args.Length == 6 && args[4] == "--environment"
             );
         if (args is ["run"] or ["run", "--port", _])
             return await Start();

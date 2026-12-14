@@ -1,0 +1,79 @@
+using System.Diagnostics;
+using System.Reflection;
+using Elsa.Features.Services;
+using Microsoft.Data.Sqlite;
+using Orux.Core;
+using Orux.Persistence.Sqlite;
+using Orux.Workflows;
+
+namespace Qualification;
+
+// Temporary triggers on the qualification host's actual writer. No production
+// switches, permanent triggers or substitute transaction boundaries.
+internal sealed class SessionCrash(string point) : IOruxModule
+{
+    public void Configure(
+        IServiceCollection services,
+        Catalog catalog,
+        string stateDirectory,
+        IConfiguration config
+    ) => services.AddHostedService(sp => new Probe(sp.GetRequiredService<RunStore>(), point));
+
+    public void RegisterActivities(IModule elsa) { }
+
+    private sealed class Probe(RunStore store, string point) : IHostedService
+    {
+        private static void Crash()
+        {
+            Process.GetCurrentProcess().Kill();
+            Thread.Sleep(Timeout.Infinite);
+        }
+
+        public Task StartAsync(CancellationToken cancellationToken)
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var db = (SqliteConnection)typeof(RunStore).GetField("db", flags)!.GetValue(store)!;
+            object writer = typeof(RunStore).GetField("writer", flags)!.GetValue(store)!;
+            Action<Action> after = writer
+                .GetType()
+                .GetMethod("AfterCommit", flags)!
+                .CreateDelegate<Action<Action>>(writer);
+            db.CreateFunction(
+                "session_crash",
+                () =>
+                {
+                    if (point.StartsWith("after-", StringComparison.Ordinal))
+                        after(Crash);
+                    else
+                        Crash();
+                    return 0;
+                }
+            );
+            string boundary = point.Split('-', 2)[1] switch
+            {
+                "parallel" => "INSERT ON reconciled WHEN instr(new.source,'/')>0",
+                "nested" =>
+                    "INSERT ON reconciled WHEN new.source IN (SELECT child FROM "
+                        + "invocations) AND new.destination NOT LIKE 'session/%'",
+                "independent" =>
+                    "INSERT ON reconciled WHEN new.source IN (SELECT child FROM "
+                        + "invocations) AND new.destination LIKE 'session/%'",
+                "publication" =>
+                    "UPDATE OF state ON runs WHEN new.state='completed' AND new.session "
+                        + "IS NOT NULL",
+                "release" => "UPDATE OF holder ON checkouts WHEN new.holder IS NULL",
+                "resume" => "UPDATE OF period ON contexts WHEN new.period>1",
+                "cancel" => "UPDATE OF state ON runs WHEN new.state='cancelling'",
+                _ => throw new ArgumentException(point),
+            };
+            using SqliteCommand sql = db.CreateCommand();
+            sql.CommandText =
+                $"CREATE TEMP TRIGGER crash_session BEFORE {boundary} BEGIN SELECT "
+                    + "session_crash(); END";
+            sql.ExecuteNonQuery();
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+}

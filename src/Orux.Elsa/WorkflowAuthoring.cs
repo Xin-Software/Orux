@@ -1,7 +1,7 @@
-using static Orux.Workflows.WorkflowDefinitionFiles;
-using Orux.Core;
 using System.Text;
 using System.Text.Json;
+using Orux.Core;
+using static Orux.Workflows.WorkflowDefinitionFiles;
 
 namespace Orux.Workflows;
 
@@ -17,7 +17,8 @@ public sealed partial class WorkflowLibrary
     private async Task<RunSession> TestSession(
         WorkflowDesign model,
         string owner,
-        string? workspace
+        string? workspace,
+        string? environment = null
     )
     {
         string body = model.Native(catalog);
@@ -30,7 +31,7 @@ public sealed partial class WorkflowLibrary
             false
         );
         Remember(version, prepared, imported: true);
-        return sessions.CreateSession(owner, model.Id, version, workspace);
+        return sessions.CreateSession(owner, model.Id, version, workspace, environment);
     }
 
     /// <summary>Performs a workflow library or authoring action for an owner.</summary>
@@ -48,9 +49,10 @@ public sealed partial class WorkflowLibrary
                 "tool-test-session" => await TestSession(
                     editor.ToolTest(p, owner),
                     owner,
-                    Fields.Text(p, "workspaceId", 64)
+                    Fields.Text(p, "workspaceId", 64),
+                    Fields.Text(p, "environmentId", 64)
                 ),
-                _ => await ManageDraft(action, p, owner)
+                _ => await ManageDraft(action, p, owner),
             };
         }
         catch (Exception e) when (DefinitionError(e) && e is not ApiError)
@@ -170,7 +172,12 @@ public sealed partial class WorkflowLibrary
         if (errors.Length != 0)
             throw new ApiError(422, string.Join("\n", errors));
         if (action == "try")
-            return await TestSession(model, owner, Fields.Text(p, "workspaceId", 64));
+            return await TestSession(
+                model,
+                owner,
+                Fields.Text(p, "workspaceId", 64),
+                Fields.Text(p, "environmentId", 64)
+            );
         return await Publish(id, active, draft, model);
     }
 
@@ -330,9 +337,12 @@ file sealed class WorkflowEditor(Catalog catalog)
                 : (JsonElement?)null,
             operationalContinuationRequired = false,
             implicitDestination = ImplicitDestination(graph, selected),
-            outcomes = typedWorkflow.DeclaredOutcomes(selected)
-                .Select(o => o.Id).Append("operational").Distinct(),
-            declaredOutcomes = typedWorkflow.DeclaredOutcomes(selected)
+            outcomes = typedWorkflow
+                .DeclaredOutcomes(selected)
+                .Select(o => o.Id)
+                .Append("operational")
+                .Distinct(),
+            declaredOutcomes = typedWorkflow.DeclaredOutcomes(selected),
         };
     }
 
@@ -341,7 +351,7 @@ file sealed class WorkflowEditor(Catalog catalog)
         "Workflow Input" or "Return" or "Parallel" or "Join" => false,
         "Merge" or "Race" or "Loop" or "Cancel" => false,
         "Wait for settlement" => false,
-        _ => true
+        _ => true,
     };
 
     internal object List(
@@ -375,7 +385,7 @@ file sealed class WorkflowEditor(Catalog catalog)
                     c.Input,
                     c.Outcomes,
                     inputSchema = c.Input.Schema(),
-                    c.Grants
+                    c.Grants,
                 }
             ),
             resources = catalog.Discover(owner).Select(r => r.Type + "/" + r.Id),
@@ -397,7 +407,7 @@ file sealed class WorkflowEditor(Catalog catalog)
 
     internal WorkflowDesign ToolTest(JsonElement p, string owner)
     {
-        Fields.Object(p, "tool", "workspaceId");
+        Fields.Object(p, "tool", "workspaceId", "environmentId");
         string? key = Fields.Text(p, "tool", 256);
         Resource tool = catalog.DiscoverTools(owner).SingleOrDefault(t => t.Id == key)
             ?? throw new ApiError(403, "tool_unavailable");
@@ -436,7 +446,7 @@ file sealed class WorkflowEditor(Catalog catalog)
                 [new("done", "Done", "$finish")],
                 Value: new("reference", Source: "ports.invoke.Done"),
                 Outcome: "done"
-            )
+                ),
         ],
             Callable: new(
             "Test " + tool.Id,
@@ -567,7 +577,7 @@ file sealed class BindingSources(List<object> bindings, ValueSchema destination)
             {
                 source = name,
                 schema = source.Document,
-                compatible = source.AssignableTo(destination)
+                compatible = source.AssignableTo(destination),
             }
         );
         if ((source.Type == "context" ? ContextContract.Structure : source.Document)

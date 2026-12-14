@@ -65,7 +65,7 @@ public sealed class LoopBlock : WorkflowBlock
 [Activity("Orux")]
 public sealed class LoopIterationBlock : WorkflowBlock
 {
-    private static ActivityExecutionContext Owner(ActivityExecutionContext context)
+    internal static ActivityExecutionContext Owner(ActivityExecutionContext context)
     {
         for (ActivityExecutionContext? parent = context.ParentActivityExecutionContext;
             parent != null;

@@ -7,7 +7,8 @@ namespace Orux.Tools;
 /// <summary>Validates tool calls and records their execution under applicable approvals.</summary>
 /// <param name="secrets">The protected values that must not appear in tool data.</param>
 /// <param name="slot">The semaphore limiting concurrent tool execution.</param>
-public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim slot) : IRegisteredTool
+public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot = null)
+    : IRegisteredTool
 {
     /// <inheritdoc/>
     public abstract Resource Resource { get; }
@@ -20,12 +21,7 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim slot) 
     public void ValidateInput(JsonElement arguments)
     {
         string input = arguments.GetRawText();
-        if (Encoding.UTF8.GetByteCount(
-            input
-        ) > 8192)
-            throw new InvalidDataException(
-            "tool_input_limit"
-        );
+        Capacity.Check("tool input", Encoding.UTF8.GetByteCount(input), Capacity.ToolArgumentBytes);
         ValueSchema.Compile(Descriptor.InputSchema).Validate(arguments, Descriptor.Name + ".input");
         Input.Validate(input);
         RejectSecrets(arguments);
@@ -65,7 +61,8 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim slot) 
     {
         ValidateInput(arguments);
         ledger.RecordResource(run, Resource);
-        await slot.WaitAsync(cancellation);
+        if (slot != null)
+            await slot.WaitAsync(cancellation);
         try
         {
             string call = ledger.BeginLocalCall(run, Descriptor.Name);
@@ -79,11 +76,10 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim slot) 
                     arguments
                 );
                 string result = await Dispatch(arguments, run, ledger, call, cancellation);
-                if (Encoding.UTF8.GetByteCount(
-                    result
-                ) > 8192)
-                    throw new InvalidDataException(
-                    "tool_result_limit"
+                Capacity.Check(
+                    "tool_result",
+                    Encoding.UTF8.GetByteCount(result),
+                    Capacity.Current.ToolBytes
                 );
                 using JsonDocument document = ReadOutput(result);
                 RejectSecrets(document.RootElement);
@@ -114,7 +110,10 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim slot) 
                 throw;
             }
         }
-        finally { slot.Release(); }
+        finally
+        {
+            slot?.Release();
+        }
     }
 
     private JsonDocument ReadOutput(string result)
@@ -123,12 +122,9 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim slot) 
         try
         {
             document = JsonDocument.Parse(result);
-            ValueSchema.Compile(
-                Descriptor.OutputSchema
-            ).Validate(
-                document.RootElement,
-                Descriptor.Name + ".output"
-            );
+            ValueSchema
+                .Compile(Descriptor.OutputSchema)
+                .Validate(document.RootElement, Descriptor.Name + ".output", Capacity.Current);
             return document;
         }
         catch (Exception error) when (error is JsonException or InvalidDataException)

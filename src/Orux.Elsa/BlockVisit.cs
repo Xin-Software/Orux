@@ -1,8 +1,8 @@
-using Orux.Core;
 using System.Text.Json;
 using Elsa.Extensions;
 using Elsa.Workflows;
 using Elsa.Workflows.Models;
+using Orux.Core;
 
 namespace Orux.Workflows;
 
@@ -69,11 +69,17 @@ public partial class WorkflowBlock
                 c
             )(
                 TypedWorkflow.PortKey(contribution.Row, contribution.Route.Id)
-            ) ?? throw new InvalidDataException("Missing race contribution.");
-            string port = operation is Successful<JsonElement> ? WorkflowOutcome.PortId(
-                row.Id,
-                contribution.Row.Id
-            ) : "operational";
+                )
+                ?? throw new InvalidDataException("Missing race contribution.");
+            if (
+                operation is Successful<JsonElement>
+                && db.SessionBoundary(run, row.Id, contribution.Row.Id) is { } raceConflict
+            )
+                operation = Failure(c, "session_conflict", raceConflict);
+            string port =
+                operation is Successful<JsonElement>
+                    ? WorkflowOutcome.PortId(row.Id, contribution.Row.Id)
+                    : "operational";
             c.WorkflowExecutionContext.SetProperty(
                 "Orux:Race:" + row.Id,
                 JsonSerializer.Serialize(
@@ -104,7 +110,7 @@ public partial class WorkflowBlock
                     new CreateBookmarkArgs
                     {
                         BookmarkName = WorkflowCancellation.SettlementBookmark,
-                        Callback = block.ResumeSettlement
+                        Callback = block.ResumeSettlement,
                     }
                 );
         }
@@ -177,7 +183,7 @@ public partial class WorkflowBlock
                 "greater" => left.GetDecimal() > right.GetDecimal(),
                 "atLeast" => left.GetDecimal() >= right.GetDecimal(),
                 "equals" => JsonElement.DeepEquals(left, right),
-                _ => throw new InvalidDataException("Unsupported comparison.")
+                _ => throw new InvalidDataException("Unsupported comparison."),
             };
             string outcome = matches ? "true" : "false";
             await Follow(c, row, outcome, [outcome]);
@@ -242,10 +248,6 @@ public partial class WorkflowBlock
                 ? typed.DeclaredOutcomes(row).Any(o => o.Id == result.Outcome)
                 : descriptor.Exits.Contains(result.Outcome);
             if (!declared)
-                throw new InvalidDataException("invalid_activity_result");
-            int limit = typed.Output(row, result.Outcome).ContainsContext
-                ? typed.Output(row, result.Outcome).MaximumBytes : 8192;
-            if (result.Output.Length > limit)
                 throw new InvalidDataException("invalid_activity_result");
             await Follow(c, row, result.Output, [result.Outcome]);
         }
@@ -323,10 +325,11 @@ public partial class WorkflowBlock
                             {
                                 OperationalFailure f => f.Evidence,
                                 OperationalCancelled x => x.Evidence,
-                                _ => null
-                            }
+                                _ => null,
+                            },
                         }
-                    ).ToArray()
+                            )
+                            .ToArray(),
                     }
                 );
         }
@@ -388,9 +391,6 @@ file sealed class VisitInput(
             typed.Input(row)?.Validate(input, row.Id + ".input");
             evidence = input.GetRawText();
             value = Encode(input);
-            if (value.Length > (typed.Input(row)?.ContainsContext == true
-                ? typed.Input(row)!.MaximumBytes : 8192))
-                throw new InvalidDataException("Activity input exceeds size limit.");
         }
         db.VisitInput(c.Id, "input", evidence ?? JsonSerializer.Serialize(value));
         if (row.Kind == "Condition" && text == (row.Operand ?? ""))

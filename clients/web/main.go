@@ -143,17 +143,18 @@ func (a *app) reset() {
 type resourceTab struct{ Kind, Label string }
 
 type page struct {
-	ResourceType                                                                                    string
-	DevRevision                                                                                     string
-	ResourceTabs                                                                                    []resourceTab
-	PendingCount, NextOffset                                                                        int
-	Area, Heading, ID, Name, Base, CSRF, Error, Notice, Local, Role                                 string
-	Connected, Operator, Author, Archived                                                           bool
-	Profiles                                                                                        map[string]profile.Connection
-	Items, Workflows, Workspaces, Artifacts, Pending, Turns, Visits, Children, ValueEvidence, Tools []M
-	Detail, Session, Usage, Artifact, TestTool, ToolEvidence                                        M
-	ModelCalls                                                                                      []M
-	ModelEvidence                                                                                   []M
+	ResourceType                                                                                                  string
+	DevRevision                                                                                                   string
+	ResourceTabs                                                                                                  []resourceTab
+	PendingCount, NextOffset                                                                                      int
+	Area, Heading, ID, Name, Base, CSRF, Error, Notice, Local, Role                                               string
+	Connected, Operator, Author, Archived                                                                         bool
+	Profiles                                                                                                      map[string]profile.Connection
+	SharedSessions                                                                                                bool
+	Items, Workflows, Workspaces, Environments, Artifacts, Pending, Turns, Visits, Children, ValueEvidence, Tools []M
+	Detail, Session, Usage, Artifact, TestTool, ToolEvidence                                                      M
+	ModelCalls                                                                                                    []M
+	ModelEvidence                                                                                                 []M
 
 	ContextStructure                                                                         M
 	Attempt                                                                                  string
@@ -231,7 +232,7 @@ func (a *app) handler() http.Handler {
 			return
 		}
 		if r.Method != "GET" && r.Method != "HEAD" {
-			r.Body = http.MaxBytesReader(w, r.Body, 128<<10)
+			r.Body = http.MaxBytesReader(w, r.Body, 14<<20)
 			if r.Header.Get("X-CSRF-Token") != a.csrf && r.PostFormValue("csrf") != a.csrf {
 				http.Error(w, "Reload this page to renew its form.", 403)
 				return

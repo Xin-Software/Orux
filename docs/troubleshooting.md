@@ -28,7 +28,7 @@ For a server you started with `orux run`, errors appear in its terminal. For a b
 | **Create workflow** is missing | Open **Connections** and select **Unlock operator access**. If authoring is still unavailable, check with the server administrator. |
 | The workflow is missing from **Published workflow** | Confirm that **Publish** succeeded, then check the active server and your access. |
 | A session is missing | Open the same server under the same access level and check **Show archived sessions**. Return to operator access through **Unlock operator access** or to runner access through **Open workspace**. |
-| The session uses an older workflow | Start a **New session** to use the current published revision. |
+| The session uses an older workflow | Select the published workflow for the next run. Existing runs keep their revision. |
 | A draft will not validate | Select the error for the affected block, then check its input, outcome routes and any resources it needs. |
 
 ## Models and executions

@@ -43,10 +43,22 @@ public static class Protocol
         new
         {
             protocolVersion = 1,
+            capacity = Capacity.Current,
+            capacityCeilings = Capacity.Safety,
+            inferenceBudget = new
+            {
+                catalog.Limits.Calls,
+                catalog.Limits.CumulativeInput,
+                catalog.Limits.CumulativeOutput,
+                catalog.Limits.ReuseSettledReservations,
+            },
+            maxToolArgumentBytes = Capacity.ToolArgumentBytes,
+            maxEvidenceBytes = Capacity.EvidenceBytes,
             contextStructure = ContextContract.Structure,
             workflows = Workflows(catalog),
             features = new[]
             {
+                "shared-sessions",
                 "workflow-authoring",
                 "durable-admission",
                 "sessions",
@@ -64,6 +76,11 @@ public static class Protocol
                 "value-schemas-v1",
                 "per-tool-workflow-bindings",
             }
+                .Concat(
+                    catalog.Resources.Any(r => r.Type == "environment")
+                        ? new[] { "execution-environments" }
+                        : []
+                )
                 .Concat(registration ? new[] { "tool-registration" } : [])
                 .Concat(
                     catalog.Resources.Any(r => r.Type == "workspace")
@@ -97,13 +114,14 @@ public static class Protocol
         string? fallback
     )
     {
-        Fields.Object(p, "workflow", "workspaceId");
-        string workflow =
-            Fields.Text(p, "workflow", 128)
-            ?? db.Default(owner)
-            ?? fallback
-            ?? throw new ApiError(422, "workflow_required");
-        return db.CreateSession(owner, workflow, workspaceId: Fields.Text(p, "workspaceId", 64));
+        Fields.Object(p, "workflow", "workspaceId", "environmentId");
+        string workflow = Fields.Text(p, "workflow", 128) ?? db.Default(owner) ?? fallback ?? "";
+        return db.CreateSession(
+            owner,
+            workflow,
+            workspaceId: Fields.Text(p, "workspaceId", 64),
+            environmentId: Fields.Text(p, "environmentId", 64)
+        );
     }
 
     /// <summary>Returns a visible interaction by identifier.</summary>
@@ -182,7 +200,7 @@ file sealed class RpcSession(
 
     internal async Task Run()
     {
-        int messageLimit = human && registration != null ? 112 * 1024 : 65536;
+        int messageLimit = Capacity.Current.TransportBytes;
         Task<byte[]?> receive = Receive(socket, messageLimit, lifetime.Token);
         try
         {
@@ -275,6 +293,13 @@ file sealed class RpcSession(
         }
     }
 
+    private int RequestLimit(string method) => method switch
+    {
+        "run/submit" or "interaction/respond" => int.MaxValue,
+        "tool/register" when human && registration != null => 112 * 1024,
+        _ => 65536,
+    };
+
     private async Task<object> Process(byte[] bytes)
     {
         JsonElement? id = null;
@@ -294,7 +319,7 @@ file sealed class RpcSession(
             JsonElement p = ReadParameters(request);
             if (method != "initialize" && !initialized)
                 throw new RpcError(-32001, "initialize_required");
-            if (bytes.Length > 65536 && method != "tool/register")
+            if (bytes.Length > RequestLimit(method))
                 throw new RpcError(-32600, "request_too_large");
             object? result = await Dispatch(method, p);
             message = new
@@ -535,16 +560,6 @@ file sealed class RpcSession(
         switch (method)
         {
             case "session/start":
-                if (
-                    fallback == null
-                    && db.Default(owner) == null
-                    && !p.TryGetProperty("workflow", out _)
-                )
-                    return new
-                    {
-                        selectionRequired = true,
-                        workflows = Protocol.Workflows(db.Catalog),
-                    };
                 return CreateSession(db, owner, p, fallback);
             case "session/attach":
                 Fields.Object(p, "sessionId", "name", "text");
@@ -558,6 +573,10 @@ file sealed class RpcSession(
                 );
             case "session/transcript":
                 return db.Transcript(owner, Id(p, "sessionId"));
+            case "session/children":
+                return db.ChildSessions(owner, Id(p, "sessionId"), null);
+            case "session/close-child":
+                return db.ChildSessions(owner, Id(p, "sessionId"), Id(p, "name"));
             case "session/list":
                 return db.Sessions(
                     owner,
@@ -760,6 +779,8 @@ file static class RpcWire
         ["execution/metrics"] = ["runId"],
         ["interaction/list"] = ["runId"],
         ["session/transcript"] = ["sessionId"],
+        ["session/children"] = ["sessionId"],
+        ["session/close-child"] = ["sessionId", "name"],
         ["session/get"] = ["sessionId"],
         ["interaction/get"] = ["interactionId"],
         ["execution/subscribe"] = ["executionId", "previews"],

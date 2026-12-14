@@ -501,10 +501,17 @@ internal static class ServiceDiagnostics
         if (Path.GetFileName(file) == "orux.db")
         {
             command.CommandText = "PRAGMA user_version";
-            if (
-                Convert.ToInt64(command.ExecuteScalar())
-                > Orux.Persistence.Sqlite.RunStore.SupportedSchema
-            )
+            long schema = Convert.ToInt64(command.ExecuteScalar());
+            if (schema == 7)
+            {
+                command.CommandText = "SELECT 1 FROM sessions LIMIT 1";
+                if (command.ExecuteScalar() != null)
+                    throw new InvalidDataException(
+                        "Legacy workflow-pinned sessions detected. Drain and archive "
+                            + "state before upgrading to independent sessions."
+                    );
+            }
+            if (schema > Orux.Persistence.Sqlite.RunStore.SupportedSchema)
                 throw new InvalidDataException(
                     "This ledger requires a newer release. Keep the installed version."
                 );

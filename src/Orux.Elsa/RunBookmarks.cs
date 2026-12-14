@@ -1,6 +1,6 @@
 using System.Text.Json;
-using Orux.Core;
 using Elsa.Workflows.Models;
+using Orux.Core;
 
 namespace Orux.Workflows;
 
@@ -37,15 +37,12 @@ public sealed partial class Execution
         );
     }
 
-    private bool BackgroundBookmark(
-        Run run,
-        Bookmark bookmark
-    ) => bookmark.Name == "BackgroundActivity" &&
-        catalog.DesignFor(run.WorkflowVersion)?.Rows.Any(
-            row => row.Id + "__operation" == bookmark.ActivityId
-                && (row.CancellationSources is { Length: > 0 }
-                || row.IsCustomAi)
-        ) == true;
+    private bool BackgroundBookmark(Run run, Bookmark bookmark) =>
+        bookmark.Name == "BackgroundActivity"
+        && catalog
+            .DesignFor(run.WorkflowVersion)
+            ?.Rows.Any(row => row.Id + "__operation" == bookmark.ActivityId && row.HasOperation)
+            == true;
 
     private ResumeInput? ReceiptSource(
         Run run,

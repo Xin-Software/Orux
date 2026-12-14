@@ -19,9 +19,11 @@ A **workflow** defines the steps to follow. A **session** keeps the inputs, resu
 2. Open **Session settings** and use **Session title** and **Rename** to make the session easier to recognise.
 3. Choose **Archive session** in the same menu to take it out of the active list. Select **Show archived sessions** to find it again. Open it and select **Restore session** to return it to the active list.
 
-Each session keeps the workflow revision it started with. Start a **New session** after publication to use a newer revision. A session accepts one unfinished execution at a time. If it is waiting, check its pending requests before trying to submit another input.
+Select a published workflow for each run. The run keeps that revision. Other runs can use the session while a run waits for input. Orux coordinates updates through [session checkout](environments.md#sharing-state). Draft tests keep their draft revision.
 
 On servers that offer a **Workspace** choice, you can select an authorised collection of files when opening a new session. A session that supports attachments offers **Text attachment** in **Session settings**. Choose a text file, check **Filename** and **Contents**, then select **Attach**. The workflow needs permission to read that material. [Workspace tools and permissions](tools.md#use-files-from-a-workspace).
+
+Select an [execution environment](environments.md) for Shell access to a persistent home and optional project. The administrator controls access to these resources. Each model request counts against the [execution budget](capacity.md).
 
 ## Answer a request
 

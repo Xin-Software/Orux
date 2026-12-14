@@ -29,7 +29,7 @@ def host(state, ai, *, binary=None, args=(), crashed=False, configuration=None):
     binary = binary or ROOT / f"src/{app}/bin/Debug/net11.0/{app}"
     env = {
         key: os.environ[key]
-        for key in ("PATH", "HOME", "DOTNET_ROOT")
+        for key in ("PATH", "HOME", "DOTNET_ROOT", "USERPROFILE", "SystemRoot", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA")
         if key in os.environ
     }
     env.update(
@@ -42,6 +42,9 @@ def host(state, ai, *, binary=None, args=(), crashed=False, configuration=None):
         ORUX_WORKFLOW_CACHE_ENTRIES="1",
     )
     env.update(configuration or {})
+    if os.name == "nt":
+        binary = binary.with_suffix(binary.suffix + ".exe")
+        env["ORUX_STATE"] = str(state / "private")
     with (state / "service.log").open("a") as log:
         proc = subprocess.Popen([binary, *args], env=env, cwd=state, stdout=log, stderr=log)
     try:

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Orux.Core;
@@ -59,14 +60,8 @@ public sealed record CallValue(
                 new { type = Type, items = Items.Schema(), maxItems = 64 }
             );
         if (Properties != null || Items != null)
-            throw new InvalidDataException(
-            "Invalid value schema."
-        );
-        return Type == "string" ? JsonSerializer.SerializeToElement(
-            new { type = Type, maxLength = 8192 }
-        ) : JsonSerializer.SerializeToElement(
-            new { type = Type }
-        );
+            throw new InvalidDataException("Invalid value schema.");
+        return JsonSerializer.SerializeToElement(new { type = Type });
     }
     internal CallValue Pin(IReadOnlyDictionary<string, JsonElement> definitions) =>
         new("schema", Contract: ValueSchema.Compile(SchemaDocument(), definitions).Document);
@@ -91,9 +86,29 @@ public sealed record CallValue(
             type = "object",
             properties = new { input = RuntimeSchema.ProviderSchema() },
             required = new[] { "input" },
-            additionalProperties = false
+            additionalProperties = false,
         }
     );
+
+    /// <summary>Removes workflow-owned inputs from the model schema.</summary>
+    public JsonElement ModelParameters(Dictionary<string, ValueBinding>? bound)
+    {
+        JsonElement parameters = ToolParameters();
+        if (bound == null)
+            return parameters;
+        JsonObject schema =
+            System.Text.Json.Nodes.JsonNode.Parse(parameters.GetRawText())!.AsObject();
+        if (schema["enum"] != null)
+            throw new InvalidDataException("Cannot project enumerated objects.");
+        foreach (string key in bound.Keys)
+            schema["properties"]!.AsObject().Remove(key);
+        if (schema["required"] is System.Text.Json.Nodes.JsonArray required)
+            for (int i = required.Count - 1; i >= 0; i--)
+                if (bound.ContainsKey(required[i]!.GetValue<string>()))
+                    required.RemoveAt(i);
+        return JsonSerializer.SerializeToElement(schema);
+    }
+
     /// <summary>Extracts the callable input from the tool arguments.</summary>
     public string ToolInput(JsonElement arguments)
     {
@@ -111,14 +126,10 @@ public sealed record CallValue(
     /// <summary>Decodes a callable transport value as JSON.</summary>
     public object Decode(string value) => JsonSerializer.Deserialize<JsonElement>(value);
     /// <summary>Validates a serialized callable input against the schema.</summary>
-    public void Validate(string value)
+    public void Validate(string value, Capacity? policy = null)
     {
-        if (value.Length > (RuntimeSchema.ContainsContext ? RuntimeSchema.MaximumBytes : 8192))
-            throw new InvalidDataException(
-            "call_value_limit"
-        );
         using JsonDocument document = JsonDocument.Parse(value);
-        RuntimeSchema.Validate(document.RootElement);
+        RuntimeSchema.Validate(document.RootElement, policy: policy);
     }
 }
 
@@ -211,14 +222,6 @@ public sealed record CallableWorkflow(
 
     internal void ValidateResult(string? outcome, string value)
     {
-        if (value.Length > (OutcomeSchema(
-            outcome
-        ).ContainsContext ? OutcomeSchema(
-            outcome
-        ).MaximumBytes : 8192))
-            throw new InvalidDataException(
-            "call_value_limit"
-        );
         OutcomeSchema(outcome).Validate(JsonSerializer.Deserialize<JsonElement>(value));
     }
 
@@ -294,7 +297,13 @@ public sealed record InvocationLimits(
 /// <param name="Key">The call key.</param>
 /// <param name="Binding">The callable workflow binding.</param>
 /// <param name="Input">The serialized input value.</param>
-public sealed record WorkflowCall(string Key, string Binding, string Input)
+/// <param name="Delegation">Child session selection metadata.</param>
+public sealed record WorkflowCall(
+    string Key,
+    string Binding,
+    string Input,
+    JsonElement? Delegation = null
+)
 {
     /// <summary>Derives the wait identifier for a parent occurrence and round.</summary>
     public static string WaitId(string parent, string occurrence, int round = 0) =>

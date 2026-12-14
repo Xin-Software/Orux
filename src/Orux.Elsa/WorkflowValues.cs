@@ -1,10 +1,10 @@
 using System.Text.Json;
-using static Orux.Workflows.WorkflowValues;
 using Elsa.Expressions.Models;
 using Elsa.Extensions;
 using Elsa.Workflows;
 using Elsa.Workflows.Memory;
 using Orux.Core;
+using static Orux.Workflows.WorkflowValues;
 
 namespace Orux.Workflows;
 
@@ -217,7 +217,7 @@ public static class WorkflowValues
         JsonElement value
     )
     {
-        ContextContract.Validate(value);
+        ContextContract.Validate(value, policy: Capacity.Current);
         Set(context, "working." + activity, new Successful<JsonElement>(value.Clone()));
     }
 
@@ -365,7 +365,7 @@ public static class WorkflowValues
             schema.Validate(success.Value, variable.Key);
             operand = TypedWorkflow.Add(success.Value, operand, schema.Type);
         }
-        schema.Validate(operand, variable.Key);
+        schema.Validate(operand, variable.Key, Capacity.Current);
         context.GetRequiredService<Catalog>().Secrets.Reject(operand.GetRawText());
         Set(context, variable.Key, new Successful<JsonElement>(operand));
         return operand.GetRawText();
@@ -373,19 +373,14 @@ public static class WorkflowValues
 }
 file static class NativeSlots
 {
-    private static IEnumerable<string> Keys(
-        WorkflowDesign graph
-    ) => graph.Rows.SelectMany(
-        row => ControlFlow.For(
+    private static IEnumerable<string> Keys(WorkflowDesign graph) =>
         graph
-    ).Routes(
-        row
-    ).Select(
-        route => TypedWorkflow.PortKey(
-        row,
-        route.Id
-    )
-    )
+            .Rows.SelectMany(
+                row =>
+                ControlFlow
+                    .For(graph)
+                    .Routes(row)
+                    .Select(route => TypedWorkflow.PortKey(row, route.Id))
     )
         .Concat(graph.Rows.Where(r => r.IsCustomAi).Select(r => "working." + r.Id))
         .Concat(graph.Data!.Variables.Where(v => v.Scope == "run").Select(v => v.Key));
@@ -401,13 +396,9 @@ file static class NativeSlots
         {
             var variable = new Variable<OperationalValue<JsonElement>?>
             {
-                Id = Slot(
-                key
-            ),
-                Name = Slot(
-                key
-            ),
-                StorageDriverType = typeof(OperationalStorageDriver)
+                Id = Slot(key),
+                Name = Slot(key),
+                StorageDriverType = typeof(OperationalStorageDriver),
             };
             owner.DynamicVariables.Add(variable);
             MemoryBlock block = owner.ExpressionExecutionContext.Memory.Declare(variable);
@@ -442,17 +433,15 @@ file static class NativeSlots
             throw new InvalidDataException("Invalid persisted native slot declarations.");
         if (owner.Properties.GetValueOrDefault(
                 WorkflowInstanceStorageDriver.VariablesDictionaryStateKey
-            ) is not VariablesDictionary entries ||
-            entries.Keys.Any(
-                key => key.StartsWith(
-                "orux.value.",
-                StringComparison.Ordinal
-            ) && !expected.Contains(
-                key
             )
-            ) ||
-            slots.Any(
-                v => v.Name != v.Id
+                is not VariablesDictionary entries
+            || entries.Keys.Any(
+                key =>
+                key.StartsWith("orux.value.", StringComparison.Ordinal) && !expected.Contains(key)
+            )
+            || slots.Any(
+                v =>
+                v.Name != v.Id
                     || v.GetType() != typeof(Variable<OperationalValue<JsonElement>?>)
                     || v.StorageDriverType != typeof(OperationalStorageDriver)
             ))

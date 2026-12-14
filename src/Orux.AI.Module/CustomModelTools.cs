@@ -44,26 +44,8 @@ public abstract partial class CustomModelActivity
         var callable = selected.SingleOrDefault(t => t.Callable?.Name == call.Name);
         if (callable?.Callable is { } target)
         {
-            JsonElement arguments = JsonSerializer.SerializeToElement(call.Arguments);
-            if (row.ArgumentsFor(callable.Binding) is { } bound)
-            {
-                Dictionary<string, JsonElement> fields =
-                    arguments.Deserialize<Dictionary<string, JsonElement>>()
-                    ?? throw ValueSchema.Error("arguments", "Expected an object.");
-                if (bound.Keys.Any(fields.ContainsKey))
-                    throw ValueSchema.Error(
-                        "arguments",
-                        "A model cannot supply workflow-owned arguments."
-                    );
-                // The configured row already contains visit-resolved trusted literals.
-                foreach ((string name, ValueBinding binding) in bound)
-                {
-                    if (binding.Kind != "literal")
-                        throw new InvalidDataException("unresolved_trusted_argument");
-                    fields.Add(name, binding.Value);
-                }
-                arguments = JsonSerializer.SerializeToElement(fields);
-            }
+            (JsonElement arguments, JsonElement? delegation) =
+                CustomArguments.Resolve(row, callable.Binding, call);
             int round = c.GetProperty<int>("customRound");
             string bookmark =
                 WorkflowCall.WaitId(c.ExecutionRunId(), c.Id, round * 1024 + index + 1);
@@ -75,8 +57,9 @@ public abstract partial class CustomModelActivity
                     new(
                         round + "/" + call.CallId,
                         callable.Binding,
-                        target.Input.ToolInput(arguments)
-                    )
+                            target.Input.ToolInput(arguments),
+                            delegation
+                        ),
                 ],
                 true
             );
@@ -182,5 +165,38 @@ public abstract partial class CustomModelActivity
             .TryCallable(receipt.Binding, out CallableWorkflow? target))
             return target.ModelResult(receipt.Outcome, receipt.Output!);
         throw new InvalidDataException("custom_tool_receipt_unavailable");
+    }
+}
+
+file static class CustomArguments
+{
+    internal static (JsonElement Arguments, JsonElement? Delegation) Resolve(
+        WorkflowRow row,
+        string tool,
+        FunctionCallContent call
+    )
+    {
+        JsonElement arguments = JsonSerializer.SerializeToElement(call.Arguments);
+        JsonElement? delegation = row.SeparateDelegation(tool, ref arguments);
+        if (row.ArgumentsFor(tool) is { } bound)
+        {
+            Dictionary<string, JsonElement> fields =
+                arguments.Deserialize<Dictionary<string, JsonElement>>()
+                ?? throw ValueSchema.Error("arguments", "Expected an object.");
+            if (bound.Keys.Any(fields.ContainsKey))
+                throw ValueSchema.Error(
+                    "arguments",
+                    "A model cannot supply workflow-owned arguments."
+                );
+            // The configured row already contains visit-resolved trusted literals.
+            foreach ((string name, ValueBinding binding) in bound)
+            {
+                if (binding.Kind != "literal")
+                    throw new InvalidDataException("unresolved_trusted_argument");
+                fields.Add(name, binding.Value);
+            }
+            arguments = JsonSerializer.SerializeToElement(fields);
+        }
+        return (arguments, delegation);
     }
 }

@@ -13,6 +13,8 @@ internal sealed class ConnectionCapabilities(
     bool authenticated
 ) : IWorkflowResourceValidation
 {
+    /// <summary>Measures inference request sizes in bytes.</summary>
+    public int RequestBytes => Capacity.Current.RequestBytes;
     public string ProviderType => provider.Id;
     public bool Authenticated => authenticated;
     public bool SupportsReasoning => provider.SupportsReasoning;
@@ -104,10 +106,7 @@ internal sealed record Connection(
 internal sealed class ProviderConnections : IModelDiscovery, IDisposable
 {
     private readonly Dictionary<string, Connection> connections = new(StringComparer.Ordinal);
-    private readonly HttpClient http = new(
-        new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }
-    )
-    { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly HttpClient http = ProviderTransport.Create();
     private readonly ModelDiscovery discovery;
     private sealed record Entry(IChatClient Client) { public int Uses; public long Touched; }
     private readonly Dictionary<(string, string), Entry> clients = [];
@@ -198,6 +197,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
                 );
                 clients.Add(key, entry = new(client));
             }
+            InferenceCapabilities capabilities = connection.Adapter.Describe(model);
             entry.Uses++;
             entry.Touched = ++clock;
             return new(
@@ -205,13 +205,18 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
                 accounting,
                 run,
                 output,
-                Math.Max(16384, contextBytes + 256),
-                contextBytes,
-                () => { lock (clients) entry.Uses--; },
+                null,
+                capabilities.EffectiveBytes(contextBytes),
+                () =>
+                {
+                    lock (clients)
+                        entry.Uses--;
+                },
                 temperature,
                 reasoning,
                 connection.Adapter.DisableReasoningWithTools(model),
-                configure
+                configure,
+                capabilities.ContextTokens
             );
         }
     }
@@ -303,11 +308,26 @@ internal sealed class ModelDiscovery(
                 id =>
                 {
                     secrets.Reject(id);
-                    return new { id, capabilities = c.Adapter.Describe(id) };
+                    InferenceCapabilities model = c.Adapter.Describe(id);
+                    return new
+                    {
+                        id,
+                        capabilities = model with
+                        {
+                            RequestBytes = model.EffectiveBytes(),
+                        },
+                    };
                 }
-            ).ToArray();
-            var result = new { provider = name, status = "available", models };
-            lock (discovery) discovery[name] = (DateTimeOffset.UtcNow, result);
+                )
+                .ToArray();
+            var result = new
+            {
+                provider = name,
+                status = "available",
+                models,
+            };
+            lock (discovery)
+                discovery[name] = (DateTimeOffset.UtcNow, result);
             return result;
         }
         catch (HttpRequestException e) when (

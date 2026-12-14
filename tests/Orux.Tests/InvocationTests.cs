@@ -146,11 +146,50 @@ public sealed class InvocationTests : IDisposable
         Assert.Equal(2, store.GetUsage("owner", parent.RunId).ReportedInput);
         before = Revision(parent.RunId);
         store.RecordActivity(grandchild.RunId, "activity", "observation", "activity.started");
+        // Ordinary descendant evidence is not projected.
+        Assert.Equal(before, Revision(parent.RunId));
+    }
+
+    /// <summary>Checks that siblings cannot reuse unconfirmed reservations.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SiblingCannotSpendUnsettledOrUncertainReservation(bool confirmed)
+    {
+        store.BeginCalls(
+            parent.RunId,
+            "visit",
+            "bookmark",
+            [new("left", target.Binding, "\"left\""), new("right", target.Binding, "\"right\"")]
+        );
+        store.WaitQuestions(parent, ["visit"]);
+        Run left = store.Next()!.Value.Run;
+        Run right = store.Next()!.Value.Run;
+        string attempt = store.Reserve(left.RunId, 60000, 256);
         Assert.Equal(
-            before,
-            Revision(
-            parent.RunId
+            "input_budget_limit",
+            Assert
+                .Throws<InvalidOperationException>(() => store.Reserve(right.RunId, 6000, 256))
+                .Message
+        );
+        Assert.Equal(
+            confirmed,
+            store.Settle(
+                left.RunId,
+                attempt,
+                confirmed ? 200 : null,
+                confirmed ? 12 : null,
+                estimatedInput: true
         )
+        );
+        if (confirmed)
+            Assert.True(store.Settle(right.RunId, store.Reserve(right.RunId, 65336, 256), 100, 12));
+        else
+            Assert.Equal(
+                "usage_uncertain",
+                Assert
+                    .Throws<InvalidOperationException>(() => store.Reserve(right.RunId, 1, 1))
+                    .Message
         ); // Ordinary descendant evidence is not projected.
     }
 

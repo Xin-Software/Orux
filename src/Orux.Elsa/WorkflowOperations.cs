@@ -274,22 +274,27 @@ public partial class WorkflowBlock
     ) => new(
         diagnostic switch
         {
+            string s when s.StartsWith("capacity:", StringComparison.Ordinal) =>
+                "capacity_exceeded",
             "conversion" => "conversion_invalid",
             "tool_output" => "tool_output_invalid",
             "permission" => "permission_denied",
             "call_count" => "call_count_invalid",
-            _ => code
+            _ => code,
         },
         diagnostic switch
         {
+            string s when s.StartsWith("capacity:", StringComparison.Ordinal) => s[
+                "capacity:".Length..
+            ],
             "conversion" => "The value could not be converted to the requested type.",
             "tool_output" => "The tool returned a value incompatible with its output contract.",
             "permission" => "The required resource grant was denied.",
-            "context_limit" => "The explicit Context exceeds the configured " +
-                "provider request limit. No model request was dispatched.",
-            "call_count" => "Intelligent Dispatch requires exactly one callable selection. " +
-                "No children were admitted.",
-            _ => "The operation could not satisfy its declared contract."
+            "context_limit" => "The explicit Context exceeds the configured "
+                + "provider request limit. No model request was dispatched.",
+            "call_count" => "Intelligent Dispatch requires exactly one callable selection. "
+                + "No children were admitted.",
+            _ => "The operation could not satisfy its declared contract.",
         },
         new(context.ExecutionRunId(), context.Id)
     );

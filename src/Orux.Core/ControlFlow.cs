@@ -5,6 +5,9 @@ namespace Orux.Core;
 // Published graphs are immutable. Cache the analysis for the lifetime of each revision.
 internal sealed class ControlFlow
 {
+    internal Dictionary<string, string> ContextPaths { get; } = [];
+    internal Dictionary<string, string[]> Forks { get; } = [];
+    internal Dictionary<string, string> Convergences { get; } = [];
     internal const string Exit = "$finish";
     private static readonly ConditionalWeakTable<WorkflowDesign, ControlFlow> Plans = new();
     internal static ControlFlow For(WorkflowDesign graph) =>
@@ -91,6 +94,54 @@ internal sealed class ControlFlow
             // Join guarantees include every explicit handler and inferred bypass.
             Guaranteed[id] = Common(Routes(row), Guaranteed);
             Guaranteed[id].Add(id);
+        }
+
+        MapParallelContexts(rows);
+    }
+
+    private void MapParallelContexts(Dictionary<string, WorkflowRow> rows)
+    {
+        foreach (string fork in Order.Where(id => rows[id].Kind == "Parallel"))
+        {
+            WorkflowRoute[] arms = rows[fork]
+                .Routes.Where(r => r.Id is not ("failed" or "operational"))
+                .ToArray();
+            string? end = Order.FirstOrDefault(
+                id =>
+                rows[id].Kind is "Race" or "Join" or "Wait for settlement"
+                && arms.All(a => Guaranteed[a.To!].Contains(id))
+            );
+            if (end == null || !Convergences.TryAdd(end, fork))
+                throw new InvalidDataException(
+                    $"{fork} · Return may execute while another parallel branch remains "
+                        + "active. Multiple execution paths require an explicit Merge for "
+                        + "mutually exclusive alternatives or Join for parallel branches."
+                );
+            string prefix = ContextPaths.GetValueOrDefault(fork) ?? "";
+            Forks[fork] = arms.Select(a => prefix + "/" + fork + "/" + a.Id).ToArray();
+            for (int i = 0; i < arms.Length; i++)
+            {
+                MapArm(arms[i].To!, end, fork, prefix, Forks[fork][i]);
+            }
+        }
+    }
+
+    private void MapArm(string start, string end, string fork, string prefix, string path)
+    {
+        HashSet<string> visited = [];
+        Stack<string> pending = new();
+        pending.Push(start);
+        while (pending.TryPop(out string? id))
+        {
+            if (id == end || !visited.Add(id))
+                continue;
+            if ((ContextPaths.GetValueOrDefault(id) ?? "") != prefix)
+                throw new InvalidDataException(
+                    $"{fork} · Parallel context overlaps at {id} before {end}."
+                );
+            ContextPaths[id] = path;
+            foreach (string next in Forward[id])
+                pending.Push(next);
         }
     }
 

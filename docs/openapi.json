@@ -3,7 +3,7 @@
   "info": {
     "title": "Orux local service",
     "version": "0.9.0",
-    "description": "Explicit scheduling also supports cancellationSources (stable Cancel/Race activity IDs), independently typed Race ports and Wait for settlement. Cancellation is best effort, not confirmation of settlement. Loop selects one pinned callable body with repeatOutcome and a typed initial value; native Elsa While owns repetition. See docs/typed-workflows.md. The AI catalogue contains Managed Inference (String), Custom Inference (Context), Managed Agent (String), Custom Agent (Context), and Intelligent Dispatch (String). Custom activities return ContextResult and optionally assign contextWorkflow {binding,outcome,revision}; publication pins the revision and validates a Context input and selected Context output. Context is declared in shared contracts as {type:\"context\"}; the Context definition describes its wire value. Dispatch requires one assigned callable and has no free-text response port. initialize/capabilities exposes contextStructure, the server-owned structural view used to render nominal Context values in session, interaction and tool-input forms."
+    "description": "Explicit scheduling also supports cancellationSources (stable Cancel/Race activity IDs), independently typed Race ports and Wait for settlement. Cancellation is best effort, not confirmation of settlement. Loop selects one pinned callable body with repeatOutcome and a typed initial value; native Elsa While owns repetition. See docs/typed-workflows.md. The AI catalogue contains Managed Inference (String), Custom Inference (Context), Managed Agent (String), Custom Agent (Context), and Intelligent Dispatch (String). Custom activities return ContextResult and optionally assign contextWorkflow {binding,outcome,revision}; publication pins the revision and validates a Context input and selected Context output. Context is declared in shared contracts as {type:\"context\"}; the Context definition describes its wire value. Dispatch requires one assigned callable and has no free-text response port. initialize/capabilities exposes effective capacity and capacityCeilings in bytes, plus contextStructure, the server-owned structural view used to render nominal Context values in session, interaction and tool-input forms."
   },
   "components": {
     "schemas": {
@@ -51,6 +51,15 @@
       "Run": {
         "type": "object",
         "properties": {
+          "checkout": {
+            "type":"object",
+            "properties":{
+              "held":{"type":"boolean"},
+              "waiting":{"type":"boolean"},
+              "potentiallyModified":{"type":"boolean"},
+              "generations":{"type":"object","additionalProperties":{"type":"integer"}}
+            }
+          },
           "runId": {
             "type": "string"
           },
@@ -147,6 +156,11 @@
               "null"
             ]
           },
+          "environmentId": {"type":["string","null"]},
+          "workspaceId": {"type":"string"},
+          "draft": {"type":"boolean"},
+          "title": {"type":["string","null"]},
+          "archived": {"type":"boolean"},
           "workspace": {
             "type": "boolean"
           }
@@ -1166,7 +1180,7 @@
               },
               "text": {
                 "type": "string",
-                "maxLength": 8192
+                "maxLength": 4194304
               }
             },
             "required": [
@@ -1228,7 +1242,7 @@
               },
               "data": {
                 "type": "string",
-                "maxLength": 8192
+                "maxLength": 4194304
               },
               "mediaType": {
                 "enum": [
@@ -1278,7 +1292,7 @@
         "properties": {
           "messages": {
             "type": "array",
-            "maxItems": 128,
+            "maxItems": 1024,
             "items": {
               "$ref": "#/components/schemas/ContextMessage"
             }
@@ -1288,7 +1302,7 @@
           "messages"
         ],
         "additionalProperties": false,
-        "description": "Portable caller-owned Context, at most 65536 UTF-8 bytes. Call/result identity and role sequencing are server-validated. Provider continuation state is not author-editable."
+        "description": "Portable caller-owned Context, up to capacity.contextBytes in compact UTF-8 JSON (default 1048576 bytes). Call/result identity and role sequencing are server-validated. Provider continuation state is not author-editable."
       },
       "ModelResponse": {
         "type": "object",
@@ -1535,9 +1549,8 @@
                   "workflow": {
                     "type": "string"
                   },
-                  "modelProfile": {
-                    "type": "string"
-                  }
+                  "environmentId": {"type":"string","maxLength":48},
+                  "workspaceId": {"type":"string","maxLength":48}
                 },
                 "required": [],
                 "additionalProperties": false
@@ -1990,7 +2003,7 @@
         "summary": "Read capabilities",
         "responses": {
           "200": {
-            "description": "Read capabilities",
+            "description": "Effective request bytes inherit capacity.requestBytes. Explicit activity, model and provider limits may narrow it. inferenceBudget reports calls, cumulativeInput, cumulativeOutput and reuseSettledReservations for each execution tree. Estimated input tokens can differ from provider usage.",
             "content": {
               "application/json": {
                 "schema": {

@@ -25,7 +25,7 @@ public abstract partial class CustomModelActivity
                     AIFunctionFactory.CreateDeclaration(
                         callable.Name,
                         callable.Description,
-                        ModelTools.ModelParameters(callable.Input, row.ArgumentsFor(binding)),
+                        row.CallableParameters(binding, callable.Input),
                         null
                     )
                 );

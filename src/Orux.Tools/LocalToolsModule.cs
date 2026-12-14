@@ -1,8 +1,8 @@
+using Elsa.Features.Services;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Orux.Core;
 using Orux.Workflows;
-using Microsoft.Extensions.Configuration;
-using Elsa.Features.Services;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Orux.Tools;
 
@@ -16,6 +16,11 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
     public IReadOnlyDictionary<string, ModuleSetting> Settings { get; } =
         new Dictionary<string, ModuleSetting>
         {
+            ["shell_approval"] = new(
+                "Sandbox:ShellApproval",
+                "boolean",
+                "Require a fresh approval before each Shell invocation"
+            ),
             ["workspace"] = new(
                 "ORUX_WORKSPACE_TOOLS",
                 "string",
@@ -68,7 +73,7 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
                 "true",
                 StringComparison.OrdinalIgnoreCase
             ),
-            _ => throw new InvalidDataException("ORUX_WORKSPACE_TOOLS accepts read")
+            _ => throw new InvalidDataException("ORUX_WORKSPACE_TOOLS accepts read"),
         };
 
     /// <summary>Registers the enabled local tools and their resources.</summary>
@@ -82,24 +87,20 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
         string? path = config["ORUX_COMMANDS"];
         bool commandsEnabled = path != null;
         bool workspace = WorkspaceEnabled(config, commandsEnabled);
-        foreach (IRegisteredTool? tool in ToolRegistry.Load(
-            stateDirectory,
-            catalog.Secrets,
-            SandboxLimits.From(
-            config
+        var registry = EnvironmentRegistry.Read(stateDirectory);
+        foreach (
+            IRegisteredTool? tool in ToolRegistry
+                .Load(stateDirectory, catalog.Secrets, SandboxLimits.From(config))
+                .Cast<IRegisteredTool>()
+                .Concat(WorkspaceTools.Load(stateDirectory, catalog, registry))
+                .Concat(registry.Load(catalog, config.GetValue<bool>("Sandbox:ShellApproval")))
         )
-        ).Cast<IRegisteredTool>().Concat(
-            WorkspaceTools.Load(
-            stateDirectory,
-            catalog
-        )
-        ))
         {
-            if (Environment.UserName == "root" || tool is ToolPackage && (!File.Exists(
-                "/usr/bin/bwrap"
-            ) || !File.Exists(
-                "/usr/bin/prlimit"
-            )))
+            if (
+                Environment.UserName == "root"
+                || tool is ToolPackage
+                    && (!File.Exists("/usr/bin/bwrap") || !File.Exists("/usr/bin/prlimit"))
+        )
                 throw new InvalidDataException(
                     "Registered tools require Bubblewrap, prlimit and a non-root service account."
                 );
@@ -120,7 +121,7 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
             if (commandsEnabled)
                 catalog.Register("local", "orux-local-v2");
         }
-        if (services.Any(s => s.ImplementationInstance is ToolPackage or ProcessTool))
+        if (services.Any(s => s.ImplementationInstance is ToolPackage or ProcessTool or ShellTool))
         {
             foreach (bool store in new[] { false, true })
             {

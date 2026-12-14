@@ -1,6 +1,6 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Orux.Core;
-using System.Text.Json;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -150,11 +150,26 @@ public sealed partial class RunStore
             ) as string
                 ?? throw new ApiError(422, "invalid_record_cursor");
             List<ToolInvocationRecord> rows = writer.Rows(
-                projection + """
-                 SELECT * FROM tools WHERE $1 IS NULL OR started>$2 OR (started=$2 AND id>$1)
+                projection
+                    + """
+                SELECT tools.*,p.environment,p.workspace,p.access,p.exit_code,p.error
+                         FROM tools LEFT JOIN process_results p ON p.call=tools.id WHERE $1 IS
+                         NULL OR started>$2 OR (started=$2 AND id>$1)
                  ORDER BY started,id LIMIT $3
                 """,
-                ReadToolInvocation,
+                r =>
+                    ReadToolInvocation(r) with
+                    {
+                        Process = r.IsDBNull(17)
+                            ? null
+                            : new(
+                                r.GetString(17),
+                                Text(r, 18),
+                                r.GetString(19),
+                                (int?)Integer(r, 20),
+                                Text(r, 21)
+                            ),
+                    },
                 run,
                 after,
                 start,

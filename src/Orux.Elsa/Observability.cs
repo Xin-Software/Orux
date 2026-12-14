@@ -38,7 +38,7 @@ public sealed class ActivityEvidence(Catalog catalog) : IActivityExecutionPipeli
             );
             (string Run, string Block, string Visit)? previous = catalog.CurrentBlock.Value;
             if (context.Activity is WorkflowBlock)
-                catalog.CurrentBlock.Value = (run, activity, occurrence);
+                catalog.CurrentBlock.Value = (run, OwnerId(context), occurrence);
             Record("activity.started");
             using System.Diagnostics.Activity? span =
                 Observability.Source.StartActivity("workflow.activity");
@@ -61,6 +61,11 @@ public sealed class ActivityEvidence(Catalog catalog) : IActivityExecutionPipeli
             }
         }
     );
+    private static string OwnerId(ActivityExecutionContext context) =>
+        context.Activity is LoopIterationBlock
+            ? LoopIterationBlock.Owner(context).Activity.Id
+            : context.Activity.Id;
+
     private static void MarkResumed(ActivityExecutionContext context)
     {
         if (context.Activity is AsyncOperationBlock

@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import time
+import sys
 
 import websocket
 
@@ -14,11 +15,11 @@ from orux_transport import request
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("method", help="RPC method, or follow to observe execution records")
-    parser.add_argument("params", nargs="?", default="{}", help="JSON object")
+    parser.add_argument("params", nargs="?", default="{}", help="JSON object or - to read from standard input")
     parser.add_argument("--operator", action="store_true")
     parser.add_argument("--url", default=f"ws://127.0.0.1:{os.environ.get('ORUX_PORT', '7331')}/v1/ws")
     args = parser.parse_args()
-    params = json.loads(args.params)
+    params = json.load(sys.stdin) if args.params == "-" else json.loads(args.params)
     token = os.environ["ORUX_OPERATOR_TOKEN" if args.operator else "ORUX_RUNNER_TOKEN"]
     while True:
         try:

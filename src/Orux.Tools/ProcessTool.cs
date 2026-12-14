@@ -119,6 +119,8 @@ internal sealed class ProcessTool : GovernedTool
         ) != program.Digest)
             throw new InvalidDataException("tool_runtime_revision_changed");
         string workspace = ledger.SelectedWorkspace(run, false);
+        if (ledger.WorkspaceDirectory(run) != null)
+            throw new InvalidOperationException("tool_requires_full_workspace");
         string directory = arguments.GetProperty("workingDirectory").GetString()!;
         if (directory != ".")
             ContainedFile.Validate(directory);
@@ -137,16 +139,8 @@ internal sealed class ProcessTool : GovernedTool
         DirectoryInfo temp = Directory.CreateTempSubdirectory("orux-process-");
         try
         {
-            ContainedFile.CopyTree(
-                Path.Combine(
-                WorkspaceTools.Root(
-                state
-            ),
-                workspace
-            ),
-                temp.FullName,
-                cancellation
-            );
+            string source = WorkspaceFiles.Source(state, workspace);
+            ContainedFile.CopyTree(source, temp.FullName, cancellation);
             using SafeFileHandle check = ContainedFile.DirectoryHandle(temp.FullName, directory);
             CommandDefinition cmd = program.Command with
             {

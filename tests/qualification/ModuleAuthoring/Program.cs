@@ -3,6 +3,8 @@ using Orux.Workflows;
 using Qualification;
 
 List<IOruxModule> modules = SelectModules(args);
+if (args is ["--session-crash", var point])
+    modules = [new SessionCrash(point)];
 if (args.Contains("--ai"))
     modules.Add(new Orux.AI.AiModule());
 if (args.Contains("--completion-probe"))

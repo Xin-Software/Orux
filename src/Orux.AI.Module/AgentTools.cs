@@ -1,9 +1,9 @@
-using Orux.Core;
-using Orux.Workflows;
 using System.Text.Json;
 using Elsa.Workflows;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using Orux.Core;
+using Orux.Workflows;
 
 namespace Orux.AI;
 
@@ -40,7 +40,8 @@ internal sealed class RegisteredFunction(
 ) : AIFunction
 {
     internal bool FixtureJson =>
-        tool.Descriptor.Implementation == "external-process" || tool.Resource.Type == "command";
+        tool.Descriptor.Implementation is "external-process" or "mxc"
+        || tool.Resource.Type == "command";
     public override string Name => tool.Descriptor.Name;
     public override string Description => tool.Resource.Description;
     public override JsonElement JsonSchema => tool.Descriptor.InputSchema;

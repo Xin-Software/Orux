@@ -152,27 +152,17 @@ public sealed class ToolPackage : GovernedTool
         {
             string? scriptPath = await PrepareScript(temp, cancellation);
             string? workspace = PrepareWorkspace(temp, ledger, run, cancellation);
-            long sequence = 0;
-            ProcessObservation observed = await SandboxProcess.RunProcess(
-                workspace,
+            ProcessObservation observed = await PackageProcess.Execute(
                 command,
-                stdin,
-                cancellation,
-                exec.TimeoutSeconds,
+                exec,
+                workspace,
                 scriptPath,
-                exec.Protocol == "command" ? 32768 : 8192,
-                packaged: true,
-                limits: limits,
-                preview: exec.Protocol == "command"
-                    ? text =>
-                        ledger.Previews.Update(
-                            run,
-                            call,
-                            Interlocked.Increment(ref sequence),
-                            text,
-                            process: true
-                        )
-                    : null
+                stdin,
+                limits,
+                ledger,
+                run,
+                call,
+                cancellation
             );
             if (exec.Protocol == "command")
                 result = observed.Result(ledger, run, call);
@@ -222,12 +212,9 @@ public sealed class ToolPackage : GovernedTool
         if (manifest.Permissions.Workspace == "read")
         {
             string selected = ledger.SelectedWorkspace(run, false);
-            workspace = Path.Combine(temp.FullName, ".work");
-            ContainedFile.CopyTree(
-                Path.Combine(WorkspaceTools.Root(state!), selected),
-                workspace,
-                cancellation
-            );
+            if (ledger.WorkspaceDirectory(run) != null)
+                throw new InvalidOperationException("tool_requires_full_workspace");
+            workspace = WorkspaceFiles.Snapshot(state!, selected, temp, cancellation);
         }
         return workspace;
     }
@@ -266,5 +253,45 @@ file static class PackageRegistration
             Capabilities = descriptor,
         };
         return (descriptor, resource);
+    }
+}
+
+file static class PackageProcess
+{
+    internal static async Task<ProcessObservation> Execute(
+        CommandDefinition command,
+        Execution exec,
+        string? workspace,
+        string? scriptPath,
+        string stdin,
+        SandboxLimits limits,
+        IToolOperations ledger,
+        string run,
+        string call,
+        CancellationToken cancellation
+    )
+    {
+        long sequence = 0;
+        return await SandboxProcess.RunProcess(
+            workspace,
+            command,
+            stdin,
+            cancellation,
+            exec.TimeoutSeconds,
+            scriptPath,
+            exec.Protocol == "command" ? 32768 : Capacity.Current.ToolBytes,
+            packaged: true,
+            limits: limits,
+            preview: exec.Protocol == "command"
+                ? text =>
+                    ledger.Previews.Update(
+                        run,
+                        call,
+                        Interlocked.Increment(ref sequence),
+                        text,
+                        process: true
+                    )
+                : null
+        );
     }
 }

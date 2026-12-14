@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <None Update="runtime/**/*.py" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="Orux.Tests" />
+    <PackageReference Include="Microsoft.Mxc.Sdk" />
     <ProjectReference Include="../Orux.Elsa/Orux.Elsa.csproj" />
     <PackageReference Include="Tomlyn" />
   </ItemGroup>

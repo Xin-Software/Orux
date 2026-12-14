@@ -1,0 +1,38 @@
+ÉÅx@612c8c064e0029668c788315fc889998b2d137adac188941820585539ed68391êx$b4f21bcc-9ba2-450b-814c-3c72065853b1x)concept:engineering/architecture/overviewgConceptyZOrux is a local, single-host workflow runtime composed of shared hosting and transport, Elsa workflow execution, Orux SQLite application state, resource tooling and an optional AI module.
+
+## Responsibility boundaries
+
+- Elsa owns workflow definitions, native scheduling, bookmarks, run variables and native checkpoint state.
+- Orux SQLite owns execution records, sessions, admissions, invocation receipts, resource accounting and operational state.
+- The application host owns authentication, transport, configuration and module composition.
+- Module assemblies add typed activities and resources; they do not replace Elsa scheduling or the Orux application ledger.
+- The tools module validates and dispatches registered tools under a workspace and resource grant.
+- The AI module resolves providers and models, adapts provider protocols and owns Agent/Inference activity contracts.
+
+## Persistence invariant
+
+Elsa and Orux SQLite are separate stores. A single application transaction may update several Orux ledger rows, but it is not a shared transaction with Elsa's checkpoint. Correct recovery therefore distinguishes:
+
+1. admitted application work;
+2. persisted native Elsa state;
+3. committed execution evidence;
+4. confirmed side effects or external uncertainty.
+
+No component may infer that a native checkpoint proves an external effect, or that a missing optional evidence record proves missing execution.
+
+## Execution ownership
+
+A run pins its workflow revision at admission. A session can supply a default workflow. Only draft test sessions pin a revision. Schema 8 requires fresh state if a schema 7 database contains sessions.
+
+One invocation tree holds a session checkout at a time. Other sessions can use the same workspace concurrently. A child receives declared inputs and the intersection of applicable grants. Independent child sessions publish their own changes. Parent cancellation, child completion and uncertain effects remain separate states.
+
+Shell uses Microsoft Execution Container (MXC). The host withholds tools that require MXC if the isolation probe fails. Registered external packages keep their separate runner.
+
+Native bookmark resumes are serialized by Elsa's instance lock. Orux permits no distributed or multi-host database coordination. Recovery uses the exact pinned revision and independent evidence rather than replay of a native diagnostic history.
+
+## Extension boundaries
+
+Extension modules implement `IOruxModule`, register native activities and declare configuration and resource requirements. Public activity contracts remain schema-based and typed. Modules must not read or modify protected credentials or resource grants outside the host authority boundary.
+
+The Elsa 3.11 Dapper persistence provider is pinned. Any Elsa upgrade requires qualification of SQLite migrations, parent-workflow IDs, bookmark resume, native variables and strict join behavior.
+tCurrent architecturex1Migrated from engineering/architecture/README.md.fStablex!2026-12-13T23:31:28.1289903+00:00x!2026-12-14T11:17:36.7351238+00:00x@710c88496b101e6b201168fdf64b8fb4f7b2852a9b0f6a0164595e6024aa96ebhguidanceÖlarchitecturedelsakpersistenceiexecutiongmodulesâÉx*source:src/Orux.Hosting/HostApplication.csˆˆÉx+source:src/Orux.Hosting/Orux.Hosting.csprojˆˆÉx"source:src/Orux.Elsa/OruxModule.csˆˆÉx.source:src/Orux.Persistence.Sqlite/Sessions.csˆˆÉx9source:src/Orux.Persistence.Sqlite/WorkflowInvocations.csˆˆÉxsource:docs/architecture.mdˆˆÉx2source:docs/architecture/execution-environments.mdˆˆÉx%source:src/Orux.Tools/Environments.csˆˆÉx/source:src/Orux.Persistence.Sqlite/Checkouts.csˆˆÄÄ

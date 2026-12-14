@@ -91,7 +91,7 @@ def exercise(state):
         answer(api,restored,"keep","first-answer")
         assert finish(api,first)["result"]==1
         assert submit(api,counter["id"],"first",session=session["sessionId"])==first
-        for key,number,action in [("failed",2,"fail"),("cancelled",2,"cancel"),("next",2,"keep")]:
+        for key,number,action in [("failed",2,"fail"),("cancelled",3,"cancel"),("next",4,"keep")]:
             run=submit(api,counter["id"],key,session=session["sessionId"])
             q=waiting(api,run);assert q["description"]==f"Count {number}",q
             if action=="cancel":api("run/cancel",runId=run)
@@ -101,12 +101,12 @@ def exercise(state):
         other=api("session/start",workflow=counter["id"])["sessionId"]
         run=submit(api,counter["id"],"other",session=other)
         q=waiting(api,run);assert q["description"]=="Count 1";answer(api,q,"keep","other-answer");assert finish(api,run)["result"]==1
-        # Pinned session declarations do not adopt later drafts/revisions.
+        # A new invocation uses the currently published revision.
         updated=copy.deepcopy(counter);updated["title"]="Changed counter"
         next_version=publish(api,updated,published["revision"])
         run=submit(api,counter["id"],"pinned",session=session["sessionId"])
-        assert api("run/get",runId=run)["workflowVersion"]==session["workflowVersion"]
-        q=waiting(api,run);assert q["description"]=="Count 3";answer(api,q,"keep","pinned-answer");finish(api,run)
+        assert api("run/get",runId=run)["workflowVersion"]!=session["workflowVersion"]
+        q=waiting(api,run);assert q["description"]=="Count 5";answer(api,q,"keep","pinned-answer");finish(api,run)
         definition=dict(id="ReviewResult",description="Review result",schema={"type":"object","properties":{"accepted":{"type":"boolean"},"summary":{"type":"string"}},"required":["accepted","summary"],"additionalProperties":False})
         assert api("type/register",**definition)["revision"]==1
         typed=typed_graph("typed-session-review",[
@@ -144,9 +144,9 @@ def exercise(state):
         api("workflow/manage/unpublish",id=counter["id"],revision=next_version["revision"],published=next_version["basis"])
         assert not any(w["name"]==counter["id"] for w in api("workflow/list"))
         assert api("workflow/manage/get",id=counter["id"])["draft"]
-        run=submit(api,counter["id"],"after-unpublish",session=session["sessionId"])
-        assert api("run/get",runId=run)["workflowVersion"]==session["workflowVersion"]
-        q=waiting(api,run);answer(api,q,"keep","last-answer");assert finish(api,run)["result"]==4
+        try:submit(api,counter["id"],"after-unpublish",session=session["sessionId"])
+        except ValueError:pass
+        else:raise AssertionError("Unpublished workflow admitted")
 
 
 if __name__ == "__main__":

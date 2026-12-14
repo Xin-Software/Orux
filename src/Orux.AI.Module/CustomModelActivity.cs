@@ -97,7 +97,7 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
     {
         WorkflowRow row = Row(c);
         JsonElement current = WorkflowValues.WorkingContext(c, row.Id);
-        ContextContract.Validate(current, allowPendingCalls: false);
+        ContextContract.Validate(current, allowPendingCalls: false, policy: Capacity.Current);
         c.SetProperty("customPhase", "model");
         await StartOperation(c, row, current.GetRawText());
     }
@@ -146,6 +146,22 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
             await Follow(c, row, result, ["done"]);
             return;
         }
+        // Check the entire batch before admitting even its first effect.
+        Catalog catalog = c.GetRequiredService<Catalog>();
+        var callableNames = (row.Tools ?? [])
+            .Select(
+                binding =>
+                    catalog.TryCallable(binding, out CallableWorkflow? target) ? target.Name : null
+            )
+            .ToHashSet();
+        foreach (FunctionCallContent call in calls)
+            Capacity.Check(
+                "tool arguments",
+                Capacity.Size(JsonSerializer.SerializeToElement(call.Arguments)),
+                callableNames.Contains(call.Name)
+                    ? Capacity.Current.EnvelopeBytes
+                    : Capacity.ToolArgumentBytes
+            );
         // Only this settled, newly received response establishes actionable calls.
         // Historical calls in author-supplied Context are never scanned for execution.
         c.SetProperty("customCalls", JsonSerializer.Serialize(calls, WorkflowDesign.Json));
@@ -156,11 +172,8 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
     private void Append(ActivityExecutionContext c, IEnumerable<ChatMessage> messages)
     {
         WorkflowRow row = Row(c);
-        IReadOnlyList<ChatMessage> prior = ContextMessages.Read(
-            WorkflowValues.WorkingContext(c, row.Id),
-            forRequest: false
-        );
-        WorkflowValues.WorkingContext(c, row.Id, ContextMessages.Write(prior.Concat(messages)));
+        JsonElement prior = WorkflowValues.WorkingContext(c, row.Id);
+        WorkflowValues.WorkingContext(c, row.Id, ContextMessages.Append(prior, messages));
     }
 
 }

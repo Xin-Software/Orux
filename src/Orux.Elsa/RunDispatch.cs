@@ -1,14 +1,14 @@
 using System.Text.Json;
-using Orux.Core;
-using Microsoft.Extensions.DependencyInjection;
 using Elsa.Workflows;
 using Elsa.Workflows.Management;
+using Elsa.Workflows.Management.Entities;
 using Elsa.Workflows.Management.Filters;
 using Elsa.Workflows.Models;
 using Elsa.Workflows.Runtime;
 using Elsa.Workflows.Runtime.Messages;
-using Elsa.Workflows.Management.Entities;
 using Elsa.Workflows.State;
+using Microsoft.Extensions.DependencyInjection;
+using Orux.Core;
 
 namespace Orux.Workflows;
 
@@ -133,7 +133,7 @@ public sealed partial class Execution
                 SchedulingWorkflowInstanceId = origin.Parent,
                 SchedulingActivityExecutionId = origin.Visit,
                 SchedulingCallStackDepth = origin.Depth,
-                Input = input
+                Input = input,
             },
             ct
         );
@@ -166,7 +166,7 @@ public sealed partial class Execution
                 new RunWorkflowInstanceRequest
                 {
                     BookmarkId = state.Bookmarks.Single(b => b.ActivityInstanceId == visit).Id,
-                    Input = input
+                    Input = input,
                 },
                 ct
             );
@@ -196,7 +196,7 @@ public sealed partial class Execution
             store.Observe(run, "uncertain");
             return;
         }
-        blocks.WaitQuestions(run, ordinary);
+        blocks.WaitQuestions(run, ordinary, ordinary.Length == state.Bookmarks.Count());
     }
 
     private void ObserveOperation(Run run, object? terminal)

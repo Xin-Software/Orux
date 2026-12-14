@@ -36,9 +36,6 @@ public interface ISessionStore
     /// <summary>Indicates whether the run can use the given model alias.</summary>
     bool AllowsModel(string run, string alias);
 
-    /// <summary>Reads the chat messages available to the run.</summary>
-    List<(bool User, string Text)> ChatHistory(string run);
-
     /// <summary>Gets the default session identifier for the owner.</summary>
     string? Default(string owner);
 
@@ -53,7 +50,8 @@ public interface ISessionStore
         string owner,
         string workflow,
         string? draftVersion = null,
-        string? workspaceId = null
+        string? workspaceId = null,
+        string? environmentId = null
     );
 
     /// <summary>Loads a checkpoint with the expected model binding.</summary>
@@ -61,9 +59,6 @@ public interface ISessionStore
 
     /// <summary>Stages a checkpoint for the activity and its model binding.</summary>
     void StageCheckpoint(string run, string activity, string binding, string value);
-
-    /// <summary>Pins older sessions to a workflow revision.</summary>
-    void PinOlderSessions();
 }
 
 /// <summary>A text or structured part of a prompt or model response.</summary>
@@ -112,7 +107,8 @@ public interface IResourceAccounting
         long? cached = null,
         long? reasoning = null,
         double? elapsedMs = null,
-        string? finish = null
+        string? finish = null,
+        bool estimatedInput = false
     );
 }
 
@@ -239,6 +235,9 @@ public interface IRunDispatch
 /// <summary>Stores workflow values, visit evidence, and pending questions.</summary>
 public interface IBlockState
 {
+    /// <summary>Reconciles branch state and returns any session conflict.</summary>
+    string? SessionBoundary(string run, string block, string? winner = null);
+
     /// <summary>Gets the workflow revision pinned to the run.</summary>
     string BlockVersion(string run);
 
@@ -320,7 +319,7 @@ public interface IBlockState
     string? ResolvedVisit(string run, IEnumerable<string> visits);
 
     /// <summary>Records that the run is waiting for the listed visits.</summary>
-    void WaitQuestions(Run run, IEnumerable<string> visits);
+    void WaitQuestions(Run run, IEnumerable<string> visits, bool quiescent = false);
 }
 
 /// <summary>Authorizes and records resources used by runs.</summary>
@@ -341,6 +340,12 @@ public interface IToolOperations : IResourceUse
 {
     /// <summary>Gets the workspace path for a run.</summary>
     string Workspace(string run);
+    /// <summary>Lists the tool contracts available to the run.</summary>
+    object AssignedContracts(string run);
+    /// <summary>Resolves the environment and access for a run.</summary>
+    EnvironmentAccess SelectedEnvironment(string run);
+    /// <summary>Gets the directory that the parent delegated.</summary>
+    string? WorkspaceDirectory(string run);
 
     /// <summary>Gets the selected workspace for the requested access mode.</summary>
     string SelectedWorkspace(string run, bool write);
@@ -363,6 +368,14 @@ public interface IToolOperations : IResourceUse
 
     /// <summary>Starts a local tool call and returns its identifier.</summary>
     string BeginLocalCall(string run, string? toolName = null);
+    /// <summary>Records the process outcome for a local call.</summary>
+    void SettleProcess(
+        string run,
+        string call,
+        EnvironmentAccess access,
+        int? exitCode,
+        string? error
+    );
 
     /// <summary>Records intent to execute the local tool call.</summary>
     void LocalIntent(string run, string call);

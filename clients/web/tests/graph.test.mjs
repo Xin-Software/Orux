@@ -143,3 +143,35 @@ test("removing a block clears only its cancellation subscriptions", () => {
   assert.equal(graph.row("untouched").routes[0].to, "other");
   assert.equal(Object.hasOwn(graph.row("no-sources"), "cancellationSources"), false);
 });
+
+test("removing a data edge preserves a newer binding and other object inputs", async () => {
+  const { disconnectRelationship } = await import("../static/relationships.mjs");
+  const previous = "ports.previous.done";
+  const current = "ports.current.done";
+  const newerBinding = {kind:"reference",source:current};
+  const literal = {kind:"literal",value:0};
+  const row = {
+    value: {kind:"object",properties:{count:newerBinding,limit:literal}},
+  };
+
+  disconnectRelationship(row,"property:count",previous,"data");
+  disconnectRelationship(row,"property:limit",previous,"data");
+  assert.deepEqual(row.value.properties,{count:newerBinding,limit:literal});
+
+  disconnectRelationship(row,"property:count",current,"data");
+  assert.deepEqual(row.value.properties,{limit:literal});
+});
+
+test("removing a stale data edge does not clear a whole-value replacement", async () => {
+  const { disconnectRelationship } = await import("../static/relationships.mjs");
+  const previous = "ports.previous.done";
+  const current = "ports.current.done";
+  const replacement = {kind:"reference",source:current};
+  const row = {value:replacement};
+
+  disconnectRelationship(row,"value",previous,"data");
+  assert.deepEqual(row.value,replacement);
+
+  disconnectRelationship(row,"value",current,"data");
+  assert.equal(Object.hasOwn(row,"value"),false);
+});

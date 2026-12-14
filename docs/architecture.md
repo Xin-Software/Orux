@@ -4,6 +4,8 @@
 
 Start at Cylon `concept:engineering/overview` for the durable invariants and their source references. This page provides a source-oriented map for contributors and module authors.
 
+See [execution environments and session state](architecture/execution-environments.md) and [capacity accounting](architecture/capacity.md).
+
 ## Implemented architecture
 
 The base and AI executables each compose one local service. Both use the same HTTP and RPC host, Elsa runtime and application ledger. The AI executable adds the AI module. The server reopens the paired Elsa and Orux databases on restart.
@@ -13,7 +15,7 @@ The base and AI executables each compose one local service. Both use the same HT
 | Orux.Core | Plain .NET execution contracts, resource metadata, grants, principal, catalog and persisted authoring types. |
 | Orux.Elsa | Native activities, descriptor discovery, definition import, bookmark handling and execution coordination. Its persistence dependencies are Core interfaces. |
 | Orux.Persistence.Sqlite | Execution records, operational state and accounting. Commands share one write transaction when multiple records must agree. |
-| Orux.Tools | Independently registered workspace tools, Bubblewrap isolation and network controls. |
+| Orux.Tools | Independently registered workspace tools, MXC Shell containment and network controls. |
 | Orux.Hosting | Shared bootstrap, transports, authentication, telemetry and wiring for the two databases. Owns the optional external delegation HTTP adapter. |
 | Orux.AI.Module | Agent and inference activities, provider registration, model resolution and Agent Framework tool adapters. |
 | Orux.Service and Orux.AI | The original deployment entry points. The base executable has no AI SDK dependency. |
@@ -46,7 +48,7 @@ The catalogue holds immutable designs in a bounded revision cache. Repeated exec
 
 ## Execution and recovery
 
-A session pins a published workflow revision. A run represents one admission. An invocation associates two runs with the calling activity occurrence. Child runs have independent Elsa instances, workspaces, interactions, evidence and grants. The ledger intersects resource grants at execution time and accounts for usage across the tree. Callable blocks and model tools share the same admission and delivery contract. [Callable workflows](workflow-invocation.md)
+A session holds interaction state independently of workflows. A run pins one published revision at admission. An invocation associates two runs with the calling activity occurrence. Child runs have independent Elsa instances, isolated session contexts, interactions, evidence and grants. The ledger intersects resource grants at execution time and accounts for usage across the tree. Callable blocks and model tools share the same admission and delivery contract. [Callable workflows](workflow-invocation.md)
 
 One writer coordinates the application transactions for idempotency, admission, child edges, journal entries, resource consumption and session advancement. Elsa persists instance and bookmark state separately. Recovery checks the exact workflow revision and independent evidence. When Elsa retains an already consumed delivery bookmark, the parent becomes uncertain and the child result remains inspectable. [Back up and restore](administration.md#back-up-and-restore)
 

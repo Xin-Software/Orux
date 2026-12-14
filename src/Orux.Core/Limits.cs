@@ -13,19 +13,19 @@ namespace Orux.Core;
 /// <param name="ProviderSeconds">The provider request timeout in seconds.</param>
 /// <param name="ReuseSettledReservations">Whether settled reservations can be reused.</param>
 public sealed record ExecutionLimits(
-    int Calls = 4,
+    int Calls = 12,
     int CumulativeInput = 65536,
-    int CumulativeOutput = 1024,
+    int CumulativeOutput = 4096,
     int Activities = 128,
     int Tools = 8,
     int RunAgeSeconds = 3600,
     int ProviderSeconds = 30,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    bool ReuseSettledReservations = false
+        bool ReuseSettledReservations = true
 )
 {
     /// <summary>The maximum serialized context size in bytes.</summary>
-    public const int MaximumContextBytes = 64 * 1024;
+    public const int MaximumContextBytes = Capacity.MaxRequest;
 
     /// <summary>Loads execution limits or uses defaults when no file is supplied.</summary>
     public static ExecutionLimits Load(string? file)

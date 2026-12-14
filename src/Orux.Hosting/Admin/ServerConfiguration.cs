@@ -76,6 +76,23 @@ internal static class ServerConfiguration
             "Event submission credential"
         ),
         ["server.port"] = new("ORUX_PORT", "integer", "Loopback listener"),
+        ["capacity.context_bytes"] = new(
+            "ORUX_CONTEXT_BYTES",
+            "integer",
+            "Context capacity in bytes"
+        ),
+        ["capacity.value_bytes"] = new("ORUX_VALUE_BYTES", "integer", "Value capacity in bytes"),
+        ["capacity.request_bytes"] = new(
+            "ORUX_REQUEST_BYTES",
+            "integer",
+            "Request capacity in bytes"
+        ),
+        ["capacity.response_bytes"] = new(
+            "ORUX_RESPONSE_BYTES",
+            "integer",
+            "Response capacity in bytes"
+        ),
+        ["capacity.tool_bytes"] = new("ORUX_TOOL_BYTES", "integer", "Tool capacity in bytes"),
         ["execution.slots"] = new("ORUX_EXECUTION_SLOTS", "integer", "Concurrent root executions"),
         ["storage.database_limit_mib"] = new(
             "ORUX_DATABASE_MIB",

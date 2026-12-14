@@ -1,5 +1,5 @@
-using Orux.Core;
 using Microsoft.Data.Sqlite;
+using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -22,8 +22,10 @@ public sealed partial class RunStore
     public IResourceAccounting Accounting => accounting;
     /// <summary>Gets the workflow definition store.</summary>
     public IWorkflowDefinitions Definitions { get; }
+    private readonly Lock wakeLock = new();
+    private bool disposed;
     private readonly SemaphoreSlim wake = new(0, 8);
-    internal const int SupportedSchema = 7;
+    internal const int SupportedSchema = 8;
     private const string Columns =
         "id,workflow,version,state,created,result,session,CASE WHEN result IS NOT NULL THEN "
         + "(SELECT CASE WHEN json_valid(body) THEN json_type(body,'$.customProperties.oruxData') "
@@ -58,6 +60,9 @@ public sealed partial class RunStore
             "Application database limit must be 1 to 16384 MiB"
         );
         db.Open();
+        // A native cancellation turn must not decide uncertainty while a live
+        // operation is still closing pipes and recording its settlement.
+        db.CreateFunction<string, bool>("orux_active_operation", Active.HasOperation);
         writer = new(db);
         accounting = new(writer, Limits, InvocationPolicyCurrent, Catalog, captureEvidence);
         Definitions = new SqliteWorkflowDefinitions(writer);
@@ -66,13 +71,7 @@ public sealed partial class RunStore
             throw new InvalidDataException("Application database already exceeds configured limit");
         writer.Exec("PRAGMA journal_mode=WAL");
         writer.Exec("PRAGMA foreign_keys=ON");
-        if (Convert.ToInt32(writer.Scalar("PRAGMA user_version")) > SupportedSchema)
-            throw new InvalidOperationException("Unsupported application database version");
-        int schema = Convert.ToInt32(writer.Scalar("PRAGMA user_version"));
-        if (schema is not (0 or 7))
-            throw new InvalidDataException(
-            "Obsolete development database. Reset Orux state before starting the typed-only server."
-        );
+        int schema = CheckSchema();
         if (schema == 0)
             writer.Write(
             () => writer.Exec(
@@ -89,12 +88,9 @@ public sealed partial class RunStore
             CREATE TABLE mutation_receipts(run TEXT REFERENCES runs(id),visit TEXT,variable TEXT NOT
             NULL,value TEXT NOT NULL,PRIMARY KEY(run,visit));
             CREATE TABLE sessions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,workflow TEXT NOT
-            NULL,revision INTEGER NOT NULL DEFAULT 0,
-                binding TEXT,checkpoint TEXT);
-            CREATE TABLE session_updates(run TEXT PRIMARY KEY REFERENCES runs(id),binding TEXT NOT
-            NULL,checkpoint TEXT NOT NULL);
+                    NULL,revision INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE preferences(owner TEXT PRIMARY KEY,workflow TEXT);
-            PRAGMA user_version=7;
+                    PRAGMA user_version=8;
             """
         )
         );
@@ -205,12 +201,39 @@ public sealed partial class RunStore
         InitializeInvocations();
         InitializeWorkflows();
         accounting.InitializeUsage();
+        InitializeCheckouts();
+        Active.CancellationSettled += Wake;
+        if (schema == 7)
+            writer.Exec("PRAGMA user_version=8");
+    }
+
+    private int CheckSchema()
+    {
+        int schema = Convert.ToInt32(writer.Scalar("PRAGMA user_version"));
+        if (schema > SupportedSchema)
+            throw new InvalidOperationException("Unsupported application database version");
+        if (schema == 7 && writer.Scalar("SELECT 1 FROM sessions LIMIT 1") != null)
+            throw new InvalidDataException(
+                "Legacy workflow-pinned sessions. Drain and archive state before "
+                    + "upgrading to independent sessions."
+            );
+        if (schema is not (0 or 7 or SupportedSchema))
+            throw new InvalidDataException(
+                "Obsolete development database. Reset Orux state before "
+                    + "starting the typed-only server."
+            );
+        return schema;
     }
 
     /// <summary>Releases the database connection and dispatch signal.</summary>
     public void Dispose()
     {
+        Active.CancellationSettled -= Wake;
         db.Dispose();
-        wake.Dispose();
+        lock (wakeLock)
+        {
+            disposed = true;
+            wake.Dispose();
+        }
     }
 }

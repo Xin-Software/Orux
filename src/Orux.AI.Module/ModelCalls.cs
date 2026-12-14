@@ -1,10 +1,10 @@
-using Orux.Core;
-using Orux.Workflows;
 using System.Text.Json;
 using Elsa.Extensions;
 using Elsa.Workflows;
 using Elsa.Workflows.Models;
 using Microsoft.Extensions.AI;
+using Orux.Core;
+using Orux.Workflows;
 
 namespace Orux.AI;
 
@@ -49,13 +49,18 @@ public abstract partial class CallableModelActivity
         {
             throw new InvalidDataException("dispatch_requires_single_call")
             {
-                Data = { ["orux.diagnostic"] = "call_count" }
+                Data = { ["orux.diagnostic"] = "call_count" },
             };
         }
         if (checkpoint != null)
+        {
             catalog.Secrets.Reject(checkpoint);
-        if (checkpoint != null && System.Text.Encoding.UTF8.GetByteCount(checkpoint) > 65536)
-            throw new InvalidDataException("session_limit");
+            Capacity.Check(
+                "checkpoint",
+                System.Text.Encoding.UTF8.GetByteCount(checkpoint),
+                Capacity.Current.ContextBytes
+            );
+        }
         WorkflowCall[] batch = pending.Select(call => calls.Bind(call, round)).ToArray();
         string bookmark = WorkflowCall.WaitId(run, c.Id, round);
         c.GetRequiredService<IWorkflowInvocations>().BeginCalls(run, c.Id, bookmark, batch, true);
@@ -90,6 +95,7 @@ file sealed class ModelCalls(
         )
             throw ValueSchema.Error("dispatch", "The response selected an unknown callable.");
         JsonElement args = JsonSerializer.SerializeToElement(call.Arguments);
+        JsonElement? delegation = row.SeparateDelegation(target.Binding, ref args);
         if (row.ArgumentsFor(target.Binding) is { } bound)
         {
             IBlockState db = c.GetRequiredService<IBlockState>();
@@ -110,7 +116,8 @@ file sealed class ModelCalls(
         return new WorkflowCall(
             round + "/" + call.CallId,
             target.Binding,
-            target.Input.ToolInput(args)
+            target.Input.ToolInput(args),
+            delegation
         );
     }
 }

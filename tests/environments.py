@@ -1,0 +1,471 @@
+"""Disposable operator-provisioned home and project. Never point at live data."""
+
+import json
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import websocket
+from registered_tools import HOST, open_service, request
+
+home, project = map(Path, sys.argv[1:3])
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    env = {
+        **os.environ,
+        "ORUX_STATE": str(root / "state"),
+        "XDG_CONFIG_HOME": str(root / "config"),
+        "ORUX_OPERATOR_TOKEN": secrets.token_hex(32),
+        "ORUX_RUNNER_TOKEN": secrets.token_hex(32),
+        "ORUX_CAPTURE_EVIDENCE": "false",
+        "ORUX_PROVIDER": "fixture",
+        "TEST_SECRET": "private",
+    }
+
+    def admin(*args):
+        return subprocess.check_output([HOST, "--admin", *args], env=env, text=True)
+
+    admin("setup", "--non-interactive")
+    with (root / "config/orux/config.toml").open("a") as config:
+        config.write(
+            '\n[access]\nrunner_grants=["model/default","tool/shell","workspace/code","environment/dev"]\noperator_grants=["workflow/shell-agent","model/default","tool/shell","workspace/code","workspace-write/code","environment/dev","tool/workspace_read","tool/workspace_patch"]\n'
+        )
+    # Existing hard links cross an inode boundary that pathname policy cannot hide.
+    marker = root / "private"
+    marker.write_text("private")
+    os.link(marker, project / "hardlink")
+    try:
+        admin("workspace", "register", "code", str(project))
+        raise AssertionError("registration allowed an external hard link")
+    except subprocess.CalledProcessError:
+        (project / "hardlink").unlink()
+    admin("workspace", "register", "code", str(project))
+
+    def register(*args):
+        admin("environment", "register", "dev", str(home), *args)
+
+    register()
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+
+    def start():
+        global ws, proc
+        proc = subprocess.Popen([HOST, "--admin", "run", "--port", str(port)], env=env)
+        for _ in range(120):
+            try:
+                ws = open_service(
+                    f"ws://127.0.0.1:{port}/v1/ws", env["ORUX_OPERATOR_TOKEN"]
+                )
+                return
+            except (OSError, websocket.WebSocketBadStatusException):
+                if proc.poll() is not None:
+                    raise RuntimeError("server exited")
+                time.sleep(0.1)
+        raise RuntimeError("timeout")
+
+    def stop():
+        ws.close()
+        proc.kill()
+        proc.wait(timeout=10)
+
+    def rpc(method, **params):
+        return request(ws, method, params)
+
+    def tool(name):
+        return rpc("workflow/manage/tool-test-session", tool=name, environmentId="dev")[
+            "sessionId"
+        ]
+
+    def submit(session, args):
+        return rpc(
+            "run/submit",
+            sessionId=session,
+            input={"value": args},
+            idempotencyKey=secrets.token_hex(16),
+        )["runId"]
+
+    def run(session, **args):
+        rid = submit(session, args)
+        for _ in range(400):
+            result = rpc("run/get", runId=rid)
+            if result["state"] == "completed":
+                if result["checkout"]["held"]:
+                    time.sleep(0.025)
+                    continue
+                return result["result"]
+            assert result["state"] in ["queued", "running", "resuming", "suspended"], (
+                result,
+                rpc("execution/tools", executionId=rid),
+            )
+            time.sleep(0.025)
+        raise RuntimeError("run timeout")
+
+    start()
+    try:
+        shell = tool("shell")
+        assert (
+            run(shell, command="pwd; test ! -e /workspace")["stdout"]
+            == str(home) + "\n"
+        )
+        stop()
+        admin("environment", "retire", "dev")
+        register("code", "read")
+        config_path = root / "config/orux/config.toml"
+        base = config_path.read_text()
+        config_path.write_text(base + "\n[modules.local_tools]\nshell_approval=true\n")
+        start()
+        shell = tool("shell")
+        rid = submit(shell, {"command": "touch forbidden"})
+        for _ in range(150):
+            prompts = rpc("interaction/list", runId=rid)
+            status = rpc("run/get", runId=rid)
+            if (
+                prompts
+                and prompts[0]["state"] == "pending"
+                and not status["checkout"]["held"]
+            ):
+                break
+            time.sleep(0.04)
+        else:
+            raise AssertionError(("No quiet approval", status, prompts))
+        rpc(
+            "interaction/respond",
+            interactionId=prompts[0]["interactionId"],
+            response="approve",
+            expectedRevision=1,
+            idempotencyKey="approve-once",
+        )
+        for _ in range(150):
+            status = rpc("run/get", runId=rid)
+            if status["state"] == "completed" and not status["checkout"]["held"]:
+                break
+            time.sleep(0.04)
+        assert status["state"] == "completed" and status["result"]["exitCode"] != 0, (
+            status
+        )
+        record = rpc("execution/tools", executionId=rid)["items"][0]
+        assert (
+            record["approved"]
+            and record["process"]["access"] == "read"
+            and record["settled"]
+        ), record
+        assert not (project / "forbidden").exists()
+        stop()
+        admin("environment", "retire", "dev")
+        register(
+            "code",
+            "write",
+            "--share-write=source/.git",
+            "--share-read=reference",
+            "--timeout=90",
+        )
+        config_path.write_text(base)
+        start()
+        shell = tool("shell")
+        result = run(
+            shell,
+            command="""set -e
+test -z "$TEST_SECRET"
+test ! -e /proc/1/root/etc/passwd
+test ! -e /etc/passwd
+test ! -e /run/docker.sock
+test -d "$PWD"
+python -m xeris --help >/dev/null
+cat > "$HOME/check.py" <<'PYTHON'
+import xeris
+from xeris.filesystem import create_file
+assert xeris.runtime()['access']=='write'
+create_file('example.txt','demo',overwrite=True)
+print('ok')
+PYTHON
+python "$HOME/check.py"
+echo 'raise Exception()' > json.py
+exit 7""",
+        )
+        assert result["exitCode"] == 7 and result["stdout"] == "ok\n", result
+        stop()
+        start()
+        assert run(shell, command='cat "$HOME/check.py" | wc -l')["exitCode"] == 0
+        design = json.loads(
+            (
+                Path(__file__).resolve().parents[1]
+                / "examples/tool-platform/workflows/shell-agent.json"
+            ).read_text()
+        )
+        design["callable"]["grants"] = [
+            "model/default",
+            "environment/dev",
+            "workspace/code",
+            "workspace-write/code",
+            "tool/shell",
+        ]
+        key = design["id"]
+        rev = rpc("workflow/manage/save", id=key, revision=0, design=design)["revision"]
+        assert not rpc("workflow/manage/check", id=key, revision=rev)["errors"]
+        published = rpc("workflow/manage/publish", id=key, revision=rev)
+        if web := os.getenv("ORUX_TEST_WEB"):
+            from playwright.sync_api import expect, sync_playwright
+
+            client = subprocess.Popen(
+                [web, "--no-browser", "--port", "0"],
+                env=env,
+                text=True,
+                stdout=subprocess.PIPE,
+            )
+            try:
+                entry = next(
+                    s.strip()
+                    for s in client.stdout
+                    if s.startswith("http://127.0.0.1:")
+                )
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch()
+                    page = browser.new_page()
+                    page.set_default_timeout(8000)
+                    page.goto(entry)
+                    page.get_by_label("Display name").fill("Disposable environment")
+                    page.get_by_label("Server address").fill(f"http://127.0.0.1:{port}")
+                    page.get_by_label("Runner token").fill(env["ORUX_RUNNER_TOKEN"])
+                    page.get_by_role("button", name="Save and connect").click()
+                    page.get_by_role("link", name="Sessions", exact=True).click()
+                    page.get_by_label("Published workflow").select_option(key)
+                    page.get_by_label("Execution environment").select_option("dev")
+                    page.get_by_role("button", name="New session").click()
+                    page.get_by_text("Session settings").click()
+                    expect(
+                        page.get_by_text("Environment · dev", exact=True)
+                    ).to_be_visible()
+                    expect(
+                        page.get_by_text("Workspace · code", exact=True)
+                    ).to_be_visible()
+                    browser.close()
+            finally:
+                client.terminate()
+                client.wait(timeout=10)
+        agent = rpc("session/start", workflow=key, environmentId="dev")["sessionId"]
+        rid = submit(agent, json.dumps({"command": "echo composed"}))
+        for _ in range(200):
+            response = rpc("run/get", runId=rid)
+            if response["state"] not in ["queued", "running", "resuming", "suspended"]:
+                break
+            time.sleep(0.04)
+        assert (
+            response["state"] == "completed"
+            and json.loads(response["result"])["stdout"] == "composed\n"
+        ), response
+        # Worktrees are prepared by an ordinary shell. Each native child sees a
+        # distinct directory, with no implicit access to shared repository metadata.
+        from workflow_invocation import (
+            caller,
+            finish,
+            publish,
+            ret,
+            route,
+            row,
+            typed_graph,
+        )
+
+        setup = run(
+            shell,
+            command="""set -e
+mkdir reference
+echo reference > reference/data
+git init -q source
+echo private > source/private
+git -C source -c user.email=test@example.invalid -c user.name=fixture commit --allow-empty -qm base
+git -C source worktree add -q -b developer-a ../first
+git -C source worktree add -q -b developer-b ../second""",
+        )
+        assert setup["exitCode"] == 0, setup
+        delegated = []
+        binding = "workflow:" + key + "@" + published["basis"]
+        for name in ("first", "second"):
+            call, _ = caller(rpc, name, "Call workflow", binding, "join")
+            call["routes"] = [r for r in call["routes"] if r["id"] != "operational"]
+            call["childSessions"] = {
+                binding: {"name": name, "environment": "dev", "directory": name}
+            }
+            delegated.append(call)
+        graph = typed_graph(
+            "development",
+            [
+                row(
+                    "fork",
+                    "Parallel",
+                    "",
+                    [route("a", "A", "first"), route("b", "B", "second")],
+                ),
+                *delegated,
+                row("join", "Join", "", [route("done", "Done", "ret")]),
+                ret("ret", "ports.entry.done"),
+            ],
+        )
+        publish(rpc, graph)
+        development = rpc("session/start", workflow="development", environmentId="dev")[
+            "sessionId"
+        ]
+        command = """set -e
+test ! -e ../source/private
+test "$(cat ../reference/data)" = reference
+if touch ../reference/write; then exit 1; fi
+git status --short
+git log -1 --oneline
+echo done > task
+git add task
+git diff --cached
+git -c user.email=test@example.invalid -c user.name=fixture commit -qm developed
+git rev-parse HEAD > committed"""
+        finish(rpc, submit(development, json.dumps({"command": command})))
+        assert len(rpc("session/children", sessionId=development)) == 2
+        for name in ("first", "second"):
+            assert (project / name / "task").read_text() == "done\n"
+            assert (
+                project / name / "committed"
+            ).read_text().strip() == subprocess.check_output(
+                ["git", "-C", project / name, "rev-parse", "HEAD"], text=True
+            ).strip()
+
+        # Fixture model selects the same pinned callable with distinct metadata.
+        # Only arguments.input goes to the developer's string input.
+        coordinator = json.loads(
+            (
+                Path(__file__).resolve().parents[1]
+                / "examples/tool-platform/workflows/coordinator.json"
+            )
+            .read_text()
+            .replace("workflow:shell-agent@REVISION", binding)
+        )
+        publish(rpc, coordinator)
+        team = rpc("session/start", workflow="coordinator", environmentId="dev")[
+            "sessionId"
+        ]
+
+        def delegate(name, directory, command, review=False):
+            args = dict(
+                name=name,
+                directory=directory,
+                readOnly=review,
+                arguments=dict(input=json.dumps(dict(command=command))),
+            )
+            receipt = finish(rpc, submit(team, json.dumps(args)))["result"]
+            result = json.loads(json.loads(receipt)["value"])
+            assert result["exitCode"] == 0, result
+            return result["stdout"].strip()
+
+        for name in ["first", "second", "first"]:
+            assert delegate(
+                name,
+                name,
+                """set -e
+git status --short
+echo update >> task
+git add task
+git -c user.name=dev -c user.email=test@example.invalid commit -qm correction
+git branch --show-current""",
+            ).endswith("developer-" + ("a" if name == "first" else "b"))
+        assert (
+            delegate(
+                "review",
+                "first",
+                """set -e
+! touch unauthorized
+! touch ../source/.git/unauthorized
+git log -1 --format=%s""",
+                True,
+            )
+            == "correction"
+        )
+        assert not (project / "first/unauthorized").exists()
+        assert not (project / "source/.git/unauthorized").exists()
+        assert len(rpc("session/children", sessionId=team)) == 3
+
+        read = tool("workspace_read")
+        patch = tool("workspace_patch")
+        assert run(read, path="example.txt", start=1, count=1)["content"] == "demo\n"
+        run(patch, path="example.txt", expected="demo", replacement="changed")
+        assert (project / "example.txt").read_text() == "changed"
+        # Equivalent fixture, no model involved. Compare result bytes and wall time.
+        run(shell, command="for n in 1 2 3; do echo $n > sample$n.txt; done")
+        before = time.monotonic()
+        inputs = [
+            run(read, path=f"sample{n}.txt", start=1, count=1) for n in range(1, 4)
+        ]
+        mid = time.monotonic()
+        answer = run(
+            shell,
+            command="""python - <<'PY'
+from xeris.filesystem import search_files,read_file
+print(sum(int(read_file(p)) for p in search_files('sample[123].txt')))
+PY""",
+        )
+        end = time.monotonic()
+        assert answer["exitCode"] == 0, answer
+        assert sum(int(x["content"]) for x in inputs) == int(answer["stdout"]) == 6
+        print(
+            "3 reads vs 1 Shell, ms and JSON bytes",
+            round(1000 * (mid - before)),
+            round(1000 * (end - mid)),
+            len(json.dumps(inputs)),
+            len(json.dumps(answer)),
+        )
+        assert (
+            run(
+                shell,
+                command="python -c 'import socket;socket.create_connection((\"192.0.2.1\",80),1)'",
+            )["exitCode"]
+            != 0
+        )
+        assert run(shell, command='head -c 2500 /dev/zero | tr "\\0" x')["truncated"]
+        assert run(shell, command="test -f /etc/passwd")["exitCode"] != 0
+        assert (
+            run(
+                shell,
+                command="(sleep 0.5; touch detached) </dev/null >/dev/null 2>&1 &",
+            )["exitCode"]
+            == 0
+        )
+        time.sleep(0.8)
+        assert not (project / "detached").exists()
+        for hard in (False, False, False, True):
+            tag = secrets.token_hex(5)
+            effect = project / tag
+            rid = submit(
+                shell,
+                {
+                    "command": f"echo start >> {tag}; (sleep 2; echo late >> {tag}) & wait"
+                },
+            )
+            for _ in range(100):
+                if effect.exists():
+                    break
+                time.sleep(0.05)
+            assert effect.exists()
+            pending = submit(shell, {"command": f"echo replay >> {tag}"})
+            assert rpc("run/get", runId=pending)["checkout"]["waiting"]
+            if hard:
+                stop()
+                start()
+            else:
+                rpc("run/cancel", runId=pending)
+                rpc("run/cancel", runId=rid)
+            time.sleep(2.2)
+            assert effect.read_text() == "start\n", effect.read_text()
+            result = rpc("run/get", runId=rid)
+            if hard:
+                assert result["state"] == "uncertain" and result["checkout"]["held"], (
+                    result
+                )
+                assert rpc("run/get", runId=pending)["checkout"]["waiting"]
+            else:
+                assert (
+                    result["state"] == "cancelled" and not result["checkout"]["held"]
+                ), result
+        print("Environment, restart, Shell and trusted Python checks passed")
+    finally:
+        stop()

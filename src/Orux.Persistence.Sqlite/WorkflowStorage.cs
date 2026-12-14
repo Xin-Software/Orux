@@ -1,5 +1,5 @@
-using Orux.Core;
 using System.Text.Json;
+using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -9,12 +9,8 @@ public sealed partial class RunStore
     {
         writer.Exec(
             """
-            CREATE TABLE IF NOT EXISTS session_versions(session TEXT PRIMARY KEY REFERENCES
-            sessions(id),version TEXT NOT NULL);
-            INSERT OR IGNORE INTO session_versions SELECT session,version FROM runs WHERE session IS
-            NOT NULL ORDER BY created DESC;
-            CREATE TABLE IF NOT EXISTS session_variables(session TEXT NOT NULL REFERENCES
-            sessions(id), name TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(session,name));
+            CREATE TABLE IF NOT EXISTS draft_sessions(session TEXT PRIMARY KEY REFERENCES
+                sessions(id),version TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS workflow_clock(tick INTEGER PRIMARY KEY AUTOINCREMENT);
             CREATE TABLE IF NOT EXISTS workflow_drafts(id TEXT PRIMARY KEY,revision INTEGER NOT
             NULL,basis TEXT,design TEXT NOT NULL);
@@ -44,29 +40,6 @@ public sealed partial class RunStore
             """
         );
     }
-
-    /// <summary>Pins older sessions to their workflow revisions.</summary>
-    public void PinOlderSessions() =>
-        writer.Write(
-            () =>
-        {
-            foreach (
-                (string? session, string? workflow) in writer.Rows(
-                    "SELECT id,workflow FROM sessions WHERE id NOT IN (SELECT session FROM "
-                        + "session_versions)",
-                    r => (r.GetString(0), r.GetString(1))
-                )
-            )
-            {
-                string? version =
-                    Catalog.Active.GetValueOrDefault(workflow)
-                    ?? Catalog.Builtins.GetValueOrDefault(workflow);
-                if (version != null)
-                    writer.Exec("INSERT INTO session_versions VALUES($0,$1)", session, version);
-            }
-            return 0;
-        }
-        );
 
     /// <summary>Starts an activity visit and returns its occurrence number.</summary>
     public int BeginVisit(string run, string visit, WorkflowRow row) =>

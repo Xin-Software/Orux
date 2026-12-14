@@ -25,14 +25,14 @@ public static class ContextResults
                         messages = ContextContract.Structure.GetProperty("properties")
                             .GetProperty("messages"),
                         text = new { type = "string" },
-                        finishReason = new { type = new[] { "string", "null" } }
+                        finishReason = new { type = new[] { "string", "null" } },
                     },
                     required = new[] { "messages", "text", "finishReason" },
-                    additionalProperties = false
-                }
+                    additionalProperties = false,
+                },
             },
             required = new[] { "context", "response" },
-            additionalProperties = false
+            additionalProperties = false,
         }
     );
 }
@@ -65,11 +65,12 @@ public sealed class AppendContext : DynamicModuleActivity
             properties = new
             {
                 context = ContextContract.Schema,
-                messages = ContextContract.Structure.GetProperty("properties")
-                    .GetProperty("messages")
+                messages = ContextContract
+                        .Structure.GetProperty("properties")
+                        .GetProperty("messages"),
             },
             required = new[] { "context", "messages" },
-            additionalProperties = false
+            additionalProperties = false,
         }
     );
 
@@ -83,8 +84,12 @@ public sealed class AppendContext : DynamicModuleActivity
         JsonElement merged = JsonSerializer.SerializeToElement(
             new
             {
-                messages = value.GetProperty("context").GetProperty("messages").EnumerateArray()
-                    .Concat(value.GetProperty("messages").EnumerateArray()).ToArray()
+                messages = value
+                    .GetProperty("context")
+                    .GetProperty("messages")
+                    .EnumerateArray()
+                    .Concat(value.GetProperty("messages").EnumerateArray())
+                    .ToArray(),
             }
         );
         ContextContract.Validate(merged);
@@ -107,12 +112,17 @@ public sealed class SelectContext : DynamicModuleActivity
                 indices = new
                 {
                     type = "array",
-                    maxItems = 128,
-                    items = new { type = "integer", minimum = 0, maximum = 127 }
-                }
+                    maxItems = ContextContract.MaximumMessages,
+                    items = new
+                    {
+                        type = "integer",
+                        minimum = 0,
+                        maximum = ContextContract.MaximumMessages - 1,
+                    },
+                },
             },
             required = new[] { "context", "indices" },
-            additionalProperties = false
+            additionalProperties = false,
         }
     );
 

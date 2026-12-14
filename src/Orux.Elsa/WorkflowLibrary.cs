@@ -1,7 +1,3 @@
-using static Orux.Workflows.WorkflowDefinitionFiles;
-using Orux.Core;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -10,6 +6,10 @@ using Elsa.Workflows;
 using Elsa.Workflows.Management;
 using Elsa.Workflows.Management.Filters;
 using Elsa.Workflows.Management.Models;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Orux.Core;
+using static Orux.Workflows.WorkflowDefinitionFiles;
 
 namespace Orux.Workflows;
 
@@ -84,7 +84,7 @@ public sealed partial class WorkflowLibrary(
             else if (catalog.Known(file.Version))
                 catalog.Active[file.Id] = file.Version;
         await Refresh();
-        sessions.PinOlderSessions();
+
         initialized = true;
     }
 
@@ -280,7 +280,7 @@ internal static class WorkflowDefinitionFiles
         JsonException or ApiError or InvalidDataException or KeyNotFoundException => true,
         InvalidOperationException or ArgumentException or IOException => true,
         UnauthorizedAccessException or NullReferenceException => true,
-        _ => false
+        _ => false,
     };
 
     internal static Dictionary<string, List<DefinitionFile>> Scan(

@@ -1,9 +1,9 @@
-using Orux.Core;
+using System.ClientModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
-using System.ClientModel;
 using Microsoft.Extensions.AI;
+using Orux.Core;
 
 namespace Orux.AI;
 
@@ -12,13 +12,14 @@ internal sealed class GuardedClient(
     IResourceAccounting store,
     string run,
     int outputCap,
-    int inputCap,
+    int? inputCap,
     int contextBytes,
     Action? release = null,
     float? temperature = null,
     string? reasoning = null,
     bool disableReasoningWithTools = false,
-    Action<ChatOptions>? configure = null
+    Action<ChatOptions>? configure = null,
+    int? contextTokens = null
 ) : DelegatingChatClient(client)
 {
     internal ExecutionPreviews? Previews { get; set; }
@@ -35,8 +36,15 @@ internal sealed class GuardedClient(
         ChatMessage[] history = messages.ToArray();
         options = options?.Clone() ?? new ChatOptions();
         configure?.Invoke(options);
-        var request = new RequestContext(store, run, contextBytes);
-        int requestBytes = request.Prepare(
+        var request = new RequestContext(
+            store,
+            run,
+            contextBytes,
+            inputCap,
+            contextTokens,
+            outputCap
+        );
+        (int requestBytes, int estimate) = request.Prepare(
             ref history,
             options,
             AuthoritativeContext,
@@ -44,12 +52,17 @@ internal sealed class GuardedClient(
             ResponseSchema
         );
         ConfigureLimits(options);
-        string attempt = Reserve(requestBytes, ModelEvidence.Prompt(history, options));
-        using System.Diagnostics.Activity? span =
-            Observability.Source.StartActivity("provider.call");
+        int reservation = inputCap ?? estimate;
+        string attempt = Reserve(requestBytes, reservation, ModelEvidence.Prompt(history, options));
+        using System.Diagnostics.Activity? span = Observability.Source.StartActivity(
+            "provider.call"
+        );
         span?.SetTag("orux.attempt.id", attempt);
-        using CancellationTokenSource deadline =
-            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        span?.SetTag("orux.input.estimated", estimate);
+        span?.SetTag("orux.input.reserved", reservation);
+        using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken
+        );
         deadline.CancelAfter(TimeSpan.FromSeconds(store.Limits.ProviderSeconds));
         long started = Stopwatch.GetTimestamp();
         ChatResponse response;
@@ -68,6 +81,7 @@ internal sealed class GuardedClient(
             throw new InvalidOperationException("provider_outcome_uncertain");
         }
         Settle(response, attempt, started);
+        span?.SetTag("orux.input.reported", response.Usage?.InputTokenCount);
         if (AuthoritativeContext)
             RequestContext.Validate(response);
         store.RecordModelResponse(run, attempt, ModelEvidence.Response(response));
@@ -99,19 +113,36 @@ internal sealed class GuardedClient(
             options.Reasoning = new() { Effort = Enum.Parse<ReasoningEffort>(effort, true) };
     }
 
-    private string Reserve(int requestBytes, List<PromptPart> prompt)
+    private string Reserve(int requestBytes, int reservation, List<PromptPart> prompt)
     {
         string attempt;
         try
         {
-            attempt = store.Reserve(run, inputCap, outputCap, requestBytes, prompt);
+            attempt = store.Reserve(run, reservation, outputCap, requestBytes, prompt);
         }
         catch (InvalidOperationException ex)
         {
+            if (ex.Message == "output_budget_limit")
+            {
+                store.SetReason(run, ex.Message);
+                throw RequestContext.TokenLimit(
+                    $"Cannot reserve {outputCap} output tokens within the remaining "
+                        + "execution budget."
+                );
+            }
+            if (ex.Message == "input_budget_limit")
+            {
+                store.SetReason(run, ex.Message);
+                throw RequestContext.TokenLimit(
+                    $"Cannot reserve {reservation} input tokens within the remaining "
+                        + "execution budget."
+                );
+            }
             store.SetReason(
                 run,
-                ex.Message is "provider_call_limit" or "input_budget_limit"
-                    or "output_budget_limit" or "usage_uncertain" ? ex.Message : "budget_exhausted"
+                ex.Message is "provider_call_limit" or "usage_uncertain"
+                    ? ex.Message
+                    : "budget_exhausted"
             );
             throw;
         }
@@ -128,8 +159,10 @@ internal sealed class GuardedClient(
             response.Usage?.CachedInputTokenCount,
             response.Usage?.ReasoningTokenCount,
             Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-            response.FinishReason?.Value
-        ))
+                response.FinishReason?.Value,
+                estimatedInput: inputCap == null
+            )
+        )
         {
             store.SetReason(run, "usage_uncertain");
             throw new InvalidOperationException("usage_uncertain");
@@ -176,16 +209,19 @@ file static class ProviderFailure
 {
     internal static string Reason(Exception ex, CancellationToken cancellationToken)
     {
-        string reason = ex switch
-        {
-            ClientResultException { Status: 401 or 403 } => "provider_access_denied",
-            ClientResultException { Status: 404 } => "provider_model_unavailable",
-            ClientResultException { Status: 429 } => "provider_rate_limited",
-            ClientResultException { Status: 400 or 422 } => "provider_request_rejected",
-            OperationCanceledException when !cancellationToken.IsCancellationRequested
-                => "provider_timeout",
-            _ => "usage_uncertain"
-        };
+        string reason =
+            ex.GetBaseException() is ProviderTransport.ResponseLimitException
+                ? "provider_response_limit"
+                : ex switch
+                {
+                    ClientResultException { Status: 401 or 403 } => "provider_access_denied",
+                    ClientResultException { Status: 404 } => "provider_model_unavailable",
+                    ClientResultException { Status: 429 } => "provider_rate_limited",
+                    ClientResultException { Status: 400 or 422 } => "provider_request_rejected",
+                    OperationCanceledException when !cancellationToken.IsCancellationRequested =>
+                        "provider_timeout",
+                    _ => "usage_uncertain",
+                };
         return reason;
     }
 }
@@ -205,7 +241,7 @@ file sealed class ResponsePreview
         await foreach (ChatResponseUpdate update in stream)
         {
             bytes += JsonSerializer.SerializeToUtf8Bytes(update.Contents).Length;
-            if (updates.Count >= 16384 || bytes > 2 * 1024 * 1024)
+            if (updates.Count >= 16384 || bytes > Capacity.Current.ResponseBytes)
                 throw new InvalidDataException("stream_response_limit");
             updates.Add(update);
             preview.Append(update, client.Previews!, run, attempt, updates.Count);
@@ -230,11 +266,18 @@ file sealed class ResponsePreview
         // Expose only assistant text, excluding reasoning and function arguments.
         if (update.Role != null && update.Role != ChatRole.Assistant)
             expose = false;
-        foreach (TextContent part in update.Contents.OfType<TextContent>())
-            preview.Append(part.Text);
-        if (preview.Length > 8192)
-            throw new InvalidDataException("stream_output_limit");
-        if (expose
+        if (expose)
+            foreach (TextContent part in update.Contents.OfType<TextContent>())
+            {
+                if (preview.Length + part.Text.Length > 8192)
+                {
+                    expose = false;
+                    break;
+                }
+                preview.Append(part.Text);
+            }
+        if (
+            expose
             && update.Contents.OfType<TextContent>().Any()
             && Environment.TickCount64 >= nextPreview)
         {
@@ -248,9 +291,23 @@ file sealed class ResponsePreview
     }
 }
 
-file sealed class RequestContext(IResourceAccounting store, string run, int contextBytes)
+file sealed class RequestContext(
+    IResourceAccounting store,
+    string run,
+    int contextBytes,
+    int? inputCap,
+    int? contextTokens,
+    int outputCap
+)
 {
-    internal int Prepare(
+    internal static InvalidDataException TokenLimit(string message)
+    {
+        InvalidDataException error = ValueSchema.Error("inference", message);
+        error.Data["orux.diagnostic"] = "capacity:" + message;
+        return error;
+    }
+
+    internal (int, int) Prepare(
         ref ChatMessage[] history,
         ChatOptions options,
         bool authoritative,
@@ -260,18 +317,68 @@ file sealed class RequestContext(IResourceAccounting store, string run, int cont
     {
         if (authoritative)
             Validate(options, compact);
-        int overhead = Overhead(options, schema);
-        int requestBytes = overhead + JsonSerializer.SerializeToUtf8Bytes(history).Length;
-        if (compact && requestBytes > contextBytes)
-            requestBytes = Compact(ref history, overhead, requestBytes);
-        if (requestBytes > contextBytes)
+        int byteLimit = Math.Min(contextBytes, Capacity.Current.RequestBytes);
+        JsonElement? providerSchema = schema is { } response
+            ? ValueSchema.Compile(response).ProviderSchema()
+            : null;
+        if (providerSchema is { } declaredResponse)
+            options.ResponseFormat = ChatResponseFormat.ForJsonSchema(
+                declaredResponse,
+                "workflow_response"
+            );
+        var cost = RequestCost.Declarations(options, providerSchema);
+        foreach (ChatMessage message in history)
+            cost += RequestCost.Message(message);
+        if (compact)
+        {
+            RequestCost before = cost;
+            int count = history.Length;
+            history = RequestCost.Select(
+                history,
+                ref cost,
+                byteLimit,
+                Math.Min(inputCap ?? int.MaxValue, (contextTokens ?? int.MaxValue) - outputCap)
+            );
+            if (history.Length < count)
+                store.RecordCompaction(run, count - history.Length, before.Bytes, cost.Bytes);
+        }
+        int requestBytes = cost.Bytes;
+        Observability.RequestBytes.Record(requestBytes);
+        if (requestBytes > byteLimit)
         {
             store.SetReason(run, "context_limit");
-            var error = new InvalidOperationException("context_limit");
-            error.Data["orux.diagnostic"] = "context_limit";
-            throw error;
+            Capacity.Check("inference request", requestBytes, byteLimit);
         }
-        return requestBytes;
+        return (requestBytes, EstimateTokens(history, cost));
+    }
+
+    private int EstimateTokens(ChatMessage[] history, RequestCost cost)
+    {
+        int images = history.Sum(m => m.Contents.OfType<DataContent>().Count());
+        if (images > 0 && (contextTokens != null || inputCap != null))
+        {
+            store.SetReason(run, "image_cost_unknown");
+            throw RequestContext.TokenLimit(
+                "Unknown image token cost with a configured token window or input cap."
+            );
+        }
+        int estimate = checked(cost.Tokens + 1024 * images);
+        if (inputCap is { } cap && estimate > cap)
+        {
+            store.SetReason(run, "profile_input_limit");
+            throw RequestContext.TokenLimit(
+                $"Estimated input {estimate} exceeds profile input cap {cap} tokens."
+            );
+        }
+        if (contextTokens is { } window && estimate + outputCap > window)
+        {
+            store.SetReason(run, "token_window_limit");
+            throw RequestContext.TokenLimit(
+                $"Estimated input {estimate} plus {outputCap} reserved output exceeds "
+                    + $"model window {window} tokens."
+            );
+        }
+        return estimate;
     }
 
     private static void Validate(ChatOptions options, bool compact)
@@ -294,58 +401,6 @@ file sealed class RequestContext(IResourceAccounting store, string run, int cont
                 "context",
                 "This provider returned unsupported metadata or opaque continuation state."
             );
-    }
-
-    private static int Overhead(ChatOptions options, JsonElement? response)
-    {
-        JsonElement? providerSchema = response is { } schema
-            ? ValueSchema.Compile(schema).ProviderSchema()
-            : null;
-        if (providerSchema is { } declaredResponse)
-            options.ResponseFormat =
-                ChatResponseFormat.ForJsonSchema(declaredResponse, "workflow_response");
-        // Charge the qualified input ceiling for every attempt, including function-loop calls.
-        int schemaBytes = providerSchema is { } responseSchema
-            ? Encoding.UTF8.GetByteCount(responseSchema.GetRawText())
-            : 0;
-        int overhead = schemaBytes
-            + Encoding.UTF8.GetByteCount(options.Instructions ?? "")
-            + (options.Tools?.OfType<AIFunctionDeclaration>().Sum(
-                t => Encoding.UTF8.GetByteCount(t.Name + t.Description + t.JsonSchema.GetRawText())
-            ) ?? 0);
-        return overhead;
-    }
-
-    private int Compact(ref ChatMessage[] messages, int overhead, int requestBytes)
-    {
-        ChatMessage[] history = messages;
-        ChatMessage[] original = history;
-        int beforeBytes = requestBytes;
-        // Retain governing messages, the initial objective and the latest user turn.
-        // Evict complete intermediate user turns with their assistant calls and tool receipts.
-        while (requestBytes > contextBytes)
-        {
-            int[] turns = Enumerable.Range(0, history.Length)
-                .Where(i => history[i].Role == ChatRole.User)
-                .Take(3)
-                .ToArray();
-            if (turns.Length < 3)
-                break;
-            history = history[..turns[1]]
-                .Concat(history[turns[1]..turns[2]].Where(m => m.Role == ChatRole.System))
-                .Concat(history[turns[2]..])
-                .ToArray();
-            requestBytes = overhead + JsonSerializer.SerializeToUtf8Bytes(history).Length;
-        }
-        if (history.Length < original.Length)
-            store.RecordCompaction(
-                run,
-                original.Length - history.Length,
-                beforeBytes,
-                requestBytes
-            );
-        messages = history;
-        return requestBytes;
     }
 }
 
@@ -445,8 +500,8 @@ internal sealed class FixtureClient : IChatClient
                         InputTokenCount = 24,
                         OutputTokenCount = 12,
                         CachedInputTokenCount = 2,
-                        ReasoningTokenCount = 1
-                    }
+                        ReasoningTokenCount = 1,
+                    },
             }
         );
     }
@@ -493,7 +548,7 @@ internal sealed class FixtureClient : IChatClient
                     "fixture-registered",
                     registered.Name,
                     JsonSerializer.Deserialize<Dictionary<string, object?>>(last.Text!)!
-                )
+                ),
             ]
         );
     }

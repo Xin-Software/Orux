@@ -35,8 +35,8 @@ public static class HostApplication
         CancellationToken stoppingToken = default
     )
     {
-        if (!OperatingSystem.IsLinux())
-            throw new PlatformNotSupportedException("Orux requires Linux");
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException();
         modules ??= [new LocalToolsModule(), new DelegationModule()];
         if (args is ["--admin", .. var commands])
         {
@@ -98,6 +98,7 @@ file static class HostConfiguration
         IReadOnlyList<IOruxModule> modules
     )
     {
+        Capacity.Configure(key => config[key]);
         modules = modules
             .Where(
                 m =>
@@ -136,15 +137,20 @@ file static class HostConfiguration
         return catalog;
     }
 
-    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
     internal static string StateDirectory(IConfiguration config)
     {
         string directory = Path.GetFullPath(config["ORUX_STATE"] ?? "orux-state");
-        Directory.CreateDirectory(
-            directory,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-        );
-        if ((File.GetUnixFileMode(directory) & (UnixFileMode)63) != 0)
+        if (OperatingSystem.IsWindows())
+            PrivateFiles.DirectoryAt(directory);
+        else
+            Directory.CreateDirectory(
+                directory,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+            );
+        if (
+            !OperatingSystem.IsWindows()
+            && (File.GetUnixFileMode(directory) & (UnixFileMode)63) != 0
+        )
             throw new InvalidOperationException("The state directory must be private (0700)");
         return directory;
     }
@@ -419,7 +425,7 @@ file static class HostTelemetry
         builder.WebHost.ConfigureKestrel(
             k =>
             {
-                k.Limits.MaxRequestBodySize = 65536;
+                k.Limits.MaxRequestBodySize = Capacity.Current.TransportBytes;
                 k.Limits.MaxConcurrentConnections = 64;
                 k.Limits.MaxConcurrentUpgradedConnections = 32;
             }

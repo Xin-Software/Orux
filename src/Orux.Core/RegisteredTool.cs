@@ -48,11 +48,14 @@ public sealed record ToolDescriptor(
 /// <param name="Revision">The tool revision.</param>
 /// <param name="Input">The schema for tool arguments.</param>
 /// <param name="Output">The schema for tool results.</param>
+/// <param name="Background">Whether the tool requires a background operation.</param>
 public sealed record PinnedToolContract(
     string Binding,
     string Revision,
     JsonElement Input,
-    JsonElement Output
+    JsonElement Output,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        bool Background = false
 );
 
 /// <summary>Exposes a tool registered for workflow invocation.</summary>

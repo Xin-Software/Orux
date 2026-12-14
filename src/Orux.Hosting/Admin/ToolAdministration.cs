@@ -11,7 +11,8 @@ internal static class ToolAdministration
         string address,
         string token,
         string tool,
-        string? workspace
+        string? workspace,
+        bool environment
     )
     {
         using var http = new HttpClient(
@@ -45,7 +46,7 @@ internal static class ToolAdministration
         }
         var options = new Dictionary<string, string> { ["tool"] = tool };
         if (workspace != null)
-            options["workspaceId"] = workspace;
+            options[environment ? "environmentId" : "workspaceId"] = workspace;
         JsonElement test = await Post("/v1/workflows/manage/tool-test-session", options);
         JsonElement run = await Post(
             "/v1/runs",
@@ -93,12 +94,10 @@ internal static class ToolAdministration
 
     internal static int CreateWorkspace(InstallPaths paths, string name)
     {
-        if (!WorkspaceTools.ValidName(
-            name
-        ))
-            throw new InvalidDataException(
-            "Use a short lowercase workspace identifier."
-        );
+        if (!WorkspaceTools.ValidName(name))
+            throw new InvalidDataException("Use a short lowercase workspace identifier.");
+        if (EnvironmentRegistry.Read(paths.Data, verify: false).Projects.ContainsKey(name))
+            throw new InvalidDataException("Direct workspace already registered.");
         string root = WorkspaceTools.Root(paths.Data);
         PrivateFiles.DirectoryAt(root);
         using FileStream held = PrivateFiles.Lock(Path.Combine(root, ".lock"));

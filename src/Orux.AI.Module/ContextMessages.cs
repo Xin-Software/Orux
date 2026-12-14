@@ -1,5 +1,5 @@
-using System.Text.Json;
 using System.ClientModel.Primitives;
+using System.Text.Json;
 using Microsoft.Extensions.AI;
 using Orux.Core;
 
@@ -45,11 +45,34 @@ public static class ContextMessages
                 Convert.FromBase64String(part.GetProperty("data").GetString()!),
                 part.GetProperty("mediaType").GetString()!
             ),
-            _ => throw new InvalidDataException("unsupported_context_content")
+            _ => throw new InvalidDataException("unsupported_context_content"),
         };
 
     /// <summary>Writes provider chat messages as a validated Context value.</summary>
     public static JsonElement Write(IEnumerable<ChatMessage> messages)
+    {
+        JsonElement value = Encode(messages);
+        ContextContract.Validate(value);
+        return value;
+    }
+
+    // Tool results may pair with calls in the prefix. Validate the combined
+    // value at the native working slot, never the suffix in isolation.
+    internal static JsonElement Append(JsonElement prefix, IEnumerable<ChatMessage> messages)
+    {
+        JsonElement suffix = Encode(messages);
+        return JsonSerializer.SerializeToElement(
+            new
+            {
+                messages = prefix
+                    .GetProperty("messages")
+                    .EnumerateArray()
+                    .Concat(suffix.GetProperty("messages").EnumerateArray()),
+            }
+        );
+    }
+
+    private static JsonElement Encode(IEnumerable<ChatMessage> messages)
     {
         ChatMessage[] source = messages.ToArray();
         if (source.Any(
@@ -69,20 +92,19 @@ public static class ContextMessages
                 "Unsupported provider metadata cannot be discarded from caller-owned Context."
             );
 
-        JsonElement result = JsonSerializer.SerializeToElement(
+        return JsonSerializer.SerializeToElement(
             new
             {
                 messages = source.Select(
                     message => new
                     {
                         role = message.Role.Value,
-                        content = message.Contents.Select(WriteContent).ToArray()
+                        content = message.Contents.Select(WriteContent).ToArray(),
                     }
-                ).ToArray()
+                    )
+                    .ToArray(),
             }
         );
-        ContextContract.Validate(result);
-        return result;
     }
 
     // The installed Chat Completions adapter uses these SDK objects as diagnostic
@@ -102,7 +124,7 @@ public static class ContextMessages
             "type",
             "text"
         ),
-        _ => false
+        _ => false,
     };
 
     private static bool Fields(JsonElement value, params string[] allowed)
@@ -182,20 +204,20 @@ public static class ContextMessages
             kind = "call",
             callId = call.CallId,
             name = call.Name,
-            arguments = call.Arguments ?? new Dictionary<string, object?>()
+            arguments = call.Arguments ?? new Dictionary<string, object?>(),
         },
         FunctionResultContent result => new
         {
             kind = "result",
             callId = result.CallId,
-            value = result.Result
+            value = result.Result,
         },
         DataContent data when data.MediaType is "image/png" or "image/jpeg" or "image/webp" => new
         {
             kind = "image",
             data = Convert.ToBase64String(data.Data.Span),
-            mediaType = data.MediaType
+            mediaType = data.MediaType,
         },
-        _ => throw ValueSchema.Error("context", "Unsupported provider content.")
+        _ => throw ValueSchema.Error("context", "Unsupported provider content."),
     };
 }

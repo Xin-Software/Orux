@@ -8,6 +8,9 @@ namespace Orux.Core;
 /// <summary>A bounded schema resolved against explicitly supplied definitions.</summary>
 public sealed class ValueSchema
 {
+    /// <summary>Limits the declared capacity of an array.</summary>
+    public const int MaximumArrayItems = 1024;
+
     /// <summary>The largest integer supported by the schema.</summary>
     public const long MaximumInteger = 9007199254740991;
     /// <summary>Gets the resolved schema document.</summary>
@@ -33,11 +36,11 @@ public sealed class ValueSchema
         return JsonSerializer.SerializeToElement(node);
     }
     /// <summary>Gets whether the schema includes a context value.</summary>
-    public bool ContainsContext => Type == "context" || properties.Values.Any(
-        p => p.ContainsContext
-    ) || items?.ContainsContext == true;
-    /// <summary>Gets the encoded size limit for values of this schema.</summary>
-    public int MaximumBytes => ContainsContext ? 131072 : 16384;
+    public bool ContainsContext =>
+        Type == "context"
+        || properties.Values.Any(p => p.ContainsContext)
+        || items?.ContainsContext == true;
+
     private readonly Dictionary<string, ValueSchema> properties = new(StringComparer.Ordinal);
     private readonly HashSet<string> required = new(StringComparer.Ordinal);
     private readonly ValueSchema? items;
@@ -118,8 +121,10 @@ public sealed class ValueSchema
             LoadContext();
         minimum = Bound(schema, path, "minimum", -MaximumInteger);
         maximum = Bound(schema, path, "maximum", MaximumInteger);
-        maxLength = Limit(schema, path, "maxLength", 8192);
-        maxItems = Limit(schema, path, "maxItems", 256);
+        maxLength = Limit(schema, path, "maxLength", Capacity.MaxContext);
+        maxItems = schema.TryGetProperty("maxItems", out _)
+            ? Limit(schema, path, "maxItems", MaximumArrayItems)
+            : 256;
         if (minimum > maximum)
             throw Error(path, "Inverted numeric range.");
         additional = AllowAdditional(schema, path);
@@ -375,24 +380,38 @@ public sealed class ValueSchema
         && index.ToString(CultureInfo.InvariantCulture) == name && index >= 0 && index < maxItems;
 
     /// <summary>Validates a value against the schema.</summary>
-    public void Validate(JsonElement value, string path = "$")
+    public void Validate(JsonElement value, string path = "$", Capacity? policy = null)
     {
-        if (value.ValueKind == JsonValueKind.Undefined || Encoding.UTF8.GetByteCount(
-            value.GetRawText()
-        ) > MaximumBytes)
-            throw Error(path, "Missing or oversized value.");
-        ValidateNode(value, path);
+        if (value.ValueKind == JsonValueKind.Undefined)
+            throw Error(path, "Missing value.");
+        policy ??= Capacity.Safety;
+        int bytes = Type == "context" ? 0 : Capacity.Size(value);
+        Capacity.Check(
+            ContainsContext ? "envelope" : "value",
+            bytes,
+            ContainsContext ? policy.EnvelopeBytes : policy.ValueBytes
+        );
+        // A missing, null or tiny Context cannot subsidise unrelated data.
+        // Previously admitted envelopes still restore under the safety policy.
+        bool partition = bytes > policy.ValueBytes && !ReferenceEquals(policy, Capacity.Safety);
+        int contextBytes = ValidateNode(value, path, policy, partition);
+        if (partition)
+            Capacity.Check("ordinary envelope data", bytes - contextBytes, policy.ValueBytes);
     }
 
     internal void ValidateStructure(JsonElement value) => ValidateNode(value, "$context");
 
-    private void ValidateNode(JsonElement value, string path)
+    private int ValidateNode(
+        JsonElement value,
+        string path,
+        Capacity? policy = null,
+        bool partition = false
+    )
     {
         if (Type == "context" && value.ValueKind != JsonValueKind.Null)
-        {
-            ContextContract.Validate(value);
-            return;
-        }
+            return ContextContract.ValidateAndMeasure(value, true, policy);
+
+        int contextBytes = 0;
         bool valid = value.ValueKind == JsonValueKind.Null ? Nullable : MatchesType(value);
         if (!valid || choices != null && !choices.Any(c => JsonElement.DeepEquals(c, value)))
             throw Error(
@@ -400,12 +419,56 @@ public sealed class ValueSchema
                 $"Expected {Type} within its declared constraints, received {value.ValueKind}."
             );
         if (value.ValueKind == JsonValueKind.Object)
-            ValidateObject(value, path);
+            contextBytes += ValidateObject(value, path, policy, partition);
         if (value.ValueKind == JsonValueKind.Array)
-            foreach (JsonElement item in value.EnumerateArray()) items!.ValidateNode(
-                item,
-                path + "[]"
-            );
+            foreach (JsonElement item in value.EnumerateArray())
+                contextBytes += items!.ValidateNode(item, path + "[]", policy, partition);
+        if (partition && value.ValueKind == JsonValueKind.Object)
+            contextBytes += ProjectionSize(value, policy!);
+        return contextBytes;
+    }
+
+    private int ProjectionSize(JsonElement value, Capacity policy)
+    {
+        int contextBytes = 0;
+        if (properties.TryGetValue("messages", out ValueSchema? schema)
+            && value.TryGetProperty("messages", out JsonElement messages)
+            && JsonElement.DeepEquals(
+                schema.Document,
+                ContextContract.Structure.GetProperty("properties").GetProperty("messages")
+            )
+        )
+        {
+            // Append and response projections use the portable message array.
+            int size = Capacity.Size(messages);
+            Capacity.Check("message projection", size, policy!.ContextBytes);
+            contextBytes += size;
+            if (
+                properties.ContainsKey("text")
+                && value.TryGetProperty("text", out JsonElement text)
+                && text.ValueKind == JsonValueKind.String
+                && IsTextProjection(messages, text.GetString()!)
+            )
+                contextBytes += Capacity.Size(text);
+        }
+        return contextBytes;
+    }
+
+    private static bool IsTextProjection(JsonElement messages, ReadOnlySpan<char> remaining)
+    {
+        foreach (JsonElement message in messages.EnumerateArray())
+            foreach (JsonElement part in message.GetProperty("content").EnumerateArray())
+                if (
+                    part.GetProperty("kind").ValueEquals("text")
+                    && part.TryGetProperty("text", out JsonElement content)
+                )
+                {
+                    ReadOnlySpan<char> segment = content.GetString().AsSpan();
+                    if (!remaining.StartsWith(segment, StringComparison.Ordinal))
+                        return false;
+                    remaining = remaining[segment.Length..];
+                }
+        return remaining.IsEmpty;
     }
 
     private bool MatchesType(JsonElement value) =>
@@ -427,15 +490,21 @@ public sealed class ValueSchema
         return Type == "number" || decimal.Truncate(n) == n;
     }
 
-    private void ValidateObject(JsonElement value, string path)
+    private int ValidateObject(JsonElement value, string path, Capacity? policy, bool partition)
     {
+        int contextBytes = 0;
         HashSet<string> seen = [];
         foreach (JsonProperty field in value.EnumerateObject())
         {
             if (!seen.Add(field.Name) || seen.Count > 64)
                 throw Error(path, "Duplicate or excess property.");
             if (properties.TryGetValue(field.Name, out ValueSchema? child))
-                child.ValidateNode(field.Value, path + "." + field.Name);
+                contextBytes += child.ValidateNode(
+                    field.Value,
+                    path + "." + field.Name,
+                    policy,
+                    partition
+                );
             else if (!additional)
                 throw Error(path, "Unexpected property.");
             else
@@ -444,6 +513,7 @@ public sealed class ValueSchema
         foreach (string name in required)
             if (!seen.Contains(name))
                 throw Error(path + "." + name, "Missing required property.");
+        return contextBytes;
     }
 
     internal static void ValidateLogicalJson(JsonElement value) => ValidateExtra(value, "$", 0);
@@ -546,7 +616,7 @@ public sealed class ValueSchema
         if (depth > 12)
             return false;
         if (Type == "array")
-            return items!.FitsExtra(depth + 1);
+            return maxItems <= 256 && items!.FitsExtra(depth + 1);
         if (Type == "object")
             return !additional && properties.Values.All(p => p.FitsExtra(depth + 1));
         return true;

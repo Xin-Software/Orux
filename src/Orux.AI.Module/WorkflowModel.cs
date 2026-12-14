@@ -1,10 +1,11 @@
-using Orux.Core;
-using Orux.Workflows;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Elsa.Extensions;
 using Elsa.Workflows;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
+using Orux.Core;
+using Orux.Workflows;
 
 namespace Orux.AI;
 
@@ -73,11 +74,11 @@ internal sealed partial class WorkflowModel(
             ValidateResult(row, result);
             if (row.History)
             {
-                JsonElement checkpoint = await agent.SerializeSessionAsync(
-                    session,
-                    cancellationToken: OperationTokens.Token(context)
+                SaveAgentSession(
+                    row,
+                    context,
+                    await SerializeAgentSession(agent, session, run, OperationTokens.Token(context))
                 );
-                SaveAgentSession(row, context, checkpoint.GetRawText());
             }
         }
         ValidateResult(row, result);
@@ -95,8 +96,9 @@ internal sealed partial class WorkflowModel(
             row.ContextBytes,
             revision = row.Provider == null
                 ? models.Resolve(row.Model).Resource.Revision
-                : catalog.Resources.Single(r => r.Type == "provider" && r.Id == row.Provider)
-                    .Revision
+                    : catalog
+                        .Resources.Single(r => r.Type == "provider" && r.Id == row.Provider)
+                        .Revision,
         }
     );
 
@@ -122,14 +124,15 @@ internal sealed partial class WorkflowModel(
     )
     {
         string? prior = PriorAgentSession(row, context);
-        using JsonDocument? document = prior == null ? null : JsonDocument.Parse(prior);
-        return document == null
-            ? await agent.CreateSessionAsync(OperationTokens.Token(context))
-            : await agent.DeserializeSessionAsync(
-                document.RootElement,
-                cancellationToken: OperationTokens.Token(context)
-            );
+        return await AgentHistory.Restore(agent, prior, OperationTokens.Token(context));
     }
+
+    internal ValueTask<string> SerializeAgentSession(
+        ChatClientAgent agent,
+        AgentSession session,
+        string run,
+        CancellationToken token
+    ) => AgentHistory.Serialize(agent, session, run, accounting, token);
 
     internal void SaveAgentSession(
         WorkflowRow row,
@@ -152,13 +155,13 @@ internal sealed partial class WorkflowModel(
     }
 
     internal List<ChatMessage> Messages(WorkflowRow row, string prompt, string run) =>
-        new ModelMessages(resources, skills, sessions).Messages(row, prompt, run);
+        new ModelMessages(resources, skills).Messages(row, prompt, run);
 
     internal void ValidateResult(WorkflowRow row, string result) =>
         ModelMessages.ValidateResult(catalog, row, result);
 }
 
-file sealed class ModelMessages(IResourceUse resources, Skills skills, ISessionStore sessions)
+file sealed class ModelMessages(IResourceUse resources, Skills skills)
 {
     internal List<ChatMessage> Messages(WorkflowRow row, string prompt, string run)
     {
@@ -183,9 +186,6 @@ file sealed class ModelMessages(IResourceUse resources, Skills skills, ISessionS
             resources.RecordResource(run, skill.Resource);
             messages.Add(new(ChatRole.System, skill.Content));
         }
-        if (row.History && row.Kind == "Managed Inference")
-            foreach ((bool user, string? text) in sessions.ChatHistory(run))
-                messages.Add(new(user ? ChatRole.User : ChatRole.Assistant, text));
         messages.Add(new(ChatRole.User, prompt));
         return messages;
     }
@@ -193,8 +193,19 @@ file sealed class ModelMessages(IResourceUse resources, Skills skills, ISessionS
     internal static void ValidateResult(Catalog catalog, WorkflowRow row, string result)
     {
         catalog.Secrets.Reject(result);
-        if (result.Length > 8192)
-            throw new InvalidDataException("result_limit");
+        if (row.ResponseSchema is { } schema)
+            ValueSchema
+                .Compile(schema)
+                .Validate(
+                    JsonSerializer.Deserialize<JsonElement>(result),
+                    policy: Capacity.Current
+                );
+        else
+            Capacity.Check(
+                "value",
+                System.Text.Encoding.UTF8.GetByteCount(result),
+                Capacity.Current.ValueBytes
+            );
         if (row.Schema?.Count > 0)
         {
             using var doc = JsonDocument.Parse(result);
@@ -235,4 +246,75 @@ public sealed class ManagedInference : DynamicModuleActivity
             await context.GetRequiredService<IWorkflowModel>().Invoke(Row(context), input, context),
             "done"
         );
+}
+
+file static class AgentHistory
+{
+    internal static async ValueTask<AgentSession> Restore(
+        ChatClientAgent agent,
+        string? prior,
+        CancellationToken token
+    )
+    {
+        using JsonDocument? document = prior == null ? null : JsonDocument.Parse(prior);
+        return document == null
+            ? await agent.CreateSessionAsync(token)
+            : await agent.DeserializeSessionAsync(
+                document.RootElement,
+                cancellationToken: token
+            );
+    }
+
+
+    internal static async ValueTask<string> Serialize(
+        ChatClientAgent agent,
+        AgentSession session,
+        string run,
+        IResourceAccounting accounting,
+        CancellationToken token
+    )
+    {
+        JsonElement checkpoint =
+            await agent.SerializeSessionAsync(session, cancellationToken: token);
+        int limit = Capacity.Current.ContextBytes;
+        int before = JsonMarshal.GetRawUtf8Value(checkpoint).Length;
+        if (before > limit && agent.ChatHistoryProvider is InMemoryChatHistoryProvider provider)
+        {
+            // The SDK's checkpoint encoding differs from the request encoding.
+            // Search only on overflow, using the SDK as the size authority.
+            ChatMessage[] messages = provider.GetMessages(session).ToArray();
+            Range[] turns = RequestCost.DroppableTurns(messages).ToArray();
+            int low = 1,
+                high = turns.Length,
+                omitted = 0;
+            while (low <= high)
+            {
+                int count = (low + high) / 2;
+                ChatMessage[] retained = RequestCost.Omit(messages, turns.Take(count));
+                provider.SetMessages(session, retained.ToList());
+                JsonElement candidate = await agent.SerializeSessionAsync(
+                    session,
+                    cancellationToken: token
+                );
+                if (JsonMarshal.GetRawUtf8Value(candidate).Length > limit)
+                    low = count + 1;
+                else
+                {
+                    checkpoint = candidate;
+                    omitted = messages.Length - retained.Length;
+                    high = count - 1;
+                }
+            }
+            if (omitted > 0)
+                accounting.RecordCompaction(
+                    run,
+                    omitted,
+                    before,
+                    JsonMarshal.GetRawUtf8Value(checkpoint).Length
+                );
+        }
+        Capacity.Check("checkpoint", JsonMarshal.GetRawUtf8Value(checkpoint).Length, limit);
+        return checkpoint.GetRawText();
+    }
+
 }

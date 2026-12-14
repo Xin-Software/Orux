@@ -1,0 +1,94 @@
+{
+  "id": "coordinator",
+  "title": "Coordinate independent worktrees",
+  "start": "entry",
+  "scheduling": "explicit",
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "Inspect the project, prepare worktrees with Shell and delegate bounded tasks to named developers. Reuse a name and directory for corrections.",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "string"
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "grants": []
+  },
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Entry",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "work"
+        }
+      ]
+    },
+    {
+      "id": "work",
+      "title": "Delegate development",
+      "kind": "Managed Agent",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "ret"
+        }
+      ],
+      "tools": [
+        "workflow:shell-agent@REVISION",
+        "shell"
+      ],
+      "model": "default",
+      "value": {
+        "kind": "reference",
+        "source": "ports.entry.done"
+      },
+      "childSessions": {
+        "workflow:shell-agent@REVISION": {
+          "environment": "dev",
+          "select": [
+            "name",
+            "directory",
+            "readOnly"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ret",
+      "title": "Ret",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.work.done"
+      }
+    }
+  ]
+}

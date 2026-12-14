@@ -608,7 +608,7 @@ export async function editor(root, base) {
     if (
       !confirm(
         action === "publish"
-          ? "Publish this immutable revision? Existing sessions keep their pinned revision."
+          ? "Publish this immutable revision? New submissions use this revision. Already admitted runs keep their original revision."
           : "Start a draft test session? Running it may use paid inference, tools or external services.",
       )
     )
@@ -948,7 +948,7 @@ export async function editor(root, base) {
       );
       for (const [k, n, min, max] of [
         ["maxOutputTokens", "Maximum output tokens", 1, 16384],
-        ["contextBytes", "Serialized context limit (bytes)", 256, 65536],
+        ["contextBytes", "Inference request ceiling (bytes)", 256, 4194304],
         ["temperature", "Temperature", 0, 2],
       ]) {
         const input = field(advanced, n, r[k], (v) => set(k, v), {
@@ -956,6 +956,7 @@ export async function editor(root, base) {
           min,
           max,
         });
+        if (k === "contextBytes") input.placeholder = "Inherit deployment and model limits";
         if (k === "temperature") input.step = "any";
       }
       if (
@@ -1008,6 +1009,8 @@ export async function editor(root, base) {
         (v) => {
           if (typed) {
             delete r.toolRevisions;
+            for (const key of Object.keys(r.childSessions || {}))
+              if (!v.includes(key)) delete r.childSessions[key];
             for (const key of Object.keys(r.toolArguments || {}))
               if (!v.includes(key)) delete r.toolArguments[key];
             if (r.toolAssignmentIds) {
@@ -1029,6 +1032,46 @@ export async function editor(root, base) {
         const c = catalog.callables?.[key];
         if (c) {
           const summary = group(panel, c.name + " · " + c.version.slice(0, 8));
+          const child = r.childSessions?.[key];
+          field(summary, "Independent child session", !!child, enabled => {
+            if (enabled) (r.childSessions ||= {})[key] = { name: r.id };
+            else delete r.childSessions[key];
+            changed();
+            inspect();
+          }, {type: "checkbox"});
+          if (child) {
+            if (["Managed Agent", "Custom Agent", "Intelligent Dispatch"].includes(r.kind)) {
+              for (const key of ["name", "directory", "readOnly", "environment"]) {
+                field(summary, "Agent selects " + key, child.select?.includes(key) || false, enabled => {
+                  const keys = new Set(child.select || []);
+                  if (enabled) {
+                    keys.add(key);
+                    delete child[key];
+                    delete child[key + "Variable"];
+                  } else {
+                    keys.delete(key);
+                    if (key === "name") child.name = r.id;
+                    if (key === "environment") delete child.environments;
+                  }
+                  child.select = keys.size ? [...keys] : undefined;
+                  changed(); inspect();
+                }, {type:"checkbox"});
+              }
+            }
+            if (!child.select?.includes("name"))
+              field(summary, "Child session name", child.name || "", value => {child.name = value; changed();});
+            if (child.select?.includes("environment"))
+              field(summary, "Permitted environment IDs (comma separated)", (child.environments || []).join(", "), value => {
+                child.environments = value.split(",").map(id => id.trim()).filter(Boolean);
+                changed();
+              });
+            else
+              field(summary, "Environment ID", child.environment || "", value => {child.environment = value || undefined; changed();});
+            if (!child.select?.includes("directory"))
+              field(summary, "Relative project directory", child.directory || "", value => {child.directory = value || undefined; changed();});
+            if (!child.select?.includes("readOnly"))
+              field(summary, "Read only", child.readOnly || false, value => {child.readOnly = value; changed();}, {type:"checkbox"});
+          }
           summary.append(
             el("p", c.description),
             el("p", "Resources: " + (c.grants || []).join(", ")),

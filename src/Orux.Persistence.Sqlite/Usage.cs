@@ -10,6 +10,7 @@ internal sealed class SqliteAccounting(
     bool captureEvidence
 ) : IResourceAccounting
 {
+    /// <summary>Gets the execution limits for the current policy.</summary>
     public ExecutionLimits Limits { get; } = limits;
     public void SetReason(string run, string reason) => writer.Write(
         () =>
@@ -202,9 +203,11 @@ internal sealed class SqliteAccounting(
         long? cached = null,
         long? reasoning = null,
         double? elapsedMs = null,
-        string? finish = null
-    ) => writer.Write(
-        () =>
+        string? finish = null,
+        bool estimatedInput = false
+    ) =>
+        writer.Write(
+            () =>
     {
         string prior = writer.Scalar(
             "SELECT state FROM attempts WHERE run=$0 AND id=$1",
@@ -234,7 +237,8 @@ internal sealed class SqliteAccounting(
             """
             UPDATE attempts SET input=$2,output=$3,state='settled'
             WHERE run=$0 AND id=$1 AND state='reserved'
-            AND $2 BETWEEN 0 AND input_cap AND $3 BETWEEN 0 AND output_cap
+            AND $2 BETWEEN 0 AND (CASE WHEN $6 THEN 2147483647 ELSE input_cap END) AND
+                        $3 BETWEEN 0 AND output_cap
             AND ($4 IS NULL OR $4 BETWEEN 0 AND $2) AND ($5 IS NULL OR $5 BETWEEN 0 AND $3)
             """,
             run,
@@ -242,7 +246,8 @@ internal sealed class SqliteAccounting(
             input,
             output,
             cached,
-            reasoning
+                    reasoning,
+                    estimatedInput
         ) == 1;
         if (!settled)
             writer.Exec(
@@ -283,19 +288,20 @@ internal sealed class SqliteAccounting(
         CheckUnsettledAttempts(run, root);
         if (used.Calls >= Limits.Calls)
             throw new InvalidOperationException("provider_call_limit");
-        (long chargedInput, long chargedOutput) = (used.ReservedInput, used.ReservedOutput);
-        if (Limits.ReuseSettledReservations)
-        {
-            (chargedInput, chargedOutput) = writer.Rows(
+        (long chargedInput, long chargedOutput) = writer
+            .Rows(
                 """
-                SELECT coalesce(sum(CASE WHEN state='settled' THEN input ELSE input_cap END),0),
-                       coalesce(sum(CASE WHEN state='settled' THEN output ELSE output_cap END),0)
+                SELECT coalesce(sum(CASE WHEN state<>'settled' THEN input_cap
+                                      WHEN $1 THEN input ELSE max(input,input_cap) END),0),
+                coalesce(sum(CASE WHEN state='settled' AND $1 THEN output ELSE
+                           output_cap END),0)
                 FROM attempts WHERE run=$0 OR run IN (SELECT child FROM run_tree WHERE ancestor=$0)
                 """,
                 r => (r.GetInt64(0), r.GetInt64(1)),
-                root
-            ).Single();
-        }
+                root,
+                Limits.ReuseSettledReservations
+            )
+            .Single();
         if (chargedInput + inputCap > Limits.CumulativeInput)
             throw new InvalidOperationException("input_budget_limit");
         if (chargedOutput + outputCap > Limits.CumulativeOutput)
@@ -314,7 +320,7 @@ internal sealed class SqliteAccounting(
                 || !OperationScope.OtherActive(run, a.Visit)
         ) || writer.Scalar(
             "SELECT 1 FROM attempts WHERE state='uncertain' "
-                + "AND run IN (SELECT child FROM run_tree WHERE ancestor=$0)",
+                    + "AND (run=$0 OR run IN (SELECT child FROM run_tree WHERE ancestor=$0))",
             root
         ) != null)
             throw new InvalidOperationException("usage_uncertain");
@@ -378,7 +384,18 @@ public sealed partial class RunStore
         long? cached = null,
         long? reasoning = null,
         double? elapsedMs = null,
-        string? finish = null
+        string? finish = null,
+        bool estimatedInput = false
     ) =>
-        accounting.Settle(run, attempt, input, output, cached, reasoning, elapsedMs, finish);
+        accounting.Settle(
+            run,
+            attempt,
+            input,
+            output,
+            cached,
+            reasoning,
+            elapsedMs,
+            finish,
+            estimatedInput
+        );
 }

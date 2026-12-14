@@ -12,26 +12,15 @@ public sealed class ActiveRunRegistry
         CancellationToken host,
         TimeSpan? remaining,
         bool interruptible = true
-    ) => new(
-        this,
-        run,
-        "dispatch",
-        host,
-        remaining,
-        interruptible
-    );
-    internal Lease RegisterOperation(
-        string run,
-        string visit,
-        CancellationToken host
-    ) => new(
-        this,
-        run,
-        visit,
-        host,
-        null,
-        true
-    );
+    ) => new(this, run, "dispatch", host, remaining, interruptible);
+
+    internal Lease RegisterOperation(string run, string visit, CancellationToken host) =>
+        new(this, run, visit, host, null, true);
+
+    internal event Action? CancellationSettled;
+
+    internal bool HasOperation(string run) =>
+        registrations.Any(p => p.Key.Run == run && p.Key.Occurrence != "dispatch");
 
     internal void Signal(string run)
     {
@@ -80,6 +69,8 @@ public sealed class ActiveRunRegistry
         public void Dispose()
         {
             registry.registrations.TryRemove(id, out _);
+            if (id.Occurrence != "dispatch" && source.IsCancellationRequested)
+                registry.CancellationSettled?.Invoke();
             source.Dispose();
         }
     }

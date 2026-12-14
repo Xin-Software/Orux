@@ -4,6 +4,8 @@
 
 Use **Call workflow** to run an existing set of steps from another workflow. The workflow that calls it is the **parent**. The called workflow runs as a **child execution** and returns a result to the parent.
 
+The parent releases its worker slot while it waits for the child. The child has separate requests and execution records. [Configure child sessions and resource grants](environments.md#delegating-work).
+
 ## Reuse the agenda review
 
 You need operator access and the published [agenda review](getting-started.md#create-the-review-workflow). It accepts an agenda description and returns an approval value of `true` or `false`.
@@ -15,6 +17,8 @@ You need operator access and the published [agenda review](getting-started.md#cr
 5. On the call block, set **Workflow input mode** to `reference` and choose the **Workflow Input** block's `done` output under **Workflow input binding**. In **Return**, point **Return value binding** to the **Call workflow** block's **Done** output. The bindings may display activity IDs. Select the entries for those two blocks.
 6. Validate and publish. Stay in the operator workspace, start a **New session** for `agenda-check` and enter `the workshop agenda` in **Answer**. Select **Start workflow**.
 7. Approve the request. The parent returns `true`. In **Execution details**, open the **Child** link to see the agenda review's own result and activity records.
+
+The caller needs permission to invoke the workflow and delegate each resource. Orux limits each grant to the permissions of both parties.
 
 The parent uses the exact child revision you selected. To pick up changes, select the newer revision on the call block and publish the parent again. A new parent session uses that update.
 

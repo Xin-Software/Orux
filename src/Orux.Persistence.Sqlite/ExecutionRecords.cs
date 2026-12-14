@@ -10,11 +10,15 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            Run execution = Get(owner, run);
-            long revision = Convert.ToInt64(
-                writer.Scalar("SELECT record_revision FROM runs WHERE id=$0", run)
-            );
-            return new(run, revision, execution.State);
+            return writer
+                    .Rows(
+                        "SELECT record_revision,state FROM runs WHERE id=$0 AND owner=$1",
+                        r => new ExecutionRecordChange(run, r.GetInt64(0), r.GetString(1)),
+                        run,
+                        owner
+                    )
+                    .SingleOrDefault()
+                ?? throw new ApiError(404, "unknown_run");
         }
     }
 
@@ -85,6 +89,22 @@ public sealed partial class RunStore
         }
     }
 
+    // Size the page before reading the results. One historical result must
+    // remain retrievable even after the operator reduces the admission policy.
+    private static int ResultPageSize(IEnumerable<long> sizes, int limit)
+    {
+        long bytes = 0;
+        int count = 0;
+        foreach (long size in sizes.Take(limit))
+        {
+            bytes += size;
+            if (count > 0 && bytes > Capacity.Current.EnvelopeBytes)
+                break;
+            count++;
+        }
+        return count;
+    }
+
     /// <summary>Lists an owner's execution records in descending run order.</summary>
     public RecordPage<ExecutionRecord> Executions(
         string owner,
@@ -105,22 +125,23 @@ public sealed partial class RunStore
                     writer.Scalar("SELECT rowid FROM runs WHERE owner=$0 AND id=$1", owner, after)
                         ?? throw new ApiError(422, "invalid_record_cursor")
                 );
-            List<string> ids = writer.Rows(
+            List<(string Id, long Bytes)> ids = writer.Rows(
                 """
-                SELECT id FROM runs WHERE owner=$0 AND rowid<$1
+                SELECT id ,coalesce(octet_length(result),0) FROM runs WHERE owner=$0 AND rowid<$1
                 AND ($2 IS NULL OR workflow=$2) AND ($3 IS NULL OR state=$3)
                 ORDER BY rowid DESC LIMIT $4
                 """,
-                r => r.GetString(0),
+                r => (Id: r.GetString(0), Bytes: r.GetInt64(1)),
                 owner,
                 cursor,
                 workflow,
                 status,
                 limit + 1
             );
+            int count = ResultPageSize(ids.Select(item => item.Bytes), limit);
             return new(
-                ids.Take(limit).Select(id => Execution(owner, id)).ToArray(),
-                ids.Count > limit ? ids[limit - 1] : null
+                ids.Take(count).Select(item => Execution(owner, item.Id)).ToArray(),
+                ids.Count > count ? ids[count - 1].Id : null
             );
         }
     }

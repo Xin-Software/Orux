@@ -78,8 +78,11 @@ public sealed class InvokeTool : DynamicModuleActivity
     }
 
     private IRegisteredTool Resolve(ActivityExecutionContext context) =>
-        context.GetServices<IRegisteredTool>().SingleOrDefault(
-            item => item.Binding == Tool.Get(context)
+        context
+            .GetServices<IRegisteredTool>()
+            .SingleOrDefault(
+                item =>
+                item.Binding == (Row(context).ToolContract?.Binding ?? Tool.Get(context))
         )
             ?? throw new InvalidDataException("registered_tool_unavailable");
 

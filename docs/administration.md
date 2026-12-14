@@ -4,6 +4,8 @@
 
 Use [Get started with Orux](getting-started.md#install-on-linux) for the first installation. The server installer defaults to the AI profile. For a server that runs workflows without AI activities, pass `--profile core` to `install.sh`. Run the installer and commands on the server as its dedicated, non-root Linux account. The examples below use `orux` for the installed command. If your terminal cannot find it, use `"$HOME/.local/bin/orux"`.
 
+Before upgrading a server with existing sessions, read the [database upgrade requirements](environments.md#upgrading). Schema 8 requires fresh state for servers with workflow-pinned sessions. Preserve the original state and workspaces.
+
 ## Run Orux as a background service
 
 On Linux with a systemd user manager, the installer registers a user service. Stop any foreground copy with **Ctrl+C**, then run:
@@ -81,3 +83,7 @@ This procedure imports supported legacy settings and credentials. Check the stat
 4. Verify the installation and check existing pending interactions. Retain compatibility settings while sessions, suspended work or published definitions still depend on them. Publish a new workflow revision when switching to a named provider connection.
 
 [Connection and execution troubleshooting](troubleshooting.md) · [Workflow data reference](typed-workflows.md)
+
+## Capacity and execution limits
+
+Use [capacity settings](capacity.md) to configure byte limits. The default execution budget allows 12 calls, 65,536 input tokens and 4,096 output tokens. Orux releases unused reservations after providers report usage. Provider discovery can supply a model context window. Review existing workflows before changing their provider settings.

@@ -16,10 +16,31 @@ public sealed partial class RunStore
     {
         DemandResource(run, tool.Type, tool.Id);
         ToolDescriptor descriptor = (ToolDescriptor)tool.Capabilities!;
-        string? workspace = descriptor.Workspace == "none" ? null : SelectedWorkspace(
-            run,
-            descriptor.Workspace == "write"
+        if (descriptor.Workspace == "environment")
+        {
+            EnvironmentAccess selected = ResolveEnvironment(run, false);
+            string body = JsonSerializer.Serialize(
+                new
+                {
+                    run,
+                    visit,
+                    tool = tool.Id,
+                    tool.Revision,
+                    arguments,
+                    environment = selected.Environment,
+                    environmentRevision = selected.Revision,
+                    selected.Workspace,
+                    access = AccessMode(selected),
+                    descriptor.Network,
+                },
+                JsonSerializerOptions.Web
         );
+            return (body, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(body))));
+        }
+        string? workspace =
+            descriptor.Workspace == "none"
+                ? null
+                : SelectedWorkspace(run, descriptor.Workspace == "write");
         string proposal = JsonSerializer.Serialize(
             new
             {

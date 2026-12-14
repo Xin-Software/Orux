@@ -1,5 +1,5 @@
-using Orux.Core;
 using System.Text.Json;
+using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -102,28 +102,44 @@ public sealed partial class RunStore
                 throw new InvalidDataException("mutation_receipt_conflict");
             return prior;
         }
+        string context = ContextId(run);
+        bool scoped =
+            variable.Scope == "session"
+            && writer.Scalar("SELECT 1 FROM contexts WHERE id=$0", context) != null;
         ValueSchema schema = ValueSchema.Compile(variable.Schema);
         if (add)
         {
-            string current = writer.Scalar(
-                "SELECT value FROM block_values WHERE run=$0 AND name=$1",
-                run,
-                variable.Key
-            ) as string
-                ?? throw new InvalidDataException("Uninitialised arithmetic operand.");
+            string current =
+                (
+                    scoped
+                        ? ReadContext(context, variable.Key)
+                        : writer.Scalar(
+            "SELECT value FROM block_values WHERE run=$0 AND name=$1",
+            run,
+            variable.Key
+        ) as string
+                ) ?? throw new InvalidDataException("Uninitialised arithmetic operand.");
             JsonElement left = JsonSerializer.Deserialize<JsonElement>(current);
             schema.Validate(left, variable.Key);
             operand = TypedWorkflow.Add(left, operand, schema.Type);
         }
-        schema.Validate(operand, variable.Key);
+        schema.Validate(operand, variable.Key, Capacity.Current);
         string output = operand.GetRawText();
         Catalog.Secrets.Reject(output);
-        writer.Exec(
-            "INSERT OR REPLACE INTO block_values VALUES($0,$1,$2)",
-            run,
-            variable.Key,
-            output
-        );
+        if (scoped)
+            WriteContext(
+                context,
+                variable.Key,
+                JsonSerializer.Serialize(variable.Schema),
+                output
+            );
+        else
+            writer.Exec(
+                "INSERT OR REPLACE INTO block_values VALUES($0,$1,$2)",
+                run,
+                variable.Key,
+                output
+            );
         writer.Exec(
             "INSERT INTO mutation_receipts VALUES($0,$1,$2,$3)",
             run,
@@ -157,11 +173,18 @@ public sealed partial class RunStore
     public string? BlockValue(string run, string name)
     {
         lock (writer.Sync)
+        {
+            if (
+                name.StartsWith("vars.session.", StringComparison.Ordinal)
+                && writer.Scalar("SELECT 1 FROM contexts WHERE id=$0", run) != null
+            )
+                return ReadContext(ContextId(run), name);
             return writer.Scalar(
                 "SELECT value FROM block_values WHERE run=$0 AND name=$1",
                 run,
                 name
             ) as string;
+        }
     }
 
     /// <summary>Appends a workflow activity event.</summary>
@@ -197,7 +220,7 @@ public sealed partial class RunStore
                 {
                     "Text input" => "text",
                     "Confirmation" => "confirm",
-                    _ => "choice"
+                    _ => "choice",
                 },
                 title,
                 description,
@@ -254,7 +277,7 @@ public sealed partial class RunStore
     }
 
     /// <summary>Publishes staged interactions and updates the run state.</summary>
-    public void WaitQuestions(Run run, IEnumerable<string> visits) =>
+    public void WaitQuestions(Run run, IEnumerable<string> visits, bool quiescent = false) =>
         writer.Write(
             () =>
         {
@@ -267,6 +290,10 @@ public sealed partial class RunStore
                 run.RunId
             ) is string current && current == "resuming")
                 return 0;
+            if (quiescent)
+                writer.Exec("INSERT OR IGNORE INTO quiet_runs VALUES($0)", run.RunId);
+            else
+                writer.Exec("DELETE FROM quiet_runs WHERE run=$0", run.RunId);
             ArmCalls(run.RunId, visits);
             foreach (string v in visits)
                 if (
@@ -286,8 +313,10 @@ public sealed partial class RunStore
     private List<Decision> Questions(string? owner, string? id, string? run) =>
         writer.Rows(
             """
-            SELECT q.id,q.run,q.kind,q.title,q.description,q.options,q.state,q.answer,
-                   q.created,q.expires,q.block,r.version
+            SELECT q.id,q.run,q.kind,q.title,q.description,q.options,q.state,CASE WHEN $1 IS
+                NOT NULL OR octet_length(q.answer)<=32768 THEN q.answer END,
+            q.created,q.expires,q.block,r.version,$1 IS NULL AND
+                    coalesce(octet_length(q.answer)>32768,0)
             FROM block_questions q
             JOIN runs r ON r.id=q.run WHERE q.state!='staged'
             AND ($0 IS NULL OR r.owner=$0) AND ($1 IS NULL OR q.id=$1)
@@ -306,41 +335,23 @@ public sealed partial class RunStore
                 r.GetString(8)
             )
             {
-                ResponseSchema = r.GetString(
-                    2
-                ) == "text" ? Catalog.DesignFor(
-                    r.GetString(
-                    11
-                )
-                )?.Rows.SingleOrDefault(
-                    x => x.Id == r.GetString(
-                    10
-                )
-                )?.ResponseSchema : null,
-                OptionDescriptors = r.GetString(
-                    2
-                ) == "choice" && Catalog.UsesTypedData(
-                    r.GetString(
-                    11
-                )
-                )
-                    ? Catalog.DesignFor(
-                        r.GetString(
-                        11
-                    )
-                    )?.Rows.SingleOrDefault(
-                        x => x.Id == r.GetString(
-                        10
-                    )
-                    )?.Routes
-                        .Where(
-                            e => e.Id is not ("failed" or "operational")
-                        ).Select(
-                            e => new DecisionOption(
-                            e.Id,
-                            e.Label
-                        )
-                        ).ToArray() : null,
+                ResponseOmitted = r.GetBoolean(12),
+                ResponseSchema =
+                    r.GetString(2) == "text"
+                        ? Catalog
+                            .DesignFor(r.GetString(11))
+                            ?.Rows.SingleOrDefault(x => x.Id == r.GetString(10))
+                            ?.ResponseSchema
+                        : null,
+                OptionDescriptors =
+                    r.GetString(2) == "choice" && Catalog.UsesTypedData(r.GetString(11))
+                        ? Catalog
+                            .DesignFor(r.GetString(11))
+                            ?.Rows.SingleOrDefault(x => x.Id == r.GetString(10))
+                            ?.Routes.Where(e => e.Id is not ("failed" or "operational"))
+                            .Select(e => new DecisionOption(e.Id, e.Label))
+                            .ToArray()
+                        : null,
                 Question = r.GetString(3),
                 Choices = JsonSerializer.Deserialize<string[]>(r.GetString(5)),
             },

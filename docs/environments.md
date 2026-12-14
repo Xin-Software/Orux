@@ -1,0 +1,129 @@
+# Sessions, Shell and Python
+
+A session preserves interaction state across runs. Create it with **New session** or call `session/start`. A preferred workflow is optional. Choose any authorised published workflow for each run. The run keeps the revision admitted at submission, including across a restart. A later submission picks up the current publication. Operator tests stay tied to their test draft. Omit `sessionId` for a standalone run.
+
+## Sharing state
+
+Declare a session variable with the same name and schema in each participating workflow. Initial values apply only to missing variables. An explicit null remains a value. Run variables and previously evaluated outputs remain private to their invocation.
+
+One root execution tree owns a session at a time. Other submissions wait automatically. At a quiet human interaction the tree can publish its root changes and release ownership. Resuming takes a fresh view. If a planner sets `Counter` to 5 before asking a question and an implementation workflow sets it to 10 while the planner waits, the planner reads 10 after resuming. An output that captured 5 still contains 5. Failure or cancellation discards unpublished root changes. Earlier publications survive.
+
+A normal callable inherits an isolated view of its caller. Its successful changes become visible on return. Parallel branches also have isolated views. A successful Join publishes their changes together. Disjoint writes combine. Two independent writes to the same variable conflict even if the values match. No part of a conflicting batch is applied. A Race accepts only a successful winner. Unfinished branches stay private during suspension and can conflict with intervening changes. Active processes, pending deliveries and uncertain effects can keep checkout held.
+
+A completed session run has published its eligible changes, including for an independently delegated child. Checkout can remain held briefly during worker cleanup. Wait for `checkout.held` to clear before shutting down for offline administration. An uncertain outcome can keep ownership until reconciliation. Cancelling a caller does not undo an independent child's completed publication.
+
+Managed conversation checkpoints belong to the workflow, revision and activity. Use explicit values for intentional cross-workflow continuity. Custom activities retain their supplied Context.
+
+## Delegating work
+
+In a callable assignment, enable **Independent child session** and give it a stable name. The parent session owns that name. The child has its own persistent state. Use explicit inputs and outputs to communicate. Different names can run concurrently. An active child cannot be reused concurrently.
+
+A callable row can specify the following property, keyed by its existing pinned binding.
+
+```json
+{
+  "childSessions": {
+    "workflow:developer@REVISION": {
+      "name": "developer-a",
+      "environment": "dev",
+      "directory": "worktrees/feature-a",
+      "readOnly": false
+    }
+  }
+}
+```
+
+Use an existing directory relative to the selected registered project. Components use letters, digits, underscores and hyphens. Both workflows need the necessary grants. A narrower directory excludes the shared home.
+
+For a direct call or an agent assignment, bind settings to declared session variables using `nameVariable`, `directoryVariable`, `environmentVariable` (strings) or `readOnlyVariable` (boolean). Alternatively, enable **Agent selects** for particular fields on a Managed Agent, Custom Agent or Intelligent Dispatch assignment. Each field has one source. A selectable or variable-bound environment requires a fixed list of permitted IDs in `environments`. A fixed read-only assignment cannot be widened.
+
+For example, set the assignment to `{"environment":"dev","select":["name","directory","readOnly"]}`. The function declaration then expects the ordinary application arguments inside `arguments`, alongside the selected fields. A call might look like this.
+
+```json
+{
+  "arguments": {"input": "Implement the parser and report the commit ID"},
+  "name": "parser",
+  "directory": "worktrees/parser",
+  "readOnly": false
+}
+```
+
+Only the inner arguments reach the callable input contract. With no selectable settings, the ordinary function signature stays unchanged. Session and environment administration remain outside Shell and Python.
+
+The first invocation creates the named session. Reuse requires matching configuration. Use `session/children` with the parent session ID to inspect ownership and `session/close-child` with the parent ID and name to retire an idle child. Close descendants first. Closed names cannot be reopened. Closing preserves files and environment registrations.
+
+## Prepare a computational environment
+
+Computational tools are optional. Shell uses the Microsoft MXC SDK. Linux requires an unprivileged account, user namespaces, the MXC Bubblewrap backend, Bash and system Python 3.12 or later. Use an ordinary local directory for the persistent home and optionally another for the workspace. Keep them separate from application state, configuration, credentials and installed code. Use trusted system runtime directories. Avoid symlinked roots, nested mounts, hard links, special files and Windows reparse points. Keep roots and their ancestors stable while serving. Offline registration checks existing hard links, special files and nested mounts. Commands do not rescan the tree. Never introduce host sockets, external hard links or mounts into a live grant. Use a dedicated project directory controlled by trusted users.
+
+Windows uses native MXC ProcessContainer with PowerShell and an operator-selected absolute `ORUX_PYTHON` interpreter path. Windows Server qualification covers workflows and backend unavailability. Native Windows containment remains unqualified. See [Microsoft's supported builds](https://github.com/microsoft/mxc/blob/main/docs/backends/process-container/os-version-support.md). There is no WSL, Docker or unrestricted execution fallback.
+
+Stop the service and drain active work before reconfiguration. Run as the service account. For example, on Linux use
+
+```sh
+orux workspace register code /srv/projects/product
+orux environment register dev /srv/agent-home code write
+orux environment list
+```
+
+Choose `read` for inspection or omit both trailing arguments to work in the private home only. Use `environment update` with the same arguments to change policy or `environment retire dev` to remove the registration. A changed revision requires a new session. The older `workspace create NAME` provides managed storage for constrained tools.
+
+Grant `environment/dev`, `workspace/code` and `tool/shell`. Direct writes also require `workspace-write/code`. Restart the server and select the environment when creating a session. Assign **shell** alone to a general-purpose Agent, or use Tool Call directly. Enable `shell_approval = true` under `[modules.local_tools]` for per-invocation approval. A reviewer can instead receive only `workspace_read` and `workspace_search`.
+
+## Worktrees and shared directories
+
+Suppose the registered project contains a repository in `source`, a sibling `reference` dataset and a directory for worktrees. Let the coordinator use the full project. For Shell in delegated subdirectories, explicitly share the common metadata and dataset.
+
+```sh
+orux environment register dev /srv/agent-home code write --share-write=source/.git --share-read=reference --timeout=90
+```
+
+These options accept up to 16 relative directories under the same registered workspace. They apply to **every narrowed Shell assignment** in this environment. Shared directories must exist at launch and be separate from the delegated working directory. Do not use them to restrict a parent that already has the whole project. Read-only delegation downgrades all writable shares. Without a share, Git cannot use metadata outside its worktree.
+
+Use the [coordinator example](../examples/tool-platform/workflows/coordinator.json). Publish [shell-agent](../examples/tool-platform/workflows/shell-agent.json) with grants for `model/default`, `tool/shell`, `environment/dev`, `workspace/code` and `workspace-write/code`. Replace both `REVISION` placeholders with its published basis. Grant the coordinator those resources and `workflow/shell-agent`. Start a session on `dev`. Try the following instruction.
+
+> Inspect source and split the task into at most two changes. Use git -C source worktree add -b parser ../worktrees/parser and a separate branch for tests. Delegate each to the same developer function with distinct names and directories. Ask for commit IDs and test results. Use a third read-only session to review. Return corrections to the original developer using the same name and directory.
+
+The worktree and writable common Git directory allow staging and commits without exposing the other checkout's working files. Shared Git objects, refs, configuration and hooks are sensitive. A writer can affect other branches and future commands, including commands run by the parent. Use mutually trusted writers. A reviewer who can read Git metadata can read repository history. Coordinate concurrent edits yourself.
+
+## Running commands
+
+Send `{"command":"python -m xeris --help"}`. Shell starts in the project, or the private home without a project. On Linux, a single command can run a program such as
+
+```bash
+python - <<'PY'
+import xeris
+from xeris.filesystem import read_file, search_files
+print(xeris.runtime()["workingDirectory"])
+print(sum("TODO" in read_file(name) for name in search_files("*.py")))
+PY
+```
+
+Use `xeris.runtime()` for the effective platform, shell, workspace, home, access, advisory modification flag and assigned callable descriptions. The snapshot grants no authority. Invoke workflows through the model's assigned functions or native activities. Direct project tools use the same Python functions with a fixed isolated entry point. Shell can also use ordinary programs and Python's standard library.
+
+Each command gets a fresh process tree. Shell defaults to 30 seconds. Operators can set `--timeout=1` through `--timeout=600` in seconds at environment registration or update. The runtime snapshot includes `timeoutSeconds` and the effective `shared` locations. Workflow deadlines still apply. Output contains `exitCode`, `stdout`, `stderr`, `durationMs`, `truncated` and a nullable `artifact`. Nonzero command exits are data. Above 1,024 combined characters the artifact retains the full result. Exceeding 32 KiB on either stream stops the command. Treat artifacts and evidence as sensitive.
+
+## Security and concurrency
+
+Use trusted development deployments. Arbitrary Shell commands can change any writable content within their mounts. External networking is disabled. Linux shares the host kernel. There are no aggregate CPU, memory, task or storage quotas. Commands can exhaust host resources. This deployment is unsuitable for hostile multi-tenant workloads.
+
+Different sessions can edit the same files concurrently. Coordinate changes yourself. Environment files persist across commands, sessions and restarts. Never put secrets there. Inspect `run/get` for `checkout.held`, `waiting`, generations and `potentiallyModified`. Generations indicate possible intervening use by Orux. They cannot detect every host edit. Interrupted operations with uncertain effects are never automatically replayed.
+
+## Upgrading
+
+From the independent-session release (schema 8), keep the database and registrations. Drain active work before upgrading the runtime. Review and republish definitions pinned to changed computational tool revisions. New sharing settings require an updated environment and a new session. Existing child names cannot be rebound.
+
+For older workflow-pinned sessions, drain existing sessions and resolve uncertain effects on the old server. Archive the state directory and back up workspaces separately. A database containing workflow-pinned sessions requires a fresh state directory because private per-workflow values cannot safely be combined by name. No data is automatically deleted. Register existing directories again. Replace old Bash assignments and grants with Shell, rename the approval setting, and review and republish affected workflows. Existing external tool packages retain their own deployment requirements.
+
+## Offline builds
+
+Provide a trusted SDK inside the approved runtime or project. Do not mount the host user's package or credential directories. For a self-contained .NET SDK project using only installed reference packs, put `<configuration><packageSources><clear /></packageSources></configuration>` in a project-local `NuGet.Config`. On Linux this setup avoids relying on host NuGet discovery.
+
+```sh
+mkdir -p "$HOME/.nuget/NuGet" "$HOME/scratch" "$HOME/packages"
+export NUGET_SCRATCH="$HOME/scratch" NUGET_PACKAGES="$HOME/packages" DOTNET_CLI_HOME="$HOME"
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=true
+dotnet build hello.csproj -p:RestoreConfigFile="$PWD/NuGet.Config" -p:NuGetAudit=false -p:UseSharedCompilation=false -nr:false
+```
+
+This offline example disables NuGet auditing for the build. Check dependencies separately. A longer deadline alone may not help when the SDK expects unavailable configuration or package sources.

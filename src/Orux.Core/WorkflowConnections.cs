@@ -295,10 +295,13 @@ internal sealed class WorkflowConnections(
             .ToArray();
         for (int i = 0; i < parallelRows.Length; i++)
         {
-            var writes = parallelRows[i].Where(r => r.Kind == "Set variable")
-                .Select(r => r.VariableKey()).ToHashSet();
-            foreach (WorkflowRow other in parallelRows.Where((_, index) => index != i)
-                .SelectMany(r => r))
+            var writes = parallelRows[i]
+                .Where(r => r.Kind == "Set variable" && r.VariableScope != "session")
+                .Select(r => r.VariableKey())
+                .ToHashSet();
+            foreach (
+                WorkflowRow other in parallelRows.Where((_, index) => index != i).SelectMany(r => r)
+            )
                 if (Conflicts(writes, other))
                     errors.Add(
                         $"{other.Id} · Concurrent branches access the same variable " +

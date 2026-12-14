@@ -1,7 +1,7 @@
-using Orux.Core;
-using Orux.Persistence.Sqlite;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Orux.Core;
+using Orux.Persistence.Sqlite;
 using Xunit;
 
 namespace Orux.Tests;
@@ -55,7 +55,7 @@ public sealed class StoreTests : IDisposable
                 "none",
                 10,
                 true
-            )
+            ),
         };
         store.Catalog.AddResource(tool);
         JsonElement arguments = JsonSerializer.Deserialize<JsonElement>("{}");
@@ -262,7 +262,13 @@ public sealed class StoreTests : IDisposable
     [Fact]
     public async Task ConcurrentAttemptsNeverReserveTheSameRemainingCapacity()
     {
-        string id = Admit().RunId;
+        using var store = new RunStore(
+            Path.Combine(dir.FullName, "concurrent.db"),
+            new ExecutionLimits(ReuseSettledReservations: false)
+        );
+        string id = store
+            .Admit("owner", new("echo", "orux-echo-v1", "hello", "test", null, "test"))
+            .RunId;
         store.Next();
         int[] calls = await Task.WhenAll(
             Enumerable.Range(0, 32).Select(
@@ -311,6 +317,56 @@ public sealed class StoreTests : IDisposable
         ).Status
         );
         Assert.Equal(12, store.GetUsage("owner", run.RunId).ReportedInput);
+    }
+
+    /// <summary>Checks that reported usage takes precedence over estimates.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EstimateOverrunIsChargedEvenWithoutRefunds(bool reuse)
+    {
+        using var db = new RunStore(
+            Path.Combine(dir.FullName, "estimate.db"),
+            new ExecutionLimits(CumulativeInput: 500, ReuseSettledReservations: reuse)
+        );
+        string id = db.Admit(
+            "owner",
+            new("echo", "orux-echo-v1", "hello", "test", null, "test")
+        ).RunId;
+        db.Next();
+        string attempt = db.Reserve(id, 80, 10);
+        Assert.True(db.Settle(id, attempt, 400, 1, estimatedInput: true));
+        Assert.True(db.Settle(id, attempt, 400, 1, estimatedInput: true));
+        Assert.Equal(
+            "input_budget_limit",
+            Assert.Throws<InvalidOperationException>(() => db.Reserve(id, 101, 10)).Message
+        );
+        string last = db.Reserve(id, 100, 10);
+        Assert.True(db.Settle(id, last, 110, 1, estimatedInput: true));
+        Assert.Equal(510, db.GetUsage("owner", id).ReportedInput);
+        Assert.Equal(0, db.GetUsage("owner", id).Unsettled);
+        Assert.Equal(
+            "input_budget_limit",
+            Assert.Throws<InvalidOperationException>(() => db.Reserve(id, 1, 1)).Message
+        );
+    }
+
+    /// <summary>Checks that only confirmed usage releases reserved capacity.</summary>
+    [Fact]
+    public void DefaultsReuseOnlyConfirmedCapacityAcrossRepeatedTurns()
+    {
+        string run = Admit().RunId;
+        store.Next();
+        for (int i = 0; i < 12; i++)
+        {
+            string attempt = store.Reserve(run, 50000, 2048);
+            Assert.True(store.Settle(run, attempt, 1000, 12));
+        }
+        Assert.Equal(12000, store.GetUsage("owner", run).ReportedInput);
+        Assert.Equal(
+            "provider_call_limit",
+            Assert.Throws<InvalidOperationException>(() => store.Reserve(run, 1, 1)).Message
+        );
     }
 
     /// <summary>Checks that a budget overshoot blocks further attempts.</summary>
@@ -620,14 +676,27 @@ public sealed class StoreTests : IDisposable
         )
         ); // Still staged, not committed.
         command.CommandText =
-            "SELECT checkpoint FROM sessions WHERE id='" + session.SessionId + "'";
+            "SELECT max(current) FROM context_values WHERE context='session/"
+            + session.SessionId
+            + "'";
         Assert.Equal(DBNull.Value, command.ExecuteScalar());
         command.CommandText = "DROP TRIGGER terminal_fault";
         command.ExecuteNonQuery();
         store.Observe(run, "completed", "hello");
-        store.Observe(run, "completed", "hello");
+
         Assert.Equal(1, store.Session("owner", session.SessionId).Revision);
         Assert.Equal("saved", store.Checkpoint(run.RunId, "agent", "binding"));
+        store.Observe(run, "completed", "hello");
+        store.Release(run.RunId);
+        store.Release(run.RunId);
+        Assert.Equal(1, store.Session("owner", session.SessionId).Revision);
+        // Released snapshots are reclaimed. Verify publication through a fresh checkout.
+        store.Admit(
+            "owner",
+            new("echo", session.WorkflowVersion!, "hello", "next", session.SessionId, "next")
+        );
+        Run next = store.Next()!.Value.Run;
+        Assert.Equal("saved", store.Checkpoint(next.RunId, "agent", "binding"));
     }
 
     /// <summary>Checks that a stale suspension cannot discard a completion wakeup.</summary>
@@ -677,6 +746,7 @@ public sealed class StoreTests : IDisposable
         )
         );
         store.Observe(run, "completed", "hello");
+        store.Release(run.RunId);
         Run next = store.Admit(
             "owner",
             new(
@@ -688,6 +758,7 @@ public sealed class StoreTests : IDisposable
             "fp"
         )
         );
+        Assert.Equal(next.RunId, store.Next()!.Value.Run.RunId);
         Assert.Equal("first", store.Checkpoint(next.RunId, "agent-a", "provider-a"));
         Assert.Equal("second", store.Checkpoint(next.RunId, "agent-b", "provider-b"));
         Assert.Null(store.Checkpoint(next.RunId, "another-agent", "provider-a"));

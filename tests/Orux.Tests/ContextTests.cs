@@ -379,45 +379,118 @@ public class ContextTests
     public void ContextBudgetIsExplicitAndDoesNotExpandOrdinaryValues()
     {
         JsonElement context = ContextMessages.Write(
-            Enumerable.Range(
-            0,
-            8
-        ).Select(
-            _ => new ChatMessage(
-            ChatRole.User,
-            new string(
-            'x',
-            4096
-        )
-        )
-        )
+            Enumerable
+                .Range(0, 140)
+                .Select(_ => new ChatMessage(ChatRole.User, new string('x', 4096)))
         );
-        ValueSchema.Compile(ContextContract.Schema).Validate(context);
+        ValueSchema.Compile(ContextContract.Schema).Validate(context, policy: Capacity.Current);
         Assert.Throws<InvalidDataException>(
-            () => ValueSchema.Compile(
+            () =>
+            ValueSchema
+                .Compile(Json("{\"type\":\"object\"}"))
+                .Validate(context, policy: Capacity.Current)
+        );
+        Assert.Throws<InvalidDataException>(
+            () =>
+            ContextContract.Validate(context, policy: new(ContextBytes: 65536))
+        );
+        Assert.Throws<InvalidDataException>(
+            () =>
+            ContextMessages.Write([new(ChatRole.User, new string('x', Capacity.MaxContext))])
+        );
+    }
+
+    /// <summary>Checks the exact size boundary for a typed context.</summary>
+    [Theory]
+    [InlineData(1024)]
+    [InlineData(262144)]
+    [InlineData(1048576)]
+    public void ExactContextBudgetAppliesInsideTypedEnvelope(int limit)
+    {
+        var policy = new Capacity(ContextBytes: limit);
+        JsonElement Make(string text) => ContextMessages.Write([new(ChatRole.User, text)]);
+        int overhead = Capacity.Size(Make("🌏"));
+        var schema = ValueSchema.Compile(
+            Json("""{"type":"object","properties":{"data":{"type":"context"}}}""")
+        );
+        foreach (int offset in new[] { -1, 0, 1 })
+        {
+            JsonElement data = Make("🌏" + new string('x', limit - overhead + offset));
+            Assert.Equal(limit + offset, Capacity.Size(data));
+            JsonElement nested = JsonSerializer.SerializeToElement(new { data, metadata = 1 });
+            schema.Validate(nested);
+            if (offset > 0)
+                Assert.Throws<InvalidDataException>(() => schema.Validate(nested, policy: policy));
+            else
+                schema.Validate(nested, policy: policy);
+        }
+    }
+
+    /// <summary>Checks which values can use the extra envelope capacity.</summary>
+    [Fact]
+    public void EnvelopeHeadroomBelongsToActualContextsAndTheirProjections()
+    {
+        var policy = new Capacity(ContextBytes: 4096, ValueBytes: 1024);
+        var schema = ValueSchema.Compile(
             Json(
-            "{\"type\":\"object\"}"
+                """
+                {"type":"object","properties":{
+                    "items":{"type":"array","items":{"type":"context"}}}}
+                """
         )
-        ).Validate(
-            context
-        )
+        );
+        string text = new string('a', 3500);
+        JsonElement context = ContextMessages.Write([new(ChatRole.Assistant, text)]);
+        schema.Validate(
+            JsonSerializer.SerializeToElement(new { items = new[] { context, context } }),
+            policy: policy
         );
         Assert.Throws<InvalidDataException>(
-            () => ContextMessages.Write(
-            Enumerable.Range(
-            0,
-            20
-        ).Select(
-            _ => new ChatMessage(
-            ChatRole.User,
-            new string(
-            'x',
-            4096
-        )
-        )
-        )
+            () =>
+            schema.Validate(JsonSerializer.SerializeToElement(new { extra = text }), policy: policy)
+        );
+        Assert.Throws<InvalidDataException>(
+            () =>
+            schema.Validate(
+                JsonSerializer.SerializeToElement(new { items = new[] { context }, extra = text }),
+                policy: policy
         )
         );
+        var result = ValueSchema.Compile(ContextResults.Schema);
+        JsonElement Projection(string copy) =>
+            JsonSerializer.SerializeToElement(
+                new
+                {
+                    context,
+                    response = new
+                    {
+                        messages = context.GetProperty("messages"),
+                        text = copy,
+                        finishReason = "stop",
+                    },
+                }
+        );
+        result.Validate(Projection(text), policy: policy);
+        Assert.Throws<InvalidDataException>(
+            () =>
+            result.Validate(Projection(text + "!"), policy: policy)
+        );
+    }
+
+    /// <summary>Checks independent limits on scalars and encoded bytes.</summary>
+    [Fact]
+    public void ScalarAndByteBudgetsAreIndependent()
+    {
+        var one = ValueSchema.Compile(Json("""{"type":"string","maxLength":1}"""));
+        one.Validate(Json("\"🌏\""));
+        Assert.Throws<InvalidDataException>(() => one.Validate(Json("\"🌏x\"")));
+        Assert.Throws<InvalidDataException>(
+            () =>
+            Capacity.Load(key => key == "ORUX_CONTEXT_BYTES" ? "4194305" : null)
+        );
+        var policy = Capacity.Load(key => key == "ORUX_VALUE_BYTES" ? "8192" : null);
+        Assert.Equal(8192, policy.ToolBytes);
+        Assert.Equal(1024 * 1024, policy.ContextBytes);
     }
 
     /// <summary>Checks the distinction between operation cases and context data.</summary>

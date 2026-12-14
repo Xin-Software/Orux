@@ -1,3 +1,8 @@
+{{ define "environment" }}{{ if .Environments }}
+<label>Execution environment<select name="environmentId"><option value="">None</option>
+{{ range .Environments }}<option value="{{ .id }}">{{ .id }} · {{ or .capabilities.workspace "No workspace" }} · {{ .capabilities.access }}</option>{{ end }}</select></label>
+<small>The environment selects its own workspace. Access may be reduced by grants.</small>
+{{ end }}{{ end }}
 {{ define "sessions" }}
   <div class="split">
     <aside
@@ -11,10 +16,11 @@
       <h2>{{ if .Archived }}Archived sessions{{ else }}Active sessions{{ end }}</h2>
       <form action="{{ .Base }}/action/start" method="post">
         {{ template "csrf" . }}<label
-          >Published workflow<select name="workflow" required>
+          >Published workflow<select name="workflow"><option value="">Choose later</option>
             {{ range .Workflows }}<option>{{ .name }}</option>{{ end }}
           </select></label
-        >{{ if .Workspaces }}<label>Workspace<select name="workspaceId"><option value="">No workspace</option>
+        >
+ {{ template "environment" . }}{{ if .Workspaces }}<label>Workspace<select name="workspaceId"><option value="">No workspace</option>
             {{ range .Workspaces }}<option value="{{ .id }}">{{ .id }}</option>{{ end }}
           </select></label>{{ end }}<button class="primary">New session</button>
       </form>
@@ -23,15 +29,16 @@
         >Show {{ if .Archived }}active{{ else }}archived{{ end }} sessions</a
       >{{ range .Items }}
         <a class="listrow" {{ if and $.Session (eq .sessionId $.Session.sessionId) }}aria-current="page"{{ end }} href="{{ $.Base }}/sessions?id={{ .sessionId }}"
-          >{{ or .title .workflow }}</a
+          >{{ or .title .workflow "Untitled session" }}</a
         >
       {{ end }}
     </aside>
     <section class="panelbox">
       {{ if .Session }}
-        <h2>{{ or .Session.title .Session.workflow }}</h2>
+        <h2>{{ or .Session.title .Session.workflow "Untitled session" }}</h2>
         <details>
           <summary>Session settings</summary>
+ {{ if .Session.environmentId }}<p>Environment · {{ .Session.environmentId }}</p>{{ end }}
           {{ if .Session.workspaceId }}<p>Workspace · {{ .Session.workspaceId }}</p>{{ end }}
           <form method="post" action="{{ .Base }}/action/rename">
             {{ template "csrf" . }}<input
@@ -82,12 +89,13 @@
               {{ if .actions }}<details><summary>{{ .lastAction }}</summary><ul>
                 {{ range .actions }}<li>{{ . }}</li>{{ end }}
               </ul></details>{{ end }}
-              {{ if isString .result }}
+              {{ if .resultOmitted }}<p>Large result available in execution details.</p>
+              {{ else if isString .result }}
                 <div class="markdown" hx-disable>{{ markdown .result }}</div>
               {{ else if .hasTypedResult }}
                 <pre>{{ pretty .result }}</pre>
               {{ end }}<a href="{{ $.Base }}/executions?id={{ .runId }}"
-                >{{ .state }} · Execution details →</a
+                >{{ if and .checkout .checkout.waiting }}Waiting for checkout{{ else }}{{ .state }}{{ end }} · Execution details →</a
               >
             </article>
           {{ else }}
@@ -110,7 +118,12 @@
             type="hidden"
             name="key"
             value="{{ key }}"
-          />{{ $entry:=.Session.entry }}{{ if .TestTool }}
+          />{{ if .SharedSessions }}{{ if not .Session.draft }}
+ <p>Run with <a href="{{ .Base }}/sessions?id={{ .Session.sessionId }}">{{ .Session.workflow }}</a>
+ {{ range .Workflows }} · <a href="{{ $.Base }}/sessions?id={{ $.Session.sessionId }}&workflow={{ .name }}">{{ .name }}</a>{{ end }}</p>
+ <strong>{{ or .Session.selected .Session.workflow }}</strong>
+ {{ if .Session.selected }}<input type="hidden" name="workflow" value="{{ .Session.selected }}">{{ end }}
+ {{ end }}{{ end }}{{ $entry:=.Session.entry }}{{ if .TestTool }}
             <input type="hidden" name="typedValue"><div data-context-structure="{{ pretty $.ContextStructure }}" data-value-schema="{{ pretty .TestTool.capabilities.inputSchema }}"></div>
             <p>This test executes {{ .TestTool.id }} with your grants and can perform real actions.</p><button>Run tool test</button>
           {{ else if $entry.inputSchema }}
@@ -381,7 +394,7 @@
         {{ if .testBinding }}
           <form method="post" action="{{ $.Base }}/action/tool-test">{{ template "csrf" $ }}
             <input type="hidden" name="tool" value="{{ .testBinding }}"/>
-            {{ if $.Workspaces }}<label>Workspace<select name="workspaceId"><option value="">No workspace</option>
+            {{ template "environment" $ }}{{ if $.Workspaces }}<label>Workspace<select name="workspaceId"><option value="">No workspace</option>
             {{ range $.Workspaces }}<option>{{ .id }}</option>{{ end }}</select></label>{{ end }}
             <button>Prepare tool test</button>
           </form>

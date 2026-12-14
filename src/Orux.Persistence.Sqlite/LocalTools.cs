@@ -1,5 +1,5 @@
-using Orux.Core;
 using System.Text.Json;
+using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -18,8 +18,11 @@ public sealed partial class RunStore
     public string Workspace(string run)
     {
         lock (writer.Sync)
-            return (string)writer.Scalar(
-                "SELECT COALESCE(session,id) FROM runs WHERE id=$0",
+            return (string)
+                writer.Scalar(
+                    "SELECT CASE WHEN r.workflow=s.workflow THEN r.session WHEN r.session "
+                        + "IS NOT NULL THEN r.session||'-'||hex(r.workflow) ELSE r.id END FROM "
+                        + "runs r LEFT JOIN sessions s ON s.id=r.session WHERE r. id=$0",
                 run
             )!;
     }
@@ -33,18 +36,49 @@ public sealed partial class RunStore
                 "SELECT w.workspace,w.revision FROM runs r JOIN session_workspaces w "
                     + "ON w.session=r.session WHERE r.id=$0",
                 r => (Id: r.GetString(0), Revision: r.GetString(1)),
-                TraceParent(run).Root
-            ).SingleOrDefault();
+                    SessionRun(run)
+                )
+                .SingleOrDefault();
             if (association.Id == null)
                 throw new InvalidOperationException("workspace_required");
+            if (
+                writer.Scalar(
+                    "SELECT 1 FROM checkouts WHERE resource=$0 AND holder=$1",
+                    "session/"
+                        + writer.Scalar("SELECT session FROM runs WHERE id=$0", SessionRun(run)),
+                    TraceParent(run).Root
+                ) == null
+            )
+                throw new InvalidOperationException("workspace_checkout_required");
             Resource? resource = Catalog.Resources.SingleOrDefault(
-                r => r.Type == "workspace" && r.Id == association.Id
+                r =>
+                r.Type == "workspace" && r.Id == association.Id
             );
             if (resource?.Revision != association.Revision)
                 throw new InvalidOperationException("workspace_revision_changed");
             DemandResource(run, "workspace", association.Id);
             if (write)
+            {
+                string? environment =
+                    writer.Scalar(
+                        "SELECT environment FROM session_environments WHERE "
+                            + "session=(SELECT session FROM runs WHERE id=$0)",
+                        SessionRun(run)
+                    ) as string;
+                if (
+                    DelegatedReadOnly(run)
+                    || environment != null
+                        && Catalog
+                            .Resources.SingleOrDefault(
+                                r =>
+                                r.Type == "environment" && r.Id == environment
+                            )
+                            ?.Capabilities
+                            is not EnvironmentPolicy { Access: "write" }
+                )
+                    throw new InvalidOperationException("workspace_read_only");
                 DemandResource(run, "workspace-write", association.Id);
+            }
             return association.Id;
         }
     }
@@ -111,11 +145,13 @@ public sealed partial class RunStore
         );
         writer.Exec(
             """
-            UPDATE local_calls SET done=$2,
-                settled=CASE WHEN $2 OR (
-                    intent=0 AND NOT EXISTS(SELECT 1 FROM tool_approvals WHERE call=local_calls.id)
-                ) THEN $3 END,
-                status=CASE WHEN $2 THEN 'completed'
+            UPDATE local_calls SET done=$2 OR EXISTS(SELECT 1 FROM process_results WHERE
+                    call=local_calls.id),
+            settled=CASE WHEN $2 OR EXISTS(SELECT 1 FROM process_results WHERE
+                        call=local_calls.id) OR (intent=0 AND NOT EXISTS(SELECT 1 FROM
+                        tool_approvals WHERE call=local_calls.id)) THEN $3 END,
+            status=CASE WHEN $2 THEN 'completed' WHEN EXISTS(SELECT 1 FROM
+                        process_results WHERE call=local_calls.id) THEN 'failed'
                     WHEN intent=1 OR EXISTS(SELECT 1 FROM tool_approvals WHERE call=local_calls.id)
                     THEN 'uncertain' ELSE 'failed' END,
                 result=$4,evidence_availability=$5

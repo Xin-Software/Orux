@@ -16,8 +16,18 @@ public static class Observability
     public static readonly Meter Meter = new(Name);
 
     /// <summary>Counts run transitions.</summary>
-    public static readonly Counter<long> Transitions =
-        Meter.CreateCounter<long>("orux.run.transitions");
+    public static readonly Counter<long> Transitions = Meter.CreateCounter<long>(
+        "orux.run.transitions"
+    );
+    /// <summary>Counts rejected values by capacity domain.</summary>
+    public static readonly Counter<long> CapacityRejections = Meter.CreateCounter<long>(
+        "orux.capacity.rejections"
+    );
+    /// <summary>Measures inference request sizes in bytes.</summary>
+    public static readonly Histogram<int> RequestBytes = Meter.CreateHistogram<int>(
+        "orux.inference.request.size",
+        "By"
+    );
 
     /// <summary>Records activity durations in milliseconds.</summary>
     public static readonly Histogram<double> Durations =

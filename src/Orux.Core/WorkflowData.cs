@@ -465,20 +465,18 @@ public sealed record ValueBinding(
             JsonElement element = reference(match.Value[2..^2]);
             string value = element.ValueKind == JsonValueKind.String ? element.GetString()!
                 : element.GetRawText();
-            if (result.Length + match.Index - offset + value.Length > 8192)
+            if (result.Length + match.Index - offset + value.Length > Capacity.MaxValue)
                 throw ValueSchema.Error("template", "Expanded text exceeds the input limit.");
             result.Append(template, offset, match.Index - offset).Append(value);
             offset = match.Index + match.Length;
         }
-        if (result.Length + template.Length - offset > 8192)
+        if (result.Length + template.Length - offset > Capacity.MaxValue)
             throw ValueSchema.Error("template", "Expanded text exceeds the input limit.");
-        return JsonSerializer.SerializeToElement(
-            result.Append(
-            template,
-            offset,
-            template.Length - offset
-        ).ToString()
+        JsonElement rendered = JsonSerializer.SerializeToElement(
+            result.Append(template, offset, template.Length - offset).ToString()
         );
+        Capacity.Check("template", Capacity.Size(rendered), Capacity.Current.ValueBytes);
+        return rendered;
     }
 
     private static InvalidDataException ConversionError(string message)

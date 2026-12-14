@@ -5,7 +5,7 @@ import websocket
 
 def request(ws, method, params):
     ws.send(
-        json.dumps({"jsonrpc": "2.0", "id": method, "method": method, "params": params})
+        json.dumps({"jsonrpc": "2.0", "id": method, "method": method, "params": params}, separators=(",", ":"))
     )
     while True:
         frame = ws.recv()

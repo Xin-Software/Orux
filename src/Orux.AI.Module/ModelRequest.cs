@@ -1,10 +1,9 @@
-using Orux.Core;
-using Orux.Workflows;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Elsa.Workflows;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
+using Orux.Core;
+using Orux.Workflows;
 
 namespace Orux.AI;
 
@@ -33,7 +32,7 @@ public abstract partial class CallableModelActivity
                     {
                         Tools = tools,
                         ToolMode = tools.Count > 0 ? ChatToolMode.RequireAny : null,
-                        AllowMultipleToolCalls = false
+                        AllowMultipleToolCalls = false,
                     },
                     OperationTokens.Token(c)
                 )
@@ -69,16 +68,19 @@ public abstract partial class CallableModelActivity
                 cancellationToken: OperationTokens.Token(c)
             );
             response = turn.Messages.ToArray();
-            checkpoint = (
-                await agent.SerializeSessionAsync(
+            checkpoint = await model.SerializeAgentSession(
+                agent,
                     session,
-                    cancellationToken: OperationTokens.Token(c)
-                )
-            ).GetRawText();
+                run,
+                OperationTokens.Token(c)
+            );
         }
-        if (response.SelectMany(m => m.Contents)
-            .OfType<FunctionCallContent>()
-            .Any(call => call.Exception != null))
+        if (
+            response
+                .SelectMany(m => m.Contents)
+                .OfType<FunctionCallContent>()
+                .Any(call => call.Exception != null)
+                )
         {
             throw ValueSchema.Error(
                 "arguments",
@@ -112,7 +114,7 @@ internal static class ModelTools
                     AIFunctionFactory.CreateDeclaration(
                         target.Name,
                         target.Description,
-                        ModelParameters(target.Input, row.ArgumentsFor(grant)),
+                        row.CallableParameters(grant, target.Input),
                         null
                     )
                 );
@@ -123,25 +125,5 @@ internal static class ModelTools
         if (tools.Select(t => t.Name).Distinct().Count() != tools.Count)
             throw new InvalidDataException("duplicate_tool_name");
         return tools;
-    }
-
-    internal static JsonElement ModelParameters(
-        CallValue input,
-        Dictionary<string, ValueBinding>? bound
-    )
-    {
-        JsonElement parameters = input.ToolParameters();
-        if (bound == null)
-            return parameters;
-        JsonObject schema = JsonNode.Parse(parameters.GetRawText())!.AsObject();
-        if (schema["enum"] != null)
-            throw new InvalidDataException("Cannot project enumerated objects.");
-        foreach (string key in bound.Keys)
-            schema["properties"]!.AsObject().Remove(key);
-        if (schema["required"] is JsonArray required)
-            for (int i = required.Count - 1; i >= 0; i--)
-                if (bound.ContainsKey(required[i]!.GetValue<string>()))
-                    required.RemoveAt(i);
-        return JsonSerializer.SerializeToElement(schema);
     }
 }

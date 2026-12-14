@@ -1,6 +1,6 @@
-using Orux.Core;
 using System.Text.Json;
 using Elsa.Workflows;
+using Orux.Core;
 
 namespace Orux.AI;
 
@@ -35,7 +35,10 @@ internal sealed partial class WorkflowModel
                 throw new InvalidDataException("model_profile_unavailable");
             resources.DemandResource(run, "model", alias);
         }
-        return models.Resolve(alias).Open(run, resources, accounting);
+        GuardedClient profile =
+            models.Resolve(alias).Open(run, resources, accounting, row.ContextBytes);
+        profile.CompactHistory = row.History;
+        return profile;
     }
 
     private static bool ConfigurationError(string message) => message switch
@@ -44,7 +47,7 @@ internal sealed partial class WorkflowModel
         "unknown_provider_connection" or "unsupported_provider_options" => true,
         "invalid_model_settings" or "provider_binding_changed" => true,
         "inference_binding_changed" or "provider_client_capacity" => true,
-        _ => false
+        _ => false,
     };
 
     private GuardedClient OpenProvider(
@@ -58,10 +61,24 @@ internal sealed partial class WorkflowModel
         string model = row.Model;
         string? reasoning = row.ReasoningEffort;
         int output = row.MaxOutputTokens ?? 256;
-        int size = row.ContextBytes ?? 12000;
-        if (catalog.Resources.FirstOrDefault(r => r.Type == "provider" && r.Id == provider)
-            ?.Capabilities is IWorkflowResourceValidation capabilities
-            && capabilities.Validate(row) != null)
+        string? pinned = context.GetProperty<string>("inferenceBinding");
+        int size =
+            row.ContextBytes
+            ?? (
+                pinned == null
+                    ? Capacity.Current.RequestBytes
+                    : JsonSerializer
+                        .Deserialize<JsonElement>(pinned)
+                        .GetProperty("contextBytes")
+                        .GetInt32()
+            );
+        if (
+            catalog
+                .Resources.FirstOrDefault(r => r.Type == "provider" && r.Id == provider)
+                ?.Capabilities
+                is IWorkflowResourceValidation capabilities
+            && capabilities.Validate(row) != null
+        )
         {
             throw new InvalidDataException("invalid_model_settings");
         }
@@ -87,10 +104,10 @@ internal sealed partial class WorkflowModel
                     contextBytes = size,
                     reasoning,
                     row.Temperature,
-                    row.ProviderOptions
+                    row.ProviderOptions,
                 };
                 string serialized = JsonSerializer.Serialize(binding);
-                string? pinned = context.GetProperty<string>("inferenceBinding");
+
                 if (pinned != null && pinned != serialized)
                     throw new InvalidDataException("inference_binding_changed");
                 context.SetProperty("inferenceBinding", serialized);
@@ -108,7 +125,7 @@ internal sealed partial class WorkflowModel
         }
         if (row.ResponseSchema != null && connections.NativeSchema(provider, model))
             client.ResponseSchema = row.ResponseSchema;
-        client.CompactHistory = row.History && row.ContextBytes.HasValue;
+        client.CompactHistory = row.History;
         return client;
     }
 }

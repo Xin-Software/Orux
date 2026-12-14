@@ -82,8 +82,6 @@ public sealed record Submission(
             typed = input.TryGetProperty("value", out JsonElement value);
             Fields.Object(input, typed ? "value" : "prompt");
             supplied = typed ? value.GetRawText() : Fields.Text(input, "prompt", 8192);
-            if (supplied?.Length > (typed ? 131072 : 8192))
-                throw new ApiError(422, "input_limit");
         }
         return (supplied, typed, input);
     }
@@ -96,15 +94,21 @@ public sealed record Submission(
         string? fallback
     )
     {
-        string workflow = requestedWorkflow
-            ?? session?.Workflow
+        string workflow =
+            requestedWorkflow
+            ?? (session?.Workflow is { Length: > 0 } preferred ? preferred : null)
             ?? db.Default(owner)
             ?? fallback
             ?? throw new ApiError(422, "workflow_required");
-        if (session != null && workflow != session.Workflow)
-            throw new ApiError(409, "session_workflow_mismatch");
-        string version = session?.WorkflowVersion ?? db.Catalog.Version(workflow);
-        if (session != null
+        if (session is { Draft: true } && workflow != session.Workflow)
+            throw new ApiError(409, "draft_workflow_mismatch");
+        if (session is { Draft: false, WorkflowVersion: null } && workflow == session.Workflow)
+            throw new ApiError(409, "workflow_version_unavailable");
+        string version = session is { Draft: true }
+            ? session.WorkflowVersion!
+            : db.Catalog.Version(workflow);
+        if (
+            session != null
             && db.Catalog.Builtins.GetValueOrDefault(workflow) != version
             && !db.Catalog.Known(version))
             throw new ApiError(409, "workflow_version_unavailable");
@@ -144,7 +148,7 @@ public sealed record Submission(
             throw new ApiError(422, "typed_input_required");
         try
         {
-            callable.Input.Validate(prompt);
+            callable.Input.Validate(prompt, Capacity.Current);
         }
         catch (InvalidDataException e)
         {
@@ -160,8 +164,9 @@ public sealed record Submission(
             throw new ApiError(422, "typed_input_required");
         try
         {
-            ValueSchema.Compile(answer)
-                .Validate(input.GetProperty("value"), "input.value");
+            ValueSchema
+                .Compile(answer)
+                .Validate(input.GetProperty("value"), "input.value", Capacity.Current);
         }
         catch (InvalidDataException e)
         {

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Elsa.Mediator.Contracts;
 using Elsa.Workflows;
 using Elsa.Workflows.Attributes;
+using Elsa.Workflows.Models;
 using Elsa.Workflows.Runtime.Notifications;
 using Orux.Core;
 
@@ -147,7 +148,7 @@ public sealed class AsyncOperationBlock : Activity
                         {
                             InferenceBinding = owner.GetProperty<string>(
                         "inferenceBinding"
-                    )
+                                        ),
                         }
                     );
                 }
@@ -162,10 +163,11 @@ public sealed class AsyncOperationBlock : Activity
                         throw new InvalidOperationException(
                         "Operation cancellation has uncertain effects."
                     );
-                    string? source = context.GetRequiredService<OperationTokens>().SignalledSource(
-                        run,
-                        owner.Id
-                    );
+                    string? source = dispatch.IsCancelling(run)
+                        ? owner.Activity.Id
+                        : context
+                            .GetRequiredService<OperationTokens>()
+                            .SignalledSource(run, owner.Id);
                     return new OperationalCancelled(source, new(run, owner.Id));
                 }
                 catch (Exception error) when (WorkflowBlock.KnownOperational(error))
@@ -299,16 +301,24 @@ public partial class WorkflowBlock
         catalog.CurrentBlock.Value = (context.ExecutionRunId(), context.Activity.Id, context.Id);
         try
         {
-            string encoded = completed.ChildContext.GetProperty<string>(
-                "operationResult"
-            ) ?? throw new InvalidOperationException(
-                "Missing native operation completion."
+            string encoded =
+                completed.ChildContext.GetProperty<string>("operationResult")
+                ?? throw new InvalidOperationException("Missing native operation completion.");
+            OperationalValue<OperationOutput> result = JsonSerializer.Deserialize<
+                OperationalValue<OperationOutput>
+            >(encoded, WorkflowDesign.Json);
+            // Delivery can win the native instance lock before the cancellation dispatcher.
+            // Leave the instance suspended for CancelAsync instead of scheduling a Return.
+            if (
+                result is OperationalCancelled
+                && context.GetRequiredService<IRunDispatch>().IsCancelling(context.ExecutionRunId())
+            )
+            {
+                context.CreateBookmark(
+                    new CreateBookmarkArgs { BookmarkName = "Orux.RootCancellation" }
             );
-            OperationalValue<OperationOutput> result =
-                JsonSerializer.Deserialize<OperationalValue<OperationOutput>>(
-                encoded,
-                WorkflowDesign.Json
-            );
+                return;
+            }
             switch (result)
             {
                 case Successful<OperationOutput> success:
@@ -356,6 +366,9 @@ public partial class WorkflowBlock
                 );
             }
         }
-        finally { catalog.CurrentBlock.Value = prior; }
+        finally
+        {
+            catalog.CurrentBlock.Value = prior;
+        }
     }
 }

@@ -233,14 +233,32 @@ internal sealed class WorkflowRowValidation(
             Error("Invalid model identifier or inference settings.");
     }
 
+    private void CheckChildSessions()
+    {
+        foreach ((string? key, ChildSession? selection) in row.ChildSessions ?? [])
+            if (
+                selection == null
+                || row.Tools?.Contains(key) != true
+                || !catalog.TryCallable(key, out _)
+                || !selection.Valid(row, pinned.Data, catalog)
+            )
+                Error(
+                    $"Check child assignment {key}. Use one source per field, typed "
+                        + "session variables and registered environments."
+                );
+    }
+
     private void CheckInvocation()
     {
         if (row.StreamResponse && (row.Provider == null && row.InferenceSettings?.ContainsKey(
             "provider"
         ) != true || !row.IsAi))
             Error("Live responses require a named provider on an Agent or Inference activity.");
-        if (row.Kind is "Call workflow" or "Loop"
-            && (row.Tools?.Length != 1 || !catalog.TryCallable(row.Tools[0], out _)))
+        CheckChildSessions();
+        if (
+            row.Kind is "Call workflow" or "Loop"
+            && (row.Tools?.Length != 1 || !catalog.TryCallable(row.Tools[0], out _))
+        )
             Error("Select exactly one callable workflow.");
         if (row.Kind == "Intelligent Dispatch" && row.Tools is not { Length: > 0 })
             Error("Assign at least one callable workflow.");

@@ -1,11 +1,11 @@
-using Orux.Core;
-using Microsoft.Extensions.Configuration;
 using System.ClientModel;
+using System.ClientModel.Primitives;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using System.ClientModel.Primitives;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
 using OpenAI;
+using Orux.Core;
 
 namespace Orux.AI;
 
@@ -17,6 +17,7 @@ namespace Orux.AI;
 /// <param name="ContextTokens">The model's context limit, when known.</param>
 /// <param name="UsageReporting">How the provider reports token usage.</param>
 /// <param name="Session">Who manages the inference session.</param>
+/// <param name="RequestBytes">Optional request limit in bytes.</param>
 public sealed record InferenceCapabilities(
     string ToolCalling = "model-dependent",
     string StructuredOutput = "model-dependent",
@@ -24,8 +25,16 @@ public sealed record InferenceCapabilities(
     string Streaming = "unknown",
     int? ContextTokens = null,
     string UsageReporting = "unknown",
-    string Session = "client-managed"
+    string Session = "client-managed",
+    int? RequestBytes = null
+)
+{
+    internal int EffectiveBytes(int? profile = null) =>
+        Math.Min(
+            Capacity.Current.RequestBytes,
+            Math.Min(profile ?? Capacity.MaxRequest, RequestBytes ?? Capacity.MaxRequest)
 );
+}
 
 /// <summary>Describes and prepares an inference provider.</summary>
 public interface IInferenceProvider
@@ -122,6 +131,8 @@ internal abstract class ChatCompletionsProvider
     public IChatClient Connect(string model, Uri endpoint, string? key, HttpClient transport) =>
         Client(model, key ?? "ollama", endpoint, transport);
 
+    private static readonly HttpClient Shared = ProviderTransport.Create();
+
     internal static IChatClient Client(
         string model,
         string key,
@@ -130,8 +141,7 @@ internal abstract class ChatCompletionsProvider
     )
     {
         var options = new OpenAIClientOptions { RetryPolicy = new ClientRetryPolicy(0) };
-        if (http != null)
-            options.Transport = new HttpClientPipelineTransport(http);
+        options.Transport = new HttpClientPipelineTransport(http ?? Shared);
         if (endpoint != null)
             options.Endpoint = endpoint;
         return new OpenAIClient(new ApiKeyCredential(key), options)

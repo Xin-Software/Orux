@@ -50,6 +50,7 @@ def exercise(binary, directory):
         assert not any(pkg.startswith(("Microsoft.Agents.AI/", "Microsoft.Extensions.AI", "OpenAI/")) for pkg in packages)
     if ai_host:
         env["ORUX_PROFILES"] = os.path.abspath("examples/profiles.json")
+        env["Limits__Calls"] = "4"  # Exercise rejection at the fifth provider attempt.
         steps=[dict(row("step-"+str(i),"Managed Inference","",[route("done","Response","step-"+str(i+1) if i<4 else "ret"),route("operational","Propagate","op-"+str(i))]),
             value=ref("ports.entry.done")) for i in range(5)]
         designs.append(typed_graph("budget-limit",[*steps,ret("ret","ports.step-4.done"),*[ret("op-"+str(i)) for i in range(5)]]))
@@ -257,7 +258,7 @@ def exercise(binary, directory):
         slow.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         rpc(slow, "execution/subscribe", executionId=gate)
         assert rpc(ws, "run/submit", input={"value": "hi"})["selectionRequired"]
-        assert rpc(ws, "session/start")["selectionRequired"]
+        assert rpc(ws, "session/start")["sessionId"]
         rpc(ws, "workflow/default", workflow="echo")
         session = rpc(ws, "session/start")
         turn = rpc(ws, "run/submit", sessionId=session["sessionId"], input={"value": "hello"}, idempotencyKey="session")
@@ -311,7 +312,7 @@ def exercise(binary, directory):
                             idempotencyKey=f"agent-session-{turn_no}"), status=202)
                 wait(turn["runId"], "completed")
                 assert http("/v1/sessions/"+ms["sessionId"])["revision"] == turn_no
-            http("/v1/runs", dict(sessionId=ms["sessionId"], workflow="live-agent", input={"value":"change"}, idempotencyKey="wrong-scope"), status=409)
+            http("/v1/runs", dict(sessionId=ms["sessionId"], workflow="echo", input={"value":"change"}, idempotencyKey="wrong-scope"), status=202)
             if os.getenv("ORUX_TEST_SANDBOX") == "1":
                 tool_agent = http("/v1/runs", dict(submit, workflow="command-agent", idempotencyKey="command-agent"), status=202)["runId"]
                 wait(tool_agent, "completed")

@@ -1,11 +1,11 @@
-using Orux.Core;
-using Microsoft.Extensions.Configuration;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Elsa.Extensions;
 using System.Text.Json.Serialization;
+using Elsa.Extensions;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
+using Orux.Core;
 
 namespace Orux.AI;
 
@@ -13,14 +13,28 @@ internal sealed record Model(
     Resource Resource,
     Lazy<IChatClient> Client,
     int OutputCap,
-    int InputCap,
-    int ContextBytes
+    int? InputCap,
+    int ContextBytes,
+    int? ContextTokens
 )
 {
-    internal GuardedClient Open(string run, IResourceUse resources, IResourceAccounting accounting)
+    internal GuardedClient Open(
+        string run,
+        IResourceUse resources,
+        IResourceAccounting accounting,
+        int? workflowBytes
+    )
     {
         resources.RecordResource(run, Resource);
-        return new(Client.Value, accounting, run, OutputCap, InputCap, ContextBytes);
+        return new(
+            Client.Value,
+            accounting,
+            run,
+            OutputCap,
+            InputCap,
+            Math.Min(ContextBytes, workflowBytes ?? ContextBytes),
+            contextTokens: ContextTokens
+        );
     }
 }
 
@@ -34,6 +48,7 @@ internal sealed record Model(
 /// <param name="InputCap">The maximum input tokens.</param>
 /// <param name="ContextBytes">The maximum retained context size in bytes.</param>
 /// <param name="SimulatorPort">The optional port for a simulated provider.</param>
+/// <param name="ContextTokens">Optional model context window in tokens.</param>
 public sealed record ModelConfig(
     string Id,
     string Provider,
@@ -41,9 +56,13 @@ public sealed record ModelConfig(
     string[] Workflows,
     string? CredentialEnvironment = null,
     int OutputCap = 256,
-    int InputCap = 16384,
-    int ContextBytes = 12000,
-    int? SimulatorPort = null
+    int? InputCap = null,
+    int? ContextBytes = null,
+    int? SimulatorPort = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+    )]
+        int? ContextTokens = null
 );
 
 internal sealed class Models : IDisposable
@@ -93,7 +112,7 @@ internal sealed class Models : IDisposable
         {
             var options = new JsonSerializerOptions(JsonSerializerDefaults.Web)
             {
-                UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+                UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
             };
             ModelConfig[]? profiles = JsonSerializer.Deserialize<ModelConfig[]>(
                 Skills.ReadFile(file, 16384),
@@ -122,8 +141,19 @@ internal sealed class Models : IDisposable
             ? $"{p.Provider}/{p.Model}/{p.OutputCap}/v1"
             : JsonSerializer.Serialize(p);
         identity += binding;
-        string revision =
-            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+        string revision = Convert.ToHexStringLower(
+            SHA256.HashData(Encoding.UTF8.GetBytes(identity))
+        );
+        InferenceCapabilities capabilities = provider.Describe(p.Model);
+        if (p.ContextTokens is { } window)
+            capabilities = capabilities with
+            {
+                ContextTokens = Math.Min(window, capabilities.ContextTokens ?? window),
+            };
+        capabilities = capabilities with
+        {
+            RequestBytes = capabilities.EffectiveBytes(p.ContextBytes),
+        };
         var resource = new Resource(
             "model",
             p.Id,
@@ -132,7 +162,7 @@ internal sealed class Models : IDisposable
             $"{p.Provider} model with {p.OutputCap} completion token limit"
         )
         {
-            Capabilities = provider.Describe(p.Model)
+            Capabilities = capabilities,
         };
         entries.Add(
             p.Id,
@@ -141,7 +171,8 @@ internal sealed class Models : IDisposable
                 new Lazy<IChatClient>(createClient),
                 p.OutputCap,
                 p.InputCap,
-                p.ContextBytes
+                capabilities.RequestBytes.Value,
+                capabilities.ContextTokens
             )
         );
         if (!catalog.Resources.Any(r => r.Type == "provider" && r.Id == p.Provider))
@@ -175,7 +206,8 @@ internal sealed class Models : IDisposable
     {
         if (p.InputCap is < 512 or > 1048576 || p.OutputCap is < 1 or > 16384)
             return false;
-        return p.ContextBytes >= 256 && p.ContextBytes <= p.InputCap - 256;
+        return p.ContextBytes is not (< 256 or > Capacity.MaxRequest)
+            && (p.ContextTokens == null || p.ContextTokens > p.OutputCap);
     }
 
     public Model Resolve(string alias) =>

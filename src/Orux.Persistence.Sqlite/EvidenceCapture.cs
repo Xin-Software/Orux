@@ -18,10 +18,14 @@ internal static class EvidenceCapture
             return new("notCaptured", null);
         if (value == null)
             return new("unavailable", null);
+        if (Capacity.Size(value.Value) > Capacity.EvidenceBytes)
+            return new("truncated", null);
         string canonical = JsonSerializer.Serialize(value.Value, JsonSerializerOptions.Web);
-        string body =
-            JsonSerializer.Serialize(secrets.Redact(value.Value), JsonSerializerOptions.Web);
-        if (System.Text.Encoding.UTF8.GetByteCount(body) > 65536)
+        string body = JsonSerializer.Serialize(
+            secrets.Redact(value.Value),
+            JsonSerializerOptions.Web
+        );
+        if (System.Text.Encoding.UTF8.GetByteCount(body) > Capacity.EvidenceBytes)
             return new("truncated", null);
         return new(body == canonical ? "available" : "redacted", body);
     }

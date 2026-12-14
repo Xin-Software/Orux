@@ -170,7 +170,7 @@ internal static class SandboxProcess
             if (output.Length + n > outputLimit)
             {
                 kill();
-                throw new InvalidOperationException("command_output_limit");
+                Capacity.Check("command " + name, checked((int)output.Length + n), outputLimit);
             }
             output.Write(buffer, 0, n);
             if (preview != null && output.Length <= 2048 && Environment.TickCount64 >= nextPreview)

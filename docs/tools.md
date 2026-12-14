@@ -4,6 +4,8 @@
 
 A **tool** performs an operation, such as calculating a result or reading an authorised file. Add a **Tool Call** activity when the workflow should always perform that operation at a specific step. Assign a tool to an agent when the model should decide whether to use it. A **skill** supplies guidance to the agent. Tool access comes from the workflow and server permissions.
 
+For Shell and Python, see [execution environments](environments.md). Each model request shares the [execution budget](capacity.md). Orux releases confirmed unused reservations.
+
 ## Test a calculation tool
 
 This walkthrough uses the [calculate-statistics example](../examples/tools/calculate-statistics). It calculates a mean and median using Python. You need operator access and a server administrator who can activate the tool. The server needs Python 3, Bubblewrap, prlimit and working unprivileged Linux user namespaces for this package.
@@ -41,7 +43,7 @@ Set `approval = true` under the manifest's permissions, or choose mandatory appr
 ### Package reference
 
 - A package includes a schema-version-1 TOML manifest of up to 16 KiB and optionally one named implementation file of up to 64 KiB. Names start with a lowercase letter and use up to 48 lowercase letters, digits or underscores.
-- For `json-stdio`, the process reads one UTF-8 JSON input and writes one result matching the declared output. Input and response each have an 8 KiB limit. Send diagnostics to standard error. Invalid responses and nonzero exits fail the tool call.
+- For `json-stdio`, the process reads one UTF-8 JSON input and writes one result matching the declared output. Input has an 8 KiB limit. The [tool result policy](capacity.md) allows 64 KiB by default. Send diagnostics to standard error. Invalid responses and nonzero exits fail the tool call.
 - For `command`, fix the executable and arguments in the registration. Use `stdin_field` to pass one declared input field. Results include exit code and captured output. A timeout, sandbox setup failure or stream over the limit fails the call.
 - Package executions use isolated networking, a cleared environment and bounded temporary storage. Changes to an installed executable can require explicit replacement. Treat interpreter, library and executable dependencies as part of installation.
 - Execution artefacts are visible to authorised readers and can include sensitive tool output. They expire after 24 hours and are subject to quotas.

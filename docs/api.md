@@ -6,7 +6,7 @@ REST, JSON-RPC and SSE project the same owner-authorized execution records. The 
 
 ### JSON-RPC
 
-Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native clients with no Origin header. Send one JSON-RPC 2.0 text object per message, with a string or numeric id. Call initialize first. Batch, binary frames and client notifications are unsupported. Incoming messages are limited to 64 KiB, with a 112 KiB exception for operator package uploads. There are four subscriptions per socket, a five-minute receive timeout and a five-second send deadline.
+Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native clients with no Origin header. Send one JSON-RPC 2.0 text object per message, with a string or numeric id. Call initialize first. Effective request bytes inherit capacity.requestBytes. Explicit activity, model and provider limits may narrow it. inferenceBudget reports calls, cumulativeInput, cumulativeOutput and reuseSettledReservations for each execution tree. Estimated input tokens can differ from provider usage. Batch, binary frames and client notifications are unsupported. Use [capacity](capacity.md) from initialize for effective byte budgets. HTTP bodies and RPC run/submit and interaction/respond accept up to capacity.transportBytes (capacity.envelopeBytes plus 128 KiB). Other RPC requests allow 64 KiB, or 112 KiB for operator package uploads. Use compact JSON. The Python CLI accepts a dash as the parameters argument to read JSON from standard input. There are four subscriptions per socket, a five-minute receive timeout and a five-second send deadline.
 
 | Method | Parameters | Result |
 |---|---|---|
@@ -23,11 +23,13 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | execution/expire-evidence | executionId | Expire optional evidence for a settled owned execution; rejects active/uncertain state |
 | workflow/list, run/list | {} | Bounded collection |
 | workflow/default | workflow or {} to clear | Saved preference |
-| session/start | Optional workflow | New session or selectionRequired with choices |
+| session/start | Optional preferred workflow, environmentId and workspaceId | New independent session |
 | session/list | optional archived boolean (default false) | Up to 100 sessions in the selected archive view |
 | session/rename | sessionId, title | Set the owned session’s display title (up to 96 characters) |
 | session/archive | sessionId, archived | Move the owned session between active and archived lists. Runs and pins remain accessible. |
-| session/get | sessionId | Session workflow and revision |
+| session/get | sessionId | Session preference, resource selection and state revision |
+| session/children | sessionId | Owned child names, identifiers, environments and closure state |
+| session/close-child | sessionId, name | Retire an idle owned child and return the updated list |
 | run/submit | input.value for typed workflows, idempotencyKey, optional workflow, workflowVersion and sessionId | Persisted run or selectionRequired |
 | run/get, run/cancel | runId | Current run |
 | execution/subscribe | executionId, optional previews | Acknowledgment followed by current and changed record invalidations |
@@ -47,6 +49,8 @@ Record pages use opaque keyset cursors: `items` and `nextCursor`. Default limit 
 `execution/changed` carries `{executionId, revision, status}`. Revision advances in the record transaction; it is an invalidation token, not a durable event sequence or a native checkpoint assertion. Every subscription receives current state, including reconnects with no intervening changes. Fetch authoritative records on invalidation. For reconciliation, subscribe first, fetch the current records, then refresh on further invalidations; periodic refresh is safe. No global ordering or exact transient replay is promised.
 
 REST SSE uses GET `/v1/executions/{id}/changes` with `records` and optional `preview` events. It remains open until disconnected. `execution/preview` carries `{executionId, kind, text, provisional:true}`; previews are bounded, non-durable and not used for correctness. The old journal, trace, replay and sequence-cursor endpoints are removed.
+
+Execution and child pages may end early to bound result bytes. Follow nextCursor until null. Run lists and session transcripts mark results above 64 KiB with resultOmitted. Use run/get or execution/detail for the complete result. Transcript previews also mark large inputs and answers. Interaction lists mark responses above 32 KiB with responseOmitted. Use interaction/get for the saved answer.
 
 Evidence availability is one of available, notCaptured, redacted, truncated, expired or unavailable. Missing evidence does not imply missing execution. Requests and responses are independently bounded to 64 KiB; oversized evidence is marked truncated without malformed partial JSON. Working values and mandatory receipts are unaffected. An evidence reference confers no authority. Record completion, native checkpoint observation and settled side effects are distinct facts.
 
@@ -106,7 +110,7 @@ An operator can request upstream cancellation at POST /v1/runs/{id}/external/can
 
 Provider connections and model identifiers are configured on Agent and Inference activities. Session creation accepts workflow and workspace selection; it does not accept a model override. Credentials remain on the server.
 
-Declare each variable's schema and run/session scope in workflow data. Set Variable selects that declaration and validates every assignment. Missing, null and default values remain distinct; reading an uninitialised required value fails. Session initial values are applied once, and successful completion atomically commits staged values with the session revision. Child invocations receive only explicitly bound inputs, not the parent's complete session state.
+Declare each variable's schema and run/session scope in workflow data. Set Variable selects that declaration and validates every assignment. Missing, null and default values remain distinct; reading an uninitialised required value fails. Session defaults apply only to missing values. Quiet suspension and successful completion publish eligible changes. Nested invocations receive isolated views unless assigned an independent child session.
 
 session/transcript accepts sessionId and returns the most recent 16 turns in chronological order, scoped to their owner. Each turn contains runId, prompt, result, state and up to 32 tool/interaction activity labels. session/attach accepts sessionId, name and text for a workspace-agent session. Attachments are bounded to 32 files and 8 KiB per file; identical content can be submitted again. These RPC methods expose private session data and require the owning principal.
 
@@ -145,7 +149,7 @@ Servers advertising `model-evidence` expose separate bounded request and respons
 
 Negotiate registered-tools, session-workspaces and tool-artifacts independently. tool/list returns the principal's visible functions as resources with versioned descriptors, input/output schemas, implementation and policy metadata. Its id is the selection binding, including the command prefix or callable workflow revision where applicable. workflow/manage/list includes toolDescriptors for authoring.
 
-session/start accepts optional workspaceId, an authorised resource identifier. The session records that selection and its revision. The operator-only workflow/manage/tool-test-session takes tool and optional workspaceId and returns a pinned session. Submit the tool argument object as the JSON text of input.prompt using ordinary run/submit with a fresh idempotency key. The same action is available at POST /v1/workflows/manage/tool-test-session. Tool tests can produce real side effects.
+session/start accepts an authorised workspaceId or an environmentId with an optional matching workspaceId. Pass workflow with sessionId to run/submit to choose another authorised workflow. Each run pins its revision at admission. See [execution environments](environments.md) for checkout and runtime inspection. The session records that selection and its revision. The operator-only workflow/manage/tool-test-session takes tool and optional workspaceId and returns a pinned session. Submit the tool argument object as the JSON text of input.prompt using ordinary run/submit with a fresh idempotency key. The same action is available at POST /v1/workflows/manage/tool-test-session. Tool tests can produce real side effects.
 
 execution/artifacts takes runId. execution/artifact takes runId, artifactId and an optional zero-based character offset; each page contains up to 4,096 characters. Both enforce run ownership. Use execution/subscribe to invalidate inspection views; query occurrences, tools, model invocations, interactions and artefacts directly.
 
@@ -154,7 +158,7 @@ With assistant-previews negotiated, execution/subscribe accepts previews=true. T
 
 ### Operator tool registration
 
-Servers with the local tools module advertise `tool-registration`. Authenticated operators may call `tool/register` with a base64 `manifest` (up to 16 KiB decoded) and, for a manifest with an entry file, its plain `filename` and base64 `implementation` (up to 64 KiB decoded). This method accepts an operator frame up to 112 KiB. The existing 64 KiB limit applies to other requests.
+Servers with the local tools module advertise `tool-registration`. Authenticated operators may call `tool/register` with a base64 `manifest` (up to 16 KiB decoded) and, for a manifest with an entry file, its plain `filename` and base64 `implementation` (up to 64 KiB decoded). This method accepts an operator frame up to 112 KiB. The larger submission and interaction allowances do not apply to package uploads.
 
 The response contains the tool `id`, content `revision` and `restartRequired`. Repeating an identical registration is safe. A different revision under an occupied name is rejected. Registration persists the package without executing it, changing resource grants or restarting the host.
 

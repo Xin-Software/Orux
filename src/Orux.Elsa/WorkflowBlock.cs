@@ -1,9 +1,9 @@
-using Orux.Core;
 using System.Text.Json;
 using Elsa.Extensions;
 using Elsa.Workflows;
 using Elsa.Workflows.Attributes;
 using Elsa.Workflows.Models;
+using Orux.Core;
 
 namespace Orux.Workflows;
 
@@ -46,6 +46,15 @@ public partial class WorkflowBlock : Activity
             await WorkflowCancellation.Request(c, graph, row);
             return;
         }
+        if (
+            graph.UsesExplicitScheduling
+            && (row.Id == graph.Start || row.Kind == "Parallel")
+            && db.SessionBoundary(run, row.Id) is { } schemaError
+        )
+        {
+            await Fail(c, row, schemaError, "session_schema", schemaError);
+            return;
+        }
         OperationalLookup values = WorkflowValues.ReadOperational(c);
         try
         {
@@ -54,6 +63,12 @@ public partial class WorkflowBlock : Activity
             if (ready == null)
                 return;
             row = ready;
+            if (row.Kind == "Join" && db.SessionBoundary(run, row.Id) is { } conflict)
+            {
+                await Fail(c, row, conflict, "session_conflict", conflict);
+                return;
+            }
+
             var typed = new TypedWorkflow(graph, c.GetRequiredService<Catalog>());
             visit.Configure(ref row, typed);
             BlockDescriptor descriptor = visit.Authorize(row);
@@ -118,11 +133,14 @@ public partial class WorkflowBlock : Activity
         if (inputs.Value is OperationalFailure failure)
             await Propagate(context, row, failure);
         else if (inputs.Value is OperationalCancelled cancelled)
-            await Propagate(
-            context,
-            row,
-            cancelled
-        );
+            await Propagate(context, row, cancelled);
+        else if (
+            context
+                .GetRequiredService<IBlockState>()
+                .SessionBoundary(context.ExecutionRunId(), row.Id) is
+            { } conflict
+        )
+            await Fail(context, row, conflict, "session_conflict", conflict);
         else
             await Follow(context, row, "null", ["done"]);
     }
@@ -263,7 +281,7 @@ public partial class WorkflowBlock : Activity
         output = EncodeOutput(row, output, exits);
         JsonElement element = JsonSerializer.Deserialize<JsonElement>(output);
         foreach (string exit in exits)
-            typed.Output(row, exit).Validate(element, row.Id + "." + exit);
+            typed.Output(row, exit).Validate(element, row.Id + "." + exit, Capacity.Current);
         catalog.Secrets.Reject(output);
         foreach (string exit in exits) db.VisitOutput(c.Id, output, exit);
         WorkflowValues.Output(c, graph, row, exits, new Successful<JsonElement>(element));
@@ -325,9 +343,12 @@ public partial class WorkflowBlock : Activity
             "Choice" => row.Routes.Single(r => r.Id == exits.Single())
                 .Output?.Value.GetRawText()
                 ?? throw new InvalidDataException("Missing Choice output value."),
-            "Text input" or "Managed Agent" or "Managed Inference"
-                when row.ResponseSchema == null => JsonSerializer.Serialize(output),
-            _ => output
+            "Text input"
+            or "Managed Agent"
+            or "Managed Inference" when row.ResponseSchema == null => JsonSerializer.Serialize(
+                output
+            ),
+            _ => output,
         };
     private static void CompleteReturn(
         ActivityExecutionContext c,
@@ -344,16 +365,9 @@ public partial class WorkflowBlock : Activity
             "Only Return completes a workflow."
         );
         JsonElement returned = JsonSerializer.Deserialize<JsonElement>(output);
-        typed.ReturnContract(row).Validate(returned, row.Id + ".return");
+        typed.ReturnContract(row).Validate(returned, row.Id + ".return", Capacity.Current);
         catalog.Secrets.Reject(output);
-        if (output.Length > (typed.ReturnContract(
-            row
-        ).ContainsContext ? typed.ReturnContract(
-            row
-        ).MaximumBytes : 8192))
-            throw new InvalidDataException(
-            "Workflow result exceeds size limit."
-        );
+
         db.SetReply(run, c.Id, row.Outcome);
         c.WorkflowExecutionContext.Output["result"] = returned;
     }

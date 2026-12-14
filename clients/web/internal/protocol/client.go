@@ -68,7 +68,7 @@ func (c Client) Connect(ctx context.Context) (*Socket, error) {
 			return nil, errors.New("server unreachable — check the address, network and service status")
 		}
 	}
-	ws.SetReadLimit(4 << 20)
+	ws.SetReadLimit(32 << 20)
 	s := &Socket{ws: ws}
 	if e = s.Call(ctx, "initialize", map[string]int{"protocolVersion": 1}, &s.Caps); e != nil || s.Caps.ProtocolVersion != 1 {
 		s.Close()

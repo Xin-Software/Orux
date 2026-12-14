@@ -103,7 +103,10 @@ internal sealed class WorkflowBindingValidation(
     {
         if (catalog.PinTool(row) is not { } active)
             return false;
-        return pinned.Binding == active.Binding && pinned.Revision == active.Revision
+        if (pinned.Background != active.Background)
+            return false;
+        return pinned.Binding == active.Binding
+            && pinned.Revision == active.Revision
             && JsonElement.DeepEquals(pinned.Input, active.Input)
             && JsonElement.DeepEquals(pinned.Output, active.Output);
     }

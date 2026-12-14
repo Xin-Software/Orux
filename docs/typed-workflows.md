@@ -13,14 +13,14 @@ A workflow has one **Workflow Input** and at least one named outcome. A **Return
 | Primitives | `string`, `boolean`, `integer`, `number`, `null` |
 | Nullable | Two-element type array containing one base type and `null` |
 | Number | Inclusive bounds, absolute value up to 9,007,199,254,740,991 and an exact supported round trip |
-| String | `maxLength` up to 8,192 Unicode scalar values |
-| Array | One `items` schema, optional `maxItems` up to 256 |
+| String | `maxLength` up to 4,194,304 Unicode scalar values |
+| Array | One `items` schema, `maxItems` defaults to 256 and accepts up to 1,024 |
 | Object | Up to 64 named properties, `required` and Boolean `additionalProperties`, which defaults to `true` |
 | Enumeration | 1–64 distinct values within the enclosing type |
 | Metadata and references | `description`, or a schema consisting only of a qualified `$ref` |
 | Model Context | `{"type":"context"}` for bounded structured model messages |
 
-Unknown schema keywords are errors. Patterns, formats, arbitrary unions, recursive types, external schemas and array indexing are outside the supported subset. Treat dates as strings. Schema compilation is bounded to a depth of 12, 256 visits and 128 KiB of schema text. Ordinary values have a 16 KiB limit, with smaller limits on some boundaries, including 8 KiB for packaged tools. Context has its own size limits.
+Unknown schema keywords are errors. Patterns, formats, arbitrary unions, recursive types, external schemas and array indexing are outside the supported subset. Treat dates as strings. Schema compilation is bounded to a depth of 12, 256 visits and 128 KiB of schema text. [Capacity settings](capacity.md) limit encoded values, Context, typed envelopes, tools and transport separately.
 
 Assignment is directional. The source schema must guarantee the destination's required fields, type, bounds and nullability. An integer can widen to a number. An open object cannot satisfy a closed destination. An explicit conversion can check a value at runtime when the editor cannot establish compatibility in advance.
 
@@ -39,7 +39,7 @@ Assignment is directional. The source schema must guarantee the destination's re
 | `coalesce` | Use a fallback binding when the parent or named property is absent or null. |
 | `optional` | Omit an optional field or array item when its source property is absent. A present null remains a value. |
 
-A variable has a name, scope, schema and optional initial value. An uninitialised variable has no value. Explicit null is an initial value only for a nullable schema. **Run** scope starts fresh for each execution. **Session** scope uses the previous successful turn's saved value. Failed or cancelled turns leave saved session values in place. Child executions receive only the values passed through their input. Initialise numeric variables before using **Add**.
+A variable has a name, scope, schema and optional initial value. An uninitialised variable has no value. Explicit null is an initial value only for a nullable schema. **Run** scope starts fresh for each execution. **Session** scope shares values by name and matching schema. Each nested call receives an isolated view. Orux applies initial values to missing entries. See [session reconciliation](environments.md#sharing-state).
 
 ## Routes, outcomes and recovery
 
@@ -73,7 +73,7 @@ Use **Resources → Types** with operator access to register, inspect, export or
 
 The provider and model belong to the activity. Dynamic settings can narrow assigned tools and skills. Workflow-owned tool arguments stay under workflow control, and the model cannot supply those fields. Assign tools explicitly and check the caller's permissions. A provider can restrict model settings or structured output. Orux checks a declared result schema before passing the result downstream.
 
-Use **Create Context**, **Append Context** or **Select Context** to build or transform explicit model messages. A callable Context manager for a custom activity must return Context on the selected outcome before the model request proceeds. Custom activities take their instructions and prior messages from the supplied Context. Managed Agent history, when enabled, is local to that activity within its session.
+Use **Create Context**, **Append Context** or **Select Context** to build or transform explicit model messages. A callable Context manager for a custom activity must return Context on the selected outcome before the model request proceeds. Custom activities take their instructions and prior messages from the supplied Context. Managed Agent history belongs to one workflow revision and activity in a session. Successful checkouts publish changes. Orux rejects model binding changes before dispatch. Managed Inference uses a single request. Leave the request ceiling blank to inherit deployment and model limits. See [managed conversation](capacity.md#managed-conversation).
 
 [Editable workflow examples](../examples/typed-workflows/README.md) · [Compatibility and development state](development.md#development-state)
 

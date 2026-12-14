@@ -22,18 +22,17 @@ public sealed partial class Execution
         foreach (Run run in store.Suspended())
         {
             WorkflowState? state = await LoadState(run, instances, runtime, stoppingToken);
-            if (state != null && await RecoverBackground(run, state, services, stoppingToken))
-                continue;
-            RecoverWaiting(run, state);
+            if (state == null || !await RecoverBackground(run, state, services, stoppingToken))
+                RecoverWaiting(run, state);
+            store.Release(run.RunId);
         }
         foreach (Run run in store.RunningRecoveries())
         {
             WorkflowState? state = await LoadState(run, instances, runtime, stoppingToken);
-            if (state != null && await RecoverBackground(run, state, services, stoppingToken))
-                continue;
-            if (state != null && RecoverRunning(run, state))
-                continue;
-            store.Observe(run, store.Ambiguous(run.RunId) ? "uncertain" : "interrupted");
+            if (state == null || !await RecoverBackground(run, state, services, stoppingToken)
+                && !RecoverRunning(run, state))
+                store.Observe(run, store.Ambiguous(run.RunId) ? "uncertain" : "interrupted");
+            store.Release(run.RunId);
         }
     }
 
@@ -141,7 +140,7 @@ public sealed partial class Execution
         if (ReadyToResume(run, state))
             store.Observe(run, "resuming");
         else
-            blocks.WaitQuestions(run, OrdinaryVisits(run, state.Bookmarks));
+            Wait(run, state, OrdinaryVisits(run, state.Bookmarks).ToArray());
         return true;
     }
 

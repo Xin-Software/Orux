@@ -28,8 +28,11 @@ Usage: orux COMMAND [OPTIONS]
   auth set REF [--stdin]           Store a module or event credential
   config migrate-env FILE          Import a protected legacy environment file
   workspace create NAME              Prepare an authorised workspace directory
+  workspace register NAME PATH       Register an existing project directory
+  environment register NAME HOME [WORKSPACE read|write]
+  environment list | update NAME HOME [WORKSPACE read|write] | retire NAME
   tools list | show NAME | validate PATH | register PATH [--replace] | retire NAME
-  tools test NAME --stdin [--workspace NAME]   Execute with operator grants
+  tools test NAME --stdin [--workspace NAME|--environment NAME]   Execute with operator grants
   models list | refresh [--provider NAME] [--json]
   uninstall [--purge]              Remove binaries, retaining data by default
 HELP
@@ -139,6 +142,6 @@ For a private release, download install-web.sh with authenticated gh release dow
         done
         rm -f -- "${XDG_STATE_HOME:-$HOME/.local/state}/orux/installation.json"
         echo 'Uninstalled Orux.' ;;
-    auth|models|provider|tools|types|workspace|run) exec "$binary" --admin "$@" ;;
+    auth|models|provider|tools|types|workspace|environment|run) exec "$binary" --admin "$@" ;;
     *) help >&2; exit 2 ;;
 esac

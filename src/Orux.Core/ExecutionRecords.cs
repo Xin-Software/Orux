@@ -351,6 +351,22 @@ public sealed record ToolInvocationRecord(
     string? ChildExecutionId = null,
     string? ModelCallId = null,
     string? ModelInvocationId = null
+)
+{
+    /// <summary>Gets the process outcome for this invocation.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+    )]
+    public ProcessReceipt? Process { get; init; }
+}
+
+/// <summary>Records the environment, access and outcome of a process.</summary>
+public sealed record ProcessReceipt(
+    string Environment,
+    string? Workspace,
+    string Access,
+    int? ExitCode,
+    string? Error
 );
 
 // Latest observed successful native commit only. It is NOT a watermark for the current

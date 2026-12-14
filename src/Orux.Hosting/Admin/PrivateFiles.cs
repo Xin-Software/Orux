@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Orux.Core;
@@ -27,6 +29,8 @@ internal static class PrivateFiles
 
     internal static bool Check(string path, bool directory = false)
     {
+        if (OperatingSystem.IsWindows())
+            return CheckWindows(path, directory);
         if (statx(-100, path, 0x100, 0x7ff, out Stat stat) != 0)
         {
             if (Marshal.GetLastPInvokeError() == 2)
@@ -43,8 +47,54 @@ internal static class PrivateFiles
         return true;
     }
 
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static bool CheckWindows(string path, bool directory)
+    {
+        if (!Path.Exists(path))
+            return false;
+        Skills.CheckPath(path);
+        FileSystemSecurity acl = directory
+            ? new DirectoryInfo(path).GetAccessControl()
+            : new FileInfo(path).GetAccessControl();
+        using var account = WindowsIdentity.GetCurrent();
+        foreach (
+            FileSystemAccessRule rule in acl.GetAccessRules(
+                true,
+                true,
+                typeof(SecurityIdentifier)
+            )
+        )
+            if (
+                rule.AccessControlType == AccessControlType.Allow
+                && !rule.IdentityReference.Equals(account.User)
+                && rule.IdentityReference.Value is not ("S-1-5-18" or "S-1-5-32-544")
+            )
+                throw new InvalidDataException($"Expected a private ACL on {path}");
+        return true;
+    }
+
     internal static void DirectoryAt(string path)
     {
+        if (OperatingSystem.IsWindows())
+        {
+            if (Check(path, true))
+                return;
+            using var account = WindowsIdentity.GetCurrent();
+            var acl = new DirectorySecurity();
+            acl.SetAccessRuleProtection(true, false);
+            acl.AddAccessRule(
+                new FileSystemAccessRule(
+                    account.User!,
+                    FileSystemRights.FullControl,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                    PropagationFlags.None,
+                    AccessControlType.Allow
+                )
+            );
+            new DirectoryInfo(path).Create(acl);
+            Check(path, true);
+            return;
+        }
         if (!OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException();
         // A systemd user sandbox maps only the service UID. Root-owned system
@@ -84,15 +134,15 @@ internal static class PrivateFiles
     }
 
     internal static FileStream Create(string path) =>
-        !OperatingSystem.IsLinux()
-            ? throw new PlatformNotSupportedException()
+        OperatingSystem.IsWindows()
+            ? new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)
             : new(
                 path,
                 new FileStreamOptions
                 {
                     Mode = FileMode.CreateNew,
                     Access = FileAccess.Write,
-                    UnixCreateMode = FileMode600
+                    UnixCreateMode = FileMode600,
                 }
             );
 
@@ -115,6 +165,13 @@ internal static class PrivateFiles
     internal static FileStream Lock(string path)
     {
         Check(path);
+        if (OperatingSystem.IsWindows())
+            return new FileStream(
+                path,
+                FileMode.OpenOrCreate,
+                FileAccess.ReadWrite,
+                FileShare.None
+            );
         // O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC
         int fd = open(path, 2 | 0x40 | 0x20000 | 0x80000, 384);
         if (fd < 0)
@@ -138,7 +195,7 @@ internal sealed class FileCredentials(string directory) : ICredentialStore
     private sealed record Document(int Version, Dictionary<string, string> Credentials);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
     private string PathName => Path.Combine(directory, "auth.json");
     private Dictionary<string, string> Read()

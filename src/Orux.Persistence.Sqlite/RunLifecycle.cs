@@ -1,6 +1,6 @@
-using Orux.Core;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -88,12 +88,7 @@ public sealed partial class RunStore
             input.SessionId
         );
         if (input.SessionId != null)
-            writer.Exec(
-                "INSERT INTO block_values(run,name,value) SELECT $0,name,value FROM "
-                    + "session_variables WHERE session=$1",
-                id,
-                input.SessionId
-            );
+            RequestCheckout(id, input.SessionId);
         if (Catalog.DesignFor(input.Version) is { Data: { } data } graph)
         {
             if (graph.Callable != null)
@@ -103,8 +98,11 @@ public sealed partial class RunStore
                 ) : input.Prompt;
                 writer.Exec("INSERT INTO block_values VALUES($0,'input',$1)", id, value);
             }
-            foreach (WorkflowVariable? variable in data.Variables.Where(
-                v => v.InitialValue.ValueKind != JsonValueKind.Undefined
+            foreach (
+                WorkflowVariable? variable in data.Variables.Where(
+                    v =>
+                    input.SessionId == null
+                    && v.InitialValue.ValueKind != JsonValueKind.Undefined
                     && (!graph.UsesExplicitScheduling || v.Scope == "session")
             ))
                 writer.Exec(
@@ -138,10 +136,8 @@ public sealed partial class RunStore
                 .SingleOrDefault() ?? throw new ApiError(404, "unknown_run");
             return run with
             {
-                Reason = writer.Scalar(
-                "SELECT reason FROM reasons WHERE run=$0",
-                id
-            ) as string
+                Checkout = Status(id),
+                Reason = writer.Scalar("SELECT reason FROM reasons WHERE run=$0", id) as string,
             };
         }
     }
@@ -151,8 +147,15 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
             return writer.Rows(
-                $"SELECT {Columns} FROM runs WHERE owner=$0 ORDER BY created DESC LIMIT 100",
-                ReadRun,
+                $"""
+                SELECT {Columns},omitted FROM (
+                    SELECT id,workflow,version,state,created,session,
+                        CASE WHEN octet_length(result) <= 65536 THEN result END AS result,
+                        coalesce(octet_length(result) > 65536,0) AS omitted
+                    FROM runs WHERE owner=$0 ORDER BY created DESC LIMIT 100
+                ) AS runs ORDER BY created DESC
+                """,
+                r => ReadRun(r) with { ResultOmitted = r.GetBoolean(9) },
                 owner
             );
     }
@@ -259,16 +262,14 @@ public sealed partial class RunStore
             "SELECT id,state FROM runs WHERE created<$0 AND state IN ('queued','running',"
                 + "'suspended','resuming') LIMIT 16",
             r => (Id: r.GetString(0), State: r.GetString(1)),
-            DateTimeOffset.UtcNow.AddSeconds(
-                -Limits.RunAgeSeconds
-            ).ToString(
-                "O"
+                    DateTimeOffset.UtcNow.AddSeconds(-Limits.RunAgeSeconds).ToString("O")
             )
-        ))
+            )
         {
             writer.Exec("INSERT OR IGNORE INTO reasons VALUES($0,'workflow_timeout')", run.Id);
             CloseInteraction(run.Id, "expired");
             Change(run.Id, run.State == "queued" ? "failed" : "cancelling");
+            writer.AfterCommit(() => Active.Signal(run.Id));
         }
         List<string> expired = writer.Rows(
             "SELECT run FROM block_questions WHERE state='pending' AND expires<=$0 LIMIT 16",
@@ -278,25 +279,37 @@ public sealed partial class RunStore
         foreach (string id in expired)
         {
             CloseInteraction(id, "expired");
+            writer.AfterCommit(() => Active.Signal(id));
             Change(id, "cancelling");
         }
-        (Run Run, string Prompt) next = writer.Rows(
-            $"SELECT {Columns},prompt FROM runs WHERE state IN ('queued','running','resuming',"
-                + "'cancelling') AND (state!='queued' OR id NOT IN (SELECT child FROM invocations "
-                + "WHERE armed=0)) AND (state!='cancelling' OR NOT EXISTS(SELECT 1 FROM "
-                + "invocations i JOIN runs c ON c.id=i.child WHERE i.parent=runs.id AND c.state IN "
-                + "('running','resuming','queued','cancelling','suspended'))) AND id NOT IN "
-                + "(SELECT run FROM dispatching) ORDER BY created LIMIT 1",
-            r => (Run: ReadRun(r), Prompt: r.GetString(r.GetOrdinal("prompt")))
-        ).SingleOrDefault();
+        (Run Run, string Prompt) next = writer
+            .Rows(
+                $"SELECT {Columns},prompt FROM runs WHERE state IN "
+                    + "('queued','running','resuming','cancelling') AND (state!='queued' OR "
+                    + "id NOT IN (SELECT child FROM invocations WHERE armed=0)) AND "
+                    + "(state!='cancelling' OR NOT orux_active_operation(id)) AND "
+                    + "(state!='cancelling' OR NOT EXISTS(SELECT 1 FROM invocations i JOIN "
+                    + "runs c ON c.id=i.child WHERE i.parent=runs.id AND c.state IN "
+                    + "('running','resuming','queued','cancelling','suspended'))) AND id "
+                    + "NOT IN (SELECT run FROM dispatching) AND NOT EXISTS(SELECT 1 FROM "
+                    + "checkout_requests q JOIN checkouts c USING(resource) WHERE "
+                    + "q.root=coalesce((SELECT root FROM invocations WHERE "
+                    + "child=runs.id),runs.id) AND c.holder IS NOT NULL AND "
+                    + "c.holder<>q.root) ORDER BY created LIMIT 1",
+        r => (Run: ReadRun(r), Prompt: r.GetString(r.GetOrdinal("prompt")))
+    ).SingleOrDefault();
         if (next.Run == null)
             return null;
-        if (next.Run.State == "queued" || next.Run.State == "resuming" && (Catalog.DesignFor(
-            next.Run.WorkflowVersion
-        ) != null || writer.Scalar(
-            "SELECT 1 FROM invocations WHERE parent=$0 AND consumed=0",
-            next.Run.RunId
-        ) != null))
+        Acquire(next.Run.RunId);
+        if (
+            next.Run.State == "queued"
+            || next.Run.State == "resuming"
+                && (
+                    Catalog.DesignFor(next.Run.WorkflowVersion) != null
+                    || writer.Scalar(
+        "SELECT 1 FROM invocations WHERE parent=$0 AND consumed=0",
+        next.Run.RunId
+    ) != null))
         {
             Change(next.Run.RunId, "running");
             next.Run = next.Run with { State = "running" };
@@ -315,14 +328,23 @@ public sealed partial class RunStore
     );
     private void Wake()
     {
-        if (wake.CurrentCount < 8)
-            wake.Release();
+        // Cancellation callbacks can race with commit notifications and disposal.
+        lock (wakeLock)
+            if (!disposed && wake.CurrentCount < 8)
+                wake.Release();
     }
 
     /// <summary>Releases the dispatcher claim for the run.</summary>
     public void Release(string run)
     {
-        lock (writer.Sync) writer.Exec("DELETE FROM dispatching WHERE run=$0", run);
+        writer.Write(
+            () =>
+        {
+            writer.Exec("DELETE FROM dispatching WHERE run=$0", run);
+            ReleaseIfIdle(TraceParent(run).Root);
+            return 0;
+        }
+        );
     }
 
     /// <summary>Lists runs marked as running when recovery begins.</summary>
@@ -356,17 +378,12 @@ public sealed partial class RunStore
             return 0;
         if (state == "completed")
             (state, result) = CompleteRun(run, result);
-        if (IsTerminal(state))
-            writer.Exec(
-            "DELETE FROM session_updates WHERE run=$0",
-            run.RunId
-        );
         Change(run.RunId, state, result == null ? null : Catalog.Secrets.Redact(result));
         if (state is "uncertain" or "failed" or "interrupted")
-            CloseInteraction(
-            run.RunId,
-            "invalidated"
-        );
+            CloseInteraction(run.RunId, "invalidated");
+        // Operator reconciliation has no dispatcher to release the checkout.
+        if (run.State is "uncertain" or "interrupted")
+            ReleaseIfIdle(TraceParent(run.RunId).Root);
         return 0;
     }
     );
@@ -438,7 +455,7 @@ public sealed partial class RunStore
             r.IsDBNull(6) ? null : r.GetString(6)
         )
         {
-            Outcome = r.IsDBNull(8) ? null : r.GetString(8)
+            Outcome = r.IsDBNull(8) ? null : r.GetString(8),
         };
         return run.Result != null && !r.IsDBNull(7)
             ? run with { TypedResult = JsonSerializer.Deserialize<JsonElement>(run.Result) } : run;
@@ -457,34 +474,70 @@ public sealed partial class RunStore
             throw new ApiError(429, "capacity");
         if (Convert.ToInt64(writer.Scalar("SELECT count(*) FROM runs")) >= 10000)
             throw new ApiError(429, "retained_run_capacity");
-        if (input.SessionId != null && Convert.ToInt64(
-            writer.Scalar(
-            "SELECT count(*) FROM runs WHERE session=$0 AND state IN ('running','queued',"
-                + "'resuming','suspended','cancelling','uncertain')",
-            input.SessionId
+        CheckSession(owner, input, RequiresShell(input.Version));
+    }
+
+    private bool RequiresShell(string version) =>
+            Catalog.Resources.Any(
+                r =>
+                r.Type == "tool"
+                && r.Id == "shell"
+                && r.Capabilities is ToolDescriptor { Implementation: "mxc" }
         )
-        ) != 0)
-            throw new ApiError(409, "session_busy");
+            && Catalog
+                .DesignFor(version)
+                ?.Rows.Any(
+                    r =>
+                    r.ToolContract?.Binding == "shell" || r.Tools?.Contains("shell") == true
+                ) == true;
+
+    private void CheckEnvironmentRevision(string owner, string environment, string session)
+    {
+        string? revision = writer.Scalar(
+            "SELECT revision FROM session_environments WHERE session=$0",
+            session
+        ) as string;
+        if (!Catalog.Discover(owner).Any(
+            r => r.Type == "environment" && r.Id == environment && r.Revision == revision
+        ))
+            throw new ApiError(409, "environment_revision_changed");
+    }
+
+    private void CheckSession(string owner, Submission input, bool needsEnvironment)
+    {
         if (input.SessionId != null)
         {
+            if (
+                writer.Scalar("SELECT 1 FROM child_sessions WHERE session=$0", input.SessionId)
+                != null
+            )
+                throw new ApiError(409, "delegated_session_requires_parent");
             RunSession session = Session(owner, input.SessionId);
-            if (session.Workflow != input.Workflow
-                || session.WorkflowVersion != null && session.WorkflowVersion != input.Version)
+            if (needsEnvironment && session.EnvironmentId == null)
+                throw new ApiError(422, "shell_requires_environment");
+            if (session.EnvironmentId is { } environment)
+                CheckEnvironmentRevision(owner, environment, session.SessionId);
+            if (
+                session.Draft
+                    ? session.Workflow != input.Workflow || session.WorkflowVersion != input.Version
+                    : Catalog.Version(input.Workflow) != input.Version
+            )
                 throw new ApiError(409, "session_workflow_mismatch");
         }
+        else if (needsEnvironment)
+            throw new ApiError(422, "shell_requires_environment");
     }
 
     private static void ValidateResponse(Decision interaction, string response)
     {
         if (interaction.ResponseSchema is { } schema)
         {
-            if (response.Length > 8192)
-                throw new ApiError(422, "response_limit");
             try
             {
                 ValueSchema.Compile(schema).Validate(
                     JsonSerializer.Deserialize<JsonElement>(response),
-                    "response"
+                        "response",
+                        Capacity.Current
                 );
             }
             catch (Exception e) when (e is InvalidDataException or JsonException)
@@ -515,25 +568,8 @@ public sealed partial class RunStore
             writer.Exec("INSERT OR IGNORE INTO reasons VALUES($0,'workflow_timeout')", run.RunId);
             return (state, null);
         }
-        if (run.SessionId != null)
-        {
-            writer.Exec(
-                "INSERT OR REPLACE INTO session_variables(session,name,value) SELECT $0,name,value "
-                    + "FROM block_values WHERE run=$1 AND name GLOB 'vars.session.*'",
-                run.SessionId,
-                run.RunId
-            );
-            writer.Exec(
-                """
-                UPDATE sessions SET revision=revision+1,binding=COALESCE((SELECT binding FROM
-                session_updates WHERE run=$1),binding),
-                checkpoint=COALESCE((SELECT checkpoint FROM session_updates WHERE
-                run=$1),checkpoint) WHERE id=$0
-                """,
-                run.SessionId,
-                run.RunId
-            );
-        }
+        if (writer.Scalar("SELECT session FROM runs WHERE id=$0", run.RunId) is string)
+            PublishContext(run.RunId);
         return ("completed", result);
     }
 
@@ -541,7 +577,7 @@ public sealed partial class RunStore
     {
         "completed" or "cancelled" or "failed" => true,
         "interrupted" or "uncertain" => true,
-        _ => false
+        _ => false,
     };
 
     private void CancelChildren(string id)

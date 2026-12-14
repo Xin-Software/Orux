@@ -29,7 +29,7 @@ A test runs the workflow with your current access and can make real calls to con
 ## Publish, inspect or restore a revision
 
 1. Use **Save draft** to keep work in progress. If someone saved a newer draft while you were editing, compare the saved version in another tab before editing again. Keep your original tab open to retain your unsaved changes.
-2. Use **Validate** and **Test** before choosing **Publish**. Publication creates a fixed revision. Current sessions keep using the revision they opened with.
+2. Use **Validate** and **Test** before choosing **Publish**. Publication creates a fixed revision. Each run keeps the revision it started with.
 3. Use **History** to inspect an older revision. **Restore as draft** gives you an editable copy. Validate and publish that draft to make it available for future sessions.
 
 You can also import an [editable example](../examples/workflows/README.md) with **Create workflow → Import draft**.

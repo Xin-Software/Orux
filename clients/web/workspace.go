@@ -64,10 +64,14 @@ func (a *app) renderWorkspace(w http.ResponseWriter, r *http.Request, notice str
 			p.Heading = id
 		}
 	case "sessions":
-		if slices.Contains(s.Caps.Features, "session-workspaces") {
+		p.SharedSessions = slices.Contains(s.Caps.Features, "shared-sessions")
+		if slices.Contains(s.Caps.Features, "session-workspaces") || slices.Contains(s.Caps.Features, "execution-environments") {
 			var resources []M
 			call("resource/list", nil, &resources)
 			for _, resource := range resources {
+				if text(resource, "type") == "environment" {
+					p.Environments = append(p.Environments, resource)
+				}
 				if text(resource, "type") == "workspace" {
 					p.Workspaces = append(p.Workspaces, resource)
 				}
@@ -79,6 +83,14 @@ func (a *app) renderWorkspace(w http.ResponseWriter, r *http.Request, notice str
 		if id != "" {
 			args := M{"sessionId": id}
 			call("session/get", args, &p.Session)
+			if p.SharedSessions && p.Session != nil && p.Session["draft"] != true {
+				for _, w := range p.Workflows {
+					if text(w, "name") == q.Get("workflow") {
+						p.Session["entry"] = w["entry"]
+						p.Session["selected"] = q.Get("workflow")
+					}
+				}
+			}
 			if test := q.Get("tool"); test != "" && text(p.Session, "workflow") == "tool-test" && slices.Contains(s.Caps.Features, "registered-tools") {
 				var tools []M
 				call("tool/list", nil, &tools)
@@ -127,6 +139,11 @@ func (a *app) renderWorkspace(w http.ResponseWriter, r *http.Request, notice str
 				p.Run = text(p.Turns[n-1], "runId")
 				if live(text(p.Turns[n-1], "state")) {
 					p.Stream = p.Run
+					if p.SharedSessions {
+						var run M
+						call("run/get", M{"runId": p.Run}, &run)
+						p.Turns[n-1]["checkout"] = run["checkout"]
+					}
 				}
 			}
 		}
@@ -250,6 +267,9 @@ func (a *app) renderWorkspace(w http.ResponseWriter, r *http.Request, notice str
 			var tools []M
 			call("tool/list", nil, &tools)
 			for _, item := range p.Items {
+				if text(item, "type") == "environment" {
+					p.Environments = append(p.Environments, item)
+				}
 				if text(item, "type") == "workspace" {
 					p.Workspaces = append(p.Workspaces, item)
 				}
@@ -364,13 +384,20 @@ func (a *app) action(w http.ResponseWriter, r *http.Request) {
 		}
 		method = "workflow/manage/tool-test-session"
 		args = M{"tool": v("tool")}
-		if workspace := v("workspaceId"); workspace != "" {
+		if env := v("environmentId"); env != "" {
+			args["environmentId"] = env
+		} else if workspace := v("workspaceId"); workspace != "" {
 			args["workspaceId"] = workspace
 		}
 	case "start":
 		method = "session/start"
-		args = M{"workflow": v("workflow")}
-		if workspace := v("workspaceId"); workspace != "" {
+		args = M{}
+		if w := v("workflow"); w != "" {
+			args["workflow"] = w
+		}
+		if env := v("environmentId"); env != "" {
+			args["environmentId"] = env
+		} else if workspace := v("workspaceId"); workspace != "" {
 			args["workspaceId"] = workspace
 		}
 	case "rename":
@@ -396,6 +423,12 @@ func (a *app) action(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		args["idempotencyKey"] = v("key")
+		if workflow := v("workflow"); workflow != "" {
+			args["workflow"] = workflow
+			if dest != "" {
+				dest += "&workflow=" + url.QueryEscape(workflow)
+			}
+		}
 		if v("typedValue") != "" {
 			args["input"] = M{"value": json.RawMessage(v("typedValue"))}
 		} else if v("prompt") != "" {

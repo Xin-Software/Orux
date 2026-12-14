@@ -1,5 +1,5 @@
-using Orux.Core;
 using System.Text.Json;
+using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -157,6 +157,7 @@ public sealed partial class RunStore : IWorkflowInvocations
                     "",
                     inherited.Aggregate(target.Grants.AsEnumerable(), (a, b) => a.Intersect(b))
                 );
+                AssignChildContext(owner, parent, child, root, call, tools, block);
                 WriteResolution(
                     parent,
                     new("workflow", target.Name, 1, target.Revision, target.Description)
@@ -231,23 +232,14 @@ public sealed partial class RunStore : IWorkflowInvocations
                     r.IsDBNull(7) ? null : r.GetString(7)
                 )
                 {
-                    InvalidOutput = r.GetBoolean(
-                    8
+                    InvalidOutput = r.GetBoolean(8),
+                    Outcome = r.IsDBNull(9) ? null : r.GetString(9),
+                    Operational = r.IsDBNull(10)
+                        ? (OperationalValue<JsonElement>?)null
+                        : JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
+                            r.GetString(10),
+                            WorkflowDesign.Json
                 ),
-                    Outcome = r.IsDBNull(
-                    9
-                ) ? null : r.GetString(
-                    9
-                ),
-                    Operational = r.IsDBNull(
-                    10
-                ) ? (OperationalValue<JsonElement>?)null :
-                    JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
-                    r.GetString(
-                    10
-                ),
-                    WorkflowDesign.Json
-                )
                 },
                 args
             );
@@ -277,20 +269,24 @@ public sealed partial class RunStore : IWorkflowInvocations
             )
                 ?? throw new ApiError(422, "invalid_record_cursor")
             );
+            List<long> sizes = writer.Rows(
+                """
+                SELECT coalesce(octet_length(result),0) FROM invocations JOIN runs ON id=child
+                WHERE parent=$0 AND invocations.rowid>$1 ORDER BY invocations.rowid LIMIT $2
+                """,
+                r => r.GetInt64(0),
+                parent,
+                cursor,
+                limit + 1
+            );
+            int count = ResultPageSize(sizes, limit);
             List<Invocation> rows = ReadInvocationsPage(
                 "parent=$0 AND invocations.rowid>$1",
-                limit + 1,
+                count,
                 parent,
                 cursor
             );
-            return new(
-                rows.Take(
-                limit
-            ).ToArray(),
-                rows.Count > limit ? rows[
-                limit - 1
-            ].Child : null
-            );
+            return new(rows, sizes.Count > count ? rows[^1].Child : null);
         }
     }
 
@@ -363,7 +359,7 @@ public sealed partial class RunStore : IWorkflowInvocations
                 parent,
                 visit
             );
-            return receipts;
+            return ReconcileCalls(parent, visit, receipts);
         }
         );
 
@@ -469,7 +465,7 @@ public sealed partial class RunStore : IWorkflowInvocations
         )
             throw new InvalidOperationException("callable_unavailable");
         DemandResource(parent, "workflow", target.Name);
-        target.Input.Validate(call.Input);
+        target.Input.Validate(call.Input, Capacity.Current);
         Catalog.Secrets.Reject(call.Input);
         return target;
     }
@@ -504,10 +500,126 @@ public sealed partial class RunStore : IWorkflowInvocations
                     target.Revision,
                     bookmark
                 ) == null
+                || writer.Scalar(
+                    "SELECT value FROM block_values WHERE run=$0 AND name='call.delegation'",
+                    prior
+                ) as string
+                    != call.Delegation?.GetRawText()
             )
                 throw new InvalidDataException("invocation_conflict");
             return true;
         }
         return false;
+    }
+
+    private void AssignChildContext(
+        string owner,
+        string parent,
+        Run child,
+        string root,
+        WorkflowCall call,
+        bool tools,
+        (string Run, string Block, string Visit)? block
+    )
+    {
+        ChildSession? selection =
+            block?.Run == parent
+                ? Catalog
+                    .DesignFor(BlockVersion(parent))
+                    ?.Rows.Single(r => r.Id == block.Value.Block)
+                    .ChildSessions?.GetValueOrDefault(call.Binding)
+                : null;
+        if (call.Delegation is { } metadata)
+        {
+            if (!tools || selection == null)
+                throw new InvalidDataException("unexpected_delegation");
+            Catalog.Secrets.Reject(metadata.GetRawText());
+            writer.Exec(
+                "INSERT INTO block_values VALUES($0,'call.delegation',$1)",
+                child.RunId,
+                metadata.GetRawText()
+            );
+        }
+        if (selection != null)
+            DelegateSession(
+                owner,
+                parent,
+                child.RunId,
+                root,
+                selection.Resolve(call.Delegation)
+            );
+        else if (writer.Scalar("SELECT 1 FROM contexts WHERE id=$0", parent) != null)
+        {
+            Derive(child.RunId, ContextId(parent));
+            Declare(child.RunId);
+        }
+    }
+
+    private string[] SettleChildSessions(List<Invocation> receipts)
+    {
+        var nested = new List<string>();
+        foreach (Invocation receipt in receipts)
+        {
+            if (
+                writer.Scalar("SELECT session FROM runs WHERE id=$0", receipt.Child)
+                is string session
+            )
+            {
+                if (receipt.State == "completed")
+                    PublishContext(receipt.Child);
+                if (
+                    receipt.State is not ("uncertain" or "interrupted")
+                    && !Ambiguous(receipt.Child)
+                )
+                {
+                    writer.Exec(
+                        "UPDATE checkouts SET holder=NULL WHERE resource=$0 AND holder=$1",
+                        "session/" + session,
+                        receipt.Root
+                    );
+                    writer.Exec(
+                        "DELETE FROM checkout_requests WHERE resource=$0 AND root=$1",
+                        "session/" + session,
+                        receipt.Root
+                    );
+                }
+            }
+            else if (receipt.State == "completed")
+                nested.Add(receipt.Child);
+        }
+        return nested.ToArray();
+    }
+
+    private List<Invocation> ReconcileCalls(
+        string parent,
+        string visit,
+        List<Invocation> receipts
+    )
+    {
+        string[] successful = SettleChildSessions(receipts);
+        if (
+            successful.Length != 0
+            && writer.Scalar("SELECT 1 FROM contexts WHERE id=$0", parent) != null
+            && MergeContexts(successful, ContextId(parent)) is { } conflict
+        )
+            return receipts
+                .Select(
+                    r =>
+                    successful.Contains(r.Child)
+                        ? r with
+                        {
+                            State = "failed",
+                            Output = null,
+                            Outcome = null,
+                            Operational = new OperationalFailure(
+                                "session_conflict",
+                                conflict,
+                                new(parent, visit)
+                            ),
+                        }
+                        : r
+                )
+                .ToList();
+        return receipts;
     }
 }

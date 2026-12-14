@@ -40,6 +40,19 @@ public sealed record Run(
     /// <summary>Gets whether a typed result is present.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool HasTypedResult => TypedResult.ValueKind != JsonValueKind.Undefined;
+
+    /// <summary>Gets the resource ownership status for this run.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+    )]
+    public CheckoutStatus? Checkout { get; init; }
+
+    /// <summary>Indicates that the result exceeds the list preview limit.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault
+    )]
+    public bool ResultOmitted { get; init; }
+
     /// <summary>Gets the diagnostic reason associated with the run state.</summary>
     public string? Reason { get; init; }
     /// <summary>Gets the named workflow outcome, when present.</summary>
@@ -91,6 +104,13 @@ public sealed record Decision(
     /// <summary>Gets the schema used to validate a structured response.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public JsonElement? ResponseSchema { get; init; }
+
+    /// <summary>Indicates that the response exceeds the preview limit.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault
+    )]
+    public bool ResponseOmitted { get; init; }
+
     /// <summary>Gets the role authorized to answer the interaction.</summary>
     public string Authority => Kind is "confirm" or "live-agent" ? "operator" : "owner";
     /// <summary>Gets the operation associated with this interaction, when present.</summary>

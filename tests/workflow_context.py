@@ -39,7 +39,7 @@ def exercise():
 if __name__=='__main__':exercise()
 
 
-def provider_replacement():
+def provider_replacement(extra_text=""):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Thread
     from workflow_invocation import waiting
@@ -76,7 +76,7 @@ def provider_replacement():
         profiles=state/'models.json'
         profiles.write_text(json.dumps([dict(Id=alias,Provider='openai',Model=model,Workflows=workflows,SimulatorPort=server.server_port)
             for alias,model,workflows in [('custom','custom',['context-durable']),('manage','manage',['context-manager'])]]))
-        limits=state/'limits.json';limits.write_text(json.dumps(dict(Calls=12,CumulativeInput=262144,CumulativeOutput=8192,Activities=512,Tools=8)))
+        limits=state/'limits.json';limits.write_text(json.dumps(dict(Calls=12,CumulativeInput=1048576 if extra_text else 262144,CumulativeOutput=8192,Activities=512,Tools=8)))
         configuration={'ORUX_MODEL_PROFILES':str(profiles),'ORUX_LIMITS':str(limits),'ORUX_CAPTURE_EVIDENCE':'false'}
         with host(state,True,configuration=configuration) as api:
             manager=dict(id='context-manager',title='Explicit Context replacement',start='entry',scheduling='explicit',data=dict(version=2,variables=[]),
@@ -91,7 +91,7 @@ def provider_replacement():
             binding='workflow:context-tool@'+published['basis']
             g=graph(api,'context-durable','Custom Agent',model='custom',tools=[binding],contextWorkflow=dict(binding='workflow:context-manager@'+m['basis'],outcome='done'))
             publish(api,g)
-            initial=context('DISCARD-UNIQUE');initial['messages']+=context('explicit objective')['messages']
+            initial=context('DISCARD-UNIQUE');initial['messages']+=context('explicit objective'+extra_text)['messages']
             rid=api('run/submit',workflow=g['id'],input={'value':initial},idempotencyKey='durable')['runId']
             first=waiting(api,rid)
             assert first['description']=='approval-1',first
@@ -105,6 +105,7 @@ def provider_replacement():
             assert restored['interactionId']==second['interactionId'] and restored['description']==second['description']
             api('interaction/respond',interactionId=restored['interactionId'],expectedRevision=1,idempotencyKey='second',response='done two')
             result=finish(api,rid)['result']
+            assert result["messages"][0]["content"][0]["text"] == "explicit objective" + extra_text
             assert 'DISCARD-UNIQUE' not in json.dumps(result),result
             assert len([r for r in captured if r['model']=='custom'])==3,captured
             assert len([r for r in captured if r['model']=='manage'])==3,captured
