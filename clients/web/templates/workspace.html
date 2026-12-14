@@ -338,6 +338,7 @@
     {{ range .ResourceTabs }}<a href="{{ $.Base }}/resources?type={{ .Kind }}" {{ if eq .Kind $.ResourceType }}aria-current="page"{{ end }}>{{ .Label }}</a>{{ end }}
   </nav>
   {{ end }}
+  {{ if eq .ResourceType "provider" }}{{ template "providers" . }}{{ end }}
   {{ if eq .ResourceType "type" }}
     <section class="panelbox" data-type-admin></section>
   {{ end }}
@@ -371,7 +372,7 @@
           >
         {{ end }}
       </article>
-    {{ else }}<p>No resources are available here.</p>{{ end }}</div>{{ if .Detail }}
+    {{ else }}{{ if eq .ResourceType "provider" }}<p>No providers are active for this connection.</p>{{ else }}<p>No resources are available here.</p>{{ end }}{{ end }}</div>{{ if .Detail }}
       <h2>Model discovery · {{ .Detail.status }}</h2>
       {{ range .Detail.models }}
         <p class="listrow">

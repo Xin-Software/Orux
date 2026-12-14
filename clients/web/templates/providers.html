@@ -1,0 +1,60 @@
+{{ define "providers" }}
+<section class="panelbox">
+  <h2>Model providers</h2>
+  {{ if .Providers.Problem }}<p class="alert" role="alert">{{ .Providers.Problem }}</p>{{ end }}
+  {{ if .Providers.Notice }}<p role="status">{{ .Providers.Notice }}</p>{{ end }}
+  {{ if .Providers.Available }}
+    <p>Choose a provider for this workstation’s AI server. Restart the server after saving changes.</p>
+    <div class="columns2">
+      <details name="add-provider" {{ if not .Providers.Configured }}open{{ end }}>
+        <summary>Add OpenAI or a compatible service</summary>
+        <form method="post" action="{{ .Base }}/providers" autocomplete="off">
+          {{ template "csrf" . }}
+          <input type="hidden" name="kind" value="openai" />
+          <label>Connection name<input required name="name" maxlength="64" pattern="[A-Za-z0-9_][A-Za-z0-9_\-]*" placeholder="openai" /></label>
+          <label>API endpoint<input type="url" required name="endpoint" value="https://api.openai.com/v1/" /></label>
+          <small>Use a trusted HTTPS or loopback address. This service receives your key and prompts.</small>
+          <label>API key<input type="password" name="key" required maxlength="4096" autocomplete="new-password" /></label>
+          <button class="primary">Add provider</button>
+        </form>
+      </details>
+      <details name="add-provider">
+        <summary>Add Ollama</summary>
+        <form method="post" action="{{ .Base }}/providers">
+          {{ template "csrf" . }}
+          <input type="hidden" name="kind" value="ollama" />
+          <label>Connection name<input required name="name" maxlength="64" pattern="[A-Za-z0-9_][A-Za-z0-9_\-]*" placeholder="local" /></label>
+          <label>API endpoint<input type="url" required name="endpoint" value="http://127.0.0.1:11434/v1/" /></label>
+          <small>Use your existing Ollama installation. No API key is required.</small>
+          <button class="primary">Add provider</button>
+        </form>
+      </details>
+    </div>
+    {{ if .Providers.Configured }}
+      <h3>Saved on this workstation</h3>
+      {{ range .Providers.Configured }}
+      <article class="item">
+        <strong>{{ .Name }}</strong> · {{ .Type }} · {{ .Endpoint }} · Key {{ .Credential }}
+        {{ if eq .Type "openai" }}
+          <details>
+            <summary>{{ if eq .Credential "missing" }}Set{{ else }}Replace{{ end }} API key for {{ .Name }}</summary>
+            <form method="post" action="{{ $.Base }}/providers" autocomplete="off">
+              {{ template "csrf" $ }}
+              <input type="hidden" name="kind" value="key" />
+              <input type="hidden" name="name" value="{{ .Name }}" />
+              <input type="hidden" name="endpoint" value="{{ .Endpoint }}" />
+              <small>This changes every connection that shares this credential.</small>
+              <label>New API key<input type="password" name="key" required maxlength="4096" autocomplete="new-password" /></label>
+              <button>Save API key</button>
+            </form>
+          </details>
+        {{ end }}
+      </article>
+      {{ end }}
+    {{ end }}
+    <p class="muted">Orux stores keys in the server account’s private credential file. Protect that account and its backups.</p>
+  {{ else if not .Providers.Problem }}
+    <p>Ask the server administrator to configure providers. For local setup, select <strong>Use local workstation</strong> in Connections.</p>
+  {{ end }}
+</section>
+{{ end }}

@@ -142,6 +142,7 @@ func (a *app) reset() {
 type resourceTab struct{ Kind, Label string }
 
 type page struct {
+	Providers                                                                                                     providerSetup
 	ResourceType                                                                                                  string
 	DevRevision                                                                                                   string
 	ResourceTabs                                                                                                  []resourceTab
@@ -202,6 +203,7 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("GET /connections", func(w http.ResponseWriter, r *http.Request) { render(w, r, a.page("Connections")) })
 	mux.HandleFunc("POST /connections/{action}", a.connection)
 	mux.HandleFunc("GET /s/{server}/{area}", a.workspace)
+	mux.HandleFunc("POST /s/{server}/providers", a.saveProvider)
 	mux.HandleFunc("POST /s/{server}/action/{action}", a.action)
 	mux.HandleFunc("POST /s/{server}/editor/{action}", a.editorRPC)
 	mux.HandleFunc("GET /s/{server}/events/{run}", a.events)

@@ -8,6 +8,7 @@ import (
 // Build navigation from the catalogue available to this instance.
 func (p *page) selectResourceType(requested string) {
 	groups := make(map[string][]M)
+	groups["provider"] = nil
 	if p.ValueSchemas {
 		groups["type"] = nil
 	}

@@ -18,6 +18,8 @@ The script sets the development server port to 7431. Air starts Orux Web on port
 Open the private link that Orux Web prints. Select **Use local workstation** on the first connection.
 Air reloads the browser after web edits. Restart the script after server edits.
 Press Ctrl+C to stop both processes.
+Use [Resources → Providers](first-ai-conversation.md#set-up-a-provider-in-orux-web) to configure a development provider.
+Restart the script after saving a provider or key. Air only reloads the web client.
 Use separate browser profiles for concurrent Orux Web instances. Browsers share cookies across ports.
 
 The script stores configuration, credentials and data under `~/.local/share/orux-dev`.

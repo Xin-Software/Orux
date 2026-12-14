@@ -51,6 +51,6 @@ until curl --noproxy '*' -fsSI --max-time 1 "$address/health/ready" 2>/dev/null 
 done
 echo "Orux is ready at $address. Development files are in $home."
 cd clients/web
-GOTMPDIR="$output" air -build.args_bin="--port,7432" &
+ORUX_WEB_LOCAL_SERVER="$output/server/Orux.AI" GOTMPDIR="$output" air -build.args_bin="--port,7432" &
 children+=("$!")
 wait -n

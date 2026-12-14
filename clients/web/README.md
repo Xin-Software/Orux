@@ -31,11 +31,19 @@ The Go module builds without the server source, a .NET SDK, Python or Node. Its 
 go build -o /tmp/orux-web-gateway ./tests/tlsgateway
 uv run --with playwright==1.59.0 playwright install chromium
 uv run --script tests/browser.py ./orux-web /path/to/Orux.AI --tls-gateway /tmp/orux-web-gateway
+uv run --script tests/providers_browser.py ./orux-web /path/to/Orux.AI
 ```
 
 A native browser installation can be selected with `--chromium /path/to/chrome`. The browser test creates disposable state, uses a local inference fixture, and stops only the processes it starts. Run with the module qualification host and `--module` to check third-party activity controls. Browser tooling and the test TLS gateway are development dependencies.
 
 ## Configuration and security
+
+**Resources → Providers** uses the local account's `~/.local/bin/orux` administration commands for **Use local workstation** connections.
+Set `ORUX_BIN_DIR` to the absolute installation directory for a custom CLI location.
+The development launcher sets `ORUX_WEB_LOCAL_SERVER` to the absolute path of its trusted server executable instead.
+The web backend sends API keys through standard input. Only the server credential store persists them.
+Remote profiles cannot administer providers.
+Provider creation and credential storage use separate commands. Avoid concurrent CLI edits to the same connection during setup.
 
 Orux Web uses `$XDG_CONFIG_HOME/orux-web` (default `~/.config/orux-web`). Its TOML configuration contains the selected connection, display names, endpoints, credential references and the application preferences:
 

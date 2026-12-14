@@ -286,6 +286,9 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 			kind = "provider"
 		} // Existing model discovery bookmarks.
 		p.selectResourceType(kind)
+		if p.ResourceType == "provider" {
+			p.loadProviders(r)
+		}
 		if p.ResourceType == "type" {
 			call("type/list", nil, &p.Items)
 			for _, item := range p.Items {

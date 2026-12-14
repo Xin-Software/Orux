@@ -10,7 +10,20 @@ You need a [connected Orux workstation](getting-started.md) and an AI-enabled se
 
 A **provider** is a service your Orux server can ask to generate a reply. A **model** is the specific AI you choose from that service. A provider connection gives your workflow a name to use for the service, such as `openai` or `local`.
 
-### Use OpenAI
+### Set up a provider in Orux Web
+
+1. Select **Use local workstation** in **Connections** on the machine running your AI server.
+2. Open **Resources → Providers**.
+3. Select **Add OpenAI or a compatible service** or **Add Ollama**.
+4. Enter a connection name and check the endpoint. Only use a service you trust with your prompts and credentials.
+5. Enter your API key for OpenAI or a compatible service. Ollama requires no key.
+6. Select **Add provider**. [Restart the server](#apply-the-change).
+7. Return to **Resources → Providers**. Select **Discover models** to check the connection.
+
+Use **Replace API key** to update a saved credential. Changes affect all connections that share that credential.
+For a remote server, ask its administrator to use the terminal instructions below.
+
+### Use OpenAI from the terminal
 
 You need an OpenAI API key and an API project with access to a chat model. Create or retrieve a key from your [OpenAI API keys page](https://platform.openai.com/api-keys). The provider may charge for requests. Orux sends your instructions and messages to the selected provider. Use sample notes for this walkthrough.
 
@@ -35,7 +48,7 @@ If Ollama is already running on your Orux server and has a chat model installed,
 
 ### Apply the change
 
-After the test succeeds, restart the Orux server. If you used `orux run`, press **Ctrl+C** in its terminal and run `"$HOME/.local/bin/orux" run` again. If it runs as a background service, use `"$HOME/.local/bin/orux" restart`. On a shared server, ask the administrator to schedule the change.
+Restart the Orux server after saving changes. If you used `orux run`, press **Ctrl+C** in its terminal and run `"$HOME/.local/bin/orux" run` again. If it runs as a background service, use `"$HOME/.local/bin/orux" restart`. On a shared server, ask the administrator to schedule the change.
 
 ## Create the assistant
 
