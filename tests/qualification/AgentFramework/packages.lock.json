@@ -28,6 +28,12 @@
           "OpenAI": "2.15.0"
         }
       },
+      "StyleCop.Analyzers.Unstable": {
+        "type": "Direct",
+        "requested": "[1.2.0.556, )",
+        "resolved": "1.2.0.556",
+        "contentHash": "zvn9Mqs/ox/83cpYPignI8hJEM2A93s2HkHs8HYMOAQW0PkampyoErAiIyKxgTLqbbad29HX/shv/6LGSjPJNQ=="
+      },
       "Google.Protobuf": {
         "type": "Transitive",
         "resolved": "3.30.2",

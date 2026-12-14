@@ -60,6 +60,12 @@
           "SourceGear.sqlite3": "3.50.4.5"
         }
       },
+      "StyleCop.Analyzers.Unstable": {
+        "type": "Direct",
+        "requested": "[1.2.0.556, )",
+        "resolved": "1.2.0.556",
+        "contentHash": "zvn9Mqs/ox/83cpYPignI8hJEM2A93s2HkHs8HYMOAQW0PkampyoErAiIyKxgTLqbbad29HX/shv/6LGSjPJNQ=="
+      },
       "AspNetCore.Authentication.ApiKey": {
         "type": "Transitive",
         "resolved": "9.0.0",

@@ -20,6 +20,12 @@
           "ThrottleDebounce": "2.0.2"
         }
       },
+      "StyleCop.Analyzers.Unstable": {
+        "type": "Direct",
+        "requested": "[1.2.0.556, )",
+        "resolved": "1.2.0.556",
+        "contentHash": "zvn9Mqs/ox/83cpYPignI8hJEM2A93s2HkHs8HYMOAQW0PkampyoErAiIyKxgTLqbbad29HX/shv/6LGSjPJNQ=="
+      },
       "Cronos": {
         "type": "Transitive",
         "resolved": "0.11.1",
@@ -605,7 +611,7 @@
         "resolved": "0.8.6",
         "contentHash": "iP4jVLQoQmUjMU88g1WObiNr6YKZGvh4aOXn3yOJsHqZsflwRsxZPcIBvNXgjXO3vQKSLctXGLTpcBPLnWPS8A=="
       },
-      "Orux.core": {
+      "orux.core": {
         "type": "Project"
       }
     },

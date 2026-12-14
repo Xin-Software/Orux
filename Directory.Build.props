@@ -6,8 +6,23 @@
     <LangVersion>15.0</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <SqliteBundleVersion>3.0.3</SqliteBundleVersion>
     <SqliteNativeVersion>3.53.4</SqliteNativeVersion>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(OruxLint)' == 'true'">
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- The lint command promotes these findings after checking their source locations. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IDE0005;IDE0008;IDE0010;IDE0072;CS8509;CS8524;CS1591;SA1604</WarningsNotAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="StyleCop.Analyzers.Unstable" Version="1.2.0.556"
+                      GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="analyzers" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)stylecop.json" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(OruxLint)' == 'true'">
+    <Analyzer Include="$(PkgStyleCop_Analyzers_Unstable)/analyzers/dotnet/cs/StyleCop.Analyzers.dll" />
+  </ItemGroup>
 </Project>

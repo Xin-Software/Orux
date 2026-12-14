@@ -2,6 +2,12 @@
   "version": 1,
   "dependencies": {
     "net11.0": {
+      "StyleCop.Analyzers.Unstable": {
+        "type": "Direct",
+        "requested": "[1.2.0.556, )",
+        "resolved": "1.2.0.556",
+        "contentHash": "zvn9Mqs/ox/83cpYPignI8hJEM2A93s2HkHs8HYMOAQW0PkampyoErAiIyKxgTLqbbad29HX/shv/6LGSjPJNQ=="
+      },
       "AspNetCore.Authentication.ApiKey": {
         "type": "Transitive",
         "resolved": "9.0.0",
@@ -929,25 +935,25 @@
         "resolved": "0.8.6",
         "contentHash": "iP4jVLQoQmUjMU88g1WObiNr6YKZGvh4aOXn3yOJsHqZsflwRsxZPcIBvNXgjXO3vQKSLctXGLTpcBPLnWPS8A=="
       },
-      "Orux.ai.module": {
+      "orux.ai.module": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Agents.AI": "[1.29.0, )",
           "Microsoft.Extensions.AI.OpenAI": "[11.0.1, )",
-          "Orux.Elsa": "[0.8.1, )"
+          "Orux.Elsa": "[0.1.0, )"
         }
       },
-      "Orux.core": {
+      "orux.core": {
         "type": "Project"
       },
-      "Orux.elsa": {
+      "orux.elsa": {
         "type": "Project",
         "dependencies": {
           "Elsa.Workflows.Runtime": "[3.11.0, )",
-          "Orux.Core": "[0.8.1, )"
+          "Orux.Core": "[0.1.0, )"
         }
       },
-      "Orux.hosting": {
+      "orux.hosting": {
         "type": "Project",
         "dependencies": {
           "Elsa.Persistence.Dapper": "[3.11.0, )",
@@ -955,25 +961,25 @@
           "FluentMigrator.Runner.SQLite": "[8.0.1, )",
           "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.21.0, )",
           "OpenTelemetry.Extensions.Hosting": "[1.21.0, )",
-          "Tomlyn": "[0.19.0, )",
-          "Orux.Persistence.Sqlite": "[0.8.1, )",
-          "Orux.Tools": "[0.8.1, )"
+          "Orux.Persistence.Sqlite": "[0.1.0, )",
+          "Orux.Tools": "[0.1.0, )",
+          "Tomlyn": "[0.19.0, )"
         }
       },
-      "Orux.persistence.sqlite": {
+      "orux.persistence.sqlite": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Data.Sqlite": "[10.0.9, )",
+          "Orux.Core": "[0.1.0, )",
           "SQLitePCLRaw.bundle_e_sqlite3": "[3.0.3, )",
-          "SourceGear.sqlite3": "[3.53.4, )",
-          "Orux.Core": "[0.8.1, )"
+          "SourceGear.sqlite3": "[3.53.4, )"
         }
       },
-      "Orux.tools": {
+      "orux.tools": {
         "type": "Project",
         "dependencies": {
-          "Tomlyn": "[0.19.0, )",
-          "Orux.Elsa": "[0.8.1, )"
+          "Orux.Elsa": "[0.1.0, )",
+          "Tomlyn": "[0.19.0, )"
         }
       }
     },

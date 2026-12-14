@@ -73,6 +73,12 @@
           "SourceGear.sqlite3": "3.50.4.5"
         }
       },
+      "StyleCop.Analyzers.Unstable": {
+        "type": "Direct",
+        "requested": "[1.2.0.556, )",
+        "resolved": "1.2.0.556",
+        "contentHash": "zvn9Mqs/ox/83cpYPignI8hJEM2A93s2HkHs8HYMOAQW0PkampyoErAiIyKxgTLqbbad29HX/shv/6LGSjPJNQ=="
+      },
       "AspNetCore.Authentication.ApiKey": {
         "type": "Transitive",
         "resolved": "9.0.0",
@@ -812,23 +818,23 @@
         "resolved": "0.8.6",
         "contentHash": "iP4jVLQoQmUjMU88g1WObiNr6YKZGvh4aOXn3yOJsHqZsflwRsxZPcIBvNXgjXO3vQKSLctXGLTpcBPLnWPS8A=="
       },
-      "Orux.core": {
+      "orux.core": {
         "type": "Project"
       },
-      "Orux.elsa": {
+      "orux.elsa": {
         "type": "Project",
         "dependencies": {
           "Elsa.Workflows.Runtime": "[3.11.0, )",
-          "Orux.Core": "[0.8.1, )"
+          "Orux.Core": "[0.1.0, )"
         }
       },
-      "Orux.persistence.sqlite": {
+      "orux.persistence.sqlite": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Data.Sqlite": "[10.0.9, )",
+          "Orux.Core": "[0.1.0, )",
           "SQLitePCLRaw.bundle_e_sqlite3": "[3.0.3, )",
-          "SourceGear.sqlite3": "[3.53.4, )",
-          "Orux.Core": "[0.8.1, )"
+          "SourceGear.sqlite3": "[3.53.4, )"
         }
       }
     },
