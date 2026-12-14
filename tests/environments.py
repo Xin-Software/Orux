@@ -109,6 +109,9 @@ with tempfile.TemporaryDirectory() as temp:
     start()
     try:
         shell = tool("shell")
+        assert run(shell, command='printf %s "$0"')["stdout"] == "bash"
+        for name in ("ORUX_OPERATOR_TOKEN", "ORUX_RUNNER_TOKEN"):
+            assert run(shell, command=f'test -z "${{{name}+present}}"')["exitCode"] == 0
         assert (
             run(shell, command="pwd; test ! -e /workspace")["stdout"]
             == str(home) + "\n"

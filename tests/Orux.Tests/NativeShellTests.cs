@@ -149,12 +149,12 @@ public sealed class NativeShellTests
                 CancellationToken token = default
             ) =>
                 provider.Execute(
+                    ShellTool.Command(command),
                     access,
-                    "shell",
-                    JsonSerializer.SerializeToElement(new { command }),
                     Array.Empty<object>(),
                     token
                 );
+            await CheckExecutable(provider, access, registry);
             bool win = OperatingSystem.IsWindows();
             ProcessObservation result = await Run(win ? "Write-Output native" : "echo native");
             Assert.Equal("native", result.Stdout.Trim());
@@ -190,19 +190,14 @@ public sealed class NativeShellTests
             }
             File.WriteAllText(Path.Combine(project.FullName, "json.py"), "raise Exception()");
             ProcessObservation read = await provider.Execute(
-                access with
-                {
-                    Write = false,
-                },
-                "workspace_read",
-                JsonSerializer.SerializeToElement(
-                    new
-                    {
-                        path = "data.txt",
-                        start = 1,
-                        count = 1,
-                    }
+                new ProjectOperation(
+                    "code",
+                    "workspace_read",
+                    JsonSerializer.SerializeToElement(
+                        new { path = "data.txt", start = 1, count = 1 }
+                    )
                 ),
+                access with { Write = false, Environment = "" },
                 Array.Empty<object>(),
                 default
             );
@@ -248,5 +243,28 @@ public sealed class NativeShellTests
         {
             root.Delete(true);
         }
+    }
+
+    private static async Task CheckExecutable(
+        MxcProvider provider,
+        EnvironmentAccess access,
+        EnvironmentRegistry registry
+    )
+    {
+        Task<ProcessObservation> Run(Executable executable, EnvironmentAccess grant) =>
+            provider.Execute(executable, grant, Array.Empty<object>(), default);
+        var write = new Executable(MxcRuntime.Python, "-ISB", "-c", "open('bad','w').close()");
+        Assert.NotEqual(0, (await Run(write, access with { Write = false })).ExitCode);
+        await Assert.ThrowsAsync<SandboxFailure>(
+            () => Run(write, access with { Workspace = null })
+        );
+        await Assert.ThrowsAsync<SandboxFailure>(
+            () => Run(write, access with { Environment = "" })
+        );
+        await Assert.ThrowsAsync<SandboxFailure>(() => Run(new Executable("python"), access));
+        Sandbox original = registry.Environments["dev"];
+        registry.Environments["dev"] = original with { Access = "read" };
+        await Assert.ThrowsAsync<SandboxFailure>(() => Run(write, access));
+        registry.Environments["dev"] = original;
     }
 }

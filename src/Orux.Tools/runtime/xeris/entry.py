@@ -36,6 +36,8 @@ def dispatch(tool, args):
             return {"matches": matches, "truncated": True}
         return {"matches": matches, "truncated": False}
     if tool == "workspace_create":
+        if len(args["text"].encode("utf8")) > 8192:
+            raise ValueError("file too large")
         fs.create_file(args["path"], args["text"])
     elif tool == "workspace_patch":
         fs.patch_file(args["path"], args["expected"], args["replacement"], limit=8192)

@@ -15,7 +15,7 @@ The base and AI executables each compose one local service. Both use the same HT
 | Orux.Core | Plain .NET execution contracts, resource metadata, grants, principal, catalog and persisted authoring types. |
 | Orux.Elsa | Native activities, descriptor discovery, definition import, bookmark handling and execution coordination. Its persistence dependencies are Core interfaces. |
 | Orux.Persistence.Sqlite | Execution records, operational state and accounting. Commands share one write transaction when multiple records must agree. |
-| Orux.Tools | Independently registered workspace tools, MXC Shell containment and network controls. |
+| Orux.Tools | Independently registered workspace tools, MXC process execution and containment. |
 | Orux.Hosting | Shared bootstrap, transports, authentication, telemetry and wiring for the two databases. Owns the optional external delegation HTTP adapter. |
 | Orux.AI.Module | Agent and inference activities, provider registration, model resolution and Agent Framework tool adapters. |
 | Orux.Service and Orux.AI | The original deployment entry points. The base executable has no AI SDK dependency. |
@@ -25,6 +25,12 @@ The host attaches a subject and roles to each credential. A route may narrow the
 ## Writing a module
 
 The executable supplies compiled `IOruxModule` instances. Each registers resources and dependencies in `Configure` and native activities in `RegisterActivities`. Install local tools before the AI module that adapts them. Provider integrations supply their own factories. All inference goes through the resource-accounting client. External dispatch uses a configured HTTP contract with no Orux Runtime implementation dependency.
+
+Keep deterministic activities, inference and attachment operations in process.
+Use native callable assignments for child workflows.
+Extensions must route workflow processes through [governed MXC dispatch](architecture/execution-environments.md#execution-boundary).
+Use existing registered tools in workflow composition. Orux provides no public arbitrary process launcher.
+A new executable contract requires integration in Orux.Tools. Never start host processes from activities or tools.
 
 Use `AddAuthorableActivity<T>` for a module activity. The editor discovers its version, typed inputs, defaults and outcomes from the native Elsa descriptor and the server adds any grant requirement. Bounded strings, booleans and ranged integers are supported. [Qualification module](../tests/qualification/ModuleAuthoring/ManifestModule.cs)
 

@@ -202,7 +202,6 @@ public sealed class WorkspaceTools
 file sealed class WorkspaceTool : GovernedTool
 {
     protected override CallValue Input { get; }
-    private readonly CallValue output;
     private readonly Dictionary<string, string> roots;
     private readonly bool write;
     private readonly EnvironmentRegistry registry;
@@ -238,7 +237,7 @@ file sealed class WorkspaceTool : GovernedTool
         ).Deserialize<Dictionary<string, JsonElement>>()
         );
         Input = Contract(properties);
-        output = Contract(result);
+        CallValue output = Contract(result);
         bool direct = registry.Projects.Count > 0;
         Descriptor = new(
             name,
@@ -269,79 +268,34 @@ file sealed class WorkspaceTool : GovernedTool
     )
     {
         string id = ledger.SelectedWorkspace(run, write);
-        if (registry.Projects.ContainsKey(id))
-            return await DispatchProject(id, arguments, run, ledger, call, cancellation);
-        string root = roots[id];
-        string value = JsonSerializer.Serialize(
-            invoke(
-            root,
-            arguments,
-            bytes => ledger.ReserveWorkspaceWrite(
-            run,
-            call,
-            id,
-            bytes
-        ),
-            cancellation
-        )
-        );
-        output.Validate(value);
-        return value;
-    }
+        if (!registry.Projects.ContainsKey(id))
+            return JsonSerializer.Serialize(
+                invoke(
+                    roots[id],
+                    arguments,
+                    bytes => ledger.ReserveWorkspaceWrite(run, call, id, bytes),
+                    cancellation
+                )
+            );
 
-    private async Task<string> DispatchProject(
-        string id,
-        JsonElement arguments,
-        string run,
-        IToolOperations ledger,
-        string call,
-        CancellationToken cancellation
-    )
-    {
-        if (MxcRuntime.Digest() != Resource.Revision)
-            throw new InvalidDataException("tool_runtime_revision_changed");
         if (
             arguments.TryGetProperty("path", out JsonElement path)
             && (Descriptor.Name != "workspace_list" || path.GetString() != ".")
         )
             ContainedFile.Validate(path.GetString()!);
-        if (write)
-            ledger.ReserveWorkspaceWrite(run, call, id, 8192);
-        else
-            ledger.LocalIntent(run, call);
-        var access = new EnvironmentAccess(
-            "",
-            "",
-            Resource.Revision,
-            id,
-            write,
-            false,
-            ledger.WorkspaceDirectory(run)
+        ProcessObservation result = await provider.Dispatch(
+            new ProjectOperation(id, Descriptor.Name, arguments),
+            this,
+            ledger,
+            run,
+            call,
+            cancellation
         );
-        try
-        {
-            ProcessObservation result = await provider.Execute(
-                access,
-                Descriptor.Name,
-                arguments,
-                Array.Empty<object>(),
-                cancellation
-            );
-            ledger.SettleProcess(run, call, access, result.ExitCode, null);
-            if (result.ExitCode != 0)
-                throw new InvalidDataException("workspace_operation_failed");
-            output.Validate(result.Stdout);
-            return result.Stdout;
-        }
-        catch (SandboxFailure ex)
-        {
-            ledger.SettleProcess(run, call, access, null, ex.Message);
-            cancellation.ThrowIfCancellationRequested();
-            throw new InvalidDataException(ex.Message);
-        }
+        if (result.ExitCode != 0)
+            throw new InvalidDataException("workspace_operation_failed");
+        return result.Stdout;
     }
 }
-
 
 internal static class WorkspaceFiles
 {
@@ -479,13 +433,13 @@ internal static class WorkspaceFiles
         var matches = new List<string>();
         int remaining = 4 * 1024 * 1024;
         bool truncated = false;
-        foreach ((string Path, bool Directory) entry in ContainedFile.Walk(
-            rootPath,
-            ct
-        ).Where(
-            e => !e.Directory
-        ))
+        int visited = 0;
+        foreach ((string Path, bool Directory) entry in ContainedFile.Walk(rootPath, ct))
         {
+            if (++visited > 512)
+                return new { matches, truncated = true };
+            if (entry.Directory)
+                continue;
             byte[] bytes;
             try
             {
@@ -498,7 +452,7 @@ internal static class WorkspaceFiles
                 continue;
             }
             remaining -= bytes.Length;
-            if (bytes.Contains((byte)0))
+            if (bytes.Contains((byte)0) || !System.Text.Unicode.Utf8.IsValid(bytes))
                 continue;
             if (FindMatches(bytes, entry.Path, query, matches))
                 return new { matches, truncated = true };

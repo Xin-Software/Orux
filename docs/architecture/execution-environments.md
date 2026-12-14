@@ -16,23 +16,44 @@ Independent child sessions are indexed by owning session and name. Creation, res
 
 ## Execution boundary
 
-Shell and direct-project operations use the version locked Microsoft.Mxc.Sdk through IExecutionEnvironmentProvider. Discovery alone cannot enable tools. The provider requires a successful isolated Python probe. Linux uses the SDK's Bubblewrap backend, denies host configuration paths and omits the caller environment. Windows requests native ProcessContainer explicitly. Unavailable providers withhold the corresponding tools.
+Orux admits child workflows through `IWorkflowInvocations.BeginCalls`. Elsa schedules and resumes each instance.
+A new root submission cannot preserve the parent’s authority, accounting or cancellation chain.
+The runtime snapshot describes available callable contracts. It provides no submission channel.
 
-The provider starts a fixed Python entry point with isolated startup and a read-only library. Structured stdin selects the operation. Only Shell can pass a command to the interpreter. The runtime snapshot is informational. A narrowed directory excludes the persistent home, and delegated paths are checked before mounting. Shared Git metadata receives no implicit permission.
+`GovernedTool` checks inputs, resource grants and approvals. It records call admission and validates results.
+`ShellTool` selects Bash or PowerShell and builds an argument vector.
+Only Shell interprets caller input as command text.
+A fixed executable can accept individual validated arguments through the same internal `Executable` record.
+A project tool selects a fixed Python operation with typed input.
+Project access requires the selected workspace and grants no private home or shared directories.
 
-Use Spawn with concurrent bounded pipe reads. Cancellation, deadline or overflow requests Kill. Wait and both stream closures precede a settled result. An SDK fault without a confirmed result leaves the intent unresolved. No automatic replay is allowed. File access and network containment remain required. The supervisor starts the deadline before spawn.
-It allows five seconds for cleanup after cancellation, deadline or overflow.
-An expired wait leaves durable intent open, including direct project reads.
+`MxcProvider.Dispatch` checks the runtime revision and resolves authority before recording durable intent.
+It reserves the write budget for project mutations and records confirmed process results for both paths.
+The provider accepts no caller-supplied mount policy. It checks the registered environment against the ledger selection.
+A delegated directory excludes persistent home storage. Read-only delegation also attenuates shared mounts.
+The execution path uses a concrete provider because both tool families require the same containment guarantees.
+
+`MxcRuntime` probes the isolated interpreter and builds the MXC policy.
+Linux uses the SDK Bubblewrap backend. Windows requests ProcessContainer.
+Failed discovery or a failed isolation probe withholds dependent tools.
+MXC starts the fixed library entry point with isolated Python startup.
+It checks mounted identities before dispatch. The launcher accepts structured input and constructs a minimal environment.
+It omits host credentials. Network isolation blocks the host management listener on qualified hosts.
+
+Shell can run any accessible code, including a copied CLI. Orux cannot infer intent from a command name.
+Keep tokens, forwarding services and management sockets outside every grant.
+A host process can invalidate registration checks by changing filesystem topology.
+Trusted extensions share host privileges. Static checks cannot constrain arbitrary binaries.
+
+`MxcExecution` owns spawn, bounded stream reads, deadlines and cancellation.
+It starts the deadline before spawn. Cancellation, deadline or overflow requests termination.
+Only confirmed exit and stream closure establish settlement.
+The supervisor allows five seconds for cleanup. An expired wait leaves intent open, including direct project reads.
 The SDK task retains its resources until cleanup ends. A stalled native call can outlive its caller.
+Recovery never replays uncertain operations.
 
-MXC is the only containment path for workflow processes.
-Offline storage registration runs a trusted host inspection script before any grant exists.
-It cannot execute workflow commands.
-
-The Shell policy cannot reproduce the former command runner's bounded temporary filesystem and process limits.
-Shell also permits arbitrary commands under its grants.
-Orux therefore removes package and command registration without translating their grants.
-[Issue 7](https://github.com/Xin-Software/orux/issues/7) tracks the requirements for restoring these capabilities.
+[Issue 7](https://github.com/Xin-Software/orux/issues/7) tracks trusted executable registration, identity and additional containment requirements.
+A literal argument can still select unsafe program options. The internal invocation format alone cannot secure arbitrary tools.
 
 During root cancellation the dispatcher waits for active operation settlement. If a cancelled background receipt wins the native instance lock first, its owner bookmarks for native cancellation. It must not run a downstream Return while cancellation is pending. Branch cancellation continues to propagate normally.
 

@@ -75,15 +75,12 @@ internal static class ContainedFile
     {
         var todo = new Stack<string>();
         todo.Push(".");
-        int visited = 0;
         while (todo.TryPop(out string? relative))
         {
             using SafeFileHandle directory = DirectoryHandle(root, relative);
             foreach (string entry in Directory.EnumerateFileSystemEntries(ProcPath(directory)))
             {
                 token.ThrowIfCancellationRequested();
-                if (++visited > 512)
-                    throw new InvalidDataException("workspace_tree_limit");
                 string name = Path.GetFileName(entry);
                 string path = relative == "." ? name : relative + "/" + name;
                 Validate(path);

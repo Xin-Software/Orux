@@ -24,7 +24,7 @@ for location, identity in [
             info = path.stat()
             if f"{info.st_dev}:{info.st_ino}" != identity:
                 sys.exit("storage identity changed")
-if request["tool"] == "shell":
+if request["argv"] is not None:
     if sys.platform == "win32" and not runtime["home"]:
         runtime["home"] = os.environ["TEMP"]
     env = {
@@ -36,7 +36,7 @@ if request["tool"] == "shell":
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONUTF8": "1",
     }
-    command = request["args"]["command"]
+    argv = request["argv"]
     if sys.platform == "win32":
         env.update(
             SystemRoot=os.environ["SystemRoot"],
@@ -48,38 +48,14 @@ if request["tool"] == "shell":
             + os.environ["SystemRoot"]
             + "\\System32",
         )
-        shell = os.path.join(
-            env["SystemRoot"], "System32", "WindowsPowerShell", "v1.0", "powershell.exe"
-        )
         import subprocess
 
-        sys.exit(
-            subprocess.call(
-                [
-                    shell,
-                    "-NoLogo",
-                    "-NonInteractive",
-                    "-NoProfile",
-                    "-Command",
-                    command,
-                ],
-                env=env,
-            )
-        )
+        sys.exit(subprocess.call(argv, env=env))
     env.update(PATH="/usr/bin:/bin", LANG="C.UTF-8", TMPDIR="/tmp")
-    # Supply the conventional python spelling on Python 3-only distributions.
-    os.execve(
-        "/usr/bin/bash",
-        [
-            "bash",
-            "--noprofile",
-            "--norc",
-            "-c",
-            'python() { /usr/bin/python3 "$@"; }; export -f python\n' + command,
-        ],
-        env,
-    )
+    executable = argv[0]
+    argv[0] = os.path.basename(executable)
+    os.execve(executable, argv, env)
 else:
     from xeris.entry import dispatch
 
-    print(json.dumps(dispatch(request["tool"], request["args"])))
+    print(json.dumps(dispatch(request["operation"], request["arguments"])))

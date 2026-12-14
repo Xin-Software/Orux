@@ -80,9 +80,11 @@ class AnalyzerTests(unittest.TestCase):
 </Project>''')
         subprocess.run(["dotnet", "restore", "-v:q"], cwd=cls.folder, check=True)
 
-    def build(self, files, *, lint=True, modified=False, success=True, tool=False):
+    def build(self, files, *, lint=True, modified=False, success=True, tool=False, contracts=""):
         for path in self.folder.glob("*.cs"):
             path.unlink()
+        if contracts:
+            (self.folder / "Contracts.cs").write_text(contracts)
         for name, code in files.items():
             (self.folder / f"{name}.cs").write_text(f"namespace N{name}; " + code)
         command = ["dotnet", "build", "--no-restore", "--tl:off", "-v:q", "--no-dependencies",
@@ -157,6 +159,27 @@ class AnalyzerTests(unittest.TestCase):
         }, success=False)
         for rule in ("IDE0010", "CS8509", "CS8524"):
             self.assertIn(f"error {rule}:", log)
+
+    def test_execution_boundaries(self):
+        cases = {
+            "Agent": "using P = System.Diagnostics.Process; class Tool { void M() => P.Start(\"bash\"); }",
+            "Activity": "class A { bool M(System.Diagnostics.Process p) => p.Start(); }",
+            "Delegate": "class A { Func<bool> M(System.Diagnostics.Process p) => p.Start; }",
+            "Sdk": "class Tool { void M() => Microsoft.Mxc.Sdk.V1.MxcContainer.Spawn(); }",
+            "Ungoverned": "class Tool { void M(Orux.Tools.MxcProvider p) => p.Dispatch(); }",
+            "Bypass": "class Tool { void M(Orux.Tools.MxcProvider p) => p.Execute(); }",
+            "Workflow": "class Tool { void M(Orux.Core.IRunAdmission a) => a.Admit(); }",
+            "Elsa": "class Tool { void M(Elsa.Workflows.IWorkflowClient c) => c.RunInstanceAsync(); }",
+        }
+        log = self.build(cases, contracts="""
+                namespace Microsoft.Mxc.Sdk.V1 { static class MxcContainer { public static void Spawn() {} } }
+                namespace Orux.Tools { class MxcProvider { public void Execute() {} public void Dispatch() {} } }
+                namespace Orux.Core { interface IRunAdmission { void Admit(); } }
+                namespace Elsa.Workflows { interface IWorkflowClient { void RunInstanceAsync(); } }
+            """, success=False)
+        for name in cases:
+            self.assertRegex(log, rf"{name}\.cs.*: error ORUX007:")
+        self.build({"Native": "class Process { public void Start() {} void M() => Start(); }"})
 
     def test_selected_rules(self):
         cases = {

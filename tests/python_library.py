@@ -35,6 +35,18 @@ class Files(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     list(files.search_text("hit", **options))
 
+    def test_typed_create_respects_reserved_utf8_bytes(self):
+        from contextlib import chdir
+        from xeris.entry import dispatch
+
+        with TemporaryDirectory() as directory, chdir(directory):
+            text = "λ" * 4096
+            with self.assertRaises(ValueError):
+                dispatch("workspace_create", {"path": "large", "text": text + "x"})
+            self.assertFalse(Path("large").exists())
+            dispatch("workspace_create", {"path": "ok", "text": text})
+            self.assertEqual(Path("ok").read_text(), text)
+
     def test_operations(self):
         with TemporaryDirectory() as directory:
             previous = Path.cwd()
