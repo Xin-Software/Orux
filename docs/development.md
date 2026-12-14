@@ -4,6 +4,26 @@
 
 See [Contributing](../CONTRIBUTING.md) for repository conventions and [engineering architecture](architecture.md) for implementation boundaries.
 
+## Run Orux from source
+
+On Linux, install the .NET SDK from [global.json](../global.json), curl, Go and [Air](#web-ui-development-with-air).
+Run this command from the repository root.
+
+```sh
+./scripts/run-local.sh
+```
+
+The script builds the AI server and starts Air with the web client configuration.
+The script sets the development server port to 7431. Air starts Orux Web on port 7432.
+Open the private link that Orux Web prints. Select **Use local workstation** on the first connection.
+Air reloads the browser after web edits. Restart the script after server edits.
+Press Ctrl+C to stop both processes.
+Use separate browser profiles for concurrent Orux Web instances. Browsers share cookies across ports.
+
+The script stores configuration, credentials and data under `~/.local/share/orux-dev`.
+Set `ORUX_DEV_HOME` to another absolute directory for a separate development instance.
+The script ignores `ORUX_STATE` to protect installed data.
+
 ## Run the qualification suite
 
 Install the exact Linux SDK in `global.json`, Python 3.12 and Node.js for Pyright. From a clean checkout:
