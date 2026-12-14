@@ -120,25 +120,7 @@ def exercise(binary, directory):
                        result="/tasks/{id}/result", idField="id", stateField="status", resultField="value",
                        completeState="done", failedState="failed", idempotentCreate=True, humanOnlyState="approval", checkpointField="checkpoint", inputState="input", respond="/tasks/{id}/respond", cancel="/tasks/{id}/cancel", cancelledState="stopped"), f)
     env["ORUX_EXTERNAL_CONTRACT"] = contract
-    if os.getenv("ORUX_TEST_SANDBOX") == "1":
-        with open("examples/commands.json") as fixture:
-            commands = json.load(fixture)
-        commands.append(dict(name="approved", executable="/usr/bin/curl",
-                             arguments=["--silent", "--fail", "--unix-socket", "/run/orux-egress/test", "http://task.invalid/tasks/test-1/result"],
-                             network="whitelist", targets=[dict(name="test", address="127.0.0.1", port=remote.server_port)]))
-        commands.extend([dict(name="oversize", executable="/usr/bin/head", arguments=["-c", "9000", "/dev/zero"], network="none"),
-                         dict(name="slow", executable="/usr/bin/sh", arguments=["-c", "sleep 30 & wait"], network="none")])
-        commands.append(dict(name="blocked", executable="/usr/bin/curl",
-                             arguments=["--silent", "--fail", "--max-time", "1", f"http://127.0.0.1:{remote.server_port}/tasks/test-1/result"],
-                             network="none"))
-        if ai_host:
-            work=dict(row("agent","Managed Agent","",[route("done","Done","ret")]),tools=["command:count"],value={"kind":"literal","value":json.dumps({"stdin":"fixture"})})
-            designs.append(typed_graph("command-agent",[work,ret("ret","ports.agent.done")]))
-        env["ORUX_NETWORK"] = "whitelist"
-        env["ORUX_NETWORK_TARGETS"] = f"127.0.0.1:{remote.server_port}"
-        env["ORUX_COMMANDS"] = os.path.join(directory, "commands.json")
-        with open(env["ORUX_COMMANDS"], "w") as fixture:
-            json.dump(commands, fixture)
+    env["ORUX_WORKSPACE_TOOLS"] = "read-write"
     env.pop("ORUX_DEFAULT_WORKFLOW", None)
 
     def http(path, body=None, token=runner, status=200):
@@ -278,28 +260,16 @@ def exercise(binary, directory):
         assert http("/v1/operator/runs/" + owned, token=operator)["runId"] == owned
         http("/v1/runs/" + owned, status=404)
         http("/v1/runs/" + owned + "/cancel", {}, status=404)
-        if "local" in [w["name"] for w in http("/v1/workflows")]:
+        if os.name == "posix":
             files = http("/v1/sessions", {"workflow": "local"})
             for n, action in enumerate([dict(operation="write", name="hello", text="world"),
-                                         dict(operation="read", name="hello"),
-                                         dict(operation="command", command="count", stdin="hello")]):
+                                         dict(operation="read", name="hello")]):
                 turn = http("/v1/runs", dict(sessionId=files["sessionId"], input={"value": json.dumps(action)}, idempotencyKey="files-"+str(n)), status=202)
-                assert wait(turn["runId"], "completed")["result"].strip() == ["written", "world", "5"][n]
-            for command, expected in [("approved", "completed"), ("blocked", "failed"), ("unknown", "failed"), ("oversize", "failed")]:
-                turn = http("/v1/runs", dict(workflow="local", input={"value": json.dumps(dict(operation="command", command=command))}, idempotencyKey="command-"+command), status=202)
-                result = wait(turn["runId"], expected)
-                if command == "approved": assert json.loads(result["result"])["value"] == "verified remote result"
-            slow = http("/v1/runs", dict(workflow="local", input={"value": json.dumps(dict(operation="command", command="slow"))}, idempotencyKey="slow"), status=202)["runId"]
-            for _ in range(100):
-                if any(e["dispatched"] for e in http("/v1/executions/"+slow+"/tools")["items"]): break
-                time.sleep(.05)
-            before = time.monotonic()
-            http("/v1/runs/"+slow+"/cancel", {})
-            for _ in range(40):
-                cancelled = http("/v1/runs/"+slow)
-                if cancelled["state"] in ("cancelled", "interrupted", "failed"): break
-                time.sleep(.05)
-            assert cancelled["state"] in ("cancelled", "interrupted", "failed") and time.monotonic()-before < 3, cancelled
+                assert wait(turn["runId"], "completed")["result"].strip() == ["written", "world"][n]
+            rejected = http("/v1/runs", dict(sessionId=files["sessionId"], input={"value": json.dumps(
+                dict(operation="command", command="count"))}, idempotencyKey="removed-command"), status=202)
+            wait(rejected["runId"], "failed")
+            assert "tool-registration" not in http("/v1/capabilities")["features"]
         if "agent" in [w["name"] for w in http("/v1/workflows")]:
             for workflow, calls in [("inference", 1), ("agent", 1), ("tool-loop", 2), ("chain", 2), ("parallel-review", 2), ("budget-review", 1), ("composed", 2), ("classified", 1), ("synthesized-review", 3)]:
                 ai = http("/v1/runs", dict(submit, workflow=workflow, idempotencyKey=workflow), status=202)["runId"]
@@ -313,10 +283,6 @@ def exercise(binary, directory):
                 wait(turn["runId"], "completed")
                 assert http("/v1/sessions/"+ms["sessionId"])["revision"] == turn_no
             http("/v1/runs", dict(sessionId=ms["sessionId"], workflow="echo", input={"value":"change"}, idempotencyKey="wrong-scope"), status=202)
-            if os.getenv("ORUX_TEST_SANDBOX") == "1":
-                tool_agent = http("/v1/runs", dict(submit, workflow="command-agent", idempotencyKey="command-agent"), status=202)["runId"]
-                wait(tool_agent, "completed")
-                assert sum(t["status"]=="completed" for t in http("/v1/executions/"+tool_agent+"/tools")["items"]) == 1
             exhausted = http("/v1/runs", dict(submit, workflow="budget-limit", idempotencyKey="exhausted"), status=202)["runId"]
             wait(exhausted, "failed")
             assert http("/v1/runs/" + exhausted + "/usage")["calls"] == 4

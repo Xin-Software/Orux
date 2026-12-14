@@ -14,8 +14,7 @@ function button(text, fn) {
     try {
       await fn();
     } catch (e) {
-      const status = b.closest("[data-tool-builder]")?.querySelector("[data-builder-status]") ||
-        b.closest("[data-type-admin]")?.querySelector("[role=status]");
+      const status = b.closest("[data-type-admin]")?.querySelector("[role=status]");
       if (status) status.textContent = e.message;
       else feedback(e.message);
     }
@@ -815,7 +814,7 @@ export async function editor(root, base) {
         panel.append(el("p", tool.description), el("h3", "Tool inputs"));
         typedEditor().binding(panel,"Tool arguments",tool.capabilities.inputSchema,r.value,v=>set("value",v),r,inspect);
       } else if (!toolResources.length) {
-        panel.append(el("p", "No tools are available to this connection. Check tool registration and grants in Resources."));
+        panel.append(el("p", "No tools are available to this connection. Ask your administrator to check tool availability and grants."));
       }
     }
     if (r.kind === "Join" || r.kind === "Merge") panel.append(el("p", r.kind === "Join"

@@ -124,7 +124,7 @@ Different sessions can edit the same files concurrently. Coordinate changes your
 
 From the independent-session release (schema 8), keep the database and registrations. Drain active work before upgrading the runtime. Review and republish definitions pinned to changed computational tool revisions. New sharing settings require an updated environment and a new session. Existing child names cannot be rebound.
 
-For older workflow-pinned sessions, drain existing sessions and resolve uncertain effects on the old server. Archive the state directory and back up workspaces separately. A database containing workflow-pinned sessions requires a fresh state directory because private per-workflow values cannot safely be combined by name. No data is automatically deleted. Register existing directories again. Replace old Bash assignments and grants with Shell, rename the approval setting, and review and republish affected workflows. Existing external tool packages retain their own deployment requirements.
+For older workflow-pinned sessions, drain existing sessions and resolve uncertain effects on the old server. Archive the state directory and back up workspaces separately. A database containing workflow-pinned sessions requires a fresh state directory because private per-workflow values cannot safely be combined by name. No data is automatically deleted. Register existing directories again. Replace old Bash assignments and grants with Shell, rename the approval setting, and review and republish affected workflows. See [removed command and package capabilities](tools.md#govern-executable-operations).
 
 ## Offline builds
 

@@ -64,7 +64,6 @@
             "workflow/manage/bindings",
             "workflow/manage/contracts",
             "tool/list",
-            "tool/register",
             "execution/artifacts",
             "execution/artifact",
             "workflow/manage/tool-test-session",

@@ -1,4 +1,3 @@
-import { toolBuilder } from "./tool-builder.mjs";
 import { Graph } from "./graph.mjs";
 import { editor, canvas, rpc, typeAdministration, responseFields } from "./editor.mjs";
 let source,
@@ -114,7 +113,6 @@ function init() {
   for (const panel of root.querySelectorAll("[data-value-schema]")) responseFields(panel);
   const typePanel = root.querySelector("[data-type-admin]");
   if (typePanel) typeAdministration(typePanel, base).catch(error=>{typePanel.textContent=error.message;});
-  toolBuilder(root.querySelector("[data-tool-builder]"));
   if (root.querySelector("#author"))
     editor(root.querySelector("#author"), base).catch(
       (e) => (document.querySelector("#feedback").textContent = e.message),

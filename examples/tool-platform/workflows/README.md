@@ -1,9 +1,15 @@
 # Typed tool compositions
 
-Register the referenced tools and configure the authorised workspace/provider before publication. These are editable authoring definitions; publish through workflow management rather than copying them into the native-definition directory.
+Configure the authorised workspace and provider before publication.
+The review loop requires a direct project and an MXC environment.
+Its verification step runs Python tests with Shell authority.
+Only grant Shell if you trust the workflow with arbitrary commands in that environment.
+The editing agent receives only the selected workspace tools.
 
 Publish `independent-review` first. Select its exact published revision on the Call Workflow activity in `reviewed-workspace-iteration`, then publish that iteration. Select the iteration's exact revision on the Loop activity in `reviewed-workspace`. Replace the visible `SELECT-PUBLISHED-REVISION` placeholders through those activity selectors.
 
 The review loop carries an explicit task, attempt count and feedback object. Each iteration works, verifies and calls the independent review. It returns findings when review and verification succeed, repeats after rejection, and returns unresolved findings after two attempts. Operational failures propagate separately. Loop-local activity results never supply a later iteration.
 
-`statistics` formats typed numeric properties. `file-processing` constructs tool arguments without interpolated JSON and returns the count as text after retaining an artifact. `workspace-assistant` explicitly assigns its tools and skill. Real provider execution requires the configured model; publication tests alone do not establish model quality or successful repair.
+`workspace-assistant` explicitly assigns its tools and skill.
+The `statistics` and `file-processing` examples require compiled fixtures from the ModuleAuthoring qualification host with `ORUX_TEST_TOOLS=1`.
+Production servers omit these fixtures.

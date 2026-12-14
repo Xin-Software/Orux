@@ -1,3 +1,0 @@
-[
-  { "name": "count", "executable": "/usr/bin/wc", "arguments": ["-c"], "network": "none" }
-]

@@ -125,8 +125,7 @@
         "workspace_read",
         "workspace_search",
         "workspace_patch",
-        "workspace_create",
-        "verify_workspace"
+        "workspace_create"
       ],
       "history": true,
       "provider": "local",
@@ -155,11 +154,13 @@
         }
       ],
       "configuration": {
-        "tool": "verify_workspace"
+        "tool": "shell"
       },
       "value": {
         "kind": "literal",
-        "value": {}
+        "value": {
+          "command": "python -I -B -m unittest discover -s tests"
+        }
       }
     },
     {

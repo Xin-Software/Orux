@@ -429,22 +429,6 @@ internal static class WorkspaceFiles
         return new { path };
     }
 
-    internal static string Source(string state, string id) =>
-        EnvironmentRegistry.Read(state).Projects.GetValueOrDefault(id)?.Path
-        ?? Path.Combine(WorkspaceTools.Root(state), id);
-
-    internal static string Snapshot(
-        string state,
-        string id,
-        DirectoryInfo temp,
-        CancellationToken cancellation
-    )
-    {
-        string path = Path.Combine(temp.FullName, ".work");
-        ContainedFile.CopyTree(Source(state, id), path, cancellation);
-        return path;
-    }
-
     internal static object Read(string rootPath, JsonElement args)
     {
         int start = args.GetProperty("start").GetInt32();

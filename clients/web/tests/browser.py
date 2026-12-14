@@ -81,7 +81,7 @@ def main():
     parser.add_argument("web", type=Path)
     parser.add_argument("server", type=Path)
     parser.add_argument("--screenshots", type=Path)
-    parser.add_argument("--tool-package", type=Path, help="Exercise the independent registered-tool testing journey")
+    parser.add_argument("--tool-fixtures", action="store_true", help="Exercise the independent registered-tool testing journey")
     parser.add_argument("--chromium")
     parser.add_argument("--dev", action="store_true", help="qualify development mode with the same server/API/live journeys")
     parser.add_argument("--tls-gateway", type=Path)
@@ -118,14 +118,15 @@ def main():
             Connections__testing__base_url=f"http://127.0.0.1:{endpoint_fixture.server_port}/v1",
         )
         host_args = ["--grant"] if args.module else []
-        if args.tool_package:
+        if args.tool_fixtures:
+            env["ORUX_TEST_TOOLS"] = "1"
             env["XDG_CONFIG_HOME"] = str(root / "host-config")
             def admin(*options):
                 subprocess.run([args.server.resolve(), "--admin", *options], env=env, cwd=root, check=True, stdout=log, stderr=log)
             admin("setup", "--non-interactive")
             config = root / "host-config/orux/config.toml"
             with config.open("a") as file:
-                file.write('\n[access]\noperator_grants=["tool/calculate_statistics","tool/uppercase","tool/word_count"]\n')
+                file.write('\n[access]\noperator_grants=["tool/calculate_statistics","tool/uppercase","tool/count_words"]\n')
             host_args = ["--admin", "run", "--port", str(port)]
         server = launch(
             stack,
@@ -233,7 +234,7 @@ def main():
             assert not errors, errors
             return
 
-        if args.tool_package:
+        if args.tool_fixtures:
             page.get_by_role("link", name="Resources", exact=True).click()
             types = page.get_by_role("navigation", name="Resource types")
             expect(types.get_by_role("link", name="Tools", exact=True)).to_have_attribute("aria-current", "page")
@@ -245,65 +246,9 @@ def main():
             page.go_back()
             expect(types.get_by_role("link", name="Tools", exact=True)).to_have_attribute("aria-current", "page")
 
-            def create_tool(name, description):
-                page.get_by_text("Create a tool", exact=True).click()
-                form = page.locator("[data-tool-builder]")
-                form.get_by_label("Tool name").fill(name)
-                form.get_by_label("Description", exact=True).fill(description)
-                return form
-
-            form = create_tool("uppercase", "Convert a message to uppercase.")
-            form.get_by_label("Python code").fill(
-                'import json, sys\njson.dump({"result": json.load(sys.stdin)["text"].upper()}, sys.stdout)'
-            )
-            result = form.locator("[data-output-schema]")
-            result.get_by_label("New field name").fill("unused")
-            result.get_by_role("button", name="Add field").click()
-            result.get_by_text("unused", exact=True).click()
-            result.get_by_role("button", name="Remove field").last.click()
-            form.get_by_role("button", name="Create tool", exact=True).click()
-            expect(page.get_by_role("status")).to_contain_text("Registered uppercase")
-
-            form = create_tool("word_count", "Count words.")
-            form.get_by_label("Implementation", exact=True).select_option("command")
-            form.get_by_label("Executable in /usr/bin").fill("no_such_orux_program")
-            form.get_by_label("Arguments, one per line").fill("-w")
-            form.get_by_label("Send input field to standard input").select_option("text")
-            form.get_by_role("button", name="Create tool", exact=True).click()
-            expect(form.get_by_role("alert")).to_contain_text("executable")
-            expect(form.get_by_label("Tool name")).to_have_value("word_count")
-            form.get_by_label("Executable in /usr/bin").fill("wc")
-            form.get_by_role("button", name="Create tool", exact=True).click()
-            expect(page.get_by_role("status")).to_contain_text("Registered word_count")
-            form = create_tool("hello_script", "Print a greeting.")
-            form.get_by_label("Implementation", exact=True).select_option("packaged")
-            form.get_by_label("Executable file").set_input_files(dict(
-                name="hello.sh", mimeType="text/plain", buffer=b"#!/bin/sh\nprintf hello"
-            ))
-            form.get_by_role("button", name="Create tool", exact=True).click()
-            expect(page.get_by_role("status")).to_contain_text("Registered hello_script")
-
-            page.get_by_text("Import an existing tool package", exact=True).click()
-            page.get_by_label("Tool manifest").set_input_files(args.tool_package / "tool.toml")
-            page.get_by_role("button", name="Register tool", exact=True).click()
-            expect(page.get_by_role("status")).to_contain_text("Select the implementation file")
-            page.get_by_text("Import an existing tool package", exact=True).click()
-            page.get_by_label("Tool manifest").set_input_files(args.tool_package / "tool.toml")
-            page.get_by_label("Implementation file").set_input_files(args.tool_package / "calculate.py")
-            page.get_by_role("button", name="Register tool", exact=True).click()
-            expect(page.get_by_role("status")).to_contain_text("Registered calculate_statistics")
-            server.terminate()
-            server.wait(timeout=15)
-            server = launch(stack, [args.server.resolve(), *host_args], env=env, cwd=root, stdout=log, stderr=log)
-            for _ in range(200):
-                try:
-                    urlopen(endpoint + "/health/ready", timeout=0.3).close()
-                    break
-                except OSError:
-                    time.sleep(0.05)
-            page.goto(page.url.split("?")[0])
+            expect(page.get_by_text("Create a tool", exact=True)).to_have_count(0)
             resources_url = page.url
-            for tool, expected in [("uppercase", "HELLO WORLD"), ("word_count", "2")]:
+            for tool, expected in [("uppercase", "HELLO WORLD"), ("count_words", "2")]:
                 card = page.locator("article").filter(has=page.get_by_role("heading", name=tool, exact=True))
                 card.get_by_role("button", name="Prepare tool test").click()
                 text_box=page.locator("details").filter(has=page.get_by_label("text",exact=True)).last
@@ -335,7 +280,7 @@ def main():
             from typed_tool_browser import exercise
             exercise(page,create,expect)
             assert not errors, errors
-            print("Browser tool authoring, package import, typed inputs and governed test executions passed.")
+            print("Browser typed inputs and governed test executions passed.")
             return
 
         create("request-review", "Request review", "Human approval")

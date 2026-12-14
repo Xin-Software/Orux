@@ -39,7 +39,7 @@ public static class Protocol
             .ToArray();
 
     /// <summary>Describes the protocol version, supported features, and limits.</summary>
-    public static object Capabilities(Catalog catalog, bool registration = false) =>
+    public static object Capabilities(Catalog catalog) =>
         new
         {
             protocolVersion = 1,
@@ -81,7 +81,6 @@ public static class Protocol
                         ? new[] { "execution-environments" }
                         : []
                 )
-                .Concat(registration ? new[] { "tool-registration" } : [])
                 .Concat(
                     catalog.Resources.Any(r => r.Type == "workspace")
                         ? new[] { "session-workspaces" }
@@ -194,8 +193,6 @@ file sealed class RpcSession(
     private readonly Dictionary<string, ExecutionPreviews.Preview?> previews = new();
     private readonly string owner = Owner(ctx);
     private readonly bool human = Principal(ctx).IsOperator;
-    private readonly ToolRegistration? registration =
-        ctx.RequestServices.GetService<ToolRegistration>();
     private bool initialized;
 
     internal async Task Run()
@@ -293,10 +290,9 @@ file sealed class RpcSession(
         }
     }
 
-    private int RequestLimit(string method) => method switch
+    private static int RequestLimit(string method) => method switch
     {
         "run/submit" or "interaction/respond" => int.MaxValue,
-        "tool/register" when human && registration != null => 112 * 1024,
         _ => 65536,
     };
 
@@ -703,11 +699,7 @@ file sealed class RpcSession(
                 if (Fields.Number(p, "protocolVersion", 1) != 1)
                     throw new ApiError(422, "unsupported_version");
                 initialized = true;
-                return Capabilities(db.Catalog, registration != null);
-            case "tool/register":
-                if (!human)
-                    throw new ApiError(403, "operator_required");
-                return (registration ?? throw new RpcError(-32601, "method_not_found")).Register(p);
+                return Capabilities(db.Catalog);
             case "models/list":
                 Fields.Object(p, "provider");
                 return await DiscoverModels(ctx, db.Catalog, Id(p, "provider"), false);

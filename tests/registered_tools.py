@@ -1,7 +1,6 @@
 from record_queries import records
 """Exercise registered tools through the installed CLI, Elsa, Agent Framework and public RPC."""
 
-import base64
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -84,22 +83,17 @@ class ContextFixture(BaseHTTPRequestHandler):
 
 
 def exercise(directory, live_model=None, simulator=None):
+    host = ROOT / "tests/qualification/ModuleAuthoring/bin/Debug/net11.0/ModuleAuthoring"
     env = {k: os.environ[k] for k in ("PATH", "HOME", "DOTNET_ROOT") if k in os.environ}
     env.update(
-        ORUX_STATE=str(directory / "state"), XDG_CONFIG_HOME=str(directory / "config"), ORUX_PROVIDER="fixture"
+        ORUX_TEST_TOOLS="1", ORUX_STATE=str(directory / "state"), XDG_CONFIG_HOME=str(directory / "config"), ORUX_PROVIDER="fixture"
     )
 
     def admin(*args):
-        return subprocess.check_output([HOST, "--admin", *args], env=env, text=True)
+        return subprocess.check_output([host, "--admin", *args], env=env, text=True)
 
     admin("setup", "--non-interactive")
-    commands = directory / "commands.json"
-    commands.write_text(
-        json.dumps(
-            [dict(name="count", executable="/usr/bin/wc", arguments=[], network="none", allowArguments=True)]
-        )
-    )
-    env["ORUX_COMMANDS"] = str(commands)
+    native = os.getenv("ORUX_NATIVE_SHELL_TEST") == "1"
     config = directory / "config/orux/config.toml"
     with config.open("a") as file:
         file.write(
@@ -109,13 +103,18 @@ def exercise(directory, live_model=None, simulator=None):
             file.write(
                 "\n[limits]\nprovider_timeout_seconds=120\nmax_calls=16\nmax_tool_calls=32\nmax_input_tokens=262144\nmax_output_tokens=16384\nreuse_settled_reservations=true\n"
             )
+        grants = '"tool/shell","environment/checks",' if native else ""
         file.write(
-            '\n[access]\nrunner_grants=["workspace/lab","tool/workspace_read","tool/workspace_patch"]\noperator_grants=["workflow/collection-review","workflow/echo-string","workflow/echo-int","workflow/echo-bool","workflow/echo-array","workflow/echo-null","workflow/echo-object","workflow/echo-legacy","tool/optional_summary","tool/invalid_review","workflow/review-with-approval","tool/review_summary","tool/review_changes", "tool/calculate_statistics", "tool/count_words", "model/default", "provider/local", "workflow/independent-review", "workflow/reviewed-workspace-iteration", "workflow/approval-wrapper", "tool/verify_workspace", "tool/workspace_read", "tool/workspace_list", "tool/workspace_search", "tool/workspace_create", "tool/workspace_patch", "workspace/lab", "workspace-write/lab", "tool/approved_wait", "tool/approved_count", "tool/log_output", "tool/package_echo", "tool/invalid_output", "tool/slow_tool", "tool/cancel_tool", "tool/read_artifact", "tool/store_artifact", "tool/run_process", "process/count", "skill/development"]\n'
+            f'\n[access]\nrunner_grants=["workspace/lab","tool/workspace_read","tool/workspace_patch"]\noperator_grants=[{grants}"workflow/collection-review","workflow/echo-string","workflow/echo-int","workflow/echo-bool","workflow/echo-array","workflow/echo-null","workflow/echo-object","workflow/echo-legacy","tool/optional_summary","tool/invalid_review","workflow/review-with-approval","tool/review_summary","tool/review_changes", "tool/calculate_statistics", "tool/count_words", "model/default", "provider/local", "workflow/independent-review", "workflow/reviewed-workspace-iteration", "workflow/approval-wrapper", "tool/workspace_read", "tool/workspace_list", "tool/workspace_search", "tool/workspace_create", "tool/workspace_patch", "workspace/lab", "workspace-write/lab", "tool/approved_wait", "tool/approved_count", "skill/development"]\n'
         )
     operator = secrets.token_hex(32)
     runner = secrets.token_hex(32)
     env.update(ORUX_OPERATOR_TOKEN=operator, ORUX_RUNNER_TOKEN=runner)
     admin("workspace", "create", "lab")
+    if native:
+        home = directory / "home"
+        home.mkdir()
+        admin("environment", "register", "checks", home)
     workspace = directory / "state/environments/lab"
     shutil.copytree(
         ROOT / "examples/tool-platform/skills/development", directory / "state/skills/development"
@@ -123,22 +122,9 @@ def exercise(directory, live_model=None, simulator=None):
     shutil.copytree(ROOT / "examples/tool-platform/fixture", workspace, dirs_exist_ok=True)
     typed_examples = ROOT / "examples/typed-workflows"
     admin("types", "register", typed_examples / "review-result.json")
-    admin("tools", "register", typed_examples / "review-tool")
-    admin("tools", "register", typed_examples / "summary-tool")
-    admin("tools", "register", typed_examples / "optional-summary-tool")
-    invalid_review = directory / "invalid-review"
-    shutil.copytree(typed_examples / "review-tool", invalid_review)
-    manifest = invalid_review / "tool.toml"
-    manifest.write_text(
-        manifest.read_text().replace("review_changes", "invalid_review")
-    )
-    (invalid_review / "review.py").write_text("print('{}')")
-    admin("tools","register",invalid_review)
-    for name in ("calculate-statistics", "word-count", "verify-workspace"):
-        admin("tools", "register", ROOT / "examples/tools" / name)
 
     def invalid(*args):
-        rejection = subprocess.run([HOST, "--admin", *args], env=env, capture_output=True)
+        rejection = subprocess.run([host, "--admin", *args], env=env, capture_output=True)
         assert rejection.returncode != 0, args
 
     spare = directory / "scratch-type.json"
@@ -147,85 +133,13 @@ def exercise(directory, live_model=None, simulator=None):
     invalid("types", "remove", "Scratch")
     admin("types", "retire", "Scratch")
     assert json.loads(admin("types", "remove", "Scratch"))["removed"] == "Scratch"
-    assert any(ref.startswith("tool-snapshot:") for ref in json.loads(admin("types", "dependencies", "ReviewResult")))
-
-    package = directory / "candidate"
-    shutil.copytree(ROOT / "examples/tools/calculate-statistics", package)
-    script = package / "calculate.py"
-    sentinel = directory / "should-never-execute"
-    script.write_text(f"open({str(sentinel)!r}, 'w').close()")
-    manifest = package / "tool.toml"
-    original = manifest.read_text()
-    manifest.write_text(original.replace("calculate_statistics", "registration_probe"))
-    admin("tools", "validate", package)
-    admin("tools", "register", package)
-    assert not sentinel.exists()
-    script.write_text("raise RuntimeError('second revision')")
-    invalid("tools", "register", package)
-    admin("tools", "register", package, "--replace")
-    admin("tools", "retire", "registration_probe")
-    assert "registration_probe" not in admin("tools", "list")
-    for bad in (
-        original.replace("python3", "no_such_orux_interpreter"),
-        original.replace("json-stdio", "unknown"),
-        original.replace('type = "array"', 'type = "unknown"'),
-        original.replace('network = "none"', 'network = "unrestricted"'),
-    ):
-        manifest.write_text(bad)
-        invalid("tools", "validate", package)
-    source = (ROOT / "examples/tools/word-count/tool.toml").read_text()
-    for name, manifest in [
-        ("approved_count", source.replace("[permissions]", "[permissions]\napproval=true")),
-        (
-            "log_output",
-            source.replace('executable = "wc"', 'executable = "cat"').replace(
-                'arguments = ["-w"]', "arguments = []"
-            ),
-        ),
-    ]:
-        folder = directory / name
-        folder.mkdir()
-        (folder / "tool.toml").write_text(manifest.replace("count_words", name))
-        admin("tools", "register", folder)
-    for name, body in [
-        ("package_echo", "#!/bin/sh\nexec /usr/bin/cat\n"),
-        ("invalid_output", "#!/bin/sh\nprintf 'unexpected'\n"),
-        ("approved_wait", "#!/bin/sh\nprintf 'Working\\n'\nsleep 6\n"),
-        ("slow_tool", "#!/bin/sh\nexec /usr/bin/sleep 8\n"),
-        ("cancel_tool", "#!/bin/sh\nexec /usr/bin/sleep 8\n"),
-    ]:
-        folder = directory / name
-        folder.mkdir()
-        (folder / "entry").write_text(body)
-        mag = (
-            source.replace("count_words", name)
-            .replace('executable = "wc"', 'executable = "./entry"')
-            .replace('arguments = ["-w"]', "arguments = []\ntimeout_seconds = 1")
-        )
-        if name == "cancel_tool":
-            # Keep cancellation independent of the one-second timeout qualification.
-            mag = mag.replace("timeout_seconds = 1", "timeout_seconds = 12")
-        if name == "approved_wait":
-            mag = mag.replace("timeout_seconds = 1", "timeout_seconds = 12").replace(
-                "[permissions]", "[permissions]\napproval=true"
-            )
-        if name == "invalid_output":
-            mag = (
-                mag.replace('protocol = "command"', 'protocol = "json-stdio"')
-                .replace('stdin_field = "text"', "")
-                .replace("[input]", '[output]\ntype="number"\n\n[input]')
-            )
-        (folder / "tool.toml").write_text(mag)
-        admin("tools", "register", folder)
-        (folder / "entry").write_text("changed after registration")
-    assert "external-process" in admin("tools", "show", "calculate_statistics")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     url = f"ws://127.0.0.1:{port}/v1/ws"
     with (directory / "host.log").open("w") as log:
         proc = subprocess.Popen(
-            [HOST, "--admin", "run", "--port", str(port)], env=env, stdout=log, stderr=log
+            [host, "--admin", "run", "--port", str(port)], env=env, stdout=log, stderr=log
         )
     try:
         for _ in range(180):
@@ -246,7 +160,7 @@ def exercise(directory, live_model=None, simulator=None):
             proc.wait(timeout=10)
             with (directory / "host.log").open("a") as log:
                 proc = subprocess.Popen(
-                    [HOST, "--admin", "run", "--port", str(port)],
+                    [host, "--admin", "run", "--port", str(port)],
                     env=env,
                     stdout=log,
                     stderr=log,
@@ -265,39 +179,15 @@ def exercise(directory, live_model=None, simulator=None):
         def rpc(method, **params):
             return request(ws, method, params)
 
-        package_files = ROOT / "examples/tools/calculate-statistics"
-        registration = dict(
-            manifest=base64.b64encode((package_files / "tool.toml").read_bytes()).decode(),
-            filename="calculate.py",
-            implementation=base64.b64encode((package_files / "calculate.py").read_bytes()).decode(),
-        )
-        active = rpc("tool/register", **registration)
-        assert active["id"] == "calculate_statistics" and active["restartRequired"] is False
-        unprivileged = open_service(url, runner)
         try:
-            try:
-                request(unprivileged, "tool/register", registration)
-            except ValueError as error:
-                assert error.args[0]["message"] == "operator_required", error
-            else:
-                raise AssertionError("Runner registered a tool")
-        finally:
-            unprivileged.close()
-        for change, expected in [
-            (dict(filename="../calculate.py"), "implementation file"),
-            (dict(implementation=base64.b64encode(bytes(65537)).decode()), "oversized"),
-            (dict(implementation=base64.b64encode(b"changed revision").decode()), "name is in use"),
-        ]:
-            try:
-                rpc("tool/register", **(registration | change))
-            except ValueError as error:
-                assert expected in error.args[0]["message"], error
-            else:
-                raise AssertionError("Invalid registration was accepted")
-
+            rpc("tool/register", manifest="")
+        except ValueError as error:
+            assert error.args[0]["code"] == -32601, error
+        else:
+            raise AssertionError("Operator package registration remains available")
         test_env = dict(env, ORUX_PORT=str(port))
         cli = subprocess.run(
-            [HOST, "--admin", "tools", "test", "calculate_statistics", "--stdin"],
+            [host, "--admin", "tools", "test", "calculate_statistics", "--stdin"],
             input='{"values":[2,3,10]}',
             capture_output=True,
             text=True,
@@ -335,7 +225,7 @@ def exercise(directory, live_model=None, simulator=None):
             raise AssertionError("Run did not complete")
 
         review = json.loads((typed_examples / "review-workflow.json").read_text())
-        # A package keeps its resolved output when the active global alias changes.
+        # The published workflow pins an exact type revision.
         revised = rpc("type/register", id="ReviewResult", description="A later revision", schema={"type":"string"})
         assert revised["revision"] == 2
         review["callable"]["outcomes"][0]["schema"]["$ref"] = "global:ReviewResult@1"
@@ -400,7 +290,6 @@ def exercise(directory, live_model=None, simulator=None):
         assert old["schema"] == outer["schema"] and old["dependencies"] == outer["dependencies"]
         consumers = rpc("type/dependencies", id="ReviewResult")
         assert any(item.startswith("workflow:" + review["id"] + "@") for item in consumers), consumers
-        assert any(item.startswith("tool-snapshot:") for item in consumers), consumers
 
         reviewed = execute(rpc("session/start", workflow=review["id"])["sessionId"], "sample")
         assert reviewed["result"] == {"accepted": True, "summary": "sample", "findings": []}, reviewed
@@ -568,7 +457,7 @@ def exercise(directory, live_model=None, simulator=None):
                 continue
             value = json.loads(result["result"]) if agent else result["result"]
             if tool == "count_words":
-                assert value["exitCode"] == 0 and value["stdout"].strip() == "3", value
+                assert value["stdout"].strip() == "3", value
             else:
                 assert value == {"mean": 5, "median": 3}, value
             if name == "calculation":
@@ -791,7 +680,10 @@ def exercise(directory, live_model=None, simulator=None):
                 and "turn-1" not in final_messages
             )
 
-        for example in ("independent-review", "reviewed-workspace-iteration", "reviewed-workspace", "statistics"):
+        examples = ["statistics", "independent-review"]
+        if native:
+            examples.extend(["reviewed-workspace-iteration", "reviewed-workspace"])
+        for example in examples:
             graph = json.loads((ROOT / f"examples/tool-platform/workflows/{example}.json").read_text())
             if example == "reviewed-workspace-iteration":
                 next(r for r in graph["rows"] if r["kind"]=="Call workflow")["tools"]=["workflow:independent-review@"+child_version]
@@ -804,7 +696,8 @@ def exercise(directory, live_model=None, simulator=None):
             published = rpc("workflow/manage/publish", id=example, revision=saved["revision"])
             if example == "independent-review":
                 child_version = published["basis"]
-            if example == "reviewed-workspace-iteration": iteration_version=published["basis"]
+            if example == "reviewed-workspace-iteration":
+                iteration_version = published["basis"]
 
         if live_model:
             graph = json.loads(
@@ -815,7 +708,7 @@ def exercise(directory, live_model=None, simulator=None):
             saved = rpc("workflow/manage/save", id=name, revision=0, design=graph)
             rpc("workflow/manage/publish", id=name, revision=saved["revision"])
             session = rpc("session/start", workflow=name, workspaceId="lab")["sessionId"]
-            task = "Fix the incorrect average in src/report.py. Inspect the file, patch it, and run verify_workspace to confirm the fix."
+            task = "Fix the incorrect average in src/report.py. Inspect the file, patch it, and read the changed file to confirm the fix."
             started = time.monotonic()
             run = rpc("run/submit", sessionId=session, input={"value": task}, idempotencyKey=session)[
                 "runId"
@@ -826,15 +719,12 @@ def exercise(directory, live_model=None, simulator=None):
                     break
                 time.sleep(0.1)
             trace = records(rpc, run, "tools")
-            verification = test_tool("verify_workspace", {})
-            command = verification["result"]
-            assert (
-                command["exitCode"] == 0
-                and (workspace / "notes.txt").read_bytes()
-                == (ROOT / "examples/tool-platform/fixture/notes.txt").read_bytes()
-            ), command
+            assert "sum(values) / len(values)" in (workspace / "src/report.py").read_text()
+            assert (workspace / "notes.txt").read_bytes() == (
+                ROOT / "examples/tool-platform/fixture/notes.txt"
+            ).read_bytes()
             assert result["state"] == "completed" and any(
-                e["status"] == "completed" and e.get("tool") == "verify_workspace"
+                e["status"] == "completed" and e.get("tool") == "workspace_patch"
                 for e in trace
             ), (
                 result["state"],
@@ -843,7 +733,6 @@ def exercise(directory, live_model=None, simulator=None):
             print(
                 json.dumps(
                     {
-                        "verification": command,
                         "task": "workspace repair",
                         "model": live_model,
                         "state": result["state"],
@@ -926,84 +815,6 @@ def exercise(directory, live_model=None, simulator=None):
             observation["state"] == "completed"
             and int(observation["result"]) == expected_words
         ), observation
-        retained = rpc("execution/artifacts", runId=file_run)
-        assert (
-            len(retained) == 1
-            and int(rpc("execution/artifact", runId=file_run, artifactId=retained[0]["id"])["text"])
-            == expected_words
-        )
-        if os.getenv("ORUX_TOOL_METRICS") == "1":
-            import statistics
-
-            # Sample only descendants of the isolated service. Summed RSS can double-count shared pages.
-            stop = threading.Event()
-            peaks = []
-
-            def sample_sandbox():
-                while not stop.is_set():
-                    stack, seen, resident = [proc.pid], set(), 0
-                    while stack:
-                        pid = stack.pop()
-                        if pid in seen:
-                            continue
-                        seen.add(pid)
-                        try:
-                            if pid != proc.pid:
-                                resident += int(
-                                    Path(f"/proc/{pid}/statm").read_text().split()[1]
-                                ) * os.sysconf("SC_PAGE_SIZE")
-                            for file in Path(f"/proc/{pid}/task").glob("*/children"):
-                                stack.extend(int(child) for child in file.read_text().split())
-                        except (OSError, ValueError, IndexError):
-                            pass
-                    peaks.append(resident)
-                    stop.wait(0.005)
-
-            sampler = threading.Thread(target=sample_sandbox)
-            sampler.start()
-            try:
-                for _ in range(3):
-                    test_tool("verify_workspace", {})
-            finally:
-                stop.set()
-                sampler.join()
-            print(
-                f"Maximum sampled sandbox descendant RSS for Python verification: {max(peaks) / 1048576:.1f} MiB"
-            )
-            duration = []
-            total = []
-            for _ in range(10):
-                sample_session = rpc("workflow/manage/tool-test-session", tool="count_words")["sessionId"]
-                start = time.monotonic()
-                sample = execute(sample_session, {"text": "one two three"})
-                total.append((time.monotonic() - start) * 1000)
-                command = sample["result"]
-                assert command["stdout"].strip() == "3"
-                duration.append(command["durationMs"])
-            print(
-                f"Word count, 10 repetitions: median sandbox process {statistics.median(duration):.1f} ms; "
-                f"median admission through observed completion {statistics.median(total):.1f} ms."
-            )
-        parameters = {
-            "executable": "count",
-            "arguments": ["-l", "report.py"],
-            "workingDirectory": "src",
-            "stdin": "",
-            "timeoutSeconds": 3,
-        }
-        counted = test_tool("run_process", parameters)
-        assert (
-            counted["state"] == "completed" and counted["result"]["stdout"].split()[0] == "2"
-        ), counted
-        assert test_tool("run_process", dict(parameters, executable="sh"))["state"] == "failed"
-        assert test_tool("run_process", dict(parameters, workingDirectory="../"))["state"] == "failed"
-        ordinary = test_tool("package_echo", {"text": "safe input"})
-        assert ordinary["result"]["stdout"] == "safe input", ordinary
-        for tool_name in ("slow_tool", "invalid_output"):
-            failure = test_tool(tool_name, {"text": "input"})
-            assert failure["state"] == "failed" and any(
-                e["status"] == "failed" for e in records(rpc, failure["runId"], "tools")
-            ), failure
         # This principal can select the workspace and the patch tool but lacks its write capability.
         read_only = open_service(url, runner)
         try:
@@ -1025,31 +836,11 @@ def exercise(directory, live_model=None, simulator=None):
             assert denied["state"] == "failed" and (workspace / "notes.txt").read_bytes() == original_note
         finally:
             read_only.close()
-        cancel_session = rpc("workflow/manage/tool-test-session", tool="cancel_tool")["sessionId"]
-        cancel_id = rpc(
-            "run/submit",
-            sessionId=cancel_session,
-            input={"value": {"text":""}},
-            idempotencyKey=cancel_session,
-        )["runId"]
-        for _ in range(100):
-            if any(e["dispatched"] for e in records(rpc, cancel_id, "tools")):
-                break
-            time.sleep(0.01)
-        rpc("run/cancel", runId=cancel_id)
-        for _ in range(100):
-            cancelled = rpc("run/get", runId=cancel_id)
-            if cancelled["state"] == "cancelled":
-                break
-            time.sleep(0.03)
-        assert cancelled["state"] == "cancelled", (cancelled, records(rpc, cancel_id, "tools"))
         try:
             test_tool("calculate_statistics", {"values": ["wrong type"]})
             raise AssertionError("Invalid numeric argument was admitted")
         except ValueError as error:
             assert "Expected number" in str(error), error
-        result = test_tool("verify_workspace", {})
-        assert result["state"] == "completed" and result["result"]["exitCode"] != 0, result
         result = test_tool(
             "workspace_patch",
             {
@@ -1059,7 +850,6 @@ def exercise(directory, live_model=None, simulator=None):
             },
         )
         assert result["state"] == "completed", result
-        assert test_tool("verify_workspace", {})["result"]["exitCode"] == 0
         assert (workspace / "notes.txt").read_text() == (
             ROOT / "examples/tool-platform/fixture/notes.txt"
         ).read_text()
@@ -1086,13 +876,6 @@ def exercise(directory, live_model=None, simulator=None):
             assert test_tool("workspace_read", {"path": path, "start": 1, "count": 1})["state"] == "failed", (
                 path
             )
-        assert test_tool("verify_workspace", {})["state"] == "failed"
-        result = test_tool("log_output", {"text": "X" * 1500})
-        output = result["result"]
-        assert output["truncated"] and len(output["stdout"]) <= 512
-        data = rpc("execution/artifact", runId=result["runId"], artifactId=output["artifact"], offset=0)
-        assert "X" * 1500 in data["text"]
-
         def publish(design):
             saved = rpc("workflow/manage/save", id=design["id"], revision=0, design=design)
             return rpc("workflow/manage/publish", id=design["id"], revision=saved["revision"])["basis"]
@@ -1198,7 +981,7 @@ def exercise(directory, live_model=None, simulator=None):
                     break
                 time.sleep(0.05)
             assert result["state"] == ("completed" if answer == "approve" else "failed"), result
-        # Stop between approval consumption and process completion. The side effect must never be dispatched twice.
+        # Stop after dispatch. Recovery must never repeat the operation.
         for typed_failure_edge in (False, True):
             if typed_failure_edge:
                 work=dict(id="work",title="Work",kind=kind,text="",configuration={"tool":"approved_wait"},value={"kind":"literal","value":{"text":""}},
@@ -1227,7 +1010,7 @@ def exercise(directory, live_model=None, simulator=None):
             rpc("interaction/respond", **response)
             for _ in range(150):
                 if any(
-                    e["approved"]
+                    e["approved"] and e["dispatched"]
                     for e in records(rpc, rid, "tools")
                 ):
                     break
@@ -1289,14 +1072,6 @@ def exercise(directory, live_model=None, simulator=None):
                 ),
                 flush=True,
             )
-        # Activating a new resource at restart changes the policy of the recovery fixture.
-        command_manifest = (ROOT / "examples/tools/word-count/tool.toml").read_text().replace(
-            'name = "count_words"', 'name = "ui_word_count"'
-        )
-        command_params = dict(manifest=base64.b64encode(command_manifest.encode()).decode())
-        pending = rpc("tool/register", **command_params)
-        assert pending["id"] == "ui_word_count" and pending["restartRequired"] is True
-        assert rpc("tool/register", **command_params) == pending
         ws.close()
     finally:
         if "ws" in locals():

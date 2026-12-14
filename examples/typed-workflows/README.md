@@ -4,7 +4,7 @@ Import these documents through the web workflow editor. They are authoring graph
 
 - Start with `explicit-boundary`, `choice-ports`, `named-outcomes`, `bounded-comparison`, `parallel-join` or `construct-values`.
 - Publish `counter-iteration` before `counter`, and `retry-count-iteration` before `retry-count-input`. Select the resulting exact callable revision in the parent Loop.
-- Register `review-result.json` with `orux types register`, then register `review-tool`, `summary-tool` and `optional-summary-tool` as needed. Import the corresponding review/summary compositions.
+- The review and optional tool summary examples use compiled fixtures from the ModuleAuthoring qualification host. Set `ORUX_TEST_TOOLS=1` for that host. Register `review-result.json` with `orux types register`. Grant the required tools explicitly.
 - Publish `optional-approval` and `collection-review` before selecting them in `approval-agent` or `governed-reviews`. Replace placeholder callable selections through the activity inspector; configure each callable's workflow-owned arguments independently.
 - Select available provider/model resources in `dynamic-model` and Agent examples. Grant resources explicitly; the examples never confer authority by their type contracts.
 

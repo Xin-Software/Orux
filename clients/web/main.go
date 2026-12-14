@@ -147,7 +147,7 @@ type page struct {
 	DevRevision                                                                                                   string
 	ResourceTabs                                                                                                  []resourceTab
 	PendingCount, NextOffset                                                                                      int
-	Area, Heading, ID, Name, Base, CSRF, Error, Notice, Local, Role                                               string
+	Area, Heading, ID, Name, Base, CSRF, Error, Local, Role                                                       string
 	Connected, Operator, Author, Archived                                                                         bool
 	Profiles                                                                                                      map[string]profile.Connection
 	SharedSessions                                                                                                bool
@@ -158,7 +158,7 @@ type page struct {
 
 	ContextStructure                                                                         M
 	Attempt                                                                                  string
-	PromptSupport, Editor, ToolRegistration, ValueSchemas                                    bool
+	PromptSupport, Editor, ValueSchemas                                                      bool
 	Stream, Run, Filter, RecordCursor, ModelCursor, ToolCursor, ExecutionCursor, ChildCursor string
 }
 type M = map[string]any

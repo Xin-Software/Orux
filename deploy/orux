@@ -31,7 +31,6 @@ Usage: orux COMMAND [OPTIONS]
   workspace register NAME PATH       Register an existing project directory
   environment register NAME HOME [WORKSPACE read|write]
   environment list | update NAME HOME [WORKSPACE read|write] | retire NAME
-  tools list | show NAME | validate PATH | register PATH [--replace] | retire NAME
   tools test NAME --stdin [--workspace NAME|--environment NAME]   Execute with operator grants
   models list | refresh [--provider NAME] [--json]
   uninstall [--purge]              Remove binaries, retaining data by default

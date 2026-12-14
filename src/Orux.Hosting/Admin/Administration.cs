@@ -25,8 +25,6 @@ internal static partial class Administration
                 return EnvironmentCommand(paths, args);
             if (args is ["workspace", "create", var workspace])
                 return ToolAdministration.CreateWorkspace(paths, workspace);
-            if (args.FirstOrDefault() == "tools" && args.ElementAtOrDefault(1) != "test")
-                return ToolAdministration.ManageTools(paths, args);
             return await new InstallationCommands(paths, modules, store).Run(args);
         }
         catch (Exception e) when (e is not OutOfMemoryException)

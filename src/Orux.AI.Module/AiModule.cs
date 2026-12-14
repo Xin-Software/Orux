@@ -72,7 +72,7 @@ public sealed class AiModule(params IInferenceProvider[] additionalProviders)
         catalog.Register("chain", "orux-chain-v2");
         catalog.Register("agent", "orux-agent-v2");
         catalog.Register("inference", "orux-inference-v2");
-        if (services.Any(s => s.ServiceType == typeof(ILocalToolRunner)))
+        if (catalog.ToolGrants.Contains("read_file") && catalog.ToolGrants.Contains("list_files"))
             catalog.Register("workspace-agent", "orux-workspace-agent-v2");
         var serviceName = new NativeTool(
             new("tool", "service_name", 1, "v1", "Read the service name"),

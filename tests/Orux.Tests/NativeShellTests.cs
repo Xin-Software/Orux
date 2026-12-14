@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Orux.Core;
 using Orux.Tools;
 using Xunit;
@@ -8,6 +10,44 @@ namespace Orux.Tests;
 /// <summary>Checks native command execution with MXC.</summary>
 public sealed class NativeShellTests
 {
+    /// <summary>Old configuration and package files cannot install executable tools.</summary>
+    [Fact]
+    public void LegacyCommandsCannotActivateTools()
+    {
+        DirectoryInfo state = Directory.CreateTempSubdirectory();
+        try
+        {
+            string commands = Path.Combine(state.FullName, "commands.json");
+            File.WriteAllText(
+                commands,
+                """[{"name":"count","executable":"/usr/bin/wc","arguments":[],"network":"none"}]"""
+            );
+            string packages = Directory.CreateDirectory(
+                Path.Combine(state.FullName, "registered-tools")
+            ).FullName;
+            string marker = Path.Combine(packages, "count.active");
+            File.WriteAllText(marker, new string('a', 64));
+            IConfiguration config = new ConfigurationBuilder()
+                .AddInMemoryCollection(
+                    new Dictionary<string, string?> { ["ORUX_COMMANDS"] = commands }
+                )
+                .Build();
+            var catalog = new Catalog();
+            new LocalToolsModule().Configure(
+                new ServiceCollection(),
+                catalog,
+                state.FullName,
+                config
+            );
+            Assert.Empty(catalog.ToolGrants);
+            Assert.True(File.Exists(marker));
+        }
+        finally
+        {
+            state.Delete(true);
+        }
+    }
+
     /// <summary>Cancellation before spawn has a definite outcome.</summary>
     [Fact]
     public async Task CancelledBeforeLaunch()

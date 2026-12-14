@@ -399,10 +399,7 @@ file sealed class WorkflowEditor(Catalog catalog)
                 && catalog.Available(target)
                 && (catalog.Active.GetValueOrDefault(target.Workflow) ?? target.Version)
                     == target.Version;
-        return catalog.Permits(
-            owner,
-            t.StartsWith("command:", StringComparison.Ordinal) ? "command/" + t[8..] : "tool/" + t
-        );
+        return catalog.Permits(owner, "tool/" + t);
     }
 
     internal WorkflowDesign ToolTest(JsonElement p, string owner)

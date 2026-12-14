@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Orux.Core;
-using Orux.Tools;
 using Microsoft.Data.Sqlite;
 using Dapper;
 
@@ -114,17 +113,6 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
         SortedSet<string> consumers = new(StringComparer.Ordinal);
         foreach (TypeRevision? type in Read().Where(t => t.Dependencies?.Any(Matches) == true))
             consumers.Add($"global:{type.Id}@{type.Revision}");
-        string directory = ToolRegistry.DirectoryPath(state);
-        if (Directory.Exists(directory))
-        {
-            foreach (string path in Directory.EnumerateFiles(directory, "*.json"))
-            {
-                using JsonDocument snapshot = JsonDocument.Parse(Skills.ReadFile(path, 256 * 1024));
-                if (snapshot.RootElement.TryGetProperty("TypeDependencies", out JsonElement pins) &&
-                    pins.EnumerateArray().Any(v => Matches(v.GetString()!)))
-                    consumers.Add("tool-snapshot:" + Path.GetFileNameWithoutExtension(path));
-            }
-        }
         string ledger = Path.Combine(state, "orux.db");
         if (File.Exists(ledger))
         {

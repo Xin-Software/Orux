@@ -421,18 +421,25 @@ PY""",
             )["exitCode"]
             != 0
         )
-        for redirect in ("", " >&2"):
-            rid = submit(shell, {"command": "head -c 32769 /dev/zero" + redirect})
+
+        def settled(rid, expected):
             for _ in range(300):
                 status = rpc("run/get", runId=rid)
-                if status["state"] == "failed" and not status["checkout"]["held"]:
-                    break
+                if status["state"] == expected and not status["checkout"]["held"]:
+                    return status
                 time.sleep(0.04)
-            else:
-                raise AssertionError(status)
+            raise AssertionError(status)
+
+        for redirect in ("", " >&2"):
+            rid = submit(shell, {"command": "head -c 32769 /dev/zero" + redirect})
+            settled(rid, "failed")
             record = rpc("execution/tools", executionId=rid)["items"][0]
             assert record["settled"] and record["process"]["error"] == "output_limit", record
-        assert run(shell, command='head -c 2500 /dev/zero | tr "\\0" x')["truncated"]
+        rid = submit(shell, {"command": 'head -c 2500 /dev/zero | tr "\\0" x'})
+        output = settled(rid, "completed")["result"]
+        assert output["truncated"] and len(output["stdout"]) <= 512
+        data = rpc("execution/artifact", runId=rid, artifactId=output["artifact"], offset=0)
+        assert data["text"].startswith("x" * 2500)
         assert run(shell, command="test -f /etc/passwd")["exitCode"] != 0
         assert (
             run(

@@ -395,19 +395,3 @@ public interface IToolOperations : IResourceUse
     /// <summary>Gets the name of the service handling the run.</summary>
     string ServiceName(string run);
 }
-
-/// <summary>Executes tools supplied by the optional local tool module.</summary>
-public interface ILocalToolRunner
-{
-    /// <summary>Indicates whether the named local tool is available.</summary>
-    bool Contains(string name);
-
-    /// <summary>Invokes a local tool using the supplied run context.</summary>
-    Task<string> Invoke(
-        string prompt,
-        string run,
-        IToolOperations store,
-        CancellationToken ct,
-        string? toolName = null
-    );
-}

@@ -6,7 +6,7 @@ REST, JSON-RPC and SSE project the same owner-authorized execution records. The 
 
 ### JSON-RPC
 
-Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native clients with no Origin header. Send one JSON-RPC 2.0 text object per message, with a string or numeric id. Call initialize first. Effective request bytes inherit capacity.requestBytes. Explicit activity, model and provider limits may narrow it. inferenceBudget reports calls, cumulativeInput, cumulativeOutput and reuseSettledReservations for each execution tree. Estimated input tokens can differ from provider usage. Batch, binary frames and client notifications are unsupported. Use [capacity](capacity.md) from initialize for effective byte budgets. HTTP bodies and RPC run/submit and interaction/respond accept up to capacity.transportBytes (capacity.envelopeBytes plus 128 KiB). Other RPC requests allow 64 KiB, or 112 KiB for operator package uploads. Use compact JSON. The Python CLI accepts a dash as the parameters argument to read JSON from standard input. There are four subscriptions per socket, a five-minute receive timeout and a five-second send deadline.
+Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native clients with no Origin header. Send one JSON-RPC 2.0 text object per message, with a string or numeric id. Call initialize first. Effective request bytes inherit capacity.requestBytes. Explicit activity, model and provider limits may narrow it. inferenceBudget reports calls, cumulativeInput, cumulativeOutput and reuseSettledReservations for each execution tree. Estimated input tokens can differ from provider usage. Batch, binary frames and client notifications are unsupported. Use [capacity](capacity.md) from initialize for effective byte budgets. HTTP bodies and RPC run/submit and interaction/respond accept up to capacity.transportBytes (capacity.envelopeBytes plus 128 KiB). Other RPC requests allow 64 KiB. Use compact JSON. The Python CLI accepts a dash as the parameters argument to read JSON from standard input. There are four subscriptions per socket, a five-minute receive timeout and a five-second send deadline.
 
 | Method | Parameters | Result |
 |---|---|---|
@@ -64,7 +64,7 @@ The table describes bundled example workflows enabled by ORUX_EXAMPLE_WORKFLOWS=
 | confirm | Operator chooses approve or reject. Approval returns the original prompt |
 | text, choice, structured | Owner or operator replies with a bounded string, draft/review, or an object containing a string answer. The structured workflow returns serialized JSON in result |
 | skill | With configured skills, reads the registered skill named by the prompt |
-| local | With configured tools, prompt is an encoded JSON object with operation list, read, write or command. Files are scoped to the run or its explicit session |
+| local | With read-write attachments, supply a JSON string with operation list, read or write. |
 | wait-event | Optional. A verified input.available event provides the output |
 | delegate | Optional. Creates a task at a configured origin, waits for authoritative status and retrieves the configured result |
 | inference, agent | Optional AI host. One low-level call or a MAF tool loop |
@@ -147,20 +147,14 @@ Servers advertising `model-evidence` expose separate bounded request and respons
 
 ### Registered tools and workspaces
 
-Negotiate registered-tools, session-workspaces and tool-artifacts independently. tool/list returns the principal's visible functions as resources with versioned descriptors, input/output schemas, implementation and policy metadata. Its id is the selection binding, including the command prefix or callable workflow revision where applicable. workflow/manage/list includes toolDescriptors for authoring.
+Negotiate registered-tools, session-workspaces and tool-artifacts independently. tool/list returns the principal's visible functions as resources with versioned descriptors, input/output schemas, implementation and policy metadata. Its id is the selection binding, including the callable workflow revision where applicable. workflow/manage/list includes toolDescriptors for authoring.
 
-session/start accepts an authorised workspaceId or an environmentId with an optional matching workspaceId. Pass workflow with sessionId to run/submit to choose another authorised workflow. Each run pins its revision at admission. See [execution environments](environments.md) for checkout and runtime inspection. The session records that selection and its revision. The operator-only workflow/manage/tool-test-session takes tool and optional workspaceId and returns a pinned session. Submit the tool argument object as the JSON text of input.prompt using ordinary run/submit with a fresh idempotency key. The same action is available at POST /v1/workflows/manage/tool-test-session. Tool tests can produce real side effects.
+session/start accepts an authorised workspaceId or an environmentId with an optional matching workspaceId. Pass workflow with sessionId to run/submit to choose another authorised workflow. Each run pins its revision at admission. See [execution environments](environments.md) for checkout and runtime inspection. The session records that selection and its revision. The operator-only workflow/manage/tool-test-session takes tool and optional workspaceId and returns a pinned session. Submit the tool argument object as input.value using ordinary run/submit with a fresh idempotency key. The same action is available at POST /v1/workflows/manage/tool-test-session. Tool tests can produce real side effects.
 
 execution/artifacts takes runId. execution/artifact takes runId, artifactId and an optional zero-based character offset; each page contains up to 4,096 characters. Both enforce run ownership. Use execution/subscribe to invalidate inspection views; query occurrences, tools, model invocations, interactions and artefacts directly.
 
 
 With assistant-previews negotiated, execution/subscribe accepts previews=true. Transient execution/preview notifications carry executionId, kind (assistant.preview or process.preview), text and provisional=true. The HTTP execution stream emits the same payload as a preview event without an SSE id. Replace the preceding preview and do not treat previews as record revisions. Consumers must use the terminal snapshot for the authoritative result.
-
-### Operator tool registration
-
-Servers with the local tools module advertise `tool-registration`. Authenticated operators may call `tool/register` with a base64 `manifest` (up to 16 KiB decoded) and, for a manifest with an entry file, its plain `filename` and base64 `implementation` (up to 64 KiB decoded). This method accepts an operator frame up to 112 KiB. The larger submission and interaction allowances do not apply to package uploads.
-
-The response contains the tool `id`, content `revision` and `restartRequired`. Repeating an identical registration is safe. A different revision under an occupied name is rejected. Registration persists the package without executing it, changing resource grants or restarting the host.
 
 See [Typed workflows and shared contracts](typed-workflows.md) for type catalogue administration, value semantics and editable examples.
 

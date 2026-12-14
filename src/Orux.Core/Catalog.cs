@@ -229,16 +229,13 @@ public sealed class Catalog
     }
 
     internal Resource? ToolResource(string key) =>
-        resources.GetValueOrDefault(
-            key.StartsWith("command:", StringComparison.Ordinal)
-                ? ("command", key[8..]) : ("tool", key)
-        );
+        resources.GetValueOrDefault(("tool", key));
 
     internal string? ToolRevision(string key) =>
         TryCallable(key, out CallableWorkflow? callable)
             ? callable.Revision : ToolResource(key)?.Revision;
 
-    /// <summary>Gets visible tools with command-qualified identifiers where needed.</summary>
+    /// <summary>Gets visible tools.</summary>
     public IEnumerable<Resource> DiscoverTools(string owner) =>
         CatalogContracts.Tools(this, owner);
 
@@ -430,9 +427,7 @@ internal static class CatalogContracts
         foreach (Resource resource in catalog.Discover(owner))
         {
             if (resource.Capabilities is ToolDescriptor)
-                yield return resource.Type == "command"
-                    ? resource with { Id = "command:" + resource.Id }
-                    : resource;
+                yield return resource;
         }
     }
 

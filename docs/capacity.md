@@ -12,7 +12,7 @@ Use `[capacity]` in config.toml. Validate with `orux config validate` and restar
 | value_bytes | 262144 | 1024–1048576 | Each ordinary typed value |
 | request_bytes | 131072 | 256–4194304 | Inference message and declaration budget per call |
 | response_bytes | 2097152 | 1024–8388608 | Each provider HTTP body, including errors and streaming events |
-| tool_bytes | 65536 | 1024–value_bytes | Returned registered tool JSON and JSON package stream capture |
+| tool_bytes | 65536 | 1024–value_bytes | Returned tool JSON |
 
 Omitting tool_bytes selects the smaller of 65536 and value_bytes. The registered tool argument limit is 8192 bytes. Context allows 1024 messages with up to 32 parts each. Text and image data share the Context budget. Count compact UTF-8 JSON including escaping, base64, property names and punctuation. An explicit schema maxLength counts Unicode scalars. A model token is a different unit.
 

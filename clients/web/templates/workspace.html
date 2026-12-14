@@ -361,25 +361,6 @@
   {{ if and (eq .Role "operator") (eq .ResourceType "type") }}
     <section class="panelbox" data-type-admin></section>
   {{ end }}
-  {{ if and .ToolRegistration (eq .ResourceType "tool") }}
-    {{ if eq .Role "operator" }}
-      {{ if .Notice }}<p role="status">{{ .Notice }}</p>{{ end }}
-      {{ template "tool-builder" . }}
-      <details class="panelbox" id="register-tool">
-        <summary>Import an existing tool package</summary>
-        <form method="post" enctype="multipart/form-data" action="{{ .Base }}/action/tool-register">{{ template "csrf" . }}
-          <label>Tool manifest (tool.toml)<input required type="file" name="manifest" accept=".toml"></label>
-          <label>Implementation file (if declared)<input type="file" name="implementation"></label>
-          <p>Choose files from your computer. Registration saves a revision on {{ .Name }}. Restart the server to activate it.</p>
-          <button>Register tool</button>
-        </form>
-      </details>
-    {{ else if .Operator }}
-      <a class="primary" href="/s/{{ .ID }}/operator/resources?type=tool">Manage tools</a>
-    {{ else }}
-      <a href="/connections#operator">Unlock operator access to register tools</a>
-    {{ end }}
-  {{ end }}
   <section class="panelbox">
     {{ if .Items }}<label
       >Find resources<input

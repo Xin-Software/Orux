@@ -111,24 +111,6 @@ internal static class ContainedFile
         return kind == 0x4000;
     }
 
-    internal static void CopyTree(string root, string destination, CancellationToken token)
-    {
-        Directory.CreateDirectory(destination);
-        int remaining = 4 * 1024 * 1024;
-        foreach ((string Path, bool Directory) entry in Walk(root, token))
-        {
-            string target = Path.Combine(destination, entry.Path);
-            if (entry.Directory)
-                Directory.CreateDirectory(target);
-            else
-            {
-                byte[] bytes = Read(root, entry.Path, Math.Min(remaining, 1024 * 1024));
-                remaining -= bytes.Length;
-                File.WriteAllBytes(target, bytes);
-            }
-        }
-    }
-
     internal static byte[] Read(string directory, string relative, int maximum)
     {
         if (!OperatingSystem.IsLinux())

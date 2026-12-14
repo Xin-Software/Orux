@@ -116,8 +116,6 @@ def measure(args):
             ORUX_EXAMPLE_WORKFLOWS="1",
             ORUX_PROVIDER="fixture",
         )
-        if args.tool_package:
-            subprocess.run([binary, "--admin", "tools", "register", args.tool_package.resolve()], env=env, check=True, stdout=subprocess.DEVNULL)
         if args.simulator:
             if not ai:
                 raise ValueError("--simulator requires the AI executable")
@@ -286,7 +284,6 @@ if __name__ == "__main__":
         action="store_true",
         help="Measure process residency without an attached runtime observer",
     )
-    parser.add_argument("--tool-package", type=Path, help="Register a tool in the isolated benchmark state before starting the host.")
     parser.add_argument("--seconds", type=int, default=300)
     parser.add_argument(
         "--simulator",

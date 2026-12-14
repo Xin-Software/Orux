@@ -68,7 +68,7 @@ public static class HostApplication
         HostTelemetry.Configure(builder, config);
         IModule elsa = WorkflowEngine.Configure(builder, modules, ingress);
         EngineStorage.Configure(builder, config, connection, elsa);
-        HostStorage.Register(builder, config, catalog, directory, limits, modules);
+        HostStorage.Register(builder, config, catalog, directory, limits);
         WebApplication app = builder.Build();
         HostCredentials.UseAuthentication(app, principals, runner, human);
         ServiceRoutes.Map(app, modules, ingress);
@@ -612,8 +612,7 @@ file static class HostStorage
         IConfiguration config,
         Catalog catalog,
         string directory,
-        ExecutionLimits limits,
-        IReadOnlyList<IOruxModule> modules
+        ExecutionLimits limits
     )
     {
         int databaseMiB = int.Parse(config["ORUX_DATABASE_MIB"] ?? "512");
@@ -647,8 +646,6 @@ file static class HostStorage
         builder.Services.AddSingleton<Execution>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Execution>());
         builder.Services.AddHostedService(sp => sp.GetRequiredService<WorkflowLibrary>());
-        if (modules.Any(module => module is LocalToolsModule))
-            builder.Services.AddSingleton(new ToolRegistration(directory, catalog));
     }
 }
 
@@ -725,11 +722,7 @@ file static class ServiceRoutes
         );
         app.MapGet(
             "/v1/capabilities",
-            (HttpContext ctx) =>
-                Protocol.Capabilities(
-                    catalog,
-                    ctx.RequestServices.GetService<ToolRegistration>() != null
-                )
+            () => Protocol.Capabilities(catalog)
         );
     }
 

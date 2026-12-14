@@ -3,6 +3,8 @@ using Orux.Workflows;
 using Qualification;
 
 List<IOruxModule> modules = SelectModules(args);
+if (Environment.GetEnvironmentVariable("ORUX_TEST_TOOLS") == "1")
+    modules = [new Orux.Tools.LocalToolsModule(), new ToolFixtures(), new Orux.AI.AiModule()];
 if (args is ["--session-crash", var point])
     modules = [new SessionCrash(point)];
 if (args.Contains("--ai"))

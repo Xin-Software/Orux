@@ -1,6 +1,5 @@
 using Orux.Core;
 using Orux.Workflows;
-using Microsoft.Extensions.Configuration;
 using System.Text;
 using System.Text.Json;
 using Elsa.Workflows;
@@ -8,46 +7,56 @@ using Elsa.Workflows.Attributes;
 
 namespace Orux.Tools;
 
-/// <summary>Configures a local command tool and its network policy.</summary>
-/// <param name="Name">The command tool name.</param>
-/// <param name="Executable">The executable to run.</param>
-/// <param name="Arguments">The configured command arguments.</param>
-/// <param name="Network">The configured network policy.</param>
-/// <param name="Targets">The optional allowed network targets.</param>
-/// <param name="AllowArguments">Whether the caller can provide command arguments.</param>
-public sealed record CommandDefinition(
-    string Name,
-    string Executable,
-    string[] Arguments,
-    string Network,
-    NetworkTarget[]? Targets = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(
-        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault
-    )] bool AllowArguments = false
-);
-/// <summary>Registers and invokes local workspace and command tools.</summary>
-public sealed class LocalTools : ILocalToolRunner
+/// <summary>Manages session attachments.</summary>
+public sealed class LocalTools
 {
-    private readonly Dictionary<string, CommandDefinition> commands = new(StringComparer.Ordinal);
     private readonly string workspaces;
     private readonly SemaphoreSlim slot = new(1, 1);
-
-    internal List<IRegisteredTool> Capabilities { get; } = [];
-    internal bool CommandsEnabled { get; }
-    /// <summary>Checks whether a configured command tool exists.</summary>
-    public bool Contains(string name) => commands.ContainsKey(name);
     private readonly ProtectedValues secrets;
-    /// <summary>Loads local tool configuration and registers its resources.</summary>
-    public LocalTools(string? path, string state, Catalog catalog, IConfiguration config)
+    internal bool Writable { get; }
+
+    internal LocalTools(string state, ProtectedValues secrets, bool writable)
     {
-        CommandsEnabled = path != null;
-        secrets = catalog.Secrets;
+        this.secrets = secrets;
+        Writable = writable;
         if (Environment.UserName == "root")
             throw new InvalidOperationException("Local tools require a non-root service identity");
         workspaces = Path.Combine(state, "workspaces");
         Directory.CreateDirectory(workspaces);
-        new CommandRegistry(this, catalog, commands).Register(path, state, config);
     }
+
+    internal IEnumerable<IRegisteredTool> Capabilities()
+    {
+        var text = new CallValue("string");
+        yield return Attachment("list_files", "list", new("array", Items: text));
+        yield return Attachment("read_file", "read", text, "name");
+        if (Writable)
+            yield return Attachment("write_file", "write", text, "name", "text");
+    }
+
+    private NativeTool Attachment(
+        string id,
+        string operation,
+        CallValue output,
+        params string[] fields
+    ) =>
+        new(
+            new("tool", id, 1, "v1", $"Session attachments: {operation}"),
+            new(
+                "object",
+                fields.ToDictionary(f => f, _ => JsonSerializer.SerializeToElement("string"))
+            ),
+            output,
+            operation == "write" ? "session-write" : "session-read",
+            "none",
+            (args, run, ledger, token) =>
+            {
+                Dictionary<string, object?> payload =
+                    args.Deserialize<Dictionary<string, object?>>()!;
+                payload["operation"] = operation;
+                return Invoke(JsonSerializer.Serialize(payload), run, ledger, token, id);
+            }
+        );
 
     /// <summary>Attaches a text file to a session workspace.</summary>
     public async Task<object> AttachAsync(
@@ -61,7 +70,7 @@ public sealed class LocalTools : ILocalToolRunner
         string name;
         try
         {
-            name = LocalToolInvocation.FileName(input);
+            name = FileName(input);
         }
         catch (InvalidDataException)
         {
@@ -126,8 +135,8 @@ public sealed class LocalTools : ILocalToolRunner
             );
             try
             {
-                var invocation = new LocalToolInvocation(workspaces, commands);
-                string result = await invocation.Execute(prompt, run, store, call, ct);
+                ct.ThrowIfCancellationRequested();
+                string result = Execute(prompt, run, store, call);
                 store.EndLocalCall(run, call, true);
                 return result;
             }
@@ -139,20 +148,8 @@ public sealed class LocalTools : ILocalToolRunner
         }
         finally { slot.Release(); }
     }
-}
 
-file sealed class LocalToolInvocation(
-    string workspaces,
-    Dictionary<string, CommandDefinition> commands
-)
-{
-    internal async Task<string> Execute(
-        string prompt,
-        string run,
-        IToolOperations store,
-        string call,
-        CancellationToken ct
-    )
+    private string Execute(string prompt, string run, IToolOperations store, string call)
     {
         using JsonDocument json = JsonDocument.Parse(prompt);
         JsonElement p = json.RootElement;
@@ -181,7 +178,7 @@ file sealed class LocalToolInvocation(
                     8192
                 )
                 );
-            case "write":
+            case "write" when Writable:
                 store.DemandResource(run, "tool", "write_file");
                 Fields.Object(p, "operation", "name", "text");
                 string file = Path.Combine(dir, FileName(p));
@@ -211,30 +208,11 @@ file sealed class LocalToolInvocation(
                 }
                 finally { File.Delete(temp); }
                 return "written";
-            case "command":
-                Fields.Object(p, "operation", "command", "stdin");
-                if (!commands.TryGetValue(
-                    Fields.Text(p, "command", 64) ?? "",
-                    out CommandDefinition? command
-                ))
-                    throw new InvalidOperationException("command_denied");
-                store.DemandResource(run, "command", command.Name);
-                string stdin = Fields.Text(p, "stdin", 4096) ?? "";
-                ProcessObservation result = await SandboxProcess.RunProcess(
-                    dir,
-                    command,
-                    stdin,
-                    ct,
-                    new SandboxCall(store, run, call, workspace)
-                );
-                if (result.ExitCode != 0)
-                    throw new InvalidOperationException("sandbox_command_failed");
-                return result.Stdout;
             default: throw new InvalidOperationException("operation_denied");
         }
     }
 
-    internal static string FileName(JsonElement p)
+    private static string FileName(JsonElement p)
     {
         string? name = Fields.Text(p, "name", 64);
         if (string.IsNullOrEmpty(name) || !char.IsAsciiLetterOrDigit(

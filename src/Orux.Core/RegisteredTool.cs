@@ -62,7 +62,7 @@ public sealed record PinnedToolContract(
 public interface IRegisteredTool
 {
     /// <summary>Gets the identifier used to bind the tool in a workflow.</summary>
-    string Binding => Resource.Type == "command" ? "command:" + Resource.Id : Resource.Id;
+    string Binding => Resource.Id;
     /// <summary>Gets the registered resource.</summary>
     Resource Resource { get; }
     /// <summary>Gets the tool execution contract.</summary>
@@ -122,7 +122,7 @@ public sealed class NativeTool : IRegisteredTool
         Descriptor = new(
             resource.Id,
             resource.Revision,
-            resource.Type == "command" ? "process" : "general",
+            "general",
             "native",
             input.ToolParameters(),
             JsonSerializer.SerializeToElement(output.Schema()),

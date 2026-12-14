@@ -128,7 +128,6 @@ jobs:
       - name: Exercise packaged applications in Chromium
         run: |
           set -eu
-          bash .github/scripts/qualify-sandbox.sh
           pip install playwright==1.59.0
           playwright install --with-deps chromium
           tar xzf server-release/v*/orux-ai-*-linux-x64.tar.gz -C "$RUNNER_TEMP"
@@ -137,9 +136,9 @@ jobs:
           web=$(echo "$RUNNER_TEMP"/orux-web-*/orux-web)
           python clients/web/tests/browser.py "$web" "$RUNNER_TEMP"/orux-ai-*/bin/Orux.AI --tls-gateway "$RUNNER_TEMP/tls-gateway"
           python clients/web/tests/browser.py "$web" "$RUNNER_TEMP"/orux-ai-*/bin/Orux.AI --tls-gateway "$RUNNER_TEMP/tls-gateway" --functional
-          python clients/web/tests/browser.py "$web" "$RUNNER_TEMP"/orux-ai-*/bin/Orux.AI --tls-gateway "$RUNNER_TEMP/tls-gateway" --tool-package examples/tools/calculate-statistics
           dotnet restore tests/qualification/ModuleAuthoring
           dotnet build tests/qualification/ModuleAuthoring --no-restore
+          python clients/web/tests/browser.py "$web" tests/qualification/ModuleAuthoring/bin/Debug/net11.0/ModuleAuthoring --tls-gateway "$RUNNER_TEMP/tls-gateway" --tool-fixtures
           python clients/web/tests/browser.py "$web" tests/qualification/ModuleAuthoring/bin/Debug/net11.0/ModuleAuthoring --module
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

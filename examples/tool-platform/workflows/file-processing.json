@@ -82,7 +82,7 @@
         {
           "id": "Done",
           "label": "Done",
-          "to": "retain"
+          "to": "ret"
         }
       ],
       "configuration": {
@@ -94,31 +94,6 @@
           "text": {
             "kind": "reference",
             "source": "ports.read.Done.content"
-          }
-        }
-      }
-    },
-    {
-      "id": "retain",
-      "title": "Retain",
-      "kind": "Orux.InvokeTool",
-      "text": "",
-      "routes": [
-        {
-          "id": "Done",
-          "label": "Done",
-          "to": "ret"
-        }
-      ],
-      "configuration": {
-        "tool": "store_artifact"
-      },
-      "value": {
-        "kind": "object",
-        "properties": {
-          "text": {
-            "kind": "reference",
-            "source": "ports.count.Done.stdout"
           }
         }
       }

@@ -88,7 +88,11 @@ def exercise(root, endpoint):
         os.close(slave)
         os.close(master)
     assert str(config) in cli("config", "path")
-    assert "modules.local_tools.network" in cli("config", "reference")
+    reference = cli("config", "reference")
+    assert "modules.local_tools.shell_approval" in reference
+    assert "modules.local_tools.network" not in reference
+    cli("tools", "list", success=False)
+    cli("tools", "register", str(root), success=False)
     config.write_text("# retained comment\nschema_version = 1\n")
     cli("config", "set", "server.port", "7334")
     assert "# retained comment" in config.read_text() and "7334" in cli("config", "get", "server.port")

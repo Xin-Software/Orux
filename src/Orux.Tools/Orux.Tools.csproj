@@ -4,6 +4,5 @@
     <InternalsVisibleTo Include="Orux.Tests" />
     <PackageReference Include="Microsoft.Mxc.Sdk" />
     <ProjectReference Include="../Orux.Elsa/Orux.Elsa.csproj" />
-    <PackageReference Include="Tomlyn" />
   </ItemGroup>
 </Project>

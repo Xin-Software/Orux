@@ -9,9 +9,6 @@
     "OTEL_EXPORTER_OTLP_ENDPOINT": {
       "type": "string"
     },
-    "ORUX_COMMANDS": {
-      "type": "string"
-    },
     "ORUX_DATABASE_MIB": {
       "type": "string"
     },
@@ -50,17 +47,6 @@
       "type": "string"
     },
     "ORUX_MODEL": {
-      "type": "string"
-    },
-    "ORUX_NETWORK": {
-      "type": "string",
-      "enum": [
-        "none",
-        "whitelist",
-        "yes"
-      ]
-    },
-    "ORUX_NETWORK_TARGETS": {
       "type": "string"
     },
     "ORUX_OPERATOR_TOKEN": {
@@ -115,7 +101,8 @@
     },
     "ORUX_WORKSPACE_TOOLS": {
       "enum": [
-        "read"
+        "read",
+        "read-write"
       ]
     },
     "ORUX_EXAMPLE_WORKFLOWS": {

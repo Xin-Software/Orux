@@ -40,8 +40,7 @@ internal sealed class RegisteredFunction(
 ) : AIFunction
 {
     internal bool FixtureJson =>
-        tool.Descriptor.Implementation is "external-process" or "mxc"
-        || tool.Resource.Type == "command";
+        tool.Descriptor.Implementation == "mxc" || tool.Descriptor.Protocol == "json";
     public override string Name => tool.Descriptor.Name;
     public override string Description => tool.Resource.Description;
     public override JsonElement JsonSchema => tool.Descriptor.InputSchema;

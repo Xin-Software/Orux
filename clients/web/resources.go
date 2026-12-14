@@ -5,15 +5,11 @@ import (
 	"strings"
 )
 
-// Build navigation from the catalogue visible to this principal. Keep Tools
-// reachable on a new installation so the first package can be registered.
+// Build navigation from the catalogue visible to this principal.
 func (p *page) selectResourceType(requested string) {
 	groups := make(map[string][]M)
 	if p.ValueSchemas {
 		groups["type"] = nil
-	}
-	if p.ToolRegistration {
-		groups["tool"] = nil
 	}
 	for _, item := range p.Items {
 		kind := text(item, "type")
@@ -24,7 +20,7 @@ func (p *page) selectResourceType(requested string) {
 	labels := map[string]string{
 		"tool": "Tools", "type": "Types", "activity": "Activities", "model": "Models", "provider": "Providers",
 		"skill": "Skills", "command": "Commands", "workflow": "Workflows", "workspace": "Workspaces",
-		"workspace-write": "Workspace write access", "process": "Processes", "sandbox": "Sandboxes",
+		"workspace-write": "Workspace write access",
 	}
 	for kind := range groups {
 		label := labels[kind]

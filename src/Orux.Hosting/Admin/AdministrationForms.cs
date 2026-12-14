@@ -642,7 +642,7 @@ file sealed class DiagnosticReport
         Console.WriteLine(
             File.Exists("/usr/bin/bwrap")
                 ? "PASS  Bubblewrap installed"
-                : "WARN  Install bubblewrap for sandbox tools."
+                : "WARN  Install Bubblewrap for MXC on Linux."
         );
     }
 

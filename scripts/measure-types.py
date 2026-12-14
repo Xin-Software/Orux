@@ -1,4 +1,4 @@
-"""Measure cold startup and warm typed tool workflows with the SQLite-backed host."""
+"""Measure cold startup and warm typed tool workflows with the ModuleAuthoring qualification host."""
 
 import argparse
 import json
@@ -38,8 +38,8 @@ def measure(binary, directory, repetitions, startup_only=False):
 
     admin("setup", "--non-interactive")
     if not startup_only:
+        env["ORUX_TEST_TOOLS"] = "1"
         admin("types", "register", examples / "review-result.json")
-        admin("tools", "register", examples / "review-tool")
         with (directory / "config/orux/config.toml").open("a") as config:
             config.write('\n[access]\noperator_grants=["tool/review_changes"]\n')
     with socket.socket() as listener:

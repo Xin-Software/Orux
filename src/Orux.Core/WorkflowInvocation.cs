@@ -29,7 +29,7 @@ public sealed record CallValue(
     )
     );
 
-    // Tool manifests may describe the supported JSON schema directly. All validation
+    // Tool contracts may describe the supported JSON schema directly. All validation
     // still uses ValueSchema; callable workflow boundaries require the schema wrapper.
     private JsonElement SchemaDocument()
     {

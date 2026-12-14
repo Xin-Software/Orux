@@ -16,7 +16,7 @@ Independent child sessions are indexed by owning session and name. Creation, res
 
 ## Execution boundary
 
-Shell and direct-project operations use the version locked Microsoft.Mxc.Sdk through IExecutionEnvironmentProvider. Discovery alone cannot enable tools. The provider requires a successful isolated Python probe. Linux uses the SDK's Bubblewrap backend, denies host configuration paths and omits the caller environment. Windows requests native ProcessContainer explicitly. Unavailable providers withhold the corresponding tools. Legacy separately registered external packages use their existing constrained runner.
+Shell and direct-project operations use the version locked Microsoft.Mxc.Sdk through IExecutionEnvironmentProvider. Discovery alone cannot enable tools. The provider requires a successful isolated Python probe. Linux uses the SDK's Bubblewrap backend, denies host configuration paths and omits the caller environment. Windows requests native ProcessContainer explicitly. Unavailable providers withhold the corresponding tools.
 
 The provider starts a fixed Python entry point with isolated startup and a read-only library. Structured stdin selects the operation. Only Shell can pass a command to the interpreter. The runtime snapshot is informational. A narrowed directory excludes the persistent home, and delegated paths are checked before mounting. Shared Git metadata receives no implicit permission.
 
@@ -25,10 +25,14 @@ It allows five seconds for cleanup after cancellation, deadline or overflow.
 An expired wait leaves durable intent open, including direct project reads.
 The SDK task retains its resources until cleanup ends. A stalled native call can outlive its caller.
 
-The registered command runner records intent before launch.
-It waits up to five seconds for exit after requesting cleanup.
-Only offline commands can settle from that exit alone.
-A network command can leave an unresolved external effect even after its process exits.
+MXC is the only containment path for workflow processes.
+Offline storage registration runs a trusted host inspection script before any grant exists.
+It cannot execute workflow commands.
+
+The Shell policy cannot reproduce the former command runner's bounded temporary filesystem and process limits.
+Shell also permits arbitrary commands under its grants.
+Orux therefore removes package and command registration without translating their grants.
+[Issue 7](https://github.com/Xin-Software/orux/issues/7) tracks the requirements for restoring these capabilities.
 
 During root cancellation the dispatcher waits for active operation settlement. If a cancelled background receipt wins the native instance lock first, its owner bookmarks for native cancellation. It must not run a downstream Return while cancellation is pending. Branch cancellation continues to propagate normally.
 
