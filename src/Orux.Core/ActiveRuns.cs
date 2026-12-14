@@ -63,7 +63,15 @@ public sealed class ActiveRunRegistry
         {
             if (!interruptible)
                 return;
-            try { source.Cancel(); } catch (ObjectDisposedException) { }
+            try
+            {
+                source.Cancel();
+            }
+            catch (ObjectDisposedException) { }
+            catch (AggregateException)
+            {
+                // Cancellation ran every callback. Continue signalling the other leases.
+            }
         }
 
         public void Dispose()

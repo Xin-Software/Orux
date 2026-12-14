@@ -572,16 +572,7 @@ public sealed partial class RunStore : IWorkflowInvocations
                     && !Ambiguous(receipt.Child)
                 )
                 {
-                    writer.Exec(
-                        "UPDATE checkouts SET holder=NULL WHERE resource=$0 AND holder=$1",
-                        "session/" + session,
-                        receipt.Root
-                    );
-                    writer.Exec(
-                        "DELETE FROM checkout_requests WHERE resource=$0 AND root=$1",
-                        "session/" + session,
-                        receipt.Root
-                    );
+                    checkouts.ReleaseChild(receipt.Root, session);
                 }
             }
             else if (receipt.State == "completed")

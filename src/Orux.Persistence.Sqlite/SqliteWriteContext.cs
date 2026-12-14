@@ -47,18 +47,21 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
 
     internal T Write<T>(Func<T> operation)
     {
+        T value;
+        Action[] notifications;
         lock (Sync)
         {
+            if (current != null)
+                throw new InvalidOperationException("Nested writes must share the transaction.");
             using SqliteTransaction transaction = db.BeginTransaction();
             current = transaction;
             try
             {
-                T value = operation();
+                value = operation();
                 foreach (string run in changed)
                     Exec("UPDATE runs SET record_revision=record_revision+1 WHERE id=$0", run);
+                notifications = [.. committed];
                 transaction.Commit();
-                foreach (Action action in committed) action();
-                return value;
             }
             finally
             {
@@ -67,6 +70,19 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
                 changed.Clear();
             }
         }
+        // Hints only. The committed ledger remains authoritative across missed wakes.
+        foreach (Action notify in notifications)
+        {
+            try
+            {
+                notify();
+            }
+            catch (Exception)
+            {
+                // A failed subscriber must not mask success or skip later subscribers.
+            }
+        }
+        return value;
     }
 
     private SqliteTransaction? current;

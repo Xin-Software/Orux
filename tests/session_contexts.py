@@ -1,6 +1,7 @@
 """Real Elsa invocations sharing, isolating and reconciling session state."""
 
 import secrets
+import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -77,6 +78,13 @@ def exercise(state):
         )
         first = submit("pause")
         one = waiting(api, first)
+        def receipts(run_id):
+            with sqlite3.connect(state / "orux.db") as db:
+                return db.execute(
+                    "SELECT value FROM mutation_receipts WHERE run=?", (run_id,)
+                ).fetchall()
+
+        assert receipts(first) == [("5",)]
         assert run("reader") == 5
         second = submit("pause")
         two = waiting(api, second)
@@ -84,6 +92,9 @@ def exercise(state):
         for rid, question in [(first, one), (second, two)]:
             resume(question)
             assert finish(api, rid)["result"] == 10
+            # A terminal observation may precede dispatch release.
+            assert run("reader") == 10
+            assert receipts(rid) == [("",)]
 
         fork = row(
             "split", "Parallel", "", [route("a", "A", "left"), route("b", "B", "right")]
@@ -114,6 +125,25 @@ def exercise(state):
                 assert run(key) == 21
                 publish(api, graph("other-reader", [read("other")], ("other",)))
                 assert run("other-reader") == 21
+
+        # An explicit null is a value. A later default cannot initialise it again.
+        nullable = {"type": ["string", "null"]}
+        optional = {"name": "note", "scope": "session", "schema": nullable}
+        write_null = typed_graph(
+            "write-null", [set_value("set", "note", None, "ret"), read("note")], nullable
+        )
+        write_null["data"]["variables"] = [optional]
+        publish(api, write_null)
+        default = typed_graph("default-note", [read("note")], nullable)
+        default["data"]["variables"] = [dict(optional, initialValue="new")]
+        publish(api, default)
+        assert run("write-null") is None
+        assert run("default-note") is None
+        with sqlite3.connect(state / "orux.db") as db:
+            assert db.execute("""
+                SELECT count(*) FROM revisions r WHERE NOT EXISTS
+                (SELECT 1 FROM context_values WHERE current=r.id OR baseline=r.id)
+            """).fetchone() == (0,)
 
         child = graph("child", [set_value("inc", "count", 1, "ret"), read("count")])
         child["rows"][1]["op"] = "add"

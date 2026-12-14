@@ -4,5 +4,6 @@
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <!-- Operator recovery needs the owner-scoped lookup behind the authenticated host endpoint. -->
     <InternalsVisibleTo Include="Orux.Hosting" />
+    <InternalsVisibleTo Include="Orux.Tests" />
   </ItemGroup>
 </Project>

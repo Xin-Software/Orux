@@ -88,16 +88,9 @@ public sealed partial class RunStore
             input.SessionId
         );
         if (input.SessionId != null)
-            RequestCheckout(id, input.SessionId);
+            checkouts.Request(id, input.SessionId);
         if (Catalog.DesignFor(input.Version) is { Data: { } data } graph)
         {
-            if (graph.Callable != null)
-            {
-                string value = graph.Callable.Input.Type == "string" ? JsonSerializer.Serialize(
-                    input.Prompt
-                ) : input.Prompt;
-                writer.Exec("INSERT INTO block_values VALUES($0,'input',$1)", id, value);
-            }
             foreach (
                 WorkflowVariable? variable in data.Variables.Where(
                     v =>
@@ -136,7 +129,7 @@ public sealed partial class RunStore
                 .SingleOrDefault() ?? throw new ApiError(404, "unknown_run");
             return run with
             {
-                Checkout = Status(id),
+                Checkout = checkouts.Status(id),
                 Reason = writer.Scalar("SELECT reason FROM reasons WHERE run=$0", id) as string,
             };
         }
@@ -161,15 +154,7 @@ public sealed partial class RunStore
     }
 
     /// <summary>Requests cancellation of a run owned by the caller.</summary>
-    public Run Cancel(string owner, string id)
-    {
-        Run result = CancelStored(owner, id);
-        if (result.State == "cancelling")
-            Active.Signal(id);
-        return result;
-    }
-
-    private Run CancelStored(string owner, string id) => writer.Write(
+    public Run Cancel(string owner, string id) => writer.Write(
         () =>
     {
         Run run = Get(owner, id);
@@ -178,7 +163,10 @@ public sealed partial class RunStore
             Change(id, run.State == "queued" ? "cancelled" : "cancelling");
             CloseInteraction(id, "cancelled");
         }
-        return Get(owner, id);
+        Run result = Get(owner, id);
+        if (result.State == "cancelling")
+            writer.AfterCommit(() => Active.Signal(id));
+        return result;
     }
     );
 

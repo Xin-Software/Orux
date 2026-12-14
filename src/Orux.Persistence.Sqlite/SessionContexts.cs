@@ -54,6 +54,7 @@ public sealed partial class RunStore
         );
         writer.Exec(
             """
+            UPDATE mutation_receipts SET value='' WHERE run IN retired_contexts;
             DELETE FROM context_values WHERE context IN retired_contexts;
             DELETE FROM reconciled WHERE source IN retired_contexts;
             DELETE FROM contexts WHERE id IN retired_contexts;

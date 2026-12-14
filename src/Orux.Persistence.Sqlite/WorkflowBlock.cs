@@ -78,6 +78,23 @@ public sealed partial class RunStore
         }
         );
 
+    private string? PriorMutation(string run, string visit, string key)
+    {
+        // Empty text cannot encode a JSON value. A retired receipt still prevents replay.
+        return writer.Rows(
+            "SELECT variable,value FROM mutation_receipts WHERE run=$0 AND visit=$1",
+            row => (Variable: row.GetString(0), Value: row.GetString(1)),
+            run,
+            visit
+        ).SingleOrDefault() switch
+        {
+            (null, _) => null,
+            (_, "") => throw new InvalidDataException("mutation_receipt_retired"),
+            var (name, value) when name == key => value,
+            _ => throw new InvalidDataException("mutation_receipt_conflict"),
+        };
+    }
+
     /// <summary>Applies a validated variable assignment and stores a mutation receipt.</summary>
     public string AssignTypedVariable(
         string run,
@@ -88,20 +105,8 @@ public sealed partial class RunStore
     ) => writer.Write(
         () =>
     {
-        if (writer.Scalar(
-            "SELECT value FROM mutation_receipts WHERE run=$0 AND visit=$1",
-            run,
-            visit
-        ) is string prior)
-        {
-            if (writer.Scalar(
-                "SELECT variable FROM mutation_receipts WHERE run=$0 AND visit=$1",
-                run,
-                visit
-            ) as string != variable.Key)
-                throw new InvalidDataException("mutation_receipt_conflict");
+        if (PriorMutation(run, visit, variable.Key) is string prior)
             return prior;
-        }
         string context = ContextId(run);
         bool scoped =
             variable.Scope == "session"
@@ -174,6 +179,13 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
+            if (name == "input")
+            {
+                if (Catalog.DesignFor(BlockVersion(run))?.Callable is not { } callable)
+                    return null;
+                string prompt = (string)writer.Scalar("SELECT prompt FROM runs WHERE id=$0", run)!;
+                return callable.Input.Type == "string" ? JsonSerializer.Serialize(prompt) : prompt;
+            }
             if (
                 name.StartsWith("vars.session.", StringComparison.Ordinal)
                 && writer.Scalar("SELECT 1 FROM contexts WHERE id=$0", run) != null

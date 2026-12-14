@@ -92,7 +92,7 @@ public sealed partial class RunStore
         )
             throw new InvalidOperationException("child_session_busy");
         writer.Exec("UPDATE runs SET session=$1 WHERE id=$0", child, session);
-        RequestCheckout(root, session);
+        checkouts.Request(root, session);
         Acquire(root, dispatch: false);
         AcquireContext(child);
     }

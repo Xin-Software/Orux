@@ -46,7 +46,7 @@ def exercise(state):
             assert values["vars.count"]==1 and values["ports.array.done"]==[42,1,0],values
         with sqlite3.connect(state/"orux.db") as db:
             keys=[r[0] for r in db.execute("SELECT name FROM block_values WHERE run=?",(rid,))]
-            assert not any(k in ("vars.count","array","convert","entry") or k.startswith("input.") for k in keys),keys
+            assert not any(k in ("input","vars.count","array","convert","entry") or k.startswith("input.") for k in keys),keys
     with host(state,True) as api:
         restored=pending(api,rid,1)[0]
         assert question["interactionId"]==restored["interactionId"]

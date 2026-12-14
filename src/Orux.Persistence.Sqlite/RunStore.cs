@@ -16,6 +16,7 @@ public sealed partial class RunStore
 {
     private readonly SqliteConnection db;
     private readonly SqliteWriteContext writer;
+    private readonly SessionCheckouts checkouts;
     private readonly bool captureEvidence;
     private readonly SqliteAccounting accounting;
     /// <summary>Gets the resource accounting service used by the store.</summary>
@@ -64,6 +65,7 @@ public sealed partial class RunStore
         // operation is still closing pipes and recording its settlement.
         db.CreateFunction<string, bool>("orux_active_operation", Active.HasOperation);
         writer = new(db);
+        checkouts = new(writer);
         accounting = new(writer, Limits, InvocationPolicyCurrent, Catalog, captureEvidence);
         Definitions = new SqliteWorkflowDefinitions(writer);
         long pages = databaseMiB * 1048576L / Convert.ToInt64(writer.Scalar("PRAGMA page_size"));

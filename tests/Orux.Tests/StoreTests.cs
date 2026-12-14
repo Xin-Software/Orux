@@ -34,6 +34,24 @@ public sealed class StoreTests : IDisposable
     )
     );
 
+    /// <summary>One faulty observer cannot undo or interrupt cancellation.</summary>
+    [Fact]
+    public void CancellationSurvivesObserverFailure()
+    {
+        var active = new ActiveRunRegistry();
+        using var ledger = new RunStore(Path.Combine(dir.FullName, "cancel.db"), active: active);
+        Run run = ledger.Admit("owner", new("echo", "orux-echo-v1", "hello", "k", null, "k"));
+        ledger.Next();
+        using ActiveRunRegistry.Lease first = active.RegisterOperation(run.RunId, "first", default);
+        using ActiveRunRegistry.Lease other = active.RegisterOperation(run.RunId, "next", default);
+        using CancellationTokenRegistration callback = first.Token.Register(
+            () => throw new InvalidOperationException()
+        );
+        Assert.Equal("cancelling", ledger.Cancel("owner", run.RunId).State);
+        Assert.True(other.Token.IsCancellationRequested);
+        Assert.Equal("cancelling", ledger.Get("owner", run.RunId).State);
+    }
+
     /// <summary>Checks approval isolation across operations of one occurrence.</summary>
     [Fact]
     public void RepeatedToolApprovalsBelongToDistinctOperationsOfOneOccurrence()
