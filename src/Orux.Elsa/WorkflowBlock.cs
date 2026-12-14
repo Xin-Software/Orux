@@ -49,392 +49,15 @@ public partial class WorkflowBlock : Activity
         OperationalLookup values = WorkflowValues.ReadOperational(c);
         try
         {
-            if (graph.UsesExplicitScheduling && row.Kind is not ("Race" or "Wait for settlement"))
-            {
-                BoundInputs inputs = Inputs(c, graph, row, values);
-                if (inputs.Contributions.Length > 0)
-                    db.BlockEvent(
-                        run,
-                        row.Id,
-                        c.Id,
-                        "operation.unsuccessful_inputs",
-                        new
-                        {
-                            inputs = inputs.Contributions.Select(
-                            p => new
-                            {
-                                input = p.Id,
-                                @case = p.Value is OperationalCancelled ? "cancelled" : "failure",
-                                evidence = p.Value switch
-                                {
-                                    OperationalFailure f => f.Evidence,
-                                    OperationalCancelled x => x.Evidence,
-                                    _ => null
-                                }
-                            }
-                        ).ToArray()
-                        }
-                    );
-                if (inputs.Value is OperationalFailure failure)
-                {
-                    if (row.RecoveryInput != null && inputs.Contributions.All(
-                        p => p.Id == "value" || p.Id.StartsWith(
-                        "value:",
-                        StringComparison.Ordinal
-                    ) || p.Id.StartsWith(
-                        "execution.",
-                        StringComparison.Ordinal
-                    )
-                    ))
-                        row = Recover(c, graph, row, failure);
-                    else
-                    {
-                        await Propagate(c, row, failure);
-                        return;
-                    }
-                }
-                else if (inputs.Value is OperationalCancelled cancelled)
-                {
-                    await Propagate(
-                    c,
-                    row,
-                    cancelled
-                );
-                    return;
-                }
-            }
+            var visit = new VisitPreparation(c, db, graph, run, values);
+            WorkflowRow? ready = await visit.Resolve(row);
+            if (ready == null)
+                return;
+            row = ready;
             var typed = new TypedWorkflow(graph, c.GetRequiredService<Catalog>());
-            if (c.GetProperty<string>("configuredRow") == null &&
-                (row.InferenceSettings is { Count: > 0 } || row.ToolArguments is { Count: > 0 }))
-            {
-                row = typed.ConfigureOperational(row, values);
-                c.GetRequiredService<Catalog>().Secrets.Reject(
-                    JsonSerializer.Serialize(
-                    row,
-                    WorkflowDesign.Json
-                )
-                );
-                c.SetProperty("configuredRow", JsonSerializer.Serialize(row, WorkflowDesign.Json));
-            }
-            if (graph.UsesExplicitScheduling)
-                c.SetProperty(
-                "configuredRow",
-                JsonSerializer.Serialize(
-                row,
-                WorkflowDesign.Json
-            )
-            );
-            var expanded = new Dictionary<string, string>(StringComparer.Ordinal);
-            string Input(string text)
-            {
-                if (expanded.TryGetValue(text, out string? previous))
-                    return previous;
-                string value;
-                string? evidence = null;
-                if (row.Value == null)
-                    value = WorkflowDesign.Human(row.Kind)
-                    ? typed.ResolveValue(
-                        new ValueBinding(
-                        "template",
-                        JsonSerializer.SerializeToElement(
-                        text
-                    )
-                    ),
-                        values
-                    ).GetString()! : text;
-                else
-                {
-                    JsonElement input = typed.ResolveValue(row.Value, values);
-                    typed.Input(row)?.Validate(input, row.Id + ".input");
-                    evidence = input.GetRawText();
-                    if (row.Kind == "Call workflow" && c.GetRequiredService<Catalog>().TryCallable(
-                        row.Tools![
-                        0
-                    ],
-                        out CallableWorkflow? callable
-                    ))
-                        value = callable.Input.Encode(input);
-                    else
-                        value = WorkflowDesign.Human(row.Kind)
-                            || row.Kind is "Managed Agent" or "Managed Inference"
-                                or "Intelligent Dispatch"
-                            ? input.GetString()!
-                            : input.GetRawText();
-                    if (value.Length > (typed.Input(
-                        row
-                    )?.ContainsContext == true ? typed.Input(
-                        row
-                    )!.MaximumBytes : 8192))
-                        throw new InvalidDataException(
-                        "Activity input exceeds size limit."
-                    );
-                }
-                if (text == row.Text)
-                    db.VisitInput(
-                    c.Id,
-                    "input",
-                    evidence ?? JsonSerializer.Serialize(
-                    value
-                )
-                );
-                if (row.Kind == "Condition" && text == (row.Operand ?? ""))
-                    db.VisitInput(
-                    c.Id,
-                    "operand",
-                    value
-                );
-                expanded[text] = value;
-                return value;
-            }
-            BlockDescriptor descriptor = c.GetRequiredService<Catalog>().Activities[row.Kind];
-            if (!c.GetRequiredService<Catalog>().Grants(
-                descriptor
-            ))
-                throw new InvalidOperationException(
-                "activity_grant_denied"
-            );
-            if (descriptor.GrantType != null)
-                c.GetRequiredService<IResourceUse>().RecordResource(
-                    run,
-                    c.GetRequiredService<Catalog>().Resources.Single(
-                    r => r.Type == descriptor.GrantType && r.Id == descriptor.GrantId
-                )
-                );
-            if (await Defer(c, row, Input(row.Text)))
-                return;
-            if (this is LoopBlock loop)
-            {
-                JsonElement input = typed!.ResolveValue(row.Value!, values);
-                typed.Input(row)!.Validate(input, row.Id + ".input");
-                await loop.Start(c, input);
-                return;
-            }
-            if (row.Kind == "Cancel")
-            {
-                await WorkflowCancellation.Signal(c, graph, row);
-                await Follow(c, row, "null", ["done"]);
-                return;
-            }
-            if (row.Kind == "Race")
-            {
-                if (c.WorkflowExecutionContext.GetProperty<string>("Orux:Race:" + row.Id) != null)
-                {
-                    await c.CompleteActivityWithOutcomesAsync("ignored");
-                    return;
-                }
-                // Native Cascade coalesces arrivals in one scheduling wave. Its
-                // scheduling producer is the first completion, including an
-                // operational case. Race never implicitly recovers a failure.
-                (WorkflowRow Row, WorkflowRoute Route) contribution = typed!.RaceInputs(
-                    row
-                ).Single(
-                    p => p.Row.Id == c.SchedulingActivityId
-                );
-                OperationalValue<JsonElement> operation = WorkflowValues.ReadOperational(
-                    c
-                )(
-                    TypedWorkflow.PortKey(
-                    contribution.Row,
-                    contribution.Route.Id
-                )
-                ) ?? throw new InvalidDataException(
-                    "Missing race contribution."
-                );
-                string port = operation is Successful<JsonElement> ? WorkflowOutcome.PortId(
-                    row.Id,
-                    contribution.Row.Id
-                ) : "operational";
-                c.WorkflowExecutionContext.SetProperty(
-                    "Orux:Race:" + row.Id,
-                    JsonSerializer.Serialize(
-                        new { visit = c.Id, source = contribution.Row.Id, port }
-                    )
-                );
-                await WorkflowCancellation.Signal(c, graph, row);
-                if (operation is Successful<JsonElement> value)
-                    await Follow(
-                    c,
-                    row,
-                    value.Value.GetRawText(),
-                    [port]
-                );
-                else await Propagate(c, row, operation);
-                return;
-            }
-            if (row.Kind == "Wait for settlement")
-            {
-                string key = "Orux:Settlement:" + row.Id;
-                string? leader = c.WorkflowExecutionContext.GetProperty<string>(key);
-                if (leader != null && leader != c.Id)
-                {
-                    await c.CompleteActivityWithOutcomesAsync("ignored");
-                    return;
-                }
-                c.WorkflowExecutionContext.SetProperty(key, c.Id);
-                if (WorkflowCancellation.Settled(c))
-                    await CompleteSettlement(c, graph, row);
-                else c.CreateBookmark(
-                    new CreateBookmarkArgs
-                    {
-                        BookmarkName = WorkflowCancellation.SettlementBookmark,
-                        Callback = ResumeSettlement
-                    }
-                );
-                return;
-            }
-            if (row.Kind == "Workflow Input")
-            {
-                JsonElement admitted = typed.ResolveValue(
-                    new ValueBinding(
-                    "reference",
-                    Source: "input"
-                ),
-                    values
-                );
-                await Follow(c, row, admitted.GetRawText(), ["done"]);
-                return;
-            }
-            if (row.Kind == "Return")
-            {
-                JsonElement returned = typed.ResolveValue(row.Value!, values);
-                typed.Input(row)!.Validate(returned, row.Id + ".input");
-                EnsureReturnSettled(c);
-                db.VisitInput(c.Id, "input", returned.GetRawText());
-                await Follow(c, row, returned.GetRawText(), ["done"]);
-                return;
-            }
-            if (row.Kind == "Set variable")
-            {
-                JsonElement operand = typed.ResolveValue(row.Value!, values);
-                db.VisitInput(c.Id, "input", operand.GetRawText());
-                WorkflowVariable variable = typed.Variable(row);
-                string assigned = graph.UsesExplicitScheduling && variable.Scope == "run"
-                    ? WorkflowValues.Assign(c, graph, variable, operand, row.Op == "add")
-                    : db.AssignTypedVariable(run, c.Id, variable, operand, row.Op == "add");
-                await Follow(c, row, assigned, ["done"]);
-                return;
-            }
-            if (row.Kind == "Condition")
-            {
-                JsonElement left = typed.ResolveValue(row.Value!, values);
-                JsonElement right = row.Right == null ? default : typed.ResolveValue(
-                    row.Right,
-                    values
-                );
-                if (row.Right != null)
-                    TypedWorkflow.Comparison(
-                    typed.SourceSchema(
-                    row.Value!.Source!
-                )
-                ).Validate(
-                    right,
-                    row.Id + ".right"
-                );
-                db.VisitInput(c.Id, "input", left.GetRawText());
-                if (row.Right != null)
-                    db.VisitInput(c.Id, "operand", right.GetRawText());
-                bool matches = row.Op switch
-                {
-                    "isNull" => left.ValueKind == JsonValueKind.Null,
-                    "isNotNull" => left.ValueKind != JsonValueKind.Null,
-                    "greater" => left.GetDecimal() > right.GetDecimal(),
-                    "atLeast" => left.GetDecimal() >= right.GetDecimal(),
-                    "equals" => JsonElement.DeepEquals(left, right),
-                    _ => throw new InvalidDataException("Unsupported comparison.")
-                };
-                string outcome = matches ? "true" : "false";
-                await Follow(c, row, outcome, [outcome]);
-                return;
-            }
-            if (row.Kind is "Construct Object" or "Construct Array" or "Convert"
-                or "Fallback" or "Format text")
-            {
-                JsonElement result = typed.ResolveValue(row.Value!, values);
-                typed.Output(row).Validate(result, row.Id + ".result");
-                await Follow(c, row, result.GetRawText(), ["done"]);
-                return;
-            }
-            if (graph.UsesExplicitScheduling && Operation != null && this is ModuleActivity)
-            {
-                await StartOperation(c, row, Input(row.Text));
-                return;
-            }
-            if (this is ITypedModuleActivity native)
-            {
-                JsonElement input = typed.ResolveValue(row.Value!, values);
-                typed.Input(row)!.Validate(input, row.Id + ".input");
-                db.VisitInput(c.Id, "input", input.GetRawText());
-                (JsonElement value, string? outcome) = await native.InvokeValue(c, input);
-                if (!descriptor.Exits.Contains(
-                    outcome
-                ))
-                    throw new InvalidDataException(
-                    "Invalid activity outcome."
-                );
-                await Follow(c, row, value.GetRawText(), [outcome]);
-                return;
-            }
-            if (this is DynamicModuleActivity module)
-            {
-                (string Output, string Outcome) result = await module.InvokeAsync(
-                    c,
-                    Input(
-                    row.Text
-                )
-                );
-                if (!(typed.ProjectsCallableOutcomes(
-                    row
-                ) ? typed.DeclaredOutcomes(
-                    row
-                ).Any(
-                    o => o.Id == result.Outcome
-                ) : descriptor.Exits.Contains(
-                    result.Outcome
-                )) || result.Output.Length > (typed.Output(
-                    row,
-                    result.Outcome
-                ).ContainsContext ? typed.Output(
-                    row,
-                    result.Outcome
-                ).MaximumBytes : 8192))
-                    throw new InvalidDataException("invalid_activity_result");
-                await Follow(c, row, result.Output, [result.Outcome]);
-                return;
-            }
-            if (WorkflowDesign.Human(row.Kind))
-            {
-                bool initial = graph.Start == row.Id && values(row.Id) == null;
-                if (initial && !(row.Kind == "Confirmation"
-                    && c.GetRequiredService<IWorkflowInvocations>().IsChild(run)))
-                {
-                    await HumanAnswer(c, row, c.GetWorkflowInput<string>("prompt") ?? "");
-                    return;
-                }
-                string[] options =
-                    row.Kind == "Text input"
-                        ? []
-                        : row.Routes.Where(
-                            r => r.Id is not ("failed" or "operational")
-                        ).Select(
-                            r => r.Id
-                        ).ToArray();
-                db.StageQuestion(run, c.Id, row.Id, row.Kind, row.Title, Input(row.Text), options);
-                c.CreateBookmark(Resume);
-                return;
-            }
-            if (row.Kind is "Parallel" or "Join" or "Merge")
-            {
-                await Follow(
-                    c,
-                    row,
-                    "null",
-                    row.Kind == "Parallel" ? WorkflowDesign.Ports(
-                    row
-                ) : ["done"]
-                );
-                return;
-            }
-            throw new InvalidOperationException("Unsupported typed workflow activity.");
+            visit.Configure(ref row, typed);
+            BlockDescriptor descriptor = visit.Authorize(row);
+            await new BlockVisit(this, c, db, graph, run, values).Execute(row, typed, descriptor);
         }
         catch (Exception e)
             when (e is not OperationCanceledException
@@ -634,50 +257,13 @@ public partial class WorkflowBlock : Activity
         Catalog catalog = c.GetRequiredService<Catalog>();
         WorkflowDesign graph = catalog.DesignFor(db.BlockVersion(run))!;
         var typed = new TypedWorkflow(graph, catalog);
-        if (graph.UsesExplicitScheduling && exits.Any(
-            exit => exit is "operational" or "failed" || !row.Routes.Any(
-            r => r.Id == exit
-        )
-        ))
-            throw new InvalidOperationException(
-                "An activity cannot publish success on an operational or undeclared outcome."
-            );
-        if (graph.UsesExplicitScheduling && (exits.Distinct().Count() != exits.Length ||
-            (row.Kind == "Parallel"
-                ? !exits.ToHashSet().SetEquals(
-                    row.Routes.Where(
-                    r => r.Id is not ("failed" or "operational")
-                ).Select(
-                    r => r.Id
-                )
-                )
-                : exits.Length != 1)))
-            throw new InvalidDataException(
-                "Only Parallel may activate multiple execution outcomes."
-            );
-        JsonElement element;
-        {
-            output = row.Kind switch
-            {
-                "Parallel" => "null",
-                "Confirmation" => exits.Single() == "approve" ? "true" : "false",
-                "Choice" => row.Routes.Single(r => r.Id == exits.Single())
-                    .Output?.Value.GetRawText()
-                    ?? throw new InvalidDataException("Missing Choice output value."),
-                "Text input" or "Managed Agent" or "Managed Inference"
-                    when row.ResponseSchema == null => JsonSerializer.Serialize(output),
-                _ => output
-            };
-            element = JsonSerializer.Deserialize<JsonElement>(output);
-            foreach (string exit in exits) typed.Output(
-                row,
-                exit
-            ).Validate(
-                element,
-                row.Id + "." + exit
-            );
-            catalog.Secrets.Reject(output);
-        }
+        if (graph.UsesExplicitScheduling)
+            ValidateExits(row, exits);
+        output = EncodeOutput(row, output, exits);
+        JsonElement element = JsonSerializer.Deserialize<JsonElement>(output);
+        foreach (string exit in exits)
+            typed.Output(row, exit).Validate(element, row.Id + "." + exit);
+        catalog.Secrets.Reject(output);
         foreach (string exit in exits) db.VisitOutput(c.Id, output, exit);
         WorkflowValues.Output(c, graph, row, exits, new Successful<JsonElement>(element));
 
@@ -689,23 +275,7 @@ public partial class WorkflowBlock : Activity
         {
             if (route.To == "$finish")
             {
-                if (row.Kind != "Return")
-                    throw new InvalidOperationException(
-                    "Only Return completes a workflow."
-                );
-                JsonElement returned = JsonSerializer.Deserialize<JsonElement>(output);
-                typed.ReturnContract(row).Validate(returned, row.Id + ".return");
-                catalog.Secrets.Reject(output);
-                if (output.Length > (typed.ReturnContract(
-                    row
-                ).ContainsContext ? typed.ReturnContract(
-                    row
-                ).MaximumBytes : 8192))
-                    throw new InvalidDataException(
-                    "Workflow result exceeds size limit."
-                );
-                db.SetReply(run, c.Id, row.Outcome);
-                c.WorkflowExecutionContext.Output["result"] = returned;
+                CompleteReturn(c, db, run, row, output, typed, catalog);
             }
             else db.RouteInput(run, row.Id, route.To!, "", route.Grants, false);
             db.BlockEvent(
@@ -725,4 +295,64 @@ public partial class WorkflowBlock : Activity
         await c.CompleteActivityWithOutcomesAsync(exits);
     }
 
+    private static void ValidateExits(WorkflowRow row, string[] exits)
+    {
+        if (exits.Any(
+            exit => exit is "operational" or "failed"
+            || !row.Routes.Any(r => r.Id == exit)
+        ))
+            throw new InvalidOperationException(
+                "An activity cannot publish success on an operational or undeclared outcome."
+            );
+        if (exits.Distinct().Count() != exits.Length ||
+            (row.Kind == "Parallel"
+                ? !exits.ToHashSet().SetEquals(
+                    row.Routes.Where(r => r.Id is not ("failed" or "operational")).Select(r => r.Id)
+                )
+                : exits.Length != 1))
+            throw new InvalidDataException(
+                "Only Parallel may activate multiple execution outcomes."
+            );
+    }
+
+    private static string EncodeOutput(WorkflowRow row, string output, string[] exits) =>
+        row.Kind switch
+        {
+            "Parallel" => "null",
+            "Confirmation" => exits.Single() == "approve" ? "true" : "false",
+            "Choice" => row.Routes.Single(r => r.Id == exits.Single())
+                .Output?.Value.GetRawText()
+                ?? throw new InvalidDataException("Missing Choice output value."),
+            "Text input" or "Managed Agent" or "Managed Inference"
+                when row.ResponseSchema == null => JsonSerializer.Serialize(output),
+            _ => output
+        };
+    private static void CompleteReturn(
+        ActivityExecutionContext c,
+        IBlockState db,
+        string run,
+        WorkflowRow row,
+        string output,
+        TypedWorkflow typed,
+        Catalog catalog
+    )
+    {
+        if (row.Kind != "Return")
+            throw new InvalidOperationException(
+            "Only Return completes a workflow."
+        );
+        JsonElement returned = JsonSerializer.Deserialize<JsonElement>(output);
+        typed.ReturnContract(row).Validate(returned, row.Id + ".return");
+        catalog.Secrets.Reject(output);
+        if (output.Length > (typed.ReturnContract(
+            row
+        ).ContainsContext ? typed.ReturnContract(
+            row
+        ).MaximumBytes : 8192))
+            throw new InvalidDataException(
+            "Workflow result exceeds size limit."
+        );
+        db.SetReply(run, c.Id, row.Outcome);
+        c.WorkflowExecutionContext.Output["result"] = returned;
+    }
 }

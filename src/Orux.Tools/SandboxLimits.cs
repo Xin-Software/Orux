@@ -17,12 +17,14 @@ public sealed record SandboxLimits(
     /// <summary>Reads and validates configured sandbox limits.</summary>
     public static SandboxLimits From(IConfiguration config)
     {
-        int Limit(string key, int fallback, int min, int max) =>
-            config[key] == null
-                ? fallback
-                : int.TryParse(config[key], out int n) && n >= min && n <= max
-                    ? n
-                    : throw new InvalidDataException($"{key} must be between {min} and {max}.");
+        int Limit(string key, int fallback, int min, int max)
+        {
+            if (config[key] == null)
+                return fallback;
+            if (int.TryParse(config[key], out int n) && n >= min && n <= max)
+                return n;
+            throw new InvalidDataException($"{key} must be between {min} and {max}.");
+        }
         return new(
             Limit("Sandbox:MemoryMiB", 256, 32, 2048),
             Limit("Sandbox:CpuSeconds", 5, 1, 30),

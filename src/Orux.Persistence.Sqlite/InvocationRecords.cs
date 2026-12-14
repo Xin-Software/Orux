@@ -154,77 +154,7 @@ public sealed partial class RunStore
                  SELECT * FROM tools WHERE $1 IS NULL OR started>$2 OR (started=$2 AND id>$1)
                  ORDER BY started,id LIMIT $3
                 """,
-                r => new ToolInvocationRecord(
-                    r.GetString(
-                    0
-                ),
-                    r.GetString(
-                    1
-                ),
-                    Text(
-                    r,
-                    2
-                ),
-                    Text(
-                    r,
-                    3
-                ),
-                    r.GetString(
-                    4
-                ),
-                    r.GetString(
-                    5
-                ),
-                    Text(
-                        r,
-                        6
-                    ),
-                    r.GetBoolean(
-                        7
-                    ),
-                    r.GetBoolean(
-                        8
-                    ) || !r.IsDBNull(
-                        6
-                    ) && !r.GetBoolean(
-                        7
-                    ) && !r.GetBoolean(
-                        9
-                    ),
-                    r.GetString(
-                        4
-                    ) == "uncertain" || Text(
-                        r,
-                        11
-                    ) is "uncertain" or "interrupted" && !r.GetBoolean(
-                        8
-                    ) && (r.GetBoolean(
-                        7
-                    ) || r.GetBoolean(
-                        9
-                    )),
-                    r.GetBoolean(
-                        9
-                    ),
-                    r.GetString(
-                        15
-                    ),
-                    r.GetString(
-                        12
-                    ),
-                    Text(
-                        r,
-                        13
-                    ),
-                    Text(
-                        r,
-                        14
-                    ),
-                    Text(
-                        r,
-                        16
-                    )
-                ),
+                ReadToolInvocation,
                 run,
                 after,
                 start,
@@ -305,4 +235,31 @@ public sealed partial class RunStore
     ) ? null : r.GetInt64(
         index
     );
+
+    private static ToolInvocationRecord ReadToolInvocation(SqliteDataReader row)
+    {
+        bool intent = row.GetBoolean(7);
+        bool done = row.GetBoolean(8);
+        bool approved = row.GetBoolean(9);
+        bool interrupted = Text(row, 11) is "uncertain" or "interrupted";
+        bool pending = interrupted && !done && (intent || approved);
+        return new(
+            row.GetString(0),
+            row.GetString(1),
+            Text(row, 2),
+            Text(row, 3),
+            row.GetString(4),
+            row.GetString(5),
+            Text(row, 6),
+            intent,
+            done || !row.IsDBNull(6) && !intent && !approved,
+            row.GetString(4) == "uncertain" || pending,
+            approved,
+            row.GetString(15),
+            row.GetString(12),
+            Text(row, 13),
+            Text(row, 14),
+            Text(row, 16)
+        );
+    }
 }

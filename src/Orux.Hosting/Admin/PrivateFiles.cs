@@ -33,7 +33,8 @@ internal static class PrivateFiles
                 return false;
             throw new IOException($"Cannot inspect {path}");
         }
-        if (stat.Owner != geteuid() || stat.Mode != (directory ? 0x41c0 : 0x8180)
+        int expectedMode = directory ? 0x41c0 : 0x8180;
+        if (stat.Owner != geteuid() || stat.Mode != expectedMode
             || (!directory && stat.Links != 1))
             throw new InvalidDataException(
                 $"Unsafe ownership, type or permissions on {path} "
@@ -61,19 +62,25 @@ internal static class PrivateFiles
                     continue;
                 throw new IOException($"Cannot inspect {parent}");
             }
-            bool systemOwner = metadata.Owner == 0 || metadata.Owner == root.Owner
-                && parent is "/" or "/home" or "/var" or "/var/home" or "/tmp" or "/var/tmp";
-            bool stickyRoot =
-                (systemOwner || metadata.Owner == geteuid()) && (metadata.Mode & 0x200) != 0;
-            if ((metadata.Mode & 0xf000) != 0x4000 || !systemOwner && metadata.Owner != geteuid()
-                || (metadata.Mode & 0x12) != 0 && !stickyRoot)
-                throw new InvalidDataException(
-                    $"Untrusted application directory ancestor: {parent}"
-                );
+            CheckParent(parent, metadata, root);
         }
         Directory.CreateDirectory(path, DirectoryMode);
         Skills.CheckPath(path);
         Check(path, true);
+    }
+
+    private static readonly HashSet<string> SystemParents =
+        ["/", "/home", "/var", "/var/home", "/tmp", "/var/tmp"];
+
+    private static void CheckParent(string parent, Stat metadata, Stat root)
+    {
+        bool systemOwner = metadata.Owner == 0 ||
+            metadata.Owner == root.Owner && SystemParents.Contains(parent);
+        bool trustedOwner = systemOwner || metadata.Owner == geteuid();
+        bool stickyRoot = trustedOwner && (metadata.Mode & 0x200) != 0;
+        if ((metadata.Mode & 0xf000) != 0x4000 || !trustedOwner ||
+            (metadata.Mode & 0x12) != 0 && !stickyRoot)
+            throw new InvalidDataException($"Untrusted application directory ancestor: {parent}");
     }
 
     internal static FileStream Create(string path) =>

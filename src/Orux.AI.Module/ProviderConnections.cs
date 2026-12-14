@@ -67,6 +67,38 @@ internal sealed record Connection(
         "Named inference connection"
     )
     { Capabilities = new ConnectionCapabilities(Adapter, Authenticated) };
+
+    internal static Connection Read(
+        IConfigurationSection section,
+        Dictionary<string, INamedInferenceProvider> adapters
+    )
+    {
+        string? type = section["type"];
+        string? key = section["credential"];
+        if (type == null
+            || !adapters.TryGetValue(type, out INamedInferenceProvider? adapter)
+            || adapter.UsesApiKey != (key != null))
+            throw new InvalidDataException(
+                $"Invalid providers.{section.Key}.type or credential reference."
+            );
+
+        string url = section["base_url"] ?? adapter.DefaultEndpoint.AbsoluteUri;
+        if (!Uri.TryCreate(url.TrimEnd('/') + "/", UriKind.Absolute, out Uri? uri)
+            || !ValidEndpoint(uri))
+            throw new InvalidDataException(
+                $"Invalid providers.{section.Key} type, endpoint or credential reference."
+            );
+
+        if (uri.AbsolutePath == "/")
+            uri = new(uri, "v1/");
+        return new(section.Key, adapter, uri, key, section["secret"]);
+    }
+    private static bool ValidEndpoint(Uri uri)
+    {
+        if (uri.UserInfo != "" || uri.Query != "" || uri.Fragment != "")
+            return false;
+        return uri.Scheme == "https" || uri.Scheme == "http" && uri.IsLoopback;
+    }
 }
 
 internal sealed class ProviderConnections : IModelDiscovery, IDisposable
@@ -76,15 +108,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
         new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }
     )
     { Timeout = Timeout.InfiniteTimeSpan };
-    private readonly HttpClient directory = new(
-        new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }
-    )
-    {
-        Timeout = TimeSpan.FromSeconds(5),
-        MaxResponseContentBufferSize = 512 * 1024
-    };
-    private readonly ProtectedValues secrets;
-    private readonly Dictionary<string, (DateTimeOffset At, object Models)> discovery = [];
+    private readonly ModelDiscovery discovery;
     private sealed record Entry(IChatClient Client) { public int Uses; public long Touched; }
     private readonly Dictionary<(string, string), Entry> clients = [];
     private long clock;
@@ -95,33 +119,10 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
         ProtectedValues secrets
     )
     {
-        this.secrets = secrets;
+        discovery = new ModelDiscovery(connections, secrets);
         var adapters = providers.OfType<INamedInferenceProvider>().ToDictionary(p => p.Id);
         foreach (IConfigurationSection section in config.GetSection("Connections").GetChildren())
-        {
-            string? type = section["type"];
-            string? key = section["credential"];
-            if (type == null
-                || !adapters.TryGetValue(type, out INamedInferenceProvider? adapter)
-                || adapter.UsesApiKey != (key != null))
-                throw new InvalidDataException(
-                    $"Invalid providers.{section.Key}.type or credential reference."
-                );
-
-            string url = section["base_url"] ?? adapter.DefaultEndpoint.AbsoluteUri;
-            if (!Uri.TryCreate(url.TrimEnd('/') + "/", UriKind.Absolute, out Uri? uri)
-                || uri.UserInfo != ""
-                || uri.Query != ""
-                || uri.Fragment != ""
-                || uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback))
-                throw new InvalidDataException(
-                    $"Invalid providers.{section.Key} type, endpoint or credential reference."
-                );
-
-            if (uri.AbsolutePath == "/")
-                uri = new(uri, "v1/");
-            connections.Add(section.Key, new(section.Key, adapter, uri, key, section["secret"]));
-        }
+            connections.Add(section.Key, Connection.Read(section, adapters));
     }
     internal void Register(Catalog catalog)
     {
@@ -134,7 +135,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
 
     internal static bool ModelId(string? model) =>
         model is { Length: > 0 and <= 128 }
-        && model.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or ':' or '/');
+        && model.All(c => char.IsAsciiLetterOrDigit(c) || "-_.:/".Contains(c));
 
     internal bool NativeSchema(string name, string model) =>
         connections.TryGetValue(name, out Connection? c)
@@ -165,13 +166,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
         if (!connection.Authenticated)
             throw new InvalidDataException("provider_authentication_required");
 
-        if (!ModelId(model)
-            || output is < 1 or > 16384
-            || contextBytes is < 256 or > ExecutionLimits.MaximumContextBytes
-            || temperature is < 0 or > 2
-            || reasoning != null && (!connection.Adapter.SupportsReasoning
-                || reasoning is not ("low" or "medium" or "high" or "none")))
-            throw new InvalidDataException("invalid_model_settings");
+        ValidateSettings(connection, model, output, contextBytes, temperature, reasoning);
 
         Action<ChatOptions>? configure = connection.Adapter.PrepareOptions(
             model,
@@ -221,6 +216,54 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
         }
     }
 
+    private static void ValidateSettings(
+        Connection connection,
+        string model,
+        int output,
+        int contextBytes,
+        float? temperature,
+        string? reasoning
+    )
+    {
+        if (!ModelId(model) || output is < 1 or > 16384)
+            throw new InvalidDataException("invalid_model_settings");
+        if (contextBytes is < 256 or > ExecutionLimits.MaximumContextBytes
+            || temperature is < 0 or > 2)
+            throw new InvalidDataException("invalid_model_settings");
+        if (reasoning != null && !connection.Adapter.SupportsReasoning)
+            throw new InvalidDataException("invalid_model_settings");
+        if (reasoning != null && reasoning is not ("low" or "medium" or "high" or "none"))
+            throw new InvalidDataException("invalid_model_settings");
+    }
+
+    public Task<object> List(string name, bool refresh, CancellationToken ct) =>
+        discovery.List(name, refresh, ct);
+    public void Dispose()
+    {
+        lock (clients)
+        {
+            foreach (Entry e in clients.Values) e.Client.Dispose();
+            clients.Clear();
+        }
+        http.Dispose();
+        discovery.Dispose();
+    }
+}
+
+internal sealed class ModelDiscovery(
+    Dictionary<string, Connection> connections,
+    ProtectedValues secrets
+) : IDisposable
+{
+    private readonly HttpClient directory = new(
+        new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }
+    )
+    {
+        Timeout = TimeSpan.FromSeconds(5),
+        MaxResponseContentBufferSize = 512 * 1024
+    };
+    private readonly Dictionary<string, (DateTimeOffset At, object Models)> discovery = [];
+
     public async Task<object> List(string name, bool refresh, CancellationToken ct)
     {
         if (!connections.TryGetValue(name, out Connection? c))
@@ -256,7 +299,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
                     models = Array.Empty<object>()
                 };
 
-            var models = ids.Take(256).Where(ModelId).Distinct().Select(
+            var models = ids.Take(256).Where(ProviderConnections.ModelId).Distinct().Select(
                 id =>
                 {
                     secrets.Reject(id);
@@ -277,22 +320,18 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
                 models = Array.Empty<object>()
             };
         }
-        catch (Exception e) when (!ct.IsCancellationRequested
-            && e is HttpRequestException or OperationCanceledException or JsonException
-                or InvalidOperationException or KeyNotFoundException)
+        catch (Exception e) when (!ct.IsCancellationRequested && Unavailable(e))
         {
             return new { provider = name, status = "unavailable", models = Array.Empty<object>() };
         }
     }
 
-    public void Dispose()
+    private static bool Unavailable(Exception error) => error switch
     {
-        lock (clients)
-        {
-            foreach (Entry e in clients.Values) e.Client.Dispose();
-            clients.Clear();
-        }
-        http.Dispose();
-        directory.Dispose();
-    }
+        HttpRequestException or OperationCanceledException or JsonException => true,
+        InvalidOperationException or KeyNotFoundException => true,
+        _ => false
+    };
+
+    public void Dispose() => directory.Dispose();
 }

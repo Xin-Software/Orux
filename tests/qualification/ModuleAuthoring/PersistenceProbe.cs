@@ -171,9 +171,12 @@ public class PersistenceTiming<T> : DispatchProxy where T : class
                 ]
                 ).ToArray(),
                     variables = context?.ActivityExecutionContexts.Sum(c => c.Variables.Count()),
-                    resultBytes = result is string text ? System.Text.Encoding.UTF8.GetByteCount(
-                    text
-                ) : result is byte[] bytes ? bytes.Length : (int?)null
+                    resultBytes = result switch
+                    {
+                        string text => System.Text.Encoding.UTF8.GetByteCount(text),
+                        byte[] bytes => bytes.Length,
+                        _ => (int?)null
+                    }
                 }
             );
         }

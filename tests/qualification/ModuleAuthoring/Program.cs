@@ -2,20 +2,7 @@ using Orux.Hosting;
 using Orux.Workflows;
 using Qualification;
 
-List<IOruxModule> modules = args.Contains("--pause-background-completion")
-    ? [new ManifestModule(false, false, false), new BackgroundResumeGate()]
-    : args.Contains("--crash-background-receipt")
-        ? [new ManifestModule(false, false, false), new BackgroundReceiptCrash()]
-        : args.Contains("--crash-delivery") ? [new DeliveryCrash()]
-        : args.Contains("--omit") ? []
-        :
-        [
-            new ManifestModule(
-                args.Contains("--grant"),
-                args.Contains("--unsupported"),
-                args.Contains("--unsupported-attribute")
-            )
-        ];
+List<IOruxModule> modules = SelectModules(args);
 if (args.Contains("--ai"))
     modules.Add(new Orux.AI.AiModule());
 if (args.Contains("--completion-probe"))
@@ -27,3 +14,23 @@ if (args.Contains("--history-probe"))
 if (args.Contains("--persistence-probe"))
     modules.Add(new PersistenceProbe(args));
 await HostApplication.RunAsync(args.FirstOrDefault() == "--admin" ? args : [], modules: modules);
+
+static List<IOruxModule> SelectModules(string[] args)
+{
+    if (args.Contains("--pause-background-completion"))
+        return [new ManifestModule(false, false, false), new BackgroundResumeGate()];
+    if (args.Contains("--crash-background-receipt"))
+        return [new ManifestModule(false, false, false), new BackgroundReceiptCrash()];
+    if (args.Contains("--crash-delivery"))
+        return [new DeliveryCrash()];
+    if (args.Contains("--omit"))
+        return [];
+    return
+    [
+        new ManifestModule(
+            args.Contains("--grant"),
+            args.Contains("--unsupported"),
+            args.Contains("--unsupported-attribute")
+        )
+    ];
+}

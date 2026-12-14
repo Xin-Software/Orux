@@ -16,22 +16,9 @@ public sealed partial class RunStore
     ) => writer.Write(
         () =>
     {
-        if (type == "activity.started" && TreeActivityCharges(run) >= Limits.Activities)
-            throw new InvalidOperationException("activity_limit");
         if (type == "activity.started")
-            writer.Exec(
-                "INSERT INTO activity_charges VALUES($0,1) " +
-                "ON CONFLICT(run) DO UPDATE SET activations=activations+1",
-                run
-            );
-        string status = type switch
-        {
-            "activity.started" => "running",
-            "activity.failed" => "faulted",
-            "activity.cancelled" => "cancelled",
-            "activity.waiting" => "suspended",
-            _ => "completed"
-        };
+            ChargeActivation(run);
+        string status = ActivityStatus(type);
         string now = Now();
         if (authored && ownerOccurrence == null)
         {
@@ -78,4 +65,25 @@ public sealed partial class RunStore
         return 0;
     }
     );
+
+    private static string ActivityStatus(string type) =>
+        type switch
+        {
+            "activity.started" => "running",
+            "activity.failed" => "faulted",
+            "activity.cancelled" => "cancelled",
+            "activity.waiting" => "suspended",
+            _ => "completed"
+        };
+
+    private void ChargeActivation(string run)
+    {
+        if (TreeActivityCharges(run) >= Limits.Activities)
+            throw new InvalidOperationException("activity_limit");
+        writer.Exec(
+            "INSERT INTO activity_charges VALUES($0,1) " +
+            "ON CONFLICT(run) DO UPDATE SET activations=activations+1",
+            run
+        );
+    }
 }

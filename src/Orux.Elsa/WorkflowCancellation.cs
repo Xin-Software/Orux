@@ -188,13 +188,16 @@ internal static class WorkflowCancellation
         // they are passive only for the exact instance holding the bookmark.
         HashSet<string?> waiting = context.WorkflowExecutionContext.Bookmarks
             .Where(b => b.Name == SettlementBookmark).Select(b => b.ActivityInstanceId).ToHashSet();
+        bool Unsettled(ActivityExecutionContext c)
+        {
+            if (c.Status is ActivityStatus.Pending or ActivityStatus.Faulted)
+                return true;
+            return c.Status == ActivityStatus.Running && c.Activity is not SettlementBlock
+                && !waiting.Contains(c.Id);
+        }
         return !context.WorkflowExecutionContext.Scheduler.HasAny &&
             !context.WorkflowExecutionContext.ActivityExecutionContexts.Any(
-                c => !ancestors.Contains(
-                c.Id
-            ) && (c.Status is ActivityStatus.Pending or ActivityStatus.Faulted ||
-                c.Status == ActivityStatus.Running && c.Activity is not SettlementBlock &&
-                !waiting.Contains(c.Id))
+                c => !ancestors.Contains(c.Id) && Unsettled(c)
             ) &&
             !context.GetRequiredService<IWorkflowInvocations>().HasUnsettledChildren(
                 context.ExecutionRunId()

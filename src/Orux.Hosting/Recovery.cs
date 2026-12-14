@@ -47,6 +47,12 @@ public static class Recovery
             409,
             "version_mismatch"
         );
+        ObserveTerminalState(db, run, state);
+        return db.InspectForOperator(id);
+    }
+
+    private static void ObserveTerminalState(RunStore db, Run run, WorkflowState state)
+    {
         switch (state.SubStatus)
         {
             case WorkflowSubStatus.Cancelled:
@@ -75,6 +81,5 @@ public static class Recovery
             default:
                 throw new ApiError(409, "independent_evidence_required");
         }
-        return db.InspectForOperator(id);
     }
 }

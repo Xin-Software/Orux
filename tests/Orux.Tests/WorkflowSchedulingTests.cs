@@ -145,26 +145,18 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             )]
             ),
             Rows = graph.Rows.Select(
-                r => r.Id == "left"
-                ? r with
+                r => r.Id switch
                 {
-                    Kind = "Set variable",
-                    Variable = "shared",
-                    Op = "set",
-                    Value = new(
-                    "literal",
-                    Json(
-                    "\"updated\""
-                )
-                )
+                    "left" => r with
+                    {
+                        Kind = "Set variable",
+                        Variable = "shared",
+                        Op = "set",
+                        Value = new("literal", Json("\"updated\""))
+                    },
+                    "right" => r with { RecoveryInput = new("reference", Source: "vars.shared") },
+                    _ => r
                 }
-                : r.Id == "right" ? r with
-                {
-                    RecoveryInput = new(
-                    "reference",
-                    Source: "vars.shared"
-                )
-                } : r
             ).ToArray()
         };
         Assert.Contains(
@@ -389,13 +381,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 "Propagate",
                 "op-return"
             )]
-        }, graph.Rows[
-            2
-        ], graph.Rows[
-            3
-        ], graph.Rows[
-            4
-        ] with { Kind = "Merge" }, graph.Rows[
+        }, graph.Rows[2], graph.Rows[3], graph.Rows[4] with { Kind = "Merge" }, graph.Rows[
             5
         ] with { Value = new(
             "literal",
@@ -522,33 +508,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
         // Ten possible forward edges. Empty successor sets denote independent Returns.
         for (int mask = 0; mask < 1024; mask++)
         {
-            int bit = 0;
-            var rows = new List<WorkflowRow>();
-            for (int start = 0; start < 5; start++)
-            {
-                List<WorkflowRoute> edges = [];
-                for (int end = start + 1; end < 5; end++)
-                    if ((mask & (1 << bit++)) != 0)
-                        edges.Add(new($"p{end}", "Option", end.ToString()));
-                rows.Add(
-                    new(
-                    start.ToString(),
-                    "Node",
-                    edges.Count == 0 ? "Return" : "Choice",
-                    "",
-                    edges.Count == 0 ? [new("done", "Done", "$finish")] : edges.ToArray()
-                )
-                );
-            }
-            IEnumerable<string[]> Paths(string id)
-            {
-                if (id == "$finish")
-                    yield return [id];
-                else
-                    foreach (WorkflowRoute edge in rows[int.Parse(id)].Routes)
-                        foreach (string[] path in Paths(edge.To!))
-                            yield return [id, .. path];
-            }
+            List<WorkflowRow> rows = DagRows(mask);
             WorkflowDesign graph = Parallel() with { Rows = rows.ToArray() };
             WorkflowDesign reversed = graph with
             {
@@ -557,28 +517,57 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 row with { Routes = row.Routes.Reverse().ToArray() }
                 ).ToArray()
             };
-            foreach (ControlFlow? flow in new[] { ControlFlow.For(
-                graph
-            ), ControlFlow.For(
-                reversed
-            ) })
-                foreach (WorkflowRow row in rows)
-                {
-                    string[][] paths = Paths(row.Id).ToArray();
-                    string[] common = paths[
-                        0
-                    ].Where(
-                        id => paths.All(
-                        path => path.Contains(
-                        id
-                    )
-                    )
-                    ).ToArray();
-                    Assert.True(flow.Guaranteed[row.Id].SetEquals(common));
-                    if (row.Routes.Length > 1)
-                        Assert.Equal(common[1], flow.Derived[row.Id].To);
-                    else Assert.False(flow.Derived.ContainsKey(row.Id));
-                }
+            AssertPaths(ControlFlow.For(graph), rows);
+            AssertPaths(ControlFlow.For(reversed), rows);
+        }
+    }
+
+    private static List<WorkflowRow> DagRows(int mask)
+    {
+        int bit = 0;
+        var rows = new List<WorkflowRow>();
+        for (int start = 0; start < 5; start++)
+        {
+            List<WorkflowRoute> edges = [];
+            for (int end = start + 1; end < 5; end++)
+                if ((mask & (1 << bit++)) != 0)
+                    edges.Add(new($"p{end}", "Option", end.ToString()));
+            rows.Add(
+                new(
+                start.ToString(),
+                "Node",
+                edges.Count == 0 ? "Return" : "Choice",
+                "",
+                edges.Count == 0 ? [new("done", "Done", "$finish")] : edges.ToArray()
+            )
+            );
+        }
+        return rows;
+    }
+
+    private static void AssertPaths(ControlFlow flow, List<WorkflowRow> rows)
+    {
+        IEnumerable<string[]> Paths(string id)
+        {
+            if (id == "$finish")
+                yield return [id];
+            else
+                foreach (WorkflowRoute edge in rows[int.Parse(id)].Routes)
+                    foreach (string[] path in Paths(edge.To!))
+                        yield return [id, .. path];
+        }
+        foreach (WorkflowRow row in rows)
+        {
+            string[][] paths = Paths(row.Id).ToArray();
+            string[] common = paths[0].Where(
+                id => paths.All(
+                path => path.Contains(id)
+            )
+            ).ToArray();
+            Assert.True(flow.Guaranteed[row.Id].SetEquals(common));
+            if (row.Routes.Length > 1)
+                Assert.Equal(common[1], flow.Derived[row.Id].To);
+            else Assert.False(flow.Derived.ContainsKey(row.Id));
         }
     }
 
@@ -610,11 +599,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             )] },
                 graph.Rows[2] with { Routes = [new("done", "Done", "close")] }, graph.Rows[3],
                 new("close", "Close", "Merge", "", [new("done", "Done", "join")]),
-                graph.Rows[
-                    4
-                ] with { Kind = "Merge" }, graph.Rows[
-                    5
-                ] with { Value = new(
+                graph.Rows[4] with { Kind = "Merge" }, graph.Rows[5] with { Value = new(
                     "literal",
                     Json(
                     "\"ok\""
@@ -676,15 +661,12 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
         graph = graph with
         {
             Rows = [.. graph.Rows.Select(
-                row => row.Id == "join" ? row with { Routes = [new(
-                "done",
-                "Done",
-                "recover"
-            )] } :
-                row.Id == "ret" ? row with { Value = new(
-                    "reference",
-                    Source: "ports.recover.done"
-                ) } : row
+                row => row.Id switch
+                {
+                    "join" => row with { Routes = [new("done", "Done", "recover")] },
+                    "ret" => row with { Value = new("reference", Source: "ports.recover.done") },
+                    _ => row
+                }
             ),
                 new(
                     "recover",
@@ -745,9 +727,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                     "done",
                     "Done",
                     "ret"
-                )] }, graph.Rows[
-                    ^1
-                ] with { Value = new(
+                )] }, graph.Rows[^1] with { Value = new(
                     "literal",
                     Json(
                     "\"ok\""
@@ -788,9 +768,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 "Failed",
                 "stop"
             )] },
-                .. graph.Rows.Skip(
-                    2
-                ), new(
+                .. graph.Rows.Skip(2), new(
                     "stop",
                     "Stop",
                     "Return",
@@ -847,11 +825,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             Tools: [tool.Binding],
             ToolRevisions: new()
             {
-                [
-                tool.Binding
-            ] = catalog.ToolRevision(
-                tool.Binding
-            )!
+                [tool.Binding] = catalog.ToolRevision(tool.Binding)!
             },
             ToolArguments: argument ? new() { [tool.Binding] = new() { ["name"] = source } } : null,
             InferenceSettings: argument ? null : new() { ["model"] = source }
@@ -939,96 +913,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
         )
         );
         List<WorkflowRow> rows = [graph.Rows[^1] with { Value = new("literal", Json("\"ok\"")) }];
-        var port = new WorkflowPortValue(Json("""{"type":"null"}"""), Json("null"));
-        string Step(string kind, string target)
-        {
-            string id = "n" + rows.Count;
-            rows.Add(
-                new(
-                id,
-                id,
-                kind,
-                kind == "Text input" ? "?" : "",
-                [new(
-                "done",
-                "Done",
-                target
-            )]
-            )
-            );
-            return id;
-        }
-        string Split(string kind, params string[] targets)
-        {
-            string id = "n" + rows.Count;
-            rows.Add(
-                new(
-                id,
-                id,
-                kind,
-                kind == "Choice" ? "?" : "",
-                targets.Select(
-                (target, i) =>
-                new WorkflowRoute(
-                    "p" + i,
-                    "Option " + i,
-                    target,
-                    Output: kind == "Choice" ? port : null
-                )
-            ).ToArray()
-            )
-            );
-            return id;
-        }
-        string Region(int depth, string next)
-        {
-            if (depth == 0)
-                return next;
-            string close = Step("Merge", next);
-            return Split("Choice", Region(depth - 1, close), close);
-        }
-        string start = "ret";
-        if (shape == "wide")
-        {
-            string close = Step("Merge", start);
-            start = Split(
-                "Choice",
-                Enumerable.Range(
-                0,
-                16
-            ).Select(
-                _ => Step(
-                "Text input",
-                close
-            )
-            ).ToArray()
-            );
-        }
-        if (shape == "nested")
-            start = Region(12, start);
-        if (shape == "linear")
-            for (int i = 0; i < 32; i++) start = Step("Text input", start);
-        if (shape == "repeated")
-            for (int i = 0; i < 12; i++) start = Region(1, start);
-        if (shape is "parallel" or "mixed")
-            for (int i = 0; i < (shape == "parallel" ? 7 : 3); i++)
-            {
-                string join = Step("Join", start);
-                start = Split(
-                    "Parallel",
-                    Region(
-                    shape == "mixed" ? 2 : 0,
-                    Step(
-                    "Text input",
-                    join
-                )
-                ),
-                    Step(
-                    "Text input",
-                    join
-                )
-                );
-            }
+        string start = new PlanBuilder(rows).Build(shape);
         rows.Add(graph.Entry with { Routes = [new("done", "Done", start)] });
         graph = graph with { Rows = rows.ToArray() };
         Assert.Empty(graph.Check(catalog));
@@ -1053,18 +938,105 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             0,
             500
         ).Select(
-            _ => new ControlFlow(
-            graph
-        )
+            _ => new ControlFlow(graph)
         ).ToArray();
         output.WriteLine(
-            $"{shape} retained estimate {(GC.GetTotalMemory(
-            true
-        ) - baseline) / plans.Length} B"
+            $"{shape} retained estimate {(GC.GetTotalMemory(true) - baseline) / plans.Length} B"
         );
         GC.KeepAlive(plans);
         Measure("analysis", () => new ControlFlow(graph));
         Measure("validation", () => graph.Check(catalog));
         Measure("cached", () => ControlFlow.For(graph));
+    }
+
+    private sealed class PlanBuilder(List<WorkflowRow> rows)
+    {
+        private readonly WorkflowPortValue port = new(Json("""{"type":"null"}"""), Json("null"));
+
+        private string Step(string kind, string target)
+        {
+            string id = "n" + rows.Count;
+            rows.Add(
+                new(
+                id,
+                id,
+                kind,
+                kind == "Text input" ? "?" : "",
+                [new(
+                "done",
+                "Done",
+                target
+            )]
+            )
+            );
+            return id;
+        }
+        private string Split(string kind, params string[] targets)
+        {
+            string id = "n" + rows.Count;
+            rows.Add(
+                new(
+                id,
+                id,
+                kind,
+                kind == "Choice" ? "?" : "",
+                targets.Select(
+                (target, i) =>
+                new WorkflowRoute(
+                    "p" + i,
+                    "Option " + i,
+                    target,
+                    Output: kind == "Choice" ? port : null
+                )
+            ).ToArray()
+            )
+            );
+            return id;
+        }
+        private string Region(int depth, string next)
+        {
+            if (depth == 0)
+                return next;
+            string close = Step("Merge", next);
+            return Split("Choice", Region(depth - 1, close), close);
+        }
+
+        public string Build(string shape)
+        {
+            string start = "ret";
+            switch (shape)
+            {
+                case "wide":
+                    string close = Step("Merge", start);
+                    string[] targets = Enumerable.Range(0, 16)
+                        .Select(_ => Step("Text input", close)).ToArray();
+                    return Split("Choice", targets);
+                case "nested":
+                    return Region(12, start);
+                case "linear":
+                    for (int i = 0; i < 32; i++)
+                        start = Step("Text input", start);
+                    break;
+                case "repeated":
+                    for (int i = 0; i < 12; i++)
+                        start = Region(1, start);
+                    break;
+                case "parallel":
+                case "mixed":
+                    for (int i = 0; i < (shape == "parallel" ? 7 : 3); i++)
+                    {
+                        string join = Step("Join", start);
+                        start = Split(
+                            "Parallel",
+                            Region(shape == "mixed" ? 2 : 0, Step("Text input", join)),
+                            Step("Text input", join)
+                        );
+                    }
+                    break;
+                default:
+                    break;
+            }
+            return start;
+        }
     }
 }

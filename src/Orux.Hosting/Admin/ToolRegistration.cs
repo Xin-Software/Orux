@@ -47,7 +47,7 @@ internal sealed class ToolRegistration(string state, Catalog catalog)
                 r => r.Type == "tool" && r.Id == resource.Id && r.Revision != resource.Revision
             ))
                 throw new ApiError(409, "This tool name is in use. Choose a new name.");
-            Administration.SaveTool(state, tool, snapshot, false);
+            ToolAdministration.SaveTool(state, tool, snapshot, false);
             return new
             {
                 resource.Id,

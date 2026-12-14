@@ -14,8 +14,6 @@
   <PropertyGroup Condition="'$(OruxLint)' == 'true'">
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- The lint command promotes these findings after checking their source locations. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);IDE0005;IDE0008;IDE0010;IDE0072;CS8509;CS8524;CS1591;SA1604;S110;S1067;S1125;S1200;S1541;S1854;S3358;S3776</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="StyleCop.Analyzers.Unstable" Version="1.2.0.556"

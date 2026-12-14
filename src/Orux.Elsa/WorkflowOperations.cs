@@ -16,7 +16,7 @@ public partial class WorkflowBlock
     )
     {
         var typed = new TypedWorkflow(graph, c.GetRequiredService<Catalog>());
-        return Inputs(
+        return OperationBindings.Resolve(
             typed,
             row,
             values ?? WorkflowValues.ReadOperational(
@@ -36,7 +36,7 @@ public partial class WorkflowBlock
         IReadOnlyDictionary<string, OperationalValue<JsonElement>> values,
         UnsuccessfulInput[] continuations
     ) =>
-        Inputs(
+        OperationBindings.Resolve(
             typed,
             row,
             key => values.TryGetValue(
@@ -45,103 +45,6 @@ public partial class WorkflowBlock
         ) ? value : (OperationalValue<JsonElement>?)null,
             continuations
         );
-
-    private static BoundInputs Inputs(
-        TypedWorkflow typed,
-        WorkflowRow row,
-        OperationalLookup values,
-        UnsuccessfulInput[] continuations
-    )
-    {
-        var bindings = new List<KeyValuePair<string, ValueBinding>>();
-        void Add(string id, ValueBinding? binding)
-        {
-            if (binding != null)
-                bindings.Add(new(id, binding));
-        }
-        Add("value", row.Value);
-        Add("right", row.Right);
-        if (WorkflowDesign.Human(
-            row.Kind
-        ) && row.Value == null)
-            Add(
-            "value",
-            new(
-            "template",
-            JsonSerializer.SerializeToElement(
-            row.Text
-        )
-        )
-        );
-        foreach ((string? id, ValueBinding? binding) in row.InferenceSettings ?? []) Add(
-            "setting." + id,
-            binding
-        );
-        IEnumerable<UnsuccessfulInput> Contributions() => continuations
-            .Concat(
-                bindings.SelectMany(
-                p => typed.OperationalSources(p.Value, values)
-                .Select(
-                    source => source with { Id = p.Key + ":" + source.Id }
-                )
-            )
-            ).DistinctBy(
-                    p => p.Id
-                );
-        bool bypass = Contributions().Any();
-        string[] selected = row.Tools ?? [];
-        if (row.InferenceSettings?.TryGetValue("tools", out ValueBinding? selection) == true)
-        {
-            // An unavailable/unsuccessful selector cannot make any configured tool applicable.
-            selected = [];
-            if (!typed.OperationalSources(selection, values).Any())
-            {
-                try
-                {
-                    if (typed.ResolveOperational(
-                        selection,
-                        values
-                    ) is Successful<JsonElement> selectedValue)
-                    {
-                        TypedWorkflow.Settings["tools"].Validate(selectedValue.Value, "tools");
-                        selected = selectedValue.Value.Deserialize<string[]>()!;
-                    }
-                }
-                catch (InvalidDataException) when (bypass) { }
-                catch (KeyNotFoundException) when (bypass) { }
-            }
-        }
-        foreach (string tool in selected)
-            foreach ((string? id, ValueBinding? binding) in row.ArgumentsFor(
-                tool
-            ) ?? []) Add(
-                "tool." + tool + "." + id,
-                binding
-            );
-        UnsuccessfulInput[] unsuccessful = Contributions().ToArray();
-        if (unsuccessful.Length > 0)
-            return FunctionalInputs.Resolve(
-                unsuccessful.Select(
-                p => new OperationalInput(
-                p.Id,
-                true,
-                p.Value
-            )
-            )
-            );
-        return FunctionalInputs.Resolve(
-            bindings.Select(
-            p => new OperationalInput(
-            p.Key,
-            true,
-            typed.ResolveOperational(
-            p.Value,
-            values
-        )
-        )
-        )
-        );
-    }
 
     private static WorkflowRow Recover(
         ActivityExecutionContext c,
@@ -213,32 +116,7 @@ public partial class WorkflowBlock
         );
         string kind = value is OperationalFailure ? "failure" : "cancelled";
         string envelope = JsonSerializer.Serialize(value, WorkflowDesign.Json);
-        EvidenceReference? Reference(
-            FailureEvidence? evidence
-        ) => evidence == null ? null : new(
-            evidence.RunId,
-            evidence.VisitId
-        );
-        OperationalOrigin origin = value switch
-        {
-            OperationalFailure failure => new OperationalOrigin(
-                failure.Code,
-                failure.Message,
-                null,
-                Reference(
-                failure.Evidence
-            )
-            ),
-            OperationalCancelled cancelled => new OperationalOrigin(
-                null,
-                null,
-                cancelled.SourceId,
-                Reference(
-                cancelled.Evidence
-            )
-            ),
-            _ => throw new InvalidOperationException("Expected an unsuccessful operational case.")
-        };
+        OperationalOrigin origin = OperationEvidence.Origin(value);
         db.RecordOperationalResult(
             run,
             c.Id,
@@ -331,12 +209,8 @@ public partial class WorkflowBlock
         {
             // Elsa normally burns the resumed bookmark after the callback returns.
             // Intrinsic completion can occur inside that callback, after consumption.
-            WorkflowExecutionContext execution = c.WorkflowExecutionContext;
-            if (derived != null &&
-                execution.ResumedBookmarkContext?.Bookmark is { AutoBurn: true } current &&
-                current.ActivityInstanceId == c.Id && execution.Bookmarks.Count == 1 &&
-                execution.Bookmarks.Single().Id == current.Id)
-                c.ClearBookmarks();
+            if (derived != null)
+                ClearResumedBookmark(c);
             EnsureReturnSettled(c);
             if (derived != null)
                 db.BlockEvent(
@@ -353,9 +227,7 @@ public partial class WorkflowBlock
             return;
         }
         WorkflowRoute[] routes = graph.Rows.Single(r => r.Id == row.Id).Routes;
-        WorkflowRoute[] application = routes.Where(
-            r => r.Id is not ("failed" or "operational")
-        ).ToArray();
+        WorkflowRoute[] application = ApplicationRoutes(routes);
         if (row.Kind == "Parallel" && routes.All(r => r.Id != "operational"))
         {
             // A Parallel activates every declared branch; these outcomes are not alternatives.
@@ -384,6 +256,17 @@ public partial class WorkflowBlock
         await c.CompleteActivityWithOutcomesAsync(route.Id);
     }
 
+    private static WorkflowRoute[] ApplicationRoutes(WorkflowRoute[] routes) =>
+        routes.Where(r => r.Id is not ("failed" or "operational")).ToArray();
+
+    private static void ClearResumedBookmark(ActivityExecutionContext c)
+    {
+        WorkflowExecutionContext execution = c.WorkflowExecutionContext;
+        if (execution.ResumedBookmarkContext?.Bookmark is { AutoBurn: true } current &&
+            current.ActivityInstanceId == c.Id && execution.Bookmarks.Count == 1 &&
+            execution.Bookmarks.Single().Id == current.Id)
+            c.ClearBookmarks();
+    }
     internal static OperationalFailure Failure(
         ActivityExecutionContext context,
         string code,
@@ -411,8 +294,156 @@ public partial class WorkflowBlock
         new(context.ExecutionRunId(), context.Id)
     );
 
-    internal static bool KnownOperational(Exception error) => error.Data.Contains("orux.value") ||
-        error.Data[
-            "orux.diagnostic"
-        ] is "permission" or "tool_output" or "conversion" or "call_count" or "context_limit";
+    internal static bool KnownOperational(Exception error) =>
+        error.Data.Contains("orux.value") || error.Data["orux.diagnostic"] switch
+        {
+            "permission" or "tool_output" or "conversion" => true,
+            "call_count" or "context_limit" => true,
+            _ => false
+        };
+}
+
+file static class OperationEvidence
+{
+    internal static OperationalOrigin Origin(OperationalValue<JsonElement> value)
+    {
+        EvidenceReference? Reference(
+            FailureEvidence? evidence
+        ) => evidence == null ? null : new(
+            evidence.RunId,
+            evidence.VisitId
+        );
+        OperationalOrigin origin = value switch
+        {
+            OperationalFailure failure => new OperationalOrigin(
+                failure.Code,
+                failure.Message,
+                null,
+                Reference(
+                failure.Evidence
+            )
+            ),
+            OperationalCancelled cancelled => new OperationalOrigin(
+                null,
+                null,
+                cancelled.SourceId,
+                Reference(
+                cancelled.Evidence
+            )
+            ),
+            _ => throw new InvalidOperationException("Expected an unsuccessful operational case.")
+        };
+        return origin;
+    }
+}
+
+file static class OperationBindings
+{
+    internal static BoundInputs Resolve(
+        TypedWorkflow typed,
+        WorkflowRow row,
+        OperationalLookup values,
+        UnsuccessfulInput[] continuations
+    )
+    {
+        var bindings = new List<KeyValuePair<string, ValueBinding>>();
+        void Add(string id, ValueBinding? binding)
+        {
+            if (binding != null)
+                bindings.Add(new(id, binding));
+        }
+        Add("value", row.Value);
+        Add("right", row.Right);
+        if (WorkflowDesign.Human(
+            row.Kind
+        ) && row.Value == null)
+            Add(
+            "value",
+            new(
+            "template",
+            JsonSerializer.SerializeToElement(
+            row.Text
+        )
+        )
+        );
+        foreach ((string? id, ValueBinding? binding) in row.InferenceSettings ?? []) Add(
+            "setting." + id,
+            binding
+        );
+        IEnumerable<UnsuccessfulInput> Contributions() => continuations
+            .Concat(
+                bindings.SelectMany(
+                p => typed.OperationalSources(p.Value, values)
+                .Select(
+                    source => source with { Id = p.Key + ":" + source.Id }
+                )
+            )
+            ).DistinctBy(
+                    p => p.Id
+                );
+        bool bypass = Contributions().Any();
+        string[] selected = SelectedTools(row, typed, values, bypass);
+        foreach (string tool in selected)
+            foreach ((string? id, ValueBinding? binding) in row.ArgumentsFor(
+                tool
+            ) ?? []) Add(
+                "tool." + tool + "." + id,
+                binding
+            );
+        UnsuccessfulInput[] unsuccessful = Contributions().ToArray();
+        if (unsuccessful.Length > 0)
+            return FunctionalInputs.Resolve(
+                unsuccessful.Select(
+                p => new OperationalInput(
+                p.Id,
+                true,
+                p.Value
+            )
+            )
+            );
+        return FunctionalInputs.Resolve(
+            bindings.Select(
+            p => new OperationalInput(
+            p.Key,
+            true,
+            typed.ResolveOperational(
+            p.Value,
+            values
+        )
+        )
+        )
+        );
+    }
+
+    private static string[] SelectedTools(
+        WorkflowRow row,
+        TypedWorkflow typed,
+        OperationalLookup values,
+        bool bypass
+    )
+    {
+        string[] selected = row.Tools ?? [];
+        if (row.InferenceSettings?.TryGetValue("tools", out ValueBinding? selection) == true)
+        {
+            // An unavailable/unsuccessful selector cannot make any configured tool applicable.
+            selected = [];
+            if (!typed.OperationalSources(selection, values).Any())
+            {
+                try
+                {
+                    if (typed.ResolveOperational(
+                        selection,
+                        values
+                    ) is Successful<JsonElement> selectedValue)
+                    {
+                        TypedWorkflow.Settings["tools"].Validate(selectedValue.Value, "tools");
+                        selected = selectedValue.Value.Deserialize<string[]>()!;
+                    }
+                }
+                catch (InvalidDataException) when (bypass) { }
+                catch (KeyNotFoundException) when (bypass) { }
+            }
+        }
+        return selected;
+    }
 }

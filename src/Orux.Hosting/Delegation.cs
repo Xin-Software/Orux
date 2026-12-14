@@ -68,56 +68,10 @@ public sealed partial class Delegation : IDisposable
             "Missing endpoint"
         );
         Uri origin = contract.Origin;
-        if (!origin.IsAbsoluteUri || origin.UserInfo.Length > 0 || origin.PathAndQuery != "/" ||
-            origin.Fragment.Length > 0 ||
-            !(origin.Scheme == "https" || origin.Scheme == "http" && System.Net.IPAddress.TryParse(
-                origin.Host,
-                out IPAddress? ip
-            ) && System.Net.IPAddress.IsLoopback(
-                ip
-            )))
-            throw new InvalidDataException("Invalid endpoint origin");
-        ValidateRoute(contract.Create, false);
-        ValidateRoute(contract.Status, true);
-        ValidateRoute(contract.Result, true);
-        if (new[]
-            {
-                contract.IdField, contract.StateField, contract.ResultField,
-                contract.CompleteState, contract.FailedState
-            }
-            .Any(
-                value => string.IsNullOrWhiteSpace(
-                value
-            ) || value.Length > 128
-            ) || contract.CompleteState == contract.FailedState)
-            throw new InvalidDataException("Invalid configured field or state");
-        if (contract.Cancel != null)
-            ValidateRoute(contract.Cancel, true);
-        if ((contract.Cancel == null) != (contract.CancelledState == null) ||
-            contract.CancelledState != null &&
-            (string.IsNullOrWhiteSpace(
-                contract.CancelledState
-            ) || contract.CancelledState.Length > 128 ||
-            new[]
-            {
-                contract.HumanOnlyState, contract.InputState,
-                contract.FailedState, contract.CompleteState
-            }.Contains(
-                contract.CancelledState
-            )))
-            throw new InvalidDataException("Invalid remote cancellation mapping");
-        if (contract.Respond != null)
-            ValidateRoute(contract.Respond, true);
-        if ((contract.InputState == null) != (contract.Respond == null) ||
-            contract.InputState != null && (contract.InputState == contract.HumanOnlyState ||
-                contract.InputState == contract.CompleteState ||
-                contract.InputState == contract.FailedState) ||
-            (contract.HumanOnlyState != null || contract.InputState != null) &&
-                contract.CheckpointField == null ||
-            contract.HumanOnlyState != null &&
-                (contract.HumanOnlyState == contract.CompleteState ||
-                    contract.HumanOnlyState == contract.FailedState))
-            throw new InvalidDataException("Invalid human checkpoint mapping");
+        ValidateOrigin(origin);
+        ValidateOperations();
+        ValidateCancellation();
+        ValidateCheckpoints();
         Revision = Convert.ToHexStringLower(SHA256.HashData(bytes));
         http = new(
             new SocketsHttpHandler
@@ -152,24 +106,82 @@ public sealed partial class Delegation : IDisposable
         }
     }
 
+    private static void ValidateOrigin(Uri origin)
+    {
+        if (!origin.IsAbsoluteUri || origin.UserInfo.Length > 0 ||
+            origin.PathAndQuery != "/" || origin.Fragment.Length > 0)
+            throw new InvalidDataException("Invalid endpoint origin");
+        if (origin.Scheme != "https" && (origin.Scheme != "http" ||
+            !IPAddress.TryParse(origin.Host, out IPAddress? ip) || !IPAddress.IsLoopback(ip)))
+            throw new InvalidDataException("Invalid endpoint origin");
+    }
+
+    private void ValidateOperations()
+    {
+        ValidateRoute(contract.Create, false);
+        ValidateRoute(contract.Status, true);
+        ValidateRoute(contract.Result, true);
+        if (new[]
+            {
+                contract.IdField, contract.StateField, contract.ResultField,
+                contract.CompleteState, contract.FailedState
+            }
+            .Any(
+                value => string.IsNullOrWhiteSpace(
+                value
+            ) || value.Length > 128
+            ) || contract.CompleteState == contract.FailedState)
+            throw new InvalidDataException("Invalid configured field or state");
+    }
+
+    private void ValidateCancellation()
+    {
+        if (contract.Cancel != null)
+            ValidateRoute(contract.Cancel, true);
+        if ((contract.Cancel == null) != (contract.CancelledState == null))
+            throw new InvalidDataException("Invalid remote cancellation mapping");
+        if (contract.CancelledState == null)
+            return;
+        if (string.IsNullOrWhiteSpace(contract.CancelledState) ||
+            contract.CancelledState.Length > 128 ||
+            new[]
+            {
+                contract.HumanOnlyState, contract.InputState,
+                contract.FailedState, contract.CompleteState
+            }.Contains(
+                contract.CancelledState
+            ))
+            throw new InvalidDataException("Invalid remote cancellation mapping");
+    }
+
+    private void ValidateCheckpoints()
+    {
+        if (contract.Respond != null)
+            ValidateRoute(contract.Respond, true);
+        string? input = contract.InputState;
+        string? human = contract.HumanOnlyState;
+        const string invalid = "Invalid human checkpoint mapping";
+        if ((input == null) != (contract.Respond == null))
+            throw new InvalidDataException(invalid);
+        if (input != null && (input == human || Terminal(input)))
+            throw new InvalidDataException(invalid);
+        if ((human != null || input != null) && contract.CheckpointField == null)
+            throw new InvalidDataException(invalid);
+        if (human != null && Terminal(human))
+            throw new InvalidDataException(invalid);
+    }
+
+    private bool Terminal(string state) =>
+        state == contract.CompleteState || state == contract.FailedState;
+
     private static void ValidateRoute(string route, bool needsId)
     {
-        if (string.IsNullOrEmpty(
-            route
-        ) || !route.StartsWith(
-            '/'
-        ) || route.StartsWith(
-            "//"
-        ) || route.Length > 256 ||
-            route.Contains(
-                ".."
-            ) || route.Replace(
-                "{id}",
-                ""
-            ).Any(
-                c => !char.IsAsciiLetterOrDigit(
-                c
-            ) && c is not ('-' or '_' or '/')
+        if (string.IsNullOrEmpty(route) || !route.StartsWith('/') ||
+            route.StartsWith("//") || route.Length > 256)
+            throw new InvalidDataException("Invalid configured operation path");
+        if (route.Contains("..") ||
+            route.Replace("{id}", "").Any(
+                c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '/')
             ) ||
             route.Split("{id}").Length != (needsId ? 2 : 1))
             throw new InvalidDataException("Invalid configured operation path");

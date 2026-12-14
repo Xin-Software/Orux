@@ -113,70 +113,10 @@ public sealed partial class RunStore : IWorkflowInvocations
                 ) + 1;
             foreach (WorkflowCall call in calls)
             {
-                if (
-                    string.IsNullOrEmpty(call.Key)
-                    || call.Key.Length > 256
-                    || !Catalog.TryCallable(call.Binding, out CallableWorkflow? target)
-                    || !Catalog.Available(target)
-                )
-                    throw new InvalidOperationException("callable_unavailable");
-                DemandResource(parent, "workflow", target.Name);
-                target.Input.Validate(call.Input);
-                Catalog.Secrets.Reject(call.Input);
-                if (
-                    writer.Scalar(
-                        "SELECT child FROM invocations WHERE parent=$0 AND visit=$1 AND " +
-                        "call_key=$2",
-                        parent,
-                        visit,
-                        call.Key
-                    )
-                    is string prior
-                )
-                {
-                    if (
-                        writer.Scalar(
-                            "SELECT 1 FROM invocations JOIN runs ON runs.id=child WHERE " +
-                            "child=$0 AND binding=$1 AND prompt=$2 AND contract=$3 AND " +
-                            "bookmark=$4",
-                            prior,
-                            target.Binding,
-                            call.Input,
-                            target.Revision,
-                            bookmark
-                        ) == null
-                    )
-                        throw new InvalidDataException("invocation_conflict");
+                CallableWorkflow target = ValidateCall(parent, call);
+                if (ExistingCall(parent, visit, bookmark, call, target))
                     continue;
-                }
-                if (
-                    depth > Catalog.CallLimits.Depth
-                    || Convert.ToInt32(
-                        writer.Scalar("SELECT count(*) FROM invocations WHERE root=$0", root)
-                    ) >= Catalog.CallLimits.Total
-                    || Convert.ToInt32(
-                        writer.Scalar(
-                            "SELECT count(*) FROM invocations JOIN runs ON child=id WHERE " +
-                            $"root=$0 AND state NOT IN ({Terminal})",
-                            root
-                        )
-                    ) >= Catalog.CallLimits.Outstanding
-                    || Convert.ToInt32(
-                        writer.Scalar($"SELECT count(*) FROM runs WHERE state NOT IN ({Terminal})")
-                    ) >= 256
-                    || Convert.ToInt32(writer.Scalar("SELECT count(*) FROM runs")) >= 10000
-                )
-                    throw new InvalidOperationException("invocation_limit");
-                if (
-                    writer.Scalar(
-                        "SELECT 1 FROM run_tree JOIN runs ON id=ancestor WHERE child=$0 AND " +
-                        $"state IN ({Terminal},'cancelling')",
-                        parent
-                    ) != null
-                )
-                    throw new InvalidOperationException("ancestor_unavailable");
-                if (tools && TreeToolAdmissions(parent) >= Limits.Tools)
-                    throw new InvalidOperationException("tool_limit");
+                CheckCallLimits(parent, root, depth, tools);
                 Run child = InsertRun(
                     owner,
                     new(
@@ -483,5 +423,91 @@ public sealed partial class RunStore : IWorkflowInvocations
         {
             return false;
         }
+    }
+
+    private void CheckCallLimits(string parent, string root, int depth, bool tools)
+    {
+        if (
+            depth > Catalog.CallLimits.Depth
+            || Convert.ToInt32(
+                writer.Scalar("SELECT count(*) FROM invocations WHERE root=$0", root)
+            ) >= Catalog.CallLimits.Total
+            || Convert.ToInt32(
+                writer.Scalar(
+                    "SELECT count(*) FROM invocations JOIN runs ON child=id WHERE " +
+                    $"root=$0 AND state NOT IN ({Terminal})",
+                    root
+                )
+            ) >= Catalog.CallLimits.Outstanding
+            || RunCapacityReached()
+        )
+            throw new InvalidOperationException("invocation_limit");
+        if (
+            writer.Scalar(
+                "SELECT 1 FROM run_tree JOIN runs ON id=ancestor WHERE child=$0 AND " +
+                $"state IN ({Terminal},'cancelling')",
+                parent
+            ) != null
+        )
+            throw new InvalidOperationException("ancestor_unavailable");
+        if (tools && TreeToolAdmissions(parent) >= Limits.Tools)
+            throw new InvalidOperationException("tool_limit");
+    }
+
+    private bool RunCapacityReached() =>
+        Convert.ToInt32(
+            writer.Scalar($"SELECT count(*) FROM runs WHERE state NOT IN ({Terminal})")
+        ) >= 256 || Convert.ToInt32(writer.Scalar("SELECT count(*) FROM runs")) >= 10000;
+
+    private CallableWorkflow ValidateCall(string parent, WorkflowCall call)
+    {
+        if (
+            string.IsNullOrEmpty(call.Key)
+            || call.Key.Length > 256
+            || !Catalog.TryCallable(call.Binding, out CallableWorkflow? target)
+            || !Catalog.Available(target)
+        )
+            throw new InvalidOperationException("callable_unavailable");
+        DemandResource(parent, "workflow", target.Name);
+        target.Input.Validate(call.Input);
+        Catalog.Secrets.Reject(call.Input);
+        return target;
+    }
+
+    private bool ExistingCall(
+        string parent,
+        string visit,
+        string bookmark,
+        WorkflowCall call,
+        CallableWorkflow target
+    )
+    {
+        if (
+            writer.Scalar(
+                "SELECT child FROM invocations WHERE parent=$0 AND visit=$1 AND " +
+                "call_key=$2",
+                parent,
+                visit,
+                call.Key
+            )
+            is string prior
+        )
+        {
+            if (
+                writer.Scalar(
+                    "SELECT 1 FROM invocations JOIN runs ON runs.id=child WHERE " +
+                    "child=$0 AND binding=$1 AND prompt=$2 AND contract=$3 AND " +
+                    "bookmark=$4",
+                    prior,
+                    target.Binding,
+                    call.Input,
+                    target.Revision,
+                    bookmark
+                ) == null
+            )
+                throw new InvalidDataException("invocation_conflict");
+            return true;
+        }
+        return false;
     }
 }

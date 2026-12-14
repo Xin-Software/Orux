@@ -45,10 +45,12 @@ public sealed record ExecutionLimits(
     /// <summary>Checks that the execution limits are within the supported bounds.</summary>
     public static ExecutionLimits Validate(ExecutionLimits limits)
     {
-        if (limits.Calls is < 1 or > 64 || limits.CumulativeInput is < 1 or > 1048576 ||
-            limits.CumulativeOutput is < 1 or > 16384 || limits.Activities is < 1 or > 512 ||
-            limits.Tools is < 1 or > 64 || limits.RunAgeSeconds is < 1 or > 86400 ||
-            limits.ProviderSeconds is < 1 or > 120)
+        bool invalidBudget = limits.Calls is < 1 or > 64
+            || limits.CumulativeInput is < 1 or > 1048576
+            || limits.CumulativeOutput is < 1 or > 16384;
+        bool invalidExecution = limits.Activities is < 1 or > 512 || limits.Tools is < 1 or > 64
+            || limits.RunAgeSeconds is < 1 or > 86400 || limits.ProviderSeconds is < 1 or > 120;
+        if (invalidBudget || invalidExecution)
             throw new InvalidDataException("Limits are outside supported bounds");
         return limits;
     }

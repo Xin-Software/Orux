@@ -282,14 +282,9 @@ public sealed record InvocationLimits(
     /// <summary>Checks that the invocation limits are within the supported bounds.</summary>
     public static InvocationLimits Validate(InvocationLimits limits)
     {
-        if (
-            limits.Depth is < 1 or > 16
-            || limits.Total is < 1 or > 256
-            || limits.Outstanding < 1
-            || limits.Outstanding > limits.Total
-            || limits.Batch < 1
-            || limits.Batch > Math.Min(limits.Outstanding, 32)
-        )
+        bool invalidConcurrency = limits.Outstanding < 1 || limits.Outstanding > limits.Total
+            || limits.Batch < 1 || limits.Batch > Math.Min(limits.Outstanding, 32);
+        if (limits.Depth is < 1 or > 16 || limits.Total is < 1 or > 256 || invalidConcurrency)
             throw new InvalidDataException("invalid_call_limits");
         return limits;
     }

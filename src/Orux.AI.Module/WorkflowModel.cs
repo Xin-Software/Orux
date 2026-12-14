@@ -8,7 +8,7 @@ using Microsoft.Extensions.AI;
 
 namespace Orux.AI;
 
-internal sealed class WorkflowModel(
+internal sealed partial class WorkflowModel(
     Catalog catalog,
     Models models,
     ProviderConnections connections,
@@ -143,102 +143,23 @@ internal sealed class WorkflowModel(
         sessions.StageCheckpoint(context.ExecutionRunId(), row.Id, SessionBinding(row), checkpoint);
     }
 
-    internal GuardedClient OpenClient(WorkflowRow row, string run, ActivityExecutionContext context)
+    internal AITool Bind(string grant, ActivityExecutionContext context)
     {
-        IBlockState db = context.GetRequiredService<IBlockState>();
-        if (row.Provider != null)
-        {
-            string provider = row.Provider;
-            string model = row.Model;
-            string? reasoning = row.ReasoningEffort;
-            int output = row.MaxOutputTokens ?? 256;
-            int size = row.ContextBytes ?? 12000;
-            catalog.Secrets.Reject(provider);
-            catalog.Secrets.Reject(model);
-            try
-            {
-                if (catalog.Resources.FirstOrDefault(r => r.Type == "provider" && r.Id == provider)
-                    ?.Capabilities is IWorkflowResourceValidation capabilities
-                    && capabilities.Validate(
-                        row with { Provider = provider, Model = model, ReasoningEffort = reasoning }
-                    ) != null)
-                {
-                    throw new InvalidDataException("invalid_model_settings");
-                }
-                GuardedClient client = connections.Open(
-                    provider,
-                    model,
-                    output,
-                    size,
-                    reasoning,
-                    row.Temperature,
-                    row.ProviderOptions,
-                    run,
-                    resources,
-                    accounting,
-                    revision =>
-                    {
-                        var binding = new
-                        {
-                            provider,
-                            model,
-                            revision,
-                            maxOutputTokens = output,
-                            contextBytes = size,
-                            reasoning,
-                            row.Temperature,
-                            row.ProviderOptions
-                        };
-                        string serialized = JsonSerializer.Serialize(binding);
-                        string? pinned = context.GetProperty<string>("inferenceBinding");
-                        if (pinned != null && pinned != serialized)
-                            throw new InvalidDataException("inference_binding_changed");
-                        context.SetProperty("inferenceBinding", serialized);
-                        db.BlockEvent(run, row.Id, context.Id, "inference.bound", binding);
-                    }
-                );
-                if (row.StreamResponse)
-                {
-                    if (!connections.Streaming(provider, model))
-                    {
-                        client.Dispose();
-                        throw new InvalidDataException("streaming_unavailable");
-                    }
-                    client.Previews = catalog.Previews;
-                }
-                if (row.ResponseSchema != null && connections.NativeSchema(provider, model))
-                    client.ResponseSchema = row.ResponseSchema;
-                client.CompactHistory = row.History && row.ContextBytes.HasValue;
-                return client;
-            }
-            catch (Exception error) when (error.Message is "provider_authentication_required"
-                or "resource_grant_denied"
-                or "unknown_provider_connection"
-                or "unsupported_provider_options"
-                or "invalid_model_settings"
-                or "provider_binding_changed"
-                or "inference_binding_changed"
-                or "provider_client_capacity")
-            {
-                accounting.SetReason(run, error.Message);
-                throw;
-            }
-        }
-        string alias = row.Model;
-        if (row.InferenceSettings?.ContainsKey("model") == true)
-        {
-            WorkflowDesign graph = catalog.DesignFor(
-                context.GetRequiredService<IBlockState>().BlockVersion(run)
-            )!;
-            if (!catalog.Models.Any(
-                profile => profile.Id == alias && WorkflowDesign.ModelAllowed(profile, graph.Id)
-            ))
-                throw new InvalidDataException("model_profile_unavailable");
-            resources.DemandResource(run, "model", alias);
-        }
-        return models.Resolve(alias).Open(run, resources, accounting);
+        if (!toolsByGrant.TryGetValue(grant, out AgentTool? tool))
+            throw new InvalidDataException("Tool grant unavailable.");
+        resources.DemandResource(context.ExecutionRunId(), tool.ResourceType, tool.ResourceId);
+        return tool.Bind(context);
     }
 
+    internal List<ChatMessage> Messages(WorkflowRow row, string prompt, string run) =>
+        new ModelMessages(resources, skills, sessions).Messages(row, prompt, run);
+
+    internal void ValidateResult(WorkflowRow row, string result) =>
+        ModelMessages.ValidateResult(catalog, row, result);
+}
+
+file sealed class ModelMessages(IResourceUse resources, Skills skills, ISessionStore sessions)
+{
     internal List<ChatMessage> Messages(WorkflowRow row, string prompt, string run)
     {
         if (row.Schema?.Count > 0)
@@ -269,15 +190,7 @@ internal sealed class WorkflowModel(
         return messages;
     }
 
-    internal AITool Bind(string grant, ActivityExecutionContext context)
-    {
-        if (!toolsByGrant.TryGetValue(grant, out AgentTool? tool))
-            throw new InvalidDataException("Tool grant unavailable.");
-        resources.DemandResource(context.ExecutionRunId(), tool.ResourceType, tool.ResourceId);
-        return tool.Bind(context);
-    }
-
-    internal void ValidateResult(WorkflowRow row, string result)
+    internal static void ValidateResult(Catalog catalog, WorkflowRow row, string result)
     {
         catalog.Secrets.Reject(result);
         if (result.Length > 8192)

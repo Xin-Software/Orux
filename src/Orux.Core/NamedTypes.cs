@@ -41,19 +41,7 @@ public static class NamedTypes
             if (schema.ValueKind != JsonValueKind.Object)
                 return;
 
-            if (schema.TryGetProperty("$ref", out JsonElement reference)
-                && reference.ValueKind == JsonValueKind.String
-                && reference.GetString() is { } key
-                && key.StartsWith("global:", StringComparison.Ordinal))
-            {
-                TypeRevision? resolved = revisions
-                    .Where(t => key == $"global:{t.Id}@{t.Revision}" || key == "global:" + t.Id)
-                    .MaxBy(t => t.Revision);
-                if (resolved == null)
-                    throw new InvalidDataException("Unresolved global type reference.");
-                pins.Add($"global:{resolved.Id}@{resolved.Revision}");
-                pins.UnionWith(resolved.Dependencies ?? []);
-            }
+            PinGlobal(schema, revisions, pins);
             if (schema.TryGetProperty("properties", out JsonElement fields)
                 && fields.ValueKind == JsonValueKind.Object)
                 foreach (JsonProperty field in fields.EnumerateObject())
@@ -63,6 +51,27 @@ public static class NamedTypes
         }
         foreach (JsonElement schema in schemas) Visit(schema);
         return pins.ToArray();
+    }
+
+    private static void PinGlobal(
+        JsonElement schema,
+        IReadOnlyList<TypeRevision> revisions,
+        SortedSet<string> pins
+    )
+    {
+        if (schema.TryGetProperty("$ref", out JsonElement reference)
+            && reference.ValueKind == JsonValueKind.String
+            && reference.GetString() is { } key
+            && key.StartsWith("global:", StringComparison.Ordinal))
+        {
+            TypeRevision? resolved = revisions
+                .Where(t => key == $"global:{t.Id}@{t.Revision}" || key == "global:" + t.Id)
+                .MaxBy(t => t.Revision);
+            if (resolved == null)
+                throw new InvalidDataException("Unresolved global type reference.");
+            pins.Add($"global:{resolved.Id}@{resolved.Revision}");
+            pins.UnionWith(resolved.Dependencies ?? []);
+        }
     }
 
     /// <summary>Indexes global revisions and local definitions by schema reference.</summary>

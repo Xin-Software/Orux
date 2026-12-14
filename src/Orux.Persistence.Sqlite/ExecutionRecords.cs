@@ -61,9 +61,9 @@ public sealed partial class RunStore
             JsonElement? cancellation = operation is OperationalCancelled cancelled
                 ? JsonSerializer.SerializeToElement(cancelled, JsonSerializerOptions.Web)
                 : null;
-            JsonElement? result = run.TypedResult.ValueKind != JsonValueKind.Undefined
-                ? run.TypedResult
-                : run.Result == null ? null : JsonSerializer.SerializeToElement(run.Result);
+            JsonElement? result = run.TypedResult;
+            if (run.TypedResult.ValueKind == JsonValueKind.Undefined)
+                result = run.Result == null ? null : JsonSerializer.SerializeToElement(run.Result);
             return new(
                 id,
                 run.Workflow,

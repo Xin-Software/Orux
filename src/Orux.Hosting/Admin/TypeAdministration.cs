@@ -48,35 +48,8 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
             }
             else
             {
-                NamedType? input = data.Deserialize<NamedType>(WorkflowDesign.Json);
-                if (input == null || !WorkflowDesign.Identifier(
-                    input.Id
-                ) || input.Description is not { Length: <= 512 })
-                    throw new InvalidDataException("Invalid type identifier or description.");
-                JsonElement document = ValueSchema.Compile(
-                    input.Schema,
-                    NamedTypes.Definitions(
-                    revisions
-                )
-                ).Document;
-                string[] pins = NamedTypes.Dependencies(revisions, [input.Schema]);
-                TypeRevision? prior = revisions.LastOrDefault(t => t.Id == input.Id);
-                if (prior is { Retired: false } && JsonElement.DeepEquals(
-                    prior.Schema,
-                    document
-                ) && prior.Description == input.Description && pins.SequenceEqual(
-                    prior.Dependencies ?? []
-                ))
-                    return prior;
-                revision = new(
-                    input.Id,
-                    input.Description,
-                    document,
-                    (prior?.Revision ?? 0) + 1,
-                    false,
-                    pins.Length == 0 ? null : pins
-                );
-                if (action == "validate")
+                (revision, bool unchanged) = ResolveRevision(data, revisions);
+                if (unchanged || action == "validate")
                     return revision;
                 revisions.Add(revision);
             }
@@ -90,6 +63,42 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
             return revision;
         }
         catch (InvalidDataException e) { throw new ApiError(422, e.Message); }
+    }
+
+    private static (TypeRevision Revision, bool Unchanged) ResolveRevision(
+        JsonElement data,
+        List<TypeRevision> revisions
+    )
+    {
+        NamedType? input = data.Deserialize<NamedType>(WorkflowDesign.Json);
+        if (input == null || !WorkflowDesign.Identifier(
+            input.Id
+        ) || input.Description is not { Length: <= 512 })
+            throw new InvalidDataException("Invalid type identifier or description.");
+        JsonElement document = ValueSchema.Compile(
+            input.Schema,
+            NamedTypes.Definitions(
+            revisions
+        )
+        ).Document;
+        string[] pins = NamedTypes.Dependencies(revisions, [input.Schema]);
+        TypeRevision? prior = revisions.LastOrDefault(t => t.Id == input.Id);
+        if (prior is { Retired: false } && JsonElement.DeepEquals(
+            prior.Schema,
+            document
+        ) && prior.Description == input.Description && pins.SequenceEqual(
+            prior.Dependencies ?? []
+        ))
+            return (prior, true);
+        var revision = new TypeRevision(
+            input.Id,
+            input.Description,
+            document,
+            (prior?.Revision ?? 0) + 1,
+            false,
+            pins.Length == 0 ? null : pins
+        );
+        return (revision, false);
     }
 
     internal string[] References(string id)

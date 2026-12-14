@@ -1,0 +1,118 @@
+using Orux.Core;
+using System.Text.Json;
+using Elsa.Workflows;
+
+namespace Orux.AI;
+
+internal sealed partial class WorkflowModel
+{
+    internal GuardedClient OpenClient(WorkflowRow row, string run, ActivityExecutionContext context)
+    {
+        IBlockState db = context.GetRequiredService<IBlockState>();
+        if (row.Provider != null)
+        {
+            string provider = row.Provider;
+            string model = row.Model;
+            catalog.Secrets.Reject(provider);
+            catalog.Secrets.Reject(model);
+            try
+            {
+                return OpenProvider(row, run, context, db);
+            }
+            catch (Exception error) when (ConfigurationError(error.Message))
+            {
+                accounting.SetReason(run, error.Message);
+                throw;
+            }
+        }
+        string alias = row.Model;
+        if (row.InferenceSettings?.ContainsKey("model") == true)
+        {
+            WorkflowDesign graph = catalog.DesignFor(
+                context.GetRequiredService<IBlockState>().BlockVersion(run)
+            )!;
+            if (!catalog.Models.Any(
+                profile => profile.Id == alias && WorkflowDesign.ModelAllowed(profile, graph.Id)
+            ))
+                throw new InvalidDataException("model_profile_unavailable");
+            resources.DemandResource(run, "model", alias);
+        }
+        return models.Resolve(alias).Open(run, resources, accounting);
+    }
+
+    private static bool ConfigurationError(string message) => message switch
+    {
+        "provider_authentication_required" or "resource_grant_denied" => true,
+        "unknown_provider_connection" or "unsupported_provider_options" => true,
+        "invalid_model_settings" or "provider_binding_changed" => true,
+        "inference_binding_changed" or "provider_client_capacity" => true,
+        _ => false
+    };
+
+    private GuardedClient OpenProvider(
+        WorkflowRow row,
+        string run,
+        ActivityExecutionContext context,
+        IBlockState db
+    )
+    {
+        string provider = row.Provider!;
+        string model = row.Model;
+        string? reasoning = row.ReasoningEffort;
+        int output = row.MaxOutputTokens ?? 256;
+        int size = row.ContextBytes ?? 12000;
+        if (catalog.Resources.FirstOrDefault(r => r.Type == "provider" && r.Id == provider)
+            ?.Capabilities is IWorkflowResourceValidation capabilities
+            && capabilities.Validate(
+                row with { Provider = provider, Model = model, ReasoningEffort = reasoning }
+            ) != null)
+        {
+            throw new InvalidDataException("invalid_model_settings");
+        }
+        GuardedClient client = connections.Open(
+            provider,
+            model,
+            output,
+            size,
+            reasoning,
+            row.Temperature,
+            row.ProviderOptions,
+            run,
+            resources,
+            accounting,
+            revision =>
+            {
+                var binding = new
+                {
+                    provider,
+                    model,
+                    revision,
+                    maxOutputTokens = output,
+                    contextBytes = size,
+                    reasoning,
+                    row.Temperature,
+                    row.ProviderOptions
+                };
+                string serialized = JsonSerializer.Serialize(binding);
+                string? pinned = context.GetProperty<string>("inferenceBinding");
+                if (pinned != null && pinned != serialized)
+                    throw new InvalidDataException("inference_binding_changed");
+                context.SetProperty("inferenceBinding", serialized);
+                db.BlockEvent(run, row.Id, context.Id, "inference.bound", binding);
+            }
+        );
+        if (row.StreamResponse)
+        {
+            if (!connections.Streaming(provider, model))
+            {
+                client.Dispose();
+                throw new InvalidDataException("streaming_unavailable");
+            }
+            client.Previews = catalog.Previews;
+        }
+        if (row.ResponseSchema != null && connections.NativeSchema(provider, model))
+            client.ResponseSchema = row.ResponseSchema;
+        client.CompactHistory = row.History && row.ContextBytes.HasValue;
+        return client;
+    }
+}

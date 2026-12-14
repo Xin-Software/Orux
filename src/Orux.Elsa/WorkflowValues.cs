@@ -1,4 +1,5 @@
 using System.Text.Json;
+using static Orux.Workflows.WorkflowValues;
 using Elsa.Expressions.Models;
 using Elsa.Extensions;
 using Elsa.Workflows;
@@ -13,23 +14,7 @@ namespace Orux.Workflows;
 public static class WorkflowValues
 {
     internal const string Format = "Orux:NativeValues";
-    private static string Slot(string key) => "orux.value." + key;
-    private static IEnumerable<string> Keys(
-        WorkflowDesign graph
-    ) => graph.Rows.SelectMany(
-        row => ControlFlow.For(
-        graph
-    ).Routes(
-        row
-    ).Select(
-        route => TypedWorkflow.PortKey(
-        row,
-        route.Id
-    )
-    )
-    )
-        .Concat(graph.Rows.Where(r => r.IsCustomAi).Select(r => "working." + r.Id))
-        .Concat(graph.Data!.Variables.Where(v => v.Scope == "run").Select(v => v.Key));
+    internal static string Slot(string key) => "orux.value." + key;
     private static ActivityExecutionContext Owner(ActivityExecutionContext context)
     {
         ActivityExecutionContext owner = context;
@@ -47,75 +32,11 @@ public static class WorkflowValues
         return owner;
     }
 
-    internal static void Initialize(ActivityExecutionContext owner, WorkflowDesign graph)
-    {
-        if (owner.WorkflowExecutionContext.Properties.ContainsKey("Orux:Values"))
-            throw new InvalidDataException(
-                "Incompatible development value state; explicit reset required."
-            );
-        if (owner.GetProperty<int>(Format) == 1)
-            return;
-        foreach (string key in Keys(graph))
-        {
-            var variable = new Variable<OperationalValue<JsonElement>?>
-            {
-                Id = Slot(
-                key
-            ),
-                Name = Slot(
-                key
-            ),
-                StorageDriverType = typeof(OperationalStorageDriver)
-            };
-            owner.DynamicVariables.Add(variable);
-            MemoryBlock block = owner.ExpressionExecutionContext.Memory.Declare(variable);
-            WorkflowVariable? declaration = graph.Data!.Variables.SingleOrDefault(
-                v => v.Key == key
-            );
-            if (declaration != null
-                && declaration.InitialValue.ValueKind != JsonValueKind.Undefined)
-                block.Value = (OperationalValue<JsonElement>)new Successful<JsonElement>(
-                    declaration.InitialValue
-                );
-        }
-        owner.SetProperty(Format, 1);
-    }
+    internal static void Initialize(ActivityExecutionContext owner, WorkflowDesign graph) =>
+        NativeSlots.Initialize(owner, graph);
 
-    internal static void ValidateRestored(ActivityExecutionContext owner, WorkflowDesign graph)
-    {
-        if (owner.GetProperty<int>(
-            Format
-        ) != 1)
-            throw new InvalidDataException(
-            "Unsupported native value format."
-        );
-        HashSet<string> expected = Keys(graph).Select(Slot).ToHashSet(StringComparer.Ordinal);
-        Variable[] slots = owner.DynamicVariables.Where(
-            v => v.Id.StartsWith(
-            "orux.value.",
-            StringComparison.Ordinal
-        )
-        ).ToArray();
-        if (!expected.SetEquals(slots.Select(v => v.Id)) || slots.Length != expected.Count ||
-            owner.Properties.GetValueOrDefault(
-                WorkflowInstanceStorageDriver.VariablesDictionaryStateKey
-            ) is not VariablesDictionary entries ||
-            entries.Keys.Any(
-                key => key.StartsWith(
-                "orux.value.",
-                StringComparison.Ordinal
-            ) && !expected.Contains(
-                key
-            )
-            ) ||
-            slots.Any(
-                v => v.Name != v.Id
-                    || v.GetType() != typeof(Variable<OperationalValue<JsonElement>?>)
-                    || v.StorageDriverType != typeof(OperationalStorageDriver)
-            ))
-            throw new InvalidDataException("Invalid persisted native slot declarations.");
-    }
-
+    internal static void ValidateRestored(ActivityExecutionContext owner, WorkflowDesign graph) =>
+        NativeSlots.ValidateRestored(owner, graph);
     internal static void ValidateContinuations(ActivityExecutionContext owner, WorkflowDesign graph)
     {
         ControlFlow flow = ControlFlow.For(graph);
@@ -123,50 +44,7 @@ public static class WorkflowValues
             return;
         var sources = new Dictionary<string, HashSet<string>>();
         foreach (WorkflowRow row in graph.Rows)
-        {
-            string[] selected = Names(owner, "outcome." + row.Id);
-            foreach (WorkflowRoute route in flow.Routes(row))
-            {
-                string key = TypedWorkflow.PortKey(row, route.Id);
-                bool present = TryRead(owner, key, out OperationalValue<JsonElement> value);
-                bool inferred = route.Id == "operational" && flow.Derived.ContainsKey(row.Id);
-                if (inferred)
-                {
-                    bool waiting = flow.RequiresSettlement.Contains(
-                        row.Id
-                    ) && owner.WorkflowExecutionContext.Bookmarks.Any(
-                        bookmark => bookmark.ActivityId == row.Id
-                            && bookmark.Name == WorkflowCancellation.SettlementBookmark
-                    );
-                    bool delivered = selected.Contains(route.Id);
-                    if (present != (waiting || delivered)
-                        || present && value is Successful<JsonElement>
-                        || waiting && selected.Length != 0
-                        || delivered && (selected.Length != 1 || route.To == ControlFlow.Exit))
-                        throw new InvalidDataException(
-                            $"Invalid inferred operational selection at {row.Id}."
-                        );
-                    if (waiting)
-                        continue;
-                }
-                if (!present || value is Successful<JsonElement> || route.To == ControlFlow.Exit)
-                    continue;
-                if (!selected.Contains(
-                    route.Id
-                ))
-                    throw new InvalidDataException(
-                    "Unselected operational continuation."
-                );
-                if (!sources.TryGetValue(
-                    route.To!,
-                    out HashSet<string>? inputs
-                ))
-                    sources[
-                    route.To!
-                ] = inputs = [];
-                inputs.Add(key);
-            }
-        }
+            CollectSources(owner, flow, row, sources);
         foreach (WorkflowRow row in graph.Rows)
         {
             string[] recorded = Names(owner, "continuation." + row.Id);
@@ -178,6 +56,65 @@ public static class WorkflowValues
         }
     }
 
+    private static void CollectSources(
+        ActivityExecutionContext owner,
+        ControlFlow flow,
+        WorkflowRow row,
+        Dictionary<string, HashSet<string>> sources
+    )
+    {
+        string[] selected = Names(owner, "outcome." + row.Id);
+        foreach (WorkflowRoute route in flow.Routes(row))
+        {
+            string key = TypedWorkflow.PortKey(row, route.Id);
+            bool present = TryRead(owner, key, out OperationalValue<JsonElement> value);
+            bool inferred = route.Id == "operational" && flow.Derived.ContainsKey(row.Id);
+            if (inferred && IsWaiting(owner, flow, row, route, selected, present, value))
+                continue;
+            if (!present || value is Successful<JsonElement> || route.To == ControlFlow.Exit)
+                continue;
+            if (!selected.Contains(
+                route.Id
+            ))
+                throw new InvalidDataException(
+                "Unselected operational continuation."
+            );
+            if (!sources.TryGetValue(
+                route.To!,
+                out HashSet<string>? inputs
+            ))
+                sources[
+                route.To!
+            ] = inputs = [];
+            inputs.Add(key);
+        }
+    }
+
+    private static bool IsWaiting(
+        ActivityExecutionContext owner,
+        ControlFlow flow,
+        WorkflowRow row,
+        WorkflowRoute route,
+        string[] selected,
+        bool present,
+        OperationalValue<JsonElement> value
+    )
+    {
+        bool waiting = flow.RequiresSettlement.Contains(
+            row.Id
+        ) && owner.WorkflowExecutionContext.Bookmarks.Any(
+            bookmark => bookmark.ActivityId == row.Id
+                && bookmark.Name == WorkflowCancellation.SettlementBookmark
+        );
+        bool delivered = selected.Contains(route.Id);
+        bool invalid = present != (waiting || delivered)
+            || present && value is Successful<JsonElement>;
+        if (invalid || (waiting && selected.Length != 0))
+            throw new InvalidDataException($"Invalid inferred operational selection at {row.Id}.");
+        if (delivered && (selected.Length != 1 || route.To == ControlFlow.Exit))
+            throw new InvalidDataException($"Invalid inferred operational selection at {row.Id}.");
+        return waiting;
+    }
     private static bool TryRead(
         ActivityExecutionContext context,
         string key,
@@ -432,5 +369,93 @@ public static class WorkflowValues
         context.GetRequiredService<Catalog>().Secrets.Reject(operand.GetRawText());
         Set(context, variable.Key, new Successful<JsonElement>(operand));
         return operand.GetRawText();
+    }
+}
+file static class NativeSlots
+{
+    private static IEnumerable<string> Keys(
+        WorkflowDesign graph
+    ) => graph.Rows.SelectMany(
+        row => ControlFlow.For(
+        graph
+    ).Routes(
+        row
+    ).Select(
+        route => TypedWorkflow.PortKey(
+        row,
+        route.Id
+    )
+    )
+    )
+        .Concat(graph.Rows.Where(r => r.IsCustomAi).Select(r => "working." + r.Id))
+        .Concat(graph.Data!.Variables.Where(v => v.Scope == "run").Select(v => v.Key));
+    internal static void Initialize(ActivityExecutionContext owner, WorkflowDesign graph)
+    {
+        if (owner.WorkflowExecutionContext.Properties.ContainsKey("Orux:Values"))
+            throw new InvalidDataException(
+                "Incompatible development value state; explicit reset required."
+            );
+        if (owner.GetProperty<int>(Format) == 1)
+            return;
+        foreach (string key in Keys(graph))
+        {
+            var variable = new Variable<OperationalValue<JsonElement>?>
+            {
+                Id = Slot(
+                key
+            ),
+                Name = Slot(
+                key
+            ),
+                StorageDriverType = typeof(OperationalStorageDriver)
+            };
+            owner.DynamicVariables.Add(variable);
+            MemoryBlock block = owner.ExpressionExecutionContext.Memory.Declare(variable);
+            WorkflowVariable? declaration = graph.Data!.Variables.SingleOrDefault(
+                v => v.Key == key
+            );
+            if (declaration != null
+                && declaration.InitialValue.ValueKind != JsonValueKind.Undefined)
+                block.Value = (OperationalValue<JsonElement>)new Successful<JsonElement>(
+                    declaration.InitialValue
+                );
+        }
+        owner.SetProperty(Format, 1);
+    }
+
+    internal static void ValidateRestored(ActivityExecutionContext owner, WorkflowDesign graph)
+    {
+        if (owner.GetProperty<int>(
+            Format
+        ) != 1)
+            throw new InvalidDataException(
+            "Unsupported native value format."
+        );
+        HashSet<string> expected = Keys(graph).Select(Slot).ToHashSet(StringComparer.Ordinal);
+        Variable[] slots = owner.DynamicVariables.Where(
+            v => v.Id.StartsWith(
+            "orux.value.",
+            StringComparison.Ordinal
+        )
+        ).ToArray();
+        if (!expected.SetEquals(slots.Select(v => v.Id)) || slots.Length != expected.Count)
+            throw new InvalidDataException("Invalid persisted native slot declarations.");
+        if (owner.Properties.GetValueOrDefault(
+                WorkflowInstanceStorageDriver.VariablesDictionaryStateKey
+            ) is not VariablesDictionary entries ||
+            entries.Keys.Any(
+                key => key.StartsWith(
+                "orux.value.",
+                StringComparison.Ordinal
+            ) && !expected.Contains(
+                key
+            )
+            ) ||
+            slots.Any(
+                v => v.Name != v.Id
+                    || v.GetType() != typeof(Variable<OperationalValue<JsonElement>?>)
+                    || v.StorageDriverType != typeof(OperationalStorageDriver)
+            ))
+            throw new InvalidDataException("Invalid persisted native slot declarations.");
     }
 }

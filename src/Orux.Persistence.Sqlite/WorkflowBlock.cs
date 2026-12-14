@@ -193,9 +193,12 @@ public sealed partial class RunStore
                 visit,
                 run,
                 block,
-                kind == "Text input" ? "text"
-                    : kind == "Confirmation" ? "confirm"
-                    : "choice",
+                kind switch
+                {
+                    "Text input" => "text",
+                    "Confirmation" => "confirm",
+                    _ => "choice"
+                },
                 title,
                 description,
                 JsonSerializer.Serialize(choices),

@@ -30,15 +30,19 @@ public sealed partial class RunStore
             string key = type + "/" + id;
             (string Run, string Block, string Visit)? active = Catalog.CurrentBlock.Value;
             if (!InvocationPolicyCurrent(run) || !Catalog.Permits(owner, key)
-                || Scope(run, "") is { } admitted && !admitted.Contains(key)
-                || active?.Run == run && Scope(run, active.Value.Block) is { } local
-                    && !local.Contains(key))
-                throw new InvalidOperationException("resource_grant_denied")
-                {
-                    Data = { ["orux.diagnostic"] = "permission" }
-                };
+                || ScopeDenies(run, "", key) || ActiveScopeDenies())
+                throw Denied();
+
+            bool ActiveScopeDenies() =>
+                active?.Run == run && ScopeDenies(run, active.Value.Block, key);
         }
     }
+
+    private bool ScopeDenies(string run, string block, string key) =>
+        Scope(run, block) is { } scope && !scope.Contains(key);
+
+    private static InvalidOperationException Denied() =>
+        new("resource_grant_denied") { Data = { ["orux.diagnostic"] = "permission" } };
 
     /// <summary>Routes a value and intersects the grants from contributing scopes.</summary>
     public void RouteInput(

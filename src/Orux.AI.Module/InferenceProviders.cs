@@ -191,19 +191,7 @@ internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration con
         }
         else
         {
-            string[]? qualified = config["ORUX_QUALIFIED_MODELS"]
-                ?.Split(',', StringSplitOptions.TrimEntries);
-            if (qualified?.Contains(profile.Model) != true
-                || string.IsNullOrEmpty(profile.CredentialEnvironment))
-            {
-                throw new InvalidDataException(
-                    "OpenAI requires a qualified model and credential reference"
-                );
-            }
-            key = config[profile.CredentialEnvironment] ?? "";
-            if (string.IsNullOrWhiteSpace(key))
-                throw new InvalidDataException("Missing OpenAI credential");
-            secrets.Register(key);
+            key = Credential(profile);
         }
         return (CreateClient, "");
 
@@ -220,5 +208,22 @@ internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration con
                 ).Build();
             return client;
         }
+    }
+    private string Credential(ModelConfig profile)
+    {
+        string[]? qualified = config["ORUX_QUALIFIED_MODELS"]
+            ?.Split(',', StringSplitOptions.TrimEntries);
+        if (qualified?.Contains(profile.Model) != true
+            || string.IsNullOrEmpty(profile.CredentialEnvironment))
+        {
+            throw new InvalidDataException(
+                "OpenAI requires a qualified model and credential reference"
+            );
+        }
+        string key = config[profile.CredentialEnvironment] ?? "";
+        if (string.IsNullOrWhiteSpace(key))
+            throw new InvalidDataException("Missing OpenAI credential");
+        secrets.Register(key);
+        return key;
     }
 }

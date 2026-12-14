@@ -19,15 +19,14 @@ public sealed class Catalog
     internal Dictionary<string, LoadedWorkflow> BuiltinDefinitions { get; } = new(
         StringComparer.Ordinal
     );
-    internal LoadedWorkflow? Revision(string? version) => version == null ? null :
-        BuiltinDefinitions.GetValueOrDefault(
-            version
-        ) ?? (version.StartsWith(
-            "local-",
-            StringComparison.Ordinal
-        ) ? LoadRevision(
-            version
-        ) : null);
+    internal LoadedWorkflow? Revision(string? version)
+    {
+        if (version == null)
+            return null;
+        return BuiltinDefinitions.GetValueOrDefault(version)
+            ?? (version.StartsWith("local-", StringComparison.Ordinal)
+                ? LoadRevision(version) : null);
+    }
     internal bool Known(string version) => Revision(version) != null;
     internal WorkflowDesign? DesignFor(string? version) => Revision(version)?.Design;
 
@@ -35,30 +34,7 @@ public sealed class Catalog
     public bool UsesTypedData(string version) => DesignFor(version)?.Data != null;
 
     internal object? Entry(string? version) =>
-        DesignFor(version) is { } graph
-            ? new
-            {
-                graph.Entry.Kind,
-                graph.Entry.Title,
-                graph.Entry.Text,
-                inputSchema = graph.Data == null
-                    ? null
-                    : graph.Callable?.Input.Contract
-                        ?? (graph.Entry.Kind == "Text input" ? graph.Entry.ResponseSchema : null),
-                options = graph
-                    .Entry.Routes.Where(r => r.Id is not ("failed" or "operational"))
-                    .Select(
-                        r => new
-                        {
-                            r.Id,
-                            r.Label,
-                            value = graph.Data != null && graph.Entry.Kind == "Choice"
-                                ? r.Id
-                                : r.Label
-                        }
-                    ),
-            }
-            : null;
+        DesignFor(version) is { } graph ? CatalogContracts.Entry(graph) : null;
 
     internal Dictionary<string, BlockDescriptor> Activities { get; } = new(StringComparer.Ordinal);
     internal Dictionary<string, BlockDescriptor> ActivityTypes { get; } = new(
@@ -79,29 +55,9 @@ public sealed class Catalog
     internal bool Grants(BlockDescriptor descriptor) => descriptor.GrantType == null ||
         Resources.Any(r => r.Type == descriptor.GrantType && r.Id == descriptor.GrantId);
 
-    private readonly Dictionary<string, HashSet<string>?> principalGrants = new(
-        StringComparer.Ordinal
-    );
-    internal void RegisterPrincipal(ExecutionPrincipal principal) =>
-        principalGrants.Add(
-            principal.Subject,
-            principal.ResourceGrants?.ToHashSet(
-            StringComparer.Ordinal
-        )
-        );
-    internal IReadOnlySet<string>? SubjectGrants(
-        string owner
-    ) => principalGrants.GetValueOrDefault(
-        owner
-    );
-    internal bool Permits(
-        string owner,
-        string key
-    ) => (principalGrants.Count == 0 || principalGrants.ContainsKey(
-        owner
-    )) &&
-        (SubjectGrants(owner)?.Contains(key) ?? !explicitGrants.Contains(key));
-    private readonly HashSet<string> explicitGrants = [];
+    internal CatalogGrants Access { get; } = new();
+
+    internal bool Permits(string owner, string key) => Access.Permits(owner, key);
 
     internal readonly AsyncLocal<(string Run, string Block, string Visit)?> CurrentBlock = new();
 
@@ -124,12 +80,8 @@ public sealed class Catalog
     public void RegisterModel(ModelChoice choice)
     {
         EnsureConfigurable();
-        if (models.Any(
-            m => m.Id == choice.Id
-        ))
-            throw new InvalidDataException(
-            $"Duplicate model {choice.Id}"
-        );
+        if (models.Any(m => m.Id == choice.Id))
+            throw new InvalidDataException($"Duplicate model {choice.Id}");
         models.Add(choice);
     }
     private void EnsureConfigurable()
@@ -141,19 +93,11 @@ public sealed class Catalog
     private readonly HashSet<string> toolGrants = new(StringComparer.Ordinal);
     /// <summary>Gets the registered tool grants and historical callable bindings.</summary>
     public IEnumerable<string> ToolGrants => toolGrants.Concat(
-        HistoricalContracts().Select(
-        c => c.Binding
-    )
-    ).Order(
-        StringComparer.Ordinal
-    );
+        HistoricalContracts().Select(c => c.Binding)
+    ).Order(StringComparer.Ordinal);
     internal IEnumerable<string> ActiveToolGrants => toolGrants.Concat(
-        ActiveContracts().Select(
-        c => c.Binding
-    )
-    ).Order(
-        StringComparer.Ordinal
-    );
+        ActiveContracts().Select(c => c.Binding)
+    ).Order(StringComparer.Ordinal);
     /// <summary>Registers a unique tool grant before policy is sealed.</summary>
     public void RegisterTool(string grant)
     {
@@ -173,33 +117,23 @@ public sealed class Catalog
     public InvocationLimits CallLimits { get; internal set; } = new();
     /// <summary>Gets callable workflows by binding, including historical revisions.</summary>
     public IReadOnlyDictionary<string, CallableWorkflow> Callables =>
-        callables.Values.Concat(
-            HistoricalContracts()
-        ).DistinctBy(
+        callables.Values.Concat(HistoricalContracts()).DistinctBy(
             c => c.Binding
-        ).ToDictionary(
-            c => c.Binding
-        );
+        ).ToDictionary(c => c.Binding);
     // A directory refresh can validate mutually referencing files before either is published.
     internal volatile IReadOnlyDictionary<string, CallableWorkflow> PendingContracts =
         new Dictionary<string, CallableWorkflow>();
     internal CallableWorkflow? ContractForVersion(string version) =>
-        PendingContracts.GetValueOrDefault(
-            version
-        ) ?? BuiltinDefinitions.GetValueOrDefault(
+        PendingContracts.GetValueOrDefault(version) ?? BuiltinDefinitions.GetValueOrDefault(
             version
         )?.Contract ?? (version.StartsWith(
             "local-",
             StringComparison.Ordinal
-        ) ? ReadContract(
-            version
-        ) : null);
+        ) ? ReadContract(version) : null);
     /// <summary>Looks up a callable workflow by its binding.</summary>
     public bool TryCallable(
         string key,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(
-        true
-    )] out CallableWorkflow? target
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out CallableWorkflow? target
     )
     {
         if (callables.TryGetValue(key, out target))
@@ -215,15 +149,9 @@ public sealed class Catalog
     }
     internal bool HasTool(string key) => toolGrants.Contains(key) || TryCallable(key, out _);
     internal IEnumerable<CallableWorkflow> MatchingContracts(string version) =>
-        callables.Values.Where(
-            c => c.Version == version
-        ).Concat(
-            ContractForVersion(
-            version
-        ) is { } c ? [c] : []
-        ).DistinctBy(
-            c => c.Binding
-        );
+        callables.Values.Where(c => c.Version == version).Concat(
+            ContractForVersion(version) is { } c ? [c] : []
+        ).DistinctBy(c => c.Binding);
     private IEnumerable<CallableWorkflow> HistoricalContracts() =>
         CallableRevisions().Select(ContractForVersion).OfType<CallableWorkflow>();
     private IEnumerable<CallableWorkflow> ActiveContracts() =>
@@ -232,9 +160,7 @@ public sealed class Catalog
                 ShowExamples ? BuiltinDefinitions.Values.Select(
                 v => v.Contract
             ).OfType<CallableWorkflow>() : []
-            ).DistinctBy(
-                c => c.Binding
-            );
+            ).DistinctBy(c => c.Binding);
     private readonly ConcurrentDictionary<string, CallableWorkflow> callables = new(
         StringComparer.Ordinal
     );
@@ -242,30 +168,13 @@ public sealed class Catalog
     public void RegisterCallable(CallableWorkflow item)
     {
         EnsureConfigurable();
-        if (item.Input?.Contract != null || item.Outcomes != null)
-        {
-            Dictionary<string, JsonElement> definitions = NamedTypes.Definitions(Types);
-            item = item with
-            {
-                Input = item.Input?.Pin(
-                    definitions
-                ) ?? throw new InvalidDataException(
-                    "Missing input contract."
-                ),
-                Outcomes = item.Outcomes == null ? null : WorkflowOutcome.Pin(
-                    item.Outcomes,
-                    definitions
-                )
-            };
-        }
+        item = CatalogContracts.Pin(item, Types);
         ValidateCallable(item);
         if (!callables.TryAdd(
             item.Binding,
             item
         ))
-            throw new InvalidDataException(
-            "duplicate_callable"
-        );
+            throw new InvalidDataException("duplicate_callable");
         AddResource(
             new Resource(
             "workflow",
@@ -281,33 +190,7 @@ public sealed class Catalog
 
     internal void ValidateCallable(CallableWorkflow item)
     {
-        if (!WorkflowDesign.Identifier(item.Name) || !WorkflowDesign.Identifier(item.Workflow) ||
-            string.IsNullOrEmpty(
-                item.Version
-            ) || item.Version.Length > 128 || !item.Version.All(
-                c => char.IsAsciiLetterOrDigit(
-                c
-            ) || c is '-' or '_'
-            ) ||
-            string.IsNullOrWhiteSpace(
-                item.Description
-            ) || item.Description.Length > 512 || item.Input == null || item.Outcomes == null ||
-            item.Grants == null || item.Grants.Length > 128 || item.Grants.Any(
-                g => string.IsNullOrEmpty(
-                g
-            ) || !g.Contains(
-                '/'
-            ) || g.Length > 192
-            ))
-            throw new InvalidDataException("invalid_callable");
-        item.Input.CheckSchema();
-        {
-            if (item.Input.Type != "schema")
-                throw new InvalidDataException(
-                "Named outcomes require a schema-based input contract."
-            );
-            _ = WorkflowOutcome.Pin(item.Outcomes, new Dictionary<string, JsonElement>());
-        }
+        CatalogContracts.Validate(item);
         if (callables.TryGetValue(
             item.Binding,
             out CallableWorkflow? configured
@@ -328,9 +211,7 @@ public sealed class Catalog
         ) ||
             Revision(item.Version)?.Id != item.Workflow)
             return false;
-        return ContractForVersion(
-            item.Version
-        )?.Binding != item.Binding || DesignFor(
+        return ContractForVersion(item.Version)?.Binding != item.Binding || DesignFor(
             active
         )?.Callable != null;
     }
@@ -339,85 +220,23 @@ public sealed class Catalog
     public string PolicyRevision { get; private set; } = "";
     internal void SealPolicy(string? endpoint, ExecutionLimits limits)
     {
-        var inputs = Resources.OrderBy(
-            r => r.Type
-        ).ThenBy(
-            r => r.Id
-        ).Select(
-            r => new { r.Type, r.Id, r.Revision }
-        );
         sealedPolicy = true;
-        PolicyRevision = Convert.ToHexString(
-            System.Security.Cryptography.SHA256.HashData(
-            JsonSerializer.SerializeToUtf8Bytes(
-            new { inputs, endpoint, limits }
-        )
-        )
-        );
+        PolicyRevision = CatalogContracts.Revision(Resources, endpoint, limits);
     }
 
-    internal ToolDescriptor? SelectedTool(WorkflowRow row)
-    {
-        ActivityField? field = Activities.GetValueOrDefault(
-            row.Kind
-        )?.Configuration?.FirstOrDefault(
-            f => f.ResourceType == "tool"
-        );
-        if (field == null || row.Configuration?.GetValueOrDefault(
-            field.Name
-        ) is not { ValueKind: JsonValueKind.String } value)
-            return null;
-        string key = value.GetString()!;
-        return resources.GetValueOrDefault(
-            key.StartsWith(
-            "command:",
-            StringComparison.Ordinal
-        ) ? ("command", key[
-            8..
-        ]) : ("tool", key)
-        )?.Capabilities as ToolDescriptor;
-    }
-
-    internal string? ToolRevision(
-        string key
-    ) => TryCallable(
-        key,
-        out CallableWorkflow? callable
-    ) ? callable.Revision :
+    internal Resource? ToolResource(string key) =>
         resources.GetValueOrDefault(
-            key.StartsWith(
-            "command:",
-            StringComparison.Ordinal
-        ) ? ("command", key[
-            8..
-        ]) : ("tool", key)
-        )?.Revision;
-
-    internal PinnedToolContract? PinTool(WorkflowRow row)
-    {
-        if (SelectedTool(row) is not { } descriptor)
-            return null;
-        ActivityField field = Activities[
-            row.Kind
-        ].Configuration!.Single(
-            f => f.ResourceType == "tool"
+            key.StartsWith("command:", StringComparison.Ordinal)
+                ? ("command", key[8..]) : ("tool", key)
         );
-        string key = row.Configuration![field.Name].GetString()!;
-        string revision = ToolRevision(key)!;
-        return new(key, revision, descriptor.InputSchema, descriptor.OutputSchema);
-    }
+
+    internal string? ToolRevision(string key) =>
+        TryCallable(key, out CallableWorkflow? callable)
+            ? callable.Revision : ToolResource(key)?.Revision;
 
     /// <summary>Gets visible tools with command-qualified identifiers where needed.</summary>
-    public IEnumerable<Resource> DiscoverTools(string owner)
-    {
-        foreach (Resource resource in Discover(owner))
-        {
-            if (resource.Capabilities is ToolDescriptor)
-                yield return resource.Type == "command"
-                    ? resource with { Id = "command:" + resource.Id }
-                    : resource;
-        }
-    }
+    public IEnumerable<Resource> DiscoverTools(string owner) =>
+        CatalogContracts.Tools(this, owner);
 
     /// <summary>Gets all registered resources.</summary>
     public IEnumerable<Resource> Resources => resources.Values;
@@ -429,16 +248,12 @@ public sealed class Catalog
                 $"Resource registration failed: {resource.Type}/{resource.Id}"
             );
         if (requiresExplicitGrant)
-            explicitGrants.Add(resource.Type + "/" + resource.Id);
+            Access.Require(resource.Type + "/" + resource.Id);
     }
 
     /// <summary>Gets the resources and available callable workflows visible to an owner.</summary>
-    public IEnumerable<Resource> Discover(
-        string owner
-    ) => Resources.Where(
-        r => r.Capabilities is not CallableWorkflow callable || Available(
-        callable
-    )
+    public IEnumerable<Resource> Discover(string owner) => Resources.Where(
+        r => r.Capabilities is not CallableWorkflow callable || Available(callable)
     ).Concat(
         ActiveContracts()
         .Where(
@@ -446,9 +261,7 @@ public sealed class Catalog
             c.Workflow
         ) ?? (ShowExamples ? Builtins.GetValueOrDefault(
             c.Workflow
-        ) : null)) == c.Version && Available(
-            c
-        )
+        ) : null)) == c.Version && Available(c)
         )
         .Select(
             c => new Resource(
@@ -479,12 +292,8 @@ public sealed class Catalog
     ).Distinct().Order().ToArray();
     private readonly Dictionary<string, string> definitions = new()
     {
-        [
-        "echo"
-    ] = "orux-echo-v2",
-        [
-        "confirm"
-    ] = "orux-confirm-v2"
+        ["echo"] = "orux-echo-v2",
+        ["confirm"] = "orux-confirm-v2"
     };
     /// <summary>Registers a built-in workflow alias and its version.</summary>
     public void Register(string name, string version)
@@ -493,16 +302,166 @@ public sealed class Catalog
         definitions.Add(name, version);
     }
     /// <summary>Resolves a workflow name to its active or visible built-in version.</summary>
-    public string Version(
-        string name
-    ) => Active.TryGetValue(
-        name,
-        out string? managed
-    ) ? managed : ShowExamples && definitions.TryGetValue(
-        name,
-        out string? version
-    ) ? version : throw new ApiError(
-        422,
-        "unknown_workflow"
+    public string Version(string name)
+    {
+        if (Active.TryGetValue(name, out string? managed))
+            return managed;
+        return ShowExamples && definitions.TryGetValue(name, out string? version)
+            ? version : throw new ApiError(422, "unknown_workflow");
+    }
+}
+
+internal sealed class CatalogGrants
+{
+    private readonly Dictionary<string, HashSet<string>?> principalGrants = new(
+        StringComparer.Ordinal
     );
+    internal void Register(ExecutionPrincipal principal) =>
+        principalGrants.Add(
+            principal.Subject,
+            principal.ResourceGrants?.ToHashSet(StringComparer.Ordinal)
+        );
+    internal IReadOnlySet<string>? For(string owner) => principalGrants.GetValueOrDefault(owner);
+    internal bool Permits(
+        string owner,
+        string key
+    ) => (principalGrants.Count == 0 || principalGrants.ContainsKey(owner)) &&
+        (For(owner)?.Contains(key) ?? !explicitGrants.Contains(key));
+    private readonly HashSet<string> explicitGrants = [];
+    internal void Require(string key) => explicitGrants.Add(key);
+}
+
+internal static class CatalogContracts
+{
+    internal static void RegisterPrincipal(this Catalog catalog, ExecutionPrincipal principal) =>
+        catalog.Access.Register(principal);
+
+    internal static IReadOnlySet<string>? SubjectGrants(this Catalog catalog, string owner) =>
+        catalog.Access.For(owner);
+
+    internal static object Entry(WorkflowDesign graph) =>
+        new
+        {
+            graph.Entry.Kind,
+            graph.Entry.Title,
+            graph.Entry.Text,
+            inputSchema = InputSchema(graph),
+            options = graph
+                .Entry.Routes.Where(r => r.Id is not ("failed" or "operational"))
+                .Select(
+                    r => new
+                    {
+                        r.Id,
+                        r.Label,
+                        value = graph.Data != null && graph.Entry.Kind == "Choice"
+                            ? r.Id
+                            : r.Label
+                    }
+                ),
+        };
+
+    private static JsonElement? InputSchema(WorkflowDesign graph)
+    {
+        if (graph.Data == null)
+            return null;
+        return graph.Callable?.Input.Contract
+            ?? (graph.Entry.Kind == "Text input" ? graph.Entry.ResponseSchema : null);
+    }
+
+    internal static CallableWorkflow Pin(CallableWorkflow item, IReadOnlyList<TypeRevision> types)
+    {
+        if (item.Input?.Contract != null || item.Outcomes != null)
+        {
+            Dictionary<string, JsonElement> definitions = NamedTypes.Definitions(types);
+            item = item with
+            {
+                Input = item.Input?.Pin(definitions) ?? throw new InvalidDataException(
+                    "Missing input contract."
+                ),
+                Outcomes = item.Outcomes == null ? null : WorkflowOutcome.Pin(
+                    item.Outcomes,
+                    definitions
+                )
+            };
+        }
+        return item;
+    }
+
+    internal static void Validate(CallableWorkflow item)
+    {
+        if (!ValidIdentity(item) || item.Input == null || item.Outcomes == null
+            || !ValidGrants(item))
+            throw new InvalidDataException("invalid_callable");
+        item.Input.CheckSchema();
+        if (item.Input.Type != "schema")
+            throw new InvalidDataException("Named outcomes require a schema-based input contract.");
+        _ = WorkflowOutcome.Pin(item.Outcomes, new Dictionary<string, JsonElement>());
+    }
+
+    private static bool ValidIdentity(CallableWorkflow item)
+    {
+        if (!WorkflowDesign.Identifier(item.Name) || !WorkflowDesign.Identifier(item.Workflow))
+            return false;
+        if (string.IsNullOrEmpty(item.Version) || item.Version.Length > 128 || !item.Version.All(
+            c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'
+        ))
+            return false;
+        return !string.IsNullOrWhiteSpace(item.Description) && item.Description.Length <= 512;
+    }
+
+    private static bool ValidGrants(CallableWorkflow item) =>
+        item.Grants is { Length: <= 128 } && !item.Grants.Any(
+            g => string.IsNullOrEmpty(g) || !g.Contains('/') || g.Length > 192
+        );
+
+    internal static string Revision(
+        IEnumerable<Resource> resources,
+        string? endpoint,
+        ExecutionLimits limits
+    )
+    {
+        var inputs = resources.OrderBy(r => r.Type)
+            .ThenBy(r => r.Id)
+            .Select(r => new { r.Type, r.Id, r.Revision });
+        byte[] policy = JsonSerializer.SerializeToUtf8Bytes(new { inputs, endpoint, limits });
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(policy));
+    }
+
+    internal static IEnumerable<Resource> Tools(Catalog catalog, string owner)
+    {
+        foreach (Resource resource in catalog.Discover(owner))
+        {
+            if (resource.Capabilities is ToolDescriptor)
+                yield return resource.Type == "command"
+                    ? resource with { Id = "command:" + resource.Id }
+                    : resource;
+        }
+    }
+
+    internal static ToolDescriptor? SelectedTool(this Catalog catalog, WorkflowRow row)
+    {
+        ActivityField? field = catalog.Activities.GetValueOrDefault(
+            row.Kind
+        )?.Configuration?.FirstOrDefault(
+            f => f.ResourceType == "tool"
+        );
+        if (field == null || row.Configuration?.GetValueOrDefault(
+            field.Name
+        ) is not { ValueKind: JsonValueKind.String } value)
+            return null;
+        string key = value.GetString()!;
+        return catalog.ToolResource(key)?.Capabilities as ToolDescriptor;
+    }
+
+    internal static PinnedToolContract? PinTool(this Catalog catalog, WorkflowRow row)
+    {
+        if (catalog.SelectedTool(row) is not { } descriptor)
+            return null;
+        ActivityField field = catalog.Activities[row.Kind].Configuration!.Single(
+            f => f.ResourceType == "tool"
+        );
+        string key = row.Configuration![field.Name].GetString()!;
+        string revision = catalog.ToolRevision(key)!;
+        return new(key, revision, descriptor.InputSchema, descriptor.OutputSchema);
+    }
 }

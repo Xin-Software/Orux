@@ -178,21 +178,7 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             ActivityOccurrence observed = Occurrence(owner, run, occurrence);
-            JsonElement? contract = null;
-            WorkflowDesign? design = Catalog.DesignFor(BlockVersion(run));
-            WorkflowRow? row = design?.Rows.SingleOrDefault(r => r.Id == observed.ActivityId);
-            if (row != null)
-            {
-                var typed = new TypedWorkflow(design!, Catalog);
-                if (direction == "output" && row.Routes.Any(
-                    r => r.Id == port
-                ) && port is not ("operational" or "failed"))
-                    contract = typed.Output(row, port).Document;
-                else if (direction == "input" && port == "input")
-                    contract = typed.Input(
-                    row
-                )?.Document;
-            }
+            JsonElement? contract = EvidenceContract(run, observed, direction, port);
             return writer.Rows(
                 "SELECT availability,value,result_case FROM occurrence_evidence WHERE visit=$0 AND "
                     + "direction=$1 AND port=$2",
@@ -256,4 +242,29 @@ public sealed partial class RunStore
     }
     );
 
+
+    private JsonElement? EvidenceContract(
+        string run,
+        ActivityOccurrence observed,
+        string direction,
+        string port
+    )
+    {
+        JsonElement? contract = null;
+        WorkflowDesign? design = Catalog.DesignFor(BlockVersion(run));
+        WorkflowRow? row = design?.Rows.SingleOrDefault(r => r.Id == observed.ActivityId);
+        if (row != null)
+        {
+            var typed = new TypedWorkflow(design!, Catalog);
+            if (direction == "output" && row.Routes.Any(
+                r => r.Id == port
+            ) && port is not ("operational" or "failed"))
+                contract = typed.Output(row, port).Document;
+            else if (direction == "input" && port == "input")
+                contract = typed.Input(
+                row
+            )?.Document;
+        }
+        return contract;
+    }
 }

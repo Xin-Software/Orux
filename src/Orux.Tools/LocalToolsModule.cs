@@ -69,6 +69,18 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
         configuration
     );
 
+    private static bool WorkspaceEnabled(IConfiguration config, bool commandsEnabled) =>
+        config["ORUX_WORKSPACE_TOOLS"] switch
+        {
+            "read" => true,
+            null => commandsEnabled || string.Equals(
+                config["Modules:local_tools:Enabled"],
+                "true",
+                StringComparison.OrdinalIgnoreCase
+            ),
+            _ => throw new InvalidDataException("ORUX_WORKSPACE_TOOLS accepts read")
+        };
+
     /// <summary>Registers the enabled local tools and their resources.</summary>
     public void Configure(
         IServiceCollection services,
@@ -79,18 +91,7 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
     {
         string? path = config["ORUX_COMMANDS"];
         bool commandsEnabled = path != null;
-        bool workspace = config["ORUX_WORKSPACE_TOOLS"] switch
-        {
-            "read" => true,
-            null => commandsEnabled || string.Equals(
-                config[
-                "Modules:local_tools:Enabled"
-            ],
-                "true",
-                StringComparison.OrdinalIgnoreCase
-            ),
-            _ => throw new InvalidDataException("ORUX_WORKSPACE_TOOLS accepts read")
-        };
+        bool workspace = WorkspaceEnabled(config, commandsEnabled);
         foreach (IRegisteredTool? tool in ToolRegistry.Load(
             stateDirectory,
             catalog.Secrets,

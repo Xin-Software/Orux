@@ -119,7 +119,9 @@ public static class ContextMessages
     {
         if (!Fields(value, "id", "type", "function")
             || !value.TryGetProperty("function", out JsonElement function)
-            || !Fields(function, "name", "arguments")
+        )
+            return false;
+        if (!Fields(function, "name", "arguments")
             || !function.TryGetProperty("arguments", out JsonElement arguments)
             || arguments.ValueKind != JsonValueKind.String)
             return false;

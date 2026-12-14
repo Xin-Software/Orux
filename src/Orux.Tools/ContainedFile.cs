@@ -87,22 +87,28 @@ internal static class ContainedFile
                 string name = Path.GetFileName(entry);
                 string path = relative == "." ? name : relative + "/" + name;
                 Validate(path);
-                if (statx(
-                    directory.DangerousGetHandle().ToInt32(),
-                    name,
-                    0x100,
-                    0x7ff,
-                    out Stat stat
-                ) != 0)
-                    throw new IOException("Workspace entry changed.");
-                int kind = stat.Mode & 0xf000;
-                if (kind != 0x4000 && (kind != 0x8000 || stat.Links != 1))
-                    throw new InvalidDataException("Unsupported workspace link or file type.");
-                if (kind == 0x4000)
+                bool isDirectory = CheckEntry(directory, name);
+                if (isDirectory)
                     todo.Push(path);
-                yield return (path, kind == 0x4000);
+                yield return (path, isDirectory);
             }
         }
+    }
+
+    private static bool CheckEntry(SafeFileHandle directory, string name)
+    {
+        if (statx(
+            directory.DangerousGetHandle().ToInt32(),
+            name,
+            0x100,
+            0x7ff,
+            out Stat stat
+        ) != 0)
+            throw new IOException("Workspace entry changed.");
+        int kind = stat.Mode & 0xf000;
+        if (kind != 0x4000 && (kind != 0x8000 || stat.Links != 1))
+            throw new InvalidDataException("Unsupported workspace link or file type.");
+        return kind == 0x4000;
     }
 
     internal static void CopyTree(string root, string destination, CancellationToken token)

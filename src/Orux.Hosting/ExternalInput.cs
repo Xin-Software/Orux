@@ -138,12 +138,13 @@ public sealed partial class Delegation
                 request,
                 HttpCompletionOption.ResponseContentRead
             );
-            string outcome = response.IsSuccessStatusCode
-                ? "accepted"
-                : response.StatusCode is HttpStatusCode.PreconditionFailed
-                    or HttpStatusCode.Conflict
-                    ? "stale"
-                    : "uncertain";
+            string outcome = response switch
+            {
+                { IsSuccessStatusCode: true } => "accepted",
+                { StatusCode: HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict }
+                    => "stale",
+                _ => "uncertain"
+            };
             db.ExternalDecisionOutcome(id, key, outcome);
             return Receipt(outcome);
         }

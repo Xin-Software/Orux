@@ -1,4 +1,3 @@
-#pragma warning disable MAAI001
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using System.Text.Json;
@@ -18,7 +17,10 @@ var agent = new HarnessAgent(
         DisableToolAutoApproval = true,
         DisableApprovalNotRequiredFunctionBypassing = false,
         DisableApprovalResponseBinding = true,
+        // Keep compaction off while the probe checks the full session history.
+#pragma warning disable MAAI001
         DisableCompaction = true,
+#pragma warning restore MAAI001
         DisableOpenTelemetry = true,
         HarnessInstructions = "",
         ChatOptions = new()

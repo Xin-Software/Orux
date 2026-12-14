@@ -31,8 +31,11 @@ public sealed partial class RunStore
     public bool OperationUncertain(string run, string visit)
     {
         lock (writer.Sync)
-            return (HasExternalIntent(run) && !HasDelegatedResult(run)) ||
-                writer.Scalar("SELECT 1 FROM local_intents WHERE run=$0 AND done=0", run) != null ||
+        {
+            if (PendingDelegation(run))
+                return true;
+            return writer.Scalar("SELECT 1 FROM local_intents WHERE run=$0 AND done=0", run)
+                    != null ||
                 writer.Scalar(
                     "SELECT 1 FROM local_calls WHERE run=$0 AND (visit=$1 OR visit IS NULL) " +
                     "AND done=0 AND (intent=1 OR id IN " +
@@ -47,13 +50,14 @@ public sealed partial class RunStore
                     visit
                 ) != null ||
                 HasUnsettledChildren(run, visit);
+        }
     }
 
     /// <summary>Checks whether the run or a descendant has an uncertain outcome.</summary>
     public bool Ambiguous(string run)
     {
         lock (writer.Sync)
-            return (HasExternalIntent(run) && !HasDelegatedResult(run)) ||
+            return PendingDelegation(run) ||
                 HasOpenAttempt(run) || LocalUncertain(run) ||
                 writer.Scalar(
                     "SELECT 1 FROM run_tree JOIN runs ON id=child " +
@@ -62,4 +66,7 @@ public sealed partial class RunStore
                     run
                 ) != null;
     }
+
+    private bool PendingDelegation(string run) =>
+        HasExternalIntent(run) && !HasDelegatedResult(run);
 }

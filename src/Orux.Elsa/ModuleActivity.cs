@@ -85,94 +85,116 @@ public static class AuthoringExtensions
             )
             ))
             {
-                PropertyInfo property = registration.Type.GetProperty(input.Name)!;
-                RangeAttribute? range = property.GetCustomAttribute<RangeAttribute>();
-                StringLengthAttribute? length =
-                    property.GetCustomAttribute<StringLengthAttribute>();
-                string fieldName = JsonNamingPolicy.CamelCase.ConvertName(input.Name);
-                if (fieldName is "id" or "type" or "version" or "settings" || input.IsSensitive)
-                    throw new InvalidDataException($"Input cannot be authored: {input.Name}");
-                JsonElement initial = JsonSerializer.SerializeToElement(input.DefaultValue);
-                ActivityField field = input.Type.Name switch
-                {
-                    "Int32" when range?.Minimum is int min && range.Maximum is int max
-                        => new ActivityField(
-                        fieldName,
-                        "Int32",
-                        initial,
-                        min,
-                        max
-                    ),
-                    "Boolean" => new ActivityField(fieldName, "Boolean", initial),
-                    "String" when length != null && length.MaximumLength <= 8192
-                        => new ActivityField(
-                        fieldName,
-                        "String",
-                        initial,
-                        length.MinimumLength,
-                        length.MaximumLength
-                    ),
-                    _ => throw new InvalidDataException(
-                        $"Unsupported configuration schema for {descriptor.TypeName}.{input.Name}"
-                    )
-                };
-                if (!field.Accepts(
-                    initial
-                ))
-                    throw new InvalidDataException(
-                    $"Invalid default for {input.Name}"
-                );
-                if (property.IsDefined(
-                    typeof(RegisteredToolReferenceAttribute)
-                ))
-                    field = field with { ResourceType = "tool" };
-                configuration.Add(field);
+                configuration.Add(Describe(registration, descriptor, input));
             }
-            string[] exits = descriptor.Ports.Where(
-                p => p.Name != nameof(
-                WorkflowBlock.Operation
-            )
-            ).Select(
-                p => p.Name
-            ).ToArray();
-            if (exits.Length == 0 || exits.Any(e => !WorkflowDesign.Identifier(e)))
-                throw new InvalidDataException(
-                    $"Invalid authorable outcomes for {descriptor.TypeName}"
-                );
-            Type? module = registration.Type.BaseType;
-            while (module != null && !(module.IsGenericType
-                && module.GetGenericTypeDefinition() == typeof(ModuleActivity<,>)))
-                module = module.BaseType;
-            JsonElement? runtimeInput = module == null ? (JsonElement?)null : NativeSchema(
-                module.GetGenericArguments()[
-                0
-            ]
-            );
-            JsonElement? runtimeOutput = module == null ? (JsonElement?)null : NativeSchema(
-                descriptor.Outputs.Single(
-                o => o.Name == "Result"
-            ).Type
-            );
-            catalog.RegisterActivity(
-                new(
-                descriptor.TypeName,
-                ["text"],
-                exits,
-                [],
-                ["result"],
-                Configuration: configuration.ToArray(),
-                Version: descriptor.Version,
-                GrantType: registration.GrantType,
-                GrantId: registration.GrantId,
-                NativeType: descriptor.TypeName,
-                InputSchema: runtimeInput,
-                OutputSchema: runtimeOutput
-            )
-            );
+            catalog.RegisterActivity(DescribeBlock(registration, descriptor, configuration));
         }
     }
 
-    private static JsonElement NativeSchema(Type type)
+    private static ActivityField Describe(
+        AuthorableActivity registration,
+        ActivityDescriptor descriptor,
+        InputDescriptor input
+    )
+    {
+        PropertyInfo property = registration.Type.GetProperty(input.Name)!;
+        RangeAttribute? range = property.GetCustomAttribute<RangeAttribute>();
+        StringLengthAttribute? length =
+            property.GetCustomAttribute<StringLengthAttribute>();
+        string fieldName = JsonNamingPolicy.CamelCase.ConvertName(input.Name);
+        bool reserved = fieldName is "id" or "type" or "version" or "settings";
+        if (reserved || input.IsSensitive)
+            throw new InvalidDataException($"Input cannot be authored: {input.Name}");
+        JsonElement initial = JsonSerializer.SerializeToElement(input.DefaultValue);
+        ActivityField field = input.Type.Name switch
+        {
+            "Int32" when range?.Minimum is int min && range.Maximum is int max
+                => new ActivityField(
+                fieldName,
+                "Int32",
+                initial,
+                min,
+                max
+            ),
+            "Boolean" => new ActivityField(fieldName, "Boolean", initial),
+            "String" when length != null && length.MaximumLength <= 8192
+                => new ActivityField(
+                fieldName,
+                "String",
+                initial,
+                length.MinimumLength,
+                length.MaximumLength
+            ),
+            _ => throw new InvalidDataException(
+                $"Unsupported configuration schema for {descriptor.TypeName}.{input.Name}"
+            )
+        };
+        if (!field.Accepts(
+            initial
+        ))
+            throw new InvalidDataException(
+            $"Invalid default for {input.Name}"
+        );
+        if (property.IsDefined(
+            typeof(RegisteredToolReferenceAttribute)
+        ))
+            field = field with { ResourceType = "tool" };
+        return field;
+    }
+
+    private static BlockDescriptor DescribeBlock(
+        AuthorableActivity registration,
+        ActivityDescriptor descriptor,
+        List<ActivityField> configuration
+    )
+    {
+        string[] exits = descriptor.Ports.Where(
+            p => p.Name != nameof(
+            WorkflowBlock.Operation
+        )
+        ).Select(
+            p => p.Name
+        ).ToArray();
+        if (exits.Length == 0 || exits.Any(e => !WorkflowDesign.Identifier(e)))
+            throw new InvalidDataException(
+                $"Invalid authorable outcomes for {descriptor.TypeName}"
+            );
+        Type? module = registration.Type.BaseType;
+        while (module != null && !(module.IsGenericType
+            && module.GetGenericTypeDefinition() == typeof(ModuleActivity<,>)))
+            module = module.BaseType;
+        JsonElement? runtimeInput = module == null ? (JsonElement?)null
+            : NativeContracts.NativeSchema(
+            module.GetGenericArguments()[
+            0
+        ]
+        );
+        JsonElement? runtimeOutput = module == null ? (JsonElement?)null
+            : NativeContracts.NativeSchema(
+            descriptor.Outputs.Single(
+            o => o.Name == "Result"
+        ).Type
+        );
+        return new(
+            descriptor.TypeName,
+            ["text"],
+            exits,
+            [],
+            ["result"],
+            Configuration: configuration.ToArray(),
+            Version: descriptor.Version,
+            GrantType: registration.GrantType,
+            GrantId: registration.GrantId,
+            NativeType: descriptor.TypeName,
+            InputSchema: runtimeInput,
+            OutputSchema: runtimeOutput
+        );
+    }
+}
+
+file static class NativeContracts
+{
+    internal static JsonElement NativeSchema(Type type)
     {
         var options = new JsonSerializerOptions(
             WorkflowDesign.Json
@@ -186,85 +208,7 @@ public static class AuthoringExtensions
                 new JsonSchemaExporterOptions
                 {
                     TreatNullObliviousAsNonNullable = true,
-                    TransformSchemaNode = (context, schema) =>
-                    {
-                        if (schema is not JsonObject obj)
-                            return schema;
-                        Type native = Nullable.GetUnderlyingType(
-                            context.TypeInfo.Type
-                        ) ?? context.TypeInfo.Type;
-                        if (native == typeof(float) || native == typeof(Half))
-                            throw new InvalidDataException(
-                                "Use a portable number representation such as double or decimal."
-                            );
-                        if (native.IsEnum)
-                        {
-                            JsonNode?[] values = Enum.GetValues(
-                                native
-                            ).Cast<object>().Select(
-                                value => JsonSerializer.SerializeToNode(
-                                value,
-                                native,
-                                options
-                            )
-                            ).ToArray();
-                            obj["enum"] = new JsonArray(values);
-                            if (obj[
-                                "type"
-                            ] is JsonArray kinds && kinds.Any(
-                                k => k?.GetValue<string>() == "null"
-                            ))
-                                obj["enum"]!.AsArray().Add((JsonNode?)null);
-                        }
-                        (long Min, long Max)? bounds = Type.GetTypeCode(native) switch
-                        {
-                            TypeCode.Byte => (byte.MinValue, byte.MaxValue),
-                            TypeCode.SByte => (sbyte.MinValue, sbyte.MaxValue),
-                            TypeCode.Int16 => (short.MinValue, short.MaxValue),
-                            TypeCode.UInt16 => (ushort.MinValue, ushort.MaxValue),
-                            TypeCode.Int32 => (int.MinValue, int.MaxValue),
-                            TypeCode.UInt32 => (uint.MinValue, uint.MaxValue),
-                            TypeCode.UInt64 => (0, ValueSchema.MaximumInteger),
-                            TypeCode.Empty or TypeCode.Object or TypeCode.DBNull or TypeCode.Boolean
-                                or TypeCode.Char or TypeCode.Int64 or TypeCode.Single
-                                or TypeCode.Double or TypeCode.Decimal or TypeCode.DateTime
-                                or TypeCode.String => null,
-                            _ => null
-                        };
-                        if (bounds is { } range)
-                        {
-                            obj[
-                            "minimum"
-                        ] = range.Min; obj[
-                            "maximum"
-                        ] = range.Max;
-                        }
-                        foreach (object attribute in context.PropertyInfo?.AttributeProvider
-                            ?.GetCustomAttributes(
-                            typeof(ValidationAttribute),
-                            true
-                        ) ?? [])
-                        {
-                            switch (attribute)
-                            {
-                                case RangeAttribute
-                                { Minimum: int min, Maximum: int max } constraint
-                                    when !constraint.MinimumIsExclusive
-                                        && !constraint.MaximumIsExclusive
-                                        && bounds.HasValue:
-                                    obj["minimum"] = Math.Max(bounds.Value.Min, min);
-                                    obj["maximum"] = Math.Min(bounds.Value.Max, max);
-                                    break;
-                                default:
-                                    throw new InvalidDataException(
-                                        $"Unsupported native constraint on "
-                                            + $"{context.PropertyInfo!.Name}: "
-                                            + attribute.GetType().Name
-                                );
-                            }
-                        }
-                        return obj;
-                    }
+                    TransformSchemaNode = (context, schema) => Transform(context, schema, options)
                 }
             );
             return ValueSchema.Compile(JsonSerializer.SerializeToElement(node)).Document;
@@ -275,6 +219,95 @@ public static class AuthoringExtensions
                 $"Unsupported native workflow contract {type.Name}: {error.Message}",
                 error
             );
+        }
+    }
+    private static JsonNode Transform(
+        JsonSchemaExporterContext context,
+        JsonNode schema,
+        JsonSerializerOptions options
+    )
+    {
+        if (schema is not JsonObject obj)
+            return schema;
+        Type native = Nullable.GetUnderlyingType(
+            context.TypeInfo.Type
+        ) ?? context.TypeInfo.Type;
+        if (native == typeof(float) || native == typeof(Half))
+            throw new InvalidDataException(
+                "Use a portable number representation such as double or decimal."
+            );
+        if (native.IsEnum)
+        {
+            JsonNode?[] values = Enum.GetValues(
+                native
+            ).Cast<object>().Select(
+                value => JsonSerializer.SerializeToNode(
+                value,
+                native,
+                options
+            )
+            ).ToArray();
+            obj["enum"] = new JsonArray(values);
+            if (obj[
+                "type"
+            ] is JsonArray kinds && kinds.Any(
+                k => k?.GetValue<string>() == "null"
+            ))
+                obj["enum"]!.AsArray().Add((JsonNode?)null);
+        }
+        (long Min, long Max)? bounds = Bounds(native);
+        if (bounds is { } range)
+        {
+            obj["minimum"] = range.Min;
+            obj["maximum"] = range.Max;
+        }
+        ApplyConstraints(context, obj, bounds);
+        return obj;
+    }
+
+    private static readonly Dictionary<TypeCode, (long Min, long Max)> IntegerBounds = new()
+    {
+        [TypeCode.Byte] = (byte.MinValue, byte.MaxValue),
+        [TypeCode.SByte] = (sbyte.MinValue, sbyte.MaxValue),
+        [TypeCode.Int16] = (short.MinValue, short.MaxValue),
+        [TypeCode.UInt16] = (ushort.MinValue, ushort.MaxValue),
+        [TypeCode.Int32] = (int.MinValue, int.MaxValue),
+        [TypeCode.UInt32] = (uint.MinValue, uint.MaxValue),
+        [TypeCode.UInt64] = (0, ValueSchema.MaximumInteger)
+    };
+
+    private static (long Min, long Max)? Bounds(Type native) =>
+        IntegerBounds.TryGetValue(Type.GetTypeCode(native), out (long, long) range) ? range : null;
+
+    private static void ApplyConstraints(
+        JsonSchemaExporterContext context,
+        JsonObject obj,
+        (long Min, long Max)? bounds
+    )
+    {
+        foreach (object attribute in context.PropertyInfo?.AttributeProvider
+            ?.GetCustomAttributes(
+            typeof(ValidationAttribute),
+            true
+        ) ?? [])
+        {
+            switch (attribute)
+            {
+                case RangeAttribute
+                { Minimum: int min, Maximum: int max } constraint
+                    when !constraint.MinimumIsExclusive
+                        && !constraint.MaximumIsExclusive
+                        && bounds.HasValue:
+                    obj["minimum"] = Math.Max(bounds.Value.Min, min);
+                    obj["maximum"] = Math.Min(bounds.Value.Max, max);
+                    break;
+                default:
+                    throw new InvalidDataException(
+                        $"Unsupported native constraint on "
+                            + $"{context.PropertyInfo!.Name}: "
+                            + attribute.GetType().Name
+                );
+            }
         }
     }
 }
@@ -355,7 +388,8 @@ public abstract class ModuleActivity<TInput, TResult> : ModuleActivity, ITypedMo
                 writer.WriteEndObject();
                 break;
             case JsonValueKind.Undefined or JsonValueKind.String or JsonValueKind.Number
-                or JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null:
+                or JsonValueKind.True:
+            case JsonValueKind.False or JsonValueKind.Null:
             default:
                 value.WriteTo(writer);
                 break;

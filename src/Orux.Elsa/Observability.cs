@@ -16,13 +16,7 @@ public sealed class ActivityEvidence(Catalog catalog) : IActivityExecutionPipeli
         0,
         next => async context =>
         {
-            if (context.Activity is AsyncOperationBlock
-                && !context.GetIsBackgroundExecution()
-                && context.WorkflowExecutionContext.ExecuteDelegate != null)
-            {
-                context.WorkflowExecutionContext.TransientProperties["Orux:OperationResumed"] =
-                    true;
-            }
+            MarkResumed(context);
             string run = context.ExecutionRunId();
             IExecutionRecords store = context.GetRequiredService<IExecutionRecords>();
             string activity = context.Activity.Id;
@@ -30,13 +24,7 @@ public sealed class ActivityEvidence(Catalog catalog) : IActivityExecutionPipeli
             ActivityExecutionContext? operationOwner = context.Activity is AsyncOperationBlock
                 ? context.ParentActivityExecutionContext
                 : null;
-            string? phase = operationOwner == null
-                ? null
-                : context.GetIsBackgroundExecution()
-                    ? "background"
-                    : context.WorkflowExecutionContext.ExecuteDelegate != null
-                        ? "delivery"
-                        : "dispatch";
+            string? phase = operationOwner == null ? null : Phase(context);
             void Record(string type, double? duration = null) => store.RecordActivity(
                 run,
                 activity,
@@ -59,19 +47,7 @@ public sealed class ActivityEvidence(Catalog catalog) : IActivityExecutionPipeli
             try
             {
                 await next(context);
-                string status = context.Status.ToString();
-                Record(
-                    status switch
-                    {
-                        "Faulted" => "activity.failed",
-                        "Completed" when context.GetProperty<string>("operationalCase")
-                            is { } operational => "activity.operational_" + operational,
-                        "Completed" => "activity.completed",
-                        "Canceled" or "Cancelled" => "activity.cancelled",
-                        _ => "activity.waiting"
-                    },
-                    Stopwatch.GetElapsedTime(started).TotalMilliseconds
-                );
+                Record(Result(context), Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             }
             catch
             {
@@ -85,4 +61,32 @@ public sealed class ActivityEvidence(Catalog catalog) : IActivityExecutionPipeli
             }
         }
     );
+    private static void MarkResumed(ActivityExecutionContext context)
+    {
+        if (context.Activity is AsyncOperationBlock
+            && !context.GetIsBackgroundExecution()
+            && context.WorkflowExecutionContext.ExecuteDelegate != null)
+        {
+            context.WorkflowExecutionContext.TransientProperties["Orux:OperationResumed"] =
+                true;
+        }
+    }
+
+    private static string Phase(ActivityExecutionContext context)
+    {
+        if (context.GetIsBackgroundExecution())
+            return "background";
+        return context.WorkflowExecutionContext.ExecuteDelegate != null ? "delivery" : "dispatch";
+    }
+
+    private static string Result(ActivityExecutionContext context) =>
+        context.Status.ToString() switch
+        {
+            "Faulted" => "activity.failed",
+            "Completed" when context.GetProperty<string>("operationalCase")
+                is { } operational => "activity.operational_" + operational,
+            "Completed" => "activity.completed",
+            "Canceled" or "Cancelled" => "activity.cancelled",
+            _ => "activity.waiting"
+        };
 }

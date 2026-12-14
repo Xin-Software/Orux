@@ -31,6 +31,40 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
         byte[] bytes = body.ToArray();
         if (bytes.Length > 16384)
             throw new ApiError(413, "event_too_large");
+        Verify(headers, timestamp, id, signature, bytes);
+        using JsonDocument doc = JsonDocument.Parse(bytes);
+        JsonElement value = doc.RootElement;
+        CheckEnvelope(value, id, seconds);
+        string run = Fields.Text(value, "runId", 64) ?? throw new ApiError(422, "missing_run");
+        if (!value.TryGetProperty("payload", out JsonElement payload))
+            throw new ApiError(422, "missing_payload");
+        if (Fields.Text(value, "type", 64) == "task.changed")
+        {
+            Fields.Object(payload);
+            store.WakeExternal(source + "/" + id, run, Convert.ToHexString(SHA256.HashData(bytes)));
+            return Results.Accepted(value: new { eventId = id, runId = run });
+        }
+        Fields.Object(payload, "value");
+        string result = Fields.Text(payload, "value", 2048)
+            ?? throw new ApiError(422, "missing_value");
+        store.Catalog.Secrets.Reject(result);
+        store.ReceiveEvent(
+            source + "/" + id,
+            run,
+            result,
+            Convert.ToHexString(SHA256.HashData(bytes))
+        );
+        return Results.Accepted(value: new { eventId = id, runId = run });
+    }
+
+    private void Verify(
+        IHeaderDictionary headers,
+        string timestamp,
+        string id,
+        string signature,
+        byte[] bytes
+    )
+    {
         bool verified = false;
         if (headers.ContainsKey("Authorization"))
         {
@@ -69,8 +103,10 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
         }
         if (!verified)
             throw new ApiError(401, "invalid_signature");
-        using JsonDocument doc = JsonDocument.Parse(bytes);
-        JsonElement value = doc.RootElement;
+    }
+
+    private void CheckEnvelope(JsonElement value, string id, long seconds)
+    {
         Fields.Object(
             value,
             "schemaVersion",
@@ -83,29 +119,10 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
         );
         if (Fields.Number(value, "schemaVersion", 0) != 1
             || Fields.Text(value, "eventId", 64) != id
-            || Fields.Text(value, "source", 64) != source
-            || Fields.Text(value, "type", 64) is not ("input.available" or "task.changed")
+            || Fields.Text(value, "source", 64) != source)
+            throw new ApiError(422, "invalid_event_envelope");
+        if (Fields.Text(value, "type", 64) is not ("input.available" or "task.changed")
             || Fields.Number(value, "timestamp", -1) != seconds)
             throw new ApiError(422, "invalid_event_envelope");
-        string run = Fields.Text(value, "runId", 64) ?? throw new ApiError(422, "missing_run");
-        if (!value.TryGetProperty("payload", out JsonElement payload))
-            throw new ApiError(422, "missing_payload");
-        if (Fields.Text(value, "type", 64) == "task.changed")
-        {
-            Fields.Object(payload);
-            store.WakeExternal(source + "/" + id, run, Convert.ToHexString(SHA256.HashData(bytes)));
-            return Results.Accepted(value: new { eventId = id, runId = run });
-        }
-        Fields.Object(payload, "value");
-        string result = Fields.Text(payload, "value", 2048)
-            ?? throw new ApiError(422, "missing_value");
-        store.Catalog.Secrets.Reject(result);
-        store.ReceiveEvent(
-            source + "/" + id,
-            run,
-            result,
-            Convert.ToHexString(SHA256.HashData(bytes))
-        );
-        return Results.Accepted(value: new { eventId = id, runId = run });
     }
 }

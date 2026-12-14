@@ -25,12 +25,7 @@ if (args is ["memory-start" or "memory-resume", var memoryDirectory])
     return;
 }
 
-if (
-    args.Length != 3
-    || args[0] is not ("start" or "resume")
-    || args[1] is not ("CounterBased" or "TokenBased")
-)
-    throw new ArgumentException("Usage: start|resume CounterBased|TokenBased STATE_DIRECTORY");
+ValidateArguments(args);
 string directory = Path.GetFullPath(args[2]);
 Directory.CreateDirectory(directory);
 ScopeProbe.Check(directory, args[0]);
@@ -148,6 +143,16 @@ try
 finally
 {
     await host.StopAsync();
+}
+
+static void ValidateArguments(string[] args)
+{
+    if (
+        args.Length != 3
+        || args[0] is not ("start" or "resume")
+        || args[1] is not ("CounterBased" or "TokenBased")
+    )
+        throw new ArgumentException("Usage: start|resume CounterBased|TokenBased STATE_DIRECTORY");
 }
 
 static JsonObject Literal(object value, string type) =>
@@ -354,30 +359,8 @@ static IEnumerable<(string, JsonObject)> Cases()
     foreach ((string, JsonObject) scenario in ConstructCases())
         yield return scenario;
     foreach (string mode in new[] { "WaitAll", "WaitAllActive", "WaitAny", "Implicit" })
-    foreach (string shape in new[] { "parallel", "alternative", "fault", "loop" })
-    {
-        JsonObject start = Mark("start", shape == "alternative" ? "left" : "Done");
-        JsonObject left = shape == "alternative" ? Mark("left") : Gate("left");
-        JsonObject right = shape == "fault" ? Mark("right", "throw") : Gate("right");
-        JsonObject join = mode == "Implicit" ? Mark("join") : Node("join", "Elsa.FlowJoin");
-        if (mode != "Implicit")
-            join["mode"] = Literal(
-                mode,
-                "Elsa.Workflows.Activities.Flowchart.Models.FlowJoinMode, Elsa.Workflows.Core"
-            );
-        JsonObject end = Mark("end", shape == "loop" ? "loop" : "Done");
-        var edges = new List<JsonObject>
-        {
-            Edge("start", "left", shape == "alternative" ? "left" : "Done"),
-            Edge("start", "right", shape == "alternative" ? "right" : "Done"),
-            Edge("left", "join"),
-            Edge("right", "join"),
-            Edge("join", "end"),
-        };
-        if (shape == "loop")
-            edges.Add(Edge("end", "start", "again"));
-        yield return ($"{shape}-{mode}", Flow([start, left, right, join, end], edges.ToArray()));
-    }
+        foreach (string shape in new[] { "parallel", "alternative", "fault", "loop" })
+            yield return JoinScenario(mode, shape);
     JsonObject loop = Node("loop", "Elsa.For");
     loop["start"] = Literal(1, "Int32");
     loop["end"] = Literal(2, "Int32");
@@ -490,6 +473,37 @@ static IEnumerable<(string, JsonObject)> Cases()
     }
 }
 
+static (string, JsonObject) JoinScenario(string mode, string shape)
+{
+    JsonObject start = Mark("start", shape == "alternative" ? "left" : "Done");
+    JsonObject left = shape == "alternative" ? Mark("left") : Gate("left");
+    JsonObject right = shape == "fault" ? Mark("right", "throw") : Gate("right");
+    JsonObject join = JoinNode(mode);
+    JsonObject end = Mark("end", shape == "loop" ? "loop" : "Done");
+    var edges = new List<JsonObject>
+    {
+        Edge("start", "left", shape == "alternative" ? "left" : "Done"),
+        Edge("start", "right", shape == "alternative" ? "right" : "Done"),
+        Edge("left", "join"),
+        Edge("right", "join"),
+        Edge("join", "end"),
+    };
+    if (shape == "loop")
+        edges.Add(Edge("end", "start", "again"));
+    return ($"{shape}-{mode}", Flow([start, left, right, join, end], edges.ToArray()));
+}
+
+static JsonObject JoinNode(string mode)
+{
+    JsonObject join = mode == "Implicit" ? Mark("join") : Node("join", "Elsa.FlowJoin");
+    if (mode != "Implicit")
+        join["mode"] = Literal(
+            mode,
+            "Elsa.Workflows.Activities.Flowchart.Models.FlowJoinMode, Elsa.Workflows.Core"
+        );
+    return join;
+}
+
 namespace PortProbe
 {
     /// <summary>Records inputs and execution outcomes for the port probes.</summary>
@@ -512,9 +526,9 @@ namespace PortProbe
         {
             IDictionary<string, object> output = context.WorkflowExecutionContext.Output;
             string key = Id + "Visits";
-            int visits = output.TryGetValue(key, out object? old)
-                ? Convert.ToInt32(old is JsonElement j ? j.GetInt32() : old) + 1
-                : 1;
+            int visits = 1;
+            if (output.TryGetValue(key, out object? old))
+                visits += Convert.ToInt32(old is JsonElement j ? j.GetInt32() : old);
             output[key] = visits;
             output[Id + "ExecutionIds"] =
                 output.GetValueOrDefault(Id + "ExecutionIds") + "," + context.Id;
@@ -544,81 +558,95 @@ namespace PortProbe
             }
             if (outcome == "consume-cancelled")
             {
-                string encoded = context.WorkflowExecutionContext.GetProperty<string>(
-                    "probe:operational"
-                )!;
-                OperationalValue<JsonElement>? value =
-                    JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
-                        encoded,
-                        WorkflowDesign.Json
-                    );
-                BoundInputs combined = FunctionalInputs.Resolve(
-                    [
-                    new("left", true, value),
-                    new(
-                        "right",
-                        true,
-                        new Successful<JsonElement>(
-                        JsonSerializer.SerializeToElement(
-                        42
-                    )
-                    )
-                    )]
-                );
-                OperationalValue<JsonElement> propagated = await FunctionalBinding.Bind<
-                    IReadOnlyDictionary<string, JsonElement>,
-                    JsonElement
-                >(
-                    combined.Value,
-                    _ =>
-                {
-                    output["unexpectedOperation"] = true;
-                    throw new InvalidOperationException(
-                        "Cancelled input must bypass the operation."
-                    );
-                }
-                );
-                if (propagated is not OperationalCancelled cancelled)
-                    throw new InvalidOperationException(
-                    "Cancellation was lost."
-                );
-                output["consumedCase"] = "cancelled";
-                output["originalEvidence"] = cancelled.Evidence.VisitId;
+                await ConsumeCancelled(context, output);
                 outcome = "Done";
             }
             if (outcome == "cancel-target")
             {
-                ActivityExecutionContext? target =
-                    context.WorkflowExecutionContext.ActivityExecutionContexts.SingleOrDefault(
-                        x =>
-                        x.Activity.Id == "target"
-                        && x.Status != ActivityStatus.Completed
-                        && x.Status != ActivityStatus.Canceled
-                    );
-                if (target != null)
-                {
-                    await target.CancelActivityAsync();
-                    await target.CancelActivityAsync(); // Duplicate request must remain harmless.
-                    output["targetStatus"] = target.Status.ToString();
-                    output["targetTokenCancelled"] = target
-                        .CancellationToken
-                        .IsCancellationRequested;
-                }
+                await CancelTarget(context, output);
                 outcome = "Done";
             }
             if (outcome == "alternate")
                 outcome = visits % 2 == 1 ? "first" : "second";
             if (outcome == "throw")
                 throw new InvalidOperationException("deliberate probe failure");
-            await context.CompleteActivityWithOutcomesAsync(
-                outcome == "loop"
-                    ? visits < 2
-                        ? "again"
-                        : "Done"
-                    : outcome == "increment"
-                        ? "Done"
-                        : outcome
+            string next = outcome switch
+            {
+                "loop" when visits < 2 => "again",
+                "loop" or "increment" => "Done",
+                _ => outcome
+            };
+            await context.CompleteActivityWithOutcomesAsync(next);
+        }
+
+        private static async Task ConsumeCancelled(
+            ActivityExecutionContext context,
+            IDictionary<string, object> output
+        )
+        {
+            string encoded = context.WorkflowExecutionContext.GetProperty<string>(
+                "probe:operational"
+            )!;
+            OperationalValue<JsonElement>? value =
+                JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
+                    encoded,
+                    WorkflowDesign.Json
+                );
+            BoundInputs combined = FunctionalInputs.Resolve(
+                [
+                new("left", true, value),
+                new(
+                    "right",
+                    true,
+                    new Successful<JsonElement>(
+                    JsonSerializer.SerializeToElement(
+                    42
+                )
+                )
+                )]
             );
+            OperationalValue<JsonElement> propagated = await FunctionalBinding.Bind<
+                IReadOnlyDictionary<string, JsonElement>,
+                JsonElement
+            >(
+                combined.Value,
+                _ =>
+            {
+                output["unexpectedOperation"] = true;
+                throw new InvalidOperationException(
+                    "Cancelled input must bypass the operation."
+                );
+            }
+            );
+            if (propagated is not OperationalCancelled cancelled)
+                throw new InvalidOperationException(
+                "Cancellation was lost."
+            );
+            output["consumedCase"] = "cancelled";
+            output["originalEvidence"] = cancelled.Evidence.VisitId;
+        }
+
+        private static async Task CancelTarget(
+            ActivityExecutionContext context,
+            IDictionary<string, object> output
+        )
+        {
+            ActivityExecutionContext? target =
+                context.WorkflowExecutionContext.ActivityExecutionContexts.SingleOrDefault(
+                    x =>
+                    x.Activity.Id == "target"
+                    && x.Status != ActivityStatus.Completed
+                    && x.Status != ActivityStatus.Canceled
+                );
+            if (target != null)
+            {
+                await target.CancelActivityAsync();
+                await target.CancelActivityAsync(); // Duplicate request must remain harmless.
+                output["targetStatus"] = target.Status.ToString();
+                output["targetTokenCancelled"] = target
+                    .CancellationToken
+                    .IsCancellationRequested;
+            }
         }
     }
 }

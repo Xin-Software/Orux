@@ -41,13 +41,7 @@ internal sealed class OperationalValueConverter : JsonConverterFactory
             JsonElement root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
                 throw new JsonException("Invalid operational value envelope.");
-            JsonProperty[] fields = root.EnumerateObject().ToArray();
-            if (fields.Length != 3 ||
-                fields.Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() != 3 ||
-                !root.TryGetProperty("version", out JsonElement version) ||
-                version.ValueKind != JsonValueKind.Number ||
-                !version.TryGetInt32(out int number) || number != 1 ||
-                !root.TryGetProperty("case", out JsonElement kind) ||
+            if (!ValidEnvelope(root) || !root.TryGetProperty("case", out JsonElement kind) ||
                 kind.ValueKind != JsonValueKind.String ||
                 !root.TryGetProperty("payload", out JsonElement payload))
                 throw new JsonException("Invalid operational value envelope.");
@@ -60,16 +54,25 @@ internal sealed class OperationalValueConverter : JsonConverterFactory
             };
         }
 
+        private static bool ValidEnvelope(JsonElement root)
+        {
+            JsonProperty[] fields = root.EnumerateObject().ToArray();
+            if (fields.Length != 3 ||
+                fields.Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() != 3)
+                return false;
+            return root.TryGetProperty("version", out JsonElement version)
+                && version.ValueKind == JsonValueKind.Number
+                && version.TryGetInt32(out int number) && number == 1;
+        }
+
         private static OperationalFailure ReadFailure(
             JsonElement payload,
             JsonSerializerOptions options
         )
         {
             OperationalFailure? value = payload.Deserialize<OperationalFailure>(options);
-            if (value == null || string.IsNullOrWhiteSpace(value.Code) ||
-                string.IsNullOrWhiteSpace(value.Message) || value.Code.Length > 128 ||
-                value.Message.Length > 2048 || value.Evidence != null &&
-                !ValidEvidence(value.Evidence))
+            if (value == null || !ValidText(value.Code, 128) || !ValidText(value.Message, 2048)
+                || !OptionalEvidence(value.Evidence))
                 throw new JsonException("Invalid operational failure.");
             return value;
         }
@@ -86,9 +89,14 @@ internal sealed class OperationalValueConverter : JsonConverterFactory
             return value;
         }
 
-        private static bool ValidEvidence(FailureEvidence? evidence) => evidence != null &&
-            !string.IsNullOrWhiteSpace(evidence.RunId) && evidence.RunId.Length <= 128 &&
-            !string.IsNullOrWhiteSpace(evidence.VisitId) && evidence.VisitId.Length <= 128;
+        private static bool OptionalEvidence(FailureEvidence? evidence) =>
+            evidence == null || ValidEvidence(evidence);
+
+        private static bool ValidEvidence(FailureEvidence? evidence) => evidence != null
+            && ValidText(evidence.RunId, 128) && ValidText(evidence.VisitId, 128);
+
+        private static bool ValidText(string? value, int maximum) =>
+            !string.IsNullOrWhiteSpace(value) && value.Length <= maximum;
 
         public override void Write(
             Utf8JsonWriter writer,
@@ -205,6 +213,14 @@ internal static class FunctionalInputs
                     );
             }
         }
+        return Combine(values, unsuccessful);
+    }
+
+    private static BoundInputs Combine(
+        Dictionary<string, JsonElement> values,
+        List<UnsuccessfulInput> unsuccessful
+    )
+    {
         foreach (UnsuccessfulInput input in unsuccessful)
             if (input.Value is OperationalFailure failure)
                 return new(failure, unsuccessful.ToArray());

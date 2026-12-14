@@ -99,6 +99,71 @@ public sealed class ValueSchema
     )
     {
         List<string> followed = [];
+        schema = Resolve(
+            schema,
+            definitions,
+            path,
+            ref depth,
+            ref nodes,
+            ref bytes,
+            resolving,
+            followed
+        );
+        string[] kinds = ReadKinds(schema, path);
+        Type = kinds.FirstOrDefault(t => t != "null") ?? "null";
+        Nullable = kinds.Contains("null");
+        CheckKeywords(schema, path);
+        JsonObject projected = JsonNode.Parse(schema.GetRawText())!.AsObject();
+        if (Type == "context")
+            LoadContext();
+        minimum = Bound(schema, path, "minimum", -MaximumInteger);
+        maximum = Bound(schema, path, "maximum", MaximumInteger);
+        maxLength = Limit(schema, path, "maxLength", 8192);
+        maxItems = Limit(schema, path, "maxItems", 256);
+        if (minimum > maximum)
+            throw Error(path, "Inverted numeric range.");
+        additional = AllowAdditional(schema, path);
+        LoadProperties(
+            schema,
+            projected,
+            definitions,
+            path,
+            depth,
+            ref nodes,
+            ref bytes,
+            resolving
+        );
+        if (Type == "array")
+        {
+            if (!schema.TryGetProperty("items", out JsonElement element))
+                throw Error(path, "Missing array item type.");
+            items = new(
+                element,
+                definitions,
+                path + "[]",
+                depth + 1,
+                ref nodes,
+                ref bytes,
+                resolving
+            );
+            projected["items"] = JsonNode.Parse(items.Document.GetRawText());
+        }
+        choices = ReadChoices(schema, path);
+        Document = JsonSerializer.SerializeToElement(projected);
+        foreach (string key in followed) resolving.Remove(key);
+    }
+
+    private static JsonElement Resolve(
+        JsonElement schema,
+        IReadOnlyDictionary<string, JsonElement>? definitions,
+        string path,
+        ref int depth,
+        ref int nodes,
+        ref int bytes,
+        HashSet<string> resolving,
+        List<string> followed
+    )
+    {
         while (true)
         {
             if (depth > 12 || ++nodes > 256 || schema.ValueKind != JsonValueKind.Object)
@@ -109,35 +174,41 @@ public sealed class ValueSchema
             if (!schema.TryGetProperty("$ref", out JsonElement reference))
                 break;
             string key = reference.ValueKind == JsonValueKind.String ? reference.GetString()! : "";
-            if (schema.EnumerateObject().Count() != 1 || definitions == null ||
-                !(key.StartsWith("local:", StringComparison.Ordinal)
-                    || key.StartsWith("global:", StringComparison.Ordinal)) ||
-                !definitions.TryGetValue(key, out schema) || !resolving.Add(key))
+            if (!ValidReference(schema, key) || definitions == null
+                    || !definitions.TryGetValue(key, out schema) || !resolving.Add(key))
                 throw Error(path, "Unresolved, recursive or invalid type reference.");
             followed.Add(key);
             depth++;
         }
+        return schema;
+    }
+
+    private static bool ValidReference(JsonElement schema, string key) =>
+        schema.EnumerateObject().Count() == 1
+        && (key.StartsWith("local:", StringComparison.Ordinal)
+            || key.StartsWith("global:", StringComparison.Ordinal));
+
+    private static string[] ReadKinds(JsonElement schema, string path)
+    {
         if (!schema.TryGetProperty("type", out JsonElement type))
             throw Error(path, "Missing type.");
-        string[] kinds = type.ValueKind switch
-        {
-            JsonValueKind.String => [type.GetString()!],
-            JsonValueKind.Array => type.EnumerateArray().Select(
+        string[] kinds;
+        if (type.ValueKind == JsonValueKind.String)
+            kinds = [type.GetString()!];
+        else if (type.ValueKind == JsonValueKind.Array)
+            kinds = type.EnumerateArray().Select(
                 x => x.ValueKind == JsonValueKind.String ? x.GetString()! : ""
-            ).ToArray(),
-            JsonValueKind.Undefined => [],
-            JsonValueKind.Object => [],
-            JsonValueKind.Number => [],
-            JsonValueKind.True => [],
-            JsonValueKind.False => [],
-            JsonValueKind.Null => [],
-            _ => []
-        };
+            ).ToArray();
+        else
+            kinds = [];
         if (kinds.Length is < 1 or > 2 || kinds.Distinct().Count() != kinds.Length ||
             (kinds.Length == 2 && !kinds.Contains("null")))
             throw Error(path, "Unsupported type union.");
-        Type = kinds.FirstOrDefault(t => t != "null") ?? "null";
-        Nullable = kinds.Contains("null");
+        return kinds;
+    }
+
+    private void CheckKeywords(JsonElement schema, string path)
+    {
         string[] specific = Type switch
         {
             "object" => ["properties", "required", "additionalProperties"],
@@ -147,6 +218,11 @@ public sealed class ValueSchema
             "boolean" or "null" or "context" => [],
             _ => throw Error(path, "Unsupported type.")
         };
+        CheckFields(schema, path, specific);
+    }
+
+    private static void CheckFields(JsonElement schema, string path, string[] specific)
+    {
         HashSet<string> seen = [];
         foreach (JsonProperty field in schema.EnumerateObject())
             if (!seen.Add(
@@ -160,38 +236,37 @@ public sealed class ValueSchema
             out JsonElement description
         ) && description.ValueKind != JsonValueKind.String)
             throw Error(path, "Expected a text description.");
-        JsonObject projected = JsonNode.Parse(schema.GetRawText())!.AsObject();
-        if (Type == "context")
-        {
-            ValueSchema structure = Compile(ContextContract.Structure);
-            foreach (KeyValuePair<string, ValueSchema> property in structure.properties)
-                properties.Add(property.Key, property.Value);
-            required.UnionWith(structure.required);
-        }
-        decimal Bound(string name, decimal fallback) =>
-            !schema.TryGetProperty(name, out JsonElement v)
-                ? fallback
-                : Numeric(v, out decimal n) ? n : throw Error(path, $"Invalid {name}.");
-        minimum = Bound("minimum", -MaximumInteger);
-        maximum = Bound("maximum", MaximumInteger);
-        int Limit(string key, int cap)
-        {
-            decimal limit = Bound(key, cap);
-            return limit >= 0 && limit <= cap && decimal.Truncate(
-                limit
-            ) == limit ? (int)limit : throw Error(
-                path,
-                $"Invalid {key}."
-            );
-        }
-        maxLength = Limit("maxLength", 8192);
-        maxItems = Limit("maxItems", 256);
-        if (minimum > maximum)
-            throw Error(path, "Inverted numeric range.");
-        additional = !schema.TryGetProperty(
-            "additionalProperties",
-            out JsonElement ap
-        ) || ap.ValueKind switch
+    }
+
+    private void LoadContext()
+    {
+        ValueSchema structure = Compile(ContextContract.Structure);
+        foreach (KeyValuePair<string, ValueSchema> property in structure.properties)
+            properties.Add(property.Key, property.Value);
+        required.UnionWith(structure.required);
+    }
+
+    private static decimal Bound(
+        JsonElement schema,
+        string path,
+        string name,
+        decimal fallback
+    )
+    {
+        if (!schema.TryGetProperty(name, out JsonElement value))
+            return fallback;
+        return Numeric(value, out decimal n) ? n : throw Error(path, $"Invalid {name}.");
+    }
+
+    private static int Limit(JsonElement schema, string path, string key, int cap)
+    {
+        decimal limit = Bound(schema, path, key, cap);
+        return limit >= 0 && limit <= cap && decimal.Truncate(limit) == limit
+            ? (int)limit : throw Error(path, $"Invalid {key}.");
+    }
+
+    private static bool AllowAdditional(JsonElement schema, string path) =>
+        !schema.TryGetProperty("additionalProperties", out JsonElement ap) || ap.ValueKind switch
         {
             JsonValueKind.True => true,
             JsonValueKind.False => false,
@@ -203,6 +278,18 @@ public sealed class ValueSchema
             JsonValueKind.Null => throw Error(path, "Expected boolean additionalProperties."),
             _ => throw Error(path, "Expected boolean additionalProperties.")
         };
+
+    private void LoadProperties(
+        JsonElement schema,
+        JsonObject projected,
+        IReadOnlyDictionary<string, JsonElement>? definitions,
+        string path,
+        int depth,
+        ref int nodes,
+        ref int bytes,
+        HashSet<string> resolving
+    )
+    {
         if (schema.TryGetProperty("properties", out JsonElement props))
         {
             if (props.ValueKind != JsonValueKind.Object)
@@ -231,29 +318,14 @@ public sealed class ValueSchema
         {
             if (req.ValueKind != JsonValueKind.Array || req.EnumerateArray().Any(
                 x => x.ValueKind != JsonValueKind.String ||
-                !properties.ContainsKey(
-                    x.GetString()!
-                ) || !required.Add(
-                    x.GetString()!
-                )
+                !properties.ContainsKey(x.GetString()!) || !required.Add(x.GetString()!)
             ))
                 throw Error(path, "Invalid required property.");
         }
-        if (Type == "array")
-        {
-            if (!schema.TryGetProperty("items", out JsonElement element))
-                throw Error(path, "Missing array item type.");
-            items = new(
-                element,
-                definitions,
-                path + "[]",
-                depth + 1,
-                ref nodes,
-                ref bytes,
-                resolving
-            );
-            projected["items"] = JsonNode.Parse(items.Document.GetRawText());
-        }
+    }
+
+    private JsonElement[]? ReadChoices(JsonElement schema, string path)
+    {
         if (Type == "context" && schema.TryGetProperty("enum", out _))
             throw Error(path, "Context enumeration is unsupported.");
         if (schema.TryGetProperty("enum", out JsonElement values))
@@ -272,20 +344,19 @@ public sealed class ValueSchema
                 ))
                     throw Error(path, "Duplicate enum value.");
             }
-            choices = entries;
+            return entries;
         }
-        Document = JsonSerializer.SerializeToElement(projected);
-        foreach (string key in followed) resolving.Remove(key);
+        return null;
     }
 
     internal static bool Numeric(JsonElement value, out decimal result)
     {
         result = 0;
-        return value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out result) &&
-            result is >= -MaximumInteger and <= MaximumInteger && JsonElement.DeepEquals(
-                value,
-                JsonSerializer.SerializeToElement(result)
-            ) &&
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetDecimal(out result))
+            return false;
+        if (result is < -MaximumInteger or > MaximumInteger)
+            return false;
+        return JsonElement.DeepEquals(value, JsonSerializer.SerializeToElement(result)) &&
             decimal.TryParse(
                 ((double)result).ToString("R", CultureInfo.InvariantCulture),
                 NumberStyles.Float,
@@ -295,19 +366,18 @@ public sealed class ValueSchema
     }
 
     /// <summary>Returns the schema for a property or indexed item when available.</summary>
-    public ValueSchema? Property(string name, bool guaranteed = true) =>
-        Type == "array" && !guaranteed && int.TryParse(
-            name,
-            NumberStyles.None,
-            CultureInfo.InvariantCulture,
-            out int index
-        ) &&
-            index.ToString(
-                CultureInfo.InvariantCulture
-            ) == name && index >= 0 && index < maxItems ? items :
-        (!guaranteed || (!Nullable && required.Contains(name)))
+    public ValueSchema? Property(string name, bool guaranteed = true)
+    {
+        if (Type == "array" && !guaranteed && ValidIndex(name))
+            return items;
+        return !guaranteed || (!Nullable && required.Contains(name))
             ? properties.GetValueOrDefault(name)
             : null;
+    }
+
+    private bool ValidIndex(string name) =>
+        int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
+        && index.ToString(CultureInfo.InvariantCulture) == name && index >= 0 && index < maxItems;
 
     /// <summary>Validates a value against the schema.</summary>
     public void Validate(JsonElement value, string path = "$")
@@ -328,39 +398,14 @@ public sealed class ValueSchema
             ContextContract.Validate(value);
             return;
         }
-        bool valid = value.ValueKind == JsonValueKind.Null ? Nullable : Type switch
-        {
-            "integer" or "number" => Numeric(value, out decimal n) && n >= minimum && n <= maximum
-                && (Type == "number" || decimal.Truncate(n) == n),
-            "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
-            "string" => value.ValueKind == JsonValueKind.String
-                && value.GetString()!.EnumerateRunes().Count() <= maxLength,
-            "array" => value.ValueKind == JsonValueKind.Array && value.GetArrayLength() <= maxItems,
-            "object" => value.ValueKind == JsonValueKind.Object,
-            _ => false
-        };
+        bool valid = value.ValueKind == JsonValueKind.Null ? Nullable : MatchesType(value);
         if (!valid || choices != null && !choices.Any(c => JsonElement.DeepEquals(c, value)))
             throw Error(
                 path,
                 $"Expected {Type} within its declared constraints, received {value.ValueKind}."
             );
         if (value.ValueKind == JsonValueKind.Object)
-        {
-            HashSet<string> seen = [];
-            foreach (JsonProperty field in value.EnumerateObject())
-            {
-                if (!seen.Add(field.Name) || seen.Count > 64)
-                    throw Error(path, "Duplicate or excess property.");
-                if (properties.TryGetValue(field.Name, out ValueSchema? child))
-                    child.ValidateNode(field.Value, path + "." + field.Name);
-                else if (!additional)
-                    throw Error(path, "Unexpected property.");
-                else ValidateExtra(field.Value, path, 1);
-            }
-            foreach (string name in required)
-                if (!seen.Contains(name))
-                    throw Error(path + "." + name, "Missing required property.");
-        }
+            ValidateObject(value, path);
         if (value.ValueKind == JsonValueKind.Array)
             foreach (JsonElement item in value.EnumerateArray()) items!.ValidateNode(
                 item,
@@ -368,12 +413,48 @@ public sealed class ValueSchema
             );
     }
 
+    private bool MatchesType(JsonElement value) =>
+        Type switch
+        {
+            "integer" or "number" => MatchesNumber(value),
+            "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+            "string" => value.ValueKind == JsonValueKind.String
+                && value.GetString()!.EnumerateRunes().Count() <= maxLength,
+            "array" => value.ValueKind == JsonValueKind.Array && value.GetArrayLength() <= maxItems,
+            "object" => value.ValueKind == JsonValueKind.Object,
+            _ => false
+        };
+
+    private bool MatchesNumber(JsonElement value)
+    {
+        if (!Numeric(value, out decimal n) || n < minimum || n > maximum)
+            return false;
+        return Type == "number" || decimal.Truncate(n) == n;
+    }
+
+    private void ValidateObject(JsonElement value, string path)
+    {
+        HashSet<string> seen = [];
+        foreach (JsonProperty field in value.EnumerateObject())
+        {
+            if (!seen.Add(field.Name) || seen.Count > 64)
+                throw Error(path, "Duplicate or excess property.");
+            if (properties.TryGetValue(field.Name, out ValueSchema? child))
+                child.ValidateNode(field.Value, path + "." + field.Name);
+            else if (!additional)
+                throw Error(path, "Unexpected property.");
+            else ValidateExtra(field.Value, path, 1);
+        }
+        foreach (string name in required)
+            if (!seen.Contains(name))
+                throw Error(path + "." + name, "Missing required property.");
+    }
+
     internal static void ValidateLogicalJson(JsonElement value) => ValidateExtra(value, "$", 0);
 
     private static void ValidateExtra(JsonElement value, string path, int depth)
     {
-        if (depth > 12 || value.ValueKind == JsonValueKind.Number && !Numeric(value, out _) ||
-            value.ValueKind == JsonValueKind.Array && value.GetArrayLength() > 256)
+        if (depth > 12 || ExceedsLimits(value))
             throw Error(path, "Additional property exceeds value limits.");
         if (value.ValueKind == JsonValueKind.Object)
         {
@@ -393,6 +474,10 @@ public sealed class ValueSchema
             );
     }
 
+    private static bool ExceedsLimits(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Number && !Numeric(value, out _) ||
+        value.ValueKind == JsonValueKind.Array && value.GetArrayLength() > 256;
+
     internal bool AcceptsNull() => Nullable && (choices == null || choices.Any(
         c => c.ValueKind == JsonValueKind.Null
     ));
@@ -403,19 +488,7 @@ public sealed class ValueSchema
     private bool AssignableTo(ValueSchema destination, bool nonNull)
     {
         if (choices != null)
-        {
-            try
-            {
-                foreach (JsonElement entry in choices)
-                    if (!nonNull || entry.ValueKind != JsonValueKind.Null)
-                        destination.Validate(entry);
-                return true;
-            }
-            catch (InvalidDataException)
-            {
-                return false;
-            }
-        }
+            return ChoicesFit(destination, nonNull);
         if (nonNull && Type == "null")
             return true;
         if (!nonNull && Nullable && !destination.Nullable || destination.choices != null)
@@ -424,13 +497,36 @@ public sealed class ValueSchema
             return destination.Nullable;
         if (Type != destination.Type && !(Type == "integer" && destination.Type == "number"))
             return false;
+        return BoundsFit(destination) && (Type != "object" || PropertiesFit(destination));
+    }
+
+    private bool ChoicesFit(ValueSchema destination, bool nonNull)
+    {
+        try
+        {
+            foreach (JsonElement entry in choices!)
+                if (!nonNull || entry.ValueKind != JsonValueKind.Null)
+                    destination.Validate(entry);
+            return true;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    private bool BoundsFit(ValueSchema destination)
+    {
         if (minimum < destination.minimum || maximum > destination.maximum ||
             maxLength > destination.maxLength || maxItems > destination.maxItems)
             return false;
         if (items != null && !items.AssignableTo(destination.items!))
             return false;
-        if (Type != "object")
-            return true;
+        return true;
+    }
+
+    private bool PropertiesFit(ValueSchema destination)
+    {
         if (!destination.required.IsSubsetOf(required) || additional && !destination.additional)
             return false;
         foreach ((string name, ValueSchema target) in destination.properties)
@@ -456,9 +552,7 @@ public sealed class ValueSchema
         if (Type == "array")
             return items!.FitsExtra(depth + 1);
         if (Type == "object")
-            return !additional && properties.Values.All(
-                p => p.FitsExtra(depth + 1)
-            );
+            return !additional && properties.Values.All(p => p.FitsExtra(depth + 1));
         return true;
     }
 }

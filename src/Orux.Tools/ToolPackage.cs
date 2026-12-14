@@ -1,11 +1,8 @@
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
-using Tomlyn;
 using Orux.Core;
-using Tomlyn.Syntax;
+using static Orux.Tools.PackageManifest;
 
 namespace Orux.Tools;
 
@@ -21,102 +18,40 @@ public sealed record ToolSnapshot(
     byte[] Manifest,
     byte[]? Script,
     string? ExecutableDigest,
-    [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] CallValue? PinnedInput = null,
-    [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] CallValue? PinnedOutput = null,
-    [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] string[]? TypeDependencies = null,
-    [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingDefault
-    )] int ContractVersion = 2
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        CallValue? PinnedInput = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        CallValue? PinnedOutput = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        string[]? TypeDependencies = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        int ContractVersion = 2
 );
+
 /// <summary>Loads and invokes a registered tool package under the configured limits.</summary>
 public sealed class ToolPackage : GovernedTool
 {
-    private sealed record Identity(
-        string Name,
-        string Description,
-        string Version,
-        string Category = "general"
-    );
-    private sealed record Execution(
-        string Executable,
-        string[] Arguments,
-        string Protocol,
-        int TimeoutSeconds = 8,
-        string? Script = null,
-        string? StdinField = null
-    );
-    private sealed record Permissions(string Workspace, string Network, bool Approval = false);
-    private sealed record Manifest(
-        int SchemaVersion,
-        Identity Tool,
-        Execution Execution,
-        Permissions Permissions,
-        CallValue Input,
-        CallValue? Output
-    );
     private readonly Manifest manifest;
     private readonly byte[]? script;
     private readonly string? executableDigest;
     private readonly string? entryFile;
     private readonly string? state;
     private readonly SandboxLimits limits;
+
     /// <summary>Gets the pinned input contract from the tool manifest.</summary>
     protected override CallValue Input => manifest.Input;
+
     /// <summary>Gets the execution descriptor for the installed tool.</summary>
     public override ToolDescriptor Descriptor { get; }
+
     /// <summary>Gets the resource representing the installed tool revision.</summary>
     public override Resource Resource { get; }
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
-    };
-
-    private static Manifest Parse(byte[] bytes)
-    {
-        if (bytes.Length > 16384)
-            throw new InvalidDataException("Manifest exceeds 16 KiB.");
-        DocumentSyntax document = Toml.Parse(new UTF8Encoding(false, true).GetString(bytes));
-        if (document.HasErrors)
-            throw new InvalidDataException(
-            $"Invalid tool TOML at {document.Diagnostics.First().Span.Start}."
-        );
-        try
-        {
-            return JsonSerializer.SerializeToElement(
-                document.ToModel()
-            ).Deserialize<Manifest>(
-                Options
-            )
-                ?? throw new InvalidDataException("Missing tool manifest.");
-        }
-        catch (JsonException error)
-        {
-            throw new InvalidDataException(
-            $"Invalid tool manifest field {error.Path}."
-        );
-        }
-    }
 
     /// <summary>Reads a tool snapshot from a local package directory.</summary>
     public static ToolSnapshot ReadPackage(string directory) =>
         CreateSnapshot(
-            ContainedFile.Read(
-            directory,
-            "tool.toml",
-            16384
-        ),
-            file => ContainedFile.Read(
-            directory,
-            file,
-            65536
-        )
+            ContainedFile.Read(directory, "tool.toml", 16384),
+            file => ContainedFile.Read(directory, file, 65536)
         );
 
     /// <summary>Builds a snapshot from the uploaded manifest and optional entry file.</summary>
@@ -124,10 +59,12 @@ public sealed class ToolPackage : GovernedTool
     {
         ToolSnapshot snapshot = CreateSnapshot(
             manifest,
-            file => file == filename && implementation != null
-            ? implementation : throw new InvalidDataException(
-                $"Select the implementation file named {file}."
-            )
+            file =>
+                file == filename && implementation != null
+                    ? implementation
+                    : throw new InvalidDataException(
+                        $"Select the implementation file named {file}."
+                    )
         );
         if (snapshot.Script == null && (filename != null || implementation != null))
             throw new InvalidDataException(
@@ -137,83 +74,12 @@ public sealed class ToolPackage : GovernedTool
     }
 
     /// <summary>Pins named type references in the tool contracts.</summary>
-    public static ToolSnapshot Pin(ToolSnapshot snapshot, IReadOnlyList<TypeRevision> types)
-    {
-        Manifest manifest = Parse(snapshot.Manifest);
-        Dictionary<string, JsonElement> definitions = NamedTypes.Definitions(types);
-        string[] dependencies = NamedTypes.Dependencies(
-            types,
-            new[] { manifest.Input?.Contract, manifest.Output?.Contract }.OfType<JsonElement>()
-        );
-        return snapshot with
-        {
-            TypeDependencies = dependencies.Length == 0 ? null : dependencies,
-            PinnedInput = manifest.Input?.Contract != null ? manifest.Input.Pin(definitions) : null,
-            PinnedOutput = manifest.Output?.Contract != null ? manifest.Output.Pin(
-                definitions
-            ) : null
-        };
-    }
+    public static ToolSnapshot Pin(ToolSnapshot snapshot, IReadOnlyList<TypeRevision> types) =>
+        PackageManifest.Pin(snapshot, types);
 
-    private static ToolSnapshot CreateSnapshot(byte[] bytes, Func<string, byte[]> read)
-    {
-        Execution exec = Parse(
-            bytes
-        ).Execution ?? throw new InvalidDataException(
-            "Missing execution table."
-        );
-        string? file = EntryFile(exec);
-        string? digest = exec.Executable.StartsWith(
-            "./",
-            StringComparison.Ordinal
-        ) ? null : SystemDigest(
-            exec.Executable
-        );
-        return new(bytes, file == null ? null : read(file), digest, ContractVersion: 2);
-    }
+    internal static string SystemDigest(string executable) =>
+        PackageManifest.SystemDigest(executable);
 
-    private static string? EntryFile(Execution exec)
-    {
-        if (string.IsNullOrEmpty(
-            exec.Executable
-        ))
-            throw new InvalidDataException(
-            "Missing execution.executable."
-        );
-        bool local = exec.Executable.StartsWith("./", StringComparison.Ordinal);
-        string? file = local ? exec.Executable[2..] : exec.Script;
-        if (local && exec.Script != null || file != null && !ValidFile(file))
-            throw new InvalidDataException(
-                "Use one plain package filename as script or ./executable."
-            );
-        return file;
-    }
-
-    internal static string SystemDigest(string executable)
-    {
-        if (!OperatingSystem.IsLinux())
-            throw new PlatformNotSupportedException();
-        string path = "/usr/bin/" + executable;
-        if (!ValidFile(
-            executable
-        ) || !File.Exists(
-            path
-        ) || !File.GetUnixFileMode(
-            path
-        ).HasFlag(
-            UnixFileMode.OtherExecute
-        ))
-            throw new InvalidDataException("Required executable is unavailable in /usr/bin.");
-        using FileStream source = File.OpenRead(path);
-        return Convert.ToHexStringLower(SHA256.HashData(source));
-    }
-
-    private static bool ValidFile(
-        string value
-    ) => Regex.IsMatch(
-        value,
-        @"\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}\z"
-    );
     /// <summary>Loads and validates the installed snapshot for invocation.</summary>
     public ToolPackage(
         ToolSnapshot snapshot,
@@ -221,136 +87,40 @@ public sealed class ToolPackage : GovernedTool
         SemaphoreSlim slot,
         string? state = null,
         SandboxLimits? sandbox = null
-    ) : base(
-        secrets,
-        slot
     )
+        : base(secrets, slot)
     {
         if (!OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException();
         if (snapshot.ContractVersion != 2)
-            throw new InvalidDataException(
-            "Unsupported tool contract version."
-        );
+            throw new InvalidDataException("Unsupported tool contract version.");
         this.state = state;
         limits = sandbox ?? new();
         manifest = Parse(snapshot.Manifest);
         manifest = manifest with
         {
             Input = snapshot.PinnedInput ?? manifest.Input,
-            Output = snapshot.PinnedOutput ?? manifest.Output
+            Output = snapshot.PinnedOutput ?? manifest.Output,
         };
-        (
-            int schema,
-            Identity? tool,
-            Execution? exec,
-            Permissions? permissions,
-            CallValue? input,
-            CallValue? output
-        ) = manifest;
-        if (schema != 1 || tool == null || exec == null
-            || permissions is not { Workspace: "none" or "read", Network: "none" } ||
-            input == null || !input.ObjectParameters() || tool.Name == null || !Regex.IsMatch(
-                tool.Name,
-                @"\A[a-z][a-z0-9_]{0,47}\z"
-            ) ||
-            tool.Version == null || !ValidFile(
-                tool.Version
-            ) || string.IsNullOrWhiteSpace(
-                tool.Description
-            ) || tool.Description.Length > 512 ||
-            string.IsNullOrWhiteSpace(tool.Category) || tool.Category.Length > 64)
-            throw new InvalidDataException(
-                "Invalid schema version, tool identity, permissions or input contract."
-            );
-        if (exec.Protocol is not ("command" or "json-stdio")
-            || exec.TimeoutSeconds is < 1 or > 30 ||
-            exec.Arguments is not { Length: <= 32 } || exec.Arguments.Any(
-                a => a == null || a.Length > 512 || a.Contains(
-                '\0'
-            )
-            ) ||
-            string.IsNullOrEmpty(exec.Executable))
-            throw new InvalidDataException(
-                "Invalid protocol, timeout, arguments or missing /usr/bin executable."
-            );
+        Validate(manifest);
+        Execution exec = manifest.Execution;
         entryFile = EntryFile(exec);
         executableDigest = snapshot.ExecutableDigest;
-        if ((exec.Executable.StartsWith(
-            "./",
-            StringComparison.Ordinal
-        ) ? null : SystemDigest(
-            exec.Executable
-        )) != executableDigest)
+        if (
+            (
+                exec.Executable.StartsWith("./", StringComparison.Ordinal)
+                    ? null
+                    : SystemDigest(exec.Executable)
+            ) != executableDigest
+        )
             throw new InvalidDataException(
                 "Installed executable changed. Validate and register a new tool revision."
             );
         if ((entryFile == null) != (snapshot.Script == null) || snapshot.Script?.Length > 65536)
             throw new InvalidDataException("Invalid package script.");
-        input.CheckSchema();
-        if (exec.StdinField != null && (exec.Protocol != "command" || !input.Exposes(
-            exec.StdinField
-        ) || exec.StdinField.Contains(
-            '.'
-        )))
-            throw new InvalidDataException("stdin_field must name a declared command input.");
-        bool positional = false;
-        foreach (string argument in exec.Arguments)
-        {
-            if (argument == "--")
-                positional = true;
-            if (argument.StartsWith(
-                '$'
-            ) && (!positional || !input.Exposes(
-                argument[
-                1..
-            ]
-            ) || argument.Contains(
-                '.'
-            )))
-                throw new InvalidDataException(
-                    "Mapped arguments require a declared field and " +
-                    "the executable's -- end-of-options delimiter."
-                );
-        }
-        if (exec.Protocol == "json-stdio" && output == null
-            || exec.Protocol == "command" && output != null)
-            throw new InvalidDataException(
-                "Declare output for json-stdio. Command results use the platform contract."
-            );
-        output?.CheckSchema();
+        ValidateContracts(exec, manifest.Input, manifest.Output);
         script = snapshot.Script?.ToArray();
-        Descriptor = new(
-            tool.Name,
-            tool.Version,
-            tool.Category,
-            "external-process",
-            input.ToolParameters(),
-            output == null
-                ? LocalTools.ProcessObservation.Schema
-                : JsonSerializer.SerializeToElement(output.Schema()),
-            exec.Protocol,
-            permissions.Workspace,
-            permissions.Network,
-            exec.TimeoutSeconds,
-            permissions.Approval,
-            snapshot.ContractVersion
-        );
-        string revision = Convert.ToHexStringLower(
-            SHA256.HashData(
-            JsonSerializer.SerializeToUtf8Bytes(
-            snapshot
-        )
-        )
-        );
-        Resource = new(
-            "tool",
-            tool.Name,
-            1,
-            revision,
-            tool.Description
-        )
-        { Capabilities = Descriptor };
+        (Descriptor, Resource) = PackageRegistration.Describe(manifest, snapshot);
     }
 
     /// <summary>Invokes the installed tool and returns its serialized result.</summary>
@@ -363,18 +133,11 @@ public sealed class ToolPackage : GovernedTool
     )
     {
         Execution exec = manifest.Execution;
-        string[] argv = exec.Arguments.Select(
-            a => a.StartsWith(
-            '$'
-        ) ? arguments.GetProperty(
-            a[
-            1..
-        ]
-        ).ToString() : a == exec.Script ? "/tool/" + a : a
-        ).ToArray();
-        string stdin = exec.StdinField == null ? arguments.GetRawText() : arguments.GetProperty(
-            exec.StdinField
-        ).ToString();
+        string[] argv = exec.Arguments.Select(a => ResolveArgument(a, exec, arguments)).ToArray();
+        string stdin =
+            exec.StdinField == null
+                ? arguments.GetRawText()
+                : arguments.GetProperty(exec.StdinField).ToString();
         if (executableDigest != null && SystemDigest(exec.Executable) != executableDigest)
             throw new InvalidDataException("tool_runtime_revision_changed");
         var command = new CommandDefinition(
@@ -387,33 +150,10 @@ public sealed class ToolPackage : GovernedTool
         string result;
         try
         {
-            string? scriptPath = entryFile == null ? null : Path.Combine(temp.FullName, entryFile);
-            if (scriptPath != null)
-                await File.WriteAllBytesAsync(
-                scriptPath,
-                script!,
-                cancellation
-            );
-            if (scriptPath != null && executableDigest == null && OperatingSystem.IsLinux())
-                File.SetUnixFileMode(scriptPath, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-            string? workspace = null;
-            if (manifest.Permissions.Workspace == "read")
-            {
-                string selected = ledger.SelectedWorkspace(run, false);
-                workspace = Path.Combine(temp.FullName, ".work");
-                ContainedFile.CopyTree(
-                    Path.Combine(
-                    WorkspaceTools.Root(
-                    state!
-                ),
-                    selected
-                ),
-                    workspace,
-                    cancellation
-                );
-            }
+            string? scriptPath = await PrepareScript(temp, cancellation);
+            string? workspace = PrepareWorkspace(temp, ledger, run, cancellation);
             long sequence = 0;
-            LocalTools.ProcessObservation observed = await LocalTools.RunProcess(
+            ProcessObservation observed = await SandboxProcess.RunProcess(
                 workspace,
                 command,
                 stdin,
@@ -424,33 +164,107 @@ public sealed class ToolPackage : GovernedTool
                 packaged: true,
                 limits: limits,
                 preview: exec.Protocol == "command"
-                ? text => ledger.Previews.Update(
-                    run,
-                    call,
-                    Interlocked.Increment(
-                    ref sequence
-                ),
-                    text,
-                    process: true
-                ) : null
+                    ? text =>
+                        ledger.Previews.Update(
+                            run,
+                            call,
+                            Interlocked.Increment(ref sequence),
+                            text,
+                            process: true
+                        )
+                    : null
             );
             if (exec.Protocol == "command")
                 result = observed.Result(ledger, run, call);
             else
             {
                 if (observed.Stderr.Length > 0)
-                    ledger.StoreToolArtifact(
-                    run,
-                    call,
-                    observed.Stderr
-                );
+                    ledger.StoreToolArtifact(run, call, observed.Stderr);
                 if (observed.ExitCode != 0)
                     throw new InvalidDataException("tool_process_failed");
                 // The common boundary validates the JSON returned by every implementation.
                 return observed.Stdout.Trim(' ', '\t', '\r', '\n');
             }
         }
-        finally { ledger.Previews.Clear(run, call); temp.Delete(true); }
+        finally
+        {
+            ledger.Previews.Clear(run, call);
+            temp.Delete(true);
+        }
         return result;
+    }
+
+    private static string ResolveArgument(string value, Execution exec, JsonElement arguments)
+    {
+        if (value.StartsWith('$'))
+            return arguments.GetProperty(value[1..]).ToString();
+        return value == exec.Script ? "/tool/" + value : value;
+    }
+
+    private async Task<string?> PrepareScript(DirectoryInfo temp, CancellationToken cancellation)
+    {
+        string? scriptPath = entryFile == null ? null : Path.Combine(temp.FullName, entryFile);
+        if (scriptPath != null)
+            await File.WriteAllBytesAsync(scriptPath, script!, cancellation);
+        if (scriptPath != null && executableDigest == null && OperatingSystem.IsLinux())
+            File.SetUnixFileMode(scriptPath, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        return scriptPath;
+    }
+
+    private string? PrepareWorkspace(
+        DirectoryInfo temp,
+        IToolOperations ledger,
+        string run,
+        CancellationToken cancellation
+    )
+    {
+        string? workspace = null;
+        if (manifest.Permissions.Workspace == "read")
+        {
+            string selected = ledger.SelectedWorkspace(run, false);
+            workspace = Path.Combine(temp.FullName, ".work");
+            ContainedFile.CopyTree(
+                Path.Combine(WorkspaceTools.Root(state!), selected),
+                workspace,
+                cancellation
+            );
+        }
+        return workspace;
+    }
+}
+
+file static class PackageRegistration
+{
+    internal static (ToolDescriptor, Resource) Describe(Manifest manifest, ToolSnapshot snapshot)
+    {
+        Identity tool = manifest.Tool;
+        Execution exec = manifest.Execution;
+        Permissions permissions = manifest.Permissions;
+        CallValue input = manifest.Input;
+        CallValue? output = manifest.Output;
+        var descriptor = new ToolDescriptor(
+            tool.Name,
+            tool.Version,
+            tool.Category,
+            "external-process",
+            input.ToolParameters(),
+            output == null
+                ? ProcessObservation.Schema
+                : JsonSerializer.SerializeToElement(output.Schema()),
+            exec.Protocol,
+            permissions.Workspace,
+            permissions.Network,
+            exec.TimeoutSeconds,
+            permissions.Approval,
+            snapshot.ContractVersion
+        );
+        string revision = Convert.ToHexStringLower(
+            SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(snapshot))
+        );
+        var resource = new Resource("tool", tool.Name, 1, revision, tool.Description)
+        {
+            Capabilities = descriptor,
+        };
+        return (descriptor, resource);
     }
 }

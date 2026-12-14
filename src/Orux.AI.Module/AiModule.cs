@@ -97,7 +97,12 @@ public sealed class AiModule(params IInferenceProvider[] additionalProviders)
     }
 
     /// <summary>Registers the workflow activities supplied by the AI module.</summary>
-    public void RegisterActivities(IModule module)
+    public void RegisterActivities(IModule module) => AiActivities.Register(module);
+}
+
+file static class AiActivities
+{
+    internal static void Register(IModule module)
     {
         module.AddWorkflowActivity<CustomInference>(
             new(

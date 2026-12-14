@@ -85,9 +85,7 @@ public sealed class NativeMemoryInvestigationTests
             await driver.WriteAsync(variable.Id, value, storage);
             WorkflowState state = serializer.Deserialize(
                 serializer.Serialize(
-                extractor.Extract(
-                context.WorkflowExecutionContext
-            )
+                extractor.Extract(context.WorkflowExecutionContext)
             )
             );
             // A fresh context, not the producer's register/cache.
@@ -99,13 +97,9 @@ public sealed class NativeMemoryInvestigationTests
                 restored.Properties[key] = propertyValue;
             object? read = await driver.ReadAsync(variable.Id, new(restored, variable, default));
             Assert.Equal(
+                JsonSerializer.Serialize(value),
                 JsonSerializer.Serialize(
-                value
-            ),
-                JsonSerializer.Serialize(
-                Assert.IsType<OperationalValue<JsonElement>>(
-                read
-            )
+                Assert.IsType<OperationalValue<JsonElement>>(read)
             )
             );
         }
@@ -130,9 +124,7 @@ public sealed class NativeMemoryInvestigationTests
         string direct = serializer.Serialize(new Dictionary<string, object> { ["value"] = value });
         Assert.Contains("ProbeOperationalValue", direct);
         Assert.Throws<JsonException>(
-            () => serializer.Deserialize<Dictionary<string, object>>(
-            direct
-        )
+            () => serializer.Deserialize<Dictionary<string, object>>(direct)
         );
         JsonElement envelope = JsonSerializer.SerializeToElement(value);
         string adapted =
@@ -180,9 +172,7 @@ public sealed class NativeMemoryInvestigationTests
         await driver.DeleteAsync(variable.Id, storage);
         Assert.Null(await driver.ReadAsync(variable.Id, storage));
         OperationalValue<JsonElement> value = new Successful<JsonElement>(
-            JsonSerializer.SerializeToElement(
-            0
-        )
+            JsonSerializer.SerializeToElement(0)
         );
         await driver.WriteAsync(variable.Id, value, storage);
         Assert.Throws<JsonException>(
@@ -193,9 +183,7 @@ public sealed class NativeMemoryInvestigationTests
         )
         );
         Assert.Equal(
-            JsonSerializer.Serialize(
-            value
-        ),
+            JsonSerializer.Serialize(value),
             JsonSerializer.Serialize(
             (OperationalValue<JsonElement>)(await driver.ReadAsync(
             variable.Id,
@@ -206,9 +194,7 @@ public sealed class NativeMemoryInvestigationTests
         VariablesDictionary entries = context.GetProperty<VariablesDictionary>(
             WorkflowInstanceStorageDriver.VariablesDictionaryStateKey
         )!;
-        entries[
-            variable.Id
-        ] = System.Text.Json.Nodes.JsonNode.Parse(
+        entries[variable.Id] = System.Text.Json.Nodes.JsonNode.Parse(
             "{\"version\":1,\"case\":\"unknown\",\"payload\":null}"
         )!;
         var drivers = new StorageDriverManager([driver]);
@@ -217,20 +203,14 @@ public sealed class NativeMemoryInvestigationTests
             NullLogger<VariablePersistenceManager>.Instance
         );
         await Assert.ThrowsAsync<JsonException>(
-            () => manager.LoadVariablesAsync(
-            context.WorkflowExecutionContext
-        )
+            () => manager.LoadVariablesAsync(context.WorkflowExecutionContext)
         );
         entries.Remove(variable.Id);
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => manager.LoadVariablesAsync(
-            context.WorkflowExecutionContext
-        )
+            () => manager.LoadVariablesAsync(context.WorkflowExecutionContext)
         );
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => manager.SaveVariablesAsync(
-            context.WorkflowExecutionContext
-        )
+            () => manager.SaveVariablesAsync(context.WorkflowExecutionContext)
         );
     }
 
@@ -264,9 +244,7 @@ public sealed class NativeMemoryInvestigationTests
             await driver.WriteAsync(variable.Id, value, new(context, variable, default));
             WorkflowState state = serializer.Deserialize(
                 serializer.Serialize(
-                extractor.Extract(
-                context.WorkflowExecutionContext
-            )
+                extractor.Extract(context.WorkflowExecutionContext)
             )
             );
             context.Properties.Clear();
@@ -275,9 +253,7 @@ public sealed class NativeMemoryInvestigationTests
                 context.Properties[key] = propertyValue;
             object? restored = await driver.ReadAsync(variable.Id, new(context, variable, default));
             Assert.Equal(
-                JsonSerializer.Serialize(
-                value
-            ),
+                JsonSerializer.Serialize(value),
                 JsonSerializer.Serialize(
                 (OperationalValue<JsonElement>)restored!
             )
@@ -301,9 +277,7 @@ public sealed class NativeMemoryInvestigationTests
         Assert.Null(variable.Get(context));
         var output = new Output<OperationalValue<JsonElement>?>(variable);
         OperationalValue<JsonElement> value = new Successful<JsonElement>(
-            JsonSerializer.SerializeToElement(
-            0
-        )
+            JsonSerializer.SerializeToElement(0)
         );
         output.Set(context, value);
         var input = new Input<OperationalValue<JsonElement>?>(variable);
@@ -326,281 +300,7 @@ public sealed class NativeMemoryInvestigationTests
                 {
                     "parsed-checkpoint", "native-variable", "native-structured"
                 })
-                {
-                    (ServiceProvider? services, ActivityExecutionContext? context) = await Create();
-                    await using ServiceProvider owned = services;
-                    WorkflowRow[] rows = Enumerable.Range(
-                        0,
-                        count
-                    ).Select(
-                        i => new WorkflowRow(
-                        "node" + i,
-                        "Node",
-                        "Convert",
-                        "",
-                        []
-                    )
-                    ).ToArray();
-                    WorkflowDesign graph = new(
-                        "storage",
-                        "Storage",
-                        rows[
-                        0
-                    ].Id,
-                        rows,
-                        Data: new(
-                        2,
-                        []
-                    )
-                    );
-                    Variable<OperationalValue<JsonElement>?>[] variables = rows.Select(
-                        row => new Variable<OperationalValue<JsonElement>?>
-                        {
-                            Id = row.Id,
-                            Name = row.Id,
-                            StorageDriverType = typeof(WorkflowInstanceStorageDriver)
-                        }
-                    ).ToArray();
-                    IStorageDriver driver = representation == "native-structured"
-                        ? new OperationalStorageDriver()
-                        : services.GetRequiredService<IStorageDriverManager>()
-                            .Get(typeof(WorkflowInstanceStorageDriver))!;
-                    IWorkflowStateSerializer serializer =
-                        services.GetRequiredService<IWorkflowStateSerializer>();
-                    IWorkflowStateExtractor extractor =
-                        services.GetRequiredService<IWorkflowStateExtractor>();
-                    JsonElement payload = JsonSerializer.SerializeToElement(
-                        new
-                        {
-                            messages = new[] { new { role = "user", content = new string(
-                        'x',
-                        size
-                    ) } }
-                        }
-                    );
-                    OperationalValue<JsonElement> large = new Successful<JsonElement>(payload);
-                    OperationalValue<JsonElement> small = new Successful<JsonElement>(
-                        JsonSerializer.SerializeToElement(
-                        1
-                    )
-                    );
-                    foreach (Variable<OperationalValue<JsonElement>?> variable in variables)
-                        context.ExpressionExecutionContext.Memory.Declare(variable);
-                    for (int i = 0; i < count; i++)
-                        if (representation == "parsed-checkpoint")
-                            CheckpointBaseline.Output(
-                            context,
-                            graph,
-                            rows[
-                            i
-                        ],
-                            ["done"],
-                            large
-                        );
-                        else variables[i].Set(context.ExpressionExecutionContext, large);
-                    void Flush()
-                    {
-                        if (representation != "parsed-checkpoint")
-                            foreach (Variable<OperationalValue<JsonElement>?> variable in variables)
-                                driver.WriteAsync(
-                                    variable.Id,
-                                    variable.Get(
-                                    context
-                                )!,
-                                    new(
-                                    context,
-                                    variable,
-                                    default
-                                )
-                                ).GetAwaiter().GetResult();
-                    }
-                    Flush();
-                    foreach (string mode in new[]
-                    {
-                        "five-reads", "small-update", "large-replacement",
-                        "save-boundary", "restore-boundary"
-                    })
-                    {
-                        string persisted = serializer.Serialize(
-                            extractor.Extract(
-                            context.WorkflowExecutionContext
-                        )
-                        );
-                        void Execute()
-                        {
-                            switch (mode)
-                            {
-                                case "five-reads":
-                                    for (int i = 0; i < 5; i++)
-                                    {
-                                        if (representation == "parsed-checkpoint")
-                                            _ = CheckpointBaseline.State(
-                                            context,
-                                            graph
-                                        ).Values[
-                                            rows[
-                                            ^1
-                                        ].Id
-                                        ];
-                                        else _ = variables[^1].Get(context);
-                                    }
-                                    break;
-                                case "small-update":
-                                    {
-                                        if (representation == "parsed-checkpoint")
-                                            CheckpointBaseline.Output(
-                                            context,
-                                            graph,
-                                            rows[
-                                            0
-                                        ],
-                                            ["done"],
-                                            small
-                                        );
-                                        else
-                                            variables[0].Set(
-                                                context.ExpressionExecutionContext,
-                                                small
-                                            );
-                                        break;
-                                    }
-                                case "large-replacement":
-                                    {
-                                        OperationalValue<JsonElement> replacement =
-                                            new Successful<JsonElement>(
-                                                JsonSerializer.SerializeToElement(
-                                                    new
-                                                    {
-                                                        messages = new[]
-                                                        {
-                                                        new
-                                                        {
-                                                            role = "user",
-                                                            content = new string('y', size)
-                                                        }
-                                                        }
-                                                    }
-                                                )
-                                            );
-                                        if (representation == "parsed-checkpoint")
-                                            CheckpointBaseline.Output(
-                                            context,
-                                            graph,
-                                            rows[
-                                            0
-                                        ],
-                                            ["done"],
-                                            replacement
-                                        );
-                                        else variables[
-                                            0
-                                        ].Set(
-                                            context.ExpressionExecutionContext,
-                                            replacement
-                                        );
-                                        break;
-                                    }
-                                case "save-boundary":
-                                    {
-                                        Flush();
-                                        _ = serializer.Serialize(
-                                            extractor.Extract(context.WorkflowExecutionContext)
-                                        );
-                                        break;
-                                    }
-                                default:
-                                    {
-                                        WorkflowState restored = serializer.Deserialize(persisted);
-                                        if (representation == "parsed-checkpoint")
-                                        {
-                                            context.WorkflowExecutionContext.Properties[
-                                                "Orux:Values"
-                                            ] = restored.Properties[
-                                                "Orux:Values"
-                                            ];
-                                            context.WorkflowExecutionContext
-                                                .TransientProperties.Clear();
-                                            _ = CheckpointBaseline.State(context, graph);
-                                        }
-                                        else
-                                        {
-                                            context.Properties.Clear();
-                                            foreach ((string key, object propertyValue) in
-                                                restored.ActivityExecutionContexts.Single()
-                                                    .Properties)
-                                                context.Properties[key] = propertyValue;
-                                            foreach (
-                                                Variable<OperationalValue<JsonElement>?> variable
-                                                in variables
-                                            )
-                                                variable.Set(
-                                                    context.ExpressionExecutionContext,
-                                                    driver.ReadAsync(
-                                                    variable.Id,
-                                                    new(
-                                                    context,
-                                                    variable,
-                                                    default
-                                                )
-                                                ).GetAwaiter().GetResult()
-                                                );
-                                        }
-                                        break;
-                                    }
-                            }
-                        }
-                        Execute();
-                        var samples = new List<object>();
-                        for (int sample = 0; sample < 5; sample++)
-                        {
-                            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-                            long start = GC.GetAllocatedBytesForCurrentThread();
-                            int[] collections = Enumerable.Range(
-                                0,
-                                3
-                            ).Select(
-                                GC.CollectionCount
-                            ).ToArray();
-                            Stopwatch clock = Stopwatch.StartNew();
-                            for (int iteration = 0; iteration < 10; iteration++) Execute();
-                            clock.Stop();
-                            using Process process = Process.GetCurrentProcess();
-                            samples.Add(
-                                new
-                                {
-                                    ms = clock.Elapsed.TotalMilliseconds / 10,
-                                    allocatedBytes =
-                                    (GC.GetAllocatedBytesForCurrentThread() - start) / 10,
-                                    heapBytes = GC.GetTotalMemory(false),
-                                    rssBytes = process.WorkingSet64,
-                                    peakBytes = process.PeakWorkingSet64,
-                                    collections = Enumerable.Range(
-                                    0,
-                                    3
-                                ).Select(
-                                    i => GC.CollectionCount(
-                                    i
-                                ) - collections[
-                                    i
-                                ]
-                                ).ToArray(),
-                                    retainedHeapBytesAfterCollection = GC.GetTotalMemory(true)
-                                }
-                            );
-                        }
-                        results.Add(
-                            new
-                            {
-                                representation,
-                                count,
-                                payloadBytes = size,
-                                mode,
-                                stateBytes = System.Text.Encoding.UTF8.GetByteCount(persisted),
-                                samples
-                            }
-                        );
-                    }
-                }
+                    await MeasureRepresentation(count, size, representation, results);
         await File.WriteAllTextAsync(
             destination,
             JsonSerializer.Serialize(
@@ -608,6 +308,204 @@ public sealed class NativeMemoryInvestigationTests
             new JsonSerializerOptions { WriteIndented = true }
         )
         );
+    }
+
+    private static async Task MeasureRepresentation(
+        int count,
+        int size,
+        string representation,
+        List<object> results
+    )
+    {
+        (ServiceProvider? services, ActivityExecutionContext? context) = await Create();
+        await using ServiceProvider owned = services;
+        WorkflowRow[] rows = Enumerable.Range(0, count)
+            .Select(i => new WorkflowRow("node" + i, "Node", "Convert", "", []))
+            .ToArray();
+        WorkflowDesign graph = new("storage", "Storage", rows[0].Id, rows, Data: new(2, []));
+        var benchmark = new MemoryBenchmark(context, services, rows, graph, representation);
+        benchmark.Initialize(size);
+        foreach (string mode in new[]
+        {
+            "five-reads", "small-update", "large-replacement",
+            "save-boundary", "restore-boundary"
+        })
+        {
+            string persisted = benchmark.Save();
+            void Execute() => benchmark.Execute(mode, size, persisted);
+            Execute();
+            var samples = new List<object>();
+            for (int sample = 0; sample < 5; sample++)
+            {
+                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                long start = GC.GetAllocatedBytesForCurrentThread();
+                int[] collections = Enumerable.Range(
+                    0,
+                    3
+                ).Select(GC.CollectionCount).ToArray();
+                Stopwatch clock = Stopwatch.StartNew();
+                for (int iteration = 0; iteration < 10; iteration++) Execute();
+                clock.Stop();
+                using Process process = Process.GetCurrentProcess();
+                samples.Add(
+                    new
+                    {
+                        ms = clock.Elapsed.TotalMilliseconds / 10,
+                        allocatedBytes =
+                        (GC.GetAllocatedBytesForCurrentThread() - start) / 10,
+                        heapBytes = GC.GetTotalMemory(false),
+                        rssBytes = process.WorkingSet64,
+                        peakBytes = process.PeakWorkingSet64,
+                        collections = Enumerable.Range(
+                        0,
+                        3
+                    ).Select(
+                        i => GC.CollectionCount(i) - collections[i]
+                    ).ToArray(),
+                        retainedHeapBytesAfterCollection = GC.GetTotalMemory(true)
+                    }
+                );
+            }
+            results.Add(
+                new
+                {
+                    representation,
+                    count,
+                    payloadBytes = size,
+                    mode,
+                    stateBytes = System.Text.Encoding.UTF8.GetByteCount(persisted),
+                    samples
+                }
+            );
+        }
+    }
+
+    private sealed class MemoryBenchmark(
+        ActivityExecutionContext context,
+        ServiceProvider services,
+        WorkflowRow[] rows,
+        WorkflowDesign graph,
+        string representation
+    )
+    {
+        private readonly Variable<OperationalValue<JsonElement>?>[] variables = rows.Select(
+            row => new Variable<OperationalValue<JsonElement>?>
+            {
+                Id = row.Id,
+                Name = row.Id,
+                StorageDriverType = typeof(WorkflowInstanceStorageDriver)
+            }
+        ).ToArray();
+        private readonly IStorageDriver driver = representation == "native-structured"
+            ? new OperationalStorageDriver()
+            : services.GetRequiredService<IStorageDriverManager>()
+                .Get(typeof(WorkflowInstanceStorageDriver))!;
+        private readonly IWorkflowStateSerializer serializer =
+            services.GetRequiredService<IWorkflowStateSerializer>();
+        private readonly IWorkflowStateExtractor extractor =
+            services.GetRequiredService<IWorkflowStateExtractor>();
+        private readonly OperationalValue<JsonElement> small =
+            new Successful<JsonElement>(JsonSerializer.SerializeToElement(1));
+
+        private static OperationalValue<JsonElement> Message(char character, int size) =>
+            new Successful<JsonElement>(
+                JsonSerializer.SerializeToElement(
+                    new
+                    {
+                        messages = new[] { new { role = "user", content = new string(
+                            character,
+                            size
+                        ) } }
+                    }
+                )
+            );
+
+        public void Initialize(int size)
+        {
+            OperationalValue<JsonElement> large = Message('x', size);
+            foreach (Variable<OperationalValue<JsonElement>?> variable in variables)
+                context.ExpressionExecutionContext.Memory.Declare(variable);
+            for (int i = 0; i < rows.Length; i++)
+                Write(i, large);
+            Flush();
+        }
+
+        private void Write(int index, OperationalValue<JsonElement> value)
+        {
+            if (representation == "parsed-checkpoint")
+                CheckpointBaseline.Output(context, graph, rows[index], ["done"], value);
+            else
+                variables[index].Set(context.ExpressionExecutionContext, value);
+        }
+
+        private void Flush()
+        {
+            if (representation == "parsed-checkpoint")
+                return;
+            foreach (Variable<OperationalValue<JsonElement>?> variable in variables)
+                driver.WriteAsync(
+                    variable.Id,
+                    variable.Get(context)!,
+                    new(context, variable, default)
+                ).GetAwaiter().GetResult();
+        }
+
+        public string Save() =>
+            serializer.Serialize(extractor.Extract(context.WorkflowExecutionContext));
+
+        public void Execute(string mode, int size, string persisted)
+        {
+            switch (mode)
+            {
+                case "five-reads":
+                    for (int i = 0; i < 5; i++)
+                    {
+                        if (representation == "parsed-checkpoint")
+                            _ = CheckpointBaseline.State(context, graph).Values[rows[^1].Id];
+                        else
+                            _ = variables[^1].Get(context);
+                    }
+                    break;
+                case "small-update":
+                    Write(0, small);
+                    break;
+                case "large-replacement":
+                    Write(0, Message('y', size));
+                    break;
+                case "save-boundary":
+                    Flush();
+                    _ = Save();
+                    break;
+                default:
+                    Restore(persisted);
+                    break;
+            }
+        }
+
+        private void Restore(string persisted)
+        {
+            WorkflowState restored = serializer.Deserialize(persisted);
+            if (representation == "parsed-checkpoint")
+            {
+                context.WorkflowExecutionContext.Properties["Orux:Values"] =
+                    restored.Properties["Orux:Values"];
+                context.WorkflowExecutionContext.TransientProperties.Clear();
+                _ = CheckpointBaseline.State(context, graph);
+                return;
+            }
+            context.Properties.Clear();
+            foreach ((string key, object value) in restored.ActivityExecutionContexts.Single()
+                .Properties)
+                context.Properties[key] = value;
+            foreach (Variable<OperationalValue<JsonElement>?> variable in variables)
+                variable.Set(
+                    context.ExpressionExecutionContext,
+                    driver.ReadAsync(
+                        variable.Id,
+                        new(context, variable, default)
+                    ).GetAwaiter().GetResult()
+                );
+        }
     }
 }
 

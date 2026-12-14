@@ -72,7 +72,7 @@ internal sealed class ProcessTool : GovernedTool
             "process",
             "native",
             Input.ToolParameters(),
-            LocalTools.ProcessObservation.Schema,
+            ProcessObservation.Schema,
             "command",
             "read",
             "none",
@@ -153,7 +153,7 @@ internal sealed class ProcessTool : GovernedTool
                 Arguments = [.. program.Command.Arguments, .. argv]
             };
             long sequence = 0;
-            LocalTools.ProcessObservation observation = await LocalTools.RunProcess(
+            ProcessObservation observation = await SandboxProcess.RunProcess(
                 temp.FullName,
                 cmd,
                 arguments.GetProperty(

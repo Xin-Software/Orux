@@ -1,9 +1,11 @@
-using Orux.Core;
-using Orux.Workflows;
-using Orux.Tools;
-using Orux.Persistence.Sqlite;
 using System.Net.WebSockets;
 using System.Text.Json;
+using Orux.Core;
+using Orux.Persistence.Sqlite;
+using Orux.Tools;
+using Orux.Workflows;
+using static Orux.Hosting.Protocol;
+using static Orux.Hosting.RpcWire;
 
 namespace Orux.Hosting;
 
@@ -11,54 +13,66 @@ namespace Orux.Hosting;
 public static class Protocol
 {
     /// <summary>Returns the execution principal associated with the request.</summary>
-    public static ExecutionPrincipal Principal(HttpContext ctx) => (ExecutionPrincipal)ctx.Items[
-        typeof(ExecutionPrincipal)
-    ]!;
+    public static ExecutionPrincipal Principal(HttpContext ctx) =>
+        (ExecutionPrincipal)ctx.Items[typeof(ExecutionPrincipal)]!;
+
     /// <summary>Returns the subject that owns the request.</summary>
     public static string Owner(HttpContext ctx) => Principal(ctx).Subject;
+
     /// <summary>Returns the restricted subject for decision access, when applicable.</summary>
     public static string? DecisionScope(HttpContext ctx) =>
         Principal(ctx).IsOperator ? null : Owner(ctx);
+
     /// <summary>Lists workflow names, versions, and entry information.</summary>
-    public static object Workflows(Catalog catalog) => catalog.Builtins.Where(
-        x => catalog.ShowExamples && !catalog.Active.ContainsKey(x.Key)
-    ).Concat(
-        catalog.Active.ToArray()
-    ).Select(
-        x => new { name = x.Key, version = x.Value, entry = catalog.Entry(x.Value) }
-    ).ToArray();
+    public static object Workflows(Catalog catalog) =>
+        catalog
+            .Builtins.Where(x => catalog.ShowExamples && !catalog.Active.ContainsKey(x.Key))
+            .Concat(catalog.Active.ToArray())
+            .Select(
+                x => new
+                {
+                    name = x.Key,
+                    version = x.Value,
+                    entry = catalog.Entry(x.Value),
+                }
+            )
+            .ToArray();
+
     /// <summary>Describes the protocol version, supported features, and limits.</summary>
-    public static object Capabilities(Catalog catalog, bool registration = false) => new
-    {
-        protocolVersion = 1,
-        contextStructure = ContextContract.Structure,
-        workflows = Workflows(catalog),
-        features = new[]
+    public static object Capabilities(Catalog catalog, bool registration = false) =>
+        new
         {
-            "workflow-authoring",
-            "durable-admission",
-            "sessions",
-            "execution-records",
-            "sse",
-            "confirmation",
-            "choice",
-            "structured-input",
-            "annotations",
-            "execution-topology",
-            "model-evidence",
-            "tool-artifacts",
-            "registered-tools",
-            "assistant-previews",
-            "value-schemas-v1",
-            "per-tool-workflow-bindings"
-        }.Concat(
-            registration ? new[] { "tool-registration" } : []
-        ).Concat(
-            catalog.Resources.Any(r => r.Type == "workspace") ? new[] { "session-workspaces" } : []
-        ),
-        maxRecordPage = 100,
-        maxSubscriptions = 4
-    };
+            protocolVersion = 1,
+            contextStructure = ContextContract.Structure,
+            workflows = Workflows(catalog),
+            features = new[]
+            {
+                "workflow-authoring",
+                "durable-admission",
+                "sessions",
+                "execution-records",
+                "sse",
+                "confirmation",
+                "choice",
+                "structured-input",
+                "annotations",
+                "execution-topology",
+                "model-evidence",
+                "tool-artifacts",
+                "registered-tools",
+                "assistant-previews",
+                "value-schemas-v1",
+                "per-tool-workflow-bindings",
+            }
+                .Concat(registration ? new[] { "tool-registration" } : [])
+                .Concat(
+                    catalog.Resources.Any(r => r.Type == "workspace")
+                        ? new[] { "session-workspaces" }
+                        : []
+                ),
+            maxRecordPage = 100,
+            maxSubscriptions = 4,
+        };
 
     internal static Task<object> DiscoverModels(
         HttpContext ctx,
@@ -69,10 +83,10 @@ public static class Protocol
     {
         if (!catalog.Discover(Owner(ctx)).Any(r => r.Type == "provider" && r.Id == provider))
             throw new ApiError(404, "unknown_provider_connection");
-        return (ctx.RequestServices.GetService<IModelDiscovery>() ?? throw new ApiError(
-            404,
-            "discovery_unavailable"
-        )).List(provider, refresh, ctx.RequestAborted);
+        return (
+            ctx.RequestServices.GetService<IModelDiscovery>()
+            ?? throw new ApiError(404, "discovery_unavailable")
+        ).List(provider, refresh, ctx.RequestAborted);
     }
 
     /// <summary>Creates a session for the requested workflow.</summary>
@@ -84,7 +98,10 @@ public static class Protocol
     )
     {
         Fields.Object(p, "workflow", "workspaceId");
-        string workflow = Fields.Text(p, "workflow", 128) ?? db.Default(owner) ?? fallback
+        string workflow =
+            Fields.Text(p, "workflow", 128)
+            ?? db.Default(owner)
+            ?? fallback
             ?? throw new ApiError(422, "workflow_required");
         return db.CreateSession(owner, workflow, workspaceId: Fields.Text(p, "workspaceId", 64));
     }
@@ -92,7 +109,7 @@ public static class Protocol
     /// <summary>Returns a visible interaction by identifier.</summary>
     public static Decision Interaction(RunStore db, string? owner, string id) =>
         db.Interactions(owner, id).SingleOrDefault()
-            ?? throw new ApiError(404, "unknown_interaction");
+        ?? throw new ApiError(404, "unknown_interaction");
 
     /// <summary>Submits an authorized response to an interaction.</summary>
     public static Decision Respond(RunStore db, string id, JsonElement p, string actor, bool human)
@@ -116,22 +133,20 @@ public static class Protocol
             if (!p.TryGetProperty("response", out JsonElement value))
                 throw new ApiError(422, "invalid_response");
             Fields.Object(value, "answer");
-            string answer = Fields.Text(value, "answer", 2048)
-                ?? throw new ApiError(422, "answer_required");
+            string answer =
+                Fields.Text(value, "answer", 2048) ?? throw new ApiError(422, "answer_required");
             response = JsonSerializer.Serialize(new { answer });
         }
         else
-            response = Fields.Text(p, "response", 2048)
-                ?? throw new ApiError(422, "response_required");
+            response =
+                Fields.Text(p, "response", 2048) ?? throw new ApiError(422, "response_required");
         return db.Respond(
             scope,
             actor,
             id,
             response,
             Fields.Number(p, "expectedRevision", -1),
-            Fields.Key(
-                Fields.Text(p, "idempotencyKey", 128)
-            )
+            Fields.Key(Fields.Text(p, "idempotencyKey", 128))
         );
     }
 
@@ -141,15 +156,33 @@ public static class Protocol
         if (!ctx.WebSockets.IsWebSocketRequest || ctx.Request.Headers.ContainsKey("Origin"))
             throw new ApiError(400, "native_websocket_required");
         using WebSocket socket = await ctx.WebSockets.AcceptWebSocketAsync();
-        using CancellationTokenSource lifetime =
-            CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
-        var subscriptions = new Dictionary<string, long?>();
-        var previews = new Dictionary<string, ExecutionPreviews.Preview?>();
-        string owner = Owner(ctx);
-        bool human = Principal(ctx).IsOperator;
-        ToolRegistration? registration = ctx.RequestServices.GetService<ToolRegistration>();
+        using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(
+            ctx.RequestAborted
+        );
+        var session = new RpcSession(ctx, db, fallback, socket, lifetime);
+        await session.Run();
+    }
+}
+
+file sealed class RpcSession(
+    HttpContext ctx,
+    RunStore db,
+    string? fallback,
+    WebSocket socket,
+    CancellationTokenSource lifetime
+)
+{
+    private readonly Dictionary<string, long?> subscriptions = new();
+    private readonly Dictionary<string, ExecutionPreviews.Preview?> previews = new();
+    private readonly string owner = Owner(ctx);
+    private readonly bool human = Principal(ctx).IsOperator;
+    private readonly ToolRegistration? registration =
+        ctx.RequestServices.GetService<ToolRegistration>();
+    private bool initialized;
+
+    internal async Task Run()
+    {
         int messageLimit = human && registration != null ? 112 * 1024 : 65536;
-        bool initialized = false;
         Task<byte[]?> receive = Receive(socket, messageLimit, lifetime.Token);
         try
         {
@@ -162,432 +195,290 @@ public static class Protocol
                     byte[]? bytes = await receive;
                     if (bytes == null)
                         break;
-                    JsonElement? id = null;
-                    object message;
-                    try
-                    {
-                        using JsonDocument document = JsonDocument.Parse(bytes);
-                        JsonElement request = document.RootElement;
-                        if (request.ValueKind != JsonValueKind.Object || !request.TryGetProperty(
-                            "id",
-                            out JsonElement identifier
-                        ) ||
-                            identifier.ValueKind is not (
-                                JsonValueKind.String or JsonValueKind.Number
-                            ))
-                            throw new RpcError(-32600, "invalid_request");
-                        id = identifier.Clone();
-                        if (!request.TryGetProperty(
-                            "jsonrpc",
-                            out JsonElement version
-                        ) || !version.ValueEquals("2.0") ||
-                            !request.TryGetProperty(
-                                "method",
-                                out JsonElement method
-                            ) || method.ValueKind != JsonValueKind.String)
-                            throw new RpcError(-32600, "invalid_request");
-                        JsonElement p = request.TryGetProperty(
-                            "params",
-                            out JsonElement parameters
-                        ) ? parameters : Empty;
-                        if (p.ValueKind != JsonValueKind.Object)
-                            throw new RpcError(-32602, "invalid_params");
-                        if (method.GetString() != "initialize" && !initialized)
-                            throw new RpcError(-32001, "initialize_required");
-                        if (bytes.Length > 65536 && !method.ValueEquals("tool/register"))
-                            throw new RpcError(-32600, "request_too_large");
-                        object? result = await Dispatch(method.GetString()!, p);
-                        message = new { jsonrpc = "2.0", id, result };
-                    }
-                    catch (JsonException) { message = Error(id, -32700, "parse_error"); }
-                    catch (InvalidOperationException)
-                    {
-                        message = Error(
-                        id,
-                        -32600,
-                        "invalid_request"
-                    );
-                    }
-                    catch (RpcError error) { message = Error(id, error.Code, error.Message); }
-                    catch (Microsoft.Data.Sqlite.SqliteException error)
-                        when (error.SqliteErrorCode == 13)
-                    {
-                        message = Error(id, -32000, "storage_full");
-                    }
-                    catch (ApiError error)
-                    {
-                        message = Error(
-                        id,
-                        error.Status == 422 ? -32602 : -32000,
-                        error.Message
-                    );
-                    }
+                    object message = await Process(bytes);
                     await Send(socket, message, lifetime.Token);
                     receive = Receive(socket, messageLimit, lifetime.Token);
                 }
-                foreach (string runId in subscriptions.Keys.ToArray())
-                {
-                    ExecutionRecordChange change = db.RecordChange(owner, runId);
-                    if (subscriptions[runId] != change.Revision)
-                    {
-                        await Send(
-                            socket,
-                            new { jsonrpc = "2.0", method = "execution/changed", @params = change },
-                            lifetime.Token
-                        );
-                        subscriptions[runId] = change.Revision;
-                    }
-                    if (previews.TryGetValue(
-                        runId,
-                        out ExecutionPreviews.Preview? prior
-                    ) && db.Catalog.Previews.Read(runId) is { } preview && prior != preview)
-                    {
-                        await Send(
-                            socket,
-                            new
-                            {
-                                jsonrpc = "2.0",
-                                method = "execution/preview",
-                                @params = new
-                                {
-                                    executionId = runId,
-                                    kind = preview.Kind,
-                                    text = preview.Text,
-                                    provisional = true
-                                }
-                            },
-                            lifetime.Token
-                        );
-                        previews[runId] = preview;
-                    }
-                }
+                await SendUpdates();
             }
         }
         catch (Exception e)
             when (e is OperationCanceledException or WebSocketException or IOException)
-        {
-        }
+        { }
         finally
         {
-            await lifetime.CancelAsync();
-            try
-            {
-                await receive;
-            }
-            catch (Exception e)
-                when (e is WebSocketException or OperationCanceledException or IOException)
-            {
-            }
-            if (socket.State == WebSocketState.CloseReceived)
-                await socket.CloseOutputAsync(
-                    WebSocketCloseStatus.NormalClosure,
-                    null,
-                    CancellationToken.None
-                );
+            await Close(receive);
         }
+    }
 
-        async Task<object?> Dispatch(string method, JsonElement p)
+    private async Task Close(Task<byte[]?> receive)
+    {
+        await lifetime.CancelAsync();
+        try
         {
-            if (method.StartsWith("workflow/manage/", StringComparison.Ordinal))
+            await receive;
+        }
+        catch (Exception e)
+            when (e is WebSocketException or OperationCanceledException or IOException)
+        { }
+        if (socket.State == WebSocketState.CloseReceived)
+            await socket.CloseOutputAsync(
+                WebSocketCloseStatus.NormalClosure,
+                null,
+                CancellationToken.None
+            );
+    }
+
+    private async Task SendUpdates()
+    {
+        foreach (string runId in subscriptions.Keys.ToArray())
+        {
+            ExecutionRecordChange change = db.RecordChange(owner, runId);
+            if (subscriptions[runId] != change.Revision)
             {
-                if (!human)
-                    throw new ApiError(403, "operator_required");
-                return await ctx.RequestServices.GetRequiredService<WorkflowLibrary>().Manage(
-                    method[16..],
-                    p,
-                    owner
+                await Send(
+                    socket,
+                    new
+                    {
+                        jsonrpc = "2.0",
+                        method = "execution/changed",
+                        @params = change,
+                    },
+                    lifetime.Token
                 );
+                subscriptions[runId] = change.Revision;
             }
-            switch (method)
+            if (
+                previews.TryGetValue(runId, out ExecutionPreviews.Preview? prior)
+                && db.Catalog.Previews.Read(runId) is { } preview
+                && prior != preview
+            )
             {
-                case "initialize":
-                    Fields.Object(p, "protocolVersion");
-                    if (Fields.Number(p, "protocolVersion", 1) != 1)
-                        throw new ApiError(422, "unsupported_version");
-                    break;
-                case "tool/list":
-                case "resource/list":
-                case "workflow/list":
-                case "run/list":
-                    Fields.Object(p);
-                    break;
-                case "session/list": Fields.Object(p, "archived"); break;
-                case "session/rename": Fields.Object(p, "sessionId", "title"); break;
-                case "session/archive": Fields.Object(p, "sessionId", "archived"); break;
-                case "usage/get": Fields.Object(p, "runId", "inclusive"); break;
-                case "execution/artifact": Fields.Object(p, "runId", "artifactId", "offset"); break;
-                case "execution/artifacts": Fields.Object(p, "runId"); break;
-                case "execution/model-evidence":
-                    Fields.Object(
-                    p,
-                    "executionId",
-                    "invocationId",
-                    "direction"
-                ); break;
-                case "execution/topology":
-                case "run/get":
-                case "run/cancel":
-                case "execution/metrics":
-                case "interaction/list":
-                    Fields.Object(p, "runId"); break;
-                case "session/transcript":
-                case "session/get": Fields.Object(p, "sessionId"); break;
-                case "interaction/get": Fields.Object(p, "interactionId"); break;
-                case "execution/subscribe": Fields.Object(p, "executionId", "previews"); break;
-                case "execution/unsubscribe": Fields.Object(p, "executionId"); break;
-                case "execution/annotate": Fields.Object(p, "runId", "note"); break;
-                case "execution/list":
-                    Fields.Object(
-                    p,
-                    "after",
-                    "limit",
-                    "workflow",
-                    "status"
-                ); break;
-                case "execution/detail": Fields.Object(p, "executionId"); break;
-                case "execution/occurrences":
-                    Fields.Object(
-                    p,
-                    "executionId",
-                    "after",
-                    "limit"
-                ); break;
-                case "execution/occurrence": Fields.Object(p, "executionId", "occurrenceId"); break;
-                case "execution/value-evidence":
-                    Fields.Object(
-                    p,
-                    "executionId",
-                    "occurrenceId",
-                    "direction",
-                    "portId"
-                ); break;
-                case "execution/models": Fields.Object(p, "executionId", "after", "limit"); break;
-                case "execution/tool-evidence":
-                    Fields.Object(
-                    p,
-                    "executionId",
-                    "invocationId"
-                ); break;
-                case "execution/expire-evidence": Fields.Object(p, "executionId"); break;
-                case "execution/children": Fields.Object(p, "executionId", "after", "limit"); break;
-                case "execution/tools": Fields.Object(p, "executionId", "after", "limit"); break;
-                case "execution/history": Fields.Object(p, "workflow", "limit"); break;
-                default:
-                    break;
+                await Send(
+                    socket,
+                    new
+                    {
+                        jsonrpc = "2.0",
+                        method = "execution/preview",
+                        @params = new
+                        {
+                            executionId = runId,
+                            kind = preview.Kind,
+                            text = preview.Text,
+                            provisional = true,
+                        },
+                    },
+                    lifetime.Token
+                );
+                previews[runId] = preview;
             }
-            static bool Boolean(JsonElement value) => value.ValueKind switch
+        }
+    }
+
+    private async Task<object> Process(byte[] bytes)
+    {
+        JsonElement? id = null;
+        object message;
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(bytes);
+            JsonElement request = document.RootElement;
+            if (
+                request.ValueKind != JsonValueKind.Object
+                || !request.TryGetProperty("id", out JsonElement identifier)
+                || identifier.ValueKind is not (JsonValueKind.String or JsonValueKind.Number)
+            )
+                throw new RpcError(-32600, "invalid_request");
+            id = identifier.Clone();
+            string method = ReadMethod(request);
+            JsonElement p = ReadParameters(request);
+            if (method != "initialize" && !initialized)
+                throw new RpcError(-32001, "initialize_required");
+            if (bytes.Length > 65536 && method != "tool/register")
+                throw new RpcError(-32600, "request_too_large");
+            object? result = await Dispatch(method, p);
+            message = new
             {
-                JsonValueKind.True => true,
-                JsonValueKind.False => false,
-                JsonValueKind.Undefined => throw new ApiError(422, "expected_boolean"),
-                JsonValueKind.Object => throw new ApiError(422, "expected_boolean"),
-                JsonValueKind.Array => throw new ApiError(422, "expected_boolean"),
-                JsonValueKind.String => throw new ApiError(422, "expected_boolean"),
-                JsonValueKind.Number => throw new ApiError(422, "expected_boolean"),
-                JsonValueKind.Null => throw new ApiError(422, "expected_boolean"),
-                _ => throw new ApiError(422, "expected_boolean")
+                jsonrpc = "2.0",
+                id,
+                result,
             };
-            string Id(string name) =>
-                Fields.Text(p, name, 64) ?? throw new ApiError(422, "missing_id");
-            int PageLimit()
-            {
-                long limit = Fields.Number(p, "limit", 50);
-                if (limit is < 1 or > 100)
-                    throw new ApiError(422, "invalid_record_page");
-                return (int)limit;
-            }
-            switch (method)
-            {
-                case "execution/list":
-                    return db.Executions(
-                        owner,
-                        Fields.Text(p, "after", 128),
-                        PageLimit(),
-                        Fields.Text(p, "workflow", 128),
-                        Fields.Text(p, "status", 32)
-                    );
-                case "execution/detail":
-                    return db.Execution(owner, Id("executionId"));
-                case "execution/occurrences":
-                    return db.Occurrences(
-                        owner,
-                        Id("executionId"),
-                        Fields.Text(p, "after", 128),
-                        PageLimit()
-                    );
-                case "execution/occurrence":
-                    return db.Occurrence(
-                        owner,
-                        Id("executionId"),
-                        Id("occurrenceId")
-                    );
-                case "execution/value-evidence":
-                    return db.EvidenceValue(
-                        owner,
-                        Id("executionId"),
-                        Id("occurrenceId"),
-                        Id("direction"),
-                        Id("portId")
-                    );
-                case "execution/models":
-                    return db.ModelInvocations(
-                        owner,
-                        Id("executionId"),
-                        Fields.Text(p, "after", 128),
-                        PageLimit()
-                    );
-                case "execution/tool-evidence":
-                    return db.ToolEvidence(
-                        owner,
-                        Id("executionId"),
-                        Id("invocationId")
-                    );
-                case "execution/expire-evidence":
-                    db.ExpireEvidence(
+        }
+        catch (JsonException)
+        {
+            message = Error(id, -32700, "parse_error");
+        }
+        catch (InvalidOperationException)
+        {
+            message = Error(id, -32600, "invalid_request");
+        }
+        catch (RpcError error)
+        {
+            message = Error(id, error.Code, error.Message);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException error) when (error.SqliteErrorCode == 13)
+        {
+            message = Error(id, -32000, "storage_full");
+        }
+        catch (ApiError error)
+        {
+            message = Error(id, error.Status == 422 ? -32602 : -32000, error.Message);
+        }
+        return message;
+    }
+
+    private async Task<object?> Dispatch(string method, JsonElement p)
+    {
+        if (method.StartsWith("workflow/manage/", StringComparison.Ordinal))
+        {
+            if (!human)
+                throw new ApiError(403, "operator_required");
+            return await ctx
+                .RequestServices.GetRequiredService<WorkflowLibrary>()
+                .Manage(method[16..], p, owner);
+        }
+        if (AllowedFields.TryGetValue(method, out string[]? allowed))
+            Fields.Object(p, allowed);
+        return method.Split('/', 2)[0] switch
+        {
+            "execution" => ExecutionRequest(method, p),
+            "session" => await SessionRequest(method, p),
+            "run" => RunRequest(method, p),
+            "interaction" => InteractionRequest(method, p),
+            "type" => TypeRequest(method, p),
+            _ => await CatalogRequest(method, p),
+        };
+    }
+
+    private object? ExecutionRequest(string method, JsonElement p) =>
+        method switch
+        {
+            "execution/subscribe" or "execution/unsubscribe" => Subscribe(method, p),
+            "execution/history" or "execution/metrics" or "execution/annotate" => ExecutionData(
+                method,
+                p
+            ),
+            "execution/topology" or "execution/artifacts" or "execution/artifact" => ExecutionData(
+                method,
+                p
+            ),
+            _ => ExecutionRecord(method, p),
+        };
+
+    private static bool Boolean(JsonElement value, string error = "expected_boolean")
+    {
+        if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new ApiError(422, error);
+        return value.GetBoolean();
+    }
+
+    private static string Id(JsonElement p, string name) =>
+        Fields.Text(p, name, 64) ?? throw new ApiError(422, "missing_id");
+
+    private static int PageLimit(JsonElement p)
+    {
+        long limit = Fields.Number(p, "limit", 50);
+        if (limit is < 1 or > 100)
+            throw new ApiError(422, "invalid_record_page");
+        return (int)limit;
+    }
+
+    private object? ExecutionRecord(string method, JsonElement p)
+    {
+        switch (method)
+        {
+            case "execution/list":
+                return db.Executions(
                     owner,
-                    Id("executionId")
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p),
+                    Fields.Text(p, "workflow", 128),
+                    Fields.Text(p, "status", 32)
                 );
-                    return new { expired = true };
-                case "execution/tools":
-                    return db.ToolInvocations(
-                        owner,
-                        Id("executionId"),
-                        Fields.Text(p, "after", 128),
-                        PageLimit()
-                    );
-                case "initialize":
-                    initialized = true;
-                    return Capabilities(db.Catalog, registration != null);
-                case "type/dependencies":
-                    if (!human)
-                        throw new ApiError(403, "operator_required");
-                    Fields.Object(p, "id");
-                    string typeId = Id("id");
-                    if (!WorkflowDesign.Identifier(typeId))
-                        throw new ApiError(422, "invalid_type_id");
-                    return ctx.RequestServices.GetRequiredService<TypeAdministration>().References(
-                        typeId
-                    );
-                case "type/list":
-                    Fields.Object(p);
-                    return db.Catalog.Types;
-                case "type/register" or "type/validate" or "type/retire":
-                    return ctx.RequestServices.GetRequiredService<TypeAdministration>().Manage(
-                        method[5..],
-                        p,
-                        human
-                    );
-                case "tool/register":
-                    if (!human)
-                        throw new ApiError(403, "operator_required");
-                    return (registration ?? throw new RpcError(
-                        -32601,
-                        "method_not_found"
-                    )).Register(p);
-                case "models/list":
-                    Fields.Object(p, "provider");
-                    return await DiscoverModels(ctx, db.Catalog, Id("provider"), false);
-                case "resource/list":
-                    return db.Catalog.Discover(owner);
-                case "tool/list":
-                    return db.Catalog.DiscoverTools(owner);
-                case "execution/history":
-                    long limit = Fields.Number(p, "limit", 16);
-                    if (limit > 32)
-                        throw new ApiError(422, "history_limit");
-                    return db.History(owner, Id("workflow"), (int)limit);
-                case "execution/metrics":
-                    Run current = db.Get(owner, Id("runId"));
-                    return db.Snapshot(current.RunId);
-                case "execution/annotate":
-                    return db.Annotate(
-                        owner,
-                        Id("runId"),
-                        Fields.Text(p, "note", 512) ?? throw new ApiError(422, "missing_note")
-                    );
-                case "workflow/list":
-                    return Workflows(db.Catalog);
-                case "workflow/default":
-                    Fields.Object(p, "workflow");
-                    return new { workflow = db.SetDefault(owner, Fields.Text(p, "workflow", 128)) };
-                case "session/start":
-                    if (fallback == null && db.Default(owner) == null
-                        && !p.TryGetProperty("workflow", out _))
-                        return new { selectionRequired = true, workflows = Workflows(db.Catalog) };
-                    return CreateSession(db, owner, p, fallback);
-                case "session/attach":
-                    Fields.Object(p, "sessionId", "name", "text");
-                    LocalTools files = ctx.RequestServices.GetService<LocalTools>()
-                        ?? throw new ApiError(403, "workspace_unavailable");
-                    return await files.AttachAsync(
-                        db.Session(
-                        owner,
-                        Id("sessionId")
-                    ),
-                        p,
-                        lifetime.Token
-                    );
-                case "session/transcript":
-                    return db.Transcript(owner, Id("sessionId"));
-                case "session/list":
-                    return db.Sessions(
-                        owner,
-                        p.TryGetProperty("archived", out JsonElement flag) && Boolean(flag)
-                    );
-                case "session/rename":
-                    return db.LabelSession(
-                        owner,
-                        Id("sessionId"),
-                        Fields.Text(p, "title", 96) ?? throw new ApiError(422, "missing_title"),
-                        null
-                    );
-                case "session/archive":
-                    return db.LabelSession(
-                        owner,
-                        Id("sessionId"),
-                        null,
-                        p.TryGetProperty("archived", out JsonElement archive)
-                            ? Boolean(archive)
-                            : throw new ApiError(422, "missing_archived")
-                    );
-                case "session/get":
-                    return db.Session(owner, Id("sessionId"));
-                case "run/authorize-entry":
-                    if (!human)
-                        throw new ApiError(403, "operator_required");
-                    string runnerSubject =
-                        ctx.RequestServices.GetRequiredService<LocalPrincipals>().Runner.Subject;
-                    Submission admission =
-                        Submission.Parse(p, null, fallback, db, runnerSubject, true);
-                    if (db.Catalog.DesignFor(admission.Version)?.Entry.Kind != "Confirmation")
-                        throw new ApiError(422, "confirmation_required");
-                    return db.Admit(runnerSubject, admission);
-                case "run/submit":
-                    try
-                    {
-                        return db.Admit(
-                            owner,
-                            Submission.Parse(p, null, fallback, db, owner, human)
-                        );
-                    }
-                    catch (ApiError e) when (e.Message == "workflow_required" ||
-                        e.Message == "invalid_idempotency_key" && fallback == null && db.Default(
-                            owner
-                        ) == null &&
-                        !p.TryGetProperty("sessionId", out _)
-                        && !p.TryGetProperty("workflow", out _))
-                    {
-                        return new { selectionRequired = true, workflows = Workflows(db.Catalog) };
-                    }
-                case "run/list":
-                    return db.List(owner);
-                case "execution/topology":
-                    Run pinned = db.Get(owner, Id("runId"));
-                    WorkflowDesign? design = db.Catalog.DesignFor(pinned.WorkflowVersion);
-                    return new
-                    {
-                        pinned.WorkflowVersion,
-                        design = design == null ? null : new
+            case "execution/detail":
+                return db.Execution(owner, Id(p, "executionId"));
+            case "execution/occurrences":
+                return db.Occurrences(
+                    owner,
+                    Id(p, "executionId"),
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p)
+                );
+            case "execution/occurrence":
+                return db.Occurrence(owner, Id(p, "executionId"), Id(p, "occurrenceId"));
+            case "execution/value-evidence":
+                return db.EvidenceValue(
+                    owner,
+                    Id(p, "executionId"),
+                    Id(p, "occurrenceId"),
+                    Id(p, "direction"),
+                    Id(p, "portId")
+                );
+            case "execution/models":
+                return db.ModelInvocations(
+                    owner,
+                    Id(p, "executionId"),
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p)
+                );
+            case "execution/tool-evidence":
+                return db.ToolEvidence(owner, Id(p, "executionId"), Id(p, "invocationId"));
+            case "execution/expire-evidence":
+                db.ExpireEvidence(owner, Id(p, "executionId"));
+                return new { expired = true };
+            case "execution/tools":
+                return db.ToolInvocations(
+                    owner,
+                    Id(p, "executionId"),
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p)
+                );
+            case "execution/model-evidence":
+                return db.ModelEvidence(
+                    owner,
+                    Id(p, "executionId"),
+                    Id(p, "invocationId"),
+                    Id(p, "direction")
+                );
+            case "execution/children":
+                return db.ChildInvocations(
+                    owner,
+                    Id(p, "executionId"),
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p)
+                );
+            default:
+                throw new RpcError(-32601, "method_not_found");
+        }
+    }
+
+    private object? ExecutionData(string method, JsonElement p)
+    {
+        switch (method)
+        {
+            case "execution/history":
+                long limit = Fields.Number(p, "limit", 16);
+                if (limit > 32)
+                    throw new ApiError(422, "history_limit");
+                return db.History(owner, Id(p, "workflow"), (int)limit);
+            case "execution/metrics":
+                Run current = db.Get(owner, Id(p, "runId"));
+                return db.Snapshot(current.RunId);
+            case "execution/annotate":
+                return db.Annotate(
+                    owner,
+                    Id(p, "runId"),
+                    Fields.Text(p, "note", 512) ?? throw new ApiError(422, "missing_note")
+                );
+            case "execution/topology":
+                Run pinned = db.Get(owner, Id(p, "runId"));
+                WorkflowDesign? design = db.Catalog.DesignFor(pinned.WorkflowVersion);
+                return new
+                {
+                    pinned.WorkflowVersion,
+                    design = design == null
+                        ? null
+                        : new
                         {
                             design.Start,
                             rows = design.Rows.Select(
@@ -597,124 +488,328 @@ public static class Protocol
                                     row.Kind,
                                     row.Title,
                                     routes = row.Routes.Select(
-                                    route => new { route.Id, route.Label, route.To }
-                                )
+                                        route => new
+                                        {
+                                            route.Id,
+                                            route.Label,
+                                            route.To,
+                                        }
+                                    ),
                                 }
-                            )
-                        }
-                    };
-                case "execution/artifacts":
-                    return db.ToolArtifacts(owner, Id("runId"));
-                case "execution/artifact":
-                    return db.ToolArtifact(
-                        owner,
-                        Id("runId"),
-                        Id("artifactId"),
-                        Fields.Number(p, "offset", 0)
-                    );
-                case "execution/model-evidence":
-                    return db.ModelEvidence(
-                        owner,
-                        Id("executionId"),
-                        Id("invocationId"),
-                        Id("direction")
-                    );
-                case "execution/children":
-                    return db.ChildInvocations(
-                        owner,
-                        Id("executionId"),
-                        Fields.Text(p, "after", 128),
-                        PageLimit()
-                    );
-                case "usage/get":
-                    return db.GetUsage(
-                        owner,
-                        Id("runId"),
-                        !p.TryGetProperty(
-                        "inclusive",
-                        out JsonElement inclusive
-                    ) || inclusive.ValueKind switch
-                    {
-                        JsonValueKind.True => true,
-                        JsonValueKind.False => false,
-                        JsonValueKind.Undefined => throw new ApiError(422, "invalid_inclusive"),
-                        JsonValueKind.Object => throw new ApiError(422, "invalid_inclusive"),
-                        JsonValueKind.Array => throw new ApiError(422, "invalid_inclusive"),
-                        JsonValueKind.String => throw new ApiError(422, "invalid_inclusive"),
-                        JsonValueKind.Number => throw new ApiError(422, "invalid_inclusive"),
-                        JsonValueKind.Null => throw new ApiError(422, "invalid_inclusive"),
-                        _ => throw new ApiError(422, "invalid_inclusive")
-                    }
-                    );
-                case "run/get":
-                    return db.Get(owner, Id("runId"));
-                case "run/cancel":
-                    return db.Cancel(owner, Id("runId"));
-                case "execution/subscribe":
-                    Run run = db.Get(owner, Id("executionId"));
-                    if (!subscriptions.ContainsKey(run.RunId) && subscriptions.Count >= 4)
-                        throw new ApiError(429, "subscription_capacity");
-                    if (p.TryGetProperty("previews", out JsonElement enabled))
-                    {
-                        if (enabled.ValueKind == JsonValueKind.True)
-                            previews[run.RunId] = null;
-                        else if (enabled.ValueKind != JsonValueKind.False)
-                            throw new ApiError(422, "invalid_previews");
-                        else previews.Remove(run.RunId);
-                    }
-                    else previews.Remove(run.RunId);
-                    subscriptions[run.RunId] = null;
-                    return new { subscribed = true };
-                case "execution/unsubscribe":
-                    previews.Remove(
-                    Id("executionId")
+                            ),
+                        },
+                };
+            case "execution/artifacts":
+                return db.ToolArtifacts(owner, Id(p, "runId"));
+            case "execution/artifact":
+                return db.ToolArtifact(
+                    owner,
+                    Id(p, "runId"),
+                    Id(p, "artifactId"),
+                    Fields.Number(p, "offset", 0)
                 );
-                    return new
-                    {
-                        removed = subscriptions.Remove(
-                        Id("executionId")
-                    )
-                    };
-                case "interaction/list":
-                    return db.Interactions(
-                        DecisionScope(ctx),
-                        run: Fields.Text(p, "runId", 64)
-                    );
-                case "interaction/get":
-                    return Interaction(
-                        db,
-                        DecisionScope(ctx),
-                        Id("interactionId")
-                    );
-                case "interaction/respond":
-                    return Respond(
-                        db,
-                        Id("interactionId"),
-                        p,
-                        owner,
-                        human
-                    );
-                case "run/input": throw new ApiError(409, "unsupported_checkpoint");
-                default: throw new RpcError(-32601, "method_not_found");
-            }
+            default:
+                throw new RpcError(-32601, "method_not_found");
         }
     }
 
-    private static readonly JsonElement Empty = JsonSerializer.SerializeToElement(new { });
-    private sealed class RpcError(int code, string message) : Exception(message)
+    private object? Subscribe(string method, JsonElement p)
+    {
+        switch (method)
+        {
+            case "execution/subscribe":
+                Run run = db.Get(owner, Id(p, "executionId"));
+                if (!subscriptions.ContainsKey(run.RunId) && subscriptions.Count >= 4)
+                    throw new ApiError(429, "subscription_capacity");
+                if (p.TryGetProperty("previews", out JsonElement enabled))
+                {
+                    if (enabled.ValueKind == JsonValueKind.True)
+                        previews[run.RunId] = null;
+                    else if (enabled.ValueKind != JsonValueKind.False)
+                        throw new ApiError(422, "invalid_previews");
+                    else
+                        previews.Remove(run.RunId);
+                }
+                else
+                    previews.Remove(run.RunId);
+                subscriptions[run.RunId] = null;
+                return new { subscribed = true };
+            case "execution/unsubscribe":
+                previews.Remove(Id(p, "executionId"));
+                return new { removed = subscriptions.Remove(Id(p, "executionId")) };
+            default:
+                throw new RpcError(-32601, "method_not_found");
+        }
+    }
+
+    private async Task<object?> SessionRequest(string method, JsonElement p)
+    {
+        switch (method)
+        {
+            case "session/start":
+                if (
+                    fallback == null
+                    && db.Default(owner) == null
+                    && !p.TryGetProperty("workflow", out _)
+                )
+                    return new
+                    {
+                        selectionRequired = true,
+                        workflows = Protocol.Workflows(db.Catalog),
+                    };
+                return CreateSession(db, owner, p, fallback);
+            case "session/attach":
+                Fields.Object(p, "sessionId", "name", "text");
+                LocalTools files =
+                    ctx.RequestServices.GetService<LocalTools>()
+                    ?? throw new ApiError(403, "workspace_unavailable");
+                return await files.AttachAsync(
+                    db.Session(owner, Id(p, "sessionId")),
+                    p,
+                    lifetime.Token
+                );
+            case "session/transcript":
+                return db.Transcript(owner, Id(p, "sessionId"));
+            case "session/list":
+                return db.Sessions(
+                    owner,
+                    p.TryGetProperty("archived", out JsonElement flag) && Boolean(flag)
+                );
+            case "session/rename":
+                return db.LabelSession(
+                    owner,
+                    Id(p, "sessionId"),
+                    Fields.Text(p, "title", 96) ?? throw new ApiError(422, "missing_title"),
+                    null
+                );
+            case "session/archive":
+                return db.LabelSession(
+                    owner,
+                    Id(p, "sessionId"),
+                    null,
+                    p.TryGetProperty("archived", out JsonElement archive)
+                        ? Boolean(archive)
+                        : throw new ApiError(422, "missing_archived")
+                );
+            case "session/get":
+                return db.Session(owner, Id(p, "sessionId"));
+            default:
+                throw new RpcError(-32601, "method_not_found");
+        }
+    }
+
+    private object? TypeRequest(string method, JsonElement p)
+    {
+        switch (method)
+        {
+            case "type/dependencies":
+                if (!human)
+                    throw new ApiError(403, "operator_required");
+                Fields.Object(p, "id");
+                string typeId = Id(p, "id");
+                if (!WorkflowDesign.Identifier(typeId))
+                    throw new ApiError(422, "invalid_type_id");
+                return ctx
+                    .RequestServices.GetRequiredService<TypeAdministration>()
+                    .References(typeId);
+            case "type/list":
+                Fields.Object(p);
+                return db.Catalog.Types;
+            case "type/register" or "type/validate" or "type/retire":
+                return ctx
+                    .RequestServices.GetRequiredService<TypeAdministration>()
+                    .Manage(method[5..], p, human);
+            default:
+                throw new RpcError(-32601, "method_not_found");
+        }
+    }
+
+    private object? RunRequest(string method, JsonElement p)
+    {
+        switch (method)
+        {
+            case "run/authorize-entry":
+                if (!human)
+                    throw new ApiError(403, "operator_required");
+                string runnerSubject = ctx
+                    .RequestServices.GetRequiredService<LocalPrincipals>()
+                    .Runner.Subject;
+                Submission admission = Submission.Parse(p, null, fallback, db, runnerSubject, true);
+                if (db.Catalog.DesignFor(admission.Version)?.Entry.Kind != "Confirmation")
+                    throw new ApiError(422, "confirmation_required");
+                return db.Admit(runnerSubject, admission);
+            case "run/submit":
+                try
+                {
+                    return db.Admit(owner, Submission.Parse(p, null, fallback, db, owner, human));
+                }
+                catch (ApiError e)
+                    when (e.Message == "workflow_required"
+                        || e.Message == "invalid_idempotency_key" && NeedsWorkflow(p)
+                    )
+                {
+                    return new
+                    {
+                        selectionRequired = true,
+                        workflows = Protocol.Workflows(db.Catalog),
+                    };
+                }
+            case "run/list":
+                return db.List(owner);
+            case "run/get":
+                return db.Get(owner, Id(p, "runId"));
+            case "run/cancel":
+                return db.Cancel(owner, Id(p, "runId"));
+            case "run/input":
+                throw new ApiError(409, "unsupported_checkpoint");
+            default:
+                throw new RpcError(-32601, "method_not_found");
+        }
+    }
+
+    private bool NeedsWorkflow(JsonElement p) =>
+        fallback == null
+        && db.Default(owner) == null
+        && !p.TryGetProperty("sessionId", out _)
+        && !p.TryGetProperty("workflow", out _);
+
+    private object? InteractionRequest(string method, JsonElement p)
+    {
+        switch (method)
+        {
+            case "interaction/list":
+                return db.Interactions(DecisionScope(ctx), run: Fields.Text(p, "runId", 64));
+            case "interaction/get":
+                return Interaction(db, DecisionScope(ctx), Id(p, "interactionId"));
+            case "interaction/respond":
+                return Respond(db, Id(p, "interactionId"), p, owner, human);
+            default:
+                throw new RpcError(-32601, "method_not_found");
+        }
+    }
+
+    private async Task<object?> CatalogRequest(string method, JsonElement p)
+    {
+        switch (method)
+        {
+            case "initialize":
+                if (Fields.Number(p, "protocolVersion", 1) != 1)
+                    throw new ApiError(422, "unsupported_version");
+                initialized = true;
+                return Capabilities(db.Catalog, registration != null);
+            case "tool/register":
+                if (!human)
+                    throw new ApiError(403, "operator_required");
+                return (registration ?? throw new RpcError(-32601, "method_not_found")).Register(p);
+            case "models/list":
+                Fields.Object(p, "provider");
+                return await DiscoverModels(ctx, db.Catalog, Id(p, "provider"), false);
+            case "resource/list":
+                return db.Catalog.Discover(owner);
+            case "tool/list":
+                return db.Catalog.DiscoverTools(owner);
+            case "workflow/list":
+                return Protocol.Workflows(db.Catalog);
+            case "workflow/default":
+                Fields.Object(p, "workflow");
+                return new { workflow = db.SetDefault(owner, Fields.Text(p, "workflow", 128)) };
+            case "usage/get":
+                return db.GetUsage(
+                    owner,
+                    Id(p, "runId"),
+                    !p.TryGetProperty("inclusive", out JsonElement inclusive)
+                        || Boolean(inclusive, "invalid_inclusive")
+                );
+            default:
+                throw new RpcError(-32601, "method_not_found");
+        }
+    }
+}
+
+file static class RpcWire
+{
+    internal static string ReadMethod(JsonElement request)
+    {
+        if (
+            !request.TryGetProperty("jsonrpc", out JsonElement version)
+            || !version.ValueEquals("2.0")
+            || !request.TryGetProperty("method", out JsonElement method)
+            || method.ValueKind != JsonValueKind.String
+        )
+            throw new RpcError(-32600, "invalid_request");
+        return method.GetString()!;
+    }
+
+    internal static JsonElement ReadParameters(JsonElement request)
+    {
+        JsonElement p = request.TryGetProperty("params", out JsonElement parameters)
+            ? parameters
+            : Empty;
+        if (p.ValueKind != JsonValueKind.Object)
+            throw new RpcError(-32602, "invalid_params");
+        return p;
+    }
+
+    internal static readonly Dictionary<string, string[]> AllowedFields = new(
+        StringComparer.Ordinal
+    )
+    {
+        ["initialize"] = ["protocolVersion"],
+        ["tool/list"] = [],
+        ["resource/list"] = [],
+        ["workflow/list"] = [],
+        ["run/list"] = [],
+        ["session/list"] = ["archived"],
+        ["session/rename"] = ["sessionId", "title"],
+        ["session/archive"] = ["sessionId", "archived"],
+        ["usage/get"] = ["runId", "inclusive"],
+        ["execution/artifact"] = ["runId", "artifactId", "offset"],
+        ["execution/artifacts"] = ["runId"],
+        ["execution/model-evidence"] = ["executionId", "invocationId", "direction"],
+        ["execution/topology"] = ["runId"],
+        ["run/get"] = ["runId"],
+        ["run/cancel"] = ["runId"],
+        ["execution/metrics"] = ["runId"],
+        ["interaction/list"] = ["runId"],
+        ["session/transcript"] = ["sessionId"],
+        ["session/get"] = ["sessionId"],
+        ["interaction/get"] = ["interactionId"],
+        ["execution/subscribe"] = ["executionId", "previews"],
+        ["execution/unsubscribe"] = ["executionId"],
+        ["execution/annotate"] = ["runId", "note"],
+        ["execution/list"] = ["after", "limit", "workflow", "status"],
+        ["execution/detail"] = ["executionId"],
+        ["execution/occurrences"] = ["executionId", "after", "limit"],
+        ["execution/occurrence"] = ["executionId", "occurrenceId"],
+        ["execution/value-evidence"] = ["executionId", "occurrenceId", "direction", "portId"],
+        ["execution/models"] = ["executionId", "after", "limit"],
+        ["execution/tool-evidence"] = ["executionId", "invocationId"],
+        ["execution/expire-evidence"] = ["executionId"],
+        ["execution/children"] = ["executionId", "after", "limit"],
+        ["execution/tools"] = ["executionId", "after", "limit"],
+        ["execution/history"] = ["workflow", "limit"],
+    };
+
+    internal static readonly JsonElement Empty = JsonSerializer.SerializeToElement(new { });
+
+    internal sealed class RpcError(int code, string message) : Exception(message)
     {
         public int Code => code;
     }
-    private static object Error(
-        JsonElement? id,
-        int code,
-        string message
-    ) => new { jsonrpc = "2.0", id, error = new { code, message } };
 
-    private static async Task<byte[]?> Receive(WebSocket socket, int limit, CancellationToken ct)
+    internal static object Error(JsonElement? id, int code, string message) =>
+        new
+        {
+            jsonrpc = "2.0",
+            id,
+            error = new { code, message },
+        };
+
+    internal static async Task<byte[]?> Receive(WebSocket socket, int limit, CancellationToken ct)
     {
-        using CancellationTokenSource deadline =
-            CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(
+            ct
+        );
         deadline.CancelAfter(TimeSpan.FromMinutes(5));
         using var stream = new MemoryStream();
         byte[] buffer = new byte[4096];
@@ -734,10 +829,11 @@ public static class Protocol
         }
     }
 
-    private static async Task Send(WebSocket socket, object value, CancellationToken ct)
+    internal static async Task Send(WebSocket socket, object value, CancellationToken ct)
     {
-        using CancellationTokenSource deadline =
-            CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(
+            ct
+        );
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
         await socket.SendAsync(
             JsonSerializer.SerializeToUtf8Bytes(value, JsonSerializerOptions.Web).AsMemory(),

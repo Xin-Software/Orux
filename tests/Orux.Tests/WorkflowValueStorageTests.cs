@@ -122,14 +122,10 @@ public sealed class WorkflowValueStorageTests
         CheckpointBaseline.Output(
             context,
             graph,
-            graph.Rows[
-            0
-        ],
+            graph.Rows[0],
             ["done"],
             new Successful<JsonElement>(
-            JsonSerializer.SerializeToElement(
-            0
-        )
+            JsonSerializer.SerializeToElement(0)
         )
         );
         Assert.Empty(before.Values);
@@ -138,9 +134,7 @@ public sealed class WorkflowValueStorageTests
             () => CheckpointBaseline.Output(
             context,
             graph,
-            graph.Rows[
-            0
-        ],
+            graph.Rows[0],
             ["done"],
             default(OperationalValue<JsonElement>)
         )
@@ -213,9 +207,7 @@ public sealed class WorkflowValueStorageTests
             WorkflowState restored = serializer.Deserialize(serialized);
             object property = restored.Properties["Orux:Values"];
             string json = representation == "string" ? property.ToString()! :
-                JsonSerializer.Serialize(
-                property
-            );
+                JsonSerializer.Serialize(property);
             Assert.Equal(
                 128,
                 JsonSerializer.Deserialize<CheckpointBaseline.Checkpoint>(
@@ -243,9 +235,7 @@ public sealed class WorkflowValueStorageTests
                 new
                 {
                     representation,
-                    persistedBytes = System.Text.Encoding.UTF8.GetByteCount(
-                serialized
-            ),
+                    persistedBytes = System.Text.Encoding.UTF8.GetByteCount(serialized),
                     samples
                 }
             );
@@ -273,123 +263,7 @@ public sealed class WorkflowValueStorageTests
         var results = new List<object>();
         foreach (int count in new[] { 16, 128, 512 })
             foreach (int bytes in new[] { 64, 8192 })
-            {
-                WorkflowRow[] rows = Enumerable.Range(
-                    0,
-                    count
-                ).Select(
-                    i => new WorkflowRow(
-                    "node" + i,
-                    "Node",
-                    "Convert",
-                    "",
-                    []
-                )
-                ).ToArray();
-                WorkflowDesign graph = new(
-                    "storage",
-                    "Storage",
-                    rows[
-                    0
-                ].Id,
-                    rows,
-                    Data: new(
-                    2,
-                    []
-                )
-                );
-                context.WorkflowExecutionContext.Properties.Clear();
-                context.WorkflowExecutionContext.TransientProperties.Clear();
-                JsonElement payload = JsonSerializer.SerializeToElement(
-                    new
-                    {
-                        messages = new[] { new { role = "user", content = new string(
-                    'x',
-                    bytes
-                ) } }
-                    }
-                );
-                foreach (WorkflowRow? row in rows) CheckpointBaseline.Output(
-                    context,
-                    graph,
-                    row,
-                    ["done"],
-                    new Successful<JsonElement>(
-                    payload
-                )
-                );
-                int checkpointBytes = System.Text.Encoding.UTF8.GetByteCount(
-                    context.WorkflowExecutionContext.GetProperty<string>(
-                    "Orux:Values"
-                )!
-                );
-                foreach (string mode in new[] { "read", "small-update", "restore" })
-                {
-                    void Execute()
-                    {
-                        if (mode == "restore")
-                            context.WorkflowExecutionContext.TransientProperties.Clear();
-                        if (mode == "small-update")
-                            CheckpointBaseline.Output(
-                            context,
-                            graph,
-                            rows[
-                            0
-                        ],
-                            ["done"],
-                            new Successful<JsonElement>(
-                            JsonSerializer.SerializeToElement(
-                            1
-                        )
-                        )
-                        );
-                        else for (int read = 0; read < 5; read++) Assert.True(
-                            CheckpointBaseline.State(
-                            context,
-                            graph
-                        ).Values.ContainsKey(
-                            rows[
-                            ^1
-                        ].Id
-                        )
-                        );
-                    }
-                    Execute();
-                    var samples = new List<object>();
-                    for (int sample = 0; sample < 5; sample++)
-                    {
-                        GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-                        long allocated = GC.GetAllocatedBytesForCurrentThread();
-                        int[] gc = Enumerable.Range(0, 3).Select(GC.CollectionCount).ToArray();
-                        Stopwatch clock = Stopwatch.StartNew();
-                        for (int iteration = 0; iteration < 10; iteration++) Execute();
-                        clock.Stop();
-                        samples.Add(
-                            new
-                            {
-                                msPerOperation = clock.Elapsed.TotalMilliseconds / 10,
-                                allocatedBytesPerOperation =
-                                (GC.GetAllocatedBytesForCurrentThread() - allocated) / 10,
-                                collections = Enumerable.Range(
-                                0,
-                                3
-                            ).Select(
-                                i => GC.CollectionCount(
-                                i
-                            ) - gc[
-                                i
-                            ]
-                            ).ToArray(),
-                                heapBytes = GC.GetTotalMemory(false),
-                                rssBytes = Process.GetCurrentProcess().WorkingSet64
-                            }
-                        );
-                    }
-                    results.Add(
-                        new { count, payloadBytes = bytes, mode, checkpointBytes, samples }
-                    );
-                }
-            }
+                MeasureCheckpoint(context, count, bytes, results);
         await File.WriteAllTextAsync(
             destination,
             JsonSerializer.Serialize(
@@ -397,5 +271,117 @@ public sealed class WorkflowValueStorageTests
             new JsonSerializerOptions { WriteIndented = true }
         )
         );
+    }
+
+    private static void MeasureCheckpoint(
+        ActivityExecutionContext context,
+        int count,
+        int bytes,
+        List<object> results
+    )
+    {
+        WorkflowRow[] rows = Enumerable.Range(
+            0,
+            count
+        ).Select(
+            i => new WorkflowRow(
+            "node" + i,
+            "Node",
+            "Convert",
+            "",
+            []
+        )
+        ).ToArray();
+        WorkflowDesign graph = new(
+            "storage",
+            "Storage",
+            rows[0].Id,
+            rows,
+            Data: new(
+            2,
+            []
+        )
+        );
+        context.WorkflowExecutionContext.Properties.Clear();
+        context.WorkflowExecutionContext.TransientProperties.Clear();
+        JsonElement payload = JsonSerializer.SerializeToElement(
+            new
+            {
+                messages = new[] { new { role = "user", content = new string(
+            'x',
+            bytes
+        ) } }
+            }
+        );
+        foreach (WorkflowRow? row in rows) CheckpointBaseline.Output(
+            context,
+            graph,
+            row,
+            ["done"],
+            new Successful<JsonElement>(payload)
+        );
+        int checkpointBytes = System.Text.Encoding.UTF8.GetByteCount(
+            context.WorkflowExecutionContext.GetProperty<string>(
+            "Orux:Values"
+        )!
+        );
+        foreach (string mode in new[] { "read", "small-update", "restore" })
+        {
+            void Execute() => ExerciseCheckpoint(mode, context, graph, rows);
+            Execute();
+            var samples = new List<object>();
+            for (int sample = 0; sample < 5; sample++)
+            {
+                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                long allocated = GC.GetAllocatedBytesForCurrentThread();
+                int[] gc = Enumerable.Range(0, 3).Select(GC.CollectionCount).ToArray();
+                Stopwatch clock = Stopwatch.StartNew();
+                for (int iteration = 0; iteration < 10; iteration++) Execute();
+                clock.Stop();
+                samples.Add(
+                    new
+                    {
+                        msPerOperation = clock.Elapsed.TotalMilliseconds / 10,
+                        allocatedBytesPerOperation =
+                        (GC.GetAllocatedBytesForCurrentThread() - allocated) / 10,
+                        collections = Enumerable.Range(
+                        0,
+                        3
+                    ).Select(
+                        i => GC.CollectionCount(i) - gc[i]
+                    ).ToArray(),
+                        heapBytes = GC.GetTotalMemory(false),
+                        rssBytes = Process.GetCurrentProcess().WorkingSet64
+                    }
+                );
+            }
+            results.Add(
+                new { count, payloadBytes = bytes, mode, checkpointBytes, samples }
+            );
+        }
+    }
+
+    private static void ExerciseCheckpoint(
+        string mode,
+        ActivityExecutionContext context,
+        WorkflowDesign graph,
+        WorkflowRow[] rows
+    )
+    {
+        if (mode == "restore")
+            context.WorkflowExecutionContext.TransientProperties.Clear();
+        if (mode == "small-update")
+            CheckpointBaseline.Output(
+                context,
+                graph,
+                rows[0],
+                ["done"],
+                new Successful<JsonElement>(JsonSerializer.SerializeToElement(1))
+            );
+        else
+            for (int read = 0; read < 5; read++)
+                Assert.True(
+                    CheckpointBaseline.State(context, graph).Values.ContainsKey(rows[^1].Id)
+                );
     }
 }

@@ -12,7 +12,7 @@ public sealed record NetworkTarget(string Name, string Address, int Port)
     /// <summary>Validates the target and creates its IP endpoint.</summary>
     public IPEndPoint Endpoint()
     {
-        if (string.IsNullOrEmpty(Name) || Name.Length > 32 ||
+        if (Name is null or { Length: 0 or > 32 } ||
             !Name.All(char.IsAsciiLetterOrDigit) ||
             !IPAddress.TryParse(Address, out IPAddress? ip) || Port is < 1 or > 65535)
             throw new InvalidDataException("Invalid command network target");

@@ -5,9 +5,9 @@ using Orux.Tools;
 
 namespace Orux.Hosting;
 
-internal static partial class Administration
+internal static class ToolAdministration
 {
-    private static async Task<int> TestTool(
+    internal static async Task<int> TestTool(
         string address,
         string token,
         string tool,
@@ -58,6 +58,11 @@ internal static partial class Administration
         );
         string? id = run.GetProperty("runId").GetString();
         Console.WriteLine($"Test execution {id}");
+        return await WaitForTest(http, id);
+    }
+
+    private static async Task<int> WaitForTest(HttpClient http, string? id)
+    {
         for (int i = 0; i < 240; i++)
         {
             JsonElement current = await http.GetFromJsonAsync<JsonElement>("/v1/runs/" + id);
@@ -86,7 +91,7 @@ internal static partial class Administration
         throw new InvalidDataException($"Execution is still active. Inspect {id} in Executions.");
     }
 
-    private static int CreateWorkspace(InstallPaths paths, string name)
+    internal static int CreateWorkspace(InstallPaths paths, string name)
     {
         if (!WorkspaceTools.ValidName(
             name
@@ -171,7 +176,7 @@ internal static partial class Administration
         PrivateFiles.Write(active, Encoding.ASCII.GetBytes(tool.Resource.Revision));
     }
 
-    private static int ManageTools(InstallPaths paths, string[] args)
+    internal static int ManageTools(InstallPaths paths, string[] args)
     {
         if (args is ["tools", "validate" or "register", _] or ["tools", "register", _, "--replace"])
         {
@@ -201,29 +206,7 @@ internal static partial class Administration
             return 0;
         }
         if (args is ["tools", "list"] or ["tools", "show", _])
-        {
-            ToolPackage[] tools = ToolRegistry.Load(paths.Data, new()).ToArray();
-            if (args.Length == 3)
-            {
-                ToolPackage tool = tools.SingleOrDefault(
-                    t => t.Resource.Id == args[
-                    2
-                ]
-                ) ?? throw new InvalidDataException(
-                    "Unknown tool."
-                );
-                Console.WriteLine(
-                    JsonSerializer.Serialize(
-                    tool.Resource,
-                    JsonSerializerOptions.Web
-                )
-                );
-            }
-            else foreach (ToolPackage? tool in tools) Console.WriteLine(
-                $"{tool.Resource.Id} {tool.Descriptor.Version}  {tool.Resource.Description}"
-            );
-            return 0;
-        }
+            return ListTools(paths, args);
         if (args is ["tools", "retire", var name] && System.Text.RegularExpressions.Regex.IsMatch(
             name,
             @"\A[a-z][a-z0-9_]{0,47}\z"
@@ -242,5 +225,30 @@ internal static partial class Administration
         throw new InvalidDataException(
             "Use tools list, show NAME, validate PATH, register PATH or retire NAME."
         );
+    }
+
+    private static int ListTools(InstallPaths paths, string[] args)
+    {
+        ToolPackage[] tools = ToolRegistry.Load(paths.Data, new()).ToArray();
+        if (args.Length == 3)
+        {
+            ToolPackage tool = tools.SingleOrDefault(
+                t => t.Resource.Id == args[
+                2
+            ]
+            ) ?? throw new InvalidDataException(
+                "Unknown tool."
+            );
+            Console.WriteLine(
+                JsonSerializer.Serialize(
+                tool.Resource,
+                JsonSerializerOptions.Web
+            )
+            );
+        }
+        else foreach (ToolPackage? tool in tools) Console.WriteLine(
+            $"{tool.Resource.Id} {tool.Descriptor.Version}  {tool.Resource.Description}"
+        );
+        return 0;
     }
 }

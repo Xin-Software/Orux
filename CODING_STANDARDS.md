@@ -31,14 +31,28 @@ SonarAnalyzer runs during C# lint. The rule settings are in `.editorconfig` and
 | `S1125` | Remove redundant Boolean literals. |
 | `S1854` | Remove assignments whose values are never used. |
 
+## Analyzer scope and exceptions
+
+The SDK checks ordinary builds. The lint build adds the rules selected in `.editorconfig`
+and `SonarLint.xml`. The lint and editor profile in `lint/roslyn.globalconfig` keeps unselected
+analyzer defaults out of this profile. Both builds treat warnings as errors.
+
+- In `.editorconfig`, `IDE0011` stays off because braces are optional. `ORUX004` checks line breaks.
+- `CS1591` covers public documentation, including implicit public interface members.
+  `SA1604` checks summaries. `stylecop.json` excludes private and internal elements.
+  The profile excludes the overlapping `SA1600` check and other StyleCop defaults.
+  The lint build always generates XML documentation, so it does not need `SA0001`.
+- The pinned Agent Framework marks two required options as experimental.
+  Each assignment locally suppresses `MAAI001` and immediately restores it.
+  - `src/Orux.AI.Module/ModelRequest.cs` sets `EnableInvocableFunctionBypassing` so local
+    functions can run alongside externally handled calls.
+  - `tests/qualification/HarnessReview/Program.cs` sets `DisableCompaction` to preserve the full
+    session history for the comparison.
+
 ## Verification
 
-Run `python3 scripts/lint.py --base origin/main` from the repository root with the SDK from
-`global.json`, Python 3, and Node.js with npm installed. Omit `--base` to check local changes
-against `HEAD`. The check includes untracked C# files and builds the solution in lint mode.
-It also analyzes standalone C# projects when their source files change.
-
-The `dynamic` ban applies across tracked C# files. The check reports Sonar and public API documentation
-findings throughout the projects it analyzes. Existing findings appear as warnings, and findings
-on added or modified lines fail the check. The other style rules apply to added or modified lines.
-The same check runs on pull requests and pushes to main.
+Run `python3 scripts/lint.py` from the repository root. Use the SDK from `global.json`,
+Python 3, and Node.js with npm. The command checks all tracked and non-ignored untracked C#
+files. It restores locked packages, checks formatting, and rebuilds the solution and standalone
+projects in lint mode. Any violation fails the check, including violations on unchanged lines.
+Pull requests and pushes to main run the same command.

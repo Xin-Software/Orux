@@ -159,52 +159,7 @@ internal sealed class SqliteAccounting(
     ) => writer.Write(
         () =>
     {
-        string root = writer.Scalar(
-            "SELECT root FROM invocations WHERE child=$0",
-            run
-        ) as string ?? run;
-        if (!policyCurrent(run))
-            throw new InvalidOperationException("invocation_authority_changed");
-        Usage used = UsageForRun(root, true);
-        if (!OperationScope.CanAdmit(
-            run,
-            writer.Scalar("SELECT state FROM runs WHERE id=$0", run) as string
-        ) || inputCap < 1 || outputCap < 1)
-            throw new InvalidOperationException("provider_budget_unavailable");
-        List<(string State, string? Visit)> unsettled = writer.Rows(
-            "SELECT a.state,a.visit FROM attempts a WHERE a.run=$0 AND a.state<>'settled'",
-            r => (State: r.GetString(0), Visit: r.IsDBNull(1) ? null : r.GetString(1)),
-            run
-        );
-        if (unsettled.Any(
-            a => a.State != "reserved" || !OperationScope.Allows(
-            run
-        ) || !OperationScope.OtherActive(run, a.Visit)
-        ) || writer.Scalar(
-            "SELECT 1 FROM attempts WHERE state='uncertain' "
-                + "AND run IN (SELECT child FROM run_tree WHERE ancestor=$0)",
-            root
-        ) != null)
-            throw new InvalidOperationException("usage_uncertain");
-        if (used.Calls >= Limits.Calls)
-            throw new InvalidOperationException("provider_call_limit");
-        (long chargedInput, long chargedOutput) = (used.ReservedInput, used.ReservedOutput);
-        if (Limits.ReuseSettledReservations)
-        {
-            (chargedInput, chargedOutput) = writer.Rows(
-                """
-                SELECT coalesce(sum(CASE WHEN state='settled' THEN input ELSE input_cap END),0),
-                       coalesce(sum(CASE WHEN state='settled' THEN output ELSE output_cap END),0)
-                FROM attempts WHERE run=$0 OR run IN (SELECT child FROM run_tree WHERE ancestor=$0)
-                """,
-                r => (r.GetInt64(0), r.GetInt64(1)),
-                root
-            ).Single();
-        }
-        if (chargedInput + inputCap > Limits.CumulativeInput)
-            throw new InvalidOperationException("input_budget_limit");
-        if (chargedOutput + outputCap > Limits.CumulativeOutput)
-            throw new InvalidOperationException("output_budget_limit");
+        CheckReservation(run, inputCap, outputCap);
         string id = Guid.NewGuid().ToString("N");
         (string Run, string Block, string Visit)? block = catalog.CurrentBlock.Value;
         string? visit = block?.Run == run ? block?.Visit : null;
@@ -310,6 +265,61 @@ internal sealed class SqliteAccounting(
         return settled;
     }
     );
+
+    private void CheckReservation(string run, int inputCap, int outputCap)
+    {
+        string root = writer.Scalar(
+            "SELECT root FROM invocations WHERE child=$0",
+            run
+        ) as string ?? run;
+        if (!policyCurrent(run))
+            throw new InvalidOperationException("invocation_authority_changed");
+        Usage used = UsageForRun(root, true);
+        if (!OperationScope.CanAdmit(
+            run,
+            writer.Scalar("SELECT state FROM runs WHERE id=$0", run) as string
+        ) || inputCap < 1 || outputCap < 1)
+            throw new InvalidOperationException("provider_budget_unavailable");
+        CheckUnsettledAttempts(run, root);
+        if (used.Calls >= Limits.Calls)
+            throw new InvalidOperationException("provider_call_limit");
+        (long chargedInput, long chargedOutput) = (used.ReservedInput, used.ReservedOutput);
+        if (Limits.ReuseSettledReservations)
+        {
+            (chargedInput, chargedOutput) = writer.Rows(
+                """
+                SELECT coalesce(sum(CASE WHEN state='settled' THEN input ELSE input_cap END),0),
+                       coalesce(sum(CASE WHEN state='settled' THEN output ELSE output_cap END),0)
+                FROM attempts WHERE run=$0 OR run IN (SELECT child FROM run_tree WHERE ancestor=$0)
+                """,
+                r => (r.GetInt64(0), r.GetInt64(1)),
+                root
+            ).Single();
+        }
+        if (chargedInput + inputCap > Limits.CumulativeInput)
+            throw new InvalidOperationException("input_budget_limit");
+        if (chargedOutput + outputCap > Limits.CumulativeOutput)
+            throw new InvalidOperationException("output_budget_limit");
+    }
+
+    private void CheckUnsettledAttempts(string run, string root)
+    {
+        List<(string State, string? Visit)> unsettled = writer.Rows(
+            "SELECT a.state,a.visit FROM attempts a WHERE a.run=$0 AND a.state<>'settled'",
+            r => (State: r.GetString(0), Visit: r.IsDBNull(1) ? null : r.GetString(1)),
+            run
+        );
+        if (unsettled.Any(
+            a => a.State != "reserved" || !OperationScope.Allows(run)
+                || !OperationScope.OtherActive(run, a.Visit)
+        ) || writer.Scalar(
+            "SELECT 1 FROM attempts WHERE state='uncertain' "
+                + "AND run IN (SELECT child FROM run_tree WHERE ancestor=$0)",
+            root
+        ) != null)
+            throw new InvalidOperationException("usage_uncertain");
+    }
+
 }
 
 public sealed partial class RunStore

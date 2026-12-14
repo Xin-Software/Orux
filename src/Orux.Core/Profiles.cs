@@ -32,8 +32,9 @@ public sealed class Profiles
             throw new InvalidDataException("Too many profiles");
         foreach (AgentProfile profile in values)
         {
-            if (string.IsNullOrEmpty(profile.Id) || profile.Id.Length > 64
-                || !profile.Id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
+            bool invalidId = string.IsNullOrEmpty(profile.Id) || profile.Id.Length > 64
+                || !profile.Id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
+            if (invalidId
                 || !catalog.Resources.Any(r => r.Type == "model" && r.Id == profile.Model)
                 || profile.Instructions?.Length > 2048)
                 throw new InvalidDataException("Invalid agent profile");

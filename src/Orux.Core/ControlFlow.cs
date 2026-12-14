@@ -43,6 +43,13 @@ internal sealed class ControlFlow
                 sources.Add(id);
             }
         Predecessors = incoming.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray());
+        Sort(incoming);
+        InferContinuations(rows);
+        IdentifySettlement(rows);
+    }
+
+    private void Sort(Dictionary<string, List<string>> incoming)
+    {
         Dictionary<string, int> degree =
             incoming.ToDictionary(pair => pair.Key, pair => pair.Value.Count);
         var ready = new Queue<string>(
@@ -55,11 +62,14 @@ internal sealed class ControlFlow
                 if (--degree[next] == 0)
                     ready.Enqueue(next);
         }
-        if (Order.Count != rows.Count)
+        if (Order.Count != incoming.Count)
             throw new InvalidDataException(
                 "Explicit scheduling requires an acyclic graph. Use a callable Loop for iteration."
             );
+    }
 
+    private void InferContinuations(Dictionary<string, WorkflowRow> rows)
+    {
         // First project only application edges. In reverse order the nearest common
         // post-dominator has the largest set (all the others are its strict suffix).
         Dictionary<string, HashSet<string>> application = new() { [Exit] = [Exit] };
@@ -74,23 +84,7 @@ internal sealed class ControlFlow
             if (choices.Length > 1 && row.Kind != "Parallel" && choices.Length == row.Routes.Length)
             {
                 string boundary = common.MaxBy(next => application[next].Count)!;
-                if (boundary != Exit && rows[boundary].Kind is "Join" or "Race")
-                    throw new InvalidDataException(
-                        $"{id} · Cannot bypass alternatives into {boundary}. "
-                        + $"Converge them with Merge before {rows[boundary].Kind}."
-                    );
-                // Grants attenuate inherited authority. If any bypassed route limits
-                // access, no selection has authorised carrying resources across it.
-                bool restricted = boundary != Exit && RestrictsAccess(id, boundary, rows);
-                Derived.Add(
-                    id,
-                    new("operational", "Implicit propagation", boundary, restricted ? [] : null)
-                );
-                if (boundary != Exit && !Forward[id].Contains(boundary))
-                {
-                    Forward[id] = [.. Forward[id], boundary];
-                    Predecessors[boundary] = [.. Predecessors[boundary], id];
-                }
+                AddBypass(id, boundary, rows);
             }
             common.Add(id);
             application[id] = common;
@@ -98,16 +92,40 @@ internal sealed class ControlFlow
             Guaranteed[id] = Common(Routes(row), Guaranteed);
             Guaranteed[id].Add(id);
         }
+    }
 
+    private void AddBypass(
+        string id,
+        string boundary,
+        Dictionary<string, WorkflowRow> rows
+    )
+    {
+        if (boundary != Exit && rows[boundary].Kind is "Join" or "Race")
+            throw new InvalidDataException(
+                $"{id} · Cannot bypass alternatives into {boundary}. "
+                + $"Converge them with Merge before {rows[boundary].Kind}."
+            );
+        // Grants attenuate inherited authority. If any bypassed route limits
+        // access, no selection has authorised carrying resources across it.
+        bool restricted = boundary != Exit && RestrictsAccess(id, boundary, rows);
+        Derived.Add(
+            id,
+            new("operational", "Implicit propagation", boundary, restricted ? [] : null)
+        );
+        if (boundary != Exit && !Forward[id].Contains(boundary))
+        {
+            Forward[id] = [.. Forward[id], boundary];
+            Predecessors[boundary] = [.. Predecessors[boundary], id];
+        }
+    }
+
+    private void IdentifySettlement(Dictionary<string, WorkflowRow> rows)
+    {
         // A Race may have a different mandatory wait on each winning route.
         // If a bypass crosses those waits, settle at the source before delivery.
         if (!rows.Values.Any(row => row.Kind == "Race"))
             return;
-        HashSet<string> waits = [];
-        foreach (string id in Order.AsEnumerable().Reverse())
-            if (rows[id].Kind == "Wait for settlement"
-                || rows[id].Routes.All(edge => waits.Contains(edge.To!)))
-                waits.Add(id);
+        HashSet<string> waits = GuaranteedWaits(rows);
         HashSet<string> outstanding = [];
         foreach (string id in Order)
         {
@@ -123,6 +141,16 @@ internal sealed class ControlFlow
             else
                 RequiresSettlement.Add(id);
         }
+    }
+
+    private HashSet<string> GuaranteedWaits(Dictionary<string, WorkflowRow> rows)
+    {
+        HashSet<string> waits = [];
+        foreach (string id in Order.AsEnumerable().Reverse())
+            if (rows[id].Kind == "Wait for settlement"
+                || rows[id].Routes.All(edge => waits.Contains(edge.To!)))
+                waits.Add(id);
+        return waits;
     }
 
     private static bool RestrictsAccess(

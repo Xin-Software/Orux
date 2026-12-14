@@ -28,23 +28,168 @@ internal static class NativeMemoryProbe
         directory = Path.GetFullPath(directory);
         Directory.CreateDirectory(directory);
         Directory.SetCurrentDirectory(directory);
-        string connection = new SqliteConnectionStringBuilder { DataSource = Path.Combine(
+        string connection = new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(
             directory,
             "memory.db"
-        ) }.ToString();
+        )
+        }.ToString();
+        bool strict = Environment.GetEnvironmentVariable("ORUX_NATIVE_DRIVER") == "strict";
+        using IHost host = MemoryProbeHost.Create(connection, strict);
+        await host.StartAsync();
+        try
+        {
+            IWorkflowRuntime runtime = host.Services.GetRequiredService<IWorkflowRuntime>();
+            string[] kinds =
+            [
+                "null", "zero", "false", "empty", "object", "array", "failure", "cancelled",
+                "missing", "join", "loop", "background", "background-join"
+            ];
+            foreach (string kind in kinds)
+            {
+                IWorkflowClient client = await runtime.CreateClientAsync("native-memory-" + kind);
+                if (phase == "memory-start")
+                {
+                    await Start(host, client, kind, strict);
+                }
+                else
+                {
+                    WorkflowState before = await client.ExportStateAsync();
+                    if (before.SubStatus == WorkflowSubStatus.Finished)
+                        continue;
+                    if (before.SubStatus != WorkflowSubStatus.Suspended)
+                        throw new Exception(
+                        host.Services.GetRequiredService<IWorkflowStateSerializer>().Serialize(
+                        before
+                    )
+                    );
+                    await client.RunInstanceAsync(
+                        new()
+                        {
+                            BookmarkId = before.Bookmarks.OrderBy(
+                        b => b.ActivityId
+                    ).First().Id
+                        }
+                    );
+                }
+                await CheckState(host, client, phase, kind);
+            }
+            if (Environment.GetEnvironmentVariable("ORUX_MEMORY_HOLD") == "1")
+            {
+                Console.WriteLine("MEMORY_DURABLE_READY");
+                await Task.Delay(Timeout.Infinite);
+            }
+        }
+        finally { await host.StopAsync(); }
+    }
+
+    private static async Task Start(IHost host, IWorkflowClient client, string kind, bool strict)
+    {
+        IActivity root = MemoryProbeWorkflow.Create(kind, strict);
+        ImportWorkflowResult imported = await host.Services
+            .GetRequiredService<IWorkflowDefinitionImporter>().ImportAsync(
+            new SaveWorkflowDefinitionRequest
+            {
+                Model = new WorkflowDefinitionModel
+                {
+                    Id = "memory-" + kind + "-v1",
+                    DefinitionId = "memory-" + kind,
+                    Name = kind,
+                    Version = 1,
+                    Root = root
+                },
+                Publish = true
+            }
+        );
+        if (!imported.Succeeded)
+            throw new InvalidOperationException(
+            JsonSerializer.Serialize(imported.ValidationErrors)
+        );
+        await client.CreateAndRunInstanceAsync(
+            new()
+            {
+                WorkflowDefinitionHandle =
+                    WorkflowDefinitionHandle.ByDefinitionVersionId(imported.WorkflowDefinition.Id)
+            }
+        );
+    }
+
+    private static async Task CheckState(
+        IHost host,
+        IWorkflowClient client,
+        string phase,
+        string kind
+    )
+    {
+        WorkflowState state = await client.ExportStateAsync();
+        if (kind is "background" or "background-join" && phase == "memory-start")
+        {
+            state = await WaitForBackground(host, client, kind, state);
+        }
+        WorkflowSubStatus expected = phase == "memory-start"
+            ? WorkflowSubStatus.Suspended : WorkflowSubStatus.Finished;
+        if (kind is "join" or "loop" or "background-join" &&
+            state.SubStatus == WorkflowSubStatus.Suspended)
+            expected = WorkflowSubStatus.Suspended;
+        if (state.SubStatus != expected)
+            throw new Exception(
+            host.Services.GetRequiredService<IWorkflowStateSerializer>().Serialize(state)
+        );
+        Console.WriteLine(
+            JsonSerializer.Serialize(
+            new { phase, kind, status = state.SubStatus.ToString(), output = state.Output }
+        )
+        );
+    }
+
+    private static async Task<WorkflowState> WaitForBackground(
+        IHost host,
+        IWorkflowClient client,
+        string kind,
+        WorkflowState state
+    )
+    {
+        bool Ready() => kind == "background" ? state.Bookmarks.Any(
+            b => b.ActivityId == "pause"
+        ) : state.Bookmarks.Count(
+            b => b.ActivityId.EndsWith(
+            "-pause",
+            StringComparison.Ordinal
+        )
+        ) == 2;
+        DateTime deadline = DateTime.UtcNow.AddSeconds(60);
+        while (state.SubStatus != WorkflowSubStatus.Faulted && !Ready() &&
+            DateTime.UtcNow < deadline)
+        { await Task.Delay(50); state = await client.ExportStateAsync(); }
+        if (!Ready())
+            throw new Exception(
+            "Native background completion did not reach the gate: " + host.Services
+                .GetRequiredService<IWorkflowStateSerializer>().Serialize(state)
+        );
+        return state;
+    }
+}
+
+internal static class MemoryProbeHost
+{
+    public static IHost Create(string connection, bool strict)
+    {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder();
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         builder.Services.Configure<Elsa.Common.Serialization.SerializationTypeOptions>(
-            options => { options.AddTypeAlias<OperationalValue<JsonElement>?>(
+            options =>
+            {
+                options.AddTypeAlias<OperationalValue<JsonElement>?>(
             "ProbeOperational"
         ); options.AddTypeAlias<OperationalValue<JsonElement>>(
             "ProbeOperationalValue"
-        ); }
+        );
+            }
         );
         builder.Services.Configure<Elsa.Common.DistributedHosting.DistributedLockingOptions>(
             options => options.AllowLocalLockProviderInDistributedRuntime = true
         );
-        bool strict = Environment.GetEnvironmentVariable("ORUX_NATIVE_DRIVER") == "strict";
         builder.Services.AddElsa(
             elsa =>
         {
@@ -67,9 +212,7 @@ internal static class NativeMemoryProbe
             {
                 store.DbConnectionProvider = _ => new SqliteDbConnectionProvider(connection);
                 store.UseMigrations(
-                    runner => runner.AddSQLite().WithGlobalConnectionString(
-                    connection
-                )
+                    runner => runner.AddSQLite().WithGlobalConnectionString(connection)
                     .ScanIn(
                         typeof(Elsa.Persistence.Dapper.Migrations.Management.Initial).Assembly
                     ).For.Migrations()
@@ -83,293 +226,188 @@ internal static class NativeMemoryProbe
         builder.Services.Configure<FlowchartOptions>(
             options => options.DefaultExecutionMode = FlowchartExecutionMode.TokenBased
         );
-        using IHost host = builder.Build();
-        await host.StartAsync();
-        try
+        return builder.Build();
+    }
+}
+
+internal static class MemoryProbeWorkflow
+{
+    public static IActivity Create(string kind, bool strict)
+    {
+        var variable = new Variable<OperationalValue<JsonElement>?>
         {
-            IWorkflowRuntime runtime = host.Services.GetRequiredService<IWorkflowRuntime>();
-            string[] kinds =
-            [
-                "null", "zero", "false", "empty", "object", "array", "failure", "cancelled",
-                "missing", "join", "loop", "background", "background-join"
-            ];
-            foreach (string kind in kinds)
+            Name = "value",
+            Id = "value",
+            StorageDriverType = strict
+                ? typeof(OperationalStorageDriver)
+                : typeof(WorkflowInstanceStorageDriver),
+        };
+        var second = new Variable<int>
+        {
+            Name = "second",
+            Id = "second",
+            StorageDriverType = typeof(WorkflowInstanceStorageDriver),
+        };
+        IActivity root = new Sequence
+        {
+            Id = "root",
+            Variables = [variable, second],
+            Activities = [new MemoryProduce { Id = "produce", Kind = kind, Value = new(
+                variable
+            ), Count = new(
+                second
+            ) },
+                new MemoryConsume { Id = "before", Kind = kind, Value = new(variable), Count = new(
+                    second
+                ) },
+                new MemoryPause { Id = "pause" },
+                new MemoryConsume { Id = "after", Kind = kind, Value = new(variable), Count = new(
+                    second
+                ) }]
+        };
+        if (kind == "background")
+        {
+            var receipt = new Variable<string>
             {
-                IWorkflowClient client = await runtime.CreateClientAsync("native-memory-" + kind);
-                if (phase == "memory-start")
-                {
-                    var variable = new Variable<OperationalValue<JsonElement>?>
-                    {
-                        Name = "value",
-                        Id = "value",
-                        StorageDriverType = strict
-                            ? typeof(OperationalStorageDriver)
-                            : typeof(WorkflowInstanceStorageDriver),
-                    };
-                    var second = new Variable<int>
-                    {
-                        Name = "second",
-                        Id = "second",
-                        StorageDriverType = typeof(WorkflowInstanceStorageDriver),
-                    };
-                    IActivity root = new Sequence
-                    {
-                        Id = "root",
-                        Variables = [variable, second],
-                        Activities = [new MemoryProduce { Id = "produce", Kind = kind, Value = new(
-                            variable
-                        ), Count = new(
-                            second
-                        ) },
-                            new MemoryConsume { Id = "before", Kind = kind, Value = new(
-                                variable
-                            ), Count = new(
-                                second
-                            ) },
-                            new MemoryPause { Id = "pause" },
-                            new MemoryConsume { Id = "after", Kind = kind, Value = new(
-                                variable
-                            ), Count = new(
-                                second
-                            ) }]
-                    };
-                    if (kind == "background")
-                    {
-                        var receipt = new Variable<string>
-                        {
-                            Name = "receipt",
-                            Id = "receipt",
-                            StorageDriverType = typeof(WorkflowInstanceStorageDriver),
-                        };
-                        ((Sequence)root).Variables.Add(receipt);
-                        ((Sequence)root).Activities =
-                        [new MemoryBackground
-                        {
-                            Id = "background", RunAsynchronously = true, Receipt = new(
-                            receipt
-                        ), Count = new(
-                            second
-                        ) },
-                            new MemoryPublish { Receipt = new(
-                                receipt
-                            ), Value = new(
-                                variable
-                            ) }, new MemoryPause { Id = "pause" },
-                            new MemoryConsume { Id = "after", Kind = "object", Value = new(
-                                variable
-                            ), Count = new(
-                                second
-                            ) }];
-                    }
-                    if (kind is "join" or "background-join")
-                    {
-                        var leftValue = new Variable<OperationalValue<JsonElement>?>
-                        {
-                            Name = "left",
-                            Id = "left",
-                            StorageDriverType = strict
-                                ? typeof(OperationalStorageDriver)
-                                : typeof(WorkflowInstanceStorageDriver),
-                        };
-                        var rightValue = new Variable<OperationalValue<JsonElement>?>
-                        {
-                            Name = "right",
-                            Id = "right",
-                            StorageDriverType = strict
-                                ? typeof(OperationalStorageDriver)
-                                : typeof(WorkflowInstanceStorageDriver),
-                        };
-                        var fork = new MemoryProduce { Id = "fork", Kind = "zero" };
-                        var left = new Sequence
-                        {
-                            Id = "left",
-                            Activities = [new MemoryProduce { Kind = "failure", Value = new(
-                            leftValue
-                        ) }, new MemoryPause { Id = "left-pause" }] };
-                        var right = new Sequence
-                        {
-                            Id = "right",
-                            Activities = [new MemoryProduce { Kind = "cancelled", Value = new(
-                            rightValue
-                        ) }, new MemoryPause { Id = "right-pause" }] };
-                        if (kind == "background-join")
-                        {
-                            foreach ((
-                                Sequence branch,
-                                Variable<OperationalValue<JsonElement>?> target,
-                                string outcome
-                            ) in new[]
-                            {
-                                (left, leftValue, "failure"), (right, rightValue, "cancelled")
-                            })
-                            {
-                                var receipt = new Variable<string>
-                                {
-                                    Id = branch.Id + "Receipt",
-                                    Name = branch.Id + "Receipt",
-                                    StorageDriverType = typeof(WorkflowInstanceStorageDriver),
-                                };
-                                branch.Variables.Add(receipt);
-                                branch.Activities =
-                                [new MemoryBackground
-                                {
-                                    Id = branch.Id + "Work", RunAsynchronously = true,
-                                    Kind = outcome, Receipt = new(
-                                    receipt
-                                ) },
-                                    new MemoryPublish { Receipt = new(
-                                        receipt
-                                    ), Value = new(
-                                        target
-                                    ) }, new MemoryPause { Id = branch.Id + "-pause" }];
-                            }
-                        }
-                        var join = new FlowJoin { Id = "join", Mode = new(FlowJoinMode.WaitAll) };
-                        var consume = new MemoryJoinConsume { Id = "consume", Left = new(
-                            leftValue
-                        ), Right = new(
-                            rightValue
-                        ) };
-                        root = new Flowchart
-                        {
-                            Id = "root",
-                            Variables = [leftValue, rightValue],
-                            Activities = [fork, left, right, join, consume],
-                            Connections = [new(
-                                fork,
-                                left
-                            ), new(
-                                fork,
-                                right
-                            ), new(
-                                left,
-                                join
-                            ), new(
-                                right,
-                                join
-                            ), new(
-                                join,
-                                consume
-                            )]
-                        };
-                    }
-                    if (kind == "loop")
-                    {
-                        root = new ForEach
-                        {
-                            Items = new(new object[] { 1, 2, 3 }),
-                            Id = "loop",
-                            Body = new Sequence
-                            {
-                                Id = "iteration",
-                                Variables = [variable, second],
-                                Activities = [new MemoryEmpty { Value = new(variable) },
-                                new MemoryProduce { Kind = "object", Value = new(
-                                    variable
-                                ), Count = new(
-                                    second
-                                ) }, new MemoryPause { Id = "iteration-pause" },
-                                new MemoryConsume
-                                {
-                                    Id = "iteration-read", Kind = "object", Value = new(
-                                    variable
-                                ), Count = new(
-                                    second
-                                ) }]
-                            }
-                        };
-                    }
-                    ImportWorkflowResult imported = await host.Services
-                        .GetRequiredService<IWorkflowDefinitionImporter>().ImportAsync(
-                        new SaveWorkflowDefinitionRequest
-                    {
-                        Model = new WorkflowDefinitionModel
-                        {
-                            Id = "memory-" + kind + "-v1", DefinitionId = "memory-" + kind,
-                            Name = kind, Version = 1, Root = root
-                        },
-                        Publish = true
-                    }
-                    );
-                    if (!imported.Succeeded)
-                        throw new InvalidOperationException(
-                        JsonSerializer.Serialize(
-                        imported.ValidationErrors
-                    )
-                    );
-                    await client.CreateAndRunInstanceAsync(
-                        new()
-                        {
-                            WorkflowDefinitionHandle =
-                                WorkflowDefinitionHandle.ByDefinitionVersionId(
-                        imported.WorkflowDefinition.Id
-                    ) }
-                    );
-                }
-                else
-                {
-                    WorkflowState before = await client.ExportStateAsync();
-                    if (before.SubStatus == WorkflowSubStatus.Finished)
-                        continue;
-                    if (before.SubStatus != WorkflowSubStatus.Suspended)
-                        throw new Exception(
-                        host.Services.GetRequiredService<IWorkflowStateSerializer>().Serialize(
-                        before
-                    )
-                    );
-                    await client.RunInstanceAsync(
-                        new() { BookmarkId = before.Bookmarks.OrderBy(
-                        b => b.ActivityId
-                    ).First().Id }
-                    );
-                }
-                WorkflowState state = await client.ExportStateAsync();
-                if (kind is "background" or "background-join" && phase == "memory-start")
-                {
-                    bool Ready() => kind == "background" ? state.Bookmarks.Any(
-                        b => b.ActivityId == "pause"
-                    ) : state.Bookmarks.Count(
-                        b => b.ActivityId.EndsWith(
-                        "-pause",
-                        StringComparison.Ordinal
-                    )
-                    ) == 2;
-                    DateTime deadline = DateTime.UtcNow.AddSeconds(60);
-                    while (state.SubStatus != WorkflowSubStatus.Faulted && !Ready() &&
-                        DateTime.UtcNow < deadline)
-                    { await Task.Delay(50); state = await client.ExportStateAsync(); }
-                    if (!Ready())
-                        throw new Exception(
-                        "Native background completion did not reach the gate: " + host.Services
-                            .GetRequiredService<IWorkflowStateSerializer>().Serialize(
-                        state
-                    )
-                    );
-                }
-                WorkflowSubStatus expected = phase == "memory-start"
-                    ? WorkflowSubStatus.Suspended : WorkflowSubStatus.Finished;
-                if (kind is "join" or "loop" or "background-join" &&
-                    state.SubStatus == WorkflowSubStatus.Suspended)
-                    expected = WorkflowSubStatus.Suspended;
-                if (state.SubStatus != expected)
-                    throw new Exception(
-                    host.Services.GetRequiredService<IWorkflowStateSerializer>().Serialize(
-                    state
-                )
-                );
-                Console.WriteLine(
-                    JsonSerializer.Serialize(
-                    new { phase, kind, status = state.SubStatus.ToString(), output = state.Output }
-                )
-                );
-            }
-            if (Environment.GetEnvironmentVariable("ORUX_MEMORY_HOLD") == "1")
+                Name = "receipt",
+                Id = "receipt",
+                StorageDriverType = typeof(WorkflowInstanceStorageDriver),
+            };
+            ((Sequence)root).Variables.Add(receipt);
+            ((Sequence)root).Activities =
+            [new MemoryBackground
             {
-                Console.WriteLine("MEMORY_DURABLE_READY");
-                await Task.Delay(Timeout.Infinite);
+                Id = "background", RunAsynchronously = true, Receipt = new(receipt), Count = new(
+                second
+            ) },
+                new MemoryPublish { Receipt = new(receipt), Value = new(
+                    variable
+                ) }, new MemoryPause { Id = "pause" },
+                new MemoryConsume { Id = "after", Kind = "object", Value = new(
+                    variable
+                ), Count = new(
+                    second
+                ) }];
+        }
+        if (kind is "join" or "background-join")
+            return Join(kind, strict);
+        if (kind == "loop")
+        {
+            root = new ForEach
+            {
+                Items = new(new object[] { 1, 2, 3 }),
+                Id = "loop",
+                Body = new Sequence
+                {
+                    Id = "iteration",
+                    Variables = [variable, second],
+                    Activities = [new MemoryEmpty { Value = new(variable) },
+                    new MemoryProduce { Kind = "object", Value = new(variable), Count = new(
+                        second
+                    ) }, new MemoryPause { Id = "iteration-pause" },
+                    new MemoryConsume
+                    {
+                        Id = "iteration-read", Kind = "object", Value = new(variable), Count = new(
+                        second
+                    ) }]
+                }
+            };
+        }
+        return root;
+    }
+
+    private static IActivity Join(string kind, bool strict)
+    {
+        var leftValue = new Variable<OperationalValue<JsonElement>?>
+        {
+            Name = "left",
+            Id = "left",
+            StorageDriverType = strict
+                ? typeof(OperationalStorageDriver)
+                : typeof(WorkflowInstanceStorageDriver),
+        };
+        var rightValue = new Variable<OperationalValue<JsonElement>?>
+        {
+            Name = "right",
+            Id = "right",
+            StorageDriverType = strict
+                ? typeof(OperationalStorageDriver)
+                : typeof(WorkflowInstanceStorageDriver),
+        };
+        var fork = new MemoryProduce { Id = "fork", Kind = "zero" };
+        var left = new Sequence
+        {
+            Id = "left",
+            Activities = [new MemoryProduce { Kind = "failure", Value = new(
+            leftValue
+        ) }, new MemoryPause { Id = "left-pause" }]
+        };
+        var right = new Sequence
+        {
+            Id = "right",
+            Activities = [new MemoryProduce { Kind = "cancelled", Value = new(
+            rightValue
+        ) }, new MemoryPause { Id = "right-pause" }]
+        };
+        if (kind == "background-join")
+        {
+            foreach ((
+                Sequence branch,
+                Variable<OperationalValue<JsonElement>?> target,
+                string outcome
+            ) in new[]
+            {
+                (left, leftValue, "failure"), (right, rightValue, "cancelled")
+            })
+            {
+                var receipt = new Variable<string>
+                {
+                    Id = branch.Id + "Receipt",
+                    Name = branch.Id + "Receipt",
+                    StorageDriverType = typeof(WorkflowInstanceStorageDriver),
+                };
+                branch.Variables.Add(receipt);
+                branch.Activities =
+                [new MemoryBackground
+                {
+                    Id = branch.Id + "Work", RunAsynchronously = true,
+                    Kind = outcome, Receipt = new(receipt) },
+                    new MemoryPublish { Receipt = new(receipt), Value = new(
+                        target
+                    ) }, new MemoryPause { Id = branch.Id + "-pause" }];
             }
         }
-        finally { await host.StopAsync(); }
+        var join = new FlowJoin { Id = "join", Mode = new(FlowJoinMode.WaitAll) };
+        var consume = new MemoryJoinConsume
+        {
+            Id = "consume",
+            Left = new(leftValue),
+            Right = new(
+            rightValue
+        )
+        };
+        return new Flowchart
+        {
+            Id = "root",
+            Variables = [leftValue, rightValue],
+            Activities = [fork, left, right, join, consume],
+            Connections = [new(
+                fork,
+                left
+            ), new(
+                fork,
+                right
+            ), new(
+                left,
+                join
+            ), new(
+                right,
+                join
+            ), new(
+                join,
+                consume
+            )]
+        };
     }
 }
 
@@ -392,14 +430,14 @@ internal sealed class MemoryProduce : CodeActivity
         _ => new Successful<JsonElement>(
             JsonSerializer.Deserialize<JsonElement>(
             kind switch
-        {
-            "zero" => "0",
-            "false" => "false",
-            "empty" => "\"\"",
-            "object" => "{\"code\":\"application\",\"message\":\"Success\"}",
-            "array" => "[1,2]",
-            _ => "null"
-        }
+            {
+                "zero" => "0",
+                "false" => "false",
+                "empty" => "\"\"",
+                "object" => "{\"code\":\"application\",\"message\":\"Success\"}",
+                "array" => "[1,2]",
+                _ => "null"
+            }
         )
         )
     };
@@ -424,9 +462,7 @@ internal sealed class MemoryConsume : CodeActivity
         else if (observed == null || JsonSerializer.Serialize(
             observed.Value
         ) != JsonSerializer.Serialize(
-            MemoryProduce.Expected(
-            Kind
-        )
+            MemoryProduce.Expected(Kind)
         ))
             throw new Exception("Native memory changed an operational case or successful payload.");
         context.WorkflowExecutionContext.Output[Id] = Kind;
@@ -467,9 +503,7 @@ internal sealed class MemoryEmpty : CodeActivity
     [Input] public Input<OperationalValue<JsonElement>?> Value { get; set; } = default!;
     protected override void Execute(ActivityExecutionContext context)
     {
-        if (Value.GetOrDefault(
-            context
-        ) != null)
+        if (Value.GetOrDefault(context) != null)
             throw new Exception(
             "Previous iteration leaked into a new scope."
         );
@@ -493,7 +527,7 @@ internal sealed class MemoryBackground : Activity
     protected override async ValueTask ExecuteAsync(ActivityExecutionContext context)
     {
         if (!context.GetIsBackgroundExecution())
-        return;
+            return;
         OperationalValue<JsonElement> result;
         using CancellationTokenSource operation = CancellationTokenSource.CreateLinkedTokenSource(
             context.CancellationToken
@@ -521,9 +555,7 @@ internal sealed class MemoryPublish : CodeActivity
         Value.Set(
             context,
             JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
-            Receipt.Get(
-            context
-        )
+            Receipt.Get(context)
         )
         );
 }

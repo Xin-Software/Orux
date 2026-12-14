@@ -200,11 +200,13 @@ public sealed partial class RunStore
                     runId = r.GetString(0),
                     prompt = r.GetString(1),
                     hasTypedResult = !r.IsDBNull(5) && !r.IsDBNull(2),
-                    result = r.IsDBNull(2) ? null
-                        : r.IsDBNull(5) ? (object)r.GetString(2)
-                        : System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(
-                            r.GetString(2)
-                        ),
+                    result = r switch
+                    {
+                        _ when r.IsDBNull(2) => null,
+                        _ when r.IsDBNull(5) => (object)r.GetString(2),
+                        _ => System.Text.Json.JsonSerializer
+                            .Deserialize<System.Text.Json.JsonElement>(r.GetString(2))
+                    },
                     state = r.GetString(3),
                     activity =
                         System.Text.Json.JsonSerializer.Deserialize<string[]>(r.GetString(4)),

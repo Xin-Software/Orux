@@ -60,51 +60,8 @@ public static class ContextContract
                 throw ValueSchema.Error("context.content", "Empty message content.");
             foreach (JsonElement part in contents.EnumerateArray())
             {
-                string[] fields = part.GetProperty("kind").GetString() switch
-                {
-                    "text" when role != "tool" => ["kind", "text"],
-                    "call" when role == "assistant" => ["kind", "callId", "name", "arguments"],
-                    "result" when role == "tool" => ["kind", "callId", "value"],
-                    "image" when role == "user" => ["kind", "data", "mediaType"],
-                    _ => throw ValueSchema.Error(
-                        "context.content",
-                        "Unsupported content for message role."
-                    )
-                };
-                if (!fields.ToHashSet(StringComparer.Ordinal).SetEquals(
-                    part.EnumerateObject().Select(p => p.Name)
-                ))
-                    throw ValueSchema.Error("context.content", "Invalid content fields.");
-                switch (part.GetProperty("kind").GetString())
-                {
-                    case "call":
-                        string id = part.GetProperty("callId").GetString()!;
-                        if (string.IsNullOrWhiteSpace(id) ||
-                            string.IsNullOrWhiteSpace(part.GetProperty("name").GetString()) ||
-                            !calls.Add(id))
-                            throw ValueSchema.Error(
-                                "context.callId",
-                                "Empty or duplicate call identity."
-                            );
-                        pending.Add(id);
-                        break;
-                    case "result":
-                        if (!pending.Remove(part.GetProperty("callId").GetString()!))
-                            throw ValueSchema.Error(
-                                "context.callId",
-                                "Result has no outstanding call."
-                            );
-                        break;
-                    case "image":
-                        try { _ = Convert.FromBase64String(part.GetProperty("data").GetString()!); }
-                        catch (FormatException)
-                        {
-                            throw ValueSchema.Error("context.data", "Expected base64 image bytes.");
-                        }
-                        break;
-                    default:
-                        break;
-                }
+                CheckFields(part, role);
+                CheckContent(part, calls, pending);
             }
         }
         if (!allowPendingCalls && pending.Count > 0)
@@ -112,5 +69,62 @@ public static class ContextContract
                 "context",
                 "Tool results are required before requesting inference."
             );
+    }
+
+    private static void CheckFields(JsonElement part, string? role)
+    {
+        string[] fields = part.GetProperty("kind").GetString() switch
+        {
+            "text" when role != "tool" => ["kind", "text"],
+            "call" when role == "assistant" => ["kind", "callId", "name", "arguments"],
+            "result" when role == "tool" => ["kind", "callId", "value"],
+            "image" when role == "user" => ["kind", "data", "mediaType"],
+            _ => throw ValueSchema.Error(
+                "context.content",
+                "Unsupported content for message role."
+            )
+        };
+        if (!fields.ToHashSet(StringComparer.Ordinal).SetEquals(
+            part.EnumerateObject().Select(p => p.Name)
+        ))
+            throw ValueSchema.Error("context.content", "Invalid content fields.");
+    }
+
+    private static void CheckContent(
+        JsonElement part,
+        HashSet<string> calls,
+        HashSet<string> pending
+    )
+    {
+        switch (part.GetProperty("kind").GetString())
+        {
+            case "call":
+                string id = part.GetProperty("callId").GetString()!;
+                if (string.IsNullOrWhiteSpace(id) ||
+                    string.IsNullOrWhiteSpace(part.GetProperty("name").GetString()) ||
+                    !calls.Add(id))
+                    throw ValueSchema.Error(
+                        "context.callId",
+                        "Empty or duplicate call identity."
+                    );
+                pending.Add(id);
+                break;
+            case "result":
+                if (!pending.Remove(part.GetProperty("callId").GetString()!))
+                    throw ValueSchema.Error(
+                        "context.callId",
+                        "Result has no outstanding call."
+                    );
+                break;
+            case "image":
+                try { _ = Convert.FromBase64String(part.GetProperty("data").GetString()!); }
+                catch (FormatException)
+                {
+                    throw ValueSchema.Error("context.data", "Expected base64 image bytes.");
+                }
+                break;
+            default:
+                break;
+        }
     }
 }

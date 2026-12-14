@@ -137,47 +137,7 @@ public sealed class WorkspaceTools
             false,
             new { path = "string", start = "number", count = "number" },
             new { text = "string", content = "string", truncated = "boolean" },
-            (rootPath, args, _, _) =>
-            {
-                int start = args.GetProperty("start").GetInt32();
-                int count = args.GetProperty("count").GetInt32();
-                if (start < 1 || count is < 1 or > 64)
-                    throw new InvalidDataException(
-                    "invalid_line_range"
-                );
-                using var reader = new StringReader(
-                    new UTF8Encoding(false, true).GetString(
-                    ContainedFile.Read(
-                        rootPath,
-                        args.GetProperty(
-                        "path"
-                    ).GetString()!,
-                        1024 * 1024
-                    )
-                )
-                );
-                for (int i = 1; i < start && reader.ReadLine() != null; i++) { }
-                var text = new StringBuilder();
-                var content = new StringBuilder();
-                for (int i = 0; i < count && reader.ReadLine() is { } line; i++)
-                {
-                    if (text.Length + line.Length > 2048)
-                        return new
-                        {
-                            text = text.ToString(),
-                            content = content.ToString(),
-                            truncated = true
-                        };
-                    content.AppendLine(line);
-                    text.Append(start + i).Append(": ").AppendLine(line);
-                }
-                return new
-                {
-                    text = text.ToString(),
-                    content = content.ToString(),
-                    truncated = reader.Peek() >= 0
-                };
-            }
+            (rootPath, args, _, _) => WorkspaceFiles.Read(rootPath, args)
         );
         yield return Tool(
             "workspace_search",
@@ -189,52 +149,7 @@ public sealed class WorkspaceTools
                 matches = new { type = "array", items = new { type = "string" } },
                 truncated = "boolean"
             },
-            (rootPath, args, _, ct) =>
-            {
-                string query = args.GetProperty("query").GetString()!;
-                if (query.Length is 0 or > 256)
-                    throw new InvalidDataException("invalid_search");
-                var matches = new List<string>();
-                int remaining = 4 * 1024 * 1024;
-                foreach ((string Path, bool Directory) entry in ContainedFile.Walk(
-                    rootPath,
-                    ct
-                ).Where(
-                    e => !e.Directory
-                ))
-                {
-                    byte[] bytes = ContainedFile.Read(
-                        rootPath,
-                        entry.Path,
-                        Math.Min(
-                        remaining,
-                        1024 * 1024
-                    )
-                    );
-                    remaining -= bytes.Length;
-                    if (bytes.Contains((byte)0))
-                        continue;
-                    using var reader = new StringReader(Encoding.UTF8.GetString(bytes));
-                    for (int line = 1; reader.ReadLine() is { } content; line++)
-                    {
-                        int index = content.IndexOf(query, StringComparison.Ordinal);
-                        if (index < 0)
-                            continue;
-                        if (matches.Count == 24)
-                            return new { matches, truncated = true };
-                        matches.Add(
-                            $"{entry.Path}:{line}: {content.Substring(
-                            index,
-                            Math.Min(
-                            content.Length - index,
-                            100
-                        )
-                        )}"
-                        );
-                    }
-                }
-                return new { matches, truncated = false };
-            }
+            (rootPath, args, _, ct) => WorkspaceFiles.Search(rootPath, args, ct)
         );
         yield return Tool(
             "workspace_create",
@@ -419,5 +334,97 @@ public sealed class WorkspaceTools
             output.Validate(value);
             return Task.FromResult(value);
         }
+    }
+}
+
+file static class WorkspaceFiles
+{
+    internal static object Read(string rootPath, JsonElement args)
+    {
+        int start = args.GetProperty("start").GetInt32();
+        int count = args.GetProperty("count").GetInt32();
+        if (start < 1 || count is < 1 or > 64)
+            throw new InvalidDataException(
+            "invalid_line_range"
+        );
+        using var reader = new StringReader(
+            new UTF8Encoding(false, true).GetString(
+            ContainedFile.Read(
+                rootPath,
+                args.GetProperty(
+                "path"
+            ).GetString()!,
+                1024 * 1024
+            )
+        )
+        );
+        for (int i = 1; i < start && reader.ReadLine() != null; i++) { }
+        var text = new StringBuilder();
+        var content = new StringBuilder();
+        for (int i = 0; i < count && reader.ReadLine() is { } line; i++)
+        {
+            if (text.Length + line.Length > 2048)
+                return new
+                {
+                    text = text.ToString(),
+                    content = content.ToString(),
+                    truncated = true
+                };
+            content.AppendLine(line);
+            text.Append(start + i).Append(": ").AppendLine(line);
+        }
+        return new
+        {
+            text = text.ToString(),
+            content = content.ToString(),
+            truncated = reader.Peek() >= 0
+        };
+    }
+
+    internal static object Search(string rootPath, JsonElement args, CancellationToken ct)
+    {
+        string query = args.GetProperty("query").GetString()!;
+        if (query.Length is 0 or > 256)
+            throw new InvalidDataException("invalid_search");
+        var matches = new List<string>();
+        int remaining = 4 * 1024 * 1024;
+        foreach ((string Path, bool Directory) entry in ContainedFile.Walk(
+            rootPath,
+            ct
+        ).Where(
+            e => !e.Directory
+        ))
+        {
+            byte[] bytes = ContainedFile.Read(
+                rootPath,
+                entry.Path,
+                Math.Min(
+                remaining,
+                1024 * 1024
+            )
+            );
+            remaining -= bytes.Length;
+            if (bytes.Contains((byte)0))
+                continue;
+            if (FindMatches(bytes, entry.Path, query, matches))
+                return new { matches, truncated = true };
+        }
+        return new { matches, truncated = false };
+    }
+
+    private static bool FindMatches(byte[] bytes, string path, string query, List<string> matches)
+    {
+        using var reader = new StringReader(Encoding.UTF8.GetString(bytes));
+        for (int line = 1; reader.ReadLine() is { } content; line++)
+        {
+            int index = content.IndexOf(query, StringComparison.Ordinal);
+            if (index < 0)
+                continue;
+            if (matches.Count == 24)
+                return true;
+            string excerpt = content.Substring(index, Math.Min(content.Length - index, 100));
+            matches.Add($"{path}:{line}: {excerpt}");
+        }
+        return false;
     }
 }

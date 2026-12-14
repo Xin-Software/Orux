@@ -162,10 +162,12 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
                 return;
             }
             try { await endpoint.Poll(store, external.Run, external.Id, cancellationToken); }
-            catch (Exception e) when (!cancellationToken.IsCancellationRequested &&
-                e is HttpRequestException or InvalidOperationException or TaskCanceledException
-                    or InvalidDataException or System.Text.Json.JsonException or ApiError)
+            catch (Exception e) when (!cancellationToken.IsCancellationRequested && PollFailure(e))
             { logger.LogWarning("Status unavailable for run {RunId}", external.Run.RunId); }
         }
+
+        private static bool PollFailure(Exception e) =>
+            e is HttpRequestException or InvalidOperationException or TaskCanceledException ||
+            e is InvalidDataException or System.Text.Json.JsonException or ApiError;
     }
 }
