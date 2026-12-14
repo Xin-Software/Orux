@@ -6,7 +6,5 @@
     <PackageReference Include="Elsa.Workflows.Runtime.Distributed" />
     <PackageReference Include="Elsa.Persistence.Dapper" />
     <PackageReference Include="FluentMigrator.Runner.SQLite" />
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
-    <PackageReference Include="SourceGear.sqlite3" />
   </ItemGroup>
 </Project>

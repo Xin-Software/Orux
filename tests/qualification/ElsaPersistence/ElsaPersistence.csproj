@@ -1,8 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
     <Compile Include="../../../src/Orux.Hosting/WorkflowParentIndex.cs" Link="WorkflowParentIndex.cs" />
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" />
-    <PackageReference Include="SourceGear.sqlite3" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <Content Update="Definitions/*.json" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Elsa" />
     <PackageReference Include="FluentMigrator.Runner.SQLite" />
