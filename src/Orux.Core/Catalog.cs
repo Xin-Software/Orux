@@ -92,18 +92,19 @@ public sealed class Catalog
     }
 
     private readonly HashSet<string> toolGrants = new(StringComparer.Ordinal);
+    private IEnumerable<string> RegisteredGrants => toolGrants.Concat(Access.Execution.Tools.Keys);
     /// <summary>Gets the registered tool grants and historical callable bindings.</summary>
-    public IEnumerable<string> ToolGrants => toolGrants.Concat(
+    public IEnumerable<string> ToolGrants => RegisteredGrants.Concat(
         HistoricalContracts().Select(c => c.Binding)
     ).Order(StringComparer.Ordinal);
-    internal IEnumerable<string> ActiveToolGrants => toolGrants.Concat(
+    internal IEnumerable<string> ActiveToolGrants => RegisteredGrants.Concat(
         ActiveContracts().Select(c => c.Binding)
     ).Order(StringComparer.Ordinal);
     /// <summary>Registers a unique tool grant before policy is sealed.</summary>
     public void RegisterTool(string grant)
     {
         EnsureConfigurable();
-        if (!toolGrants.Add(grant))
+        if (Access.Execution.Tools.ContainsKey(grant) || !toolGrants.Add(grant))
             throw new InvalidDataException($"Duplicate tool grant {grant}");
     }
     private bool sealedPolicy;
@@ -147,7 +148,9 @@ public sealed class Catalog
         }
         return false;
     }
-    internal bool HasTool(string key) => toolGrants.Contains(key) || TryCallable(key, out _);
+    internal bool HasTool(string key) =>
+        toolGrants.Contains(key) || Access.Execution.Tools.ContainsKey(key)
+        || TryCallable(key, out _);
     internal IEnumerable<CallableWorkflow> MatchingContracts(string version) =>
         callables.Values.Where(c => c.Version == version).Concat(
             ContractForVersion(version) is { } c ? [c] : []
@@ -222,16 +225,28 @@ public sealed class Catalog
     /// <summary>Gets the fingerprint of the sealed host capability policy.</summary>
     public string PolicyRevision { get; private set; } = "";
     internal string RunPolicyRevision { get; private set; } = "";
+    private string? policyEndpoint;
+    internal string RevisionWith(IEnumerable<Resource> execution) =>
+        CatalogContracts.Revision(
+            Access.StaticResources.Where(r => r.Type != "provider").Concat(execution),
+            policyEndpoint,
+            Limits
+        );
+
+    internal void PublishEnvironments(ExecutionResources next, string revision)
+    {
+        Access.Execution = next;
+        RunPolicyRevision = revision;
+        PolicyRevision = CatalogContracts.Revision(Resources, policyEndpoint, Limits);
+    }
+
     internal void SealPolicy(string? endpoint, ExecutionLimits limits)
     {
         sealedPolicy = true;
+        policyEndpoint = endpoint;
         Limits = limits;
         PolicyRevision = CatalogContracts.Revision(Resources, endpoint, limits);
-        RunPolicyRevision = CatalogContracts.Revision(
-            Resources.Where(resource => resource.Type != "provider"),
-            endpoint,
-            limits
-        );
+        RunPolicyRevision = RevisionWith(Access.Execution.Entries.Values);
     }
 
     internal Resource? ToolResource(string key) =>
@@ -316,16 +331,35 @@ public sealed class Catalog
     }
 }
 
+internal sealed record ExecutionResources(
+    Dictionary<(string Type, string Id), Resource> Entries,
+    Dictionary<string, IRegisteredTool> Tools,
+    HashSet<string> Grants
+)
+{
+    internal IRegisteredTool? ResolveTool(IEnumerable<IRegisteredTool> tools, string binding) =>
+        Tools.GetValueOrDefault(binding)
+            ?? tools.SingleOrDefault(tool => tool.Binding == binding);
+
+    internal HashSet<string> Restricted { get; } =
+        Entries.Keys.Select(k => k.Type + "/" + k.Id).ToHashSet();
+}
+
 internal sealed class CatalogResources
 {
     private volatile Dictionary<(string Type, string Id), Resource> entries = [];
     internal IProviderLifecycle? Providers { get; set; }
-    internal IEnumerable<Resource> Registered => entries.Values;
-    internal Resource? Find(string type, string id) => entries.GetValueOrDefault((type, id));
+    internal volatile ExecutionResources Execution = new([], [], []);
+    internal Action<Action<ExecutionResources>>? RefreshEnvironments { get; set; }
+    internal IEnumerable<Resource> StaticResources => entries.Values;
+    internal IEnumerable<Resource> Registered => entries.Values.Concat(Execution.Entries.Values);
+    internal Resource? Find(string type, string id) =>
+        entries.GetValueOrDefault((type, id)) ?? Execution.Entries.GetValueOrDefault((type, id));
 
     internal bool Register(Resource resource, bool requiresExplicitGrant)
     {
-        if (!entries.TryAdd((resource.Type, resource.Id), resource))
+        if (Execution.Entries.ContainsKey((resource.Type, resource.Id))
+            || !entries.TryAdd((resource.Type, resource.Id), resource))
             return false;
         if (requiresExplicitGrant)
             explicitGrants.Add(resource.Type + "/" + resource.Id);
@@ -353,7 +387,14 @@ internal sealed class CatalogResources
         Owner == null || owner == Owner ? resources : FrozenSet<string>.Empty;
 
     internal bool Permits(string owner, string key) =>
-        For(owner)?.Contains(key) ?? !explicitGrants.Contains(key);
+        For(owner)?.Contains(key) ?? DefaultAccess(key);
+
+    private bool DefaultAccess(string key)
+    {
+        ExecutionResources snapshot = Execution;
+        return !explicitGrants.Contains(key)
+            && (!snapshot.Restricted.Contains(key) || snapshot.Grants.Contains(key));
+    }
 
     private readonly HashSet<string> explicitGrants = [];
 }

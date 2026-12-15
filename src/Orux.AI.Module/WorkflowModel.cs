@@ -148,6 +148,11 @@ internal sealed partial class WorkflowModel(
 
     internal AITool Bind(string grant, ActivityExecutionContext context)
     {
+        if (catalog.Access.Execution.Tools.TryGetValue(grant, out IRegisteredTool? registered))
+        {
+            resources.DemandResource(context.ExecutionRunId(), "tool", registered.Resource.Id);
+            return new RegisteredFunction(registered, context);
+        }
         if (!toolsByGrant.TryGetValue(grant, out AgentTool? tool))
             throw new InvalidDataException("Tool grant unavailable.");
         resources.DemandResource(context.ExecutionRunId(), tool.ResourceType, tool.ResourceId);

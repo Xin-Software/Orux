@@ -224,6 +224,8 @@ public sealed partial class RunStore
         InitializeCheckouts();
         if (Catalog.PolicyRevision.Length != 0)
             writer.Write(UpgradeProviderSnapshots);
+        if (Catalog.Access.RefreshEnvironments != null)
+            writer.Write(RecoverEnvironments);
         Active.CancellationSettled += Wake;
         if (schema == 7)
             writer.Exec("PRAGMA user_version=8");

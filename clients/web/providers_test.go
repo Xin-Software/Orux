@@ -24,7 +24,7 @@ func TestFirstProvider(t *testing.T) {
 	}
 }
 
-func TestProviderRequiresSelectedLocalServer(t *testing.T) {
+func TestAdministrationRequiresSelectedLocalServer(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	s, err := profile.Open()
 	if err != nil {
@@ -37,15 +37,15 @@ func TestProviderRequiresSelectedLocalServer(t *testing.T) {
 	s.Config.Default = "remote"
 	s.Config.Connections["remote"] = profile.Connection{Endpoint: "ws://127.0.0.1:7331/v1/ws"}
 	s.Config.Connections["local"] = profile.Connection{Endpoint: "ws://127.0.0.1:7331/v1/ws", Local: true}
-	for _, server := range []string{"remote", "local"} {
+	for _, path := range []string{"remote/providers", "local/providers", "remote/environments", "local/environments"} {
 		form := url.Values{"csrf": {"csrf"}, "key": {"sensitive-value"}}
-		r := httptest.NewRequest("POST", "http://"+a.host+"/s/"+server+"/providers", strings.NewReader(form.Encode()))
+		r := httptest.NewRequest("POST", "http://"+a.host+"/s/"+path, strings.NewReader(form.Encode()))
 		r.AddCookie(&http.Cookie{Name: "orux_web", Value: a.cookie})
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		w := httptest.NewRecorder()
 		a.handler().ServeHTTP(w, r)
 		if w.Code != 403 || strings.Contains(w.Body.String(), "sensitive-value") {
-			t.Fatalf("unsafe provider access %s %d", server, w.Code)
+			t.Fatalf("unsafe administration access %s %d", path, w.Code)
 		}
 	}
 }

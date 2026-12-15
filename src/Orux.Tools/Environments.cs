@@ -17,7 +17,14 @@ public sealed record Sandbox(
     Dictionary<string, string>? Shared = null,
     int TimeoutSeconds = 30,
     Mount[]? Programs = null
-);
+)
+{
+    /// <summary>Gets the environment grant under the default access policy.</summary>
+    public bool GrantEnvironment { get; init; }
+
+    /// <summary>Gets the local grant for Shell under the default access policy.</summary>
+    public bool GrantShell { get; init; }
+}
 
 /// <summary>Stores registered project and environment definitions.</summary>
 public sealed record EnvironmentRegistry(
@@ -172,7 +179,12 @@ public sealed record EnvironmentRegistry(
             .Any(p => Below(path, p));
     }
 
-    internal IEnumerable<IRegisteredTool> Load(Catalog catalog, bool approval, string state)
+    internal IEnumerable<IRegisteredTool> Load(
+        Catalog catalog,
+        bool approval,
+        string state,
+        ProtectedValues? secrets = null
+    )
     {
         if (Environments.Count == 0)
             yield break;
@@ -203,9 +215,14 @@ public sealed record EnvironmentRegistry(
         int maximum = Environments.Values.Max(e => e.TimeoutSeconds);
         var provider = new MxcProvider(this);
         var shell = new ShellTool(approval, maximum);
-        yield return new ExecutableTool(provider, catalog.Secrets, maximum, shell);
+        yield return new ExecutableTool(provider, secrets ?? catalog.Secrets, maximum, shell);
         foreach (ExecutableDefinition definition in ExecutableDefinition.Read(state))
-            yield return new ExecutableTool(provider, catalog.Secrets, maximum, definition);
+            yield return new ExecutableTool(
+                provider,
+                secrets ?? catalog.Secrets,
+                maximum,
+                definition
+            );
     }
 }
 

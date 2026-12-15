@@ -78,8 +78,11 @@ public abstract partial class CustomModelActivity
         var tool = functions.SingleOrDefault(t => t.Function.Name == call.Name)
             ?? throw ValueSchema.Error("tool", "The response selected an unassigned tool.");
         c.SetProperty("customToolBinding", tool.Binding);
-        IRegisteredTool? registered =
-            c.GetServices<IRegisteredTool>().SingleOrDefault(t => t.Binding == tool.Binding);
+        ExecutionResources execution = c.GetRequiredService<Catalog>().Access.Execution;
+        IRegisteredTool? registered = execution.ResolveTool(
+            c.GetServices<IRegisteredTool>(),
+            tool.Binding
+        );
         if (registered?.Descriptor.RequiresApproval == true)
         {
             JsonElement arguments = JsonSerializer.SerializeToElement(call.Arguments);

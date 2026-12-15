@@ -59,11 +59,38 @@ Linux administrators can repeat `--programs=/absolute/path` during environment r
 These read-only directories apply to every process in the environment, including delegated calls.
 They grant no tool permissions.
 
-Computational tools are optional. Linux requires an unprivileged account, user namespaces, the MXC Bubblewrap backend, Bash and system Python 3.12 or later. Use an ordinary local directory for the persistent home and optionally another for the workspace. Keep them separate from application state, configuration, credentials and installed code. Use trusted system runtime directories. Avoid symlinked roots, nested mounts, hard links, special files and Windows reparse points. Keep roots and their ancestors stable while serving. Offline registration checks existing hard links, special files and nested mounts. Commands do not rescan the tree. Never introduce host sockets, external hard links or mounts into a live grant. Use a dedicated project directory controlled by trusted users.
+Computational tools are optional. Linux requires an unprivileged account, user namespaces, the MXC Bubblewrap backend, Bash and system Python 3.12 or later. Use an ordinary local directory for the persistent home and optionally another for the workspace. Keep them separate from application state, configuration, credentials and installed code. Use trusted system runtime directories. Avoid symlinked roots, nested mounts, hard links, special files and Windows reparse points. Keep roots and their ancestors stable while serving. Registration checks existing hard links, special files and nested mounts. Commands do not rescan the tree. Never introduce host sockets, external hard links or mounts into a live grant. Use a dedicated project directory controlled by trusted users.
 
 Windows uses native MXC ProcessContainer with PowerShell and an administrator-selected absolute `ORUX_PYTHON` interpreter path. Windows Server qualification covers workflows and backend unavailability. Native Windows containment remains unqualified. See [Microsoft's supported builds](https://github.com/microsoft/mxc/blob/main/docs/backends/process-container/os-version-support.md). There is no WSL, Docker or unrestricted execution fallback.
 
-Stop the service and drain active work before reconfiguration. Run as the service account. For example, on Linux use
+### Add an environment in the web client
+
+1. Select **Use local workstation**.
+2. Open **Resources → Environments**.
+3. Select **Add environment**.
+4. Enter a unique name and the absolute path to an existing private home directory.
+5. Optionally select a registered project and its access level.
+6. Select **Also grant Shell access** if workflows need to run commands.
+7. Select **Add environment**.
+8. Select the environment when you create a session.
+
+The server loads new environments on the next request. You can keep the service running.
+Reopen an existing workflow editor to refresh **Tools and callable revisions**.
+
+The web form grants access to the new environment under the default policy.
+The Shell grant applies to all accessible environments.
+An explicit `access.grants` list takes precedence over both choices.
+The form cannot change that list or grant project access.
+Remote connections cannot register directories.
+
+### Register an environment at the command line
+
+Run the commands as the service account.
+Drain active work before workspace registration, environment updates or retirement.
+Stop the service for these operations.
+You can register additional environments while the service runs.
+
+For example, on Linux use
 
 ```sh
 orux workspace register code /srv/projects/product
@@ -73,7 +100,14 @@ orux environment list
 
 Choose `read` for inspection or omit both trailing arguments to work in the private home only. Use `environment update` with the same arguments to change policy or `environment retire dev` to remove the registration. A changed revision requires a new session. The older `workspace create NAME` provides managed storage for constrained tools.
 
-Grant `environment/dev`, `workspace/code` and `tool/shell`. Direct writes also require `workspace-write/code`. Restart the server and select the environment when creating a session. Assign **shell** alone to a general-purpose Agent, or use Tool Call directly. Enable `shell_approval = true` under `[modules.local_tools]` for per-invocation approval. A reviewer can instead receive only `workspace_read` and `workspace_search`.
+Grant `environment/dev`, `workspace/code` and `tool/shell`. Direct writes also require `workspace-write/code`.
+Restart the service after workspace registration or configuration changes.
+
+With the default policy, add `--grant-environment` to grant access to the environment alone.
+Use `--grant-shell` to grant both environment and Shell access.
+Repeat the desired flag on updates. Without either flag, the registration supplies no grants.
+
+Select the environment when creating a session. Assign **shell** alone to a general-purpose Agent, or use Tool Call directly. Enable `shell_approval = true` under `[modules.local_tools]` for per-invocation approval. A reviewer can instead receive only `workspace_read` and `workspace_search`.
 
 ## Worktrees and shared directories
 

@@ -277,6 +277,9 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 			var tools []M
 			call("tool/list", nil, &tools)
 			for _, item := range p.Items {
+				if text(item, "type") == "tool" && text(item, "id") == "shell" {
+					p.EnvironmentSetup.Shell = true
+				}
 				if text(item, "type") == "environment" {
 					p.Environments = append(p.Environments, item)
 				}
@@ -311,7 +314,12 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 		if kind == "" && id != "" {
 			kind = "provider"
 		} // Existing model discovery bookmarks.
+		admin := localAdmin(p.Profiles[p.ID])
+		p.EnvironmentSetup.Local = admin != nil
 		p.selectResourceType(kind)
+		if p.ResourceType == "environment" && p.EnvironmentSetup.Local {
+			p.loadEnvironments(r, admin)
+		}
 		if p.ResourceType == "provider" {
 			p.loadProviders(r)
 		}

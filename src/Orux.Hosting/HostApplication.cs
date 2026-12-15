@@ -679,6 +679,16 @@ file static class ServiceRoutes
 
     internal static void MapResources(WebApplication app, Catalog catalog, TypeAdministration types)
     {
+        if (catalog.Access.RefreshEnvironments != null)
+            app.Use(
+                async (context, next) =>
+                {
+                    if (context.Request.Path.StartsWithSegments("/v1"))
+                        context.RequestServices.GetRequiredService<RunStore>()
+                            .RefreshEnvironments();
+                    await next();
+                }
+            );
         app.MapGet(
             "/v1/models/{provider}",
             (HttpContext ctx, string provider, bool? refresh) =>

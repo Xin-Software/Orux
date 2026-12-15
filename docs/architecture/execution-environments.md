@@ -24,6 +24,17 @@ The runtime snapshot describes available callable contracts. It provides no subm
 `ShellTool` selects Bash or PowerShell and builds an argument vector.
 Only Shell interprets caller input as command text.
 `ExecutableDefinition` binds one typed input per dynamic argument. `ExecutableTool` sends both command forms through the same MXC dispatch.
+The local administrator serializes environment registrations and replaces the registry file atomically.
+HTTP requests and WebSocket messages trigger a check for new entries.
+Orux publishes the environment resources and tool implementations together.
+The server retains its previous catalog if validation fails.
+Updates and removals still require an offline server.
+
+SQLite records the execution resource keys with each catalog change.
+After a restart, Orux reconstructs the previous policy fingerprint with the current resource revisions.
+Only matching policies can advance after an addition.
+This preserves pending approvals without accepting changed resource revisions.
+
 Admission identifies process tools by their environment requirement. Each tool needs its own explicit grant.
 A project tool selects a fixed Python operation with typed input.
 Project access requires the selected workspace and grants no private home or shared directories.

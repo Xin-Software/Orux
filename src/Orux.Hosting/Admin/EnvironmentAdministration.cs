@@ -19,7 +19,13 @@ internal static partial class Administration
 
     private static int EnvironmentCommand(InstallPaths paths, string[] args)
     {
-        using FileStream offline = Offline(paths);
+        paths.Prepare();
+        bool adding = args is ["environment", "register", ..];
+        using FileStream registryLock = PrivateFiles.Lock(
+            Path.Combine(paths.Data, ".environments.lock")
+        );
+        using FileStream? offline = adding || args is ["environment", "list"]
+            ? null : Offline(paths);
         var registry = EnvironmentRegistry.Read(paths.Data, verify: false);
         if (args is ["environment", "list"])
         {
@@ -31,7 +37,8 @@ internal static partial class Administration
                 "Expected a lowercase environment or workspace identifier."
             );
         string name = args[2];
-        RequireIdleStore(paths.Data);
+        if (!adding)
+            RequireIdleStore(paths.Data);
         switch (args)
         {
             case ["workspace", "register", _, var directory]:
@@ -64,7 +71,7 @@ internal static partial class Administration
         )
             throw new InvalidDataException("Environment registry capacity exceeded.");
         PrivateFiles.Write(EnvironmentRegistry.FilePath(paths.Data), bytes);
-        Console.WriteLine("Registration saved. Restart the server with explicit resource grants.");
+        Console.WriteLine("Registration saved. Check resource grants before use.");
         return 0;
     }
 
@@ -132,7 +139,14 @@ internal static partial class Administration
                 "Expected registered workspace and read or write."
             );
         List<string> programs = [];
-        int seconds = ParseEnvironmentOptions(args.Skip(4 + options), workspace, shared, programs);
+        string[] flags = args.Skip(4 + options).ToArray();
+        bool shell = flags.Contains("--grant-shell");
+        int seconds = ParseEnvironmentOptions(
+            flags.Where(flag => flag is not ("--grant-shell" or "--grant-environment")),
+            workspace,
+            shared,
+            programs
+        );
         Mount home = EnvironmentRegistry.Inspect(storage);
         registry.ValidateNew(home, paths.Data, paths.ConfigDir, name);
         Mount[] mounts = programs.Select(path => EnvironmentRegistry.Inspect(path)).ToArray();
@@ -146,7 +160,11 @@ internal static partial class Administration
             shared,
             seconds,
             mounts
-        );
+        )
+        {
+            GrantEnvironment = shell || flags.Contains("--grant-environment"),
+            GrantShell = shell,
+        };
     }
 
     private static int ParseEnvironmentOptions(

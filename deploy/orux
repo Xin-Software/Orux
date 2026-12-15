@@ -30,6 +30,7 @@ Usage: orux COMMAND [OPTIONS]
   workspace create NAME              Prepare an authorised workspace directory
   workspace register NAME PATH       Register an existing project directory
   environment register NAME HOME [WORKSPACE read|write]
+    [--grant-environment | --grant-shell]   Grant the environment alone or with Shell
     [--programs=/absolute/path]    Expose a read-only program directory (repeatable)
   environment list | update NAME HOME [WORKSPACE read|write] | retire NAME
   tools validate FILE | register FILE [--replace] | list | inspect NAME | retire NAME

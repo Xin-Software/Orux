@@ -78,18 +78,6 @@ else:
 print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
 """)
     program.chmod(0o700)
-    (programs / "alias").symlink_to(program)
-    private = root / "hidden"
-    private.write_text("#!/usr/bin/bash\necho 42\n")
-    private.chmod(0o700)
-    (programs / "escape").symlink_to(private)
-    broken = programs / "broken"
-    broken.write_text("#!/missing/interpreter\n")
-    broken.chmod(0o700)
-    register("--programs=" + str(programs))
-    isolated = root / "isolated"
-    isolated.mkdir()
-    admin("environment", "register", "isolated", str(isolated))
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -146,6 +134,43 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
             time.sleep(0.025)
         raise RuntimeError("run timeout")
 
+    live = root / "live"
+    live.mkdir()
+    start()
+    try:
+        assert "shell" not in rpc("workflow/manage/list")["tools"]
+        private_home = root / "private-home"
+        private_home.mkdir()
+        admin("environment", "register", "private", str(private_home), "--grant-environment")
+        catalog = rpc("workflow/manage/list")
+        assert "environment/private" in catalog["resources"] and "shell" not in catalog["tools"]
+        admin("environment", "register", "live", str(live), "--grant-shell")
+        catalog = rpc("workflow/manage/list")
+        assert "shell" in catalog["tools"] and "environment/live" in catalog["resources"]
+        session = rpc(
+            "workflow/manage/tool-test-session", tool="shell", environmentId="live"
+        )["sessionId"]
+        assert run(session, command="echo ready")["stdout"].strip() == "ready"
+        admin("environment", "register", "hidden", str(home))
+        assert "environment/hidden" not in rpc("workflow/manage/list")["resources"]
+    finally:
+        stop()
+    admin("environment", "retire", "private")
+    admin("environment", "retire", "hidden")
+    admin("environment", "retire", "live")
+
+    (programs / "alias").symlink_to(program)
+    private = root / "hidden"
+    private.write_text("#!/usr/bin/bash\necho 42\n")
+    private.chmod(0o700)
+    (programs / "escape").symlink_to(private)
+    broken = programs / "broken"
+    broken.write_text("#!/missing/interpreter\n")
+    broken.chmod(0o700)
+    register("--programs=" + str(programs))
+    isolated = root / "isolated"
+    isolated.mkdir()
+    admin("environment", "register", "isolated", str(isolated))
     def settled(rid, expected):
         for _ in range(300):
             status = rpc("run/get", runId=rid)
@@ -255,7 +280,10 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
     configure(grants)
     start()
     try:
-        available = rpc("workflow/manage/list")["toolDescriptors"]
+        admin("environment", "register", "restricted", str(private_home), "--grant-shell")
+        catalog = rpc("workflow/manage/list")
+        assert "environment/restricted" not in catalog["resources"]
+        available = catalog["toolDescriptors"]
         names = {item["id"] for item in available}
         assert "print_value" in names and "shell" not in names, names
         assert "unassigned" not in names
@@ -340,6 +368,7 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
         definitions[0]["arguments"][1] = "changed:%s:%s"
         save(definitions[0], "--replace")
         admin("tools", "retire", "calculate")
+        admin("environment", "retire", "restricted")
         admin("environment", "retire", "isolated")
         start()
         assert "calculate" not in {d["id"] for d in rpc("workflow/manage/list")["toolDescriptors"]}
@@ -373,7 +402,7 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
         shell = tool("shell")
         rid = submit(shell, {"command": "touch forbidden"})
 
-        def approve_write(rid):
+        def approve_write(rid, restart=False):
             for _ in range(150):
                 prompts = rpc("interaction/list", runId=rid)
                 status = rpc("run/get", runId=rid)
@@ -386,6 +415,12 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
                 time.sleep(0.04)
             else:
                 raise AssertionError(("No quiet approval", status, prompts))
+            if restart:
+                admin("environment", "register", "live", str(live))
+                stop()  # No intervening API request to refresh the server catalog.
+                start()
+            else:
+                admin("environment", "register", "extra", str(private_home))
             rpc(
                 "interaction/respond",
                 interactionId=prompts[0]["interactionId"],
@@ -403,7 +438,7 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
             ), record
             assert not (project / "forbidden").exists()
 
-        approve_write(rid)
+        approve_write(rid, restart=True)
         approval = cli_test("attempt_write")
         assert approval[-1] == "Awaiting a response. Open Requests.", approval
         approve_write(approval[0].split()[-1])

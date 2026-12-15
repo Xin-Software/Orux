@@ -9,6 +9,9 @@ import (
 func (p *page) selectResourceType(requested string) {
 	groups := make(map[string][]M)
 	groups["provider"] = nil
+	if p.EnvironmentSetup.Local {
+		groups["environment"] = nil
+	}
 	if p.ValueSchemas {
 		groups["type"] = nil
 	}
@@ -21,7 +24,7 @@ func (p *page) selectResourceType(requested string) {
 	labels := map[string]string{
 		"tool": "Tools", "type": "Types", "activity": "Activities", "model": "Models", "provider": "Providers",
 		"skill": "Skills", "command": "Commands", "workflow": "Workflows", "workspace": "Workspaces",
-		"workspace-write": "Workspace write access",
+		"workspace-write": "Workspace write access", "environment": "Environments",
 	}
 	for kind := range groups {
 		label := labels[kind]

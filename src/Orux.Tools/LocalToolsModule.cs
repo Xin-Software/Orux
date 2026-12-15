@@ -37,11 +37,10 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
         IConfiguration config
     )
     {
-        var registry = EnvironmentRegistry.Read(stateDirectory);
-        bool approval = config.GetValue<bool>("Sandbox:ShellApproval");
+        var live = new LiveEnvironments(catalog, stateDirectory, config);
+        EnvironmentRegistry registry = live.Registry;
         foreach (
             IRegisteredTool tool in WorkspaceTools.Load(stateDirectory, catalog, registry)
-                .Concat(registry.Load(catalog, approval, stateDirectory))
         )
         {
             if (Environment.UserName == "root")
@@ -66,16 +65,7 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
             if (files.Writable)
                 catalog.Register("local", "orux-local-v2");
         }
-        if (registry.Environments.Count != 0)
-        {
-            foreach (bool store in new[] { false, true })
-            {
-                var artifact = new ArtifactTool(catalog.Secrets, store);
-                catalog.AddResource(artifact.Resource, requiresExplicitGrant: true);
-                catalog.RegisterTool(artifact.Resource.Id);
-                services.AddSingleton<IRegisteredTool>(artifact);
-            }
-        }
+        live.Install();
     }
 
     /// <summary>Registers local tool workflow activities with the host.</summary>
