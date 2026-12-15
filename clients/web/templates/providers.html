@@ -4,7 +4,7 @@
   {{ if .Providers.Problem }}<p class="alert" role="alert">{{ .Providers.Problem }}</p>{{ end }}
   {{ if .Providers.Notice }}<p role="status">{{ .Providers.Notice }}</p>{{ end }}
   {{ if .Providers.Available }}
-    <p>Choose a provider for this workstation’s AI server. Restart the server after saving changes.</p>
+    <p>New runs can use saved providers immediately if their permissions allow access.</p>
     <div class="columns2">
       <details name="add-provider" {{ if not .Providers.Configured }}open{{ end }}>
         <summary>Add OpenAI or a compatible service</summary>
@@ -49,6 +49,20 @@
             </form>
           </details>
         {{ end }}
+        <details {{ if eq $.Providers.Dynamic .Name }}open{{ end }}>
+          <summary>Delete {{ .Name }}</summary>
+          <form method="post" action="{{ $.Base }}/providers">
+            {{ template "csrf" $ }}
+            <input type="hidden" name="kind" value="delete" />
+            <input type="hidden" name="name" value="{{ .Name }}" />
+            <input type="hidden" name="endpoint" value="{{ .Endpoint }}" />
+            <small>Orux keeps stored keys. Drafts and existing sessions can lose access to this connection.</small>
+            {{ if eq $.Providers.Dynamic .Name }}
+              <label><input type="checkbox" required name="allowDynamic" value="yes" /> I understand that workflows with dynamic provider selection can fail.</label>
+            {{ end }}
+            <button>Confirm deletion of {{ .Name }}</button>
+          </form>
+        </details>
       </article>
       {{ end }}
     {{ end }}

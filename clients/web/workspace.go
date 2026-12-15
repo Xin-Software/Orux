@@ -53,6 +53,28 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 			}
 			p.Editor = q.Has("id")
 			p.Heading = id
+		} else {
+			p.Items = p.Workflows
+		}
+		for _, workflow := range p.Items {
+			name := text(workflow, "name")
+			if p.Error != "" {
+				break
+			}
+			if name == "" {
+				continue
+			}
+			var recent struct {
+				Items      []M
+				NextCursor string
+			}
+			call("execution/list", M{"limit": 3, "workflow": name}, &recent)
+			if p.Error != "" {
+				break
+			}
+			workflow["executionsLoaded"] = true
+			workflow["recentExecutions"] = recent.Items
+			workflow["hasMoreExecutions"] = recent.NextCursor != ""
 		}
 	case "sessions":
 		p.SharedSessions = slices.Contains(s.Caps.Features, "shared-sessions")
@@ -146,6 +168,10 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 		listArgs := M{}
 		if after := q.Get("after"); after != "" {
 			listArgs["after"] = after
+		}
+		if workflow := q.Get("workflow"); workflow != "" {
+			listArgs["workflow"] = workflow
+			p.Filter = workflow
 		}
 		call("execution/list", listArgs, &executions)
 		p.ExecutionCursor = executions.NextCursor

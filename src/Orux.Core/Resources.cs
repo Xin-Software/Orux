@@ -5,6 +5,12 @@ using System.Text.RegularExpressions;
 
 namespace Orux.Core;
 
+internal interface IProviderLifecycle
+{
+    void Refresh();
+    IDisposable BeginPublication();
+}
+
 /// <summary>Describes a revision of a resource available for workflow operations.</summary>
 /// <param name="Type">The resource kind.</param>
 /// <param name="Id">The resource identifier.</param>

@@ -105,11 +105,12 @@ internal sealed record Connection(
 
 internal sealed class ProviderConnections : IModelDiscovery, IDisposable
 {
-    private readonly Dictionary<string, Connection> connections = new(StringComparer.Ordinal);
+    private volatile Dictionary<string, Connection> connections;
+    private readonly Dictionary<string, INamedInferenceProvider> adapters;
     private readonly HttpClient http = ProviderTransport.Create();
     private readonly ModelDiscovery discovery;
     private sealed record Entry(IChatClient Client) { public int Uses; public long Touched; }
-    private readonly Dictionary<(string, string), Entry> clients = [];
+    private readonly Dictionary<(Connection, string), Entry> clients = [];
     private long clock;
 
     public ProviderConnections(
@@ -118,11 +119,38 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
         ProtectedValues secrets
     )
     {
-        discovery = new ModelDiscovery(connections, secrets);
-        var adapters = providers.OfType<INamedInferenceProvider>().ToDictionary(p => p.Id);
-        foreach (IConfigurationSection section in config.GetSection("Connections").GetChildren())
-            connections.Add(section.Key, Connection.Read(section, adapters));
+        adapters = providers.OfType<INamedInferenceProvider>().ToDictionary(p => p.Id);
+        connections = Read(config);
+        discovery = new ModelDiscovery(() => connections, secrets);
     }
+
+    private Dictionary<string, Connection> Read(IConfiguration config) =>
+        config.GetSection("Connections").GetChildren()
+            .Select(section => Connection.Read(section, adapters))
+            .ToDictionary(connection => connection.Name);
+
+    internal void Reload(IConfiguration config, Catalog catalog)
+    {
+        Dictionary<string, Connection> next = Read(config);
+        foreach (Connection connection in next.Values)
+            catalog.Secrets.Register(connection.Secret);
+        lock (clients)
+        {
+            connections = next;
+            catalog.Access.ReplaceProviders(next.Values.Select(c => c.Resource));
+            discovery.RemoveStale();
+            foreach (((Connection, string) key, Entry entry) in clients.ToArray())
+                if (!Current(key.Item1) && entry.Uses == 0)
+                {
+                    clients.Remove(key);
+                    entry.Client.Dispose();
+                }
+        }
+    }
+
+    private bool Current(Connection connection) =>
+        connections.GetValueOrDefault(connection.Name) == connection;
+
     internal void Register(Catalog catalog)
     {
         foreach (Connection connection in connections.Values)
@@ -158,9 +186,9 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
         Action<string> recordBinding
     )
     {
-        resources.DemandResource(run, "provider", name);
         if (!connections.TryGetValue(name, out Connection? connection))
             throw new InvalidDataException("unknown_provider_connection");
+        resources.DemandResource(run, "provider", name);
 
         if (!connection.Authenticated)
             throw new InvalidDataException("provider_authentication_required");
@@ -175,12 +203,14 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
         recordBinding(connection.Resource.Revision);
         lock (clients)
         {
-            (string name, string model) key = (name, model);
+            if (!Current(connection))
+                throw new InvalidOperationException("provider_connection_changed");
+            (Connection, string) key = (connection, model);
             if (!clients.TryGetValue(key, out Entry? entry))
             {
                 if (clients.Count >= 32)
                 {
-                    KeyValuePair<(string, string), Entry> victim = clients
+                    KeyValuePair<(Connection, string), Entry> victim = clients
                         .Where(pair => pair.Value.Uses == 0)
                         .OrderBy(pair => pair.Value.Touched)
                         .FirstOrDefault();
@@ -210,7 +240,13 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
                 () =>
                 {
                     lock (clients)
-                        entry.Uses--;
+                    {
+                        if (--entry.Uses == 0 && !Current(connection))
+                        {
+                            clients.Remove(key);
+                            entry.Client.Dispose();
+                        }
+                    }
                 },
                 temperature,
                 reasoning,
@@ -256,7 +292,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
 }
 
 internal sealed class ModelDiscovery(
-    Dictionary<string, Connection> connections,
+    Func<Dictionary<string, Connection>> current,
     ProtectedValues secrets
 ) : IDisposable
 {
@@ -267,11 +303,20 @@ internal sealed class ModelDiscovery(
         Timeout = TimeSpan.FromSeconds(5),
         MaxResponseContentBufferSize = 512 * 1024
     };
-    private readonly Dictionary<string, (DateTimeOffset At, object Models)> discovery = [];
+    private sealed record Cached(Connection Source, DateTimeOffset At, object Models);
+    private readonly Dictionary<string, Cached> discovery = [];
+
+    internal void RemoveStale()
+    {
+        lock (discovery)
+            foreach ((string name, Cached cached) in discovery.ToArray())
+                if (current().GetValueOrDefault(name) != cached.Source)
+                    discovery.Remove(name);
+    }
 
     public async Task<object> List(string name, bool refresh, CancellationToken ct)
     {
-        if (!connections.TryGetValue(name, out Connection? c))
+        if (!current().TryGetValue(name, out Connection? c))
             throw new ApiError(404, "unknown_provider_connection");
 
         if (!c.Authenticated)
@@ -284,7 +329,8 @@ internal sealed class ModelDiscovery(
 
         lock (discovery)
             if (!refresh
-                && discovery.TryGetValue(name, out (DateTimeOffset At, object Models) cached)
+                && discovery.TryGetValue(name, out Cached? cached)
+                && cached.Source == c
                 && DateTimeOffset.UtcNow - cached.At < TimeSpan.FromMinutes(10))
                 return cached.Models;
 
@@ -327,7 +373,8 @@ internal sealed class ModelDiscovery(
                 models,
             };
             lock (discovery)
-                discovery[name] = (DateTimeOffset.UtcNow, result);
+                if (current().GetValueOrDefault(name) == c)
+                    discovery[name] = new(c, DateTimeOffset.UtcNow, result);
             return result;
         }
         catch (HttpRequestException e) when (

@@ -223,11 +223,11 @@
       <section class="panelbox">
         <div class="listrow">
           <h2>{{ .Detail.workflowId }}</h2>
-          <strong>{{ .Detail.status }}</strong>
+          {{ template "execution-status" .Detail.status }}
         </div>
         <p class="muted">
           Pinned revision <code>{{ .Detail.workflowRevision }}</code> · Started
-          {{ .Detail.admittedAt }}
+          <time datetime="{{ .Detail.admittedAt }}">{{ friendlyDate .Detail.admittedAt }}</time>
         </p>
         {{ if .Detail.reason }}
           <p class="alert">{{ .Detail.reason }}</p>
@@ -312,9 +312,12 @@
       {{ template "requests" . }}
     </div>
   {{ else }}
-    <section class="panelbox">
+    <section class="panelbox execution-list">
       <h2>Recent executions</h2>
-      {{ if .ExecutionCursor }}<a href="{{ .Base }}/executions?after={{ .ExecutionCursor }}">Next executions</a>{{ end }}
+      {{ if .Filter }}<p>Workflow · {{ .Filter }}</p>{{ end }}
+      {{ if .ExecutionCursor }}
+        <a href="{{ if .Filter }}{{ .Base }}/executions?workflow={{ .Filter }}&amp;after={{ .ExecutionCursor }}{{ else }}{{ .Base }}/executions?after={{ .ExecutionCursor }}{{ end }}">Next executions</a>
+      {{ end }}
       {{ range .Items }}
         <a
           class="listrow"
@@ -324,7 +327,7 @@
           hx-swap="outerHTML"
           href="{{ $.Base }}/executions?id={{ .id }}"
           ><strong>{{ .workflowId }}</strong
-          ><span>{{ .status }} · {{ .admittedAt }} →</span></a
+          ><span class="execution-list-meta">{{ template "execution-status" .status }} <time datetime="{{ .admittedAt }}">{{ friendlyDate .admittedAt }}</time> →</span></a
         >
       {{ else }}
         <p>Executions appear here when a workflow starts.</p>

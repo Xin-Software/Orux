@@ -17,7 +17,7 @@ A **provider** is a service your Orux server can ask to generate a reply. A **mo
 3. Select **Add OpenAI or a compatible service** or **Add Ollama**.
 4. Enter a connection name and check the endpoint. Only use a service you trust with your prompts and credentials.
 5. Enter your API key for OpenAI or a compatible service. Ollama requires no key.
-6. Select **Add provider**. [Restart the server](#apply-the-change).
+6. Select **Add provider**.
 7. Return to **Resources → Providers**. Select **Discover models** to check the connection.
 
 Use **Replace API key** to update a saved credential. Changes affect all connections that share that credential.
@@ -46,16 +46,12 @@ If Ollama is already running on your Orux server and has a chat model installed,
 "$HOME/.local/bin/orux" provider test local
 ```
 
-### Apply the change
-
-Restart the Orux server after saving changes. If you used `orux run`, press **Ctrl+C** in its terminal and run `"$HOME/.local/bin/orux" run` again. If it runs as a background service, use `"$HOME/.local/bin/orux" restart`. On a shared server, ask the administrator to schedule the change.
-
 ## Create the assistant
 
 1. Open **Workflows**. Select **Create workflow**.
 2. Enter `notes-assistant` as the **Workflow ID** and `Meeting notes assistant` as the **Title**. Choose **Conversational agent** under **Template**, then **Create draft**.
-3. Select the **Assistant** block on the canvas. In **Provider connection**, enter your connection name, such as `openai` or `local`. Press **Tab** to apply it.
-4. Select **Discover models**. Choose or type an available chat model in **Model identifier**. If discovery is unavailable, ask your administrator for the exact model identifier and enter it manually. If no connection appears, check that the server has AI enabled and was restarted after configuration.
+3. Select the **Assistant** block on the canvas. In **Provider connection**, select a saved connection, such as `openai` or `local`. If the connection does not appear, check the AI profile and provider permissions.
+4. Select **Discover models**. Choose or type an available chat model in **Model identifier**. If discovery is unavailable, ask your administrator for the exact model identifier and enter it manually.
 5. In **Instructions**, enter `Summarise meeting notes in plain English. Use only the details I give you.` Leave the other template settings as they are. Select **Validate** and wait for **Validated**. Select **Publish** and confirm.
 
 The template uses a **Managed Agent** activity with conversation history enabled. It gives the model your instructions and input and can use earlier turns from the same session. You can later grant it access to selected [tools](tools.md).

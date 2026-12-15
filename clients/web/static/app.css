@@ -111,6 +111,20 @@ a.listrow:hover, a.listrow[aria-current] { background: var(--wash); }
 }
 .workflow-library .listrow:focus-within { outline-offset: -3px; outline: 2px solid var(--accent); }
 .workflow-library a:hover { border-color: var(--accent); }
+.workflow-card { min-width: 0; padding: 1.2rem; background: var(--surface); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.workflow-card h3 { margin-top: 0; }
+.workflow-card h4 { margin-top: 1rem; }
+.workflow-card form { margin: .75rem 0 0; }
+.recent-executions { list-style: none; margin: .4rem 0 .75rem; padding: 0; }
+.recent-executions li { border-top: 1px solid var(--line); }
+.recent-executions a { display: flex; justify-content: space-between; gap: .75rem; padding: .5rem 0; color: var(--ink); }
+.recent-executions a:hover { background: var(--wash); color: var(--ink); }
+.show-more { margin-top: .5rem; }
+.execution-status { display: inline-flex; flex: none; align-items: center; color: var(--muted); }
+.execution-status svg { display: block; width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.execution-status.status-completed { color: var(--ok); }
+.execution-status.status-failed, .execution-status.status-interrupted, .execution-status.status-uncertain { color: var(--warn); }
+.execution-list-meta { display: inline-flex; align-items: center; gap: .5rem; }
 label { display: block; font-weight: 500; font-size: .875rem; margin: .65rem 0; }
 input, select, textarea { display: block; width: 100%; min-width: 0; color: var(--ink); background: var(--canvas); border: 1px solid var(--edge); border-radius: 0; padding: .45rem .55rem; margin-top: .25rem; }
 textarea { min-height: 4.5rem; resize: vertical; }

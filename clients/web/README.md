@@ -23,7 +23,7 @@ go build -trimpath -o orux-web .
 ./orux-web --no-browser
 ```
 
-The Go module builds without the server source, a .NET SDK, Python or Node. Its binary embeds all templates and browser assets. Go module versions and hashes are recorded in `go.mod` and `go.sum`. Vendored browser dependencies are HTMX 2.0.11, Bulma 1.0.4 and Drawflow 0.0.60. Their notices are in `static/vendor`. The release packager includes notices for the Go runtime and linked modules.
+The Go module builds without the server source, a .NET SDK, Python or Node. Its binary embeds all templates and browser assets. Go module versions and hashes are recorded in `go.mod` and `go.sum`. Vendored browser dependencies are HTMX 2.0.11, Bulma 1.0.4, Drawflow 0.0.60 and selected Lucide icons. Their notices are in `static/vendor`. The release packager includes notices for the Go runtime and linked modules.
 
 `release/package.sh VERSION ABSOLUTE_OUTPUT_DIR` builds a standalone Linux archive and installer. Run `tests/install.sh ABSOLUTE_OUTPUT_DIR VERSION` for a temporary installation, recovery and update test. `node --test tests/graph.test.mjs` checks the document adapter. Browser qualification takes independent executables:
 

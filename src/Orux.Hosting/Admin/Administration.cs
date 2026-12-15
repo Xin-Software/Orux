@@ -29,6 +29,11 @@ internal static partial class Administration
                 return ToolAdministration.CreateWorkspace(paths, workspace);
             return await new InstallationCommands(paths, modules, store).Run(args);
         }
+        catch (ProviderConflict conflict)
+        {
+            Console.Error.WriteLine(conflict.Message);
+            return conflict.ExitCode;
+        }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             Console.Error.WriteLine(
@@ -380,6 +385,12 @@ file sealed class ConfigurationCommands(
             candidate
         );
         Validate(new ConfigurationBuilder().AddInMemoryCollection(proposed).Build(), modules);
+        Dictionary<string, string?> current = ServerConfiguration.Load(paths, modules, store);
+        if (current.Keys.Any(
+            key => key.StartsWith("Connections:", StringComparison.Ordinal)
+                && key.EndsWith(":type", StringComparison.Ordinal) && !proposed.ContainsKey(key)
+        ))
+            throw new InvalidDataException("Use orux provider remove NAME --yes.");
         PrivateFiles.Write(paths.Config, Skills.ReadFile(candidate, 65536));
         Console.WriteLine("Configuration saved. Restart the service to apply.");
 
@@ -668,7 +679,7 @@ file sealed class AuthenticationCommands(
             Logout(args, id, reference, key);
         else
             Login(args, bootstrap, reference, key);
-        Console.WriteLine("Credential store updated. Restart the service to apply.");
+        Console.WriteLine("Provider credential updated.");
         return 0;
     }
 

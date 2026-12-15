@@ -55,7 +55,17 @@ See [tool and workspace permissions](tools.md).
 
 Use [Connect a model provider](first-ai-conversation.md#connect-a-model-provider) for first setup. Run `orux provider list` to see the connections and `orux provider test NAME` to check a named connection. A successful test verifies model discovery. A specific inference request also depends on the model, settings and account permissions.
 
-Use `orux provider edit NAME` to change a connection and `orux auth login NAME` to store a key at the hidden prompt. For automation, `orux auth login NAME --stdin` reads the key from standard input. `orux auth logout NAME` removes the referenced key and can affect several connections when they share that reference. Replace `NAME` with your connection name in each command. Use a trusted HTTPS API base or a loopback HTTP endpoint. A root URL uses the provider's `/v1/` endpoint. Restart after credential or configuration changes. Drain affected active and suspended work before changing the resource catalogue, endpoint or credential reference. Existing sessions can depend on the earlier connection revision.
+Use `orux provider edit NAME` to change a connection and `orux auth login NAME` to store a key at the hidden prompt. For automation, `orux auth login NAME --stdin` reads the key from standard input. `orux auth logout NAME` removes the referenced key and can affect several connections when they share that reference. Replace `NAME` with your connection name in each command. Use a trusted HTTPS API base or a loopback HTTP endpoint. A root URL uses the provider's `/v1/` endpoint.
+
+The installed AI server applies provider and key changes without a restart. Finish affected runs before changing an endpoint or credential reference. These changes invalidate the previous connection revision.
+
+When Orux accepts a run, it records the permitted provider names and revisions, not keys. Child runs inherit this snapshot. Dynamic selection remains available, but existing runs cannot select providers added later.
+
+To delete a connection, select **Delete NAME** under **Resources → Providers** on the local workstation. Alternatively, run `orux provider remove NAME --yes`. Both methods retain stored keys.
+
+Orux blocks deletion if a published workflow names the provider directly. It also blocks deletion if any unfinished run includes the provider in its snapshot, even without using it. This includes queued, running and suspended runs. Change or unpublish affected workflows and finish or cancel affected runs first.
+
+If a published workflow selects providers dynamically, check its possible inputs before confirming the warning. In the terminal, append `--allow-dynamic` to confirm. This option cannot override either block.
 
 Use `orux config path` to find the settings file, `orux config reference` for the fields and defaults and `orux config show --effective` for resolved settings. Use `orux config edit` to make several changes or, for example, `orux config set server.port 7333` to set one field. Validate with `orux config validate` before restarting. Resolve an invalid edit with the private draft filename printed by the command and `orux config edit --resume FILENAME`.
 

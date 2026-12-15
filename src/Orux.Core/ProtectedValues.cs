@@ -5,12 +5,16 @@ namespace Orux.Core;
 /// <summary>Tracks protected strings for credential redaction and input validation.</summary>
 public sealed class ProtectedValues
 {
-    private readonly HashSet<string> Values = new(StringComparer.Ordinal);
+    private volatile string[] Values = [];
+    private readonly Lock registration = new();
     /// <summary>Adds a non-empty protected string to the redaction set.</summary>
     public void Register(string? value)
     {
-        if (!string.IsNullOrEmpty(value))
-            Values.Add(value);
+        if (string.IsNullOrEmpty(value))
+            return;
+        lock (registration)
+            if (!Values.Contains(value))
+                Values = [.. Values, value];
     }
 
     internal string Redact(string value)

@@ -142,6 +142,15 @@ public sealed partial class RunStore
             "CREATE TABLE IF NOT EXISTS policies(run TEXT PRIMARY KEY REFERENCES runs(id), "
                 + "revision TEXT NOT NULL)"
         );
+        writer.Exec(
+            "CREATE TABLE IF NOT EXISTS provider_snapshots("
+                + "run TEXT PRIMARY KEY REFERENCES runs(id))"
+        );
+        writer.Exec(
+            "CREATE TABLE IF NOT EXISTS snapshot_providers("
+                + "run TEXT NOT NULL REFERENCES provider_snapshots(run),"
+                + "provider TEXT NOT NULL,revision TEXT NOT NULL,PRIMARY KEY(run,provider))"
+        );
         writer.Exec("CREATE TEMP TABLE dispatching(run TEXT PRIMARY KEY)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS reasons(run TEXT PRIMARY KEY REFERENCES runs(id),reason "
@@ -213,6 +222,8 @@ public sealed partial class RunStore
         InitializeWorkflows();
         accounting.InitializeUsage();
         InitializeCheckouts();
+        if (Catalog.PolicyRevision.Length != 0)
+            writer.Write(UpgradeProviderSnapshots);
         Active.CancellationSettled += Wake;
         if (schema == 7)
             writer.Exec("PRAGMA user_version=8");

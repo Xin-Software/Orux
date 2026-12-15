@@ -128,6 +128,7 @@ public sealed partial class RunStore : IWorkflowInvocations
                         target.Revision
                     )
                 );
+                InheritProviderSnapshot(parent, child.RunId);
                 writer.Exec(
                     "INSERT INTO invocations(child,parent,root,depth,visit,call_key,binding," +
                     "contract,bookmark,tool,trace_span,model_attempt) VALUES($0,$1,$2,$3,$4,$5," +

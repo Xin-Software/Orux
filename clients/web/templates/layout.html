@@ -39,12 +39,8 @@
                 >Sessions</a
               ><a
                 href="{{ .Base }}/workflows"
-                {{ if eq .Area "Workflows" }}aria-current="page"{{ end }}
+                {{ if or (eq .Area "Workflows") (eq .Area "Executions") }}aria-current="page"{{ end }}
                 >Workflows</a
-              ><a
-                href="{{ .Base }}/executions"
-                {{ if eq .Area "Executions" }}aria-current="page"{{ end }}
-                >Executions</a
               ><a
                 href="{{ .Base }}/resources"
                 {{ if eq .Area "Resources" }}aria-current="page"{{ end }}
@@ -85,6 +81,8 @@
         <h1>
           {{ if .Editor }}
             {{ or .Heading "Create workflow" }}
+          {{ else if and (eq .Area "Executions") .Filter }}
+            Executions · {{ .Filter }}
           {{ else }}
             {{ .Area }}
           {{ end }}
@@ -124,6 +122,20 @@
 {{ end }}
 {{ define "csrf" }}
   <input type="hidden" name="csrf" value="{{ .CSRF }}" />
+{{ end }}
+{{ define "execution-status" }}
+  {{ $icon := "circle-question-mark" }}
+  {{ if eq . "completed" }}{{ $icon = "circle-check" }}
+  {{ else if eq . "failed" }}{{ $icon = "circle-x" }}
+  {{ else if eq . "cancelled" }}{{ $icon = "ban" }}
+  {{ else if eq . "queued" }}{{ $icon = "clock-3" }}
+  {{ else if eq . "suspended" }}{{ $icon = "circle-pause" }}
+  {{ else if or (eq . "running") (eq . "resuming") (eq . "cancelling") }}{{ $icon = "loader-circle" }}
+  {{ end }}
+  <span class="execution-status status-{{ . }}" title="{{ . }}">
+    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="/static/vendor/lucide-status.svg#{{ $icon }}"></use></svg>
+    <span class="sr-only">{{ . }}</span>
+  </span>
 {{ end }}
 {{ define "connections" }}
   <div class="columns2">
@@ -264,31 +276,44 @@
           Published workflows
         {{ end }}
       </h2>
-      {{ if .Author }}
         {{ range .Items }}
-          <a class="listrow" href="{{ $.Base }}/workflows?id={{ .name }}"
-            ><strong>{{ .name }}</strong><span>Open editor →</span></a
-          >
+          <article class="workflow-card" data-workflow="{{ .name }}">
+            {{ if $.Author }}
+              <h3><a href="{{ $.Base }}/workflows?id={{ .name }}">{{ .name }}</a></h3>
+            {{ else }}
+              <h3>{{ .name }}</h3>
+              <form method="post" action="{{ $.Base }}/action/start">
+                {{ template "csrf" $ }}
+                <input type="hidden" name="workflow" value="{{ .name }}" />
+                <button class="primary">Start session</button>
+              </form>
+            {{ end }}
+            {{ if not .executionsLoaded }}
+              <p class="muted">Recent executions are unavailable.</p>
+            {{ else if .recentExecutions }}
+              <h4>Recent executions</h4>
+              <ul class="recent-executions">
+                {{ range .recentExecutions }}
+                  <li>
+                    <a href="{{ $.Base }}/executions?id={{ .id }}">
+                      {{ template "execution-status" .status }}<span><time datetime="{{ .admittedAt }}">{{ friendlyDate .admittedAt }}</time> →</span>
+                    </a>
+                  </li>
+                {{ end }}
+              </ul>
+            {{ else }}
+              <p class="muted">No executions yet.</p>
+            {{ end }}
+            {{ if .hasMoreExecutions }}
+              <a class="primary show-more" href="{{ $.Base }}/executions?workflow={{ .name }}">Show more</a>
+            {{ end }}
+          </article>
         {{ else }}
-          <p>Create your first workflow to start authoring.</p>
-        {{ end }}
-      {{ else }}
-        {{ range .Workflows }}
-          <form
-            class="listrow"
-            method="post"
-            action="{{ $.Base }}/action/start"
-          >
-            {{ template "csrf" $ }}<strong>{{ .name }}</strong
-            ><input type="hidden" name="workflow" value="{{ .name }}" /><button>
-              Start session
-            </button>
-          </form>
-        {{ else }}
-          <p>
-            This server has no published workflows.
-          </p>
-        {{ end }}
+          {{ if .Author }}
+            <p>Create your first workflow to start authoring.</p>
+          {{ else }}
+            <p>This server has no published workflows.</p>
+          {{ end }}
       {{ end }}
     </section>
   {{ end }}

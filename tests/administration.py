@@ -16,7 +16,7 @@ from urllib.error import HTTPError
 
 import websocket
 from workflow_authoring import ROOT, request, row, route
-from workflow_invocation import typed_graph, ret, ref
+from workflow_invocation import typed_graph, ret, ref, finish, waiting, publish, text
 
 
 class InferenceEndpoint(BaseHTTPRequestHandler):
@@ -114,6 +114,10 @@ def exercise(root, endpoint):
     endpoint_url = f"http://127.0.0.1:{endpoint.server_port}/v1/"
     for name in ("shared-one", "shared-two"):
         cli("provider", "add", name, "openai", endpoint_url, "shared")
+    draft.write_bytes(previous)
+    draft.chmod(0o600)
+    cli("config", "edit", "--resume", draft.name, success=False)
+    cli("provider", "remove", "shared-one", "--yes", "--if-endpoint", "https://stale.example/", success=False)
     assert len(json.loads(cli("provider", "list", "--json"))) == 2
     assert "missing" in cli("provider", "test", "shared-one", success=False)
     cli("auth", "login", "shared-one", "--stdin", secret="rejected-key")
@@ -122,9 +126,10 @@ def exercise(root, endpoint):
     assert "reachable" in cli("provider", "test", "shared-two")
     assert "shared-two" in cli("auth", "logout", "shared-one", success=False)
     assert "reachable" in cli("provider", "test", "shared-two")
-    cli("auth", "logout", "shared-one", "--yes")
-    for name in ("shared-one", "shared-two"):
-        cli("provider", "remove", name, "--yes")
+    cli("provider", "remove", "shared-one", "--yes")
+    assert "reachable" in cli("provider", "test", "shared-two")
+    cli("auth", "logout", "shared-two", "--yes")
+    cli("provider", "remove", "shared-two", "--yes")
     assert not json.loads(cli("provider", "list", "--json"))
     endpoint.lookups = 0
     config.write_text("schema_version = 1\n")
@@ -153,9 +158,9 @@ def exercise(root, endpoint):
         port = s.getsockname()[1]
     config.write_text(f'schema_version = 1\n[server]\nport=7332\n[access]\ngrants=["provider/first","provider/second","provider/empty"]\n[invocation]\nmax_depth=3\n[limits]\nmax_calls=5\n' + ''.join(
         f'[providers.{name}]\ntype="openai"\ncredential="{name}"\nbase_url="http://127.0.0.1:{endpoint.server_port}/v1"\n'
-        for name in ["first", "second", "empty", "hidden"]))
+        for name in ["first", "empty", "hidden"]))
     with concurrent.futures.ThreadPoolExecutor() as pool:
-        list(pool.map(lambda name: cli("auth", "login", name, "--stdin", secret="private-secret-" + name), ("first", "second")))
+        list(pool.map(lambda name: cli("auth", "login", name, "--stdin", secret="private-secret-" + name), ("first", "hidden")))
     assert "private-secret" not in cli("config", "show") + cli("auth", "status")
     env["ORUX_PORT"] = "7333"
     proc = subprocess.Popen(command + ["run", "--port", str(port)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -186,6 +191,43 @@ def exercise(root, endpoint):
         for _ in range(2):
             assert rpc("models/list", provider="first")["models"][0]["id"] == "advertised"
         assert endpoint.lookups == 1
+        cli("provider", "add", "second", "openai", endpoint_url)
+        cli("auth", "login", "second", "--stdin", secret="private-secret-second")
+        assert rpc("models/list", provider="second")["models"][0]["id"] == "advertised"
+        publish(rpc, typed_graph("pause", [text("question", "ret"), ret("ret", "ports.question.done")]))
+        with concurrent.futures.ThreadPoolExecutor() as pool:
+            removal = pool.submit(subprocess.run, command + ["provider", "remove", "empty", "--yes"],
+                                  env=env, capture_output=True)
+            paused = rpc("run/submit", workflow="pause", input={"value": "wait"}, idempotencyKey="pause")["runId"]
+            result = removal.result()
+        with sqlite3.connect(root / "data/orux/orux.db") as db:
+            captured = db.execute("SELECT 1 FROM snapshot_providers WHERE run=? AND provider='empty'",
+                                  (paused,)).fetchone()
+        assert result.returncode == (3 if captured else 0), result
+        waiting(rpc, paused)
+        assert rpc("run/get", runId=paused)["state"] == "suspended"
+        if captured:
+            cli("provider", "remove", "empty", "--yes", success=False)
+        else:
+            cli("provider", "add", "empty", "openai", endpoint_url)
+        cli("provider", "remove", "second", "--yes", success=False)
+        rpc("run/cancel", runId=paused)
+        finish(rpc, paused, "cancelled")
+        dynamic = typed_graph("dynamic", [
+            dict(row("infer", "Managed Inference", "", [route("done", "Response", "ret"),
+                 route("operational", "Propagate", "op")]), model="manual-first",
+                 inferenceSettings={"provider": ref("ports.entry.done")}, value=ref("ports.entry.done")),
+            ret("ret", "ports.infer.done"), ret("op")])
+        published = publish(rpc, dynamic)
+        cli("provider", "remove", "empty", "--yes", success=False)
+        cli("provider", "remove", "empty", "--yes", "--allow-dynamic")
+        rpc("workflow/manage/unpublish", id="dynamic", revision=published["revision"], published=published["basis"])
+        dynamic.update(id="literal-provider", title="literal-provider")
+        dynamic["rows"][1]["inferenceSettings"]["provider"] = {"kind": "literal", "value": "second"}
+        published = publish(rpc, dynamic)
+        cli("provider", "remove", "second", "--yes", "--allow-dynamic", success=False)
+        rpc("workflow/manage/unpublish", id=dynamic["id"], revision=published["revision"], published=published["basis"])
+        assert not any(r["id"] == "empty" for r in rpc("resource/list") if r["type"] == "provider")
         def execute(name, allowed):
             graph=typed_graph(name,[
                 dict(row("infer","Managed Inference","",[route("done","Response","agent"),route("operational","Propagate","op")]),
@@ -208,10 +250,15 @@ def exercise(root, endpoint):
             raise AssertionError(state)
         state, trace = execute("two-models", ["provider/first", "provider/second"])
         assert state["state"] == "completed", (state, trace)
+        cli("provider", "remove", "second", "--yes", success=False)
         assert len(trace) == 2 and all(e["model"] for e in trace)
         assert endpoint.calls == [("manual-first", "Bearer private-secret-first", 42), ("manual-other", "Bearer private-secret-second", 64)]
+        cli("auth", "login", "first", "--stdin", secret="new-private-key")
+        assert rpc("models/list", provider="first")["status"] == "available"
+        assert endpoint.lookups == 3
         state, trace = execute("restricted", ["provider/first"])
         assert state["state"] == "failed" and len(endpoint.calls) == 3, (state, trace)
+        assert endpoint.calls[-1][1] == "Bearer new-private-key"
         assert "private-secret" not in json.dumps(trace)
         # Cross the per-host client-cache bound, then re-open the first evicted model.
         session = rpc("session/start", workflow="two-models")["sessionId"]

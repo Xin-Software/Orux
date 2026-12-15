@@ -35,7 +35,7 @@ For a server you started with `orux run`, errors appear in its terminal. For a b
 
 | What you see | What to check |
 | --- | --- |
-| Provider missing or unavailable | Check that the server has the AI profile, the named provider is configured and permitted by the instance grants, and the server was restarted after configuration. Ask the administrator to run `orux provider test NAME`, replacing `NAME` with the connection name. |
+| Provider missing or unavailable | Check the AI profile, saved connection and instance grants. Reload the editor. Start a new run to use a newly added provider. Ask the administrator to run `orux provider test NAME` with the connection name. |
 | Model missing from discovery | Enter the exact **Model identifier** supplied by your provider or administrator. Check the execution if that model refuses the request. |
 | An execution is waiting | Check **Pending requests** in the session or open **Requests**. |
 | An execution failed | Open **Execution details**, inspect the failed activity and check any related model call, child execution or tool result. |

@@ -53,6 +53,39 @@ public sealed class InvocationTests : IDisposable
         directory.Delete(true);
     }
 
+    /// <summary>A child cannot acquire providers added after its parent was admitted.</summary>
+    [Fact]
+    public void ChildInheritsParentProviderSnapshot()
+    {
+        var catalog = new Catalog();
+        CallableWorkflow childTarget = target with
+        {
+            Grants = ["provider/first", "provider/second"],
+        };
+        catalog.RegisterCallable(childTarget);
+        catalog.AddResource(new("provider", "first", 1, "v1", ""));
+        using var ledger = new RunStore(
+            Path.Combine(directory.FullName, "providers.db"),
+            catalog: catalog
+        );
+        ledger.Admit("owner", new("echo", "orux-echo-v2", "root", "root", null, "root"));
+        Run root = ledger.Next()!.Value.Run;
+        catalog.AddResource(new("provider", "second", 1, "v1", ""));
+
+        ledger.BeginCalls(
+            root.RunId,
+            "visit",
+            "bookmark",
+            [new("child", childTarget.Binding, "\"child\"")]
+        );
+        ledger.WaitQuestions(root, ["visit"]);
+        Run child = ledger.Next()!.Value.Run;
+        ledger.DemandResource(child.RunId, "provider", "first");
+        Assert.Throws<InvalidOperationException>(
+            () => ledger.DemandResource(child.RunId, "provider", "second")
+        );
+    }
+
     /// <summary>
     /// Verifies parent projection invalidation for child status, interaction, and usage changes.
     /// </summary>

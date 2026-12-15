@@ -547,6 +547,136 @@ public sealed class StoreTests : IDisposable
         Assert.Null(recovered.Next());
     }
 
+    /// <summary>New providers do not change the available connections of an existing run.</summary>
+    [Fact]
+    public void ProviderSnapshotSurvivesAdditionalConnectionOnRestart()
+    {
+        string path = Path.Combine(dir.FullName, "providers.db");
+        var firstCatalog = new Catalog();
+        firstCatalog.AddResource(new("provider", "first", 1, "v1", ""));
+        firstCatalog.SealPolicy(null, new());
+        Run run;
+        using (var first = new RunStore(path, catalog: firstCatalog))
+            run = first.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
+
+        var nextCatalog = new Catalog();
+        nextCatalog.AddResource(new("provider", "first", 1, "v1", ""));
+        nextCatalog.AddResource(new("provider", "second", 1, "v1", ""));
+        nextCatalog.SealPolicy(null, new());
+        using var recovered = new RunStore(path, catalog: nextCatalog);
+        Assert.True(recovered.PolicyCurrent(run));
+        recovered.DemandResource(run.RunId, "provider", "first");
+        Assert.Throws<InvalidOperationException>(
+            () => recovered.DemandResource(run.RunId, "provider", "second")
+        );
+        Run next = recovered.Admit(
+            "owner",
+            new("echo", "orux-echo-v2", "hello", "next", null, "next")
+        );
+        recovered.DemandResource(next.RunId, "provider", "second");
+    }
+
+    /// <summary>Recovery still rejects changes to a provider in the run snapshot.</summary>
+    [Fact]
+    public void ProviderSnapshotRejectsChangedConnectionOnRestart()
+    {
+        string path = Path.Combine(dir.FullName, "changed-provider.db");
+        var firstCatalog = new Catalog();
+        firstCatalog.AddResource(new("provider", "first", 1, "v1", ""));
+        firstCatalog.SealPolicy(null, new());
+        Run run;
+        using (var first = new RunStore(path, catalog: firstCatalog))
+            run = first.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
+
+        var changedCatalog = new Catalog();
+        changedCatalog.AddResource(new("provider", "first", 1, "v2", ""));
+        changedCatalog.SealPolicy(null, new());
+        using var recovered = new RunStore(path, catalog: changedCatalog);
+        Assert.False(recovered.PolicyCurrent(run));
+        Assert.Throws<InvalidOperationException>(
+            () => recovered.DemandResource(run.RunId, "provider", "first")
+        );
+    }
+
+    /// <summary>Changes to grants do not expand a run's admitted providers.</summary>
+    [Fact]
+    public void ProviderSnapshotRespectsChangingGrants()
+    {
+        var catalog = new Catalog();
+        catalog.AddResource(new("provider", "first", 1, "v1", ""));
+        catalog.AddResource(new("provider", "second", 1, "v1", ""));
+        catalog.Access.Configure("owner", new HashSet<string> { "provider/first" });
+        using var ledger = new RunStore(Path.Combine(dir.FullName, "grants.db"), catalog: catalog);
+        Run run = ledger.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
+
+        catalog.Access.Configure("owner", new HashSet<string> { "provider/second" });
+        Assert.Throws<InvalidOperationException>(
+            () => ledger.DemandResource(run.RunId, "provider", "first")
+        );
+        Assert.Throws<InvalidOperationException>(
+            () => ledger.DemandResource(run.RunId, "provider", "second")
+        );
+    }
+
+    /// <summary>Non-provider policy changes still invalidate recovery.</summary>
+    [Fact]
+    public void ProviderSnapshotRetainsNonProviderPolicyChecks()
+    {
+        string path = Path.Combine(dir.FullName, "other-policy.db");
+        var originalCatalog = new Catalog();
+        originalCatalog.AddResource(new("tool", "first", 1, "v1", ""));
+        originalCatalog.SealPolicy(null, new());
+        Run run;
+        using (var original = new RunStore(path, catalog: originalCatalog))
+            run = original.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
+
+        var changedCatalog = new Catalog();
+        changedCatalog.AddResource(new("tool", "first", 1, "v2", ""));
+        changedCatalog.SealPolicy(null, new());
+        using var changed = new RunStore(path, catalog: changedCatalog);
+        Assert.False(changed.PolicyCurrent(run));
+    }
+
+    /// <summary>Only an exact legacy policy match can establish a provider snapshot.</summary>
+    [Fact]
+    public void LegacyRunRetainsCatalogWideRecoveryPolicy()
+    {
+        string path = Path.Combine(dir.FullName, "legacy-provider.db");
+        var originalCatalog = new Catalog();
+        originalCatalog.AddResource(new("provider", "first", 1, "v1", ""));
+        originalCatalog.SealPolicy(null, new());
+        Run run;
+        using (var original = new RunStore(path, catalog: originalCatalog))
+            run = original.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
+        using (var db = new SqliteConnection("Data Source=" + path))
+        {
+            db.Open();
+            using SqliteCommand command = db.CreateCommand();
+            command.CommandText = "DELETE FROM snapshot_providers; DELETE FROM provider_snapshots; "
+                + "UPDATE policies SET revision=$revision";
+            command.Parameters.AddWithValue("$revision", originalCatalog.PolicyRevision);
+            command.ExecuteNonQuery();
+        }
+        var changedCatalog = new Catalog();
+        changedCatalog.AddResource(new("provider", "first", 1, "v1", ""));
+        changedCatalog.AddResource(new("provider", "second", 1, "v1", ""));
+        changedCatalog.SealPolicy(null, new());
+        using (var changed = new RunStore(path, catalog: changedCatalog))
+        {
+            Assert.False(changed.PolicyCurrent(run));
+            Assert.Throws<InvalidOperationException>(
+                () => changed.DemandResource(run.RunId, "provider", "second")
+            );
+        }
+        using (var unchanged = new RunStore(path, catalog: originalCatalog))
+            Assert.True(unchanged.PolicyCurrent(run));
+        using var upgraded = new RunStore(path, catalog: changedCatalog);
+        Assert.True(upgraded.PolicyCurrent(run));
+        Assert.Throws<InvalidOperationException>(
+            () => upgraded.DemandResource(run.RunId, "provider", "second")
+        );
+    }
+
     /// <summary>Checks that an obsolete database requires a reset.</summary>
     [Fact]
     public void ObsoleteDevelopmentDatabaseRequiresExplicitReset()

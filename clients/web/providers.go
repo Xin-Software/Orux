@@ -23,6 +23,7 @@ type providerSetup struct {
 	Available       bool
 	Configured      []providerConfig
 	Notice, Problem string
+	Dynamic         string
 }
 
 type adminCommand []string
@@ -85,17 +86,31 @@ func (p *page) loadProviders(r *http.Request) {
 	}
 	p.Providers.Available = true
 	p.Providers.Configured = rows
-	switch r.URL.Query().Get("providerStatus") {
+	status := r.URL.Query().Get("providerStatus")
+	switch status {
 	case "saved":
-		p.Providers.Notice = "Saved. Restart the Orux server to apply changes. Then select Discover models."
+		p.Providers.Notice = "Saved. Select Discover models to check the connection."
+	case "deleted":
+		p.Providers.Notice = "Deleted the provider connection. Orux kept any stored API key."
+	case "published":
+		p.Providers.Problem = "A published workflow uses this provider. Change or unpublish the workflow before deletion."
+	case "unfinished":
+		p.Providers.Problem = "An unfinished run includes this provider in its snapshot. Wait for the run to finish or cancel it."
+	case "delete-failed":
+		p.Providers.Problem = "Could not delete the provider. Check the current connection and local server configuration."
 	case "missing":
-		p.Providers.Problem = "The connection was saved without its key. Set the API key below before restarting Orux."
+		p.Providers.Problem = "Orux saved the connection without its key. Set the API key below."
 	case "failed":
 		p.Providers.Problem = "Could not save. Check the connection name, endpoint and AI server configuration."
 	case "duplicate":
 		p.Providers.Problem = "That connection name already exists. Choose another name or update the existing key."
 	case "invalid":
 		p.Providers.Problem = "Check the connection name and endpoint. OpenAI requires an API key of up to 4096 characters."
+	default:
+		if name, ok := strings.CutPrefix(status, "dynamic-"); ok && identifier.MatchString(name) {
+			p.Providers.Dynamic = name
+			p.Providers.Problem = "A published workflow selects its provider dynamically. Deletion could cause that workflow to fail."
+		}
 	}
 }
 
@@ -120,6 +135,8 @@ func updateProvider(ctx context.Context, admin adminCommand, r *http.Request) st
 		return "invalid"
 	}
 	switch kind {
+	case "delete":
+		return deleteProvider(ctx, admin, name, endpoint, v("allowDynamic") == "yes")
 	case "openai", "key":
 		if strings.TrimSpace(key) == "" || len(key) > 4096 || strings.IndexFunc(key, unicode.IsControl) >= 0 {
 			return "invalid"
@@ -178,4 +195,29 @@ func updateProvider(ctx context.Context, admin adminCommand, r *http.Request) st
 		return "missing"
 	}
 	return "saved"
+}
+
+func deleteProvider(ctx context.Context, admin adminCommand, name, endpoint string, allowDynamic bool) string {
+	if endpoint == "" || len(endpoint) > 4096 {
+		return "delete-failed"
+	}
+	args := []string{"provider", "remove", name, "--yes", "--if-endpoint", endpoint}
+	if allowDynamic {
+		args = append(args, "--allow-dynamic")
+	}
+	err := admin.command(ctx, args...).Run()
+	if err == nil {
+		return "deleted"
+	}
+	if exit, ok := err.(*exec.ExitError); ok {
+		switch exit.ExitCode() {
+		case 2:
+			return "published"
+		case 3:
+			return "unfinished"
+		case 4:
+			return "dynamic-" + name
+		}
+	}
+	return "delete-failed"
 }

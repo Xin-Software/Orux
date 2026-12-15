@@ -42,7 +42,7 @@ for option in "$@"; do
     if [[ $option == --help || $option == -h ]]; then
         case ${1:-} in
             provider) echo 'orux provider add|edit [NAME [TYPE [ENDPOINT [CREDENTIAL-REFERENCE]]]]
-orux provider list [--json] | show NAME [--json] | test NAME [--json] | remove NAME --yes' ;;
+orux provider list [--json] | show NAME [--json] | test NAME [--json] | remove NAME --yes [--allow-dynamic]' ;;
             config) echo 'orux config show [--effective] | reference | path | get KEY | set KEY VALUE
 orux config validate | edit [--resume DRAFT] | migrate-env FILE' ;;
             auth) echo 'orux auth login NAME [--stdin] | logout NAME [--yes] | list | status | set REF [--stdin]' ;;

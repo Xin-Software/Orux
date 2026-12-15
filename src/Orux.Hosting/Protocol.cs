@@ -303,6 +303,7 @@ file sealed class RpcSession(
                 throw new RpcError(-32001, "initialize_required");
             if (bytes.Length > RequestLimit(method))
                 throw new RpcError(-32600, "request_too_large");
+            db.Catalog.Access.Providers?.Refresh();
             object? result = await Dispatch(method, p);
             message = new
             {

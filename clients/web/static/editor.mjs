@@ -887,15 +887,23 @@ export async function editor(root, base) {
       if (input) typedEditor().binding(panel,"Workflow input",input.contract || input,r.value,v=>set("value",v),r,inspect);
     }
     if (fields.includes("model")) {
+      const providers = catalog.providers || [];
+      const provider = providers.find(p => p.id === r.provider);
+      const choices = [
+        [providers.length ? "Select a provider connection" : "No provider connections available", ""],
+        ...providers.map(p => p.id).sort(),
+      ];
+      if (r.provider && !provider) choices.push([`${r.provider} (unavailable)`, r.provider]);
       field(
         panel,
         "Provider connection",
-        r.provider,
+        r.provider || "",
         (v) => {
           set("provider", v);
           inspect();
+          panel.querySelector('select[aria-label="Provider connection"]').focus();
         },
-        { list: [...(catalog.providers || []).map((p) => p.id), ...(typed?[]:refs)] },
+        { options: choices },
       );
       const input = field(
         panel,
@@ -904,30 +912,20 @@ export async function editor(root, base) {
         (v) => set("model", v),
         { list: typed?[]:refs },
       );
-      const status = el("p", "Model capabilities unknown until reported.");
-      panel.append(
-        button("Discover models", async () => {
-          const result = await rpc(base, "models", { provider: r.provider });
-          const dl = document.getElementById(input.getAttribute("list"));
-          for (const m of result.models || [])
-            dl.append(el("option", null, { value: m.id }));
-          status.textContent =
-            result.status +
-            " · " +
-            (result.models || [])
-              .map(
-                (m) =>
-                  m.id +
-                  " (tools: " +
-                  (m.capabilities?.toolCalling ?? "unknown") +
-                  ", structured: " +
-                  (m.capabilities?.structuredOutput ?? "unknown") +
-                  ")",
-              )
-              .join(", ");
-        }),
-        status,
-      );
+      const status = el("p", providers.length
+        ? "Model capabilities unknown until reported."
+        : "Check Resources → Providers or ask your server administrator.");
+      const discover = button("Discover models", async () => {
+        const result = await rpc(base, "models", { provider: r.provider });
+        const dl = document.getElementById(input.getAttribute("list"));
+        const models = result.models || [];
+        for (const m of models)
+          dl.append(el("option", null, { value: m.id }));
+        status.textContent =
+          `${result.status} · ${models.length} model${models.length === 1 ? "" : "s"} found.`;
+      });
+      discover.disabled = !provider;
+      panel.append(discover, status);
       const advanced = group(panel, "Inference settings");
       if (catalog.assistantPreviews && !["Custom Inference","Custom Agent"].includes(r.kind))
         field(advanced, "Show live response", r.streamResponse, v => set("streamResponse", v), { type: "checkbox" });
@@ -958,11 +956,7 @@ export async function editor(root, base) {
         if (k === "contextBytes") input.placeholder = "Inherit deployment and model limits";
         if (k === "temperature") input.step = "any";
       }
-      if (
-        catalog.providers?.find((p) => p.id === r.provider)?.capabilities
-          ?.supportsReasoning !== false ||
-        r.reasoningEffort
-      )
+      if (provider?.capabilities?.supportsReasoning !== false || r.reasoningEffort)
         field(
           advanced,
           "Reasoning effort",

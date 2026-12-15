@@ -40,7 +40,15 @@ var templates = template.Must(template.New("").Funcs(template.FuncMap{"isString"
 	var b bytes.Buffer
 	goldmark.Convert([]byte(s), &b)
 	return template.HTML(b.String())
-}, "last": func(a []M) int { return len(a) - 1 }, "key": profile.ID}).ParseFS(assets, "templates/*.html"))
+}, "last": func(a []M) int { return len(a) - 1 }, "key": profile.ID, "friendlyDate": friendlyDate}).ParseFS(assets, "templates/*.html"))
+
+func friendlyDate(value string) string {
+	date, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		return value
+	}
+	return date.Local().Format("Jan 2, 2006, 3:04 PM MST")
+}
 
 type app struct {
 	ticketUsed                 atomic.Bool

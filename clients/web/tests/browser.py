@@ -76,6 +76,12 @@ def launch(stack, args, **kwargs):
     return proc
 
 
+def expect_friendly_date(locator):
+    expect(locator).to_have_attribute("datetime", re.compile(r"^\d{4}-\d{2}-\d{2}T"))
+    expect(locator).not_to_have_text(re.compile(r"^\d{4}-\d{2}-\d{2}T"))
+    expect(locator).to_contain_text(re.compile(r"\b\d{4}\b"))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("web", type=Path)
@@ -229,8 +235,7 @@ def main():
             expect(page.locator("#feedback")).to_contain_text("Saved draft")
             if template == "Conversational agent":
                 page.locator(".drawflow-node").filter(has_text="Assistant").click()
-                page.get_by_label("Provider connection", exact=True).fill("testing")
-                page.get_by_label("Provider connection", exact=True).press("Tab")
+                page.get_by_label("Provider connection", exact=True).select_option("testing")
                 page.get_by_label("Model identifier", exact=True).fill("test-chat")
                 page.get_by_label("Model identifier", exact=True).press("Tab")
 
@@ -356,9 +361,36 @@ def main():
         page.get_by_role("button", name="approve", exact=True).click()
         expect(page).to_have_url(session_url)
         expect(page.locator("#snapshot")).to_contain_text("completed", timeout=15000)
-        page.get_by_role("link", name="Executions", exact=True).click()
-        page.locator("a.listrow").filter(has_text="request-review").first.click()
+        for answer in ("Ship again", "Ship once more", "Ship one last time"):
+            page.get_by_role("link", name="Sessions", exact=True).click()
+            page.get_by_label("Published workflow").select_option("request-review")
+            page.get_by_role("button", name="New session").click()
+            page.get_by_label("Answer", exact=True).fill(answer)
+            page.get_by_role("button", name="Start workflow", exact=True).click()
+            page.get_by_role("button", name="approve", exact=True).click()
+            expect(page.locator("#snapshot")).to_contain_text("completed", timeout=15000)
+
+        page.get_by_role("link", name="Workflows", exact=True).click()
+        workspace_nav = page.get_by_role("navigation", name="Workspace")
+        expect(workspace_nav.get_by_role("link", name="Executions", exact=True)).to_have_count(0)
+        workflow_card = page.locator('.workflow-card[data-workflow="request-review"]')
+        expect(workflow_card.locator(".recent-executions a")).to_have_count(3)
+        card_status = workflow_card.locator(".recent-executions .execution-status").first
+        expect(card_status).to_have_attribute("title", "completed")
+        expect(card_status.locator("svg")).to_be_visible()
+        expect(card_status.locator("svg use")).to_have_attribute(
+            "href", "/static/vendor/lucide-status.svg#circle-check"
+        )
+        expect_friendly_date(workflow_card.locator(".recent-executions time").first)
+        workflow_card.get_by_role("link", name="Show more", exact=True).click()
+        expect(page).to_have_url(re.compile(r"workflow=request-review"))
+        expect(page.locator(".execution-list a.listrow")).to_have_count(4)
+        expect(page.locator(".execution-list .execution-status").first).to_have_attribute("title", "completed")
+        expect_friendly_date(page.locator(".execution-list time").first)
+        page.locator(".execution-list a.listrow").first.click()
         expect(page.locator("#snapshot")).to_contain_text("completed", timeout=15000)
+        expect(page.locator("#snapshot .execution-status")).to_have_attribute("title", "completed")
+        expect_friendly_date(page.locator("#snapshot time").first)
         if args.without_topology:
             expect(page.locator("#snapshot")).to_contain_text(
                 "does not advertise pinned topology"
@@ -515,8 +547,7 @@ def main():
             library()
             create("browser-projected", "Projected callable outcomes", "Workflow Input and Return")
             page.get_by_role("button", name="Intelligent Dispatch", exact=True).click()
-            page.get_by_label("Provider connection", exact=True).fill("testing")
-            page.get_by_label("Provider connection", exact=True).press("Tab")
+            page.get_by_label("Provider connection", exact=True).select_option("testing")
             page.get_by_label("Model identifier", exact=True).fill("test-chat")
             page.get_by_label("Model identifier", exact=True).press("Tab")
             page.get_by_label("Prompt mode", exact=True).select_option("literal")
@@ -670,8 +701,7 @@ def main():
                 "dynamic-editor", "Configure a model and a question", "Workflow Input and Return"
             )
             page.get_by_role("button", name="Managed Inference", exact=True).click()
-            page.get_by_label("Provider connection", exact=True).fill("testing")
-            page.get_by_label("Provider connection", exact=True).press("Tab")
+            page.get_by_label("Provider connection", exact=True).select_option("testing")
 
             def open_settings():
                 page.locator("details:not([open]) > summary").filter(
@@ -859,7 +889,12 @@ def main():
         create("chat-test", "Test conversation", "Conversational agent")
         page.locator(".drawflow-node").filter(has_text="Assistant").click()
         page.get_by_role("button", name="Discover models").click()
-        expect(page.locator("#inspect")).to_contain_text("test-chat")
+        expect(page.locator('#inspect datalist option[value="test-chat"]')).to_have_count(1)
+        status = page.get_by_role("button", name="Discover models").locator(
+            "xpath=following-sibling::p[1]"
+        )
+        expect(status).to_have_text("available · 1 model found.")
+        expect(status).not_to_contain_text("test-chat")
         publish()
         page.get_by_role("link", name="Connections", exact=True).click()
         page.get_by_role("button", name="Open workspace").click()

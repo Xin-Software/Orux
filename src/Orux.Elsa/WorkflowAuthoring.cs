@@ -164,6 +164,7 @@ public sealed partial class WorkflowLibrary
     )
     {
         WorkflowDesign model = draft.Design.Deserialize<WorkflowDesign>(WorkflowDesign.Json)!;
+        using IDisposable? publication = action == "publish" ? BeginPublication(catalog) : null;
         string[] errors = model.Check(catalog);
         if (action == "check")
             return new { errors };
@@ -199,21 +200,7 @@ public sealed partial class WorkflowLibrary
         Catalog.LoadedWorkflow prepared = await Prepare(body, version);
         if (draft.Basis != active || invalidIds.Contains(id) || diagnostics.ContainsKey(path))
             throw new ApiError(409, "publication_conflict");
-        string temp = Path.Combine(location.Directory, "." + Guid.NewGuid().ToString("N") + ".tmp");
-        try
-        {
-            await File.WriteAllTextAsync(temp, body);
-            string? diskVersion = File.Exists(path) ? Hash(
-                Encoding.UTF8.GetString(Skills.ReadFile(path, 32768))
-            ) : null;
-            if (diskVersion != active)
-                throw new ApiError(409, "file_changed");
-            File.Move(temp, path, overwrite: active != null);
-        }
-        finally
-        {
-            File.Delete(temp);
-        }
+        await WriteDefinition(stored, active);
         WorkflowDraft published = store.PublishDraft(stored, draft);
         Remember(version, prepared, imported: true);
         catalog.Active[id] = version;

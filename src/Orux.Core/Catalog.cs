@@ -56,7 +56,7 @@ public sealed class Catalog
     internal bool Grants(BlockDescriptor descriptor) => descriptor.GrantType == null ||
         Resources.Any(r => r.Type == descriptor.GrantType && r.Id == descriptor.GrantId);
 
-    internal CatalogGrants Access { get; } = new();
+    internal CatalogResources Access { get; } = new();
 
     internal bool Permits(string owner, string key) => Access.Permits(owner, key);
 
@@ -106,7 +106,6 @@ public sealed class Catalog
         if (!toolGrants.Add(grant))
             throw new InvalidDataException($"Duplicate tool grant {grant}");
     }
-    private readonly Dictionary<(string Type, string Id), Resource> resources = [];
     private bool sealedPolicy;
     /// <summary>Adds all resource metadata supplied by a provider.</summary>
     public void RegisterResources(IResourceProvider provider)
@@ -222,15 +221,21 @@ public sealed class Catalog
 
     /// <summary>Gets the fingerprint of the sealed host capability policy.</summary>
     public string PolicyRevision { get; private set; } = "";
+    internal string RunPolicyRevision { get; private set; } = "";
     internal void SealPolicy(string? endpoint, ExecutionLimits limits)
     {
         sealedPolicy = true;
         Limits = limits;
         PolicyRevision = CatalogContracts.Revision(Resources, endpoint, limits);
+        RunPolicyRevision = CatalogContracts.Revision(
+            Resources.Where(resource => resource.Type != "provider"),
+            endpoint,
+            limits
+        );
     }
 
     internal Resource? ToolResource(string key) =>
-        resources.GetValueOrDefault(("tool", key));
+        Access.Find("tool", key);
 
     internal string? ToolRevision(string key) =>
         TryCallable(key, out CallableWorkflow? callable)
@@ -241,16 +246,14 @@ public sealed class Catalog
         CatalogContracts.Tools(this, owner);
 
     /// <summary>Gets all registered resources.</summary>
-    public IEnumerable<Resource> Resources => resources.Values;
+    public IEnumerable<Resource> Resources => Access.Registered;
     /// <summary>Registers a resource with an optional explicit discovery grant.</summary>
     public void AddResource(Resource resource, bool requiresExplicitGrant = false)
     {
-        if (sealedPolicy || !resources.TryAdd((resource.Type, resource.Id), resource))
+        if (sealedPolicy || !Access.Register(resource, requiresExplicitGrant))
             throw new InvalidOperationException(
                 $"Resource registration failed: {resource.Type}/{resource.Id}"
             );
-        if (requiresExplicitGrant)
-            Access.Require(resource.Type + "/" + resource.Id);
     }
 
     /// <summary>Gets the resources and available callable workflows visible to an owner.</summary>
@@ -313,8 +316,30 @@ public sealed class Catalog
     }
 }
 
-internal sealed class CatalogGrants
+internal sealed class CatalogResources
 {
+    private volatile Dictionary<(string Type, string Id), Resource> entries = [];
+    internal IProviderLifecycle? Providers { get; set; }
+    internal IEnumerable<Resource> Registered => entries.Values;
+    internal Resource? Find(string type, string id) => entries.GetValueOrDefault((type, id));
+
+    internal bool Register(Resource resource, bool requiresExplicitGrant)
+    {
+        if (!entries.TryAdd((resource.Type, resource.Id), resource))
+            return false;
+        if (requiresExplicitGrant)
+            explicitGrants.Add(resource.Type + "/" + resource.Id);
+        return true;
+    }
+
+    internal void ReplaceProviders(IEnumerable<Resource> providers)
+    {
+        var next = entries.Where(pair => pair.Key.Type != "provider").ToDictionary();
+        foreach (Resource provider in providers)
+            next.Add(("provider", provider.Id), provider);
+        entries = next;
+    }
+
     internal string? Owner { get; private set; }
     private HashSet<string>? resources;
 
@@ -331,7 +356,6 @@ internal sealed class CatalogGrants
         For(owner)?.Contains(key) ?? !explicitGrants.Contains(key);
 
     private readonly HashSet<string> explicitGrants = [];
-    internal void Require(string key) => explicitGrants.Add(key);
 }
 
 internal static class CatalogContracts

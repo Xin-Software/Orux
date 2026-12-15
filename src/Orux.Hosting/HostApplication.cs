@@ -69,6 +69,8 @@ public static class HostApplication
         HostStorage.Register(builder, config, catalog, directory, limits);
         WebApplication app = builder.Build();
         HostCredentials.UseAuthentication(app, token);
+        if (config["Installed"] == "true")
+            LiveProviders.Configure(app, catalog, modules);
         ServiceRoutes.Map(app, modules, ingress);
         ServiceRoutes.MapResources(app, catalog, types);
         ServiceRoutes.MapMetrics(app);
@@ -564,7 +566,7 @@ file static class EngineStorage
     }
 }
 
-file static class HostStorage
+internal static class HostStorage
 {
     internal static FileStream Lock(string directory) =>
         new(

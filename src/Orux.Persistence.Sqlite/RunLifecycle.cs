@@ -10,13 +10,19 @@ public sealed partial class RunStore
     public bool PolicyCurrent(Run run)
     {
         lock (writer.Sync)
-            return InvocationPolicyCurrent(run.RunId) && (Catalog.Builtins.GetValueOrDefault(
-                run.Workflow
-            ) == run.WorkflowVersion || Catalog.Known(run.WorkflowVersion)) &&
-                writer.Scalar(
-                    "SELECT revision FROM policies WHERE run=$0",
-                    run.RunId
-                ) as string == Catalog.PolicyRevision;
+        {
+            if (!InvocationPolicyCurrent(run.RunId) || !(
+                Catalog.Builtins.GetValueOrDefault(run.Workflow) == run.WorkflowVersion
+                || Catalog.Known(run.WorkflowVersion)
+            ))
+                return false;
+            string expected = HasProviderSnapshot(run.RunId)
+                ? Catalog.RunPolicyRevision : Catalog.PolicyRevision;
+            return writer.Scalar(
+                "SELECT revision FROM policies WHERE run=$0",
+                run.RunId
+            ) as string == expected && ProviderSnapshotCurrent(run.RunId);
+        }
     }
 
     /// <summary>Finds an existing run with the same admission key and fingerprint.</summary>
@@ -74,6 +80,7 @@ public sealed partial class RunStore
 
     private Run InsertRun(string owner, Submission input)
     {
+        Catalog.Access.Providers?.Refresh();
         string id = Guid.NewGuid().ToString("N");
         writer.Exec(
             "INSERT INTO runs(id,owner,key,workflow,version,prompt,state,created,result,session,"
@@ -109,7 +116,8 @@ public sealed partial class RunStore
         if (Catalog.Access.For(owner) is { } grants)
             SaveScope(id, "", grants);
         writer.Exec("INSERT INTO admissions VALUES($0,$1)", id, input.Fingerprint);
-        writer.Exec("INSERT INTO policies VALUES($0,$1)", id, Catalog.PolicyRevision);
+        SaveProviderSnapshot(id, owner);
+        writer.Exec("INSERT INTO policies VALUES($0,$1)", id, Catalog.RunPolicyRevision);
         writer.Changed(id);
         writer.AfterCommit(Wake);
         return Get(owner, id);
@@ -454,8 +462,7 @@ public sealed partial class RunStore
     {
         if (Convert.ToInt64(
             writer.Scalar(
-            "SELECT count(*) FROM runs WHERE state IN ('queued','running','resuming','suspended',"
-                + "'cancelling')"
+            "SELECT count(*) FROM runs WHERE " + Unfinished
         )
         ) >= 256)
             throw new ApiError(429, "capacity");

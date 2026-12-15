@@ -19,7 +19,7 @@ Open the private link that Orux Web prints. Select **Use local workstation** on 
 Air reloads the browser after web edits. Restart the script after server edits.
 Press Ctrl+C to stop both processes.
 Use [Resources → Providers](first-ai-conversation.md#set-up-a-provider-in-orux-web) to configure a development provider.
-Restart the script after saving a provider or key. Air only reloads the web client.
+The AI server picks up saved providers and keys without a restart. Reload an open editor to refresh its list.
 Use separate browser profiles for concurrent Orux Web instances. Browsers share cookies across ports.
 
 The script stores configuration, credentials and data under `~/.local/share/orux-dev`.

@@ -89,6 +89,7 @@ public sealed class AiModule(params IInferenceProvider[] additionalProviders)
         IInferenceProvider[] providers = Providers(catalog.Secrets, config);
         var connections = new ProviderConnections(config, providers, catalog.Secrets);
         connections.Register(catalog);
+        services.AddSingleton<Action<IConfiguration>>(next => connections.Reload(next, catalog));
         services.AddSingleton(_ => connections);
         services.AddSingleton<IModelDiscovery>(sp => sp.GetRequiredService<ProviderConnections>());
         var models = new Models(mode, catalog, config, providers);

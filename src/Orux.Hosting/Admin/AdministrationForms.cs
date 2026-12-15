@@ -22,7 +22,9 @@ internal static partial class Administration
     internal static void EditTable(
         InstallPaths paths,
         IReadOnlyList<IOruxModule> modules,
-        Action<TomlTable> change
+        Action<TomlTable> change,
+        bool providerChange = false,
+        Action<Action>? guard = null
     )
     {
         using FileStream held = PrivateFiles.Lock(Path.Combine(paths.ConfigDir, ".config.lock"));
@@ -44,13 +46,21 @@ internal static partial class Administration
                 candidate
             );
             Validate(new ConfigurationBuilder().AddInMemoryCollection(proposed).Build(), modules);
-            PrivateFiles.Write(paths.Config, bytes);
+            void Save() => PrivateFiles.Write(paths.Config, bytes);
+            if (guard == null)
+                Save();
+            else
+                guard(Save);
         }
         finally
         {
             File.Delete(candidate);
         }
-        Console.WriteLine("Configuration saved. Run orux restart to apply.");
+        Console.WriteLine(
+            providerChange
+                ? "Provider configuration saved."
+                : "Configuration saved. Run orux restart to apply."
+        );
     }
 
     internal static TomlTable Section(TomlTable parent, string name)
@@ -108,20 +118,34 @@ internal sealed class ProviderCommands(
             return List(args, json);
         if (args is ["provider", "test", var name])
             return await Test(name, json);
-        if (args is ["provider", "remove", var remove, "--yes"])
+        if (args is ["provider", "remove", var remove, "--yes", .. var options])
         {
+            bool confirmed = options.LastOrDefault() == "--allow-dynamic";
+            if (confirmed)
+                options = options[..^1];
+            if (options is not ([] or ["--if-endpoint", _]))
+                throw new InvalidDataException("Invalid provider removal options.");
             EditTable(
                 paths,
                 modules,
-                t =>
-                {
-                    if (!Section(t, "providers").Remove(remove))
-                        throw new InvalidDataException("Unknown provider connection.");
-                }
+                t => Remove(Section(t, "providers"), remove, options.LastOrDefault()),
+                providerChange: true,
+                guard: save => ProviderRemoval.Remove(paths, remove, confirmed, save)
             );
             return 0;
         }
         return await Edit(args);
+    }
+
+    private void Remove(TomlTable providers, string name, string? expected)
+    {
+        if (!providers.TryGetValue(name, out object? value) || value is not TomlTable entry)
+            throw new InvalidDataException("Unknown provider connection.");
+        string endpoint = entry.TryGetValue("base_url", out object? url)
+            ? (string)url : adapters[(string)entry["type"]].type.Endpoint.ToString();
+        if (expected != null && endpoint != expected)
+            throw new InvalidDataException("Connection changed. Retry removal.");
+        providers.Remove(name);
     }
 
     private static string Credential(IConfigurationSection c)
@@ -275,7 +299,8 @@ internal sealed class ProviderCommands(
                     table["credential"] = credential;
                 else
                     table.Remove("credential");
-            }
+            },
+            providerChange: true
         );
     }
 

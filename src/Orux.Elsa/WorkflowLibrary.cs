@@ -71,8 +71,7 @@ public sealed partial class WorkflowLibrary(
                 store.RecordDefinition(new(name, version, body, file), false);
                 await new WorkflowImporter(scopes).Import(body, version);
             }
-        Directory.CreateDirectory(location.Directory);
-        Skills.CheckPath(location.Directory);
+        EnsureDirectory(location);
         catalog.LoadRevision = LoadRevision;
         catalog.ReadContract = LoadContract;
         catalog.CallableRevisions = store.CallableRevisions;
@@ -210,6 +209,7 @@ public sealed partial class WorkflowLibrary(
         string id = file.Id;
         try
         {
+            using IDisposable? publication = BeginPublication(catalog);
             Catalog.LoadedWorkflow loaded = await Prepare(file.Body, file.Version);
             if (!files.Contains(
                 new WorkflowFileReference(file.Id, file.Version, file.Path)
@@ -272,6 +272,34 @@ public sealed record WorkflowDirectory(string Directory, int CacheEntries = 16);
 
 internal static class WorkflowDefinitionFiles
 {
+    internal static IDisposable? BeginPublication(Catalog catalog) =>
+        catalog.Access.Providers?.BeginPublication();
+
+    internal static void EnsureDirectory(WorkflowDirectory location)
+    {
+        Directory.CreateDirectory(location.Directory);
+        Skills.CheckPath(location.Directory);
+    }
+
+    internal static async Task WriteDefinition(DefinitionFile file, string? active)
+    {
+        string temp = file.Path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllTextAsync(temp, file.Body);
+            string? diskVersion = File.Exists(file.Path) ? Hash(
+                Encoding.UTF8.GetString(Skills.ReadFile(file.Path, 32768))
+            ) : null;
+            if (diskVersion != active)
+                throw new ApiError(409, "file_changed");
+            File.Move(temp, file.Path, overwrite: active != null);
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
+    }
+
     internal static string Hash(string body) =>
         "local-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(body)));
 
@@ -289,8 +317,7 @@ internal static class WorkflowDefinitionFiles
         out string[] paths
     )
     {
-        Directory.CreateDirectory(location.Directory);
-        Skills.CheckPath(location.Directory);
+        EnsureDirectory(location);
         var entries = new Dictionary<string, List<DefinitionFile>>();
         paths = Directory.EnumerateFiles(location.Directory, "*.json")
             .Take(257).Order().ToArray();
