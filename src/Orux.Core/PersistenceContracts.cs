@@ -87,6 +87,14 @@ public interface IResourceAccounting
     /// <summary>Gets usage for a run and optionally its descendants.</summary>
     Usage GetUsage(string owner, string run, bool inclusive = true);
 
+    /// <summary>Applies the remaining shared budget and reserves the resulting limit.</summary>
+    ModelReservation ReserveModel(
+        string run,
+        int inputCap,
+        OutputLimit output,
+        IReadOnlyList<PromptPart>? prompt = null
+    );
+
     /// <summary>Reserves capacity for a model attempt and returns the attempt identifier.</summary>
     string Reserve(
         string run,

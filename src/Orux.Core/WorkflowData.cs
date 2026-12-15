@@ -542,7 +542,7 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
         )
         ),
             ["temperature"] = Range("number", 0, 2),
-            ["maxOutputTokens"] = Range("integer", 1, 16384),
+            ["maxOutputTokens"] = Range("integer", 1, int.MaxValue),
             ["contextBytes"] = Range("integer", 256, ExecutionLimits.MaximumContextBytes)
         };
     private static ValueSchema ResourceList() => ValueSchema.Compile(

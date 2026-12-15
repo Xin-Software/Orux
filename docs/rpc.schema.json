@@ -112,7 +112,7 @@
             "properties": {
               "method": {
                 "const": "initialize",
-                "description": "Effective request bytes inherit capacity.requestBytes. Explicit activity, model and provider limits may narrow it. inferenceBudget reports calls, cumulativeInput, cumulativeOutput and reuseSettledReservations for each execution tree. Estimated input tokens can differ from provider usage."
+                "description": "Effective request bytes inherit capacity.requestBytes. Explicit activity, model and provider limits may narrow it. inferenceBudget reports calls, cumulativeInput, cumulativeOutput and reuseSettledReservations for each execution tree. Null token budgets impose no cumulative limit. Estimated input tokens can differ from provider usage."
               }
             }
           },
@@ -1821,7 +1821,10 @@
           "type": "string"
         },
         "maxOutputTokens": {
-          "type": "integer"
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "contextBytes": {
           "type": "integer"

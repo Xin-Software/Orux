@@ -133,8 +133,11 @@ def provider(state):
                 "Connections__local__type": "ollama", "Connections__local__base_url": f"http://127.0.0.1:{server.server_port}/v1"}) as api:
             for name in names:
                 publish(api, graph(api, name, "Custom Inference", model=name))
-                rid = api("run/submit", workflow=name, input={"value": context("hello")}, idempotencyKey=name)["runId"]
+                prompt = "hello " * 300 if name == "window" else "hello"
+                rid = api("run/submit", workflow=name, input={"value": context(prompt)}, idempotencyKey=name)["runId"]
                 result = finish(api, rid, "failed" if name == "window" else "uncertain")
+                if name == "window":
+                    assert result["reason"] == "token_window_limit", result
                 assert not result.get("result"), result
                 if name in ("length", "unknown", "error"):
                     assert result["reason"] == "provider_response_limit", result
@@ -162,13 +165,25 @@ def provider(state):
 
 def planning(state):
     requests = []
+    ceilings = []
+    (state / "models.dev.json").write_text(json.dumps({
+        "openai": {"models": {"cached": {"limit": {"context": 16384, "output": 300}},
+                               "discovered": {"limit": {"output": 200}}}}
+    }))
 
     class Provider(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
+        def do_GET(self):
+            assert self.path == "/v1/models"
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"data":[{"id":"discovered","max_output_tokens":400}]}')
+
         def do_POST(self):
             data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            ceilings.append(data.get("max_completion_tokens"))
             requests.append(data["messages"])
             completed = sum(m["role"] == "tool" for m in data["messages"])
             message = dict(role="assistant", content="ok")
@@ -176,9 +191,10 @@ def planning(state):
                 message = dict(role="assistant", tool_calls=[dict(id="call-" + str(completed), type="function",
                     function=dict(name=data["tools"][0]["function"]["name"], arguments='{"input":"ok"}'))])
             tokens = 500 if data["model"] == "underestimate" else 8
+            output = 7000 if data["model"] == "long-answer" else 1
             body = json.dumps(dict(id="r", object="chat.completion", model=data["model"], created=1700000000,
                 choices=[dict(index=0, message=message, finish_reason="tool_calls" if "tool_calls" in message else "stop")],
-                usage=dict(prompt_tokens=tokens, completion_tokens=1, total_tokens=tokens + 1))).encode()
+                usage=dict(prompt_tokens=tokens, completion_tokens=output, total_tokens=tokens + output))).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -189,21 +205,24 @@ def planning(state):
         Thread(target=server.serve_forever, daemon=True).start()
         profiles = state / "models.json"
         settings = dict(inherit={}, narrow=dict(ContextBytes=131072), cap=dict(InputCap=512),
+                        cached=dict(OutputCap=500), discovered=dict(OutputCap=500), activity={},
                         underestimate={}, conversation={}, windowed=dict(ContextTokens=512))
+        settings["long-answer"] = {}
         profiles.write_text(json.dumps([dict(Id=k, Model=k, Provider="openai", SimulatorPort=server.server_port,
             Workflows=[k], **v) for k, v in settings.items()]))
         config = {"ORUX_MODEL_PROFILES": str(profiles), "Connections__local__type": "ollama",
                   "Connections__local__base_url": f"http://127.0.0.1:{server.server_port}/v1"}
         with host(state, True, configuration=config) as api:
-            assert api("initialize")["inferenceBudget"] == dict(calls=12, cumulativeInput=65536,
-                cumulativeOutput=4096, reuseSettledReservations=True)
+            assert api("initialize")["inferenceBudget"] == dict(calls=12, cumulativeInput=None,
+                cumulativeOutput=None, reuseSettledReservations=True)
             for name in settings:
                 if name == "conversation":
                     agent = dict(row("chat", "Managed Agent", "", [route("done", "Done", "ret")]),
                                  model=name, history=True, value=ref("ports.entry.done"))
                     publish(api, typed_graph(name, [agent, ret("ret", "ports.chat.done")]))
                 else:
-                    publish(api, graph(api, name, "Custom Inference", model=name))
+                    options = {"maxOutputTokens": 32768} if name == "activity" else {}
+                    publish(api, graph(api, name, "Custom Inference", model=name, **options))
             tool = typed_graph("echo-value", [ret("ret", "ports.entry.done")])
             binding = "workflow:echo-value@" + publish(api, tool)["basis"]
             publish(api, graph(api, "loops", "Custom Agent", provider="local", model="loops", tools=[binding]))
@@ -224,13 +243,21 @@ def planning(state):
                 assert usage["calls"] == int(success), usage
                 return usage
 
+            usage = invoke("long-answer", "hello")
+            assert ceilings[-1] is None and usage["reportedOutput"] == 7000
+            assert not usage["reservedOutput"] and not usage["unsettled"]
+            invoke("cached", "hello")
+            invoke("discovered", "hello")
+            invoke("activity", "hello")
+            assert ceilings[-3:] == [300, 400, 32768], ceilings[-3:]
             usage = invoke("underestimate", "hello")
             assert usage["reservedInput"] < 100 and usage["reportedInput"] == 500 and not usage["unsettled"], usage
             assert invoke("cap", "hello")["reservedInput"] == 512
             invoke("cap", "hello " * 600, False, "long")
             invoke("windowed", "hello", False, "image", True)
             invoke("windowed", "hello " * 500, False, "long")
-            invoke("windowed", "hello")
+            usage = invoke("windowed", "hello")
+            assert ceilings[-1] == 512 - usage["reservedInput"]
             invoke("inherit", "public int Sum(int a, int b) => a + b;\n" * 2400, key="code")
             invoke("inherit", "x" * 130888, key="near")
             invoke("inherit", "x" * 130889, False, key="over")
@@ -250,6 +277,20 @@ def planning(state):
                 chat(i)
             assert len(requests[-1]) == 37, len(requests[-1])
             assert all(m["role"] == ("user" if i % 2 == 0 else "assistant") for i, m in enumerate(requests[-1]))
+        limits = state / "limits.json"
+        limits.write_text(json.dumps(dict(CumulativeOutput=6)))
+        with host(state, True, configuration=dict(config, ORUX_LIMITS=str(limits))) as api:
+            rid = api("run/submit", workflow="loops", input={"value": context("hello")},
+                      idempotencyKey="finite")["runId"]
+            finish(api, rid)
+            assert ceilings[-6:] == [6, 5, 4, 3, 2, 1], ceilings[-6:]
+            assert all(e["outputLimitSource"] == "execution" for e in records(api, rid, "models"))
+        limits.write_text(json.dumps(dict(CumulativeOutput=3)))
+        with host(state, True, configuration=dict(config, ORUX_LIMITS=str(limits))) as api:
+            rid = api("run/submit", workflow="loops", input={"value": context("hello")},
+                      idempotencyKey="exhausted")["runId"]
+            assert finish(api, rid, "failed")["reason"] == "output_budget_limit"
+            assert api("usage/get", runId=rid)["calls"] == 3
         with host(state, True, configuration=dict(config, ORUX_REQUEST_BYTES="262144")) as api:
             for name in ("inherit", "named", "narrow", "explicit"):
                 invoke(name, large, name in ("inherit", "named"), "raised")

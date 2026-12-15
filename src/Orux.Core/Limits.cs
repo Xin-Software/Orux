@@ -14,8 +14,8 @@ namespace Orux.Core;
 /// <param name="ReuseSettledReservations">Whether settled reservations can be reused.</param>
 public sealed record ExecutionLimits(
     int Calls = 12,
-    int CumulativeInput = 65536,
-    int CumulativeOutput = 4096,
+    int? CumulativeInput = null,
+    int? CumulativeOutput = null,
     int Activities = 128,
     int Tools = 8,
     int RunAgeSeconds = 3600,
@@ -46,8 +46,8 @@ public sealed record ExecutionLimits(
     public static ExecutionLimits Validate(ExecutionLimits limits)
     {
         bool invalidBudget = limits.Calls is < 1 or > 64
-            || limits.CumulativeInput is < 1 or > 1048576
-            || limits.CumulativeOutput is < 1 or > 16384;
+            || limits.CumulativeInput is < 1
+            || limits.CumulativeOutput is < 1;
         bool invalidExecution = limits.Activities is < 1 or > 512 || limits.Tools is < 1 or > 64
             || limits.RunAgeSeconds is < 1 or > 86400 || limits.ProviderSeconds is < 1 or > 120;
         if (invalidBudget || invalidExecution)

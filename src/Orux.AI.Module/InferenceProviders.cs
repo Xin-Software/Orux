@@ -17,6 +17,8 @@ namespace Orux.AI;
 /// <param name="ContextTokens">The model's context limit, when known.</param>
 /// <param name="UsageReporting">How the provider reports token usage.</param>
 /// <param name="Session">Who manages the inference session.</param>
+/// <param name="MaxOutputTokens">The model output ceiling, when known.</param>
+/// <param name="RequiresOutputLimit">Whether the protocol requires an output ceiling.</param>
 /// <param name="RequestBytes">Optional request limit in bytes.</param>
 public sealed record InferenceCapabilities(
     string ToolCalling = "model-dependent",
@@ -26,9 +28,19 @@ public sealed record InferenceCapabilities(
     int? ContextTokens = null,
     string UsageReporting = "unknown",
     string Session = "client-managed",
-    int? RequestBytes = null
+    int? RequestBytes = null,
+    int? MaxOutputTokens = null,
+    bool RequiresOutputLimit = false
 )
 {
+    internal InferenceCapabilities ForProfile(ModelConfig profile) => this with
+    {
+        ContextTokens = profile.ContextTokens is { } window
+            ? Math.Min(window, ContextTokens ?? window)
+            : ContextTokens,
+        RequestBytes = EffectiveBytes(profile.ContextBytes),
+    };
+
     internal int EffectiveBytes(int? profile = null) =>
         Math.Min(
             Capacity.Current.RequestBytes,
@@ -111,7 +123,9 @@ public interface INamedInferenceProvider : IInferenceProvider
 
 internal abstract class ChatCompletionsProvider
 {
-    public async Task<IReadOnlyList<string>?> DiscoverModels(
+    internal abstract Connection ProfileConnection(ModelConfig profile);
+
+    internal async Task<Dictionary<string, ModelLimits>> DiscoverLimits(
         Uri endpoint,
         string? key,
         HttpClient http,
@@ -125,7 +139,13 @@ internal abstract class ChatCompletionsProvider
         response.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
         return doc.RootElement.GetProperty("data").EnumerateArray().Take(256)
-            .Select(m => m.GetProperty("id").GetString()).OfType<string>().ToArray();
+            .Where(
+                m => m.ValueKind == JsonValueKind.Object
+                    && m.TryGetProperty("id", out JsonElement id)
+                    && id.ValueKind == JsonValueKind.String
+            )
+            .DistinctBy(m => m.GetProperty("id").GetString())
+            .ToDictionary(m => m.GetProperty("id").GetString()!, ModelLimits.Read);
     }
 
     public IChatClient Connect(string model, Uri endpoint, string? key, HttpClient transport) =>
@@ -158,17 +178,21 @@ internal sealed class OllamaProvider(IConfiguration config)
     public string Id => "ollama";
     public InferenceCapabilities Describe(string model) =>
         new(Streaming: "supported", UsageReporting: "reported");
-    public (Func<IChatClient>, string) Prepare(ModelConfig profile)
+    internal override Connection ProfileConnection(ModelConfig profile)
     {
         if (profile.CredentialEnvironment != null || profile.SimulatorPort != null)
             throw new InvalidDataException("Ollama requires a local endpoint without credentials");
         if (!int.TryParse(config["ORUX_OLLAMA_PORT"] ?? "11434", out int port)
             || port is < 1 or > 65535)
             throw new InvalidDataException("Invalid ORUX_OLLAMA_PORT");
-        return (
-            () => Client(profile.Model, "ollama", new Uri($"http://127.0.0.1:{port}/v1/")),
-            $"/loopback/{port}"
-        );
+        Uri endpoint = new($"http://127.0.0.1:{port}/v1/");
+        return new(profile.Id, this, endpoint, null, null, Profile: true);
+    }
+
+    public (Func<IChatClient>, string) Prepare(ModelConfig profile)
+    {
+        Uri endpoint = ProfileConnection(profile).Endpoint;
+        return (() => Client(profile.Model, "ollama", endpoint), $"/loopback/{endpoint.Port}");
     }
 }
 
@@ -186,10 +210,10 @@ internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration con
         UsageReporting: "reported"
     );
     public string DefaultCredential => "OPENAI_API_KEY";
-    public (Func<IChatClient>, string) Prepare(ModelConfig profile)
+    internal override Connection ProfileConnection(ModelConfig profile)
     {
         string key;
-        Uri? endpoint = null;
+        Uri endpoint = DefaultEndpoint;
         if (profile.SimulatorPort is { } port)
         {
             if (port is < 1 or > 65535 || profile.CredentialEnvironment != null)
@@ -197,17 +221,23 @@ internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration con
                     "Simulator must use a loopback port and no credential reference"
                 );
             key = "offline-simulator";
-            endpoint = new($"http://127.0.0.1:{port}/v1");
+            endpoint = new($"http://127.0.0.1:{port}/v1/");
         }
         else
         {
             key = Credential(profile);
         }
+        return new(profile.Id, this, endpoint, profile.CredentialEnvironment, key, Profile: true);
+    }
+
+    public (Func<IChatClient>, string) Prepare(ModelConfig profile)
+    {
+        Connection connection = ProfileConnection(profile);
         return (CreateClient, "");
 
         IChatClient CreateClient()
         {
-            IChatClient client = Client(profile.Model, key, endpoint);
+            IChatClient client = Client(profile.Model, connection.Secret!, connection.Endpoint);
             if (profile.Model == "gpt-6-luna")
                 client = client.AsBuilder().ConfigureOptions(
                     options =>

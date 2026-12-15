@@ -32,6 +32,7 @@ class ContextFixture(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.messages.append(body["messages"])
+        self.server.output_limit = body.get("max_completion_tokens")
         self.server.models = getattr(self.server, "models", []) + [body["model"]]
         if body.get("stream"):
             self.send_response(200)
@@ -615,25 +616,24 @@ def exercise(directory, live_model=None, simulator=None):
                 and len(simulator.models) == count
             )
             only_agent["data"]["variables"][0]["initialValue"] = "local"
-            for setting, value in [
-                ("reasoningEffort", "high"),
-                ("maxOutputTokens", 16384),
-            ]:
-                rejected = json.loads(json.dumps(only_agent))
-                rejected["id"] = "dynamic-reject-" + setting
-                next(r for r in rejected["rows"] if r["id"]=="answer")["inferenceSettings"][setting] = {
-                    "kind": "literal",
-                    "value": value,
-                }
-                publish_typed(rejected)
-                denied = execute(
-                    rpc("session/start", workflow=rejected["id"])["sessionId"],
-                    "out of budget or unsupported",
-                )
-                assert denied["state"] == "failed" and len(simulator.models) == count, (
-                    setting,
-                    denied,
-                )
+            rejected = json.loads(json.dumps(only_agent))
+            rejected["id"] = "dynamic-reject-reasoningEffort"
+            answer = next(r for r in rejected["rows"] if r["id"] == "answer")
+            answer["inferenceSettings"]["reasoningEffort"] = {"kind": "literal", "value": "high"}
+            publish_typed(rejected)
+            sid = rpc("session/start", workflow=rejected["id"])["sessionId"]
+            denied = execute(sid, "unsupported")
+            assert denied["state"] == "failed" and len(simulator.models) == count, denied
+
+            bounded = json.loads(json.dumps(only_agent))
+            bounded["id"] = "dynamic-output-limit"
+            answer = next(r for r in bounded["rows"] if r["id"] == "answer")
+            answer["inferenceSettings"]["maxOutputTokens"] = {"kind": "literal", "value": 32768}
+            publish_typed(bounded)
+            sid = rpc("session/start", workflow=bounded["id"])["sessionId"]
+            assert execute(sid, "explicit limit")["state"] == "completed"
+            assert len(simulator.models) == count + 1 and simulator.output_limit == 32768
+
             for name, literal in [
                 ("temperature", 3),
                 ("reasoningEffort", "unknown"),

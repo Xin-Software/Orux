@@ -21,8 +21,9 @@ public sealed partial class RunStore
                 """
                 SELECT a.id,a.run,a.visit,a.block,a.state,a.started,a.settled,a.provider,a.model,
                     a.input_cap,a.output_cap,a.input,a.output,d.cached,d.reasoning,
-                    a.duration,a.finish,p.availability,q.availability
+                    a.duration,a.finish,p.availability,q.availability,l.source
                 FROM attempts a
+                LEFT JOIN output_limits l ON l.attempt=a.id
                 LEFT JOIN usage_detail d ON d.attempt=a.id
                 LEFT JOIN model_evidence p ON p.attempt=a.id AND p.direction='request'
                 LEFT JOIN model_evidence q ON q.attempt=a.id AND q.direction='response'
@@ -100,7 +101,8 @@ public sealed partial class RunStore
                         r,
                         18
                     ) ?? "unavailable"
-                ),
+                )
+                { OutputLimitSource = Text(r, 19) },
                 run,
                 cursor,
                 limit + 1

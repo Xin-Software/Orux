@@ -25,18 +25,36 @@ Leave the activity and model profile `contextBytes` unset to inherit `capacity.r
 | Token or call setting | Default | Scope |
 |---|---:|---|
 | `limits.max_calls` | 12 | Provider attempts across the root and all descendants |
-| `limits.max_input_tokens` | 65536 | Cumulative input tokens across that tree |
-| `limits.max_output_tokens` | 4096 | Cumulative output tokens across that tree |
+| `limits.max_input_tokens` | unset | Cumulative input tokens across that tree |
+| `limits.max_output_tokens` | unset | Cumulative output tokens across that tree |
 | `limits.reuse_settled_reservations` | true | Return confirmed unused input and output reservations to the tree |
 | Profile `inputCap` | unset | Optional input reservation and estimated admission ceiling per request |
 | Profile `contextTokens` | unknown | Total model window, narrowed by known provider metadata |
-| Profile `outputCap` or named connection activity `maxOutputTokens` | 256 | Requested output ceiling per attempt |
+| Profile `outputCap` or activity `maxOutputTokens` | Automatic | Requested output ceiling per attempt |
 
-The defaults allow an agent to use its eight ordinary tool calls with room for a final answer and some management work. Each management request also spends the shared budget. Large repeated prompts can exhaust the cumulative input allowance even when each fits the byte limit. Raising the byte ceiling alone leaves the token budget unchanged.
+### Automatic output length
+
+Clear **Maximum output tokens** under **Inference settings** to use Automatic. Orux omits the output parameter when the provider can choose the response length. The provider may choose a default below the model maximum.
+
+Orux applies the lowest applicable limit before each call. These limits include the activity maximum, profile maximum, available context, model maximum and remaining execution budget. A protocol that requires a limit needs a known ceiling. Orux rejects the request when no ceiling exists.
+
+Open **Model calls** on the execution page to see the effective limit. The API reports `outputLimitSource` for each new attempt. A provider default reserves zero output tokens. The reported output still includes the tokens the model used.
+
+An execution tree shares its budgets across all activities and child workflows. Orux reserves available output tokens in one database transaction. A pending request can reserve the entire remaining output budget. Set a smaller activity limit when other calls need part of that budget. Disabling reservation reuse keeps the full reservation after settlement.
+
+### Model capabilities
+
+Select **Discover models** in the editor to see available limits. Orux also checks the provider directory on first use. It caches successful results for ten minutes. A missing directory does not prevent inference. Orux treats missing limits as unknown.
+
+Administrators can save a [models.dev catalogue](https://models.dev/api.json) as `models.dev.json` in the private server data directory. Orux reads the file at startup. It never sends workflow data to models.dev. The file must contain valid catalogue JSON and fit within 32 MiB.
+
+Orux uses exact provider and model identifiers for catalogue lookups. Provider metadata takes precedence over cached values. Named connections with custom endpoints use only their own provider metadata. Orux never infers limits from a model name.
+
+### Usage accounting
 
 Orux estimates prompt tokens from text, declarations, calls and results, allowing for framing. It groups letters, digits, punctuation and indentation differently and counts Unicode scalars. This estimate can err in either direction. With known window metadata, the estimate plus reserved output must fit. Image token cost depends on the model. A window or explicit input cap rejects unknown image cost. Otherwise planning includes 1024 tokens per image and the provider may still reject the request.
 
-Each attempt reserves the estimate or the explicit `inputCap`, plus the configured output ceiling. Estimates above an explicit cap fail before dispatch. The provider reports actual usage. A valid report above an estimate is charged in full. An overrun can take the tree past its budget and block further inference. Concurrent requests already admitted may still finish. For a stricter reservation policy, set a profile cap and disable reuse. No local estimate guarantees a provider's exact charge. A missing report, a report outside explicit caps or an interrupted request retains the reservation and blocks further dispatch on that tree. Cancellation alone releases no tokens.
+Each attempt reserves the estimated input or explicit `inputCap` and any effective output ceiling. Estimates above an explicit cap fail before dispatch. The provider reports actual usage. A valid report above an estimate is charged in full. An overrun can take the tree past its budget and block further inference. Concurrent requests already admitted may still finish. For a stricter reservation policy, set a profile cap and disable reuse. No local estimate guarantees a provider's exact charge. A missing report, a report outside explicit caps or an interrupted request retains the reservation and blocks further dispatch on that tree. Cancellation alone releases no tokens.
 
 ## Managed conversation
 
@@ -75,4 +93,4 @@ Invalid submissions are rejected. Ordinary in-workflow capacity failures follow 
 
 No database reset is required. Changing capacity settings does not rewrite session revisions, execution pins or native checkpoints. Existing values can still be read under implementation ceilings. New submissions, child admissions, assignments, outputs and requests must fit the current policy. After a reduction, a Select Context activity can read an old value and return a smaller one. Passing the full old value to another workflow or republishing it can fail. Keep the old ceiling until such work has drained if a transformation is unavailable. Changing the deployment byte ceiling alone preserves profile identities. Already bound named calls retain their admitted ceiling subject to current restrictions. Explicit limits in older definitions keep their numeric meaning.
 
-The new execution defaults change the execution policy revision. For an upgrade with unfinished work, retain the previous explicit settings (`max_calls = 4`, `max_output_tokens = 1024`, `reuse_settled_reservations = false` for previous defaults) or drain first. Previously omitted `contextBytes` on custom profiles was serialized as 131072 for identity. Set it explicitly to 131072 before upgrading to preserve that profile and its checkpoint binding. Adopting inheritance on such profiles changes their revision. Drain affected work, update pins where applicable and use a fresh session for incompatible agent checkpoints.
+Automatic changes the execution policy revision and the identity of profiles that previously inherited an output limit. Finish active work before upgrading. Start a fresh session for incompatible agent checkpoints. Set explicit budgets of 65536 input tokens and 4096 output tokens to retain the previous cumulative limits. Existing explicit activity and profile limits still apply.

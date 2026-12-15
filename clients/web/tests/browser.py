@@ -33,7 +33,7 @@ class Model(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        self.send_json({"data": [{"id": "test-chat"}]})
+        self.send_json({"data": [{"id": "test-chat", "context_length": 8192, "max_output_tokens": 2048}]})
 
     def do_POST(self):
         query = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -880,8 +880,9 @@ def main():
         page.get_by_role("button", name="Submit answer").click()
         expect(page).to_have_url(child_url)
         expect(page.locator("#snapshot")).to_contain_text("completed", timeout=15000)
-        page.get_by_role("link", name="Executions", exact=True).click()
-        page.locator("a.listrow").filter(has_text="review-parent").first.click()
+        library()
+        page.locator('[data-workflow="review-parent"] .recent-executions a').first.click()
+        expect(page.locator("#snapshot h2").first).to_have_text("review-parent")
         expect(page.locator("#snapshot")).to_contain_text(
             "Approved after restart", timeout=15000
         )
@@ -895,6 +896,7 @@ def main():
         )
         expect(status).to_have_text("available · 1 model found.")
         expect(status).not_to_contain_text("test-chat")
+        expect(page.locator("#inspect")).to_contain_text("Model output maximum: 2048")
         publish()
         page.get_by_role("link", name="Connections", exact=True).click()
         page.get_by_role("button", name="Open workspace").click()
@@ -903,6 +905,7 @@ def main():
         expect(page.locator(".markdown")).to_contain_text("Recorded reply", timeout=15000)
         page.get_by_role("link", name="Execution details", exact=False).last.click()
         if not (args.without_topology or args.without_model_prompts):
+            expect(page.locator("#snapshot")).to_contain_text("Provider default")
             page.get_by_role("link", name="Inspect messages").last.click()
             expect(page.locator("#model-prompt")).to_contain_text("Hello")
             expect(page.locator("#model-prompt")).to_contain_text("Recorded reply")

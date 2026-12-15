@@ -119,4 +119,4 @@ This procedure imports supported legacy settings and credentials. Check the stat
 
 ## Capacity and execution limits
 
-Use [capacity settings](capacity.md) to configure byte limits. The default execution budget allows 12 calls, 65,536 input tokens and 4,096 output tokens. Orux releases unused reservations after providers report usage. Provider discovery can supply a model context window. Review existing workflows before changing their provider settings.
+Use [capacity settings](capacity.md) to configure byte limits. Orux allows 12 provider calls per execution tree by default. It records usage without imposing cumulative token budgets. Set `limits.max_input_tokens` and `limits.max_output_tokens` to enforce budgets independently. Orux releases unused reservations after providers report usage. Provider discovery can supply a model context window. Review existing workflows before changing their provider settings.

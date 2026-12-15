@@ -915,10 +915,25 @@ export async function editor(root, base) {
       const status = el("p", providers.length
         ? "Model capabilities unknown until reported."
         : "Check Resources → Providers or ask your server administrator.");
+      let discovered = [];
+      const limits = el("p");
+      function showLimits() {
+        const info = discovered.find(m => m.id === input.value)?.capabilities;
+        limits.textContent = [
+          "Context window: " + (info?.contextTokens ?? "Automatic"),
+          "Model output maximum: " + (info?.maxOutputTokens ?? "Unknown"),
+          "Automatic uses the provider default within model and execution limits.",
+        ].join(" · ");
+      }
+      showLimits();
+      input.addEventListener("input", showLimits);
       const discover = button("Discover models", async () => {
         const result = await rpc(base, "models", { provider: r.provider });
         const dl = document.getElementById(input.getAttribute("list"));
         const models = result.models || [];
+        discovered = models;
+        showLimits();
+        dl.replaceChildren(...(typed ? [] : refs).map(value => el("option", null, { value })));
         for (const m of models)
           dl.append(el("option", null, { value: m.id }));
         status.textContent =
@@ -944,7 +959,7 @@ export async function editor(root, base) {
         }),
       );
       for (const [k, n, min, max] of [
-        ["maxOutputTokens", "Maximum output tokens", 1, 16384],
+        ["maxOutputTokens", "Maximum output tokens", 1, 2147483647],
         ["contextBytes", "Inference request ceiling (bytes)", 256, 4194304],
         ["temperature", "Temperature", 0, 2],
       ]) {
@@ -953,6 +968,10 @@ export async function editor(root, base) {
           min,
           max,
         });
+        if (k === "maxOutputTokens") {
+          input.placeholder = "Automatic";
+          advanced.append(limits);
+        }
         if (k === "contextBytes") input.placeholder = "Inherit deployment and model limits";
         if (k === "temperature") input.step = "any";
       }
@@ -963,7 +982,7 @@ export async function editor(root, base) {
           r.reasoningEffort,
           (v) => set("reasoningEffort", v),
           { list: ["low", "medium", "high", ...refs] },
-        );
+        ).placeholder = "Automatic";
       if (!["Custom Inference","Custom Agent"].includes(r.kind)) field(advanced, "Skills", r.skills || [], (v) => set("skills", v), {
         options: catalog.resources
           .filter((k) => k.startsWith("skill/"))

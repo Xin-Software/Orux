@@ -36,7 +36,7 @@ internal sealed partial class WorkflowModel
             resources.DemandResource(run, "model", alias);
         }
         GuardedClient profile =
-            models.Resolve(alias).Open(run, resources, accounting, row.ContextBytes);
+            models.Resolve(alias).Open(run, resources, accounting, row);
         profile.CompactHistory = row.History;
         return profile;
     }
@@ -60,7 +60,7 @@ internal sealed partial class WorkflowModel
         string provider = row.Provider!;
         string model = row.Model;
         string? reasoning = row.ReasoningEffort;
-        int output = row.MaxOutputTokens ?? 256;
+        int? output = row.MaxOutputTokens;
         string? pinned = context.GetProperty<string>("inferenceBinding");
         int size =
             row.ContextBytes

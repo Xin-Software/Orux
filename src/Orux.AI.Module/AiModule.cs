@@ -87,12 +87,13 @@ public sealed class AiModule(params IInferenceProvider[] additionalProviders)
         catalog.RegisterTool(serviceName.Resource.Id);
         services.AddSingleton<IRegisteredTool>(serviceName);
         IInferenceProvider[] providers = Providers(catalog.Secrets, config);
-        var connections = new ProviderConnections(config, providers, catalog.Secrets);
+        var metadata = new ModelCatalogue(stateDirectory);
+        var connections = new ProviderConnections(config, providers, catalog.Secrets, metadata);
         connections.Register(catalog);
         services.AddSingleton<Action<IConfiguration>>(next => connections.Reload(next, catalog));
         services.AddSingleton(_ => connections);
         services.AddSingleton<IModelDiscovery>(sp => sp.GetRequiredService<ProviderConnections>());
-        var models = new Models(mode, catalog, config, providers);
+        var models = new Models(mode, catalog, config, providers, metadata);
         services.AddSingleton(_ => models);
         services.AddSingleton<WorkflowModel>();
         services.AddSingleton<IWorkflowModel>(sp => sp.GetRequiredService<WorkflowModel>());

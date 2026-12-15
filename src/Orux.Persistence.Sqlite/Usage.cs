@@ -98,6 +98,8 @@ internal sealed class SqliteAccounting(
             input_cap INTEGER NOT NULL, output_cap INTEGER NOT NULL, input INTEGER, output INTEGER,
             state TEXT NOT NULL,block TEXT,visit TEXT,started TEXT NOT NULL,settled TEXT,
             provider TEXT,model TEXT,duration REAL,finish TEXT);
+        CREATE TABLE IF NOT EXISTS output_limits(
+            attempt TEXT PRIMARY KEY REFERENCES attempts(id),source TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS model_evidence(
             attempt TEXT NOT NULL REFERENCES attempts(id),direction TEXT NOT NULL,
             availability TEXT NOT NULL,parts TEXT,PRIMARY KEY(attempt,direction));
@@ -157,10 +159,25 @@ internal sealed class SqliteAccounting(
         int outputCap,
         int? estimatedBytes = null,
         IReadOnlyList<PromptPart>? prompt = null
+    ) => ReserveAttempt(run, inputCap, new(outputCap, "fixed"), prompt, false).Attempt;
+
+    public ModelReservation ReserveModel(
+        string run,
+        int inputCap,
+        OutputLimit output,
+        IReadOnlyList<PromptPart>? prompt = null
+    ) => ReserveAttempt(run, inputCap, output, prompt, true);
+
+    private ModelReservation ReserveAttempt(
+        string run,
+        int inputCap,
+        OutputLimit output,
+        IReadOnlyList<PromptPart>? prompt,
+        bool allowReduction
     ) => writer.Write(
         () =>
     {
-        CheckReservation(run, inputCap, outputCap);
+        OutputLimit effective = CheckReservation(run, inputCap, output, allowReduction);
         string id = Guid.NewGuid().ToString("N");
         (string Run, string Block, string Visit)? block = catalog.CurrentBlock.Value;
         string? visit = block?.Run == run ? block?.Visit : null;
@@ -182,7 +199,7 @@ internal sealed class SqliteAccounting(
             id,
             run,
             inputCap,
-            outputCap,
+            effective.Tokens ?? 0,
             block?.Run == run ? block?.Block : null,
             visit,
             DateTimeOffset.UtcNow.ToString("O"),
@@ -191,7 +208,8 @@ internal sealed class SqliteAccounting(
         );
         CaptureModelEvidence(id, "request", prompt);
         writer.SharedCallBudgetChanged(run);
-        return id;
+        writer.Exec("INSERT INTO output_limits VALUES($0,$1)", id, effective.Source);
+        return new ModelReservation(id, effective);
     }
     );
 
@@ -238,7 +256,7 @@ internal sealed class SqliteAccounting(
             UPDATE attempts SET input=$2,output=$3,state='settled'
             WHERE run=$0 AND id=$1 AND state='reserved'
             AND $2 BETWEEN 0 AND (CASE WHEN $6 THEN 2147483647 ELSE input_cap END) AND
-                        $3 BETWEEN 0 AND output_cap
+                        $3 >= 0 AND (output_cap=0 OR $3 <= output_cap)
             AND ($4 IS NULL OR $4 BETWEEN 0 AND $2) AND ($5 IS NULL OR $5 BETWEEN 0 AND $3)
             """,
             run,
@@ -271,7 +289,12 @@ internal sealed class SqliteAccounting(
     }
     );
 
-    private void CheckReservation(string run, int inputCap, int outputCap)
+    private OutputLimit CheckReservation(
+        string run,
+        int inputCap,
+        OutputLimit output,
+        bool allowReduction
+    )
     {
         string root = writer.Scalar(
             "SELECT root FROM invocations WHERE child=$0",
@@ -283,11 +306,13 @@ internal sealed class SqliteAccounting(
         if (!OperationScope.CanAdmit(
             run,
             writer.Scalar("SELECT state FROM runs WHERE id=$0", run) as string
-        ) || inputCap < 1 || outputCap < 1)
+        ) || inputCap < 1 || output.Tokens < 1)
             throw new InvalidOperationException("provider_budget_unavailable");
         CheckUnsettledAttempts(run, root);
         if (used.Calls >= Limits.Calls)
             throw new InvalidOperationException("provider_call_limit");
+        if (Limits.CumulativeInput == null && Limits.CumulativeOutput == null)
+            return output;
         (long chargedInput, long chargedOutput) = writer
             .Rows(
                 """
@@ -304,8 +329,12 @@ internal sealed class SqliteAccounting(
             .Single();
         if (chargedInput + inputCap > Limits.CumulativeInput)
             throw new InvalidOperationException("input_budget_limit");
-        if (chargedOutput + outputCap > Limits.CumulativeOutput)
+        if (Limits.CumulativeOutput is not { } budget)
+            return output;
+        long remaining = budget - chargedOutput;
+        if (remaining <= 0 || (!allowReduction && output.Tokens > remaining))
             throw new InvalidOperationException("output_budget_limit");
+        return output.Narrow((int)remaining, "execution");
     }
 
     private void CheckUnsettledAttempts(string run, string root)

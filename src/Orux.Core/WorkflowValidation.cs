@@ -189,6 +189,8 @@ internal sealed class WorkflowRowValidation(
             Error("Unknown skill or too many skills.");
         bool dynamicProvider = row.InferenceSettings?.ContainsKey("provider") == true;
         bool dynamicModel = row.InferenceSettings?.ContainsKey("model") == true;
+        if (row.MaxOutputTokens is < 1)
+            Error("Maximum output tokens must be positive.");
         if (row.Provider != null || dynamicProvider)
         {
             CheckProvider(dynamicProvider, dynamicModel);
@@ -227,8 +229,7 @@ internal sealed class WorkflowRowValidation(
     {
         bool invalidModel = !dynamicModel && (string.IsNullOrWhiteSpace(row.Model)
             || row.Model == "session.model" || row.Model.Length > 128);
-        bool invalidBounds = row.MaxOutputTokens is < 1 or > 16384
-            || row.ContextBytes is < 256 or > ExecutionLimits.MaximumContextBytes;
+        bool invalidBounds = row.ContextBytes is < 256 or > ExecutionLimits.MaximumContextBytes;
         if (invalidModel || invalidBounds || row.Temperature is < 0 or > 2)
             Error("Invalid model identifier or inference settings.");
     }

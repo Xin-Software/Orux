@@ -19,3 +19,18 @@ public sealed record Usage(
     long ReportedCachedInput,
     long ReportedReasoning
 );
+
+/// <summary>Identifies the output constraint. Null delegates to the provider.</summary>
+/// <param name="Tokens">The maximum output count, when constrained.</param>
+/// <param name="Source">The constraint that selected the count.</param>
+public sealed record OutputLimit(int? Tokens, string Source)
+{
+    /// <summary>Applies a stricter ceiling when available.</summary>
+    public OutputLimit Narrow(int? ceiling, string source) =>
+        ceiling is { } cap && (Tokens == null || cap < Tokens) ? new(cap, source) : this;
+}
+
+/// <summary>Records the effective limit reserved for one model call.</summary>
+/// <param name="Attempt">The attempt identifier.</param>
+/// <param name="Output">The effective output limit.</param>
+public sealed record ModelReservation(string Attempt, OutputLimit Output);

@@ -149,7 +149,7 @@ public sealed record EffectiveModelBinding(
     string Provider,
     string? Model,
     string Revision,
-    int MaxOutputTokens,
+    int? MaxOutputTokens,
     int ContextBytes,
     string? Reasoning,
     double? Temperature,
@@ -315,7 +315,11 @@ public sealed record ModelInvocationRecord(
     string? FinishReason,
     string RequestEvidence,
     string ResponseEvidence
-);
+)
+{
+    /// <summary>Gets the constraint that selected the output allowance.</summary>
+    public string? OutputLimitSource { get; init; }
+}
 
 /// <summary>Records an observed tool invocation and its settlement state.</summary>
 /// <param name="Id">The record identifier.</param>

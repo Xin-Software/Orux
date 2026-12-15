@@ -11,15 +11,12 @@ internal sealed class GuardedClient(
     IChatClient client,
     IResourceAccounting store,
     string run,
-    int outputCap,
-    int? inputCap,
-    int contextBytes,
+    RequestAdmission admission,
     Action? release = null,
     float? temperature = null,
     string? reasoning = null,
     bool disableReasoningWithTools = false,
-    Action<ChatOptions>? configure = null,
-    int? contextTokens = null
+    Action<ChatOptions>? configure = null
 ) : DelegatingChatClient(client)
 {
     internal ExecutionPreviews? Previews { get; set; }
@@ -33,28 +30,18 @@ internal sealed class GuardedClient(
         CancellationToken cancellationToken = default
     )
     {
-        ChatMessage[] history = messages.ToArray();
         options = options?.Clone() ?? new ChatOptions();
         configure?.Invoke(options);
-        var request = new RequestContext(
-            store,
-            run,
-            contextBytes,
-            inputCap,
-            contextTokens,
-            outputCap
-        );
-        (int requestBytes, int estimate) = request.Prepare(
-            ref history,
-            options,
-            AuthoritativeContext,
-            CompactHistory,
-            ResponseSchema
-        );
         ConfigureLimits(options);
-        int reservation = inputCap ?? estimate;
-        cancellationToken.ThrowIfCancellationRequested();
-        string attempt = Reserve(requestBytes, reservation, ModelEvidence.Prompt(history, options));
+        (string attempt, ChatMessage[] history, int estimate, int reservation) =
+            await admission.ReserveAsync(
+                messages.ToArray(),
+                options,
+                AuthoritativeContext,
+                CompactHistory,
+                ResponseSchema,
+                cancellationToken
+            );
         using System.Diagnostics.Activity? span = Observability.Source.StartActivity(
             "provider.call"
         );
@@ -97,7 +84,6 @@ internal sealed class GuardedClient(
 
     private void ConfigureLimits(ChatOptions options)
     {
-        options.MaxOutputTokens = outputCap;
         if (temperature.HasValue)
             options.Temperature = temperature;
         if (disableReasoningWithTools
@@ -114,42 +100,6 @@ internal sealed class GuardedClient(
             options.Reasoning = new() { Effort = Enum.Parse<ReasoningEffort>(effort, true) };
     }
 
-    private string Reserve(int requestBytes, int reservation, List<PromptPart> prompt)
-    {
-        string attempt;
-        try
-        {
-            attempt = store.Reserve(run, reservation, outputCap, requestBytes, prompt);
-        }
-        catch (InvalidOperationException ex)
-        {
-            if (ex.Message == "output_budget_limit")
-            {
-                store.SetReason(run, ex.Message);
-                throw RequestContext.TokenLimit(
-                    $"Cannot reserve {outputCap} output tokens within the remaining "
-                        + "execution budget."
-                );
-            }
-            if (ex.Message == "input_budget_limit")
-            {
-                store.SetReason(run, ex.Message);
-                throw RequestContext.TokenLimit(
-                    $"Cannot reserve {reservation} input tokens within the remaining "
-                        + "execution budget."
-                );
-            }
-            store.SetReason(
-                run,
-                ex.Message is "provider_call_limit" or "usage_uncertain"
-                    ? ex.Message
-                    : "budget_exhausted"
-            );
-            throw;
-        }
-        return attempt;
-    }
-
     private void Settle(ChatResponse response, string attempt, long started)
     {
         if (!store.Settle(
@@ -161,7 +111,7 @@ internal sealed class GuardedClient(
             response.Usage?.ReasoningTokenCount,
             Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                 response.FinishReason?.Value,
-                estimatedInput: inputCap == null
+                estimatedInput: admission.EstimatedInput
             )
         )
         {
@@ -292,6 +242,107 @@ file sealed class ResponsePreview
     }
 }
 
+internal sealed class RequestAdmission(
+    IResourceAccounting store,
+    string run,
+    int? outputCap,
+    int? inputCap,
+    int contextBytes,
+    Func<CancellationToken, Task<InferenceCapabilities>> discover
+)
+{
+    internal bool EstimatedInput => inputCap == null;
+
+    internal async Task<(string, ChatMessage[], int, int)> ReserveAsync(
+        ChatMessage[] history,
+        ChatOptions options,
+        bool authoritative,
+        bool compact,
+        JsonElement? schema,
+        CancellationToken cancellationToken
+    )
+    {
+        InferenceCapabilities model = await discover(cancellationToken);
+        int? contextTokens = model.ContextTokens;
+        OutputLimit output = SelectOutput(model);
+        var request = new RequestContext(
+            store,
+            run,
+            contextBytes,
+            inputCap,
+            contextTokens,
+            outputCap == null ? 1 : output.Tokens ?? 1
+        );
+        int estimate = request.Prepare(
+            ref history,
+            options,
+            authoritative,
+            compact,
+            schema
+        );
+        int reservation = inputCap ?? estimate;
+        cancellationToken.ThrowIfCancellationRequested();
+        int? remaining = contextTokens - estimate;
+        if (remaining < model.MaxOutputTokens || model.MaxOutputTokens == null)
+            output = output.Narrow(remaining, "context");
+        ModelReservation reserved = Reserve(
+            output,
+            reservation,
+            ModelEvidence.Prompt(history, options)
+        );
+        options.MaxOutputTokens = reserved.Output.Tokens;
+        return (reserved.Attempt, history, estimate, reservation);
+    }
+
+    private OutputLimit SelectOutput(InferenceCapabilities model)
+    {
+        var output = new OutputLimit(outputCap, outputCap == null ? "provider" : "configured");
+        if (outputCap != null || model.RequiresOutputLimit || store.Limits.CumulativeOutput != null)
+            output = output.Narrow(model.MaxOutputTokens, "model");
+        if (model.RequiresOutputLimit && output.Tokens == null && model.ContextTokens == null
+            && store.Limits.CumulativeOutput == null)
+            throw new InvalidDataException("missing_model_output_limit");
+        return output;
+    }
+
+    private ModelReservation Reserve(
+        OutputLimit output,
+        int reservation,
+        List<PromptPart> prompt
+    )
+    {
+        try
+        {
+            return store.ReserveModel(run, reservation, output, prompt);
+        }
+        catch (InvalidOperationException ex)
+        {
+            if (ex.Message == "output_budget_limit")
+            {
+                store.SetReason(run, ex.Message);
+                throw RequestContext.TokenLimit(
+                    "The execution has no remaining output tokens."
+                );
+            }
+            if (ex.Message == "input_budget_limit")
+            {
+                store.SetReason(run, ex.Message);
+                throw RequestContext.TokenLimit(
+                    $"Cannot reserve {reservation} input tokens within the remaining "
+                        + "execution budget."
+                );
+            }
+            store.SetReason(
+                run,
+                ex.Message is "provider_call_limit" or "usage_uncertain"
+                    ? ex.Message
+                    : "budget_exhausted"
+            );
+            throw;
+        }
+    }
+}
+
 file sealed class RequestContext(
     IResourceAccounting store,
     string run,
@@ -308,7 +359,7 @@ file sealed class RequestContext(
         return error;
     }
 
-    internal (int, int) Prepare(
+    internal int Prepare(
         ref ChatMessage[] history,
         ChatOptions options,
         bool authoritative,
@@ -338,7 +389,7 @@ file sealed class RequestContext(
                 history,
                 ref cost,
                 byteLimit,
-                Math.Min(inputCap ?? int.MaxValue, (contextTokens ?? int.MaxValue) - outputCap)
+                Math.Min(inputCap ?? int.MaxValue, contextTokens - outputCap ?? int.MaxValue)
             );
             if (history.Length < count)
                 store.RecordCompaction(run, count - history.Length, before.Bytes, cost.Bytes);
@@ -350,7 +401,7 @@ file sealed class RequestContext(
             store.SetReason(run, "context_limit");
             Capacity.Check("inference request", requestBytes, byteLimit);
         }
-        return (requestBytes, EstimateTokens(history, cost));
+        return EstimateTokens(history, cost);
     }
 
     private int EstimateTokens(ChatMessage[] history, RequestCost cost)
@@ -371,7 +422,7 @@ file sealed class RequestContext(
                 $"Estimated input {estimate} exceeds profile input cap {cap} tokens."
             );
         }
-        if (contextTokens is { } window && estimate + outputCap > window)
+        if (contextTokens is { } window && estimate >= window)
         {
             store.SetReason(run, "token_window_limit");
             throw RequestContext.TokenLimit(

@@ -39,7 +39,7 @@ public sealed class InvocationTests : IDisposable
         catalog.RegisterCallable(target);
         store = new RunStore(
             Path.Combine(directory.FullName, "orux.db"),
-            new ExecutionLimits(Calls: 2),
+            new ExecutionLimits(Calls: 2, CumulativeInput: 65536),
             catalog: catalog
         );
         store.Admit("owner", new("echo", "orux-echo-v2", "root", "root", null, "root"));

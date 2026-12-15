@@ -279,6 +279,11 @@
           <ol>
           {{ range .ModelCalls }}
             <li>{{ or .model "Model call" }} · {{ .status }} · {{ .occurrenceId }}
+              {{ if .outputLimitSource }}
+                {{ if eq .outputLimitSource "provider" }} · Provider default
+                {{ else }} · Output limit of {{ .reservedOutput }} tokens ({{ .outputLimitSource }}){{ end }}
+              {{ end }}
+              {{ if .finishReason }} · {{ .finishReason }}{{ end }}
               {{ if or (eq .requestEvidence "available") (eq .requestEvidence "redacted") (eq .responseEvidence "available") }}
                 <a href="{{ $.Base }}/executions?id={{ $.Run }}&amp;attempt={{ .id }}#model-prompt">Inspect messages</a>
               {{ else }} · Request evidence {{ .requestEvidence }}{{ end }}
@@ -381,6 +386,8 @@
       {{ range .Detail.models }}
         <p class="listrow">
           {{ .id }} · Tool calling {{ or .capabilities.toolCalling "unknown" }}
+          {{ with .capabilities.contextTokens }} · Context window of {{ . }} tokens{{ end }}
+          {{ with .capabilities.maxOutputTokens }} · Maximum output of {{ . }} tokens{{ end }}
         </p>
       {{ end }}
     {{ end }}

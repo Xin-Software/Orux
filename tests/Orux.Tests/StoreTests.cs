@@ -282,7 +282,7 @@ public sealed class StoreTests : IDisposable
     {
         using var store = new RunStore(
             Path.Combine(dir.FullName, "concurrent.db"),
-            new ExecutionLimits(ReuseSettledReservations: false)
+            new ExecutionLimits(CumulativeInput: 65536, ReuseSettledReservations: false)
         );
         string id = store
             .Admit("owner", new("echo", "orux-echo-v1", "hello", "test", null, "test"))

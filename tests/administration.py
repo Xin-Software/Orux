@@ -37,12 +37,13 @@ class InferenceEndpoint(BaseHTTPRequestHandler):
             self.send_error(401)
             return
         self.server.lookups += 1
-        self.reply({"data": [{"id": "advertised"}]})
+        self.reply({"data": [{"id": "advertised", "context_length": 8192, "max_output_tokens": 32}]})
 
     def do_POST(self):
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         assert self.path == "/v1/chat/completions"
-        self.server.calls.append((data["model"], self.headers["Authorization"], data["max_completion_tokens"]))
+        assert "max_tokens" not in data
+        self.server.calls.append((data["model"], self.headers["Authorization"], data.get("max_completion_tokens")))
         self.reply({"id": "completion", "object": "chat.completion", "created": 1, "model": data["model"],
                     "choices": [{"index": 0, "message": {"role": "assistant", "content": "success"}, "finish_reason": "stop"}],
                     "usage": {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12}})
@@ -190,6 +191,8 @@ def exercise(root, endpoint):
         assert rpc("models/list", provider="empty")["status"] == "authentication_required"
         for _ in range(2):
             assert rpc("models/list", provider="first")["models"][0]["id"] == "advertised"
+        limits = rpc("models/list", provider="first")["models"][0]["capabilities"]
+        assert limits["contextTokens"] == 8192 and limits["maxOutputTokens"] == 32
         assert endpoint.lookups == 1
         cli("provider", "add", "second", "openai", endpoint_url)
         cli("auth", "login", "second", "--stdin", secret="private-secret-second")
@@ -228,13 +231,16 @@ def exercise(root, endpoint):
         cli("provider", "remove", "second", "--yes", "--allow-dynamic", success=False)
         rpc("workflow/manage/unpublish", id=dynamic["id"], revision=published["revision"], published=published["basis"])
         assert not any(r["id"] == "empty" for r in rpc("resource/list") if r["type"] == "provider")
-        def execute(name, allowed):
+        def execute(name, allowed, automatic=False):
             graph=typed_graph(name,[
                 dict(row("infer","Managed Inference","",[route("done","Response","agent"),route("operational","Propagate","op")]),
                     provider="first",model="manual-first",maxOutputTokens=42,value=ref("ports.entry.done"),
                     inferenceSettings={"model":ref("ports.entry.done")}),
                 dict(row("agent","Managed Agent","",[route("done","Done","ret")]),provider="second",model="manual-other",maxOutputTokens=64,value=ref("ports.infer.done")),
                 ret("ret","ports.agent.done"),ret("op")])
+            if automatic:
+                for activity in graph["rows"][1:3]:
+                    del activity["maxOutputTokens"]
             graph["rows"][0]["routes"][0]["grants"]=allowed
             draft = rpc("workflow/manage/save", id=name, revision=0, design=graph)
             errors=rpc("workflow/manage/check",id=name,revision=draft["revision"])["errors"]
@@ -260,6 +266,10 @@ def exercise(root, endpoint):
         assert state["state"] == "failed" and len(endpoint.calls) == 3, (state, trace)
         assert endpoint.calls[-1][1] == "Bearer new-private-key"
         assert "private-secret" not in json.dumps(trace)
+        state, trace = execute("automatic", ["provider/first", "provider/second"], automatic=True)
+        assert state["state"] == "completed", (state, trace)
+        assert [call[2] for call in endpoint.calls[-2:]] == [None, None]
+        assert all(e["outputTokens"] == 2 for e in trace)
         # Cross the per-host client-cache bound, then re-open the first evicted model.
         session = rpc("session/start", workflow="two-models")["sessionId"]
         def turn(key, model):
@@ -270,6 +280,8 @@ def exercise(root, endpoint):
                     return state
                 time.sleep(.025)
             raise AssertionError(state)
+        assert turn("discovered", "advertised")["state"] == "completed"
+        assert endpoint.calls[-2][2] == 32
         for n in range(34):
             assert turn(f"turn-{n}", f"manual-{n}")["state"] == "completed"
         assert turn("again", "manual-0")["state"] == "completed"

@@ -53,7 +53,8 @@ internal sealed record Connection(
     INamedInferenceProvider Adapter,
     Uri Endpoint,
     string? Credential,
-    string? Secret
+    string? Secret,
+    bool Profile = false
 )
 {
     internal bool Authenticated => Credential == null || Secret != null;
@@ -116,12 +117,13 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
     public ProviderConnections(
         IConfiguration config,
         IEnumerable<IInferenceProvider> providers,
-        ProtectedValues secrets
+        ProtectedValues secrets,
+        ModelCatalogue? metadata = null
     )
     {
         adapters = providers.OfType<INamedInferenceProvider>().ToDictionary(p => p.Id);
         connections = Read(config);
-        discovery = new ModelDiscovery(() => connections, secrets);
+        discovery = new ModelDiscovery(() => connections, secrets, metadata ?? new());
     }
 
     private Dictionary<string, Connection> Read(IConfiguration config) =>
@@ -175,7 +177,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
     internal GuardedClient Open(
         string name,
         string model,
-        int output,
+        int? output,
         int contextBytes,
         string? reasoning,
         float? temperature,
@@ -227,16 +229,20 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
                 );
                 clients.Add(key, entry = new(client));
             }
-            InferenceCapabilities capabilities = connection.Adapter.Describe(model);
             entry.Uses++;
             entry.Touched = ++clock;
             return new(
                 entry.Client,
                 accounting,
                 run,
-                output,
-                null,
-                capabilities.EffectiveBytes(contextBytes),
+                new(
+                    accounting,
+                    run,
+                    output,
+                    null,
+                    connection.Adapter.Describe(model).EffectiveBytes(contextBytes),
+                    ct => discovery.Resolve(connection, model, ct)
+                ),
                 () =>
                 {
                     lock (clients)
@@ -251,8 +257,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
                 temperature,
                 reasoning,
                 connection.Adapter.DisableReasoningWithTools(model),
-                configure,
-                capabilities.ContextTokens
+                configure
             );
         }
     }
@@ -260,13 +265,13 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
     private static void ValidateSettings(
         Connection connection,
         string model,
-        int output,
+        int? output,
         int contextBytes,
         float? temperature,
         string? reasoning
     )
     {
-        if (!ModelId(model) || output is < 1 or > 16384)
+        if (!ModelId(model) || output is < 1)
             throw new InvalidDataException("invalid_model_settings");
         if (contextBytes is < 256 or > ExecutionLimits.MaximumContextBytes
             || temperature is < 0 or > 2)
@@ -293,7 +298,8 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
 
 internal sealed class ModelDiscovery(
     Func<Dictionary<string, Connection>> current,
-    ProtectedValues secrets
+    ProtectedValues secrets,
+    ModelCatalogue metadata
 ) : IDisposable
 {
     private readonly HttpClient directory = new(
@@ -303,7 +309,33 @@ internal sealed class ModelDiscovery(
         Timeout = TimeSpan.FromSeconds(5),
         MaxResponseContentBufferSize = 512 * 1024
     };
-    private sealed record Cached(Connection Source, DateTimeOffset At, object Models);
+    private sealed record Cached(
+        Connection Source,
+        DateTimeOffset At,
+        object Models,
+        Dictionary<string, InferenceCapabilities> Capabilities
+    );
+
+    internal async Task<InferenceCapabilities> Resolve(
+        Connection connection,
+        string model,
+        CancellationToken ct
+    )
+    {
+        await List(connection.Name, false, ct);
+        lock (discovery)
+            if (discovery.TryGetValue(connection.Name, out Cached? cached)
+                && cached.Source == connection
+                && cached.Capabilities.TryGetValue(model, out InferenceCapabilities? info))
+                return info;
+        return Describe(connection, model, null);
+    }
+
+    private InferenceCapabilities Describe(Connection c, string model, ModelLimits? limits)
+    {
+        bool trusted = c.Endpoint == c.Adapter.DefaultEndpoint || c.Profile;
+        return metadata.Resolve(c.Adapter, model, limits, trusted);
+    }
     private readonly Dictionary<string, Cached> discovery = [];
 
     internal void RemoveStale()
@@ -336,7 +368,10 @@ internal sealed class ModelDiscovery(
 
         try
         {
-            IReadOnlyList<string>? ids = await c.Adapter.DiscoverModels(
+            Dictionary<string, ModelLimits>? limits = c.Adapter is ChatCompletionsProvider chat
+                ? await chat.DiscoverLimits(c.Endpoint, c.Secret, directory, ct)
+                : null;
+            IEnumerable<string>? ids = limits?.Keys.ToArray() ?? await c.Adapter.DiscoverModels(
                 c.Endpoint,
                 c.Secret,
                 directory,
@@ -350,11 +385,13 @@ internal sealed class ModelDiscovery(
                     models = Array.Empty<object>()
                 };
 
+            var capabilities = new Dictionary<string, InferenceCapabilities>();
             var models = ids.Take(256).Where(ProviderConnections.ModelId).Distinct().Select(
                 id =>
                 {
                     secrets.Reject(id);
-                    InferenceCapabilities model = c.Adapter.Describe(id);
+                    InferenceCapabilities model = Describe(c, id, limits?.GetValueOrDefault(id));
+                    capabilities.Add(id, model);
                     return new
                     {
                         id,
@@ -374,7 +411,7 @@ internal sealed class ModelDiscovery(
             };
             lock (discovery)
                 if (current().GetValueOrDefault(name) == c)
-                    discovery[name] = new(c, DateTimeOffset.UtcNow, result);
+                    discovery[name] = new(c, DateTimeOffset.UtcNow, result, capabilities);
             return result;
         }
         catch (HttpRequestException e) when (

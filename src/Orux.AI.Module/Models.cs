@@ -12,17 +12,17 @@ namespace Orux.AI;
 internal sealed record Model(
     Resource Resource,
     Lazy<IChatClient> Client,
-    int OutputCap,
+    int? OutputCap,
     int? InputCap,
     int ContextBytes,
-    int? ContextTokens
+    Func<CancellationToken, Task<InferenceCapabilities>> Discover
 )
 {
     internal GuardedClient Open(
         string run,
         IResourceUse resources,
         IResourceAccounting accounting,
-        int? workflowBytes
+        WorkflowRow row
     )
     {
         resources.RecordResource(run, Resource);
@@ -30,10 +30,16 @@ internal sealed record Model(
             Client.Value,
             accounting,
             run,
-            OutputCap,
-            InputCap,
-            Math.Min(ContextBytes, workflowBytes ?? ContextBytes),
-            contextTokens: ContextTokens
+            new(
+                accounting,
+                run,
+                OutputCap.HasValue && row.MaxOutputTokens.HasValue
+                    ? Math.Min(OutputCap.Value, row.MaxOutputTokens.Value)
+                    : OutputCap ?? row.MaxOutputTokens,
+                InputCap,
+                Math.Min(ContextBytes, row.ContextBytes ?? ContextBytes),
+                Discover
+            )
         );
     }
 }
@@ -55,7 +61,7 @@ public sealed record ModelConfig(
     string Model,
     string[] Workflows,
     string? CredentialEnvironment = null,
-    int OutputCap = 256,
+    int? OutputCap = null,
     int? InputCap = null,
     int? ContextBytes = null,
     int? SimulatorPort = null,
@@ -68,13 +74,19 @@ public sealed record ModelConfig(
 internal sealed class Models : IDisposable
 {
     private readonly Dictionary<string, Model> entries = new();
+    private readonly ModelCatalogue metadata;
+    private readonly Dictionary<string, Connection> profiles = [];
+    private readonly ModelDiscovery discovery;
     public Models(
         string mode,
         Catalog catalog,
         IConfiguration config,
-        IEnumerable<IInferenceProvider> registrations
+        IEnumerable<IInferenceProvider> registrations,
+        ModelCatalogue metadata
     )
     {
+        this.metadata = metadata;
+        discovery = new(() => profiles, catalog.Secrets, metadata);
         Dictionary<string, IInferenceProvider> providers =
             registrations.ToDictionary(p => p.Id, StringComparer.Ordinal);
         if (!providers.TryGetValue(mode, out IInferenceProvider? selected))
@@ -103,8 +115,7 @@ internal sealed class Models : IDisposable
                     mode,
                     reviewer ?? selected.DefaultModel("review"),
                     workflows,
-                    selected.DefaultCredential,
-                    128
+                    selected.DefaultCredential
                 )
             );
         }
@@ -144,26 +155,30 @@ internal sealed class Models : IDisposable
         string revision = Convert.ToHexStringLower(
             SHA256.HashData(Encoding.UTF8.GetBytes(identity))
         );
-        InferenceCapabilities capabilities = provider.Describe(p.Model);
-        if (p.ContextTokens is { } window)
-            capabilities = capabilities with
-            {
-                ContextTokens = Math.Min(window, capabilities.ContextTokens ?? window),
-            };
-        capabilities = capabilities with
-        {
-            RequestBytes = capabilities.EffectiveBytes(p.ContextBytes),
-        };
+        InferenceCapabilities capabilities = metadata.Resolve(provider, p.Model).ForProfile(p);
         var resource = new Resource(
             "model",
             p.Id,
             1,
             revision,
-            $"{p.Provider} model with {p.OutputCap} completion token limit"
+            p.OutputCap is { } cap
+                ? $"{p.Provider} model with {cap} completion token limit"
+                : $"{p.Provider} model with automatic output length"
         )
         {
             Capabilities = capabilities,
         };
+        if (provider is ChatCompletionsProvider chat)
+            profiles.Add(p.Id, chat.ProfileConnection(p));
+
+        async Task<InferenceCapabilities> Discover(CancellationToken ct)
+        {
+            if (!profiles.TryGetValue(p.Id, out Connection? connection))
+                return capabilities;
+            InferenceCapabilities live = await discovery.Resolve(connection, p.Model, ct);
+            return live.ForProfile(p);
+        }
+
         entries.Add(
             p.Id,
             new(
@@ -171,8 +186,8 @@ internal sealed class Models : IDisposable
                 new Lazy<IChatClient>(createClient),
                 p.OutputCap,
                 p.InputCap,
-                capabilities.RequestBytes.Value,
-                capabilities.ContextTokens
+                capabilities.EffectiveBytes(),
+                Discover
             )
         );
         if (!catalog.Resources.Any(r => r.Type == "provider" && r.Id == p.Provider))
@@ -204,10 +219,10 @@ internal sealed class Models : IDisposable
 
     private static bool ValidLimits(ModelConfig p)
     {
-        if (p.InputCap is < 512 or > 1048576 || p.OutputCap is < 1 or > 16384)
+        if (p.InputCap is < 512 or > 1048576 || p.OutputCap is < 1)
             return false;
         return p.ContextBytes is not (< 256 or > Capacity.MaxRequest)
-            && (p.ContextTokens == null || p.ContextTokens > p.OutputCap);
+            && (p.ContextTokens is null || p.ContextTokens > (p.OutputCap ?? 0));
     }
 
     public Model Resolve(string alias) =>
@@ -217,6 +232,7 @@ internal sealed class Models : IDisposable
 
     public void Dispose()
     {
+        discovery.Dispose();
         foreach (Model model in entries.Values)
             if (model.Client.IsValueCreated)
                 model.Client.Value.Dispose();
