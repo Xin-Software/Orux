@@ -964,8 +964,15 @@ def main():
         expect(page.locator(".markdown")).to_contain_text("Recorded reply", timeout=15000)
         latest = page.get_by_role("link", name="Execution details").last
         submit = page.get_by_role("button", name="Start workflow", exact=True)
-        expect(latest).to_be_in_viewport()
-        expect(submit).to_be_in_viewport()
+        def check_session_scroll():
+            expect(latest).to_be_in_viewport()
+            expect(submit).to_be_in_viewport()
+            history = page.get_by_role("region", name="Session history")
+            assert history.evaluate("el => el.scrollHeight > el.clientHeight")
+            assert page.evaluate("document.scrollingElement.scrollHeight === innerHeight")
+            expect(page.locator("html")).not_to_have_css("overflow-y", "scroll")
+
+        check_session_scroll()
         # Grow the reply faster than the browser delivers scroll events.
         page.locator(".markdown").evaluate("""async reply => {
             for (let i = 0; i < 32; i++) {
@@ -976,7 +983,7 @@ def main():
         expect(latest).to_be_in_viewport()
         page.set_viewport_size({"width": 390, "height": 844})
         page.reload()
-        expect(latest).to_be_in_viewport()
+        check_session_scroll()
         before = submit.bounding_box()
         answer = page.get_by_label("Answer", exact=True).bounding_box()
         assert answer["x"] + answer["width"] <= before["x"]

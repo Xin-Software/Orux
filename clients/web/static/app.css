@@ -216,6 +216,7 @@ code, .markdown { overflow-wrap: anywhere; }
 .session-row .needs-input { color: var(--warn); font-size: .875rem; }
 .session-state { text-transform: capitalize; }
 .session-detail { max-width: 62rem; margin-inline: auto; }
+html:has(.session-history) { overflow: hidden; }
 .shell:has(.session-history) { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
 .shell:has(.session-history) .masthead { max-height: 25dvh; overflow: auto; }
 .shell:has(.session-history) .masthead nav a { padding-block: .55rem; }
@@ -223,7 +224,7 @@ main:has(.session-history) { display: flex; flex-direction: column; height: 100%
 main:has(.session-history) .heading { max-height: 20dvh; overflow: auto; gap: .35rem; padding-block: .5rem; margin: 0; }
 main:has(.session-history) > .heading h1 { font-size: clamp(1.25rem, 2vw, 1.625rem); }
 .session-detail:has(.session-history) { display: flex; flex-direction: column; width: 100%; min-height: 0; flex: 1; gap: .5rem; padding-bottom: .5rem; }
-.session-history { flex: 1; overflow: auto; overflow-wrap: anywhere; padding-top: .25rem; }
+.session-history { position: relative; flex: 1; overflow: auto; overscroll-behavior-y: contain; overflow-wrap: anywhere; padding-top: .25rem; }
 .session-history summary { padding-block: .25rem; font-size: .875rem; }
 .session-history #snapshot, .turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: .375rem; }
 .session-history #snapshot { margin-top: .25rem; gap: .875rem; }
