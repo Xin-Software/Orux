@@ -205,10 +205,44 @@ def main():
         page.set_viewport_size({"width": 390, "height": 844})
         page.emulate_media(color_scheme="dark")
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
-        page.get_by_label("Appearance").select_option("light")
+        appearance = page.get_by_role("button", name="Dark appearance")
+
+        def toggle_theme(theme):
+            appearance.click()
+            expect(page.locator("html")).to_have_attribute("data-theme", theme)
+            expect(appearance).to_have_attribute("aria-pressed", str(theme == "dark").lower())
+            icon = "sun" if theme == "dark" else "moon"
+            expect(appearance.locator("svg:visible")).to_have_attribute("class", icon)
+
+        expect(appearance).to_have_attribute("aria-pressed", "true")
+        supports_reveal = page.evaluate("""() => {
+            document.addEventListener("animationstart", event => {
+                if (event.animationName === "theme-reveal") window.themeRevealed = true;
+            });
+            return !!document.startViewTransition &&
+                CSS.supports("selector(:active-view-transition-type(theme))") &&
+                matchMedia("(prefers-reduced-motion: no-preference)").matches;
+        }""")
+        toggle_theme("light")
+        if supports_reveal:
+            page.wait_for_function("window.themeRevealed")
         page.reload()
         expect(page.locator("html")).to_have_attribute("data-theme", "light")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.emulate_media(color_scheme="dark", reduced_motion="reduce")
+        other = context.new_page()
+        other.emulate_media(color_scheme="dark")
+        other.goto(page.url)
+        expect(other.locator("html")).to_have_attribute("data-theme", "light")
+        toggle_theme("dark")
+        assert page.evaluate("document.getAnimations().length") == 0
+        expect(other.locator("html")).to_have_attribute("data-theme", "dark")
+        other.close()
+        page.emulate_media(color_scheme="light")
+        expect(appearance).to_have_attribute("aria-pressed", "false")
+        page.emulate_media(color_scheme="dark", reduced_motion="no-preference")
+        expect(appearance).to_have_attribute("aria-pressed", "true")
+        toggle_theme("light")
         page.set_viewport_size({"width": 1460, "height": 900})
         page.get_by_label("Display name").fill("Development workstation")
         page.get_by_label("Server address").fill(address)
@@ -371,9 +405,9 @@ def main():
         metrics("Authoring")
         if args.screenshots:
             args.screenshots.mkdir(parents=True, exist_ok=True)
-            page.get_by_label("Appearance").select_option("dark")
+            toggle_theme("dark")
             page.screenshot(path=args.screenshots / "workflow-editor.png", animations="disabled")
-            page.get_by_label("Appearance").select_option("light")
+            toggle_theme("light")
         page.get_by_role("button", name="Publish", exact=True).click()
         expect(page.locator("#feedback")).to_contain_text("Published")
         create_session(page, "")
@@ -427,8 +461,7 @@ def main():
         prompt = turn.locator(".session-prompt")
         tab = page.get_by_role("link", name="Sessions", exact=True)
         for theme in ("dark", "light"):
-            page.get_by_label("Appearance").select_option(theme)
-            expect(page.locator("html")).to_have_attribute("data-theme", theme)
+            toggle_theme(theme)
             underline = tab.evaluate("el => getComputedStyle(el).borderBottom")
             expect(prompt).to_have_css("border-left", underline)
             expect(page.locator(".session-input")).to_have_css("border-left-width", "4px")

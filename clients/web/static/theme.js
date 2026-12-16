@@ -2,7 +2,7 @@
   const key = "orux-web-appearance";
   const system = window.matchMedia("(prefers-color-scheme: dark)");
   let preference = "system";
-  let select;
+  let toggle;
 
   function normalisePreference(saved) {
     return saved === "dark" || saved === "light" ? saved : "system";
@@ -10,10 +10,14 @@
 
   try { preference = normalisePreference(localStorage.getItem(key)); } catch {}
 
+  function dark() {
+    return preference === "system" ? system.matches : preference === "dark";
+  }
+
   function apply() {
-    document.documentElement.dataset.theme =
-      preference === "system" ? (system.matches ? "dark" : "light") : preference;
-    if (select) select.value = preference;
+    const enabled = dark();
+    document.documentElement.dataset.theme = enabled ? "dark" : "light";
+    toggle?.setAttribute("aria-pressed", String(enabled));
   }
   apply();
   system.addEventListener("change", apply);
@@ -30,13 +34,25 @@
   });
 
   document.addEventListener("DOMContentLoaded", () => {
-    select = document.querySelector("#appearance");
-    if (!select) return;
-    select.value = preference;
-    select.addEventListener("change", () => {
-      preference = select.value;
-      apply();
-      try { localStorage.setItem(key, preference); } catch {}
+    toggle = document.querySelector("#appearance");
+    if (!toggle) return;
+    apply();
+    toggle.hidden = false;
+    toggle.addEventListener("click", () => {
+      const nextDark = !dark();
+      preference = nextDark === system.matches ? "system" : nextDark ? "dark" : "light";
+      try {
+        if (preference === "system") localStorage.removeItem(key);
+        else localStorage.setItem(key, preference);
+      } catch {}
+
+      if (document.startViewTransition &&
+          CSS.supports("selector(:active-view-transition-type(theme))") &&
+          matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+        document.startViewTransition({ update: apply, types: ["theme"] }).ready.catch(() => {});
+      } else {
+        apply();
+      }
     });
   });
 })();

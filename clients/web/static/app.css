@@ -62,8 +62,24 @@ hr { height: 1px; background: var(--line); margin: 1.25rem 0; }
 .server-link { gap: .45rem; font-size: .875rem; color: var(--ink); overflow-wrap: anywhere; }
 .dot { width: .5rem; height: .5rem; flex: none; border-radius: 50%; background: var(--edge); }
 .online { background: var(--ok); }
-.theme-picker { margin: 0; }
-.theme-picker select { margin: 0; font-size: .8rem; padding: .35rem; }
+@media (prefers-reduced-motion: reduce) { :root { --bulma-duration: 0s; } }
+#appearance[hidden] { display: none; }
+#appearance { display: grid; place-items: center; flex: none; width: 2.375rem; height: 2.375rem; padding: 0; border-color: var(--line); }
+#appearance:hover { background: var(--surface); color: var(--accent); border-color: var(--accent); }
+#appearance svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#appearance[aria-pressed=true] .moon, #appearance[aria-pressed=false] .sun { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:active-view-transition-type(theme)::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
+  :root:active-view-transition-type(theme)::view-transition-new(root) {
+    --sweep: calc(100dvh / tan(60deg));
+    animation: theme-reveal .26s cubic-bezier(.2, .7, .3, 1) both;
+    mix-blend-mode: normal;
+  }
+}
+@keyframes theme-reveal {
+  from { clip-path: polygon(0 0, calc(-1 * var(--sweep)) 0, 0 100%, 0 100%); }
+  to { clip-path: polygon(0 0, 100% 0, calc(100% + var(--sweep)) 100%, 0 100%); }
+}
 main { max-width: 108rem; margin: auto; padding: 1.5rem var(--gutter) 3rem; }
 .heading, .listrow, #toolbar, .tools, .zoom { display: flex; align-items: center; gap: .65rem; }
 .heading, .listrow { justify-content: space-between; }

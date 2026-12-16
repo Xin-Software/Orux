@@ -13,6 +13,11 @@ A **workflow** defines the steps to follow. A **session** keeps the inputs, resu
 | **Resources** | Browse the activities, tools and other resources your server makes available. |
 | **Connections** | Choose a saved server, check a connection or replace an API token. |
 
+## Change the appearance
+
+Select the moon for dark mode or the sun for light mode.
+When you select the same mode as your device, Orux follows future device changes automatically.
+
 ## Create a session
 
 1. Open **Sessions**.
