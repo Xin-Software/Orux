@@ -398,6 +398,28 @@ def main():
         page.get_by_role("button", name="approve", exact=True).click()
         expect(page).to_have_url(session_url)
         expect(page.locator("#snapshot")).to_contain_text("completed", timeout=15000)
+        turn = page.locator(".turn").last
+        status = turn.locator(".execution-status")
+        details = turn.get_by_role("link", name="Execution details", exact=True)
+        expect(status).to_have_attribute("title", "completed")
+        expect(status.locator("svg")).to_be_visible()
+        expect(details.locator("svg")).to_be_visible()
+        output = turn.get_by_role("region", name="Workflow", exact=True).bounding_box()
+        link = details.bounding_box()
+        assert status.bounding_box()["x"] < link["x"]
+        for axis, size in (("x", "width"), ("y", "height")):
+            inset = output[axis] + output[size] - link[axis] - link[size]
+            assert 0 <= inset <= 16
+        expect(page.get_by_label("Answer", exact=True)).to_be_visible()
+        expect(page.get_by_text("Answer", exact=True)).to_be_hidden()
+        prompt = turn.locator(".session-prompt")
+        tab = page.get_by_role("link", name="Sessions", exact=True)
+        for theme in ("dark", "light"):
+            page.get_by_label("Appearance").select_option(theme)
+            expect(page.locator("html")).to_have_attribute("data-theme", theme)
+            underline = tab.evaluate("el => getComputedStyle(el).borderBottom")
+            expect(prompt).to_have_css("border-left", underline)
+            expect(page.locator(".session-input")).to_have_css("border-left-width", "4px")
         page.get_by_role("link", name="Sessions", exact=True).click()
         expect(page.locator("#snapshot")).to_have_count(0)
         expect(page.locator(".session-row").first).to_contain_text("completed")
@@ -959,10 +981,10 @@ def main():
         answer = page.get_by_label("Answer", exact=True).bounding_box()
         assert answer["x"] + answer["width"] <= before["x"]
         assert abs(answer["y"] + answer["height"] - before["y"] - before["height"]) < 4
-        prompt = page.get_by_role("heading", name="You", exact=True).first.bounding_box()
+        prompt = page.locator(".session-prompt .literal").first.bounding_box()
         reply = page.locator(".markdown").first.bounding_box()
         assert abs(prompt["x"] - reply["x"]) < 2
-        page.locator(".turn").first.locator("h3").first.scroll_into_view_if_needed()
+        page.locator(".session-prompt").first.scroll_into_view_if_needed()
         expect(latest).not_to_be_in_viewport()
         expect(submit).to_be_in_viewport()
         assert submit.bounding_box()["y"] == before["y"]

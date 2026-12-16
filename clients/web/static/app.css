@@ -121,7 +121,7 @@ a.listrow:hover, a.listrow[aria-current] { background: var(--wash); }
 .recent-executions a:hover { background: var(--wash); color: var(--ink); }
 .show-more { margin-top: .5rem; }
 .execution-status { display: inline-flex; flex: none; align-items: center; color: var(--muted); }
-.execution-status svg { display: block; width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.execution-status svg, .turn-actions svg { display: block; width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .execution-status.status-completed { color: var(--ok); }
 .execution-status.status-failed, .execution-status.status-interrupted, .execution-status.status-uncertain { color: var(--warn); }
 .execution-list-meta { display: inline-flex; align-items: center; gap: .5rem; }
@@ -138,7 +138,7 @@ pre, code { color: var(--ink); background: var(--canvas); }
 pre, .literal { white-space: pre-wrap; overflow-wrap: anywhere; }
 code, .markdown { overflow-wrap: anywhere; }
 .alert, .requests .item { border-left: 3px solid var(--warn); background: var(--surface); padding: 1rem; margin: .75rem 0; }
-.turn h3, [data-assistant-preview] h3, .node-type { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+[data-assistant-preview] h3, .node-type { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .turn a { font-size: .875rem; }
 .markdown ul { list-style: disc; padding-left: 1.3rem; }
 .markdown p { margin-bottom: .5rem; }
@@ -229,10 +229,12 @@ main:has(.session-history) > .heading h1 { font-size: clamp(1.25rem, 2vw, 1.625r
 .session-history #snapshot { margin-top: .25rem; gap: .875rem; }
 .session-detail .panelbox { padding: .5rem .75rem; }
 .session-detail .panelbox > h3:first-child { margin: 0 0 .125rem; }
-.session-prompt { background: var(--wash); }
+.session-detail .session-input { border-left: 4px solid var(--accent); padding-left: calc(.75rem - 3px); }
+.session-detail .session-prompt { border-left: 3px solid var(--brand); padding-left: calc(.75rem - 2px); background: var(--wash); }
 .turn pre { padding: .5rem; }
 .turn .markdown > :last-child { margin-bottom: 0; }
-.turn .panelbox > a:last-child { display: inline-block; margin-top: .25rem; }
+.turn-actions { display: flex; justify-content: flex-end; align-items: center; gap: .5rem; }
+.turn-actions a { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; }
 .session-history .requests h2 { font-size: 1.125rem; margin: 0; }
 .session-history .requests .item { padding: .5rem .75rem; margin-block: .375rem; }
 .session-history .requests h3 { margin-top: 0; }
@@ -244,6 +246,7 @@ main:has(.session-history) > .heading h1 { font-size: clamp(1.25rem, 2vw, 1.625r
 .session-submit { display: flex; align-items: flex-end; gap: .75rem; }
 .session-submit > :is(label, [data-value-schema]) { flex: 1; min-width: 0; }
 .session-submit label { margin-block: 0; }
+.compact-field { margin-top: 0; }
 .session-submit > button { display: grid; place-items: center; flex: none; margin-left: auto; width: 2.5rem; height: 2.5rem; padding: 0; }
 .session-submit > button svg { width: 1.25rem; height: 1.25rem; }
 @media (max-width: 48rem) {

@@ -38,8 +38,10 @@ function field(
   set,
   { type = "text", options, list, min, max, multiple = false } = {},
 ) {
-  const label = el("label", name);
+  const compact = name === "Answer" && parent.matches(".session-submit > [data-value-schema]");
+  const label = el("label", compact ? null : name);
   const n = el(options ? "select" : type === "long" ? "textarea" : "input");
+  if (compact) n.classList.add("compact-field");
   n.setAttribute("aria-label", name);
   label.append(n);
   parent.append(label);

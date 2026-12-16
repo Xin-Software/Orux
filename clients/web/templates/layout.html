@@ -149,14 +149,16 @@
 {{ end }}
 {{ define "execution-status" }}
   {{ $icon := "circle-question-mark" }}
+  {{ $status := . }}
   {{ if eq . "completed" }}{{ $icon = "circle-check" }}
   {{ else if eq . "failed" }}{{ $icon = "circle-x" }}
   {{ else if eq . "cancelled" }}{{ $icon = "ban" }}
   {{ else if eq . "queued" }}{{ $icon = "clock-3" }}
+  {{ else if eq . "Waiting for checkout" }}{{ $icon = "clock-3" }}{{ $status = "waiting" }}
   {{ else if eq . "suspended" }}{{ $icon = "circle-pause" }}
   {{ else if or (eq . "running") (eq . "resuming") (eq . "cancelling") }}{{ $icon = "loader-circle" }}
   {{ end }}
-  <span class="execution-status status-{{ . }}" title="{{ . }}">
+  <span class="execution-status status-{{ $status }}" title="{{ . }}">
     <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><use href="/static/vendor/lucide-status.svg#{{ $icon }}"></use></svg>
     <span class="sr-only">{{ . }}</span>
   </span>

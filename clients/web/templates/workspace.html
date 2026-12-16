@@ -67,12 +67,10 @@
         <div id="snapshot" data-stream="{{ .Stream }}">
           {{ range .Turns }}
             <article class="turn">
-              <section class="panelbox session-prompt">
-                <h3>You</h3>
+              <section class="panelbox session-prompt" aria-label="You">
                 <p class="literal">{{ .prompt }}</p>
               </section>
-              <section class="panelbox">
-                <h3>Workflow</h3>
+              <section class="panelbox" aria-label="Workflow">
                 {{ if .actions }}<details><summary>{{ .lastAction }}</summary><ul>
                   {{ range .actions }}<li>{{ . }}</li>{{ end }}
                 </ul></details>{{ end }}
@@ -81,9 +79,19 @@
                   <div class="markdown" hx-disable>{{ markdown .result }}</div>
                 {{ else if .hasTypedResult }}
                   <pre>{{ pretty .result }}</pre>
-                {{ end }}<a href="{{ $.Base }}/executions?id={{ .runId }}"
-                  >{{ if and .checkout .checkout.waiting }}Waiting for checkout{{ else }}{{ .state }}{{ end }} · Execution details →</a
-                >
+                {{ end }}
+                <footer class="turn-actions">
+                  {{ if and .checkout .checkout.waiting }}
+                    {{ template "execution-status" "Waiting for checkout" }}
+                  {{ else }}
+                    {{ template "execution-status" .state }}
+                  {{ end }}
+                  <a href="{{ $.Base }}/executions?id={{ .runId }}" aria-label="Execution details" title="Execution details">
+                    <svg aria-hidden="true" viewBox="0 0 24 24">
+                      <path d="M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/>
+                    </svg>
+                  </a>
+                </footer>
               </section>
             </article>
           {{ else }}

@@ -25,6 +25,9 @@ A **workflow** defines the steps to follow. A **session** keeps the inputs, resu
 Select a workflow from the list beside **Switch session**. Enter the input that the workflow requires.
 Select the up arrow beside the input to start the workflow.
 
+A highlighted left border marks the input box and your previous messages.
+The icons at the bottom right of each reply show the execution status and link to **Execution details**.
+
 The input stays at the bottom of the window. The session opens at the latest output and follows new output automatically.
 Scroll up to pause automatic scrolling. Scroll to the bottom to resume it.
 You can find **Session settings** at the top of the history.
@@ -56,7 +59,7 @@ Select an [execution environment](environments.md) for Shell access to a persist
 
 ## Review an execution
 
-1. Select **Execution details** alongside a result in **Sessions**, or open **Executions** and select an entry.
+1. Select the **Execution details** icon at the bottom right of a result. You can also select an entry in **Executions**.
 2. Use the activity graph and **Activity occurrences** to see which steps ran and what each step produced. Expand a visit and select **Inspect value evidence** when available to see the inputs and outputs recorded for that visit.
 3. For an AI step, use **Model calls** and **Inspect messages** where available to see the conversation and instructions sent to the model. An older or expired record may lack this evidence. Inputs and outputs can include sensitive material supplied to a workflow. The server can retain that material in its data and backups.
 

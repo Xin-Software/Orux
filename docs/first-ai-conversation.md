@@ -59,7 +59,7 @@ The template uses a **Managed Agent** activity with conversation history enabled
 ## Send your first message
 
 1. Return to **Connections**, select **Open workspace** for the same server, then open **Sessions**. Select **New Session**. Select **Continue**. Select `notes-assistant` under **Published workflow**. Select **Create session**.
-2. In **Answer**, enter `We agreed to draft the agenda on Monday and review it on Wednesday. Summarise the plan in two bullets.` Select the **Start workflow** arrow. The session should show a completed result under **Workflow**. Look for the two agreed actions and days. The exact wording depends on the model.
+2. In the input box, enter `We agreed to draft the agenda on Monday and review it on Wednesday. Summarise the plan in two bullets.` Select the **Start workflow** arrow. A green check mark shows that the workflow finished successfully. Look for the two agreed actions and days. The exact wording depends on the model.
 3. In the same session, enter `Which task is due on Wednesday?` and select the **Start workflow** arrow again. The assistant should be able to use the earlier turn to answer that the review is due Wednesday.
 4. If the execution fails, open **Execution details** from the session and look for the failed activity or model call. [Troubleshoot a model connection](troubleshooting.md#models-and-executions).
 
