@@ -1,3 +1,5 @@
+import { activitySource } from "./graph.mjs";
+
 // These are projections of existing bindings/subscriptions, never a second graph document.
 const cancellable = row => !["Workflow Input","Return","Parallel","Join","Merge","Wait for settlement"].includes(row.kind);
 export function relationshipPorts(row, contract = {}, mode = "data") {
@@ -90,4 +92,80 @@ export function relationshipCanvas(container, graph, contracts, mode, positions,
   });
   df.on("nodeMoved",id=>{const node=df.getNodeFromId(id);move(reverse.get(String(id)),[node.pos_x,node.pos_y]);});
   return df;
+}
+
+// Project references without interpreting literal strings as workflow expressions.
+function* references(binding) {
+  if (!binding) return;
+  if (binding.source) yield binding.source;
+  if (binding.kind === "template" && typeof binding.value === "string")
+    for (const match of binding.value.matchAll(/{{([\w-]+(?:\.[\w.-]+)?)}}/g)) yield match[1];
+  for (const child of Object.values(binding.properties || {})) yield* references(child);
+  for (const child of binding.items || []) yield* references(child);
+  yield* references(binding.from);
+  yield* references(binding.fallback);
+}
+
+function* dependencies(graph, target) {
+  const question = graph.descriptors.get(target.kind)?.human ? {kind:"template", value:target.text} : null;
+  const bindings = [
+    target.value || question, target.right, target.recoveryInput,
+    ...Object.values(target.inferenceSettings || {}),
+    ...Object.values(target.toolArguments || {}).flatMap(args => Object.values(args)),
+  ];
+  for (const binding of bindings) for (const source of references(binding)) {
+    const {row, outcome} = activitySource(source, graph.document.rows);
+    const producer = source.split(".")[0] === "input" ? graph.row(graph.document.start) : row;
+    if (!producer) continue;
+    const index = producer.routes.findIndex(route =>
+      outcome ? route.id === outcome : route.to === target.id);
+    if (outcome && index < 0) continue;
+    yield { producer, port: index < 0 ? 1 : index + 1 };
+  }
+}
+
+// Data-only paths are annotations. Registering them as Drawflow connections
+// would prevent dragging a real execution connection between the same ports.
+export function showRelationships(df, graph, ids) {
+  const layer = df.precanvas;
+  const paths = [];
+  for (const edge of layer.querySelectorAll(".connection")) edge.classList.add("execution-only");
+  for (const target of graph.document.rows) {
+    const seen = new Set();
+    for (const {producer, port} of dependencies(graph, target)) {
+      const from = ids.get(producer.id), to = ids.get(target.id);
+      const output = "output_" + port;
+      const key = from + "." + output;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const edge = layer.querySelector(`.node_out_node-${from}.node_in_node-${to}.${output}`);
+      if (edge) {
+        edge.classList.replace("execution-only", "combined");
+        continue;
+      }
+      const start = layer.querySelector(`#node-${from} .${output}`) || layer.querySelector("#node-" + from);
+      const end = layer.querySelector(`#node-${to} .input_1`);
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const path = document.createElementNS(svg.namespaceURI, "path");
+      svg.classList.add("data-only");
+      svg.setAttribute("aria-label", producer.title + " → " + target.title);
+      svg.append(path);
+      layer.prepend(svg);
+      paths.push({start, end, path});
+    }
+  }
+  if (!paths.length) return;
+  function position() {
+    const origin = layer.getBoundingClientRect();
+    for (const {start, end, path} of paths) {
+      const a = start.getBoundingClientRect(), b = end.getBoundingClientRect();
+      const x = (a.x + a.width/2 - origin.x)/df.zoom, y = (a.y + a.height/2 - origin.y)/df.zoom;
+      const u = (b.x + b.width/2 - origin.x)/df.zoom, v = (b.y + b.height/2 - origin.y)/df.zoom;
+      const bend = Math.abs(x-u) > 200 && Math.abs(y-v) < 100 ? 105 : 0;
+      path.setAttribute("d", `M${x},${y} C${x+90},${y+bend} ${u-90},${v+bend} ${u},${v}`);
+    }
+  }
+  position();
+  df.on("mouseMove", () => { if (df.drag) position(); });
+  df.on("nodeMoved", position);
 }

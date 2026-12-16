@@ -17,12 +17,24 @@ A test runs the workflow with your current access and can make real calls to con
 
 ## Connect activities and pass information
 
+The **Editor mode** selector changes how you edit connections. Your browser remembers your choice. Switching modes preserves the workflow.
+
+In **Default** mode, connecting an outcome also supplies its value to an empty, compatible input. Disconnecting the route clears its matching direct binding. The editor preserves separate bindings, templates and explicit values.
+
+| Line | Meaning |
+| --- | --- |
+| Solid accent | The connection carries execution and data. |
+| Solid muted | The connection controls execution only. |
+| Dashed | The receiving activity reads data through a separate route. |
+
+In **Advanced** mode, use **Canvas relationships** to edit execution, typed data or cancellation independently. Use the inspector to configure custom bindings. For example, a publishing activity can run after approval and read a document from an earlier activity.
+
 - Choose a step from **Activities** to add it to the canvas. **Workflow Input** receives the value supplied at the start and **Return** produces the final result.
 - Select a block to edit its settings. Connect one of its outcomes by dragging from its output port to the next block, or choose the **Destination** in **Outcome routes**. An outcome is a path the block can take, such as `approve` or `reject`.
 - Use **Confirmation** for a yes-or-no decision, **Choice** to offer several answers, or **Condition** to compare values automatically. Connect each outcome that the workflow should handle.
-- To pass data, select a binding in the receiving block's settings. A binding tells Orux where a value comes from, such as the workflow input or an earlier block's result. Where available, **Insert binding** adds a value to a text template.
+- To pass data manually in **Advanced** mode, select a binding in the receiving block's settings. A binding tells Orux where a value comes from, such as the workflow input or an earlier block's result. Where available, **Insert binding** adds a value to a text template.
 - Use **Variables** when a value needs a name for use in several steps. A **Run** variable belongs to one execution. A **Session** variable can carry information to a later input in the same session.
-- Use **Contract** to set the accepted input and the named outcomes and values returned by the workflow. Use **Canvas relationships** to switch between execution order, data connections and cancellation connections.
+- Use **Contract** to set the accepted input and the named outcomes and values returned by the workflow.
 
 **Validate** reports missing routes, unavailable data and incompatible values. If an input depends on a step that runs on only one path, supply it on that path or restructure the workflow so it is available where needed. [Workflow data reference](typed-workflows.md).
 

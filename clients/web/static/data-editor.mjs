@@ -1,17 +1,12 @@
+import { activitySource } from "./graph.mjs";
+
 export function bindingLabel(source, rows) {
-  const parts = source.split(".");
-  const port = parts[0] === "ports";
-  // Workflows without failed routes can use "failure" as an activity ID.
-  const failure = parts[0] === "failure" && !rows.some(r => r.id === "failure");
-  const index = port || failure ? 1 : 0;
-  const row = rows.find(r => r.id === parts[index]);
+  const {row, outcome, path, failure} = activitySource(source, rows);
   const title = row?.title?.trim();
   if (!title) return source;
   const duplicate = rows.some(r => r !== row && r.title?.trim() === title);
   const name = duplicate ? title + " (" + row.id + ")" : title;
-  const path = parts.slice(index + 1);
-  if (failure) path.unshift("failure");
-  if (port || failure) return name + " · " + path.join(".");
+  if (outcome) return name + " · " + [failure ? "failure" : outcome, ...path].join(".");
   return [name, ...path].join(".");
 }
 
@@ -26,6 +21,7 @@ export function dataEditor({
   catalog,
   graph,
   changed,
+  simple = false,
 }) {
   const doc = graph.document;
   const sourceLabel = source => bindingLabel(source, doc.rows);
@@ -345,6 +341,12 @@ export function dataEditor({
     recovery = false,
   ) {
     const type = primary(resolve(s));
+    if (simple && !["template","literal"].includes(b?.kind)) {
+      const summary = b?.kind === "reference" && b.source ? sourceLabel(b.source)
+        : b ? b.kind + " · Edit in Advanced mode" : "Connect a source or use Advanced mode";
+      panel.append(el("p", name + " · " + summary));
+      return;
+    }
     const modes = any
       ? ["reference"]
       : [
@@ -360,7 +362,7 @@ export function dataEditor({
           "coalesce",
           "convert",
         ];
-    field(
+    if (!simple) field(
       panel,
       name + " mode",
       b?.kind || "",
@@ -586,6 +588,7 @@ export function dataEditor({
         (v) => save({ kind: "template", value: v }),
         { type: "long" },
       );
+      if (simple) return;
       const picker = field(
         panel,
         name + " reference",

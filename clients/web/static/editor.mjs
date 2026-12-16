@@ -1,6 +1,6 @@
-import {relationshipCanvas,connectRelationship,disconnectRelationship} from "./relationships.mjs";
+import {showRelationships,relationshipCanvas,connectRelationship,disconnectRelationship} from "./relationships.mjs";
 import {dataEditor} from "./data-editor.mjs";
-import { Graph, activityLabel, templates, fromTemplate } from "./graph.mjs";
+import { Graph, activitySource, activityLabel, templates, fromTemplate } from "./graph.mjs";
 
 export function el(tag, text, attrs = {}) {
   const n = document.createElement(tag);
@@ -258,6 +258,7 @@ export function canvas(
   onMove,
   states = {},
   onRemove = () => {},
+  combined = false,
 ) {
   const df = new Drawflow(container);
   df.reroute = false;
@@ -338,7 +339,13 @@ export function canvas(
         "output_" + route.port,
         "input_1",
       );
+  if (combined) showRelationships(df, graph, ids);
   painting = false;
+  // Drawflow removes all incident edges before emitting nodeRemoved.
+  const removeNode = df.removeNodeId.bind(df);
+  df.removeNodeId = node => {
+    if (graph.row(reverse.get(node.slice(5)))?.kind !== "Workflow Input") removeNode(node);
+  };
   df.on("nodeRemoved", (nid) => onRemove(reverse.get(String(nid))));
   df.on("nodeSelected", (id) => onSelect(reverse.get(String(id))));
   df.on("nodeMoved", (id) => {
@@ -473,13 +480,99 @@ export async function editor(root, base) {
     dirty = true;
     feedback("Unsaved changes");
   }
+  const modeKey = "orux-editor-mode";
+  let advanced = false;
+  try { advanced = localStorage.getItem(modeKey) === "advanced"; } catch {}
   let relationshipMode = "execution", paintingGeneration = 0;
+  const legend = el("div", null, {class:"connection-legend", "aria-label":"Connection styles"});
+  legend.append(el("span","Execution + data",{class:"both-key"}),
+    el("span","Execution only"), el("span","Data only",{class:"data-key"}));
+  surface.after(legend);
+
+  const pending = new Set();
+  function unlink(row, route) {
+    const target = graph.row(route.to);
+    if (advanced || !target || target.value?.kind !== "reference") return;
+    const source = target.value.source;
+    if (!source) return;
+    const binding = activitySource(source, graph.document.rows);
+    const producer = source === "input" ? graph.row(graph.document.start) : binding.row;
+    if (binding.path.length || producer !== row) return;
+    if (binding.outcome ? binding.outcome === route.id :
+        !row.routes.some(other => other !== route && other.to === route.to))
+      delete target.value;
+  }
+  function removeActivity(row) {
+    for (const route of row.routes) {
+      unlink(row, route);
+      route.to = null;
+    }
+    graph.remove(row.id);
+  }
+  function removeOutcome(row, route) {
+    unlink(row, route);
+    row.routes.splice(row.routes.indexOf(route), 1);
+    changed();
+    paint();
+    inspect();
+  }
+  async function bindInput(row, route, target) {
+    const source = "ports." + row.id + "." + route.id;
+    const current = () => graph.row(row.id) === row && row.routes.includes(route)
+      && route.to === target.id && graph.row(target.id) === target && !target.value;
+    try {
+      const design = graph.document, activity = target.id;
+      let checked, options;
+      do {
+        checked = generation;
+        const {input} = await rpc(base,"contracts",{design,activity});
+        if (!current()) return;
+        if (checked !== generation) continue;
+        if (!input) return;
+        // An unfinished graph has no computed upstream availability. A sole
+        // incoming route supplies its outcome directly, even during construction.
+        const multiple = design.rows.some(r => r.routes.some(other => other !== route && other.to === activity));
+        const scope = multiple ? {activity} : {activity:row.id, after:true, outcome:route.id};
+        options = await rpc(base,"bindings",{design,...scope,schema:input});
+        if (!current()) return;
+      } while (checked !== generation);
+      if (!options.some(option => option.source === source && option.compatible)) {
+        feedback("Execution connected. The output is unavailable or incompatible with " + target.title + ". Check the input in Advanced mode.");
+        return;
+      }
+      connectRelationship(target, "value", source, "data");
+      changed();
+      paint();
+      if (selected === target.id) inspect();
+    } catch (error) {
+      if (current()) feedback("Execution connected. Could not check the input. " + error.message, true);
+    }
+  }
+  function routeTo(id, port, to) {
+    const row = graph.row(id), route = row.routes[port - 1];
+    if (route.to === to) return;
+    unlink(row, route);
+    graph.route(id, port, to);
+    changed();
+    const target = graph.row(to);
+    const question = target?.text && graph.descriptors.get(target.kind)?.human;
+    if (!advanced && target && !target.value && !question && route.id !== "operational") {
+      const check = bindInput(row, route, target);
+      pending.add(check);
+      check.finally(() => pending.delete(check));
+    }
+    queueMicrotask(() => {
+      paint();
+      inspect();
+    });
+  }
   function paint() {
     const currentPaint = ++paintingGeneration;
     const fresh = surface.cloneNode(false);
     surface.replaceWith(fresh);
     surface = fresh;
-    if (relationshipMode !== "execution") {
+    surface.classList.remove("relationships","data","cancellation");
+    if (advanced && relationshipMode !== "execution") {
       const mode=relationshipMode;
       Promise.all(graph.document.rows.map(async row=>[row.id,mode==="data" ? await rpc(base,"contracts",{design:graph.document,activity:row.id}).catch(()=>({})) : {}])).then(entries=>{
         if(currentPaint!==paintingGeneration)return;
@@ -500,20 +593,12 @@ export async function editor(root, base) {
       });
       return;
     }
-    surface.classList.remove("relationships","data","cancellation");
     df = canvas(
       surface,
       graph,
       positions,
       select,
-      (row, port, to) => {
-        graph.route(row, port, to);
-        changed();
-        queueMicrotask(() => {
-          paint();
-          inspect();
-        });
-      },
+      routeTo,
       (id, pos) => {
         positions[id] = pos;
         try {
@@ -522,13 +607,14 @@ export async function editor(root, base) {
       },
       {},
       (id) => {
-        graph.remove(id);
+        removeActivity(graph.row(id));
         changed();
         queueMicrotask(() => {
           paint();
           select(null);
         });
       },
+      !advanced,
     );
   }
   function select(id) {
@@ -539,6 +625,7 @@ export async function editor(root, base) {
   }
   const arg = () => ({ id, revision, published: record.published ?? null });
   async function save() {
+    while (pending.size) await Promise.all(pending);
     const invalid = root.querySelector(
       "input:invalid,textarea:invalid,select:invalid",
     );
@@ -633,7 +720,7 @@ export async function editor(root, base) {
       select(selected);
     }
   }
-  const typedEditor = () => dataEditor({field, group, button, el, rpc, base, catalog, graph, changed});
+  const typedEditor = () => dataEditor({field, group, button, el, rpc, base, catalog, graph, changed, simple: !advanced});
   function types() {
     panel.replaceChildren(el("h2","Workflow and global types"));
     typedEditor().types(panel,types);
@@ -645,7 +732,15 @@ export async function editor(root, base) {
       graph.document.title = v;
       changed();
     });
-    if(graph.document.data) field(bar,"Canvas relationships",relationshipMode,value=>{relationshipMode=value;paint();},
+    legend.hidden = advanced;
+    field(bar, "Editor mode", advanced ? "advanced" : "default", value => {
+      advanced = value === "advanced";
+      try { localStorage.setItem(modeKey, value); } catch {}
+      toolbar();
+      paint();
+      select(selected);
+    }, {options:[["Default","default"], ["Advanced","advanced"]]});
+    if(advanced) field(bar,"Canvas relationships",relationshipMode,value=>{relationshipMode=value;paint();},
       {options:[["Execution","execution"],["Typed data","data"],["Cancellation","cancellation"]]});
     const publish = button("Publish", () => review("publish"));
     publish.classList.add("primary");
@@ -758,6 +853,7 @@ export async function editor(root, base) {
       if (v === "") delete r[k];
       else r[k] = v;
       changed();
+      if (!advanced && ["value","right","outcome","op","tools"].includes(k)) paint();
     };
     field(panel, "Activity title", r.title, (v) => {
       r.title = v;
@@ -832,7 +928,7 @@ export async function editor(root, base) {
     }
     if (typed && graph.document.scheduling === "explicit") {
       const sources = graph.document.rows.filter(source => ["Cancel", "Race"].includes(source.kind) && source.id !== r.id);
-      if (!["Workflow Input", "Return", "Join", "Merge", "Parallel", "Wait for settlement"].includes(r.kind))
+      if (advanced && !["Workflow Input", "Return", "Join", "Merge", "Parallel", "Wait for settlement"].includes(r.kind))
         field(panel, "Cancellation subscriptions", r.cancellationSources || [], selected => {
           if (selected.length) r.cancellationSources = selected; else delete r.cancellationSources;
           changed();paint();
@@ -847,7 +943,7 @@ export async function editor(root, base) {
     if (typed && r.kind === "Return") {
       panel.append(el("p", "Completes the selected terminal outcome. Return does not wait for or cancel other work."));
       const outcomes = graph.document.callable?.outcomes;
-      if (outcomes) field(panel,"Terminal outcome",r.outcome || "",value=>{set("outcome",value);if(!value) delete r.value;inspect();},
+      if (outcomes) field(panel,"Terminal outcome",r.outcome || "",value=>{if(!value) delete r.value;set("outcome",value);inspect();},
         {options:[["Propagate failure or cancellation only",""],...outcomes.map(o=>[o.label,o.id])]});
       const schema = outcomes?.find(o=>o.id===r.outcome)?.schema;
       if (schema) typedEditor().binding(panel,"Return value",schema,r.value,v=>set("value",v),r,inspect);
@@ -863,14 +959,14 @@ export async function editor(root, base) {
         panel.append(controls);
         rpc(base,"contracts",{design:graph.document,activity:r.id}).then(contract=>{
           if(!controls.isConnected) return;
-          field(controls,"Operation",r.op,v=>{set("op",v);if (["isNull","isNotNull"].includes(v)) delete r.right;inspect();},{options:contract.operators || []});
+          field(controls,"Operation",r.op,v=>{if (["isNull","isNotNull"].includes(v)) delete r.right;set("op",v);inspect();},{options:contract.operators || []});
           if(contract.input && !["isNull","isNotNull"].includes(r.op))
             typedEditor().binding(controls,"Right operand",contract.input,r.right,v=>set("right",v),r,inspect);
         }).catch(error=>controls.append(el("p",error.message)));
       }
     }
     if (typed && d.inputSchema) typedEditor().binding(panel,"Activity input",d.inputSchema,r.value,v=>set("value",v),r,inspect);
-    if (typed && fields.includes("model")) {
+    if (advanced && typed && fields.includes("model")) {
       const settings = group(panel,"Dynamic inference settings");
       rpc(base,"contracts",{design:graph.document,activity:r.id}).then(contract=>{
         if (!settings.isConnected) return;
@@ -1125,7 +1221,7 @@ export async function editor(root, base) {
         },
       );
     }
-    if (typed && fields.includes("model")) {
+    if (advanced && typed && fields.includes("model")) {
       for (const tool of r.tools || []) {
         const callable = catalog.callables?.[tool];
         const input = callable?.inputSchema || callable?.input?.contract || callable?.input;
@@ -1174,7 +1270,7 @@ export async function editor(root, base) {
         }
         for (const route of r.routes.filter(route=>!["failed","operational"].includes(route.id) && !declared.some(o=>o.id===route.id))) {
           ports.append(el("p","Obsolete port: "+route.label+". Reconnect its consumers before removing it."),
-            button("Remove obsolete port: "+route.label,()=>{r.routes=r.routes.filter(x=>x!==route);changed();paint();inspect();}));
+            button("Remove obsolete port: "+route.label,()=>removeOutcome(r, route)));
         }
       }).catch(error=>ports.append(el("p",error.message)));
     }
@@ -1193,7 +1289,7 @@ export async function editor(root, base) {
             "Optional operational continuation. Failure and cancellation propagate to " + destination + "." :
             "Optional operational continuation. Connect application outcomes to resolve propagation."));
         }
-        if (!contract.recoveryInput) return;
+        if (!advanced || !contract.recoveryInput) return;
         field(recoveryBox,"Recover from upstream failure",!!r.recoveryInput,on=>{
           if(on) r.recoveryInput={kind:"reference",source:""};else delete r.recoveryInput;
           changed();inspect();
@@ -1221,12 +1317,7 @@ export async function editor(root, base) {
         box,
         "Destination",
         x.to || "",
-        (v) => {
-          graph.route(r.id, i + 1, v || null);
-          changed();
-          paint();
-          inspect();
-        },
+        (v) => routeTo(r.id, i + 1, v || null),
         {
           options: [
             ["Unconnected", ""],
@@ -1281,12 +1372,7 @@ export async function editor(root, base) {
         );
       if (d?.dynamicExits || ["failed","operational"].includes(x.id))
         box.append(
-          button("Remove outcome", () => {
-            r.routes.splice(i, 1);
-            changed();
-            paint();
-            inspect();
-          }),
+          button("Remove outcome", () => removeOutcome(r, x)),
         );
     }
     if (d?.dynamicExits)
@@ -1322,7 +1408,7 @@ export async function editor(root, base) {
       }),
       button("Remove block", () => {
         if (confirm("Remove this block and disconnect its incoming routes and cancellation subscriptions?")) {
-          graph.remove(r.id);
+          removeActivity(r);
           changed();
           paint();
           select(null);
@@ -1376,6 +1462,8 @@ export async function editor(root, base) {
         return;
       }
       const r = graph.add(d.kind);
+      if (!advanced && r.kind === "Return" && graph.document.callable.outcomes.length === 1)
+        r.outcome = graph.document.callable.outcomes[0].id;
       changed();
       paint();
       select(r.id);

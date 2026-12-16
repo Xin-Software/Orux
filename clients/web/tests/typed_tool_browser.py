@@ -7,6 +7,7 @@ def exercise(page, create, expect):
         if box.get_attribute("open") is None:box.locator('summary').first.click()
         box.get_by_label('Destination',exact=True).select_option(label=target)
     create('typed-tool-call','Typed object input and property output','Workflow Input and Return')
+    page.get_by_label('Editor mode',exact=True).select_option('advanced')
     entry=node('Workflow Input').get_attribute('data-row')
     page.get_by_role('button',name='Tool Call',exact=True).click()
     tool=node('Tool Call').get_attribute('data-row')

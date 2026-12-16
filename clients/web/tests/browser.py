@@ -362,6 +362,7 @@ def main():
             return
 
         create("request-review", "Request review", "Human approval")
+        page.get_by_label("Editor mode",exact=True).select_option("advanced")
         expect(page.locator(".drawflow-node")).to_have_count(4)
         if args.module:
             page.get_by_role(

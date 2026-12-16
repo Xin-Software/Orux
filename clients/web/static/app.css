@@ -350,3 +350,19 @@ main:has(.session-history) > .heading h1 { font-size: clamp(1.25rem, 2vw, 1.625r
 @media (max-width: 44rem) {
   .session-row { grid-template-columns: 1fr; gap: .25rem; }
 }
+
+.connection-legend {
+  position: absolute; top: .65rem; left: .65rem; display: flex; gap: .85rem;
+  flex-wrap: wrap; padding: .35rem .6rem; background: var(--surface); border: 1px solid var(--line);
+  color: var(--muted); font-size: .76rem; pointer-events: none; z-index: 3;
+}
+.connection-legend[hidden] { display: none; }
+.connection-legend span::before {
+  content: ""; display: inline-block; width: 1.65rem; margin-right: .35rem;
+  vertical-align: middle; border-top: 2px solid var(--edge);
+}
+.connection-legend .both-key::before { border-color: var(--accent); }
+.connection-legend .data-key::before { border-color: var(--ok); border-top-style: dashed; }
+.drawflow .combined .main-path:not(.selected) { stroke: var(--accent); }
+.drawflow .data-only { position: absolute; overflow: visible; pointer-events: none; }
+.drawflow .data-only path { stroke: var(--ok); stroke-width: 2.5; stroke-dasharray: 7 4; fill: none; }

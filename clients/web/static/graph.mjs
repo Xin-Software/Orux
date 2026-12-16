@@ -5,6 +5,18 @@ export function activityLabel(kind) {
   return kind === "Orux.InvokeTool" ? "Tool Call" : kind;
 }
 
+export function activitySource(source, rows) {
+  const parts = source.split(".");
+  const port = parts[0] === "ports";
+  // Workflows without failed routes can use "failure" as an activity ID.
+  const failure = parts[0] === "failure" && !rows.some(r => r.id === "failure");
+  const id = parts[port || failure ? 1 : 0];
+  const row = rows.find(r => r.id === id);
+  const outcome = port ? parts[2] : failure ? "failed" : null;
+  const path = parts.slice(port ? 3 : failure ? 2 : 1);
+  return {row, outcome, path, failure};
+}
+
 export class Graph {
   constructor(document, descriptors) {
     this.document = structuredClone(document);
