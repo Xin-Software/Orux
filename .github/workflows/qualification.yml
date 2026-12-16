@@ -154,6 +154,8 @@ jobs:
         with:
           name: orux-web-linux-x64
           path: web-release
+      - name: Enable sandboxed environments for browser tool tests
+        run: bash .github/scripts/qualify-sandbox.sh
       - name: Exercise packaged applications in Chromium
         run: |
           set -eu
