@@ -243,7 +243,8 @@ main:has(.session-history) > .heading h1 { font-size: clamp(1.25rem, 2vw, 1.625r
 .session-controls, .session-controls label { display: flex; align-items: center; gap: .65rem; margin: 0; white-space: nowrap; }
 .session-controls, .session-controls form { min-width: 0; }
 .session-controls select { margin: 0; width: auto; max-width: 20rem; }
-.session-controls button { flex: none; }
+.session-controls button { display: grid; place-items: center; flex: none; width: 2.375rem; height: 2.375rem; padding: 0; }
+.session-controls svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .session-submit { display: flex; align-items: flex-end; gap: .75rem; }
 .session-submit > :is(label, [data-value-schema]) { flex: 1; min-width: 0; }
 .session-submit label { margin-block: 0; }
@@ -259,8 +260,9 @@ main:has(.session-history) > .heading h1 { font-size: clamp(1.25rem, 2vw, 1.625r
   .session-controls form, .session-controls select { flex: 1; max-width: none; }
   .session-controls label span { position: absolute; clip-path: inset(50%); }
 }
-#new-session, #session-drawer, #execution-drawer { position: fixed; background: var(--surface); color: var(--ink); padding: 1.5rem; border: 1px solid var(--line); width: min(30rem, 95vw); margin: auto; }
-#new-session::backdrop, #session-drawer::backdrop, #execution-drawer::backdrop { background: rgb(10 8 20 / 40%); }
+#new-session, #session-settings, #session-drawer, #execution-drawer { position: fixed; background: var(--surface); color: var(--ink); padding: 1.5rem; border: 1px solid var(--line); width: min(30rem, 95vw); margin: auto; }
+#new-session::backdrop, #session-settings::backdrop, #session-drawer::backdrop, #execution-drawer::backdrop { background: rgb(10 8 20 / 40%); }
+#session-settings form + form { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 #new-session [data-step][hidden] { display: none; }
 #new-session h2 { margin-top: .5rem; }
 #session-drawer, #execution-drawer { --slide: -100%; margin: 0; height: 100dvh; max-height: none; transform: translateX(var(--slide)); }

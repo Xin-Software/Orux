@@ -382,6 +382,18 @@ def main():
         switch_box = page.get_by_role("button", name="Switch session").bounding_box()
         assert workflow_box["x"] + workflow_box["width"] <= switch_box["x"]
         assert abs(workflow_box["y"] - switch_box["y"]) < 4
+        settings_button = page.get_by_role("button", name="Session settings")
+        expect(settings_button.locator("svg")).to_be_visible()
+        expect(page.get_by_role("button", name="Switch session").locator("svg")).to_be_visible()
+        gear = settings_button.bounding_box()
+        assert gear["y"] == switch_box["y"]
+        assert 0 <= gear["x"] - switch_box["x"] - switch_box["width"] <= 16
+        settings_button.click()
+        settings = page.get_by_role("dialog", name="Session settings")
+        expect(settings.get_by_label("Session title")).to_be_visible()
+        settings.get_by_role("button", name="Close").click()
+        expect(settings).to_be_hidden()
+        expect(settings_button).to_be_focused()
         empty_url = page.url
         page.get_by_label("Run with").select_option("request-review")
         expect(page).to_have_url(re.compile(r"workflow=request-review$"))
@@ -428,12 +440,12 @@ def main():
         expect(drawer).to_contain_text("completed")
         drawer.get_by_role("link", name=re.compile("^Untitled session")).click()
         expect(page).to_have_url(empty_url)
-        page.get_by_text("Session settings", exact=True).click()
+        page.get_by_role("button", name="Session settings").click()
         page.get_by_role("button", name="Archive session").click()
         page.get_by_role("link", name="Show archived sessions").click()
         page.get_by_role("link", name=re.compile("^Untitled session")).click()
         expect(page).to_have_url(empty_url)
-        page.get_by_text("Session settings", exact=True).click()
+        page.get_by_role("button", name="Session settings").click()
         page.get_by_role("button", name="Restore session").click()
         expect(page.locator(".session-row").filter(has_text="completed")).to_have_count(1)
         for answer in ("Ship again", "Ship once more", "Ship one last time"):

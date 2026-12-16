@@ -81,3 +81,54 @@
     <a href="{{ .Base }}/sessions">All sessions →</a>
   </dialog>
 {{ end }}
+
+{{ define "sessionSettings" }}
+  <dialog id="session-settings" aria-labelledby="session-settings-title">
+    <header class="session-bar">
+      <h2 id="session-settings-title">Session settings</h2>
+      <button data-close-session autofocus>Close</button>
+    </header>
+    {{ if .Session.environmentId }}<p>Environment · {{ .Session.environmentId }}</p>{{ end }}
+    {{ if .Session.workspaceId }}<p>Workspace · {{ .Session.workspaceId }}</p>{{ end }}
+    <form method="post" action="{{ .Base }}/action/rename">
+      {{ template "csrf" . }}<input
+        name="id"
+        type="hidden"
+        value="{{ .Session.sessionId }}"
+      /><label
+        >Session title<input
+          name="title"
+          value="{{ .Session.title }}"
+          maxlength="96"
+          required /></label
+      ><button>Rename</button>
+    </form>
+    <form method="post" action="{{ .Base }}/action/archive">
+      {{ template "csrf" . }}<input
+        name="id"
+        type="hidden"
+        value="{{ .Session.sessionId }}"
+      /><input
+        type="hidden"
+        name="archive"
+        value="{{ not .Session.archived }}"
+      /><button>
+        {{ if .Session.archived }}Restore{{ else }}Archive{{ end }}
+        session
+      </button>
+    </form>
+    {{ if .Session.workspace }}
+      <form method="post" action="{{ .Base }}/action/attach">
+        {{ template "csrf" . }}<input
+          name="id"
+          type="hidden"
+          value="{{ .Session.sessionId }}"
+        /><label
+          >Text attachment<input type="file" data-attachment /></label
+        ><label>Filename<input name="name" required /></label
+        ><label>Contents<textarea name="text" required></textarea></label
+        ><button>Attach</button>
+      </form>
+    {{ end }}
+  </dialog>
+{{ end }}

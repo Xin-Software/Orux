@@ -30,7 +30,7 @@ The icons at the bottom right of each reply show the execution status and link t
 
 The input stays at the bottom of the window. The session opens at the latest output and follows new output automatically.
 Scroll up to pause automatic scrolling. Scroll to the bottom to resume it.
-You can find **Session settings** at the top of the history.
+Select the gear beside **Switch session** to open **Session settings**. The dialog shows the session environment and workspace when available.
 
 ## Find or organise your sessions
 
@@ -38,7 +38,7 @@ You can find **Session settings** at the top of the history.
 **Needs input** means that at least one run has a pending request.
 Select **Older sessions** to see earlier sessions. The server returns up to 100 sessions per archive view.
 
-Select **Switch session** on a session page to open the left panel. Select a session to open it.
+Select the **Switch session** icon beside the gear to open the left panel. Select a session to open it.
 Press Escape to close the panel.
 
 1. Open **Sessions** and select an item under **Recent sessions**. If the list is empty, check the server name in the top bar.

@@ -543,7 +543,7 @@ exit 7""",
                     page.get_by_role("button", name="Continue").click()
                     page.get_by_label("Published workflow").select_option(key)
                     page.get_by_role("button", name="Create session").click()
-                    page.get_by_text("Session settings").click()
+                    page.get_by_role("button", name="Session settings").click()
                     expect(
                         page.get_by_text("Environment · dev", exact=True)
                     ).to_be_visible()
