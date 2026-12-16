@@ -138,9 +138,7 @@ pre, code { color: var(--ink); background: var(--canvas); }
 pre, .literal { white-space: pre-wrap; overflow-wrap: anywhere; }
 code, .markdown { overflow-wrap: anywhere; }
 .alert, .requests .item { border-left: 3px solid var(--warn); background: var(--surface); padding: 1rem; margin: .75rem 0; }
-.turn { padding: .75rem 0 1.25rem; border-top: 1px solid var(--line); }
-.turn h3, .node-type { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
-.turn .literal { padding: .75rem 1rem; background: var(--canvas); }
+.turn h3, [data-assistant-preview] h3, .node-type { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .turn a { font-size: .875rem; }
 .markdown ul { list-style: disc; padding-left: 1.3rem; }
 .markdown p { margin-bottom: .5rem; }
@@ -222,9 +220,15 @@ code, .markdown { overflow-wrap: anywhere; }
 .shell:has(.session-history) .masthead { max-height: 25dvh; overflow: auto; }
 main:has(.session-history) { display: flex; flex-direction: column; height: 100%; padding-block: .75rem 0; }
 main:has(.session-history) .heading { max-height: 18dvh; overflow: auto; padding-block: .25rem .5rem; margin-bottom: .5rem; }
-.session-detail:has(.session-history) { display: flex; flex-direction: column; width: 100%; min-height: 0; flex: 1; padding-block: 0; }
-.session-history { flex: 1; overflow: auto; padding-block: .5rem; }
-.session-input { max-height: 45dvh; overflow: auto; border-top: 1px solid var(--line); padding: .25rem .25rem .75rem; }
+.session-detail:has(.session-history) { display: flex; flex-direction: column; width: 100%; min-height: 0; flex: 1; gap: .85rem; padding-bottom: .75rem; }
+.session-history { flex: 1; overflow: auto; overflow-wrap: anywhere; padding-top: .5rem; }
+.session-history #snapshot, .turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.session-history #snapshot { margin-top: .75rem; gap: 1.5rem; }
+.session-detail .panelbox { padding: clamp(.875rem, 1.6vw, 1.5rem); }
+.session-detail .panelbox > h3:first-child { margin: 0 0 .5rem; }
+.session-prompt { justify-self: end; max-width: 90%; background: var(--wash); }
+.turn .panelbox > a:last-child { display: inline-block; margin-top: .75rem; }
+.session-input { max-height: 45dvh; overflow: auto; }
 .session-input label { margin-block: .25rem; }
 #new-session, #session-drawer { position: fixed; background: var(--surface); color: var(--ink); padding: 1.5rem; border: 1px solid var(--line); width: min(30rem, 95vw); margin: auto; }
 #new-session::backdrop, #session-drawer::backdrop { background: rgb(10 8 20 / 40%); }

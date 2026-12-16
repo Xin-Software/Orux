@@ -14,7 +14,7 @@
   {{ if not (or .Session $prepareTest) }}
     {{ template "sessionIndex" . }}
   {{ else }}
-    <section class="panelbox session-detail">
+    <section class="session-detail{{ if $prepareTest }} panelbox{{ end }}">
       {{ if .Session }}
         {{ template "sessionDrawer" . }}
         <div class="session-history" role="region" aria-label="Session history" tabindex="0">
@@ -69,27 +69,31 @@
         <div id="snapshot" data-stream="{{ .Stream }}">
           {{ range .Turns }}
             <article class="turn">
-              <h3>You</h3>
-              <p class="literal">{{ .prompt }}</p>
-              <h3>Workflow</h3>
-              {{ if .actions }}<details><summary>{{ .lastAction }}</summary><ul>
-                {{ range .actions }}<li>{{ . }}</li>{{ end }}
-              </ul></details>{{ end }}
-              {{ if .resultOmitted }}<p>Large result available in execution details.</p>
-              {{ else if isString .result }}
-                <div class="markdown" hx-disable>{{ markdown .result }}</div>
-              {{ else if .hasTypedResult }}
-                <pre>{{ pretty .result }}</pre>
-              {{ end }}<a href="{{ $.Base }}/executions?id={{ .runId }}"
-                >{{ if and .checkout .checkout.waiting }}Waiting for checkout{{ else }}{{ .state }}{{ end }} · Execution details →</a
-              >
+              <section class="panelbox session-prompt">
+                <h3>You</h3>
+                <p class="literal">{{ .prompt }}</p>
+              </section>
+              <section class="panelbox">
+                <h3>Workflow</h3>
+                {{ if .actions }}<details><summary>{{ .lastAction }}</summary><ul>
+                  {{ range .actions }}<li>{{ . }}</li>{{ end }}
+                </ul></details>{{ end }}
+                {{ if .resultOmitted }}<p>Large result available in execution details.</p>
+                {{ else if isString .result }}
+                  <div class="markdown" hx-disable>{{ markdown .result }}</div>
+                {{ else if .hasTypedResult }}
+                  <pre>{{ pretty .result }}</pre>
+                {{ end }}<a href="{{ $.Base }}/executions?id={{ .runId }}"
+                  >{{ if and .checkout .checkout.waiting }}Waiting for checkout{{ else }}{{ .state }}{{ end }} · Execution details →</a
+                >
+              </section>
             </article>
           {{ else }}
             <p class="empty">{{ if $canRun }}Send the first input to this workflow.{{ else }}Choose a workflow to start your first run.{{ end }}</p>
-          {{ end }}{{ if .Stream }}<section hidden data-assistant-preview><h3>Response in progress</h3><p class="literal"></p></section>{{ end }}{{ template "requests" . }}
+          {{ end }}{{ if .Stream }}<section class="panelbox" hidden data-assistant-preview><h3>Response in progress</h3><p class="literal"></p></section>{{ end }}{{ template "requests" . }}
         </div>
         </div>
-        <div class="session-input">
+        <div class="panelbox session-input">
         {{ if $selectable }}
           <form method="get" action="{{ .Base }}/sessions">
             <input type="hidden" name="id" value="{{ .Session.sessionId }}">
