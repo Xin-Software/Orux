@@ -129,9 +129,13 @@ def main():
             def admin(*options):
                 subprocess.run([args.server.resolve(), "--admin", *options], env=env, cwd=root, check=True, stdout=log, stderr=log)
             admin("setup", "--non-interactive")
+            admin("workspace", "create", "lab")
+            home = root / "home"
+            home.mkdir(mode=0o700)
+            admin("environment", "register", "dev", home)
             config = root / "host-config/orux/config.toml"
             with config.open("a") as file:
-                file.write('\n[access]\ngrants=["tool/calculate_statistics","tool/uppercase","tool/count_words"]\n')
+                file.write('\n[access]\ngrants=["tool/calculate_statistics","tool/uppercase","tool/count_words","workspace/lab","environment/dev"]\n')
             host_args = ["--admin", "run", "--port", str(port)]
         server = launch(
             stack,
@@ -259,9 +263,30 @@ def main():
 
             expect(page.get_by_text("Create a tool", exact=True)).to_have_count(0)
             resources_url = page.url
-            for tool, expected in [("uppercase", "HELLO WORLD"), ("count_words", "2")]:
+
+            def prepare_test(card, workspace=None, environment=None):
+                expect(card.locator("select")).to_have_count(0)
+                card.get_by_role("link", name="Test tool").click()
+                expect(page).to_have_url(re.compile(r"/sessions\?tool="))
+                if workspace:
+                    page.locator('select[name="workspaceId"]').select_option(workspace)
+                if environment:
+                    page.locator('select[name="environmentId"]').select_option(environment)
+                page.get_by_role("button", name="Create test session").click()
+                expect(page.get_by_role("button", name="Run tool test")).to_be_visible()
+                expect(page.locator(".turn")).to_have_count(0)
+                if environment:
+                    expect(page.get_by_text("Environment · " + environment, exact=True)).to_have_count(1)
+                if workspace:
+                    expect(page.get_by_text("Workspace · " + workspace, exact=True)).to_have_count(1)
+
+            for tool, expected, location in [
+                ("uppercase", "HELLO WORLD", {"environment": "dev"}),
+                ("uppercase", "HELLO WORLD", {"workspace": "lab"}),
+                ("count_words", "2", {}),
+            ]:
                 card = page.locator("article").filter(has=page.get_by_role("heading", name=tool, exact=True))
-                card.get_by_role("button", name="Prepare tool test").click()
+                prepare_test(card, **location)
                 text_box=page.locator("details").filter(has=page.get_by_label("text",exact=True)).last
                 if text_box.get_attribute("open") is None:text_box.locator("summary").first.click()
                 page.get_by_label("text", exact=True).fill("hello world")
@@ -271,7 +296,7 @@ def main():
                 expect(turn).to_contain_text(expected, timeout=15000)
                 page.goto(resources_url)
             card = page.locator("article").filter(has=page.get_by_role("heading", name="calculate_statistics"))
-            card.get_by_role("button", name="Prepare tool test").click()
+            prepare_test(card)
             for i,value in enumerate(("2","3","10"),1):
                 values=page.locator('details').filter(has=page.locator('summary').filter(has_text='values')).first
                 if values.get_attribute("open") is None:values.locator('summary').first.click()

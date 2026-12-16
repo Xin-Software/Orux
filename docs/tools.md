@@ -19,12 +19,14 @@ Use the agent’s callable assignment to preserve cancellation, authority and cu
 
 1. Connect to your server in Orux Web.
 2. Open **Resources → Tools**.
-3. Select an authorised workspace or environment if the tool requires one.
-4. Select **Prepare tool test** for the tool.
-5. Supply the tool arguments.
-6. Select **Run tool test**.
-7. Inspect the result in **Execution details**.
+3. Select **Test tool**.
+4. Choose an environment or workspace for this session if needed.
+5. Select **Create test session**.
+6. Supply the tool arguments.
+7. Select **Run tool test**.
+8. Inspect the result in **Execution details**.
 
+You can use the same tool in different environments. The session stores your environment selection.
 Tests use real grants and can change external resources.
 The command `orux tools test shell --stdin --environment dev` accepts JSON such as `{"command":"pwd"}`.
 

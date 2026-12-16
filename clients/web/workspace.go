@@ -104,16 +104,6 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			if test := q.Get("tool"); test != "" && text(p.Session, "workflow") == "tool-test" && slices.Contains(s.Caps.Features, "registered-tools") {
-				var tools []M
-				call("tool/list", nil, &tools)
-				for _, tool := range tools {
-					if text(tool, "id") == test {
-						p.TestTool = tool
-						break
-					}
-				}
-			}
 			call("session/transcript", args, &p.Turns)
 			for _, turn := range p.Turns {
 				activity, _ := turn["activity"].([]any)
@@ -158,6 +148,21 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 						p.Turns[n-1]["checkout"] = run["checkout"]
 					}
 				}
+			}
+		}
+		test := q.Get("tool")
+		if test != "" && (id == "" || text(p.Session, "workflow") == "tool-test") &&
+			slices.Contains(s.Caps.Features, "registered-tools") {
+			var tools []M
+			call("tool/list", nil, &tools)
+			for _, tool := range tools {
+				if text(tool, "id") == test {
+					p.TestTool = tool
+					break
+				}
+			}
+			if p.TestTool == nil && p.Error == "" {
+				p.Error = "This tool is unavailable. Choose a tool from Resources"
 			}
 		}
 	case "executions":
@@ -367,19 +372,16 @@ func (a *app) action(w http.ResponseWriter, r *http.Request) {
 	method := r.PathValue("action")
 	var result M
 	switch method {
-	case "tool-test":
-		method = "workflow/manage/tool-test-session"
-		args = M{"tool": v("tool")}
-		if env := v("environmentId"); env != "" {
-			args["environmentId"] = env
-		} else if workspace := v("workspaceId"); workspace != "" {
-			args["workspaceId"] = workspace
-		}
-	case "start":
-		method = "session/start"
+	case "start", "tool-test":
 		args = M{}
-		if w := v("workflow"); w != "" {
-			args["workflow"] = w
+		if method == "tool-test" {
+			method = "workflow/manage/tool-test-session"
+			args["tool"] = v("tool")
+		} else {
+			method = "session/start"
+			if w := v("workflow"); w != "" {
+				args["workflow"] = w
+			}
 		}
 		if env := v("environmentId"); env != "" {
 			args["environmentId"] = env

@@ -1,9 +1,16 @@
-{{ define "environment" }}{{ if .Environments }}
+{{ define "sessionLocation" }}{{ if .Environments }}
 <label>Execution environment<select name="environmentId"><option value="">None</option>
 {{ range .Environments }}<option value="{{ .id }}">{{ .id }} · {{ or .capabilities.workspace "No workspace" }} · {{ .capabilities.access }}</option>{{ end }}</select></label>
-<small>The environment selects its own workspace. Access may be reduced by grants.</small>
-{{ end }}{{ end }}
+{{ if .Workspaces }}<small>Choose a workspace below only when you select None for the environment.</small>{{ end }}
+{{ end }}
+{{ if .Workspaces }}
+<label>Workspace<select name="workspaceId"><option value="">No workspace</option>
+  {{ range .Workspaces }}<option value="{{ .id }}">{{ .id }}</option>{{ end }}
+</select></label>
+{{ end }}
+{{ end }}
 {{ define "sessions" }}
+  {{ $prepareTest := and .TestTool (not .Session) }}
   <div class="split">
     <aside
       class="panelbox"
@@ -14,16 +21,17 @@
       hx-push-url="true"
     >
       <h2>{{ if .Archived }}Archived sessions{{ else }}Active sessions{{ end }}</h2>
+      {{ if not $prepareTest }}
       <form action="{{ .Base }}/action/start" method="post">
         {{ template "csrf" . }}<label
           >Published workflow<select name="workflow"><option value="">Choose later</option>
             {{ range .Workflows }}<option>{{ .name }}</option>{{ end }}
           </select></label
         >
- {{ template "environment" . }}{{ if .Workspaces }}<label>Workspace<select name="workspaceId"><option value="">No workspace</option>
-            {{ range .Workspaces }}<option value="{{ .id }}">{{ .id }}</option>{{ end }}
-          </select></label>{{ end }}<button class="primary">New session</button>
+        {{ template "sessionLocation" . }}
+        <button class="primary">New session</button>
       </form>
+      {{ end }}
       <hr />
       <a href="{{ .Base }}/sessions?archived={{ not .Archived }}"
         >Show {{ if .Archived }}active{{ else }}archived{{ end }} sessions</a
@@ -145,6 +153,16 @@
           {{ else }}
             <button class="primary">Start workflow</button>
           {{ end }}
+        </form>
+      {{ else if $prepareTest }}
+        <h2>New test session for {{ .TestTool.id }}</h2>
+        <p>These settings apply only to this session. You can use the same tool in other sessions.</p>
+        <form method="post" action="{{ .Base }}/action/tool-test">
+          {{ template "csrf" . }}
+          <input type="hidden" name="tool" value="{{ .TestTool.id }}" />
+          {{ template "sessionLocation" . }}
+          <button class="primary">Create test session</button>
+          <a href="{{ .Base }}/resources?type=tool">Back to tools</a>
         </form>
       {{ else }}
         <h2>Open a session</h2>
@@ -363,12 +381,7 @@
         <p>{{ .description }}</p>
         {{ if .capabilities }}<details><summary>Capability details</summary><pre>{{ pretty .capabilities }}</pre></details>{{ end }}
         {{ if .testBinding }}
-          <form method="post" action="{{ $.Base }}/action/tool-test">{{ template "csrf" $ }}
-            <input type="hidden" name="tool" value="{{ .testBinding }}"/>
-            {{ template "environment" $ }}{{ if $.Workspaces }}<label>Workspace<select name="workspaceId"><option value="">No workspace</option>
-            {{ range $.Workspaces }}<option>{{ .id }}</option>{{ end }}</select></label>{{ end }}
-            <button>Prepare tool test</button>
-          </form>
+          <a href="{{ $.Base }}/sessions?tool={{ .testBinding }}">Test tool</a>
         {{ end }}
         {{ if eq .type "provider" }}
           <a
