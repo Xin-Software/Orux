@@ -43,6 +43,22 @@
   --ok: #82d7aa;
 }
 * { box-sizing: border-box; }
+@media (pointer: fine) and (forced-colors: none) {
+  :root { --scroll-thumb: color-mix(in srgb, var(--edge) 70%, var(--accent)); }
+  @supports selector(::-webkit-scrollbar) and (color: color-mix(in srgb, black, white)) {
+    ::-webkit-scrollbar { width: 12px; height: 12px; }
+    ::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb) padding-box;
+      border: 3px solid transparent;
+      border-radius: 1rem;
+    }
+    ::-webkit-scrollbar-thumb:hover { background-color: var(--accent); }
+    ::-webkit-scrollbar-corner { background: transparent; }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    :root { scrollbar-color: var(--scroll-thumb) transparent; }
+  }
+}
 body { margin: 0; background: var(--canvas); color: var(--ink); font: 1rem/1.5 var(--font); }
 button, input, select, textarea { font: inherit; }
 a, summary { color: var(--accent); }
