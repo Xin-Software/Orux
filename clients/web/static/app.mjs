@@ -393,7 +393,11 @@ document.addEventListener("change", async (e) => {
   }
 });
 document.addEventListener("htmx:afterSwap", (e) => {
-  if (e.detail.target.id !== "session-switch-list") init();
+  if (e.detail.target.id === "session-switch-list") return;
+  init();
+  if (e.detail.requestConfig?.elt?.matches(".session-submit")) {
+    document.querySelector('.session-submit :is(input[type="text"], textarea)')?.focus({ preventScroll: true });
+  }
 });
 document.addEventListener("htmx:responseError", (e) => {
   const msg = document.createElement("p");
