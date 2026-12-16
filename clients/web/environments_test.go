@@ -22,10 +22,13 @@ func TestFirstEnvironment(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `action="/s/local/environments"`) {
 		t.Fatal("missing local setup form on empty server")
 	}
+	if strings.Contains(w.Body.String(), `name="grant"`) || strings.Contains(w.Body.String(), "Also grant Shell access") {
+		t.Fatal("environment registration must not offer Shell access")
+	}
 	p.Environments = []M{{"id": "dev"}}
 	p.environmentStatus(url.Values{"environmentStatus": {"saved"}, "name": {"dev"}})
-	if !strings.Contains(p.EnvironmentSetup.Problem, "tool/shell") {
-		t.Fatal("missing Shell grant warning")
+	if p.EnvironmentSetup.Problem != "" || p.EnvironmentSetup.Notice == "" {
+		t.Fatal("expected successful registration without a Shell grant")
 	}
 }
 
@@ -54,8 +57,11 @@ func TestRegisterEnvironment(t *testing.T) {
 	defer a.cancel()
 	s.Config.Default = "local"
 	s.Config.Connections["local"] = profile.Connection{Endpoint: "ws://127.0.0.1:7331/v1/ws", Local: true}
-	for _, grant := range []string{"no", "yes"} {
-		form := url.Values{"csrf": {"csrf"}, "name": {"dev"}, "home": {"/srv/private home"}, "grant": {grant}, "timeout": {"45"}}
+	for _, grant := range []string{"", "yes"} {
+		form := url.Values{"csrf": {"csrf"}, "name": {"dev"}, "home": {"/srv/private home"}, "timeout": {"45"}}
+		if grant != "" {
+			form.Set("grant", grant) // An older web client can still submit this field.
+		}
 		r := httptest.NewRequest("POST", "http://"+a.host+"/s/local/environments", strings.NewReader(form.Encode()))
 		r.AddCookie(&http.Cookie{Name: "orux_web", Value: a.cookie})
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -64,12 +70,8 @@ func TestRegisterEnvironment(t *testing.T) {
 		if w.Code != 303 || !strings.Contains(w.Header().Get("Location"), "environmentStatus=saved") {
 			t.Fatalf("registration failed: %v", w.Result())
 		}
-		flag := "--grant-environment"
-		if grant == "yes" {
-			flag = "--grant-shell"
-		}
 		args, err := os.ReadFile(server + ".args")
-		if err != nil || string(args) != "--admin\nenvironment\nregister\ndev\n/srv/private home\n--timeout=45\n"+flag+"\n" {
+		if err != nil || string(args) != "--admin\nenvironment\nregister\ndev\n/srv/private home\n--timeout=45\n--grant-environment\n" {
 			t.Fatalf("unexpected arguments %q (%v)", args, err)
 		}
 	}

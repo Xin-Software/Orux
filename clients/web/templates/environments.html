@@ -17,8 +17,7 @@
         <label>Project access<select name="access"><option value="read">Read only</option><option value="write">Read and write</option></select></label>
       {{ end }}
       <label>Command timeout in seconds<input type="number" required name="timeout" min="1" max="600" value="30" /></label>
-      <label><input type="checkbox" name="grant" value="yes" /> Also grant Shell access</label>
-      <small>Adding an environment grants access to it. Shell lets workflows run commands in all accessible environments. The server grant list takes precedence.</small>
+      <small>Adding an environment grants access to it unless the server grant list restricts access.</small>
       <button class="primary">Add environment</button>
     </form>
   </details>

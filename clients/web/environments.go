@@ -15,7 +15,7 @@ import (
 var environmentName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
 
 type environmentSetup struct {
-	Local, Shell    bool
+	Local           bool
 	Projects        []string
 	Notice, Problem string
 }
@@ -53,9 +53,6 @@ func (p *page) environmentStatus(q url.Values) {
 		for _, item := range p.Environments {
 			if text(item, "id") == name {
 				setup.Notice = "The environment is available. Select it when you create a session."
-				if !setup.Shell {
-					setup.Problem = "Shell is unavailable. Check the tool/shell grant."
-				}
 				return
 			}
 		}
@@ -85,12 +82,7 @@ func (a *app) saveEnvironment(w http.ResponseWriter, r *http.Request) {
 	if workspace != "" {
 		args = append(args, workspace, access)
 	}
-	args = append(args, "--timeout="+strconv.Itoa(timeout))
-	if v("grant") == "yes" {
-		args = append(args, "--grant-shell")
-	} else {
-		args = append(args, "--grant-environment")
-	}
+	args = append(args, "--timeout="+strconv.Itoa(timeout), "--grant-environment")
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	if err := admin.command(ctx, args...).Run(); err != nil {

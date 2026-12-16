@@ -70,16 +70,15 @@ Windows uses native MXC ProcessContainer with PowerShell and an administrator-se
 3. Select **Add environment**.
 4. Enter a unique name and the absolute path to an existing private home directory.
 5. Optionally select a registered project and its access level.
-6. Select **Also grant Shell access** if workflows need to run commands.
-7. Select **Add environment**.
-8. Select the environment when you create a session.
+6. Select **Add environment**.
+7. Select the environment when you create a session.
 
 The server loads new environments on the next request. You can keep the service running.
 Reopen an existing workflow editor to refresh **Tools and callable revisions**.
 
 The web form grants access to the new environment under the default policy.
-The Shell grant applies to all accessible environments.
-An explicit `access.grants` list takes precedence over both choices.
+The form leaves tool grants unchanged.
+An explicit `access.grants` list takes precedence over the default policy.
 The form cannot change that list or grant project access.
 Remote connections cannot register directories.
 
