@@ -149,16 +149,10 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 					turn["lastAction"] = actions[len(actions)-1]
 				}
 			}
-			if n := len(p.Turns); n > 0 {
-				p.Run = text(p.Turns[n-1], "runId")
-				if live(text(p.Turns[n-1], "state")) {
-					p.Stream = p.Run
-					if p.SharedSessions {
-						var run M
-						call("run/get", M{"runId": p.Run}, &run)
-						p.Turns[n-1]["checkout"] = run["checkout"]
-					}
-				}
+			if turn := p.latestLiveTurn(); turn != nil && p.SharedSessions {
+				var run M
+				call("run/get", M{"runId": p.Stream}, &run)
+				turn["checkout"] = run["checkout"]
 			}
 		}
 		test := q.Get("tool")
@@ -404,8 +398,8 @@ func (a *app) action(w http.ResponseWriter, r *http.Request) {
 		method = "session/attach"
 		args["name"] = v("name")
 		args["text"] = v("text")
-	case "resolve-denial":
-		method = "session/resolve-denial"
+	case "continue":
+		method = "session/continue"
 		args["runId"] = v("runId")
 		if workflow := v("workflow"); workflow != "" {
 			dest += "&workflow=" + url.QueryEscape(workflow)

@@ -50,6 +50,22 @@ func (p *page) selectSessionWorkflow(requested string) {
 	}
 }
 
+// A newer queued turn can be cancelled while the previous execution is still running.
+func (p *page) latestLiveTurn() M {
+	for i := len(p.Turns) - 1; i >= 0; i-- {
+		turn := p.Turns[i]
+		if live(text(turn, "state")) {
+			p.Run = text(turn, "runId")
+			p.Stream = p.Run
+			return turn
+		}
+	}
+	if len(p.Turns) > 0 {
+		p.Run = text(p.Turns[len(p.Turns)-1], "runId")
+	}
+	return nil
+}
+
 // The latest execution can finish while an earlier one still needs input.
 // Keep the execution lookup for child runs and servers without session IDs.
 func (p *page) filterRequests(requests []M) {

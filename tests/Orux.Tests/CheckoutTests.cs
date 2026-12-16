@@ -45,47 +45,59 @@ public sealed class CheckoutTests : IDisposable
         );
     }
 
-    /// <summary>Only a verified rejection can release queued work without a retry.</summary>
+    /// <summary>Continuing releases queued work without resolving or replaying the run.</summary>
     [Theory]
-    [InlineData("provider_access_denied", true)]
-    [InlineData("usage_uncertain", false)]
-    [InlineData("provider_timeout", false)]
-    public void ResolveProviderDenial(string reason, bool eligible)
+    [InlineData("provider_access_denied")]
+    [InlineData("usage_uncertain")]
+    [InlineData("provider_timeout")]
+    public void ContinueAfterUncertainRun(string reason)
     {
         RunSession session = store.CreateSession("o", "echo");
+        string id = session.SessionId;
         Queue(session);
         Run run = store.Next()!.Value.Run;
+        store.StageCheckpoint(run.RunId, "agent", "binding", "unpublished");
         string attempt = store.Reserve(run.RunId, 100, 100);
         Assert.False(store.Settle(run.RunId, attempt, null, null));
         store.Accounting.SetReason(run.RunId, reason);
-        store.Observe(run, "uncertain");
-        store.Release(run.RunId);
         Run next = Queue(session);
+        Assert.Null(store.SessionDetails("o", id).BlockingRunId);
+        Assert.Throws<ApiError>(() => store.ContinueSession("o", id, run.RunId));
+        long before = store.RecordChange("o", next.RunId).Revision;
+        store.Observe(run, "uncertain");
+        Assert.True(store.RecordChange("o", next.RunId).Revision > before);
+        Assert.Throws<ApiError>(() => store.ContinueSession("o", id, run.RunId));
+        store.Release(run.RunId);
         Assert.Null(store.Next());
-        string id = session.SessionId;
-        Assert.Equal(eligible ? run.RunId : null, store.SessionDetails("o", id).DeniedRunId);
-        Assert.Throws<ApiError>(() => store.ResolveDenial("other", id, run.RunId));
-        Assert.Throws<ApiError>(() => store.ResolveDenial("o", id, next.RunId));
-        if (!eligible)
-        {
-            Assert.Throws<ApiError>(() => store.ResolveDenial("o", id, run.RunId));
-            Assert.True(store.Get("o", run.RunId).Checkout!.Held);
-            return;
-        }
-        Run resolved = store.ResolveDenial("o", id, run.RunId);
-        Assert.Equal("failed", resolved.State);
-        Assert.False(resolved.Checkout!.Held);
-        Assert.False(store.HasOpenAttempt(run.RunId));
-        Assert.Equal(next.RunId, store.Next()!.Value.Run.RunId);
-        Assert.Throws<ApiError>(() => store.ResolveDenial("o", id, run.RunId));
+        Assert.Equal(run.RunId, store.SessionDetails("o", id).BlockingRunId);
+        Assert.Throws<ApiError>(() => store.ContinueSession("other", id, run.RunId));
+        Assert.Throws<ApiError>(() => store.ContinueSession("o", id, next.RunId));
+        Assert.True(store.Get("o", next.RunId).Checkout!.Waiting);
+
+        Run prior = store.ContinueSession("o", id, run.RunId);
+        Assert.Equal("uncertain", prior.State);
+        Assert.Equal(reason, prior.Reason);
+        Assert.False(prior.Checkout!.Held);
+        Assert.True(store.HasOpenAttempt(run.RunId));
+        Assert.Null(store.Checkpoint(run.RunId, "agent", "binding"));
+        Assert.Null(store.SessionDetails("o", id).BlockingRunId);
+        store.Dispose();
+        store = Open();
+        Run started = store.Next()!.Value.Run;
+        Assert.Equal(next.RunId, started.RunId);
+        Assert.Null(store.Checkpoint(started.RunId, "agent", "binding"));
+        store.Observe(started, "uncertain");
+        store.Release(started.RunId);
+        Assert.Throws<ApiError>(() => store.ContinueSession("o", id, run.RunId));
+        Assert.True(store.Get("o", started.RunId).Checkout!.Held);
     }
 
-    /// <summary>Run-level denial evidence cannot settle other operations.</summary>
+    /// <summary>Unconfirmed effects remain recorded after the operator continues.</summary>
     [Theory]
     [InlineData("external")]
     [InlineData("tool")]
     [InlineData("model")]
-    public void DenialWithOtherOperationsRemainsBlocked(string operation)
+    public void ContinueWithUncertainEffects(string operation)
     {
         RunSession session = store.CreateSession("o", "echo");
         Queue(session);
@@ -98,12 +110,36 @@ public sealed class CheckoutTests : IDisposable
         else
             Assert.True(store.Settle(id, store.Reserve(id, 100, 100), 10, 10));
         Assert.False(store.Settle(id, store.Reserve(id, 100, 100), null, null));
-        store.Accounting.SetReason(id, "provider_access_denied");
         store.Observe(run, "uncertain");
         store.Release(id);
-        Assert.Null(store.SessionDetails("o", session.SessionId).DeniedRunId);
-        Assert.Throws<ApiError>(() => store.ResolveDenial("o", session.SessionId, id));
         Assert.True(store.Get("o", id).Checkout!.Held);
+        Assert.Equal(id, store.SessionDetails("o", session.SessionId).BlockingRunId);
+        store.ContinueSession("o", session.SessionId, id);
+        Assert.True(store.Ambiguous(id));
+        Assert.Equal(Queue(session).RunId, store.Next()!.Value.Run.RunId);
+    }
+
+    /// <summary>A local worker must finish before the operator can continue.</summary>
+    [Fact]
+    public void ContinueWaitsForActiveWorker()
+    {
+        var registry = new ActiveRunRegistry();
+        store.Dispose();
+        store = new RunStore(Path.Combine(dir.FullName, "db"), catalog: catalog, active: registry);
+        RunSession session = store.CreateSession("o", "echo");
+        Queue(session);
+        Run run = store.Next()!.Value.Run;
+        using (registry.RegisterOperation(run.RunId, "worker", CancellationToken.None))
+        {
+            store.Observe(run, "uncertain");
+            store.Release(run.RunId);
+            Assert.Throws<ApiError>(
+                () => store.ContinueSession("o", session.SessionId, run.RunId)
+            );
+            Assert.True(store.Get("o", run.RunId).Checkout!.Held);
+        }
+        Run prior = store.ContinueSession("o", session.SessionId, run.RunId);
+        Assert.False(prior.Checkout!.Held);
     }
 
     /// <summary>Checks atomic rollback and recovery of session changes.</summary>
@@ -317,6 +353,15 @@ public sealed class CheckoutTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => store.SelectedWorkspace(child.RunId, true));
         Assert.True(store.Get("o", competing.RunId).Checkout!.Waiting);
         Assert.Null(store.Next());
+
+        store.Observe(store.Get("o", parent.RunId), "uncertain");
+        Assert.Throws<ApiError>(
+            () => store.ContinueSession("o", session.SessionId, parent.RunId)
+        );
+        store.Observe(store.Get("o", child.RunId), "uncertain");
+        store.Release(child.RunId);
+        store.ContinueSession("o", session.SessionId, parent.RunId);
+        Assert.Equal(competing.RunId, store.Next()!.Value.Run.RunId);
     }
 
     /// <summary>Checks that reconciliation lets the next session run start.</summary>

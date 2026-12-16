@@ -436,6 +436,8 @@ public sealed partial class RunStore
             writer.AfterCommit(Wake);
         Observability.Transitions.Add(1, new KeyValuePair<string, object?>("state", state));
         writer.ChildProjectionChanged(id);
+        if (state == "uncertain")
+            writer.SessionQueueChanged(id);
     }
 
     private static Run ReadRun(SqliteDataReader r)

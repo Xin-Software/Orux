@@ -10,7 +10,7 @@ One root execution tree owns a session at a time. Other submissions wait automat
 
 A normal callable inherits an isolated view of its caller. Its successful changes become visible on return. Parallel branches also have isolated views. A successful Join publishes their changes together. Disjoint writes combine. Two independent writes to the same variable conflict even if the values match. No part of a conflicting batch is applied. A Race accepts only a successful winner. Unfinished branches stay private during suspension and can conflict with intervening changes. Active processes, pending deliveries and uncertain effects can keep checkout held.
 
-A completed session run has published its eligible changes, including for an independently delegated child. Checkout can remain held briefly during worker cleanup. Wait for `checkout.held` to clear before shutting down for offline administration. An uncertain outcome can keep ownership until reconciliation. Cancelling a caller does not undo an independent child's completed publication.
+A completed session run has published its eligible changes, including for an independently delegated child. Checkout can remain held briefly during worker cleanup. Wait for `checkout.held` to clear before shutting down for offline administration. An uncertain execution holds the session until reconciliation or [manual continuation](troubleshooting.md#continue-a-session-after-an-uncertain-execution). Cancelling a caller does not undo an independent child's completed publication.
 
 Managed conversation checkpoints belong to the workflow, revision and activity. Use explicit values for intentional cross-workflow continuity. Custom activities retain their supplied Context.
 

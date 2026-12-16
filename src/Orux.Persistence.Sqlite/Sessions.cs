@@ -126,52 +126,35 @@ public sealed partial class RunStore
                 .SingleOrDefault() ?? throw new ApiError(404, "unknown_session");
     }
 
-    /// <summary>Gets session details and any verified provider rejection holding it.</summary>
+    /// <summary>Gets session details including any uncertain execution holding it.</summary>
     public RunSession SessionDetails(string owner, string id)
     {
         lock (writer.Sync)
-            return Session(owner, id) with { DeniedRunId = DeniedRun(owner, id) };
+            return Session(owner, id) with { BlockingRunId = BlockingRun(owner, id) };
     }
 
-    // Older servers saved the rejection reason on the run, not the model attempt.
-    // Only a single attempt without any other operations is unambiguous.
-    private string? DeniedRun(string owner, string session) => writer.Scalar(
+    private string? BlockingRun(string owner, string session) => writer.Scalar(
         """
         SELECT r.id FROM checkouts c JOIN runs r ON r.id=c.holder
-        JOIN reasons d ON d.run=r.id JOIN attempts a ON a.run=r.id
-        JOIN usage_detail u ON u.attempt=a.id
         WHERE c.resource='session/'||$1 AND r.session=$1 AND r.owner=$0
-        AND r.state='uncertain' AND d.reason='provider_access_denied'
-        AND a.state='uncertain' AND a.input IS NULL AND a.output IS NULL
-        AND NOT EXISTS (SELECT 1 FROM attempts WHERE run=r.id AND id<>a.id)
-        AND NOT EXISTS (SELECT 1 FROM dispatching WHERE run=r.id)
-        AND NOT EXISTS (SELECT 1 FROM invocations WHERE root=r.id OR child=r.id)
-        AND NOT EXISTS (SELECT 1 FROM external WHERE run=r.id)
-        AND NOT EXISTS (SELECT 1 FROM local_calls WHERE run=r.id)
-        AND NOT EXISTS (SELECT 1 FROM local_intents WHERE run=r.id)
+        AND r.state='uncertain'
         """,
         owner,
         session
     ) as string;
 
-    /// <summary>Fails a verified access denial without replaying or publishing the run.</summary>
-    public Run ResolveDenial(string owner, string session, string run) => writer.Write(
+    /// <summary>Releases an uncertain execution without replaying or settling it.</summary>
+    public Run ContinueSession(string owner, string session, string run) => writer.Write(
         () =>
         {
-            if (DeniedRun(owner, session) != run)
-                throw new ApiError(409, "session_denial_not_resolvable");
-            writer.Exec(
-                """
-                UPDATE attempts SET state='settled',input=0,output=0,settled=$1,
-                    finish='provider_access_denied' WHERE run=$0
-                """,
-                run,
-                Now()
-            );
-            if (Ambiguous(run))
-                throw new ApiError(409, "session_denial_not_resolvable");
-            Change(run, "failed");
-            ReleaseIfIdle(run);
+            if (BlockingRun(owner, session) != run)
+                throw new ApiError(409, "session_blocker_changed");
+            if (CheckoutTree(run).Any(
+                member => member.Busy || !IsTerminal(member.State) || Active.HasOperation(member.Id)
+            ))
+                throw new ApiError(409, "execution_still_active");
+            ReleaseCheckout(run);
+            RetireContexts(run);
             return Get(owner, run);
         }
     );

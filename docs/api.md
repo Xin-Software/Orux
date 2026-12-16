@@ -32,8 +32,8 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | session/list | optional archived boolean (default false) | Up to 100 sessions in the selected archive view, newest first. Sessions with executions include latestRun (workflow, state, created). |
 | session/rename | sessionId, title | Set the session’s display title (up to 96 characters) |
 | session/archive | sessionId, archived | Move the session between active and archived lists. Runs and pins remain accessible. |
-| session/get | sessionId | Session preference, resource selection, state revision and optional deniedRunId |
-| session/resolve-denial | sessionId, runId | Mark a verified provider rejection as failed and release the session. Queued work can start immediately. |
+| session/get | sessionId | Session preference, resource selection, state revision and optional blockingRunId |
+| session/continue | sessionId, runId | Acknowledge the uncertain execution holding the session and release it. Queued work can start immediately. |
 | session/children | sessionId | Owned child names, identifiers, environments and closure state |
 | session/close-child | sessionId, name | Retire an idle child and return the updated list |
 | run/submit | input.value for typed workflows, idempotencyKey, optional workflow, workflowVersion and sessionId | Persisted run or selectionRequired |
@@ -117,6 +117,12 @@ Request upstream cancellation at POST /v1/runs/{id}/external/cancel with an idem
 Provider connections and model identifiers are configured on Agent and Inference activities. Session creation accepts workflow and workspace selection; it does not accept a model override. Provider credentials remain on the server.
 
 Declare each variable's schema and run/session scope in workflow data. Set Variable selects that declaration and validates every assignment. Missing, null and default values remain distinct; reading an uninitialised required value fails. Session defaults apply only to missing values. Quiet suspension and successful completion publish eligible changes. Nested invocations receive isolated views unless assigned an independent child session.
+
+Pass the current session/get blockingRunId as runId to session/continue.
+The server checks the session owner and current holder in one transaction.
+It rejects stale acknowledgements and active workers or child executions.
+The response contains the original uncertain run with checkout.held set to false.
+The command neither settles unknown usage nor publishes pending session changes.
 
 session/transcript accepts sessionId and returns the most recent 16 turns in chronological order. Each turn contains runId, prompt, result, state, reason and up to 32 tool/interaction activity labels.
 Each turn also includes up to 32 recent shellCalls in chronological order.

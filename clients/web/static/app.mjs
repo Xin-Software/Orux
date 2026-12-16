@@ -283,13 +283,14 @@ function watchSnapshot(root, snap, base, url, signal) {
       observer?.unobserve(snap);
       snap.replaceWith(next);
       observer?.observe(next);
+      const changedRun = snap.dataset.stream !== next.dataset.stream;
       snap = next;
+      if (changedRun) subscribe();
       showPreview();
       for (const d of snap.querySelectorAll("details"))
         if (open.includes(d.id || d.dataset.block)) d.open = true;
       if (existing?.updateEvidence) await existing.updateEvidence();
       else await inspection(root, base);
-      if (!next.dataset.stream) source?.close();
     } catch (error) {
       retryDelay = Math.min(5000, Math.max(1000, retryDelay * 2));
       again = true;
@@ -308,28 +309,34 @@ function watchSnapshot(root, snap, base, url, signal) {
       refresh();
     }, retryDelay);
   }
-  if (!snap.dataset.stream) return schedule;
-  source = new EventSource(base + "/events/" + encodeURIComponent(snap.dataset.stream));
-  source.addEventListener("preview", event => {
-    if (signal.aborted) return;
-    preview = JSON.parse(event.data);
-    showPreview();
-  });
-  source.addEventListener("snapshot", schedule);
-  source.addEventListener("terminal", () => {
-    source.close();
-    schedule();
-  });
-  source.addEventListener("reconnect", () => {
-    if (!snap.querySelector(".reconnect")) {
-      const p = document.createElement("p");
-      p.className = "reconnect";
-      p.textContent = "Connection interrupted · Reconnecting…";
-      snap.prepend(p);
-    }
-  });
-  source.onopen = schedule;
-  source.onerror = schedule;
+  function subscribe() {
+    source?.close();
+    preview = null;
+    if (!snap.dataset.stream || signal.aborted) return;
+    const events = new EventSource(base + "/events/" + encodeURIComponent(snap.dataset.stream));
+    source = events;
+    events.addEventListener("preview", event => {
+      if (signal.aborted || events !== source) return;
+      preview = JSON.parse(event.data);
+      showPreview();
+    });
+    events.addEventListener("snapshot", schedule);
+    events.addEventListener("terminal", () => {
+      events.close();
+      schedule();
+    });
+    events.addEventListener("reconnect", () => {
+      if (!snap.querySelector(".reconnect")) {
+        const p = document.createElement("p");
+        p.className = "reconnect";
+        p.textContent = "Connection interrupted · Reconnecting…";
+        snap.prepend(p);
+      }
+    });
+    events.onopen = schedule;
+    events.onerror = schedule;
+  }
+  subscribe();
   return schedule;
 }
 document.addEventListener("click", (e) => {

@@ -96,15 +96,16 @@
           {{ else }}
             <p class="empty">{{ if $canRun }}Send the first input to this workflow.{{ else }}Choose a workflow to start your first run.{{ end }}</p>
           {{ end }}
-          {{ if .Session.deniedRunId }}
-            <form class="panelbox alert" method="post" action="{{ .Base }}/action/resolve-denial">
+          {{ if .Session.blockingRunId }}
+            <form class="panelbox alert" method="post" action="{{ .Base }}/action/continue">
               {{ template "csrf" . }}
               <input type="hidden" name="id" value="{{ .Session.sessionId }}">
-              <input type="hidden" name="runId" value="{{ .Session.deniedRunId }}">
+              <input type="hidden" name="runId" value="{{ .Session.blockingRunId }}">
               <input type="hidden" name="workflow" value="{{ .Session.selected }}">
-              <strong>The provider denied access and blocked this session.</strong>
-              <p>Check your API key and model permissions first. Unblocking marks the rejected execution as failed. Queued work can start immediately.</p>
-              <button>Unblock session</button>
+              <strong>An uncertain execution is blocking this session.</strong>
+              <p><a href="{{ .Base }}/executions?id={{ .Session.blockingRunId }}" aria-haspopup="dialog">Review the execution</a> for possible external changes.</p>
+              <p>Continuing leaves the outcome uncertain and skips any retry. Queued work can start immediately.</p>
+              <button>Continue session</button>
             </form>
           {{ end }}
           {{ template "requests" . }}

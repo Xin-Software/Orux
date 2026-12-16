@@ -60,9 +60,9 @@ public sealed record RunSession(
     string? WorkflowVersion = null
 )
 {
-    /// <summary>Gets the legacy access denial that the session owner can resolve.</summary>
+    /// <summary>Gets the uncertain execution holding this session.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? DeniedRunId { get; init; }
+    public string? BlockingRunId { get; init; }
 
     /// <summary>Gets the latest run when listing sessions with activity.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -43,16 +43,22 @@ For a server you started with `orux run`, errors appear in its terminal. For a b
 
 [Return to your sessions](operations.md) · [Configure an AI conversation](first-ai-conversation.md)
 
-## Unblock a session after a provider rejects access
+## Continue a session after an uncertain execution
 
-Orux marks new provider authentication rejections (HTTP 401 or 403) as failed.
-Earlier versions could mark these executions as uncertain and block later work.
+Orux blocks later work in the session when it cannot confirm an execution’s outcome.
+For example, the provider might have received a request before the connection failed.
 
-1. Check the provider credentials and model permissions.
-2. Open the affected session.
-3. Review any queued executions. Cancel any that you no longer want to run.
-4. Select **Unblock session**.
+1. Open the affected session.
+2. Select **Review the execution**.
+3. Check whether the external service or tool made changes.
+4. Cancel any queued executions that you no longer want to run.
+5. Select **Continue session** when you are ready for queued work to start.
 
-Orux marks the rejected execution as failed without repeating it. Queued executions can start immediately.
-Orux offers this action only for a confirmed rejection with one model attempt and no tool or child calls.
-For other uncertain outcomes, verify external effects before repeating any work.
+Orux releases the session without repeating the uncertain execution.
+The execution and any unknown usage remain uncertain.
+New executions use the last committed session data.
+Continuing cannot undo changes to files or external services.
+If a worker or child execution is still active, wait for it to finish first.
+
+For provider access errors, check your API key and model permissions.
+Orux marks new HTTP 401 and 403 rejections as failed.

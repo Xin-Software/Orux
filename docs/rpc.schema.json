@@ -39,7 +39,7 @@
             "workflow/default",
             "session/start",
             "session/get",
-            "session/resolve-denial",
+            "session/continue",
             "session/children",
             "session/close-child",
             "session/list",
@@ -288,7 +288,7 @@
           }
         },
         {
-          "if": {"properties": {"method": {"const": "session/resolve-denial"}}},
+          "if": {"properties": {"method": {"const": "session/continue"}}},
           "then": {
             "properties": {
               "params": {

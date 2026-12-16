@@ -73,11 +73,8 @@ public sealed partial class RunStore
         return member.State == "suspended" && !member.Quiet || Ambiguous(member.Id);
     }
 
-    private void ReleaseIfIdle(string root)
-    {
-        if (!checkouts.Held(root))
-            return;
-        List<(string Id, string State, bool Quiet, bool Busy)> tree = writer.Rows(
+    private List<(string Id, string State, bool Quiet, bool Busy)> CheckoutTree(string root) =>
+        writer.Rows(
             """
             SELECT id,state,id IN (SELECT run FROM quiet_runs),id IN (SELECT run FROM dispatching)
             FROM runs WHERE id=$0 OR id IN (SELECT child FROM invocations WHERE root=$0)
@@ -91,6 +88,12 @@ public sealed partial class RunStore
                 ),
             root
         );
+
+    private void ReleaseIfIdle(string root)
+    {
+        if (!checkouts.Held(root))
+            return;
+        List<(string Id, string State, bool Quiet, bool Busy)> tree = CheckoutTree(root);
         if (tree.Any(HoldsCheckout))
             return;
         if (tree.Single(m => m.Id == root).State is "completed" or "suspended")
@@ -98,9 +101,14 @@ public sealed partial class RunStore
         foreach (string child in OutstandingDelegates(root))
             if (tree.Single(m => m.Id == child).State == "suspended")
                 PublishContext(child);
-        checkouts.Release(root);
+        ReleaseCheckout(root);
         if (tree.Single(m => m.Id == root).State is "completed" or "failed" or "cancelled")
             RetireContexts(root);
+    }
+
+    private void ReleaseCheckout(string root)
+    {
+        checkouts.Release(root);
         writer.Changed(root);
         writer.AfterCommit(Wake);
     }

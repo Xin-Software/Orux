@@ -28,9 +28,9 @@ class Model(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def send_json(self, body):
+    def send_json(self, body, status=200):
         data = json.dumps(body).encode()
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -42,6 +42,9 @@ class Model(BaseHTTPRequestHandler):
     def do_POST(self):
         query = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.allow_reply.wait(timeout=15)
+        if query["messages"][-1]["content"] == "Simulate rate limit":
+            self.send_json({"error": {"message": "Synthetic rate limit"}}, 429)
+            return
         self.send_json(
             {
                 "id": "test",
@@ -1164,6 +1167,40 @@ def main():
         ).click()
         page.goto(previous)
         expect(page.locator(".markdown")).to_contain_text("Recorded reply")
+        # Queue a new request before the running execution becomes uncertain.
+        Model.allow_reply.clear()
+        try:
+            start_session("chat-test", "Simulate rate limit")
+            expect(page.locator(".response-spinner")).to_be_visible()
+            page.get_by_label("Answer", exact=True).fill("Continue with this message")
+            page.get_by_role("button", name="Start workflow", exact=True).click()
+            expect(page.locator(".turn").last).to_contain_text("Waiting for checkout")
+            page.get_by_label("Answer", exact=True).fill("Cancel this message")
+            page.get_by_role("button", name="Start workflow", exact=True).click()
+            expect(page.locator(".turn")).to_have_count(3)
+            page.locator(".turn").last.get_by_role("link", name="Execution details").click()
+            panel.get_by_role("button", name="Cancel execution").click()
+            expect(panel).to_contain_text("cancelled")
+            panel.get_by_role("button", name="Close").click()
+            expect(page.locator(".turn").last).to_contain_text("cancelled")
+        finally:
+            Model.allow_reply.set()
+        proceed = page.get_by_role("button", name="Continue session", exact=True)
+        expect(proceed).to_be_visible(timeout=15000)
+        expect(page.locator(".turn").first).to_contain_text("uncertain")
+        waiting = page.locator(".turn").nth(1)
+        expect(waiting).to_contain_text("Waiting for checkout")
+        page.get_by_role("link", name="Review the execution").click()
+        expect(panel).to_contain_text("provider_rate_limited")
+        panel.get_by_role("button", name="Close").click()
+        proceed.click()
+        expect(waiting).to_contain_text("Recorded reply", timeout=15000)
+        expect(proceed).to_have_count(0)
+        page.reload()
+        expect(page.locator(".turn")).to_have_count(3)
+        expect(page.locator(".turn").last).to_contain_text("cancelled")
+        expect(page.locator(".turn").first).to_contain_text("uncertain")
+        expect(proceed).to_have_count(0)
         assert not errors, errors
         assert api_token not in page.content() and local_token not in page.content()
         print("Author, validate, publish, submit, approve and inspect passed")

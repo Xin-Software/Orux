@@ -77,6 +77,11 @@ Select **Close** or press Escape to return to your draft. Select **Open full pag
 2. Use the activity graph and **Activity occurrences** to see which steps ran and what each step produced. Expand a visit and select **Inspect value evidence** when available to see the inputs and outputs recorded for that visit.
 3. For an AI step, use **Model calls** and **Inspect messages** where available to see the conversation and instructions sent to the model. An older or expired record may lack this evidence. Inputs and outputs can include sensitive material supplied to a workflow. The server can retain that material in its data and backups.
 
-A completed execution can return a rejection such as `false`. Check the result as well as the execution state. If Orux shows an interrupted or uncertain execution that used an external service, check the recorded evidence and verify what happened with that service before repeating the action.
+A completed execution can return a rejection such as `false`. Check the result as well as the execution state. Check external services for changes before repeating any interrupted or uncertain action.
+
+An uncertain execution blocks later work in the session.
+Select **Review the execution** to inspect what happened.
+Select [**Continue session**](troubleshooting.md#continue-a-session-after-an-uncertain-execution) to let queued and future work proceed.
+The original execution stays uncertain. Orux does not retry it.
 
 [Fix a stalled or failed execution](troubleshooting.md#models-and-executions) · [Build and edit workflows](workflows.md)

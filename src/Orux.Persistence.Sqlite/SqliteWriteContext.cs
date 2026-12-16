@@ -30,6 +30,18 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
         ))
             Changed(ancestor);
     }
+    // A session page can already be watching a later queued run.
+    internal void SessionQueueChanged(string run)
+    {
+        foreach (string waiting in Rows(
+            "SELECT id FROM runs WHERE session=(SELECT session FROM runs WHERE id=$0) "
+                + "AND state='queued'",
+            r => r.GetString(0),
+            run
+        ))
+            Changed(waiting);
+    }
+
     internal void SharedCallBudgetChanged(string run)
     {
         // execution/metrics exposes root-budget remaining calls even on sibling executions.
