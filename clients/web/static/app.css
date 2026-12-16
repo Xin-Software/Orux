@@ -218,16 +218,24 @@ code, .markdown { overflow-wrap: anywhere; }
 .session-detail { max-width: 62rem; margin-inline: auto; }
 .shell:has(.session-history) { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
 .shell:has(.session-history) .masthead { max-height: 25dvh; overflow: auto; }
-main:has(.session-history) { display: flex; flex-direction: column; height: 100%; padding-block: .75rem 0; }
-main:has(.session-history) .heading { max-height: 18dvh; overflow: auto; padding-block: .25rem .5rem; margin-bottom: .5rem; }
-.session-detail:has(.session-history) { display: flex; flex-direction: column; width: 100%; min-height: 0; flex: 1; gap: .85rem; padding-bottom: .75rem; }
-.session-history { flex: 1; overflow: auto; overflow-wrap: anywhere; padding-top: .5rem; }
-.session-history #snapshot, .turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-.session-history #snapshot { margin-top: .75rem; gap: 1.5rem; }
-.session-detail .panelbox { padding: clamp(.875rem, 1.6vw, 1.5rem); }
-.session-detail .panelbox > h3:first-child { margin: 0 0 .5rem; }
+.shell:has(.session-history) .masthead nav a { padding-block: .55rem; }
+main:has(.session-history) { display: flex; flex-direction: column; height: 100%; padding-block: 0; }
+main:has(.session-history) .heading { max-height: 20dvh; overflow: auto; gap: .35rem; padding-block: .5rem; margin: 0; }
+main:has(.session-history) > .heading h1 { font-size: clamp(1.25rem, 2vw, 1.625rem); }
+.session-detail:has(.session-history) { display: flex; flex-direction: column; width: 100%; min-height: 0; flex: 1; gap: .5rem; padding-bottom: .5rem; }
+.session-history { flex: 1; overflow: auto; overflow-wrap: anywhere; padding-top: .25rem; }
+.session-history summary { padding-block: .25rem; font-size: .875rem; }
+.session-history #snapshot, .turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: .375rem; }
+.session-history #snapshot { margin-top: .25rem; gap: .875rem; }
+.session-detail .panelbox { padding: .5rem .75rem; }
+.session-detail .panelbox > h3:first-child { margin: 0 0 .125rem; }
 .session-prompt { background: var(--wash); }
-.turn .panelbox > a:last-child { display: inline-block; margin-top: .75rem; }
+.turn pre { padding: .5rem; }
+.turn .markdown > :last-child { margin-bottom: 0; }
+.turn .panelbox > a:last-child { display: inline-block; margin-top: .25rem; }
+.session-history .requests h2 { font-size: 1.125rem; margin: 0; }
+.session-history .requests .item { padding: .5rem .75rem; margin-block: .375rem; }
+.session-history .requests h3 { margin-top: 0; }
 .session-input { max-height: 45dvh; overflow: auto; }
 .session-controls, .session-controls label { display: flex; align-items: center; gap: .65rem; margin: 0; white-space: nowrap; }
 .session-controls, .session-controls form { min-width: 0; }
@@ -239,6 +247,10 @@ main:has(.session-history) .heading { max-height: 18dvh; overflow: auto; padding
 .session-submit > button { display: grid; place-items: center; flex: none; margin-left: auto; width: 2.5rem; height: 2.5rem; padding: 0; }
 .session-submit > button svg { width: 1.25rem; height: 1.25rem; }
 @media (max-width: 48rem) {
+  .shell:has(.session-history) { --gutter: .625rem; }
+  .shell:has(.session-history) .brand span { display: none; }
+  .shell:has(.session-history) .masthead { padding-top: .25rem; row-gap: 0; }
+  .shell:has(.session-history) .masthead nav { font-size: .875rem; gap: .5rem; }
   .session-controls { width: 100%; justify-content: flex-end; }
   .session-controls form, .session-controls select { flex: 1; max-width: none; }
   .session-controls label span { position: absolute; clip-path: inset(50%); }
