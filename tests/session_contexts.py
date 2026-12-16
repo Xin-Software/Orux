@@ -86,6 +86,12 @@ def exercise(state):
 
         assert receipts(first) == [("5",)]
         assert run("reader") == 5
+        recent = next(s for s in api("session/list") if s["sessionId"] == session)
+        assert recent["latestRun"]["workflow"] == "reader"
+        assert recent["latestRun"]["state"] == "completed"
+        assert recent["latestRun"]["created"]
+        pending = next(q for q in api("interaction/list") if q["runId"] == first)
+        assert pending["sessionId"] == session
         second = submit("pause")
         two = waiting(api, second)
         assert run("writer") == 10

@@ -75,6 +75,9 @@ public sealed partial class RunStore
     private const string SessionColumns = """
         SELECT s.id,s.workflow,s.revision,v.version,l.title,coalesce(l.archived,0), w.workspace,
         (SELECT environment FROM session_environments WHERE session=s.id)
+        """;
+
+    private const string SessionTables = """
         FROM sessions s
         LEFT JOIN session_workspaces w ON w.session=s.id LEFT JOIN draft_sessions v ON
             v.session=s.id LEFT JOIN session_labels l ON l.session=s.id
@@ -88,11 +91,23 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
             return writer.Rows(
-                SessionColumns
-                    + "  WHERE s.owner=$0 AND s.id NOT IN (SELECT session FROM "
-                        + "child_sessions) AND coalesce(l.archived,0)=$1"
-                    + " ORDER BY s.rowid DESC LIMIT 100",
-                ReadSession,
+                $"""
+                {SessionColumns},r.workflow,r.state,r.created
+                {SessionTables}
+                LEFT JOIN runs r ON r.rowid=(
+                    SELECT rowid FROM runs WHERE session=s.id AND owner=s.owner
+                    ORDER BY rowid DESC LIMIT 1
+                )
+                WHERE s.owner=$0 AND s.id NOT IN (SELECT session FROM child_sessions)
+                    AND coalesce(l.archived,0)=$1
+                ORDER BY s.rowid DESC LIMIT 100
+                """,
+                r => ReadSession(r) with
+                {
+                    LatestRun = r.IsDBNull(8)
+                        ? null
+                        : new SessionRunSummary(r.GetString(8), r.GetString(9), r.GetString(10)),
+                },
                 owner,
                 archived
             );
@@ -103,7 +118,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
             return writer.Rows(
-                SessionColumns + " WHERE s.owner=$0 AND s.id=$1",
+                SessionColumns + " " + SessionTables + " WHERE s.owner=$0 AND s.id=$1",
                 ReadSession,
                 owner,
                 id

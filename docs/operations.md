@@ -13,9 +13,27 @@ A **workflow** defines the steps to follow. A **session** keeps the inputs, resu
 | **Resources** | Browse the activities, tools and other resources your server makes available. |
 | **Connections** | Choose a saved server, check a connection or replace an API token. |
 
+## Create a session
+
+1. Open **Sessions**.
+2. Select **New Session**.
+3. Choose an execution environment if you need one. This choice applies to all runs in the session.
+4. Select **Continue**.
+5. Select a **Published workflow** or leave **Choose later** selected.
+6. Select **Create session**. Orux opens the session without starting a run.
+
+Use **Run with** on the session page to select a workflow. Enter the input that the workflow requires.
+
 ## Find or organise your sessions
 
-1. Open **Sessions** and select an item under **Active sessions**. If the list is empty, check the server name in the top bar.
+**Sessions** shows the 10 newest sessions first. Each row shows the latest run’s workflow, start time and state.
+**Needs input** means that at least one run has a pending request.
+Select **Older sessions** to see earlier sessions. The server returns up to 100 sessions per archive view.
+
+Select **Switch session** on a session page to open the left panel. Select a session to open it.
+Press Escape to close the panel.
+
+1. Open **Sessions** and select an item under **Recent sessions**. If the list is empty, check the server name in the top bar.
 2. Open **Session settings** and use **Session title** and **Rename** to make the session easier to recognise.
 3. Choose **Archive session** in the same menu to take it out of the active list. Select **Show archived sessions** to find it again. Open it and select **Restore session** to return it to the active list.
 

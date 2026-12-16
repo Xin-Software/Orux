@@ -32,6 +32,7 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	q := r.URL.Query()
 	var interactions []M
 	call("interaction/list", nil, &interactions)
 	for _, i := range interactions {
@@ -40,7 +41,6 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p.PendingCount = len(p.Pending)
-	q := r.URL.Query()
 	id := q.Get("id")
 	switch area {
 	case "workflows":
@@ -78,7 +78,18 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 		}
 	case "sessions":
 		p.SharedSessions = slices.Contains(s.Caps.Features, "shared-sessions")
-		if slices.Contains(s.Caps.Features, "session-workspaces") || slices.Contains(s.Caps.Features, "execution-environments") {
+		if id == "" && q.Get("tool") == "" {
+			p.Archived = q.Get("archived") == "true"
+			call("session/list", M{"archived": p.Archived}, &p.Items)
+			number, _ := strconv.Atoi(q.Get("page"))
+			p.sessionPage(number)
+			if p.sessionDrawer(r) {
+				p.Session = M{"sessionId": q.Get("current")}
+				render(w, r, p)
+				return
+			}
+		}
+		if id == "" && (slices.Contains(s.Caps.Features, "session-workspaces") || slices.Contains(s.Caps.Features, "execution-environments")) {
 			var resources []M
 			call("resource/list", nil, &resources)
 			for _, resource := range resources {
@@ -90,20 +101,11 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		p.Archived = q.Get("archived") == "true"
-		call("session/list", M{"archived": p.Archived}, &p.Items)
 		call("workflow/list", nil, &p.Workflows)
 		if id != "" {
 			args := M{"sessionId": id}
 			call("session/get", args, &p.Session)
-			if p.SharedSessions && p.Session != nil && p.Session["draft"] != true {
-				for _, w := range p.Workflows {
-					if text(w, "name") == q.Get("workflow") {
-						p.Session["entry"] = w["entry"]
-						p.Session["selected"] = q.Get("workflow")
-					}
-				}
-			}
+			p.selectSessionWorkflow(q.Get("workflow"))
 			call("session/transcript", args, &p.Turns)
 			for _, turn := range p.Turns {
 				activity, _ := turn["activity"].([]any)
@@ -338,20 +340,16 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if area == "executions" || area == "sessions" {
-		p.Pending = nil
+	if area == "executions" || p.Session != nil {
+		var requests []M
 		if p.Run != "" {
-			var pending []M
-			call("interaction/list", M{"runId": p.Run}, &pending)
-			for _, req := range pending {
-				if req["state"] == "pending" {
-					p.Pending = append(p.Pending, req)
-				}
-			}
+			call("interaction/list", M{"runId": p.Run}, &requests)
 		}
+		p.filterRequests(requests)
 	}
 	render(w, r, p)
 }
+
 func live(s string) bool {
 	return !slices.Contains([]string{"completed", "failed", "cancelled", "interrupted", "uncertain"}, s)
 }
@@ -376,7 +374,8 @@ func (a *app) action(w http.ResponseWriter, r *http.Request) {
 			args["tool"] = v("tool")
 		} else {
 			method = "session/start"
-			if w := v("workflow"); w != "" {
+			// An omitted workflow asks the server to use its default.
+			if w := v("workflow"); w != "" || slices.Contains(s.Caps.Features, "shared-sessions") {
 				args["workflow"] = w
 			}
 		}
@@ -425,6 +424,9 @@ func (a *app) action(w http.ResponseWriter, r *http.Request) {
 		dest = "interactions"
 		if session := v("session"); identifier.MatchString(session) {
 			dest = "sessions?id=" + url.QueryEscape(session)
+			if workflow := v("workflow"); workflow != "" {
+				dest += "&workflow=" + url.QueryEscape(workflow)
+			}
 		} else if execution := v("execution"); identifier.MatchString(execution) {
 			dest = "executions?id=" + url.QueryEscape(execution)
 		}

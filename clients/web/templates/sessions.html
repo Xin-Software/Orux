@@ -1,0 +1,83 @@
+{{ define "sessionRows" }}
+  {{ if and .Error (not .Items) }}<p role="alert">{{ .Error }}</p>{{ else }}
+  {{ range .Items }}
+    {{ $name := or .title .workflow "Untitled session" }}
+    <a class="session-row" href="{{ $.Base }}/sessions?id={{ .sessionId }}"
+       {{ if and $.Session (eq .sessionId $.Session.sessionId) }}aria-current="page"{{ end }}>
+      <span><strong>{{ $name }}</strong> <small class="session-ref">#{{ printf "%.8s" .sessionId }}</small>
+        <small>{{ if .draft }}Draft · {{ end }}{{ if .environmentId }}Environment · {{ .environmentId }}{{ else if .workspaceId }}Workspace · {{ .workspaceId }}{{ else }}No environment{{ end }}</small>
+      </span>
+      {{ $needsInput := .needsInput }}
+      {{ with .latestRun }}
+        <span>Last run · {{ .workflow }}<small><time datetime="{{ .created }}">{{ friendlyDate .created }}</time></small></span>
+        <span><span class="session-state">{{ template "execution-status" .state }}<span aria-hidden="true">{{ .state }}</span></span>
+          {{ if $needsInput }}<strong class="needs-input">Needs input</strong>{{ end }}
+        </span>
+      {{ else }}
+        <span class="muted">{{ if .revision }}Activity unavailable{{ else }}No runs yet{{ end }}</span>
+      {{ end }}
+    </a>
+  {{ else }}
+    <p class="empty">{{ if .Archived }}No archived sessions.{{ else }}No recent sessions.{{ end }}</p>
+  {{ end }}
+  {{ end }}
+{{ end }}
+
+{{ define "sessionIndex" }}
+  <section class="panelbox">
+    <div class="session-bar">
+      <h2>{{ if .Archived }}Archived sessions{{ else if .PreviousPage }}Older sessions{{ else }}Recent sessions{{ end }}</h2>
+      <a href="{{ .Base }}/sessions?archived={{ not .Archived }}">Show {{ if .Archived }}active{{ else }}archived{{ end }} sessions</a>
+    </div>
+    {{ if or .Items (not .Error) }}{{ template "sessionRows" . }}{{ end }}
+    {{ if or .PreviousPage .NextPage }}
+      <nav class="session-bar" aria-label="Session pages">
+        {{ if .PreviousPage }}<a href="{{ .Base }}/sessions?archived={{ .Archived }}&page={{ .PreviousPage }}">← Newer sessions</a>{{ end }}
+        {{ if .NextPage }}<a href="{{ .Base }}/sessions?archived={{ .Archived }}&page={{ .NextPage }}">Older sessions →</a>{{ end }}
+      </nav>
+    {{ end }}
+  </section>
+  <dialog id="new-session" aria-label="New Session">
+    <form action="{{ .Base }}/action/start" method="post">
+      {{ template "csrf" . }}
+      <section data-step="location">
+        <small>New Session · Step 1 of 2</small>
+        <h2 tabindex="-1">Choose an environment</h2>
+        {{ if or .Environments .Workspaces }}
+          <p>This choice applies to every workflow in this session.</p>
+          {{ template "sessionLocation" . }}
+        {{ else }}
+          <p>No environments or workspaces are available. You can continue without one.</p>
+        {{ end }}
+        <div class="session-bar">
+          <button type="button" data-close-session>Cancel</button>
+          <button type="button" class="primary" data-next-step="workflow">Continue</button>
+        </div>
+      </section>
+      <section data-step="workflow" hidden>
+        <small>New Session · Step 2 of 2</small>
+        <h2 tabindex="-1">Choose a first workflow</h2>
+        <p>Creating a session does not start a run.</p>
+        <label>Published workflow<select name="workflow">
+          <option value="">{{ if .SharedSessions }}Choose later{{ else }}Server default{{ end }}</option>
+          {{ range .Workflows }}<option>{{ .name }}</option>{{ end }}
+        </select></label>
+        <div class="session-bar">
+          <button type="button" data-next-step="location">Back</button>
+          <button class="primary">Create session</button>
+        </div>
+      </section>
+    </form>
+  </dialog>
+{{ end }}
+
+{{ define "sessionDrawer" }}
+  <dialog id="session-drawer" aria-labelledby="drawer-title">
+    <div class="session-bar">
+      <h2 id="drawer-title">Recent sessions</h2>
+      <button type="button" data-close-session>Close</button>
+    </div>
+    <div id="session-switch-list" aria-live="polite">Loading sessions…</div>
+    <a href="{{ .Base }}/sessions">All sessions →</a>
+  </dialog>
+{{ end }}

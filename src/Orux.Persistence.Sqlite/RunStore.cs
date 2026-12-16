@@ -191,6 +191,7 @@ public sealed partial class RunStore
             "CREATE TABLE IF NOT EXISTS session_providers(session TEXT REFERENCES sessions(id),"
                 + "provider TEXT,revision TEXT NOT NULL,PRIMARY KEY(session,provider))"
         );
+        writer.Exec("CREATE INDEX IF NOT EXISTS runs_session_owner ON runs(session,owner)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS session_labels(session TEXT PRIMARY KEY REFERENCES "
                 + "sessions(id), title TEXT, archived INTEGER NOT NULL DEFAULT 0)"

@@ -45,6 +45,9 @@ public sealed record CheckoutStatus(
     Dictionary<string, long> Generations
 );
 
+/// <summary>Describes the most recent execution in a session list.</summary>
+public sealed record SessionRunSummary(string Workflow, string State, string Created);
+
 /// <summary>Identifies a run session and its associated workflow.</summary>
 /// <param name="SessionId">The session identifier.</param>
 /// <param name="Workflow">The workflow identifier.</param>
@@ -57,6 +60,10 @@ public sealed record RunSession(
     string? WorkflowVersion = null
 )
 {
+    /// <summary>Gets the latest run when listing sessions with activity.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SessionRunSummary? LatestRun { get; init; }
+
     /// <summary>Gets the selected execution environment.</summary>
     public string? EnvironmentId { get; init; }
     /// <summary>Indicates whether the session tests a specific draft.</summary>

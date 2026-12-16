@@ -15,7 +15,7 @@ You need the published [agenda review](getting-started.md#create-the-review-work
 3. Add **Call workflow** from **Activities**. Under **Tools and callable revisions**, choose the entry beginning with `workflow:review-agenda@`. Select **Add port: Done**, then **Remove obsolete port: done**. This gives the call an output matching the selected child's **Done** outcome.
 4. Select **Workflow Input** on the canvas and open its `done` route under **Outcome routes**. Set **Destination** to **Call workflow**. On the call block, set the **Done** route's **Destination** to **Return**.
 5. On the call block, set **Workflow input mode** to `reference` and choose the **Workflow Input** block's `done` output under **Workflow input binding**. In **Return**, point **Return value binding** to the **Call workflow** block's **Done** output. The bindings may display activity IDs. Select the entries for those two blocks.
-6. Validate and publish. Start a **New session** for `agenda-check` and enter `the workshop agenda` in **Answer**. Select **Start workflow**.
+6. Validate and publish. Start a **New Session** for `agenda-check` and enter `the workshop agenda` in **Answer**. Select **Start workflow**.
 7. Approve the request. The parent returns `true`. In **Execution details**, open the **Child** link to see the agenda review's own result and activity records.
 
 The caller needs permission to invoke the workflow and delegate each resource. Orux limits each grant to the permissions of both parties.

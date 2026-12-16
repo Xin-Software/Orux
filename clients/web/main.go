@@ -155,7 +155,7 @@ type page struct {
 	ResourceType                                                                                                  string
 	DevRevision                                                                                                   string
 	ResourceTabs                                                                                                  []resourceTab
-	PendingCount, NextOffset                                                                                      int
+	PendingCount, NextOffset, PreviousPage, NextPage                                                              int
 	Area, Heading, ID, Name, Base, CSRF, Error, Local                                                             string
 	Connected, Author, Archived                                                                                   bool
 	Profiles                                                                                                      map[string]profile.Connection
@@ -190,7 +190,9 @@ func (a *app) page(area string) page {
 func render(w http.ResponseWriter, r *http.Request, p page) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	t := "layout"
-	if r.Header.Get("HX-Target") == "workspace" {
+	if p.sessionDrawer(r) {
+		t = "sessionRows"
+	} else if r.Header.Get("HX-Target") == "workspace" {
 		t = "workspace"
 	}
 	if e := templates.ExecuteTemplate(w, t, p); e != nil {

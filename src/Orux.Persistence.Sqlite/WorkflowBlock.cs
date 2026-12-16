@@ -328,9 +328,12 @@ public sealed partial class RunStore
             SELECT q.id,q.run,q.kind,q.title,q.description,q.options,q.state,CASE WHEN $1 IS
                 NOT NULL OR octet_length(q.answer)<=32768 THEN q.answer END,
             q.created,q.expires,q.block,r.version,$1 IS NULL AND
-                    coalesce(octet_length(q.answer)>32768,0)
+                    coalesce(octet_length(q.answer)>32768,0),root.session
             FROM block_questions q
-            JOIN runs r ON r.id=q.run WHERE q.state!='staged'
+            JOIN runs r ON r.id=q.run
+            LEFT JOIN invocations i ON i.child=r.id
+            JOIN runs root ON root.id=coalesce(i.root,r.id) AND root.owner=r.owner
+            WHERE q.state!='staged'
             AND r.owner=$0 AND ($1 IS NULL OR q.id=$1)
             AND ($2 IS NULL OR q.run IN (SELECT child FROM run_tree WHERE ancestor=$2))
             ORDER BY (q.state='pending') DESC,q.rowid LIMIT 256
@@ -347,6 +350,7 @@ public sealed partial class RunStore
                 r.GetString(8)
             )
             {
+                SessionId = r.IsDBNull(13) ? null : r.GetString(13),
                 ResponseOmitted = r.GetBoolean(12),
                 ResponseSchema =
                     r.GetString(2) == "text"

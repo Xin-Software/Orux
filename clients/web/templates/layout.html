@@ -9,7 +9,7 @@
         name="htmx-config"
         content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"historyCacheSize":0}'
       />
-      <title>{{ .Area }} · Orux Web</title>
+      <title>{{ if .Session }}{{ or .Session.title .Session.workflow "Untitled session" }} · {{ end }}{{ .Area }} · Orux Web</title>
       <meta name="color-scheme" content="light dark" />
       <link rel="icon" href="/static/orux.svg" />
       <script src="/static/theme.js"></script>
@@ -35,7 +35,7 @@
             {{ if .ID }}
               <a
                 href="{{ .Base }}/sessions"
-                {{ if eq .Area "SessionsXX" }}aria-current="page"{{ end }}
+                {{ if eq .Area "Sessions" }}aria-current="page"{{ end }}
                 >Sessions</a
               ><a
                 href="{{ .Base }}/workflows"
@@ -79,7 +79,9 @@
     <header class="heading">
       <div>
         <h1>
-          {{ if .Editor }}
+          {{ if .Session }}
+            {{ or .Session.title .Session.workflow "Untitled session" }}
+          {{ else if .Editor }}
             {{ or .Heading "Create workflow" }}
           {{ else if and (eq .Area "Executions") .Filter }}
             Executions · {{ .Filter }}
@@ -88,6 +90,14 @@
           {{ end }}
         </h1>
       </div>
+      {{ if and .Connected (eq .Area "Sessions") }}
+        {{ if .Session }}
+          <button disabled data-session-dialog="session-drawer" aria-haspopup="dialog"
+            hx-get="{{ .Base }}/sessions?current={{ .Session.sessionId }}" hx-target="#session-switch-list">Switch session</button>
+        {{ else if and (not .TestTool) (not .Error) }}
+          <button class="primary" disabled data-session-dialog="new-session" aria-haspopup="dialog">New Session</button>
+        {{ end }}
+      {{ end }}
       {{ if and .ID (eq .Area "Workflows") (not .Editor) }}
         {{ if not .Author }}
           <span>Authoring unavailable</span>

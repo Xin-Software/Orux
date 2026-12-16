@@ -55,7 +55,7 @@ Continue to [create the review workflow](#create-the-review-workflow).
 1. Ask the administrator for the server's HTTPS address and **API token**. This token grants full API access.
 2. Open Orux Web on your Linux workstation. If you need a copy, save `install-web.sh` from [Orux Releases](https://github.com/Xin-Software/orux/releases) to **Downloads**, or use the build your administrator provides. To install from the script, open **Terminal**, run `bash "$HOME/Downloads/install-web.sh"`, then run `"$HOME/.local/bin/orux-web"`. Leave the terminal open and use the printed private link if the browser does not open.
 3. Open **Connections**. Under **Add a server**, enter a **Display name** you will recognise, the **Server address** and your **API token**. Select **Save and connect**. Check that the server's name appears at the top and that **Workflows** shows the workflow library.
-4. Open **Sessions**, select a **Published workflow** and choose **New session**. Use the fields and start button shown for that workflow. [Working with sessions and requests](operations.md).
+4. Open **Sessions**. Select **New Session**. Choose an environment if necessary. Select **Continue**. Select a **Published workflow**. Select **Create session**. Use the fields and start button shown for that workflow. [Working with sessions and requests](operations.md).
 5. You can [create the review workflow](#create-the-review-workflow). If the connection fails, verify the address and token with the administrator. [Fix a connection](troubleshooting.md#opening-orux-and-connecting).
 
 ## Create the review workflow
@@ -71,7 +71,7 @@ A **workflow** is a set of connected steps. This one pauses at **Confirmation** 
 
 A **session** keeps your inputs and results together. Each time you submit an input, Orux starts an **execution**, which records what happened on that attempt.
 
-1. Open **Sessions**. Select `review-agenda` under **Published workflow**, then **New session**. The list uses the workflow ID. If it is missing, check that you published it on the same server.
+1. Open **Sessions**. Select **New Session**. Select **Continue**. Select `review-agenda` under **Published workflow**. Select **Create session**. The list uses the workflow ID. If it is missing, check that you published it on the same server.
 2. Enter `the planning meeting agenda` in **Answer** and select **Start workflow**. The session shows **Approve the planning meeting agenda?** under **Pending requests**. You can also find the decision under **Requests**.
 3. Select **approve**. The session shows `true` and **completed**. Choosing **reject** on another attempt returns `false`. Both choices finish the review.
 4. Select **Execution details** beside the completed result. Follow the highlighted activity states to see that one **Return** ran and the other route was unused.
@@ -80,7 +80,7 @@ A **session** keeps your inputs and results together. Each time you submit an in
 
 ## Return to the session later
 
-In **Sessions**, open `review-agenda` from **Active sessions**. To give it a recognisable name, open **Session settings**, enter `Planning meeting` in **Session title** and select **Rename**.
+In **Sessions**, open `review-agenda` from **Recent sessions**. To give it a recognisable name, open **Session settings**, enter `Planning meeting` in **Session title** and select **Rename**.
 
 If both applications are still running, reopen `http://127.0.0.1:7332` in the same browser. Use your chosen port if you changed it. If the applications have stopped, start the server first and launch Orux Web again.
 

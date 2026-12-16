@@ -11,43 +11,17 @@
 {{ end }}
 {{ define "sessions" }}
   {{ $prepareTest := and .TestTool (not .Session) }}
-  <div class="split">
-    <aside
-      class="panelbox"
-      hx-boost="true"
-      hx-target="#workspace"
-      hx-select="#workspace"
-      hx-swap="outerHTML"
-      hx-push-url="true"
-    >
-      <h2>{{ if .Archived }}Archived sessions{{ else }}Active sessions{{ end }}</h2>
-      {{ if not $prepareTest }}
-      <form action="{{ .Base }}/action/start" method="post">
-        {{ template "csrf" . }}<label
-          >Published workflow<select name="workflow"><option value="">Choose later</option>
-            {{ range .Workflows }}<option>{{ .name }}</option>{{ end }}
-          </select></label
-        >
-        {{ template "sessionLocation" . }}
-        <button class="primary">New session</button>
-      </form>
-      {{ end }}
-      <hr />
-      <a href="{{ .Base }}/sessions?archived={{ not .Archived }}"
-        >Show {{ if .Archived }}active{{ else }}archived{{ end }} sessions</a
-      >{{ range .Items }}
-        <a class="listrow" {{ if and $.Session (eq .sessionId $.Session.sessionId) }}aria-current="page"{{ end }} href="{{ $.Base }}/sessions?id={{ .sessionId }}"
-          >{{ or .title .workflow "Untitled session" }}</a
-        >
-      {{ end }}
-    </aside>
-    <section class="panelbox">
+  {{ if not (or .Session $prepareTest) }}
+    {{ template "sessionIndex" . }}
+  {{ else }}
+    <section class="panelbox session-detail">
       {{ if .Session }}
-        <h2>{{ or .Session.title .Session.workflow "Untitled session" }}</h2>
+        {{ template "sessionDrawer" . }}
+        {{ if .Session.archived }}<p>Archived session</p>{{ end }}
+        {{ if .Session.environmentId }}<p>Environment · {{ .Session.environmentId }}</p>{{ end }}
+        {{ if .Session.workspaceId }}<p>Workspace · {{ .Session.workspaceId }}</p>{{ end }}
         <details>
           <summary>Session settings</summary>
- {{ if .Session.environmentId }}<p>Environment · {{ .Session.environmentId }}</p>{{ end }}
-          {{ if .Session.workspaceId }}<p>Workspace · {{ .Session.workspaceId }}</p>{{ end }}
           <form method="post" action="{{ .Base }}/action/rename">
             {{ template "csrf" . }}<input
               name="id"
@@ -88,6 +62,9 @@
             </form>
           {{ end }}
         </details>
+        {{ $selectable := and .SharedSessions (not .Session.draft) (not .TestTool) }}
+        {{ $workflow := or .Session.selected .Session.workflow "" }}
+        {{ $canRun := or (not $selectable) .Session.available }}
         <div id="snapshot" data-stream="{{ .Stream }}">
           {{ range .Turns }}
             <article class="turn">
@@ -107,9 +84,21 @@
               >
             </article>
           {{ else }}
-            <p class="empty">Send the first input to this workflow.</p>
+            <p class="empty">{{ if $canRun }}Send the first input to this workflow.{{ else }}Choose a workflow to start your first run.{{ end }}</p>
           {{ end }}{{ if .Stream }}<section hidden data-assistant-preview><h3>Response in progress</h3><p class="literal"></p></section>{{ end }}{{ template "requests" . }}
         </div>
+        {{ if $selectable }}
+          <form method="get" action="{{ .Base }}/sessions">
+            <input type="hidden" name="id" value="{{ .Session.sessionId }}">
+            <label>Run with<select name="workflow" data-run-workflow disabled>
+              {{ if not $canRun }}<option value="">Choose a workflow</option>{{ end }}
+              {{ range .Workflows }}
+                <option {{ if eq .name $workflow }}selected{{ end }}>{{ .name }}</option>
+              {{ end }}
+            </select></label>
+          </form>
+        {{ end }}
+        {{ if $canRun }}
         <form
           method="post"
           hx-boost="true"
@@ -126,12 +115,8 @@
             type="hidden"
             name="key"
             value="{{ key }}"
-          />{{ if .SharedSessions }}{{ if not .Session.draft }}
- <p>Run with <a href="{{ .Base }}/sessions?id={{ .Session.sessionId }}">{{ .Session.workflow }}</a>
- {{ range .Workflows }} · <a href="{{ $.Base }}/sessions?id={{ $.Session.sessionId }}&workflow={{ .name }}">{{ .name }}</a>{{ end }}</p>
- <strong>{{ or .Session.selected .Session.workflow }}</strong>
- {{ if .Session.selected }}<input type="hidden" name="workflow" value="{{ .Session.selected }}">{{ end }}
- {{ end }}{{ end }}{{ $entry:=.Session.entry }}{{ if .TestTool }}
+          />{{ if .Session.selected }}<input type="hidden" name="workflow" value="{{ .Session.selected }}">{{ end }}
+          {{ $entry:=.Session.entry }}{{ if .TestTool }}
             <input type="hidden" name="typedValue"><div data-context-structure="{{ pretty $.ContextStructure }}" data-value-schema="{{ pretty .TestTool.capabilities.inputSchema }}"></div>
             <p>This test executes {{ .TestTool.id }} with your grants and can perform real actions.</p><button>Run tool test</button>
           {{ else if $entry.inputSchema }}
@@ -154,6 +139,7 @@
             <button class="primary">Start workflow</button>
           {{ end }}
         </form>
+        {{ end }}
       {{ else if $prepareTest }}
         <h2>New test session for {{ .TestTool.id }}</h2>
         <p>These settings apply only to this session. You can use the same tool in other sessions.</p>
@@ -164,14 +150,9 @@
           <button class="primary">Create test session</button>
           <a href="{{ .Base }}/resources?type=tool">Back to tools</a>
         </form>
-      {{ else }}
-        <h2>Open a session</h2>
-        <p>
-          Resume an existing session or start one with a published workflow.
-        </p>
       {{ end }}
     </section>
-  </div>
+  {{ end }}
 {{ end }}
 {{ define "requests" }}
   {{ if or .Pending (eq .Area "Interactions") }}
@@ -189,6 +170,7 @@
           </p>
             <form action="{{ $.Base }}/action/respond" method="post">
               {{ if $.Session }}<input type="hidden" name="session" value="{{ $.Session.sessionId }}" />
+                {{ if $.Session.selected }}<input type="hidden" name="workflow" value="{{ $.Session.selected }}">{{ end }}
               {{ else if $.Detail }}<input type="hidden" name="execution" value="{{ $.Run }}" />
               {{ end }}
               {{ template "csrf" $ }}<input

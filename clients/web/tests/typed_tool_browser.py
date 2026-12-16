@@ -1,4 +1,5 @@
 """Ordinary typed tool composition through visible controls."""
+from session_browser import create_session
 def exercise(page, create, expect):
     def node(title):return page.locator('.drawflow-node').filter(has=page.get_by_text(title,exact=True))
     def route(label,target):
@@ -28,9 +29,7 @@ def exercise(page, create, expect):
     box=page.locator('#inspect details').filter(has=page.get_by_label('text binding',exact=True)).first
     if box.get_attribute("open") is None:box.locator('summary').first.click()
     expect(page.get_by_label('text binding',exact=True)).to_have_value('ports.'+entry+'.done')
-    page.get_by_role('link',name='Sessions',exact=True).click()
-    page.get_by_label('Published workflow').select_option('typed-tool-call')
-    page.get_by_role('button',name='New session').click()
+    create_session(page, 'typed-tool-call')
     page.get_by_label('Answer',exact=True).fill('typed example')
     page.get_by_role('button',name='Start workflow',exact=True).click()
     expect(page.locator('.turn').last).to_contain_text('TYPED EXAMPLE',timeout=15000)

@@ -205,3 +205,31 @@ code, .markdown { overflow-wrap: anywhere; }
 .relationships.cancellation .input, .relationships.cancellation .output { transform: rotate(45deg); }
 .relationships .drawflow-node { min-width: 250px; }
 .relationships .drawflow_content_node small { display: block; }
+
+/* Sessions */
+.session-bar, .session-state { display: flex; align-items: center; gap: .65rem; }
+.session-bar { justify-content: space-between; flex-wrap: wrap; padding-block: .8rem; }
+.session-bar h2 { margin: 0; }
+.session-row { display: grid; grid-template-columns: 1fr 1fr 9rem; gap: .75rem; align-items: center; border-top: 1px solid var(--line); padding: 1rem .5rem; color: var(--ink); overflow-wrap: anywhere; text-decoration: none; }
+.session-row:hover, .session-row[aria-current] { background: var(--wash); }
+.session-row:hover strong { color: var(--accent); text-decoration: underline; }
+.session-row small { display: block; }
+.session-row .session-ref { display: inline; margin-left: .3rem; }
+.session-row .needs-input { color: var(--warn); font-size: .875rem; }
+.session-state { text-transform: capitalize; }
+.session-detail { max-width: 62rem; margin-inline: auto; }
+#new-session, #session-drawer { position: fixed; background: var(--surface); color: var(--ink); padding: 1.5rem; border: 1px solid var(--line); width: min(30rem, 95vw); margin: auto; }
+#new-session::backdrop, #session-drawer::backdrop { background: rgb(10 8 20 / 40%); }
+#new-session [data-step][hidden] { display: none; }
+#new-session h2 { margin-top: .5rem; }
+#session-drawer { margin: 0; height: 100dvh; max-height: none; transform: translateX(-100%); }
+#session-drawer[open] { transform: translateX(0); }
+#session-switch-list { margin-block: 1rem; }
+#session-drawer .session-row { grid-template-columns: 1fr; gap: .25rem; }
+@media (prefers-reduced-motion: no-preference) {
+  #session-drawer { transition: transform .2s ease, display .2s allow-discrete, overlay .2s allow-discrete; }
+  @starting-style { #session-drawer[open] { transform: translateX(-100%); } }
+}
+@media (max-width: 44rem) {
+  .session-row { grid-template-columns: 1fr; gap: .25rem; }
+}

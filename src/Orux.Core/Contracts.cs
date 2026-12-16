@@ -86,6 +86,10 @@ public sealed record Decision(
     string CreatedAt
 )
 {
+    /// <summary>Gets the session that started the root execution, when present.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SessionId { get; init; }
+
     /// <summary>Gets the question supplied by the workflow.</summary>
     [JsonIgnore]
     public string? Question { get; init; }

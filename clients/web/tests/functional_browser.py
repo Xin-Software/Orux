@@ -1,4 +1,5 @@
 """Typed functional composition using only visible authoring controls."""
+from session_browser import create_session
 import re
 
 def exercise(page, create, expect):
@@ -15,9 +16,7 @@ def exercise(page, create, expect):
         expect(page.locator('#feedback')).to_contain_text('Published')
     def library():page.get_by_role('link',name='Workflows',exact=True).click()
     def run(workflow,value):
-        page.get_by_role('link',name='Sessions',exact=True).click()
-        page.get_by_label('Published workflow').select_option(workflow)
-        page.get_by_role('button',name='New session').click()
+        create_session(page, workflow)
         page.get_by_label('Answer',exact=True).fill(value)
         page.get_by_role('button',name='Start workflow',exact=True).click()
 

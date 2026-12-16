@@ -110,6 +110,8 @@ function init() {
   const root = document.querySelector("#workspace");
   if (!root) return;
   const base = root.dataset.base;
+  for (const control of root.querySelectorAll("[data-session-dialog], [data-run-workflow]"))
+    control.disabled = false;
   for (const panel of root.querySelectorAll("[data-value-schema]")) responseFields(panel);
   const typePanel = root.querySelector("[data-type-admin]");
   if (typePanel) typeAdministration(typePanel, base).catch(error=>{typePanel.textContent=error.message;});
@@ -218,6 +220,19 @@ function init() {
   source.onerror = schedule;
 }
 document.addEventListener("click", (e) => {
+  const opener = e.target.closest("[data-session-dialog]");
+  if (opener) {
+    const dialog = document.getElementById(opener.dataset.sessionDialog);
+    if (dialog.id === "new-session") {
+      dialog.querySelector("form").reset();
+      sessionStep(dialog, "location");
+      syncWorkspace(dialog.querySelector("[name=environmentId]"));
+    }
+    dialog.showModal();
+  }
+  if (e.target.matches("[data-close-session]")) e.target.closest("dialog").close();
+  if (e.target.matches("[data-next-step]"))
+    sessionStep(e.target.closest("dialog"), e.target.dataset.nextStep);
   const b = e.target.closest("[data-confirm]");
   if (b && !confirm(b.dataset.confirm)) e.preventDefault();
 });
@@ -232,7 +247,19 @@ document.addEventListener("input", (e) => {
             .includes(e.target.value.toLowerCase())),
       );
 });
+function sessionStep(dialog, step) {
+  for (const section of dialog.querySelectorAll("[data-step]")) {
+    section.hidden = section.dataset.step !== step;
+    if (!section.hidden) section.querySelector("h2").focus();
+  }
+}
+function syncWorkspace(environment) {
+  const workspace = environment?.form.elements.workspaceId;
+  if (workspace) workspace.disabled = !!environment.value;
+}
 document.addEventListener("change", async (e) => {
+  if (e.target.matches("[data-run-workflow]")) e.target.form.requestSubmit();
+  if (e.target.matches("select[name=environmentId]")) syncWorkspace(e.target);
   if (e.target.matches("[data-attachment]")) {
     const f = e.target.files[0];
     if (!f) return;
@@ -245,7 +272,9 @@ document.addEventListener("change", async (e) => {
     form.elements.text.value = await f.text();
   }
 });
-document.addEventListener("htmx:afterSwap", init);
+document.addEventListener("htmx:afterSwap", (e) => {
+  if (e.detail.target.id !== "session-switch-list") init();
+});
 document.addEventListener("htmx:responseError", (e) => {
   const msg = document.createElement("p");
   msg.className = "alert";

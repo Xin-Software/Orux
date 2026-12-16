@@ -29,7 +29,7 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | workflow/list, run/list | {} | Bounded collection |
 | workflow/default | workflow or {} to clear | Saved preference |
 | session/start | Optional preferred workflow, environmentId and workspaceId | New independent session |
-| session/list | optional archived boolean (default false) | Up to 100 sessions in the selected archive view |
+| session/list | optional archived boolean (default false) | Up to 100 sessions in the selected archive view, newest first. Sessions with executions include latestRun (workflow, state, created). |
 | session/rename | sessionId, title | Set the session’s display title (up to 96 characters) |
 | session/archive | sessionId, archived | Move the session between active and archived lists. Runs and pins remain accessible. |
 | session/get | sessionId | Session preference, resource selection and state revision |
@@ -39,7 +39,7 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | run/get, run/cancel | runId | Current run |
 | execution/subscribe | executionId, optional previews | Acknowledgment followed by current and changed record invalidations |
 | execution/unsubscribe | executionId | Whether a subscription was removed |
-| interaction/list | Optional runId | Current requests, pending first |
+| interaction/list | Optional runId | Current requests, pending first. Each request includes sessionId when its root execution belongs to a session. |
 | interaction/get | interactionId | Current decision and revision |
 | interaction/respond | interactionId, expectedRevision, response, idempotencyKey | Persisted decision |
 | resource/list | {} | Available resource metadata |
@@ -153,6 +153,8 @@ Servers advertising `model-evidence` expose separate bounded request and respons
 ### Registered tools and workspaces
 
 Negotiate registered-tools, session-workspaces and tool-artifacts independently. tool/list returns the instance's available functions as resources with versioned descriptors, input/output schemas, implementation and policy metadata. Its id is the selection binding, including the callable workflow revision where applicable. workflow/manage/list includes toolDescriptors for authoring.
+
+Pass an empty workflow string to session/start to defer selection. Omit workflow to use the server default.
 
 session/start accepts an authorised workspaceId or an environmentId with an optional matching workspaceId. Pass workflow with sessionId to run/submit to choose another authorised workflow. Each run pins its revision at admission. See [execution environments](environments.md) for checkout and runtime inspection. The session records that selection and its revision. The workflow/manage/tool-test-session method creates a pinned session for a tool. You can supply an environmentId or workspaceId for that session. Submit the tool argument object as input.value using ordinary run/submit with a fresh idempotency key. The same action is available at POST /v1/workflows/manage/tool-test-session. Tool tests can produce real side effects.
 
