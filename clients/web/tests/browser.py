@@ -22,6 +22,9 @@ from playwright.sync_api import sync_playwright, expect
 
 
 class Model(BaseHTTPRequestHandler):
+    allow_reply = threading.Event()
+    allow_reply.set()
+
     def log_message(self, *args):
         pass
 
@@ -38,6 +41,7 @@ class Model(BaseHTTPRequestHandler):
 
     def do_POST(self):
         query = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.allow_reply.wait(timeout=15)
         self.send_json(
             {
                 "id": "test",
@@ -1013,9 +1017,21 @@ def main():
         page.get_by_role("link", name="Connections", exact=True).click()
         page.get_by_role("button", name="Open workspace").click()
         message = 'Hello "Orux"'
-        start_session("chat-test", message)
+        Model.allow_reply.clear()
+        response = page.locator(".turn").last.get_by_role("region", name="Workflow", exact=True)
+        spinner = response.locator(".response-spinner")
+        try:
+            start_session("chat-test", message)
+            expect(spinner).to_be_visible()
+            expect(page.locator("#snapshot > .panelbox")).to_have_count(0)
+            preview = response.locator("[data-assistant-preview]")
+            expect(preview).to_have_count(1)
+            expect(preview).to_be_hidden()
+        finally:
+            Model.allow_reply.set()
         expect(page.locator(".turn").last).to_contain_text("completed", timeout=15000)
         expect(page.locator(".markdown")).to_contain_text("Recorded reply", timeout=15000)
+        expect(spinner).to_have_count(0)
         prompt_text = page.locator(".session-prompt .literal").first
         expect(prompt_text).to_have_text(message)
         for field in (prompt_text, page.locator(".markdown"), page.get_by_label("Answer", exact=True)):

@@ -45,9 +45,17 @@
                 {{ else if .hasTypedResult }}
                   <pre>{{ pretty .result }}</pre>
                 {{ end }}
+                {{ $pending := and $.Stream (eq .runId $.Stream) }}
+                {{ if $pending }}
+                  <div hidden data-assistant-preview><h3>Response in progress</h3><p class="literal"></p></div>
+                {{ end }}
                 <footer class="turn-actions">
                   {{ if and .checkout .checkout.waiting }}
                     {{ template "execution-status" "Waiting for checkout" }}
+                  {{ else if and $pending (ne .state "suspended") }}
+                    <span class="execution-status response-spinner" title="{{ .state }}" role="status">
+                      <span aria-hidden="true"></span><span class="sr-only">{{ .state }}</span>
+                    </span>
                   {{ else }}
                     {{ template "execution-status" .state }}
                   {{ end }}
@@ -61,7 +69,7 @@
             </article>
           {{ else }}
             <p class="empty">{{ if $canRun }}Send the first input to this workflow.{{ else }}Choose a workflow to start your first run.{{ end }}</p>
-          {{ end }}{{ if .Stream }}<section class="panelbox" hidden data-assistant-preview><h3>Response in progress</h3><p class="literal"></p></section>{{ end }}{{ template "requests" . }}
+          {{ end }}{{ template "requests" . }}
         </div>
         </div>
         {{ if $canRun }}
