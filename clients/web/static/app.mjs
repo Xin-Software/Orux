@@ -225,13 +225,20 @@ function watchSnapshot(root, snap, base, url, signal) {
     source?.close();
     clearTimeout(refreshTimer);
   });
-  let previewText = "", previewLabel = "";
+  let preview;
   function showPreview() {
     const panel = snap.querySelector("[data-assistant-preview]");
-    if (!panel) return;
-    panel.hidden = !previewText;
-    panel.querySelector("h3").textContent = previewLabel;
-    panel.querySelector("p").textContent = previewText;
+    if (!panel || !preview) return;
+    const process = preview.kind === "process.preview";
+    if (process && preview.invocationId) {
+      panel.hidden = true;
+      const output = snap.querySelector(`[data-shell-live="${CSS.escape(preview.invocationId)}"]`);
+      if (output) output.textContent = preview.text;
+      return;
+    }
+    panel.hidden = !preview.text;
+    panel.querySelector("h3").textContent = process ? "Process output" : "Response in progress";
+    panel.querySelector("p").textContent = preview.text;
   }
   let busy = false,
     again = false,
@@ -305,9 +312,7 @@ function watchSnapshot(root, snap, base, url, signal) {
   source = new EventSource(base + "/events/" + encodeURIComponent(snap.dataset.stream));
   source.addEventListener("preview", event => {
     if (signal.aborted) return;
-    const data = JSON.parse(event.data);
-    previewText = data.text;
-    previewLabel = data.kind === "process.preview" ? "Process output" : "Response in progress";
+    preview = JSON.parse(event.data);
     showPreview();
   });
   source.addEventListener("snapshot", schedule);

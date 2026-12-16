@@ -265,6 +265,8 @@ file sealed class RpcSession(
                         {
                             executionId = runId,
                             kind = preview.Kind,
+                            invocationId = preview.Kind == "process.preview"
+                                ? preview.Attempt : null,
                             text = preview.Text,
                             provisional = true,
                         },

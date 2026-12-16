@@ -8,9 +8,10 @@ internal static class MxcExecution
     internal static Task<ProcessObservation> Run(
         ContainerRequest request,
         byte[] payload,
-        CancellationToken cancellation
+        CancellationToken cancellation,
+        ShellPreview? preview = null
     ) => Supervise(
-        (stop, interrupt) => Execute(request, payload, stop, interrupt, cancellation),
+        (stop, interrupt) => Execute(request, payload, stop, interrupt, cancellation, preview),
         TimeSpan.FromMilliseconds((double)request.TimeoutMs!),
         cancellation,
         TimeSpan.FromSeconds(5)
@@ -62,12 +63,37 @@ internal static class MxcExecution
         return await pending;
     }
 
+    private const int PipeLimit = 32768;
+
+    private static async Task<ReadOnlyMemory<byte>> ReadPipe(
+        Stream stream,
+        Action interrupt,
+        ShellPreview? preview,
+        bool error
+    )
+    {
+        byte[] bytes = new byte[PipeLimit + 1];
+        int count = 0;
+        while (count < bytes.Length)
+        {
+            int read = await stream.ReadAsync(bytes.AsMemory(count));
+            if (read == 0)
+                return bytes.AsMemory(0, count);
+            count += read;
+            preview?.Update(bytes.AsMemory(0, count), error);
+        }
+        interrupt();
+        await stream.CopyToAsync(Stream.Null);
+        return bytes;
+    }
+
     private static async Task<ProcessObservation> Execute(
         ContainerRequest request,
         byte[] payload,
         CancellationToken stop,
         Action interrupt,
-        CancellationToken cancellation
+        CancellationToken cancellation,
+        ShellPreview? preview
     )
     {
         if (cancellation.IsCancellationRequested)
@@ -88,21 +114,10 @@ internal static class MxcExecution
             }
         }
         );
-        bool overflow = false;
-        async Task<ReadOnlyMemory<byte>> Read(Stream stream)
-        {
-            byte[] bytes = new byte[32769];
-            int count = await stream.ReadAtLeastAsync(bytes, bytes.Length, false);
-            if (count == bytes.Length)
-            {
-                overflow = true;
-                interrupt();
-                await stream.CopyToAsync(Stream.Null);
-            }
-            return bytes.AsMemory(0, count);
-        }
-        Task<ReadOnlyMemory<byte>> stdout = Read(process.StandardOutput!);
-        Task<ReadOnlyMemory<byte>> stderr = Read(process.StandardError!);
+        Task<ReadOnlyMemory<byte>> stdout =
+            ReadPipe(process.StandardOutput!, interrupt, preview, false);
+        Task<ReadOnlyMemory<byte>> stderr =
+            ReadPipe(process.StandardError!, interrupt, preview, true);
         try
         {
             using Stream stdin = process.StandardInput!;
@@ -119,14 +134,16 @@ internal static class MxcExecution
         await Task.WhenAll(stdout, stderr);
         if (cancellation.IsCancellationRequested)
             throw new SandboxFailure("cancelled");
-        if (overflow)
+        ReadOnlyMemory<byte> output = await stdout;
+        ReadOnlyMemory<byte> errors = await stderr;
+        if (output.Length > PipeLimit || errors.Length > PipeLimit)
             throw new SandboxFailure("output_limit");
         if (result.TimedOut || stop.IsCancellationRequested)
             throw new SandboxFailure("timeout");
         return ProcessObservation.Decode(
             result.ExitCode,
-            await stdout,
-            await stderr,
+            output,
+            errors,
             timer.ElapsedMilliseconds
         );
     }

@@ -252,3 +252,20 @@ func TestUntrustedOutput(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionShellEvidence(t *testing.T) {
+	turn := M{"runId": "r", "state": "completed", "result": "Final answer", "shellCalls": []M{
+		{"id": "first", "status": "completed", "command": nil, "output": nil},
+		{"id": "second", "status": "completed", "command": "echo <script>", "output": M{
+			"exitCode": 2, "stderr": "<script>alert(1)</script>",
+		}},
+	}}
+	p := page{Area: "Sessions", Connected: true, Session: M{"sessionId": "s"}, Turns: []M{turn}}
+	w := httptest.NewRecorder()
+	render(w, httptest.NewRequest("GET", "/", nil), p)
+	for _, want := range []string{"Shell output unavailable.", "echo &lt;script&gt;", "Exit 2", "&lt;script&gt;alert(1)", "Final answer"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("missing %q in session", want)
+		}
+	}
+}

@@ -1,0 +1,79 @@
+using System.Text;
+using System.Text.Json;
+using Orux.Core;
+
+namespace Orux.Tools;
+
+// Each pipe can split a credential across reads. Protect each prefix before combining them.
+internal sealed class ShellPreview : IDisposable
+{
+    private readonly Lock sync = new();
+    private readonly ExecutionPreviews previews;
+    private readonly ProtectedValues secrets;
+    private readonly string run;
+    private readonly string call;
+    private readonly string command;
+    private string stdout = "";
+    private string stderr = "";
+    private long version;
+    private bool closed;
+
+    internal ShellPreview(
+        ExecutionPreviews previews,
+        ProtectedValues secrets,
+        string run,
+        string call,
+        JsonElement arguments
+    )
+    {
+        this.previews = previews;
+        this.secrets = secrets;
+        this.run = run;
+        this.call = call;
+        string input = arguments.GetProperty("command").GetString()!;
+        command = "$ " + (input.Length > 2048 ? input[..2047] + "…" : input);
+        Publish();
+    }
+
+    internal void Update(ReadOnlyMemory<byte> bytes, bool error)
+    {
+        lock (sync)
+        {
+            if (closed)
+                return;
+            // Wait for complete UTF-8 characters before checking for split secrets.
+            if (!System.Text.Unicode.Utf8.IsValid(bytes.Span))
+                return;
+            string text = secrets.Preview(Encoding.UTF8.GetString(bytes.Span));
+            if (error)
+                stderr = text;
+            else
+                stdout = text;
+            Publish();
+        }
+    }
+
+    private void Publish()
+    {
+        const string separator = "\n[stderr]\n";
+        int space = 8192 - command.Length - 1 - separator.Length;
+        int errors = Math.Min(stderr.Length, Math.Max(space / 2, space - stdout.Length));
+        string text = command + "\n" + Tail(stdout, space - errors);
+        if (errors > 0)
+            text += separator + Tail(stderr, errors);
+        previews.Update(run, call, ++version, text, true);
+    }
+
+    private static string Tail(string text, int limit) =>
+        text.Length <= limit ? text : "…" + text[^(limit - 1)..];
+
+    /// <summary>Stops late pipe reads from replacing the next invocation's preview.</summary>
+    public void Dispose()
+    {
+        lock (sync)
+        {
+            closed = true;
+            previews.Clear(run, call);
+        }
+    }
+}

@@ -221,7 +221,18 @@ public sealed partial class RunStore
                         THEN json_type(body,'$.customProperties.oruxData') END
                     FROM workflow_revisions WHERE version=t.version
                 )
-                ,coalesce(octet_length(result)>65536,0)
+                ,coalesce(octet_length(result)>65536,0),
+                (SELECT json_group_array(json_object(
+                    'id',id,'status',status,'availability',evidence_availability,
+                    'command',json_extract(result,'$.command'),
+                    'output',json_extract(result,'$.result'),
+                    'reason',json_extract(result,'$.reason')
+                )) FROM (
+                    SELECT id,status,evidence_availability,result FROM (
+                        SELECT rowid AS position,id,status,evidence_availability,result
+                        FROM local_calls WHERE run=t.id AND tool=$2 ORDER BY rowid DESC LIMIT 32
+                    ) ORDER BY position
+                ))
                 FROM (SELECT rowid AS position,id,prompt,result,state,version FROM runs
                     WHERE session=$0 AND owner=$1 ORDER BY rowid DESC LIMIT 16) t ORDER BY position
                 """,
@@ -239,11 +250,13 @@ public sealed partial class RunStore
                         state = r.GetString(3),
                         activity = JsonSerializer.Deserialize<string[]>(r.GetString(4)),
                         resultOmitted = r.GetBoolean(6),
+                        shellCalls = JsonSerializer.Deserialize<JsonElement>(r.GetString(7)),
                         questions = Answered(r.GetString(0)),
                     };
                 },
                 id,
-                owner
+                owner,
+                BuiltInTools.Shell
             );
         }
     }

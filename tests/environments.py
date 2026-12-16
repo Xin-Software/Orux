@@ -489,7 +489,10 @@ echo 'raise Exception()' > json.py
 exit 7""",
         )
         assert result["exitCode"] == 7 and result["stdout"] == "ok\n", result
+        uncaptured = rpc("session/transcript", sessionId=shell)[-1]["shellCalls"][0]
+        assert uncaptured["command"] is None and uncaptured["output"] is None, uncaptured
         stop()
+        env["ORUX_CAPTURE_EVIDENCE"] = "true"
         start()
         assert run(shell, command='cat "$HOME/check.py" | wc -l')["exitCode"] == 0
         design = json.loads(
@@ -550,6 +553,23 @@ exit 7""",
                     expect(
                         page.get_by_text("Workspace · code", exact=True)
                     ).to_be_visible()
+                    page.get_by_role("button", name="Close").click()
+                    command = "echo $((23+19)); echo $((17+2)) >&2; sleep 3; echo done"
+                    page.get_by_label("Answer", exact=True).fill(json.dumps({"command": command}))
+                    page.get_by_role("button", name="Start workflow").click()
+                    live_output = page.locator("[data-shell-live]")
+                    expect(live_output).to_contain_text(command)
+                    expect(live_output).to_contain_text("42")
+                    expect(live_output).to_contain_text("[stderr] 19")
+                    call = page.locator(".shell-call")
+                    expect(call.locator("summary")).to_contain_text(command)
+                    expect(live_output).to_have_count(0)
+                    expect(call.locator("pre").first).to_be_hidden()
+                    call.locator("summary").click()
+                    expect(call).to_contain_text("42 done")
+                    expect(call).to_contain_text("[stderr] 19")
+                    page.reload()
+                    expect(call.locator("summary")).to_contain_text(command)
                     browser.close()
             finally:
                 client.terminate()

@@ -117,7 +117,14 @@ Provider connections and model identifiers are configured on Agent and Inference
 
 Declare each variable's schema and run/session scope in workflow data. Set Variable selects that declaration and validates every assignment. Missing, null and default values remain distinct; reading an uninitialised required value fails. Session defaults apply only to missing values. Quiet suspension and successful completion publish eligible changes. Nested invocations receive isolated views unless assigned an independent child session.
 
-session/transcript accepts sessionId and returns the most recent 16 turns in chronological order. Each turn contains runId, prompt, result, state and up to 32 tool/interaction activity labels. session/attach accepts sessionId, name and text for a workspace-agent session. Attachments are bounded to 32 files and 8 KiB per file; identical content can be submitted again. All authenticated clients can access session data.
+session/transcript accepts sessionId and returns the most recent 16 turns in chronological order. Each turn contains runId, prompt, result, state and up to 32 tool/interaction activity labels.
+Each turn also includes up to 32 recent shellCalls in chronological order.
+Each call identifies its invocation, status and evidence availability.
+Captured shell evidence includes the command and bounded process output or a failure reason.
+Older calls can lack the command.
+Disabled or expired evidence leaves the command and output unavailable.
+
+session/attach accepts sessionId, name and text for a workspace-agent session. Attachments are bounded to 32 files and 8 KiB per file; identical content can be submitted again. All authenticated clients can access session data.
 
 ### Workflow management
 
@@ -161,7 +168,7 @@ session/start accepts an authorised workspaceId or an environmentId with an opti
 execution/artifacts takes runId. execution/artifact takes runId, artifactId and an optional zero-based character offset; each page contains up to 4,096 characters. Use execution/subscribe to invalidate inspection views; query occurrences, tools, model invocations, interactions and artefacts directly.
 
 
-With assistant-previews negotiated, execution/subscribe accepts previews=true. Transient execution/preview notifications carry executionId, kind (assistant.preview or process.preview), text and provisional=true. The HTTP execution stream emits the same payload as a preview event without an SSE id. Replace the preceding preview and do not treat previews as record revisions. Consumers must use the terminal snapshot for the authoritative result.
+With assistant-previews negotiated, execution/subscribe accepts previews=true. Transient execution/preview notifications carry executionId, kind (assistant.preview or process.preview), text and provisional=true. Process previews include invocationId to identify the shell call. The HTTP execution stream emits the same payload as a preview event without an SSE id. Replace the preceding preview and do not treat previews as record revisions. Consumers must use the terminal snapshot for the authoritative result.
 
 See [Typed workflows and shared contracts](typed-workflows.md) for type catalogue administration, value semantics and editable examples.
 

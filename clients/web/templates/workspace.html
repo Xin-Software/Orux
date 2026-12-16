@@ -39,13 +39,36 @@
                 {{ if .actions }}<details><summary>{{ .lastAction }}</summary><ul>
                   {{ range .actions }}<li>{{ . }}</li>{{ end }}
                 </ul></details>{{ end }}
+                {{ $pending := and $.Stream (eq .runId $.Stream) }}
+                {{ range .shellCalls }}
+                  {{ if and $pending (or (eq .status "admitted") (eq .status "dispatched")) }}
+                    <pre data-shell-live="{{ .id }}">Running shell…</pre>
+                  {{ else }}
+                    <details class="shell-call" id="shell-{{ .id }}">
+                      <summary title="{{ .command }}">
+                        <span>{{ if .command }}$ {{ .command }}{{ else }}Shell{{ end }}</span>
+                        {{ if and .output .output.exitCode }}<small>Exit {{ .output.exitCode }}</small>
+                        {{ else if ne .status "completed" }}<small>{{ .status }}</small>{{ end }}
+                      </summary>
+                      {{ if .command }}<pre>$ {{ .command }}</pre>{{ end }}
+                      {{ with .output }}
+                        {{ if .stdout }}<pre>{{ .stdout }}</pre>{{ end }}
+                        {{ if .stderr }}<pre class="shell-error">[stderr]
+{{ .stderr }}</pre>{{ end }}
+                        {{ if .truncated }}<p>Open execution details for the retained output.</p>{{ end }}
+                        <small>Exit {{ .exitCode }} · {{ .durationMs }} ms</small>
+                      {{ else }}
+                        <p>{{ or .reason "Shell output unavailable." }}</p>
+                      {{ end }}
+                    </details>
+                  {{ end }}
+                {{ end }}
                 {{ if .resultOmitted }}<p>Large result available in execution details.</p>
                 {{ else if isString .result }}
                   <div class="markdown" hx-disable>{{ markdown .result }}</div>
                 {{ else if .hasTypedResult }}
                   <pre>{{ pretty .result }}</pre>
                 {{ end }}
-                {{ $pending := and $.Stream (eq .runId $.Stream) }}
                 {{ if $pending }}
                   <div hidden data-assistant-preview><h3>Response in progress</h3><p class="literal"></p></div>
                 {{ end }}

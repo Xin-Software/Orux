@@ -33,6 +33,12 @@ Select the up arrow beside the input to start the workflow.
 A highlighted left border marks the input box and your previous messages.
 The icons at the bottom right of each reply show the execution status and link to **Execution details**.
 
+During a shell call, the reply shows the command and a preview of standard output and errors.
+When the command finishes, Orux collapses the preview into one line.
+Select that line to inspect the saved command, output and exit code.
+For long output, open **Execution details** to find the retained output.
+If the server disables or expires evidence, the session cannot show the saved command or output.
+
 The input stays at the bottom of the window. The session opens at the latest output and follows new output automatically.
 Scroll up to pause automatic scrolling. Scroll to the bottom to resume it.
 Select the gear beside **Switch session** to open **Session settings**. The dialog shows the session environment and workspace when available.

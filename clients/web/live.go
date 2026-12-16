@@ -95,7 +95,9 @@ func (a *app) events(w http.ResponseWriter, r *http.Request) {
 	// and explicitly public response previews cross this boundary.
 	err := c.Follow(ctx, id, func(event protocol.Event) error {
 		if event.Kind == "assistant.preview" || event.Kind == "process.preview" {
-			data, err := json.Marshal(map[string]string{"text": event.Text, "kind": event.Kind})
+			data, err := json.Marshal(map[string]string{
+				"text": event.Text, "kind": event.Kind, "invocationId": event.InvocationID,
+			})
 			if err != nil {
 				return err
 			}

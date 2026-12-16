@@ -10,6 +10,7 @@ internal sealed record ProgramIdentity(string Target, string Digest);
 
 internal sealed record Executable(string Path, params string[] Arguments) : ProcessInvocation
 {
+    internal ShellPreview? Preview { get; init; }
     internal ProgramIdentity? Identity { get; init; }
 
     internal string[] Argv => System.IO.Path.IsPathFullyQualified(Path)
@@ -125,7 +126,12 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
         if (payload.Length > 60000)
             throw new SandboxFailure("request_limit");
         ContainerRequest request = MxcRuntime.Request(paths);
-        ProcessObservation result = await MxcExecution.Run(request, payload, cancellation);
+        ProcessObservation result = await MxcExecution.Run(
+            request,
+            payload,
+            cancellation,
+            program?.Preview
+        );
         if (result.ExitCode == 126 && result.Stderr == launchFailure)
             throw new SandboxFailure("executable_unavailable");
         return result;

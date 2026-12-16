@@ -122,6 +122,9 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 						continue
 					}
 					kind, tool, _ := strings.Cut(label, " ")
+					if tool == "shell" && turn["shellCalls"] != nil {
+						continue
+					}
 					switch kind {
 					case "tool.started":
 						if tool != "" {

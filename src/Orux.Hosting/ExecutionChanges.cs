@@ -35,6 +35,8 @@ public static class ExecutionChanges
                         {
                             executionId = id,
                             kind = preview.Kind,
+                            invocationId = preview.Kind == "process.preview"
+                                ? preview.Attempt : null,
                             text = preview.Text,
                             provisional = true
                         }

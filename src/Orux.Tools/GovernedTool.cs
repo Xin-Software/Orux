@@ -91,7 +91,7 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
                     run,
                     call,
                     true,
-                    new { tool = Resource.Id, Resource.Revision, result = document.RootElement }
+                    Evidence(arguments, "result", document.RootElement)
                 );
                 return result;
             }
@@ -109,7 +109,7 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
                     run,
                     call,
                     false,
-                    new { tool = Resource.Id, Resource.Revision, reason }
+                    Evidence(arguments, "reason", reason)
                 );
                 throw;
             }
@@ -118,6 +118,19 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
         {
             slot?.Release();
         }
+    }
+
+    private Dictionary<string, object> Evidence(JsonElement arguments, string field, object value)
+    {
+        var evidence = new Dictionary<string, object>
+        {
+            ["tool"] = Resource.Id,
+            ["revision"] = Resource.Revision,
+            [field] = value,
+        };
+        if (Descriptor.Name == BuiltInTools.Shell)
+            evidence["command"] = arguments.GetProperty("command");
+        return evidence;
     }
 
     private JsonDocument ReadOutput(string result)

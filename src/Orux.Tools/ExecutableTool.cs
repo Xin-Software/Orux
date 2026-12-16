@@ -17,6 +17,7 @@ internal interface IExecutableCommand
 
 internal sealed class ExecutableTool : GovernedTool
 {
+    private readonly ProtectedValues protection;
     private readonly ProgramIdentity? identity;
     private readonly bool structured;
     private readonly MxcProvider provider;
@@ -32,6 +33,7 @@ internal sealed class ExecutableTool : GovernedTool
         IExecutableCommand command
     ) : base(secrets)
     {
+        protection = secrets;
         this.provider = provider;
         this.command = command;
         Input = command.Input();
@@ -89,8 +91,11 @@ internal sealed class ExecutableTool : GovernedTool
         CancellationToken cancellation
     )
     {
+        using ShellPreview? preview = command is ShellTool
+            ? new ShellPreview(ledger.Previews, protection, run, call, args)
+            : null;
         ProcessObservation observation = await provider.Dispatch(
-            command.Bind(args) with { Identity = identity },
+            command.Bind(args) with { Identity = identity, Preview = preview },
             this,
             ledger,
             run,

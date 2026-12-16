@@ -1430,7 +1430,10 @@
         "params": {
           "type": "object",
           "properties": {
-            "type": {
+            "invocationId": {
+              "type": ["string", "null"]
+            },
+            "kind": {
               "enum": [
                 "assistant.preview",
                 "process.preview"

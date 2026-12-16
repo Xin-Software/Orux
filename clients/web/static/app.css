@@ -277,6 +277,13 @@ main:has(.session-history) > .heading h1 { font-size: clamp(1.25rem, 2vw, 1.625r
   line-height: 1.55;
 }
 .turn pre { padding: .5rem; }
+.shell-call summary { display: flex; align-items: center; gap: .5rem; color: var(--muted); }
+.shell-call summary::before { content: "›"; font-size: 1.125rem; line-height: 1; }
+.shell-call[open] summary::before { transform: rotate(90deg); }
+.shell-call summary:hover { color: var(--accent); }
+.shell-call summary span { max-width: 72ch; font-family: "IBM Plex Mono", monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell-call summary small, .shell-error { flex: none; color: var(--warn); }
+.shell-call[open] { margin-bottom: .5rem; }
 .turn .markdown > :last-child { margin-bottom: 0; }
 .turn-actions { display: flex; justify-content: flex-end; align-items: center; gap: .5rem; }
 .response-spinner { margin-right: auto; color: var(--accent); font: 1.25rem/1.25 monospace; }

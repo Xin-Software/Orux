@@ -12,11 +12,12 @@ import (
 )
 
 type Event struct {
-	ExecutionID string
-	Revision    int64
-	Status      string
-	Kind        string
-	Text        string
+	ExecutionID  string
+	InvocationID string
+	Revision     int64
+	Status       string
+	Kind         string
+	Text         string
 }
 
 func (e Event) Terminal() bool {

@@ -48,6 +48,32 @@ public sealed class NativeShellTests
         }
     }
 
+    /// <summary>Shell previews protect split credentials and retain both output tails.</summary>
+    [Fact]
+    public void LiveShellOutput()
+    {
+        var secrets = new ProtectedValues();
+        secrets.Register("tokené");
+        var previews = new ExecutionPreviews(secrets);
+        JsonElement input = JsonSerializer.SerializeToElement(new { command = "example" });
+        using (var preview = new ShellPreview(previews, secrets, "run", "call", input))
+        {
+            byte[] bytes = "text tokené"u8.ToArray();
+            preview.Update(bytes.AsMemory(0, bytes.Length - 1), false);
+            Assert.DoesNotContain("token", previews.Read("run")!.Text);
+            preview.Update(bytes, false);
+            Assert.Contains("[redacted]", previews.Read("run")!.Text);
+            byte[] output = System.Text.Encoding.UTF8.GetBytes(new string('x', 9000) + "end");
+            preview.Update(output, false);
+            preview.Update("warning"u8.ToArray(), true);
+            string text = previews.Read("run")!.Text;
+            Assert.StartsWith("$ example", text);
+            Assert.EndsWith("end\n[stderr]\nwarning", text);
+            Assert.True(text.Length <= 8192);
+        }
+        Assert.Null(previews.Read("run"));
+    }
+
     /// <summary>Cancellation before spawn has a definite outcome.</summary>
     [Fact]
     public async Task CancelledBeforeLaunch()
