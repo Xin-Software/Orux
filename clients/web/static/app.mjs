@@ -1,6 +1,7 @@
 import { Graph } from "./graph.mjs";
 import { editor, canvas, rpc, typeAdministration, responseFields } from "./editor.mjs";
 let source,
+  sessionObserver,
   refreshTimer,
   epoch = 0;
 async function inspection(root, base) {
@@ -102,7 +103,25 @@ async function inspection(root, base) {
     box.replaceWith(document.createTextNode(e.message));
   }
 }
+function followOutput(history, snapshot) {
+  let following = true;
+  let previousTop = history.scrollTop;
+  history.onscroll = () => {
+    // Output can grow again before the browser delivers our own scroll event.
+    if (history.scrollTop < previousTop) following = false;
+    if (history.scrollHeight - history.clientHeight - history.scrollTop <= 2) following = true;
+    previousTop = history.scrollTop;
+  };
+  const observer = new ResizeObserver(() => {
+    if (following) history.scrollTop = history.scrollHeight;
+  });
+  observer.observe(history);
+  observer.observe(snapshot);
+  return observer;
+}
 function init() {
+  sessionObserver?.disconnect();
+  sessionObserver = null;
   source?.close();
   clearTimeout(refreshTimer);
   refreshTimer = null;
@@ -121,6 +140,8 @@ function init() {
     );
   inspection(root, base);
   let snap = root.querySelector("#snapshot");
+  const history = root.querySelector(".session-history");
+  if (history && snap) sessionObserver = followOutput(history, snap);
   if (!snap?.dataset.stream) return;
   source = new EventSource(
     base + "/events/" + encodeURIComponent(snap.dataset.stream),
@@ -177,7 +198,9 @@ function init() {
       const slot = next.querySelector("#execution-graph");
       if (existing && slot && existing.dataset.run === slot.dataset.run)
         slot.replaceWith(existing);
+      sessionObserver?.unobserve(snap);
       snap.replaceWith(next);
+      sessionObserver?.observe(next);
       snap = next;
       showPreview();
       for (const d of snap.querySelectorAll("details"))

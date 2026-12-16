@@ -47,7 +47,7 @@ class Model(BaseHTTPRequestHandler):
                 "choices": [
                     {
                         "index": 0,
-                        "message": {"role": "assistant", "content": "Recorded reply"},
+                        "message": {"role": "assistant", "content": "Recorded reply\n\n" * 80},
                         "finish_reason": "stop",
                     }
                 ],
@@ -936,6 +936,27 @@ def main():
         start_session("chat-test", "Hello")
         expect(page.locator(".turn").last).to_contain_text("completed", timeout=15000)
         expect(page.locator(".markdown")).to_contain_text("Recorded reply", timeout=15000)
+        latest = page.get_by_role("link", name="Execution details").last
+        submit = page.get_by_role("button", name="Start workflow", exact=True)
+        expect(latest).to_be_in_viewport()
+        expect(submit).to_be_in_viewport()
+        # Grow the reply faster than the browser delivers scroll events.
+        page.locator(".markdown").evaluate("""async reply => {
+            for (let i = 0; i < 32; i++) {
+                reply.append(document.createElement("br"));
+                await new Promise(resolve => setTimeout(resolve, 8));
+            }
+        }""")
+        expect(latest).to_be_in_viewport()
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.reload()
+        expect(latest).to_be_in_viewport()
+        before = submit.bounding_box()
+        page.locator(".turn").first.locator("h3").first.scroll_into_view_if_needed()
+        expect(latest).not_to_be_in_viewport()
+        expect(submit).to_be_in_viewport()
+        assert submit.bounding_box()["y"] == before["y"]
+        page.set_viewport_size({"width": 1460, "height": 900})
         page.get_by_role("link", name="Execution details", exact=False).last.click()
         if not (args.without_topology or args.without_model_prompts):
             expect(page.locator("#snapshot")).to_contain_text("Provider default")

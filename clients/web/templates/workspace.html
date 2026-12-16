@@ -17,6 +17,7 @@
     <section class="panelbox session-detail">
       {{ if .Session }}
         {{ template "sessionDrawer" . }}
+        <div class="session-history" role="region" aria-label="Session history" tabindex="0">
         {{ if .Session.archived }}<p>Archived session</p>{{ end }}
         {{ if .Session.environmentId }}<p>Environment · {{ .Session.environmentId }}</p>{{ end }}
         {{ if .Session.workspaceId }}<p>Workspace · {{ .Session.workspaceId }}</p>{{ end }}
@@ -87,6 +88,8 @@
             <p class="empty">{{ if $canRun }}Send the first input to this workflow.{{ else }}Choose a workflow to start your first run.{{ end }}</p>
           {{ end }}{{ if .Stream }}<section hidden data-assistant-preview><h3>Response in progress</h3><p class="literal"></p></section>{{ end }}{{ template "requests" . }}
         </div>
+        </div>
+        <div class="session-input">
         {{ if $selectable }}
           <form method="get" action="{{ .Base }}/sessions">
             <input type="hidden" name="id" value="{{ .Session.sessionId }}">
@@ -140,6 +143,7 @@
           {{ end }}
         </form>
         {{ end }}
+        </div>
       {{ else if $prepareTest }}
         <h2>New test session for {{ .TestTool.id }}</h2>
         <p>These settings apply only to this session. You can use the same tool in other sessions.</p>

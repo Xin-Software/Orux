@@ -218,6 +218,14 @@ code, .markdown { overflow-wrap: anywhere; }
 .session-row .needs-input { color: var(--warn); font-size: .875rem; }
 .session-state { text-transform: capitalize; }
 .session-detail { max-width: 62rem; margin-inline: auto; }
+.shell:has(.session-history) { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh; }
+.shell:has(.session-history) .masthead { max-height: 25dvh; overflow: auto; }
+main:has(.session-history) { display: flex; flex-direction: column; height: 100%; padding-block: .75rem 0; }
+main:has(.session-history) .heading { max-height: 18dvh; overflow: auto; padding-block: .25rem .5rem; margin-bottom: .5rem; }
+.session-detail:has(.session-history) { display: flex; flex-direction: column; width: 100%; min-height: 0; flex: 1; padding-block: 0; }
+.session-history { flex: 1; overflow: auto; padding-block: .5rem; }
+.session-input { max-height: 45dvh; overflow: auto; border-top: 1px solid var(--line); padding: .25rem .25rem .75rem; }
+.session-input label { margin-block: .25rem; }
 #new-session, #session-drawer { position: fixed; background: var(--surface); color: var(--ink); padding: 1.5rem; border: 1px solid var(--line); width: min(30rem, 95vw); margin: auto; }
 #new-session::backdrop, #session-drawer::backdrop { background: rgb(10 8 20 / 40%); }
 #new-session [data-step][hidden] { display: none; }

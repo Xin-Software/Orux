@@ -24,6 +24,10 @@ A **workflow** defines the steps to follow. A **session** keeps the inputs, resu
 
 Use **Run with** on the session page to select a workflow. Enter the input that the workflow requires.
 
+The input stays at the bottom of the window. The session opens at the latest output and follows new output automatically.
+Scroll up to pause automatic scrolling. Scroll to the bottom to resume it.
+You can find **Session settings** at the top of the history.
+
 ## Find or organise your sessions
 
 **Sessions** shows the 10 newest sessions first. Each row shows the latest run’s workflow, start time and state.
