@@ -63,6 +63,9 @@
                     </details>
                   {{ end }}
                 {{ end }}
+                {{ if and (eq .reason "provider_access_denied") (eq .state "failed") }}
+                  <p>The provider denied access. Check the API key and model permissions before trying again.</p>
+                {{ end }}
                 {{ if .resultOmitted }}<p>Large result available in execution details.</p>
                 {{ else if isString .result }}
                   <div class="markdown" hx-disable>{{ markdown .result }}</div>
@@ -92,7 +95,19 @@
             </article>
           {{ else }}
             <p class="empty">{{ if $canRun }}Send the first input to this workflow.{{ else }}Choose a workflow to start your first run.{{ end }}</p>
-          {{ end }}{{ template "requests" . }}
+          {{ end }}
+          {{ if .Session.deniedRunId }}
+            <form class="panelbox alert" method="post" action="{{ .Base }}/action/resolve-denial">
+              {{ template "csrf" . }}
+              <input type="hidden" name="id" value="{{ .Session.sessionId }}">
+              <input type="hidden" name="runId" value="{{ .Session.deniedRunId }}">
+              <input type="hidden" name="workflow" value="{{ .Session.selected }}">
+              <strong>The provider denied access and blocked this session.</strong>
+              <p>Check your API key and model permissions first. Unblocking marks the rejected execution as failed. Queued work can start immediately.</p>
+              <button>Unblock session</button>
+            </form>
+          {{ end }}
+          {{ template "requests" . }}
         </div>
         </div>
         {{ if $canRun }}

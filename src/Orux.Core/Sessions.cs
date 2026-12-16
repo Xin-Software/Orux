@@ -60,6 +60,10 @@ public sealed record RunSession(
     string? WorkflowVersion = null
 )
 {
+    /// <summary>Gets the legacy access denial that the session owner can resolve.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DeniedRunId { get; init; }
+
     /// <summary>Gets the latest run when listing sessions with activity.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SessionRunSummary? LatestRun { get; init; }

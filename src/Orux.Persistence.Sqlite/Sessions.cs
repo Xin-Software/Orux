@@ -126,6 +126,56 @@ public sealed partial class RunStore
                 .SingleOrDefault() ?? throw new ApiError(404, "unknown_session");
     }
 
+    /// <summary>Gets session details and any verified provider rejection holding it.</summary>
+    public RunSession SessionDetails(string owner, string id)
+    {
+        lock (writer.Sync)
+            return Session(owner, id) with { DeniedRunId = DeniedRun(owner, id) };
+    }
+
+    // Older servers saved the rejection reason on the run, not the model attempt.
+    // Only a single attempt without any other operations is unambiguous.
+    private string? DeniedRun(string owner, string session) => writer.Scalar(
+        """
+        SELECT r.id FROM checkouts c JOIN runs r ON r.id=c.holder
+        JOIN reasons d ON d.run=r.id JOIN attempts a ON a.run=r.id
+        JOIN usage_detail u ON u.attempt=a.id
+        WHERE c.resource='session/'||$1 AND r.session=$1 AND r.owner=$0
+        AND r.state='uncertain' AND d.reason='provider_access_denied'
+        AND a.state='uncertain' AND a.input IS NULL AND a.output IS NULL
+        AND NOT EXISTS (SELECT 1 FROM attempts WHERE run=r.id AND id<>a.id)
+        AND NOT EXISTS (SELECT 1 FROM dispatching WHERE run=r.id)
+        AND NOT EXISTS (SELECT 1 FROM invocations WHERE root=r.id OR child=r.id)
+        AND NOT EXISTS (SELECT 1 FROM external WHERE run=r.id)
+        AND NOT EXISTS (SELECT 1 FROM local_calls WHERE run=r.id)
+        AND NOT EXISTS (SELECT 1 FROM local_intents WHERE run=r.id)
+        """,
+        owner,
+        session
+    ) as string;
+
+    /// <summary>Fails a verified access denial without replaying or publishing the run.</summary>
+    public Run ResolveDenial(string owner, string session, string run) => writer.Write(
+        () =>
+        {
+            if (DeniedRun(owner, session) != run)
+                throw new ApiError(409, "session_denial_not_resolvable");
+            writer.Exec(
+                """
+                UPDATE attempts SET state='settled',input=0,output=0,settled=$1,
+                    finish='provider_access_denied' WHERE run=$0
+                """,
+                run,
+                Now()
+            );
+            if (Ambiguous(run))
+                throw new ApiError(409, "session_denial_not_resolvable");
+            Change(run, "failed");
+            ReleaseIfIdle(run);
+            return Get(owner, run);
+        }
+    );
+
     /// <summary>Updates the title or archived status of a session.</summary>
     public RunSession LabelSession(
         string owner,
@@ -232,7 +282,7 @@ public sealed partial class RunStore
                         SELECT rowid AS position,id,status,evidence_availability,result
                         FROM local_calls WHERE run=t.id AND tool=$2 ORDER BY rowid DESC LIMIT 32
                     ) ORDER BY position
-                ))
+                )), (SELECT reason FROM reasons WHERE run=t.id)
                 FROM (SELECT rowid AS position,id,prompt,result,state,version FROM runs
                     WHERE session=$0 AND owner=$1 ORDER BY rowid DESC LIMIT 16) t ORDER BY position
                 """,
@@ -251,6 +301,7 @@ public sealed partial class RunStore
                         activity = JsonSerializer.Deserialize<string[]>(r.GetString(4)),
                         resultOmitted = r.GetBoolean(6),
                         shellCalls = JsonSerializer.Deserialize<JsonElement>(r.GetString(7)),
+                        reason = Text(r, 8),
                         questions = Answered(r.GetString(0)),
                     };
                 },

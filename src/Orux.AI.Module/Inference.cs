@@ -64,6 +64,13 @@ internal sealed class GuardedClient(
         catch (Exception ex)
         {
             string reason = ProviderFailure.Reason(ex, cancellationToken);
+            if (reason == "provider_access_denied")
+            {
+                // The provider rejected authentication before model work could start.
+                store.Settle(run, attempt, 0, 0, finish: reason);
+                store.SetReason(run, reason);
+                throw new InvalidOperationException(reason);
+            }
             store.Settle(run, attempt, null, null);
             store.SetReason(run, reason);
             throw new InvalidOperationException("provider_outcome_uncertain");

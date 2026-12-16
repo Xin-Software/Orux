@@ -32,7 +32,8 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | session/list | optional archived boolean (default false) | Up to 100 sessions in the selected archive view, newest first. Sessions with executions include latestRun (workflow, state, created). |
 | session/rename | sessionId, title | Set the session’s display title (up to 96 characters) |
 | session/archive | sessionId, archived | Move the session between active and archived lists. Runs and pins remain accessible. |
-| session/get | sessionId | Session preference, resource selection and state revision |
+| session/get | sessionId | Session preference, resource selection, state revision and optional deniedRunId |
+| session/resolve-denial | sessionId, runId | Mark a verified provider rejection as failed and release the session. Queued work can start immediately. |
 | session/children | sessionId | Owned child names, identifiers, environments and closure state |
 | session/close-child | sessionId, name | Retire an idle child and return the updated list |
 | run/submit | input.value for typed workflows, idempotencyKey, optional workflow, workflowVersion and sessionId | Persisted run or selectionRequired |
@@ -117,7 +118,7 @@ Provider connections and model identifiers are configured on Agent and Inference
 
 Declare each variable's schema and run/session scope in workflow data. Set Variable selects that declaration and validates every assignment. Missing, null and default values remain distinct; reading an uninitialised required value fails. Session defaults apply only to missing values. Quiet suspension and successful completion publish eligible changes. Nested invocations receive isolated views unless assigned an independent child session.
 
-session/transcript accepts sessionId and returns the most recent 16 turns in chronological order. Each turn contains runId, prompt, result, state and up to 32 tool/interaction activity labels.
+session/transcript accepts sessionId and returns the most recent 16 turns in chronological order. Each turn contains runId, prompt, result, state, reason and up to 32 tool/interaction activity labels.
 Each turn also includes up to 32 recent shellCalls in chronological order.
 Each call identifies its invocation, status and evidence availability.
 Captured shell evidence includes the command and bounded process output or a failure reason.

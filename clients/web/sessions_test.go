@@ -47,3 +47,28 @@ func TestSessionPageBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestUnblockSessionTargetsOnlyVerifiedDenial(t *testing.T) {
+	p := page{
+		Session: M{"sessionId": "session", "selected": "current"},
+		Turns:   []M{{"runId": "denied", "state": "uncertain"}, {"runId": "later", "state": "queued"}},
+		Stream:  "later",
+	}
+	var out bytes.Buffer
+	if err := templates.ExecuteTemplate(&out, "sessions", p); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "Unblock session") {
+		t.Fatal("offered recovery without a verified denial")
+	}
+	p.Session["deniedRunId"] = "denied"
+	out.Reset()
+	if err := templates.ExecuteTemplate(&out, "sessions", p); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Unblock session", "Queued work can start immediately", `name="runId" value="denied"`, `name="workflow" value="current"`} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in recovery form", want)
+		}
+	}
+}

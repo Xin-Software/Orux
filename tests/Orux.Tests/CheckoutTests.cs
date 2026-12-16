@@ -45,6 +45,67 @@ public sealed class CheckoutTests : IDisposable
         );
     }
 
+    /// <summary>Only a verified rejection can release queued work without a retry.</summary>
+    [Theory]
+    [InlineData("provider_access_denied", true)]
+    [InlineData("usage_uncertain", false)]
+    [InlineData("provider_timeout", false)]
+    public void ResolveProviderDenial(string reason, bool eligible)
+    {
+        RunSession session = store.CreateSession("o", "echo");
+        Queue(session);
+        Run run = store.Next()!.Value.Run;
+        string attempt = store.Reserve(run.RunId, 100, 100);
+        Assert.False(store.Settle(run.RunId, attempt, null, null));
+        store.Accounting.SetReason(run.RunId, reason);
+        store.Observe(run, "uncertain");
+        store.Release(run.RunId);
+        Run next = Queue(session);
+        Assert.Null(store.Next());
+        string id = session.SessionId;
+        Assert.Equal(eligible ? run.RunId : null, store.SessionDetails("o", id).DeniedRunId);
+        Assert.Throws<ApiError>(() => store.ResolveDenial("other", id, run.RunId));
+        Assert.Throws<ApiError>(() => store.ResolveDenial("o", id, next.RunId));
+        if (!eligible)
+        {
+            Assert.Throws<ApiError>(() => store.ResolveDenial("o", id, run.RunId));
+            Assert.True(store.Get("o", run.RunId).Checkout!.Held);
+            return;
+        }
+        Run resolved = store.ResolveDenial("o", id, run.RunId);
+        Assert.Equal("failed", resolved.State);
+        Assert.False(resolved.Checkout!.Held);
+        Assert.False(store.HasOpenAttempt(run.RunId));
+        Assert.Equal(next.RunId, store.Next()!.Value.Run.RunId);
+        Assert.Throws<ApiError>(() => store.ResolveDenial("o", id, run.RunId));
+    }
+
+    /// <summary>Run-level denial evidence cannot settle other operations.</summary>
+    [Theory]
+    [InlineData("external")]
+    [InlineData("tool")]
+    [InlineData("model")]
+    public void DenialWithOtherOperationsRemainsBlocked(string operation)
+    {
+        RunSession session = store.CreateSession("o", "echo");
+        Queue(session);
+        Run run = store.Next()!.Value.Run;
+        string id = run.RunId;
+        if (operation == "external")
+            store.CreateExternalIntent(id, "revision");
+        else if (operation == "tool")
+            store.LocalIntent(id, store.BeginLocalCall(id, "shell"));
+        else
+            Assert.True(store.Settle(id, store.Reserve(id, 100, 100), 10, 10));
+        Assert.False(store.Settle(id, store.Reserve(id, 100, 100), null, null));
+        store.Accounting.SetReason(id, "provider_access_denied");
+        store.Observe(run, "uncertain");
+        store.Release(id);
+        Assert.Null(store.SessionDetails("o", session.SessionId).DeniedRunId);
+        Assert.Throws<ApiError>(() => store.ResolveDenial("o", session.SessionId, id));
+        Assert.True(store.Get("o", id).Checkout!.Held);
+    }
+
     /// <summary>Checks atomic rollback and recovery of session changes.</summary>
     [Fact]
     public void ReleaseAndContextPublicationRollbackTogetherAndRetryOnce()

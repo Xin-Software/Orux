@@ -48,6 +48,8 @@ class Provider(BaseHTTPRequestHandler):
             assert any(m.get("tool_call_id") == "call_read" for m in history)
             assert any(m.get("content") == "The file says violet-47." for m in history)
             message = {"role": "assistant", "content": "I remember violet-47."}
+        elif "access denied" in str(last["content"]):
+            status = int(last["content"][-3:])
         elif "rate limit" in str(last["content"]):
             status = 429
         else:
@@ -151,6 +153,13 @@ def exercise(root, server):
                 assert turns[0]["activity"].count("tool.completed read_file") == 1
                 if phase == "resume":
                     assert len(turns) == 2 and turns[0]["result"] == "The file says violet-47."
+                    for status in (401, 403):
+                        denied = submit(ws, sid, f"access denied {status}")
+                        assert denied["reason"] == "provider_access_denied", denied
+                        assert denied["state"] == "failed", denied
+                        usage = request(ws, "usage/get", {"runId": denied["runId"]})
+                        assert usage["unsettled"] == 0, usage
+                    assert submit(ws, sid, "Please recall the note")["result"] == "I remember violet-47."
                     pinned_sid = sid
                     limited_sid = request(ws, "session/start", dict(workflow="wire-workspace"))["sessionId"]
                     limited = submit(ws, limited_sid, "rate limit")
@@ -159,7 +168,7 @@ def exercise(root, server):
         finally:
             proc.terminate()
             proc.wait(timeout=15)
-    assert len(server.history) == 4
+    assert len(server.history) == 7
 
 
 if __name__ == "__main__":

@@ -42,3 +42,17 @@ For a server you started with `orux run`, errors appear in its terminal. For a b
 | An external step is interrupted or uncertain | Verify whether the action took effect before retrying. A user cancellation or lost connection can leave an external operation running. |
 
 [Return to your sessions](operations.md) · [Configure an AI conversation](first-ai-conversation.md)
+
+## Unblock a session after a provider rejects access
+
+Orux marks new provider authentication rejections (HTTP 401 or 403) as failed.
+Earlier versions could mark these executions as uncertain and block later work.
+
+1. Check the provider credentials and model permissions.
+2. Open the affected session.
+3. Review any queued executions. Cancel any that you no longer want to run.
+4. Select **Unblock session**.
+
+Orux marks the rejected execution as failed without repeating it. Queued executions can start immediately.
+Orux offers this action only for a confirmed rejection with one model attempt and no tool or child calls.
+For other uncertain outcomes, verify external effects before repeating any work.

@@ -39,6 +39,7 @@
             "workflow/default",
             "session/start",
             "session/get",
+            "session/resolve-denial",
             "session/children",
             "session/close-child",
             "session/list",
@@ -284,6 +285,23 @@
             "required": [
               "params"
             ]
+          }
+        },
+        {
+          "if": {"properties": {"method": {"const": "session/resolve-denial"}}},
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "sessionId": {"type":"string","maxLength":64},
+                  "runId": {"type":"string","maxLength":64}
+                },
+                "required": ["sessionId","runId"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["params"]
           }
         },
         {

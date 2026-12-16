@@ -583,7 +583,9 @@ file sealed class RpcSession(
                         : throw new ApiError(422, "missing_archived")
                 );
             case "session/get":
-                return db.Session(Owner, Id(p, "sessionId"));
+                return db.SessionDetails(Owner, Id(p, "sessionId"));
+            case "session/resolve-denial":
+                return db.ResolveDenial(Owner, Id(p, "sessionId"), Id(p, "runId"));
             default:
                 throw new RpcError(-32601, "method_not_found");
         }
@@ -746,6 +748,7 @@ file static class RpcWire
         ["run/cancel"] = ["runId"],
         ["execution/metrics"] = ["runId"],
         ["interaction/list"] = ["runId"],
+        ["session/resolve-denial"] = ["sessionId", "runId"],
         ["session/transcript"] = ["sessionId"],
         ["session/children"] = ["sessionId"],
         ["session/close-child"] = ["sessionId", "name"],

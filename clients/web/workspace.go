@@ -404,6 +404,12 @@ func (a *app) action(w http.ResponseWriter, r *http.Request) {
 		method = "session/attach"
 		args["name"] = v("name")
 		args["text"] = v("text")
+	case "resolve-denial":
+		method = "session/resolve-denial"
+		args["runId"] = v("runId")
+		if workflow := v("workflow"); workflow != "" {
+			dest += "&workflow=" + url.QueryEscape(workflow)
+		}
 	case "submit":
 		method = "run/submit"
 		args["idempotencyKey"] = v("key")
