@@ -17,27 +17,90 @@ Use the agent’s callable assignment to preserve cancellation, authority and cu
 
 ## Test a tool
 
-1. Connect to your server in Orux Web.
-2. Open **Resources → Tools**.
-3. Select **Test tool**.
-4. Choose an environment or workspace for this session if needed.
-5. Select **Create test session**.
-6. Supply the tool arguments.
-7. Select **Run tool test**.
-8. Inspect the result in **Execution details**.
-
-You can use the same tool in different environments. The session stores your environment selection.
 Tests use real grants and can change external resources.
+This example runs `pwd` in a Linux environment. The command reports the working directory.
+
+1. Open **Resources → Tools**.
+2. Find **shell**.
+3. Select **Test tool** on its card.
+
+![The tool catalogue shows a Test tool link on each card.](images/tools.png)
+
+4. Select an **Execution environment** for this test.
+5. Select **Create test session**.
+
+![The Shell test uses dev for this session.](images/tool-session.png)
+
+6. Expand **command**.
+7. Enter `pwd`.
+8. Select **Run tool test**.
+
+![The test session shows pwd in the command field above Run tool test.](images/tool-input.png)
+
+9. Expand the command in the result.
+10. Check the output and exit code.
+
+![The expanded command shows the directory and exit code zero.](images/shell.png)
+
+The tool stays the same across environments. Each session supplies its own environment.
 The command `orux tools test shell --stdin --environment dev` accepts JSON such as `{"command":"pwd"}`.
 
 ## Add the tool to a workflow
 
-1. In your draft, add **Tool Call**, then choose the tool in the block's settings.
-2. Fill its input fields or choose **Bind** to supply a value from an earlier step. Use **Input source → Workflow value** when one binding supplies the whole input object.
-3. Connect the **Done** route to the next activity or to **Return**. The tool's result is available as a binding on that route.
-4. Validate and test with sample values before publishing.
+### Let an agent choose when to call a tool
 
-For an agent, select the tool on its activity under **Tools and callable revisions**. The selected model must support tool calling. Use the [callable workflow guide](workflow-invocation.md) if the operation is itself a workflow.
+1. Open the workflow draft.
+2. Select the agent on the canvas.
+3. Select the tool under **Tools and callable revisions**.
+4. Validate the draft.
+5. For Shell, follow the [environment test procedure](#test-a-workflow-that-requires-an-environment).
+
+![The agent has shell selected under Tools and callable revisions.](images/agent-tools.png)
+
+The model must support tool calling. Shell also requires an [execution environment](environments.md#add-an-environment-in-the-web-client).
+If **shell** is missing, check the server's tool grants.
+Registering an environment leaves tool grants unchanged.
+See [Reuse a workflow](workflow-invocation.md) to assign a workflow revision.
+
+### Run a tool at a specific step
+
+1. Set **Editor mode** to **Advanced**.
+2. Add **Tool Call** from **Activities**.
+3. Select **shell** under **Tool**.
+4. Set **Tool arguments mode** to `object`.
+5. Expand **command**.
+6. Select `literal` under **command mode**.
+7. Expand **command** again if necessary.
+8. Enter `pwd`.
+
+![The Shell arguments contain one literal command.](images/tool-call.png)
+
+9. Connect the preceding activity to **Tool Call**.
+10. Connect **Done** to the next activity.
+11. Bind the required result fields in that activity.
+12. Validate the draft.
+13. Follow the environment test procedure below.
+
+To supply a complete argument object from an earlier step, use `reference` under **Tool arguments mode**.
+Check the [data route](workflows.md#check-which-value-a-workflow-returns) separately in Advanced mode.
+
+### Test a workflow that requires an environment
+
+The editor’s **Test** action creates a draft session without an environment.
+Orux rejects a Shell execution in that session, even if the agent never calls Shell.
+
+1. [Test the tool](#test-a-tool) in the intended environment.
+2. Validate the workflow.
+3. Publish the workflow on a test server.
+4. Open **Sessions → New Session**.
+5. Select the environment in step one.
+6. Select **Continue**.
+7. Choose the published workflow.
+8. Select **Create session**.
+9. Submit a sample input.
+10. Check the result in **Execution details**.
+
+![The first step of New Session sets dev as the execution environment.](images/choose-environment.png)
 
 ## Register a specific executable
 
@@ -155,6 +218,8 @@ A managed workspace gives a workflow access to a specific directory. An administ
 
 Grant `workspace/lab` and the individual tools needed to list, read or search files. Modification also requires `workspace-write/lab` and the appropriate write tool. The user selects **lab** under **Workspace** when starting the session. Child workflows need their own permitted scope.
 
+![The session wizard offers lab as a separate workspace when the environment is None.](images/workspace.png)
+
 Typed workspace tools use the same contracts for managed storage and registered projects.
 List returns up to 64 names. Read returns up to 64 numbered lines from a UTF-8 file.
 Search returns up to 24 matching lines within 512 entries and 4 MiB of file data.
@@ -162,7 +227,7 @@ Check `truncated` before treating the result as exhaustive.
 Create and patch limit the resulting file to 8 KiB.
 Consumers coordinate concurrent changes. Atomic replacement cannot protect against another writer.
 
-Session attachments use separate storage. Set `modules.local_tools.workspace` to `read` for listing and reading.
+[Session attachments](operations.md#attach-a-text-file) use separate storage. Set `modules.local_tools.workspace` to `read` for listing and reading.
 Select `read-write` only when workflows also need attachment writes.
 This setting gives no process authority.
 

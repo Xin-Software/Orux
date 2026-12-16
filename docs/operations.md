@@ -8,8 +8,7 @@ A **workflow** defines the steps to follow. A **session** keeps the inputs, resu
 | --- | --- |
 | **Sessions** | Start work with a published workflow or reopen previous work. |
 | **Requests** | Find decisions and answers that need a response. |
-| **Executions** | Inspect the steps an attempt took, its result and any errors. |
-| **Workflows** | Browse published workflows or open the editor. |
+| **Workflows** | Open a draft or inspect recent executions. |
 | **Resources** | Browse the activities, tools and other resources your server makes available. |
 | **Connections** | Choose a saved server, check a connection or replace an API token. |
 
@@ -18,20 +17,43 @@ A **workflow** defines the steps to follow. A **session** keeps the inputs, resu
 Select the moon for dark mode or the sun for light mode.
 When you select the same mode as your device, Orux follows future device changes automatically.
 
+![The appearance button sits beside the server name in the top right corner.](images/appearance.png)
+
 ## Create a session
 
 1. Open **Sessions**.
 2. Select **New Session**.
-3. Choose an execution environment if you need one. This choice applies to all runs in the session.
+3. Choose an [execution environment](environments.md) if you need one. This choice applies to all runs in the session.
 4. Select **Continue**.
+
+![Step one selects the dev environment for every run in this session.](images/choose-environment.png)
+
 5. Select a **Published workflow** or leave **Choose later** selected.
 6. Select **Create session**. Orux opens the session without starting a run.
 
-Select a workflow from the list beside **Switch session**. Enter the input that the workflow requires.
-Select the up arrow beside the input to start the workflow.
+![Step two lets you select a published workflow or choose later.](images/choose-workflow.png)
+
+## Send a message
+
+1. Select a workflow under **Run with** at the top of the session.
+2. Enter the required input at the bottom.
+3. Press Enter or select the up arrow.
+
+The text input keeps focus after you send a message. A Braille spinner indicates a pending response.
+
+![A spinner appears in the reply while the assistant prepares its answer.](images/pending.png)
+
+To switch workflows, change **Run with** before your next message. The environment stays the same.
+
+![A follow-up question and answer appear above the input. Each reply has status and details icons.](images/conversation.png)
+
+The input stays at the bottom of the window. The conversation follows new output automatically.
+Scroll up to pause automatic scrolling. Scroll to the bottom to resume it.
 
 A highlighted left border marks the input box and your previous messages.
 The icons at the bottom right of each reply show the execution status and link to **Execution details**.
+
+### Inspect Shell output
 
 During a shell call, the reply shows the command and a preview of standard output and errors.
 When the command finishes, Orux collapses the preview into one line.
@@ -39,9 +61,7 @@ Select that line to inspect the saved command, output and exit code.
 For long output, open **Execution details** to find the retained output.
 If the server disables or expires evidence, the session cannot show the saved command or output.
 
-The input stays at the bottom of the window. The session opens at the latest output and follows new output automatically.
-Scroll up to pause automatic scrolling. Scroll to the bottom to resume it.
-Select the gear beside **Switch session** to open **Session settings**. The dialog shows the session environment and workspace when available.
+![The expanded pwd command shows the working directory and exit code.](images/shell.png)
 
 ## Find or organise your sessions
 
@@ -49,18 +69,53 @@ Select the gear beside **Switch session** to open **Session settings**. The dial
 **Needs input** means that at least one run has a pending request.
 Select **Older sessions** to see earlier sessions. The server returns up to 100 sessions per archive view.
 
+![Recent sessions lists the environment, latest workflow, time and state.](images/sessions.png)
+
 Select the **Switch session** icon beside the gear to open the left panel. Select a session to open it.
 Press Escape to close the panel.
 
-1. Open **Sessions** and select an item under **Recent sessions**. If the list is empty, check the server name in the top bar.
-2. Open **Session settings** and use **Session title** and **Rename** to make the session easier to recognise.
-3. Choose **Archive session** in the same menu to take it out of the active list. Select **Show archived sessions** to find it again. Open it and select **Restore session** to return it to the active list.
+![The left panel highlights the current session and lists the other sessions.](images/switch-session.png)
+
+### Rename or archive a session
+
+1. Open a session.
+2. Select the gear beside **Switch session**.
+3. Change **Session title**.
+4. Select **Rename**.
+
+![Session settings contains Rename and Archive session.](images/settings.png)
+
+Select **Archive session** to remove the session from the active list.
+To find it again, select **Show archived sessions** on **Sessions**.
+Open the session settings. Select **Restore session**.
+
+### Check the session resources
+
+The gear opens **Session settings**. Check the environment and workspace here.
+Create a new session if you need a different environment.
+
+![Session settings identifies dev as the environment.](images/environment-settings.png)
 
 Select a published workflow for each run. The run keeps that revision. Other runs can use the session while a run waits for input. Orux coordinates updates through [session checkout](environments.md#sharing-state). Draft tests keep their draft revision.
 
-On servers that offer a **Workspace** choice, you can select an authorised collection of files when opening a new session. A session that supports attachments offers **Text attachment** in **Session settings**. Choose a text file, check **Filename** and **Contents**, then select **Attach**. The workflow needs permission to read that material. [Workspace tools and permissions](tools.md#use-files-from-a-workspace).
+To use a separate **Workspace**, leave **Execution environment** at **None**.
+Select the workspace in the first step of **New Session**.
 
-Select an [execution environment](environments.md) for Shell access to a persistent home and optional project. The administrator controls access to these resources. Each model request counts against the [execution budget](capacity.md).
+![The wizard offers the lab workspace when no environment applies.](images/workspace.png)
+
+### Attach a text file
+
+Attachments use separate storage. A workspace selection alone does not enable attachments.
+Start a session with a workflow that uses an attachment tool such as `read_file`.
+
+1. Open **Session settings**.
+2. Choose a file under **Text attachment**.
+3. Check **Filename** and **Contents**.
+4. Select **Attach**.
+
+![The attachment form shows agenda.txt and its contents before upload.](images/attachment.png)
+
+The workflow needs permission to read the file. See [workspace tools and permissions](tools.md#use-files-from-a-workspace).
 
 ## Answer a request
 
@@ -68,14 +123,26 @@ Select an [execution environment](environments.md) for Shell access to a persist
 2. Read the question and choose a response or enter an answer. The request shows when it expires. Open **Requesting execution** if you need more context before responding.
 3. If it has expired or someone answered it already, reopen the execution to see its current state.
 
+![Requests shows the pending question, expiry, execution link and available responses.](images/requests.png)
+
 ## Review an execution
 
 Select the **Execution details** icon at the bottom right of a result. A panel slides in from the right.
-Select **Close** or press Escape to return to your draft. Select **Open full page** for a separate view.
+Select **Close** or press Escape to return to the conversation. Select **Open full page** for a separate view.
+
+![The execution panel opens beside the conversation and shows the activity graph.](images/execution-panel.png)
 
 1. Check the execution status and workflow revision at the top of the panel.
 2. Use the activity graph and **Activity occurrences** to see which steps ran and what each step produced. Expand a visit and select **Inspect value evidence** when available to see the inputs and outputs recorded for that visit.
+![An expanded Return occurrence includes the Inspect value evidence link.](images/occurrence.png)
+
 3. For an AI step, use **Model calls** and **Inspect messages** where available to see the conversation and instructions sent to the model. An older or expired record may lack this evidence. Inputs and outputs can include sensitive material supplied to a workflow. The server can retain that material in its data and backups.
+
+![Model calls shows the model, output limit source and Inspect messages control.](images/model-calls.png)
+
+You can also open **Workflows**. Select a run under **Recent executions** on the workflow card.
+
+![The workflow library lists the latest run below review-agenda.](images/library.png)
 
 A completed execution can return a rejection such as `false`. Check the result as well as the execution state. Check external services for changes before repeating any interrupted or uncertain action.
 
@@ -83,5 +150,7 @@ An uncertain execution blocks later work in the session.
 Select **Review the execution** to inspect what happened.
 Select [**Continue session**](troubleshooting.md#continue-a-session-after-an-uncertain-execution) to let queued and future work proceed.
 The original execution stays uncertain. Orux does not retry it.
+
+![The session warning offers Review the execution and Continue session.](images/uncertain.png)
 
 [Fix a stalled or failed execution](troubleshooting.md#models-and-executions) · [Build and edit workflows](workflows.md)

@@ -46,6 +46,8 @@ For an environment override, enter the effective token manually.
 For saved connections, use **Connections → Edit connection → Replacement API token**.
 Replacing the token preserves the instance's sessions and execution records.
 
+![Edit connection offers Test and a field for the replacement server token.](images/edit-connection.png)
+
 Set `access.grants` in `config.toml` to limit resources for the whole instance.
 For example, use `grants = ["provider/local"]` under `[access]`.
 Omit the list for catalogue defaults. An empty list grants no resources.
@@ -62,6 +64,10 @@ The installed AI server applies provider and key changes without a restart. Fini
 When Orux accepts a run, it records the permitted provider names and revisions, not keys. Child runs inherit this snapshot. Dynamic selection remains available, but existing runs cannot select providers added later.
 
 To delete a connection, select **Delete NAME** under **Resources → Providers** on the local workstation. Alternatively, run `orux provider remove NAME --yes`. Both methods retain stored keys.
+
+Open **Replace API key** to change a provider credential. Select **Save API key** to apply it.
+
+![The local provider card separates key replacement from connection deletion.](images/manage-provider.png)
 
 Orux blocks deletion if a published workflow names the provider directly. It also blocks deletion if any unfinished run includes the provider in its snapshot, even without using it. This includes queued, running and suspended runs. Change or unpublish affected workflows and finish or cancel affected runs first.
 

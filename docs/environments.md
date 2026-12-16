@@ -2,6 +2,8 @@
 
 A session preserves interaction state across runs. Create it with **New Session** or call `session/start`. A preferred workflow is optional. Choose any authorised published workflow for each run. The run keeps the revision admitted at submission, including across a restart. A later submission picks up the current publication. Draft tests stay tied to their test draft. Omit `sessionId` for a standalone run.
 
+![The first step of New Session selects an environment before any workflow.](images/choose-environment.png)
+
 ## Sharing state
 
 Declare a session variable with the same name and schema in each participating workflow. Initial values apply only to missing variables. An explicit null remains a value. Run variables and previously evaluated outputs remain private to their invocation.
@@ -16,7 +18,14 @@ Managed conversation checkpoints belong to the workflow, revision and activity. 
 
 ## Delegating work
 
-In a callable assignment, enable **Independent child session** and give it a stable name. The parent session owns that name. The child has its own persistent state. Use explicit inputs and outputs to communicate. Different names can run concurrently. An active child cannot be reused concurrently.
+1. Select the [callable revision](workflow-invocation.md#select-the-child-revision) on the activity.
+2. Expand its name below **Tools and callable revisions**.
+3. Enable **Independent child session**.
+4. Enter a stable **Child session name**.
+
+![The child session settings show a fixed name and optional environment and directory.](images/child-settings.png)
+
+The parent session owns that name. The child has its own persistent state. Use explicit inputs and outputs to communicate. Different names can run concurrently. An active child cannot be reused concurrently.
 
 A callable row can specify the following property, keyed by its existing pinned binding.
 
@@ -36,6 +45,10 @@ A callable row can specify the following property, keyed by its existing pinned 
 Use an existing directory relative to the selected registered project. Components use letters, digits, underscores and hyphens. Both workflows need the necessary grants. A narrower directory excludes the shared home.
 
 For a direct call or an agent assignment, bind settings to declared session variables using `nameVariable`, `directoryVariable`, `environmentVariable` (strings) or `readOnlyVariable` (boolean). Alternatively, enable **Agent selects** for particular fields on a Managed Agent, Custom Agent or Intelligent Dispatch assignment. Each field has one source. A selectable or variable-bound environment requires a fixed list of permitted IDs in `environments`. A fixed read-only assignment cannot be widened.
+
+When you enable **Agent selects environment**, enter the permitted names in **Permitted environment IDs (comma separated)**.
+
+![The agent can select dev or staging for the reviewer session.](images/agent-selects.png)
 
 For example, set the assignment to `{"environment":"dev","select":["name","directory","readOnly"]}`. The function declaration then expects the ordinary application arguments inside `arguments`, alongside the selected fields. A call might look like this.
 
@@ -68,13 +81,25 @@ Windows uses native MXC ProcessContainer with PowerShell and an administrator-se
 1. Select **Use local workstation**.
 2. Open **Resources → Environments**.
 3. Select **Add environment**.
-4. Enter a unique name and the absolute path to an existing private home directory.
-5. Optionally select a registered project and its access level.
-6. Select **Add environment**.
-7. Select the environment when you create a session.
+4. Enter a unique name such as `project`.
+5. Enter the absolute path to an existing private home directory.
+6. Select a registered project and access level if necessary.
+7. Select **Add environment**.
 
-The server loads new environments on the next request. You can keep the service running.
-Reopen an existing workflow editor to refresh **Tools and callable revisions**.
+![The expanded form shows the name, private home directory and command timeout.](images/environment.png)
+
+The running server loads the new environment on the next request.
+Open **Sessions → New Session**. Choose the new name in step one.
+
+![The first step lists the new project environment.](images/project-session.png)
+
+Keep the same environment when you change workflows in this session.
+To check your selection, open the gear beside **Switch session**.
+
+![Session settings confirms that this session uses project.](images/project-settings.png)
+
+Assign [tools to activities](tools.md#add-the-tool-to-a-workflow) once.
+You can run the same workflow in sessions with different environments.
 
 The web form grants access to the new environment under the default policy.
 The form leaves tool grants unchanged.

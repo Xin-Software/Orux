@@ -36,9 +36,13 @@ Leave the activity and model profile `contextBytes` unset to inherit `capacity.r
 
 Clear **Maximum output tokens** under **Inference settings** to use Automatic. Orux omits the output parameter when the provider can choose the response length. The provider may choose a default below the model maximum.
 
+![Inference settings shows Automatic, the context window and the model output maximum.](images/automatic.png)
+
 Orux applies the lowest applicable limit before each call. These limits include the activity maximum, profile maximum, available context, model maximum and remaining execution budget. A protocol that requires a limit needs a known ceiling. Orux rejects the request when no ceiling exists.
 
 Open **Model calls** on the execution page to see the effective limit. The API reports `outputLimitSource` for each new attempt. A provider default reserves zero output tokens. The reported output still includes the tokens the model used.
+
+![Model calls reports Provider default for this execution.](images/model-calls.png)
 
 An execution tree shares its budgets across all activities and child workflows. Orux reserves available output tokens in one database transaction. A pending request can reserve the entire remaining output budget. Set a smaller activity limit when other calls need part of that budget. Disabling reservation reuse keeps the full reservation after settlement.
 
@@ -57,6 +61,8 @@ Orux estimates prompt tokens from text, declarations, calls and results, allowin
 Each attempt reserves the estimated input or explicit `inputCap` and any effective output ceiling. Estimates above an explicit cap fail before dispatch. The provider reports actual usage. A valid report above an estimate is charged in full. An overrun can take the tree past its budget and block further inference. Concurrent requests already admitted may still finish. For a stricter reservation policy, set a profile cap and disable reuse. No local estimate guarantees a provider's exact charge. A missing report, a report outside explicit caps or an interrupted request retains the reservation and blocks further dispatch on that tree. Cancellation alone releases no tokens.
 
 ## Managed conversation
+
+![The Assistant inspector shows Discover models and the Conversation history checkbox.](images/assistant.png)
 
 Enable **Conversation history** on Managed Agent to continue a conversation across executions in the same session, workflow revision and activity. Orux fits complete turns around the current request, including instructions, tools and reserved output. Older intermediate turns go first. The initial objective stays when space permits. The latest turn and governing messages stay together with any required tool calls and results. If these cannot fit, the request fails.
 

@@ -12,6 +12,11 @@ For installation, connecting to a server and first use, see [Get started with Or
 
 For user guides, see [Connect to Orux and run your first workflow](../../docs/getting-started.md), [Build and edit workflows](../../docs/workflows.md), [Create an assistant](../../docs/first-ai-conversation.md), [Reuse a workflow](../../docs/workflow-invocation.md), [Work with sessions and requests](../../docs/operations.md) or [Give a workflow a tool](../../docs/tools.md).
 
+Use [Default or Advanced mode](../../docs/workflows.md#connect-activities-and-pass-information) to inspect workflow connections.
+[Register an environment](../../docs/environments.md#add-an-environment-in-the-web-client) locally. Select it when you create a session.
+
+![The session wizard selects an environment before the first workflow.](../../docs/images/choose-environment.png)
+
 ## Independent build and qualification
 
 From this directory:

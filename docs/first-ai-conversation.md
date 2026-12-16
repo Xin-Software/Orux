@@ -20,8 +20,12 @@ A **provider** is a service your Orux server can ask to generate a reply. A **mo
 6. Select **Add provider**.
 7. Return to **Resources → Providers**. Select **Discover models** to check the connection.
 
+![The local provider form shows the connection name, endpoint and empty API key field.](images/provider.png)
+
 Use **Replace API key** to update a saved credential. Changes affect all connections that share that credential.
 For a remote server, ask its administrator to use the terminal instructions below.
+
+![The saved provider offers key replacement and deletion controls.](images/manage-provider.png)
 
 ### Use OpenAI from the terminal
 
@@ -48,19 +52,61 @@ If Ollama is already running on your Orux server and has a chat model installed,
 
 ## Create the assistant
 
-1. Open **Workflows**. Select **Create workflow**.
-2. Enter `notes-assistant` as the **Workflow ID** and `Meeting notes assistant` as the **Title**. Choose **Conversational agent** under **Template**, then **Create draft**.
-3. Select the **Assistant** block on the canvas. In **Provider connection**, select a saved connection, such as `openai` or `local`. If the connection does not appear, check the AI profile and provider permissions.
-4. Select **Discover models**. Choose or type an available chat model in **Model identifier**. If discovery is unavailable, ask your administrator for the exact model identifier and enter it manually.
-5. In **Instructions**, enter `Summarise meeting notes in plain English. Use only the details I give you.` Leave the other template settings as they are. Select **Validate** and wait for **Validated**. Select **Publish** and confirm.
+1. Open **Workflows**.
+2. Select **Create workflow**.
+3. Enter `notes-assistant` in **Workflow ID**.
+4. Enter `Meeting notes assistant` in **Title**.
+5. Select **Conversational agent** under **Template**.
+6. Select **Create draft**.
 
-The template uses a **Managed Agent** activity with conversation history enabled. It gives the model your instructions and input and can use earlier turns from the same session. You can later grant it access to selected [tools](tools.md).
+![The new workflow form places Template below Title. Choose Conversational agent for this example.](images/assistant-template.png)
+
+7. Select **Assistant** on the canvas.
+8. Choose your **Provider connection**.
+9. Select **Discover models**.
+10. Choose an available chat model in **Model identifier**.
+11. Enter `Summarise meeting notes in plain English. Use only the details I give you.` in **Instructions**.
+12. Keep **Conversation history** on.
+
+![The Assistant settings show the example provider, model, instructions and conversation history.](images/assistant.png)
+
+The screenshots use a test provider and sample replies. Use your own provider and model.
+If discovery fails, enter the exact model identifier from your administrator.
+
+13. Open **Inference settings**.
+14. Leave **Maximum output tokens** empty for **Automatic**.
+
+![The empty field shows Automatic with the limits reported by this model.](images/automatic.png)
+
+Orux applies [model and execution limits](capacity.md#automatic-output-length).
+You can assign [tools](tools.md#add-the-tool-to-a-workflow) later.
+
+15. Select **Validate**.
+16. Wait for **Validated**.
+17. Select **Publish**.
+18. Confirm publication.
 
 ## Send your first message
 
-1. Return to **Connections**, select **Open workspace** for the same server, then open **Sessions**. Select **New Session**. Select **Continue**. Select `notes-assistant` under **Published workflow**. Select **Create session**.
-2. In the input box, enter `We agreed to draft the agenda on Monday and review it on Wednesday. Summarise the plan in two bullets.` Select the **Start workflow** arrow. A green check mark shows that the workflow finished successfully. Look for the two agreed actions and days. The exact wording depends on the model.
-3. In the same session, enter `Which task is due on Wednesday?` and select the **Start workflow** arrow again. The assistant should be able to use the earlier turn to answer that the review is due Wednesday.
-4. If the execution fails, open **Execution details** from the session and look for the failed activity or model call. [Troubleshoot a model connection](troubleshooting.md#models-and-executions).
+1. Open **Sessions**.
+2. Select **New Session**.
+3. Select **Continue** without an environment.
+4. Select `notes-assistant` under **Published workflow**.
+5. Select **Create session**.
+
+![The second step of New Session shows notes-assistant.](images/assistant-session.png)
+
+6. Enter `We agreed to draft the agenda on Monday and review it on Wednesday. Summarise the plan in two bullets.`
+7. Press Enter.
+8. Wait for the green check mark.
+9. Enter `Which task is due on Wednesday?` in the same session.
+10. Press Enter again.
+
+![The assistant uses the earlier notes to identify the Wednesday review.](images/conversation.png)
+
+The wording can vary. The assistant should identify the agenda review.
+History belongs to this session, workflow revision and activity.
+If a call fails, open **Execution details** beside the status icon.
+[Check the model connection](troubleshooting.md#models-and-executions).
 
 Next, [review requests and execution details](operations.md) or [change and test your assistant](workflows.md).

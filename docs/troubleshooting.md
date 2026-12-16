@@ -12,6 +12,8 @@
 | A saved server fails to open | In **Connections**, choose **Test**. For a local server, check it is running. For a remote server, check the HTTPS address, trusted certificate and API token with the administrator. A previous **Verified** timestamp records an earlier check. |
 | The terminal reports a port in use | An Orux server might already be running. Check its status before starting another copy. For Orux Web, stop the earlier copy or try `"$HOME/.local/bin/orux-web" --port 7333` in Terminal. Use the new launch link. |
 
+![Connections shows saved servers, Test and the local workstation option.](images/connections.png)
+
 For a local server installed in the default location, run the following from a terminal under the installation account. **Ready** tells you whether the configured server is responding. The second command checks the installation and configuration.
 
 ```bash
@@ -31,6 +33,27 @@ For a server you started with `orux run`, errors appear in its terminal. For a b
 | The session uses an older workflow | Select the published workflow for the next run. Existing runs keep their revision. |
 | A draft will not validate | Select the error for the affected block, then check its input, outcome routes and any resources it needs. |
 
+![Recent sessions includes the archive link and each session’s latest run.](images/sessions.png)
+
+### Shell needs an environment
+
+If you see `shell_requires_environment`, check the gear in the session header.
+The editor’s draft test has no environment selector.
+[Run the published workflow in a session with an environment](tools.md#test-a-workflow-that-requires-an-environment).
+
+![Session settings shows dev when the session has an environment.](images/environment-settings.png)
+
+### The workflow returns an earlier answer
+
+1. Open the draft in **Default** mode.
+2. Select **Return**.
+3. Trace the dashed data route to its source.
+
+![The last activity runs before Return, but Return reads the original workflow input.](images/divergent.png)
+
+A separate route can be intentional. Switching modes preserves it.
+To change the result, [edit the Return binding](workflows.md#check-which-value-a-workflow-returns).
+
 ## Models and executions
 
 | What you see | What to check |
@@ -40,6 +63,13 @@ For a server you started with `orux run`, errors appear in its terminal. For a b
 | An execution is waiting | Check **Pending requests** in the session or open **Requests**. |
 | An execution failed | Open **Execution details**, inspect the failed activity and check any related model call, child execution or tool result. |
 | An external step is interrupted or uncertain | Verify whether the action took effect before retrying. A user cancellation or lost connection can leave an external operation running. |
+
+![Execution details shows the activity states beside the conversation.](images/execution-panel.png)
+
+If the provider rejects your key, open **Resources → Providers** on the local workstation.
+Use **Replace API key** on the affected connection. For remote servers, contact the administrator.
+
+![The provider card has a New API key field and Save API key button.](images/manage-provider.png)
 
 [Return to your sessions](operations.md) · [Configure an AI conversation](first-ai-conversation.md)
 
@@ -53,6 +83,8 @@ For example, the provider might have received a request before the connection fa
 3. Check whether the external service or tool made changes.
 4. Cancel any queued executions that you no longer want to run.
 5. Select **Continue session** when you are ready for queued work to start.
+
+![The warning below queued work offers Review the execution and Continue session.](images/uncertain.png)
 
 Orux releases the session without repeating the uncertain execution.
 The execution and any unknown usage remain uncertain.

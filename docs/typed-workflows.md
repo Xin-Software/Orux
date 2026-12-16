@@ -26,8 +26,10 @@ Assignment is directional. The source schema must guarantee the destination's re
 
 ## Variables, expressions and operations
 
-The web editor shows activity titles in binding lists. For example, `Reviewer · done · string` identifies the string output from the Reviewer activity's `done` port.
+Select **Advanced** in **Editor mode** to edit bindings directly. Binding lists show activity titles. For example, `Reviewer · done · string` identifies the string output from the Reviewer activity's `done` port.
 If activities share a title, the editor adds their IDs in parentheses. Saved bindings use IDs, so you can rename activities without breaking references.
+
+![Typed data shows the Text input output selected under Return value binding.](images/binding.png)
 
 | Binding | Meaning |
 | --- | --- |
@@ -56,13 +58,17 @@ A variable has a name, scope, schema and optional initial value. An uninitialise
 
 ### Handle failure and cancellation
 
-The editor shows where **Failure** and **Cancelled** continue. They can bypass a step that requires successful input. Use **Add operational continuation** to choose a handler explicitly. Use **Recover from upstream failure** to supply a compatible replacement input for Failure, using values available on that path. A recovery binding can use `error.code`, `error.message` and available error evidence. Cancellation still propagates. **Executions** records which routes ran. A run can complete with an operational failure or cancellation independently of the named application outcomes.
+The editor shows where **Failure** and **Cancelled** continue. They can bypass a step that requires successful input. Use **Add operational continuation** to choose a handler explicitly. In **Advanced** mode, use **Recover from upstream failure** to supply a compatible replacement input. Choose values available on that path. A recovery binding can use `error.code`, `error.message` and available error evidence. Cancellation still propagates. Open **Execution details** to see which routes ran. A run can complete with an operational failure or cancellation independently of the named application outcomes.
+
+![The Advanced inspector shows recovery settings and the Failure or cancellation route.](images/failure.png)
 
 ## Catalogue and revision lifetime
 
 A workflow can define a type locally and reference it with `{"$ref":"local:Finding"}`. Server-wide types use `global:ReviewResult` or an exact revision such as `global:ReviewResult@2`. Orux resolves them from the selected catalogue. Published workflows and registered tools retain the resolved types they were checked against.
 
 Use **Resources → Types** to register, inspect, export or retire shared types. Check dependencies before retiring or removing a type. Retirement removes the latest alias while preserving exact revisions. CLI catalogue changes are loaded at server startup. See `orux types --help` and the [API reference](api.md#workflow-management).
+
+![The shared type editor shows ReviewResult revision 1, Inspect dependencies and Retire type.](images/types.png)
 
 ## Model activities
 
@@ -77,6 +83,8 @@ Use **Resources → Types** to register, inspect, export or retire shared types.
 The provider and model belong to the activity. Dynamic settings can narrow assigned tools and skills. Workflow-owned tool arguments stay under workflow control, and the model cannot supply those fields. Assign tools explicitly and check the caller's permissions. A provider can restrict model settings or structured output. Orux checks a declared result schema before passing the result downstream.
 
 Use **Create Context**, **Append Context** or **Select Context** to build or transform explicit model messages. A callable Context manager for a custom activity must return Context on the selected outcome before the model request proceeds. Custom activities take their instructions and prior messages from the supplied Context. Managed Agent history belongs to one workflow revision and activity in a session. Successful checkouts publish changes. Orux rejects model binding changes before dispatch. Managed Inference uses a single request. Leave the request ceiling blank to inherit deployment and model limits. See [managed conversation](capacity.md#managed-conversation).
+
+![Create Context accepts a literal message under Activity input.](images/context.png)
 
 [Editable workflow examples](../examples/typed-workflows/README.md) · [Compatibility and development state](development.md#development-state)
 

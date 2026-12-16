@@ -10,17 +10,69 @@ The parent releases its worker slot while it waits for the child. The child has 
 
 You need the published [agenda review](getting-started.md#create-the-review-workflow). It accepts an agenda description and returns an approval value of `true` or `false`.
 
-1. In **Workflows**, select **Create workflow**. Use `agenda-check` for **Workflow ID**, `Agenda check` for **Title** and **Workflow Input and Return** for **Template**. Select **Create draft**.
-2. Open **Contract**, expand **Done** and select `boolean` under **Outcome type**. The parent can now return the child's true-or-false result.
-3. Add **Call workflow** from **Activities**. Under **Tools and callable revisions**, choose the entry beginning with `workflow:review-agenda@`. Select **Add port: Done**, then **Remove obsolete port: done**. This gives the call an output matching the selected child's **Done** outcome.
-4. Select **Workflow Input** on the canvas and open its `done` route under **Outcome routes**. Set **Destination** to **Call workflow**. On the call block, set the **Done** route's **Destination** to **Return**.
-5. On the call block, set **Workflow input mode** to `reference` and choose the **Workflow Input** block's `done` output under **Workflow input binding**. In **Return**, point **Return value binding** to the **Call workflow** block's **Done** output. The bindings may display activity IDs. Select the entries for those two blocks.
-6. Validate and publish. Start a **New Session** for `agenda-check` and enter `the workshop agenda` in the input box. Select the **Start workflow** arrow.
-7. Approve the request. The parent returns `true`. In **Execution details**, open the **Child** link to see the agenda review's own result and activity records.
+If you chose another ID, replace `review-agenda` with that ID throughout this guide.
+
+### Define the parent result
+
+Open **Workflows**.
+
+1. Select **Create workflow**.
+2. Enter `agenda-check` in **Workflow ID**.
+3. Enter `Agenda check` in **Title**.
+4. Select **Workflow Input and Return** under **Template**.
+5. Select **Create draft**.
+6. Set **Editor mode** to **Advanced** to assign both bindings manually.
+7. Open **Contract**.
+8. Expand **Done**.
+9. Select `boolean` under **Outcome type**.
+
+![The parent contract sets the Done outcome type to boolean.](images/contract.png)
+
+### Select the child revision
+
+10. Add **Call workflow** from **Activities**.
+11. Under **Tools and callable revisions**, select the entry that starts with `workflow:review-agenda@`.
+12. Select **Add port: Done**.
+13. Select **Remove obsolete port: done**.
+
+![The call inspector offers a new Done port for the selected child revision.](images/call-ports.png)
+
+### Connect the activities
+
+14. Select **Workflow Input**.
+15. Expand `done` under **Outcome routes**.
+16. Set **Destination** to **Call workflow**.
+17. Select **Call workflow**.
+18. Set the **Done** destination to **Return**.
+19. Set **Workflow input mode** to `reference`.
+20. Choose **Workflow Input · done · string** under **Workflow input binding**.
+
+![Workflow input binding reads the string from the Workflow Input activity.](images/call-input.png)
+
+21. Select **Return**.
+22. Choose the **Call workflow** boolean output under **Return value binding**.
+
+The output name can include a long port ID. Identify the source by its activity title and type.
+
+![The parent runs Call workflow before Return. The Return inspector selects the child result.](images/call-binding.png)
+
+### Test the parent
+
+1. Validate the parent.
+2. Publish it.
+3. [Create a session](operations.md#create-a-session) with `agenda-check`.
+4. Enter `the workshop agenda`.
+5. Press Enter.
+6. Approve the request.
+7. Check that the parent returns `true`.
+8. Open **Execution details**.
+9. Select the **Child** link to inspect the agenda review.
+
+![The parent execution shows the completed child link below Activity occurrences.](images/child.png)
 
 The caller needs permission to invoke the workflow and delegate each resource. Orux limits each grant to the permissions of both parties.
 
-The parent uses the exact child revision you selected. To pick up changes, select the newer revision on the call block and publish the parent again. A new parent session uses that update.
+The parent uses the exact child revision you selected. To pick up changes, select the newer revision on the call block. Publish the parent again. The next run of the published parent uses that update.
 
 ## Set up a workflow for reuse
 

@@ -10,4 +10,9 @@ Orux runs on Linux. You can run it on your own computer or connect to a server s
 
 ![Orux workflow editor showing how an agenda review branches after approval or rejection](docs/images/workflow-editor.png)
 
+[Choose a session environment](docs/operations.md#create-a-session) and run a published workflow.
+You can change workflows during a session.
+
+![A meeting notes assistant answers a follow-up in the same session.](docs/images/conversation.png)
+
 [Manage an installation](docs/administration.md) · [API reference](docs/api.md) · [Develop Orux](docs/development.md)
