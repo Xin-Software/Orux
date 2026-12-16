@@ -12,84 +12,68 @@ public partial class WorkflowBlock
         ActivityExecutionContext c,
         WorkflowDesign graph,
         WorkflowRow row,
-        OperationalLookup? values = null
-    )
+        OperationalLookup? values = null)
     {
         var typed = new TypedWorkflow(graph, c.GetRequiredService<Catalog>());
         return OperationBindings.Resolve(
             typed,
             row,
             values ?? WorkflowValues.ReadOperational(
-            c
-        ),
+            c),
             WorkflowValues.Continuations(
             c,
             graph,
-            row
-        )
-        );
+            row));
     }
 
     internal static BoundInputs Inputs(
         TypedWorkflow typed,
         WorkflowRow row,
         IReadOnlyDictionary<string, OperationalValue<JsonElement>> values,
-        UnsuccessfulInput[] continuations
-    ) =>
+        UnsuccessfulInput[] continuations) =>
         OperationBindings.Resolve(
             typed,
             row,
             key => values.TryGetValue(
             key,
-            out OperationalValue<JsonElement> value
-        ) ? value : (OperationalValue<JsonElement>?)null,
-            continuations
-        );
+            out OperationalValue<JsonElement> value) ? value : (OperationalValue<JsonElement>?)null,
+            continuations);
 
     private static WorkflowRow Recover(
         ActivityExecutionContext c,
         WorkflowDesign graph,
         WorkflowRow row,
-        OperationalFailure failure
-    )
+        OperationalFailure failure)
     {
         OperationalLookup values = WorkflowValues.ReadOperational(c, failure);
         OperationalValue<JsonElement> replacement = new TypedWorkflow(
             graph,
-            c.GetRequiredService<Catalog>()
-        ).ResolveOperational(
+            c.GetRequiredService<Catalog>()).ResolveOperational(
             row.RecoveryInput!,
-            values
-        );
+            values);
         if (replacement is not Successful<JsonElement> success)
             throw new InvalidOperationException(
-            "Recovery configuration did not produce an input."
-        );
+            "Recovery configuration did not produce an input.");
         WorkflowRow recovered = row with
         {
             Value = new(
             "literal",
-            success.Value
-        ),
+            success.Value),
             RecoveryInput = null,
             Text = ""
         };
         new TypedWorkflow(
             graph,
-            c.GetRequiredService<Catalog>()
-        ).Input(
-            recovered
-        )?.Validate(
+            c.GetRequiredService<Catalog>()).Input(
+            recovered)?.Validate(
             success.Value,
-            row.Id + ".recoveryInput"
-        );
+            row.Id + ".recoveryInput");
         c.GetRequiredService<IBlockState>().BlockEvent(
             c.ExecutionRunId(),
             row.Id,
             c.Id,
             "operation.recovering",
-            new { failure.Evidence }
-        );
+            new { failure.Evidence });
         return recovered;
     }
 
@@ -97,23 +81,19 @@ public partial class WorkflowBlock
         ActivityExecutionContext c,
         WorkflowRow row,
         OperationalValue<JsonElement> value,
-        bool produced = false
-    )
+        bool produced = false)
     {
         if (value is Successful<JsonElement>)
             throw new InvalidOperationException(
-            "Expected an unsuccessful operational case."
-        );
+            "Expected an unsuccessful operational case.");
         IBlockState db = c.GetRequiredService<IBlockState>();
         string run = c.ExecutionRunId();
         WorkflowDesign graph = c.GetRequiredService<Catalog>().DesignFor(db.BlockVersion(run))!;
         if (c.GetRequiredService<IRunDispatch>().OperationUncertain(
             run,
-            c.Id
-        ))
+            c.Id))
             throw new InvalidOperationException(
-            "Uncertain operations cannot propagate normally."
-        );
+            "Uncertain operations cannot propagate normally.");
         string kind = value is OperationalFailure ? "failure" : "cancelled";
         string envelope = JsonSerializer.Serialize(value, WorkflowDesign.Json);
         OperationalOrigin origin = OperationEvidence.Origin(value);
@@ -122,26 +102,20 @@ public partial class WorkflowBlock
             c.Id,
             value is OperationalFailure ? UnsuccessfulCase.Failure : UnsuccessfulCase.Cancelled,
             produced,
-            origin
-        );
+            origin);
         c.SetProperty("operationalCase", kind);
         db.VisitOutput(
             c.Id,
             JsonSerializer.Deserialize<JsonElement>(
-            envelope
-        ).GetProperty(
-            "payload"
-        ).GetRawText(),
+            envelope).GetProperty(
+            "payload").GetRawText(),
             "operational",
-            kind
-        );
+            kind);
         ControlFlow flow = ControlFlow.For(graph);
         WorkflowRoute? derived = flow.Derived.GetValueOrDefault(row.Id);
         if (derived != null && flow.RequiresSettlement.Contains(
-            row.Id
-        ) && !WorkflowCancellation.Settled(
-            c
-        ))
+            row.Id) && !WorkflowCancellation.Settled(
+            c))
         {
             WorkflowValues.PendingSettlement(c, row, value);
             c.CreateBookmark(
@@ -149,8 +123,7 @@ public partial class WorkflowBlock
                 {
                     BookmarkName = WorkflowCancellation.SettlementBookmark,
                     Callback = ResumePropagation
-                }
-            );
+                });
             return;
         }
         await Deliver(c, graph, row, value, derived, envelope);
@@ -160,27 +133,21 @@ public partial class WorkflowBlock
     {
         WorkflowDesign graph = c.GetRequiredService<Catalog>().DesignFor(
             c.GetRequiredService<IBlockState>().BlockVersion(
-            c.ExecutionRunId()
-        )
-        )!;
+            c.ExecutionRunId()))!;
         WorkflowRow row = graph.Rows.Single(r => r.Id == c.Activity.Id);
         ControlFlow flow = ControlFlow.For(graph);
         if (!flow.RequiresSettlement.Contains(row.Id) || !WorkflowCancellation.Settled(c))
             throw new InvalidOperationException("operations_not_settled");
         WorkflowRoute route = flow.Derived[row.Id];
         OperationalValue<JsonElement> value = WorkflowValues.ReadOperational(
-            c
-        )(
+            c)(
             TypedWorkflow.PortKey(
             row,
-            route.Id
-        )
-        )
+            route.Id))
             ?? throw new InvalidDataException("Missing unsettled operational value.");
         if (value is Successful<JsonElement>)
             throw new InvalidDataException(
-            "Invalid settlement result."
-        );
+            "Invalid settlement result.");
         await Deliver(
             c,
             graph,
@@ -189,9 +156,7 @@ public partial class WorkflowBlock
             route,
             JsonSerializer.Serialize(
             value,
-            WorkflowDesign.Json
-        )
-        );
+            WorkflowDesign.Json));
     }
 
     private static async ValueTask Deliver(
@@ -200,8 +165,7 @@ public partial class WorkflowBlock
         WorkflowRow row,
         OperationalValue<JsonElement> value,
         WorkflowRoute? derived,
-        string envelope
-    )
+        string envelope)
     {
         IBlockState db = c.GetRequiredService<IBlockState>();
         string run = c.ExecutionRunId();
@@ -218,8 +182,7 @@ public partial class WorkflowBlock
                     row.Id,
                     c.Id,
                     "operation.continuation",
-                    new { inferred = true, destination = ControlFlow.Exit }
-                );
+                    new { inferred = true, destination = ControlFlow.Exit });
             db.SetReply(run, c.Id);
             db.PutBlockValue(run, "reply.operation", envelope);
             c.WorkflowExecutionContext.Output["operation"] = envelope;
@@ -238,21 +201,22 @@ public partial class WorkflowBlock
             return;
         }
         WorkflowRoute route = routes.SingleOrDefault(
-            r => r.Id == "operational"
-        ) ?? derived ?? application.Single();
+            r => r.Id == "operational") ?? derived ?? application.Single();
         WorkflowValues.Output(c, graph, row, [route.Id], value);
         if (route.To == "$finish")
             throw new InvalidOperationException(
-            "Operational completion requires Return."
-        );
+            "Operational completion requires Return.");
         db.RouteInput(run, row.Id, route.To!, "", route.Grants, false);
         db.BlockEvent(
             run,
             row.Id,
             c.Id,
             "operation.continuation",
-            new { inferred = derived != null || route.Id != "operational", destination = route.To }
-        );
+            new
+            {
+                inferred = derived != null || route.Id != "operational",
+                destination = route.To
+            });
         await c.CompleteActivityWithOutcomesAsync(route.Id);
     }
 
@@ -270,8 +234,7 @@ public partial class WorkflowBlock
     internal static OperationalFailure Failure(
         ActivityExecutionContext context,
         string code,
-        string? diagnostic
-    ) => new(
+        string? diagnostic) => new(
         diagnostic switch
         {
             string s when s.StartsWith("capacity:", StringComparison.Ordinal) =>
@@ -285,8 +248,7 @@ public partial class WorkflowBlock
         diagnostic switch
         {
             string s when s.StartsWith("capacity:", StringComparison.Ordinal) => s[
-                "capacity:".Length..
-            ],
+                "capacity:".Length..],
             "conversion" => "The value could not be converted to the requested type.",
             "tool_output" => "The tool returned a value incompatible with its output contract.",
             "permission" => "The required resource grant was denied.",
@@ -296,8 +258,7 @@ public partial class WorkflowBlock
                 + "No children were admitted.",
             _ => "The operation could not satisfy its declared contract.",
         },
-        new(context.ExecutionRunId(), context.Id)
-    );
+        new(context.ExecutionRunId(), context.Id));
 
     internal static bool KnownOperational(Exception error) =>
         error.Data.Contains("orux.value") || error.Data["orux.diagnostic"] switch
@@ -313,11 +274,9 @@ file static class OperationEvidence
     internal static OperationalOrigin Origin(OperationalValue<JsonElement> value)
     {
         EvidenceReference? Reference(
-            FailureEvidence? evidence
-        ) => evidence == null ? null : new(
+            FailureEvidence? evidence) => evidence == null ? null : new(
             evidence.RunId,
-            evidence.VisitId
-        );
+            evidence.VisitId);
         OperationalOrigin origin = value switch
         {
             OperationalFailure failure => new OperationalOrigin(
@@ -325,17 +284,13 @@ file static class OperationEvidence
                 failure.Message,
                 null,
                 Reference(
-                failure.Evidence
-            )
-            ),
+                failure.Evidence)),
             OperationalCancelled cancelled => new OperationalOrigin(
                 null,
                 null,
                 cancelled.SourceId,
                 Reference(
-                cancelled.Evidence
-            )
-            ),
+                cancelled.Evidence)),
             _ => throw new InvalidOperationException("Expected an unsuccessful operational case.")
         };
         return origin;
@@ -348,8 +303,7 @@ file static class OperationBindings
         TypedWorkflow typed,
         WorkflowRow row,
         OperationalLookup values,
-        UnsuccessfulInput[] continuations
-    )
+        UnsuccessfulInput[] continuations)
     {
         var bindings = new List<KeyValuePair<string, ValueBinding>>();
         void Add(string id, ValueBinding? binding)
@@ -360,41 +314,32 @@ file static class OperationBindings
         Add("value", row.Value);
         Add("right", row.Right);
         if (WorkflowDesign.Human(
-            row.Kind
-        ) && row.Value == null)
+            row.Kind) && row.Value == null)
             Add(
             "value",
             new(
             "template",
             JsonSerializer.SerializeToElement(
-            row.Text
-        )
-        )
-        );
-        foreach ((string? id, ValueBinding? binding) in row.InferenceSettings ?? []) Add(
+            row.Text)));
+        foreach ((string? id, ValueBinding? binding) in row.InferenceSettings ?? [])
+            Add(
             "setting." + id,
-            binding
-        );
+            binding);
         IEnumerable<UnsuccessfulInput> Contributions() => continuations
             .Concat(
                 bindings.SelectMany(
                 p => typed.OperationalSources(p.Value, values)
                 .Select(
-                    source => source with { Id = p.Key + ":" + source.Id }
-                )
-            )
-            ).DistinctBy(
-                    p => p.Id
-                );
+                    source => source with { Id = p.Key + ":" + source.Id }))).DistinctBy(
+                    p => p.Id);
         bool bypass = Contributions().Any();
         string[] selected = SelectedTools(row, typed, values, bypass);
         foreach (string tool in selected)
             foreach ((string? id, ValueBinding? binding) in row.ArgumentsFor(
-                tool
-            ) ?? []) Add(
+                tool) ?? [])
+                Add(
                 "tool." + tool + "." + id,
-                binding
-            );
+                binding);
         UnsuccessfulInput[] unsuccessful = Contributions().ToArray();
         if (unsuccessful.Length > 0)
             return FunctionalInputs.Resolve(
@@ -402,10 +347,7 @@ file static class OperationBindings
                 p => new OperationalInput(
                 p.Id,
                 true,
-                p.Value
-            )
-            )
-            );
+                p.Value)));
         return FunctionalInputs.Resolve(
             bindings.Select(
             p => new OperationalInput(
@@ -413,19 +355,14 @@ file static class OperationBindings
             true,
             typed.ResolveOperational(
             p.Value,
-            values
-        )
-        )
-        )
-        );
+            values))));
     }
 
     private static string[] SelectedTools(
         WorkflowRow row,
         TypedWorkflow typed,
         OperationalLookup values,
-        bool bypass
-    )
+        bool bypass)
     {
         string[] selected = row.Tools ?? [];
         if (row.InferenceSettings?.TryGetValue("tools", out ValueBinding? selection) == true)
@@ -438,15 +375,18 @@ file static class OperationBindings
                 {
                     if (typed.ResolveOperational(
                         selection,
-                        values
-                    ) is Successful<JsonElement> selectedValue)
+                        values) is Successful<JsonElement> selectedValue)
                     {
                         TypedWorkflow.Settings["tools"].Validate(selectedValue.Value, "tools");
                         selected = selectedValue.Value.Deserialize<string[]>()!;
                     }
                 }
-                catch (InvalidDataException) when (bypass) { }
-                catch (KeyNotFoundException) when (bypass) { }
+                catch (InvalidDataException) when (bypass)
+                {
+                }
+                catch (KeyNotFoundException) when (bypass)
+                {
+                }
             }
         }
         return selected;

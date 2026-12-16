@@ -12,13 +12,12 @@ public sealed partial class RunStore
                 writer.Scalar("SELECT 1 FROM sqlite_master WHERE name='checkouts'") == null
                 && writer.Scalar(
                     "SELECT 1 FROM runs WHERE session IS NOT NULL AND state IN "
-                        + "('queued','running','resuming','suspended','cancelling','uncertain')"
-                ) != null
+                        + "('queued','running','resuming','suspended','cancelling','uncertain')")
+                            != null
             )
                 throw new InvalidDataException(
                     "Drain active sessions and resolve uncertain work on the previous "
-                        + "server before enabling checkouts."
-                );
+                        + "server before enabling checkouts.");
             writer.Exec(
                 """
                 CREATE TABLE IF NOT EXISTS session_environments(session TEXT PRIMARY KEY
@@ -36,19 +35,16 @@ public sealed partial class RunStore
                     local_calls(id),environment TEXT,workspace TEXT,access TEXT,exit_code
                     INTEGER,error TEXT);
                 CREATE TABLE IF NOT EXISTS quiet_runs(run TEXT PRIMARY KEY REFERENCES runs(id));
-                """
-            );
+                """);
             InitializeContexts();
             foreach (
                 string root in writer.Rows(
                     "SELECT DISTINCT holder FROM checkouts WHERE holder IS NOT NULL",
-                    r => r.GetString(0)
-                )
+                    r => r.GetString(0))
             )
                 ReleaseIfIdle(root);
             return 0;
-        }
-        );
+        });
 
     // Part of Next's write transaction. No partial checkout survives a conflict.
     private void Acquire(string run, bool dispatch = true)
@@ -86,8 +82,7 @@ public sealed partial class RunStore
                     Quiet: r.GetBoolean(2),
                     Busy: r.GetBoolean(3)
                 ),
-            root
-        );
+            root);
 
     private void ReleaseIfIdle(string root)
     {
@@ -119,8 +114,7 @@ public sealed partial class RunStore
         string call,
         EnvironmentAccess access,
         int? exitCode,
-        string? error
-    ) =>
+        string? error) =>
         writer.Write(
             () =>
         {
@@ -128,8 +122,7 @@ public sealed partial class RunStore
                 writer.Scalar(
                     "SELECT 1 FROM local_calls WHERE run=$0 AND id=$1 AND intent=1 AND done=0",
                     run,
-                    call
-                ) == null
+                    call) == null
             )
                 throw new InvalidOperationException("invalid_process_receipt");
             return writer.Exec(
@@ -139,10 +132,8 @@ public sealed partial class RunStore
                 access.Workspace,
                 AccessMode(access),
                 exitCode,
-                error
-            );
-        }
-        );
+                error);
+        });
 
     /// <summary>Lists the tool contracts available to the run.</summary>
     public object AssignedContracts(string run)
@@ -153,8 +144,7 @@ public sealed partial class RunStore
             if (block?.Run != run)
                 return Array.Empty<object>();
             WorkflowDesign? design = Catalog.DesignFor(
-                writer.Scalar("SELECT version FROM runs WHERE id=$0", run) as string
-            );
+                writer.Scalar("SELECT version FROM runs WHERE id=$0", run) as string);
             var contracts = new List<object>();
             WorkflowRow? row = design?.Rows.SingleOrDefault(r => r.Id == block.Value.Block);
             if (row == null)
@@ -170,8 +160,7 @@ public sealed partial class RunStore
                             callable.Description,
                             input = row.CallableParameters(key, callable.Input),
                             callable.Outcomes,
-                        }
-                    );
+                        });
                 }
             return contracts;
         }
@@ -216,15 +205,13 @@ public sealed partial class RunStore
                     "SELECT e.session,e.environment,e.revision FROM runs r JOIN "
                         + "session_environments e ON r.session=e.session WHERE r.id=$0",
                     r => (Session: r.GetString(0), Id: r.GetString(1), Revision: r.GetString(2)),
-                    SessionRun(run)
-                )
+                    SessionRun(run))
                 .SingleOrDefault();
             if (row.Id == null || checkouts.Status(root) is not { Held: true } status)
                 throw new InvalidOperationException("environment_checkout_required");
             Resource? resource = Catalog.Resources.SingleOrDefault(
                 r =>
-                r.Type == "environment" && r.Id == row.Id
-            );
+                r.Type == "environment" && r.Id == row.Id);
             if (
                 resource?.Revision != row.Revision
                 || resource.Capabilities is not EnvironmentPolicy policy
@@ -242,8 +229,7 @@ public sealed partial class RunStore
                 policy.Workspace,
                 write && !DelegatedReadOnly(run),
                 status.PotentiallyModified,
-                WorkspaceDirectory(run)
-            );
+                WorkspaceDirectory(run));
         }
     }
 }

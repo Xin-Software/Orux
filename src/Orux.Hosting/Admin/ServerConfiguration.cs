@@ -14,16 +14,14 @@ internal sealed class InstallPaths
             Environment.GetEnvironmentVariable(key)
                 ?? Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    fallback
-                ),
-            "orux"
-        );
+                    fallback),
+            "orux");
 
     internal string ConfigDir { get; } = Xdg("XDG_CONFIG_HOME", ".config");
     internal string Data { get; } =
         Path.GetFullPath(
-            Environment.GetEnvironmentVariable("ORUX_STATE") ?? Xdg("XDG_DATA_HOME", ".local/share")
-        );
+            Environment.GetEnvironmentVariable("ORUX_STATE")
+                ?? Xdg("XDG_DATA_HOME", ".local/share"));
     internal string Config => Path.Combine(ConfigDir, "config.toml");
     internal FileCredentials Store => new(ConfigDir);
 
@@ -47,8 +45,7 @@ internal sealed class InstallPaths
             || Data.StartsWith(ConfigDir + "/", StringComparison.Ordinal)
         )
             throw new InvalidDataException(
-                "Configuration and execution storage must use separate directories."
-            );
+                "Configuration and execution storage must use separate directories.");
     }
 }
 
@@ -63,103 +60,86 @@ internal static class ServerConfiguration
         ["events.signing_credential"] = new(
             "ORUX_EVENT_SECRET",
             "credential",
-            "Current signing credential"
-        ),
+            "Current signing credential"),
         ["events.previous_signing_credential"] = new(
             "ORUX_PREVIOUS_EVENT_SECRET",
             "credential",
-            "Previous signing credential"
-        ),
+            "Previous signing credential"),
         ["events.token_credential"] = new(
             "ORUX_EVENT_TOKEN",
             "credential",
-            "Event submission credential"
-        ),
+            "Event submission credential"),
         ["server.port"] = new("ORUX_PORT", "integer", "Loopback listener"),
         ["capacity.context_bytes"] = new(
             "ORUX_CONTEXT_BYTES",
             "integer",
-            "Context capacity in bytes"
-        ),
+            "Context capacity in bytes"),
         ["capacity.value_bytes"] = new("ORUX_VALUE_BYTES", "integer", "Value capacity in bytes"),
         ["capacity.request_bytes"] = new(
             "ORUX_REQUEST_BYTES",
             "integer",
-            "Request capacity in bytes"
-        ),
+            "Request capacity in bytes"),
         ["capacity.response_bytes"] = new(
             "ORUX_RESPONSE_BYTES",
             "integer",
-            "Response capacity in bytes"
-        ),
+            "Response capacity in bytes"),
         ["capacity.tool_bytes"] = new("ORUX_TOOL_BYTES", "integer", "Tool capacity in bytes"),
         ["execution.slots"] = new("ORUX_EXECUTION_SLOTS", "integer", "Concurrent root executions"),
         ["storage.database_limit_mib"] = new(
             "ORUX_DATABASE_MIB",
             "integer",
-            "Application database ceiling"
-        ),
+            "Application database ceiling"),
         ["workflows.cache_entries"] = new(
             "ORUX_WORKFLOW_CACHE_ENTRIES",
             "integer",
-            "Resident workflow bodies"
-        ),
+            "Resident workflow bodies"),
         ["workflows.default"] = new("ORUX_DEFAULT_WORKFLOW", "string", "Default workflow"),
         ["workflows.callables"] = new("ORUX_CALLABLES", "string", "Callable contracts"),
         ["evidence.capture"] = new(
             "ORUX_CAPTURE_EVIDENCE",
             "boolean",
             "Capture optional execution payload evidence",
-            DefaultValue: "true"
-        ),
+            DefaultValue: "true"),
         ["logging.engine_history"] = new(
             "ORUX_ENGINE_DIAGNOSTICS",
             "boolean",
             "Persist optional Elsa diagnostic history",
-            DefaultValue: "false"
-        ),
+            DefaultValue: "false"),
         ["logging.level"] = new(
             "ORUX_LOG_LEVEL",
             "string",
             "Minimum log level",
-            ["warning", "error", "information"]
-        ),
+            ["warning", "error", "information"]),
         ["telemetry.endpoint"] = new("OTEL_EXPORTER_OTLP_ENDPOINT", "string", "OTLP receiver"),
         ["limits.max_calls"] = new("Limits:Calls", "integer", "Provider call ceiling"),
         ["limits.max_input_tokens"] = new(
             "Limits:CumulativeInput",
             "integer",
-            "Input token budget"
-        ),
+            "Input token budget"),
         ["limits.max_output_tokens"] = new(
             "Limits:CumulativeOutput",
             "integer",
-            "Output token budget"
-        ),
+            "Output token budget"),
         ["limits.max_activities"] = new("Limits:Activities", "integer", "Activity budget"),
         ["limits.max_tool_calls"] = new("Limits:Tools", "integer", "Tool budget"),
         ["limits.max_workflow_age_seconds"] = new(
             "Limits:RunAgeSeconds",
             "integer",
-            "Execution age ceiling"
-        ),
+            "Execution age ceiling"),
         ["limits.reuse_settled_reservations"] = new(
             "Limits:ReuseSettledReservations",
             "boolean",
-            "Release unused token reservations after confirmed usage settlement"
-        ),
+            "Release unused token reservations after confirmed usage settlement"),
         ["limits.provider_timeout_seconds"] = new(
             "Limits:ProviderSeconds",
             "integer",
-            "Provider deadline"
-        ),
+            "Provider deadline"),
         ["invocation.max_depth"] = new("Invocation:Depth", "integer", "Child depth"),
         ["invocation.max_children"] = new("Invocation:Total", "integer", "Child count"),
         ["invocation.max_outstanding"] = new(
             "Invocation:Outstanding",
             "integer",
-            "Outstanding children"
-        ),
+            "Outstanding children"),
         ["invocation.max_batch"] = new("Invocation:Batch", "integer", "Parallel call limit"),
     };
 
@@ -170,8 +150,7 @@ internal static class ServerConfiguration
         {
             schema.Add(
                 $"modules.{module.Section}.enabled",
-                new($"Modules:{module.Section}:Enabled", "boolean", "Enable installed module")
-            );
+                new($"Modules:{module.Section}:Enabled", "boolean", "Enable installed module"));
             foreach ((string? name, ModuleSetting? field) in module.Settings)
             {
                 schema.Add($"modules.{module.Section}.{name}", field);
@@ -184,8 +163,7 @@ internal static class ServerConfiguration
         InstallPaths paths,
         IReadOnlyList<IOruxModule> modules,
         ICredentialStore credentials,
-        string? file = null
-    )
+        string? file = null)
     {
         file ??= paths.Config;
         if (!PrivateFiles.Check(file))
@@ -194,8 +172,7 @@ internal static class ServerConfiguration
         DocumentSyntax parsed = Toml.Parse(text);
         if (parsed.HasErrors)
             throw new InvalidDataException(
-                $"Invalid TOML at {parsed.Diagnostics.First().Span.Start}."
-            );
+                $"Invalid TOML at {parsed.Diagnostics.First().Span.Start}.");
         TomlTable root = parsed.ToModel();
         if (!root.TryGetValue("schema_version", out object? version) || version is not 1L)
             throw new InvalidDataException("Unsupported or missing schema_version.");
@@ -219,8 +196,7 @@ file sealed class ConfigurationBinder(
     IReadOnlyList<IOruxModule> modules,
     ICredentialStore credentials,
     Dictionary<string, string?> settings,
-    Dictionary<string, ModuleSetting> schema
-)
+    Dictionary<string, ModuleSetting> schema)
 {
     internal void Bind(TomlTable table, string prefix)
     {
@@ -267,8 +243,7 @@ file sealed class ConfigurationBinder(
             || grants.Any(
                 g =>
                     g is not string key || key.Length > 192 ||
-                    !key.Contains('/') || key.Contains(',')
-            )
+                    !key.Contains('/') || key.Contains(','))
         )
             throw new InvalidDataException($"Invalid {field} resource list.");
         settings[field] = string.Join(",", grants);

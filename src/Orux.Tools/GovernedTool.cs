@@ -36,8 +36,7 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
         JsonElement arguments,
         string run,
         IToolOperations ledger,
-        CancellationToken cancellation
-    ) =>
+        CancellationToken cancellation) =>
         Invoke(arguments, run, ledger, cancellation);
 
     /// <inheritdoc/>
@@ -45,23 +44,19 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
         JsonElement arguments,
         string run,
         IToolOperations ledger,
-        CancellationToken cancellation
-    ) =>
+        CancellationToken cancellation) =>
         JsonSerializer.Deserialize<JsonElement>(
             await InvokeAsync(
             arguments,
             run,
             ledger,
-            cancellation
-        )
-        );
+            cancellation));
 
     private async Task<string> Invoke(
         JsonElement arguments,
         string run,
         IToolOperations ledger,
-        CancellationToken cancellation
-    )
+        CancellationToken cancellation)
     {
         ValidateInput(arguments);
         ledger.RecordResource(run, Resource);
@@ -77,22 +72,19 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
                     run,
                     call,
                     Resource,
-                    arguments
-                );
+                    arguments);
                 string result = await Dispatch(arguments, run, ledger, call, cancellation);
                 Capacity.Check(
                     "tool_result",
                     Encoding.UTF8.GetByteCount(result),
-                    Capacity.Current.ToolBytes
-                );
+                    Capacity.Current.ToolBytes);
                 using JsonDocument document = ReadOutput(result);
                 RejectSecrets(document.RootElement);
                 ledger.EndLocalCall(
                     run,
                     call,
                     true,
-                    Evidence(arguments, "result", document.RootElement)
-                );
+                    Evidence(arguments, "result", document.RootElement));
                 return result;
             }
             catch (Exception error)
@@ -109,8 +101,7 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
                     run,
                     call,
                     false,
-                    Evidence(arguments, "reason", reason)
-                );
+                    Evidence(arguments, "reason", reason));
                 throw;
             }
         }
@@ -187,6 +178,5 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
         string run,
         IToolOperations ledger,
         string call,
-        CancellationToken cancellation
-    );
+        CancellationToken cancellation);
 }

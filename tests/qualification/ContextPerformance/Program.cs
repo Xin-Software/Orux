@@ -12,9 +12,7 @@ Console.WriteLine(
             runtime = Environment.Version.ToString(),
             architecture = RuntimeInformation.ProcessArchitecture.ToString(),
             processors = Environment.ProcessorCount
-        }
-    )
-);
+        }));
 foreach (int count in new[] { 1, 16, 64 })
 {
     ChatMessage[] messages = Enumerable.Range(0, count)
@@ -32,8 +30,7 @@ foreach (int count in new[] { 1, 16, 64 })
             JsonElement value = JsonSerializer.Deserialize<JsonElement>(encoded);
             ContextContract.Validate(value);
             return value;
-        }
-    );
+        });
     Measure("replace", () => ContextMessages.Write(messages.Take(Math.Max(1, count / 2))));
 
     void Measure(string operation, Func<object> action)
@@ -69,9 +66,7 @@ foreach (int count in new[] { 1, 16, 64 })
                         heap = GC.GetTotalMemory(false),
                         rss = process.WorkingSet64,
                         peak = process.PeakWorkingSet64
-                    }
-                )
-            );
+                    }));
         }
     }
 }

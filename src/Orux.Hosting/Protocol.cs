@@ -26,8 +26,7 @@ public static class Protocol
                     name = x.Key,
                     version = x.Value,
                     entry = catalog.Entry(x.Value),
-                }
-            )
+                })
             .ToArray();
 
     /// <summary>Describes the protocol version, supported features, and limits.</summary>
@@ -71,13 +70,11 @@ public static class Protocol
                 .Concat(
                     catalog.Resources.Any(r => r.Type == "environment")
                         ? new[] { "execution-environments" }
-                        : []
-                )
+                        : [])
                 .Concat(
                     catalog.Resources.Any(r => r.Type == "workspace")
                         ? new[] { "session-workspaces" }
-                        : []
-                ),
+                        : []),
             maxRecordPage = 100,
             maxSubscriptions = 4,
         };
@@ -86,8 +83,7 @@ public static class Protocol
         HttpContext ctx,
         Catalog catalog,
         string provider,
-        bool refresh
-    )
+        bool refresh)
     {
         if (!catalog.Discover(Owner).Any(r => r.Type == "provider" && r.Id == provider))
             throw new ApiError(404, "unknown_provider_connection");
@@ -102,8 +98,7 @@ public static class Protocol
         ISessionStore db,
         string owner,
         JsonElement p,
-        string? fallback
-    )
+        string? fallback)
     {
         Fields.Object(p, "workflow", "workspaceId", "environmentId");
         string workflow = Fields.Text(p, "workflow", 128) ?? db.Default(owner) ?? fallback ?? "";
@@ -111,8 +106,7 @@ public static class Protocol
             owner,
             workflow,
             workspaceId: Fields.Text(p, "workspaceId", 64),
-            environmentId: Fields.Text(p, "environmentId", 64)
-        );
+            environmentId: Fields.Text(p, "environmentId", 64));
     }
 
     /// <summary>Returns a visible interaction by identifier.</summary>
@@ -151,8 +145,7 @@ public static class Protocol
             id,
             response,
             Fields.Number(p, "expectedRevision", -1),
-            Fields.Key(Fields.Text(p, "idempotencyKey", 128))
-        );
+            Fields.Key(Fields.Text(p, "idempotencyKey", 128)));
     }
 
     /// <summary>Processes requests and subscriptions over a native WebSocket.</summary>
@@ -162,8 +155,7 @@ public static class Protocol
             throw new ApiError(400, "native_websocket_required");
         using WebSocket socket = await ctx.WebSockets.AcceptWebSocketAsync();
         using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(
-            ctx.RequestAborted
-        );
+            ctx.RequestAborted);
         var session = new RpcSession(ctx, db, fallback, socket, lifetime);
         await session.Run();
     }
@@ -174,8 +166,7 @@ file sealed class RpcSession(
     RunStore db,
     string? fallback,
     WebSocket socket,
-    CancellationTokenSource lifetime
-)
+    CancellationTokenSource lifetime)
 {
     private readonly Dictionary<string, long?> subscriptions = new();
     private readonly Dictionary<string, ExecutionPreviews.Preview?> previews = new();
@@ -205,7 +196,8 @@ file sealed class RpcSession(
         }
         catch (Exception e)
             when (e is OperationCanceledException or WebSocketException or IOException)
-        { }
+        {
+        }
         finally
         {
             await Close(receive);
@@ -221,13 +213,13 @@ file sealed class RpcSession(
         }
         catch (Exception e)
             when (e is WebSocketException or OperationCanceledException or IOException)
-        { }
+        {
+        }
         if (socket.State == WebSocketState.CloseReceived)
             await socket.CloseOutputAsync(
                 WebSocketCloseStatus.NormalClosure,
                 null,
-                CancellationToken.None
-            );
+                CancellationToken.None);
     }
 
     private async Task SendUpdates()
@@ -245,8 +237,7 @@ file sealed class RpcSession(
                         method = "execution/changed",
                         @params = change,
                     },
-                    lifetime.Token
-                );
+                    lifetime.Token);
                 subscriptions[runId] = change.Revision;
             }
             if (
@@ -271,8 +262,7 @@ file sealed class RpcSession(
                             provisional = true,
                         },
                     },
-                    lifetime.Token
-                );
+                    lifetime.Token);
                 previews[runId] = preview;
             }
         }
@@ -387,8 +377,7 @@ file sealed class RpcSession(
                     Fields.Text(p, "after", 128),
                     PageLimit(p),
                     Fields.Text(p, "workflow", 128),
-                    Fields.Text(p, "status", 32)
-                );
+                    Fields.Text(p, "status", 32));
             case "execution/detail":
                 return db.Execution(Owner, Id(p, "executionId"));
             case "execution/occurrences":
@@ -396,8 +385,7 @@ file sealed class RpcSession(
                     Owner,
                     Id(p, "executionId"),
                     Fields.Text(p, "after", 128),
-                    PageLimit(p)
-                );
+                    PageLimit(p));
             case "execution/occurrence":
                 return db.Occurrence(Owner, Id(p, "executionId"), Id(p, "occurrenceId"));
             case "execution/value-evidence":
@@ -406,15 +394,13 @@ file sealed class RpcSession(
                     Id(p, "executionId"),
                     Id(p, "occurrenceId"),
                     Id(p, "direction"),
-                    Id(p, "portId")
-                );
+                    Id(p, "portId"));
             case "execution/models":
                 return db.ModelInvocations(
                     Owner,
                     Id(p, "executionId"),
                     Fields.Text(p, "after", 128),
-                    PageLimit(p)
-                );
+                    PageLimit(p));
             case "execution/tool-evidence":
                 return db.ToolEvidence(Owner, Id(p, "executionId"), Id(p, "invocationId"));
             case "execution/expire-evidence":
@@ -425,22 +411,19 @@ file sealed class RpcSession(
                     Owner,
                     Id(p, "executionId"),
                     Fields.Text(p, "after", 128),
-                    PageLimit(p)
-                );
+                    PageLimit(p));
             case "execution/model-evidence":
                 return db.ModelEvidence(
                     Owner,
                     Id(p, "executionId"),
                     Id(p, "invocationId"),
-                    Id(p, "direction")
-                );
+                    Id(p, "direction"));
             case "execution/children":
                 return db.ChildInvocations(
                     Owner,
                     Id(p, "executionId"),
                     Fields.Text(p, "after", 128),
-                    PageLimit(p)
-                );
+                    PageLimit(p));
             default:
                 throw new RpcError(-32601, "method_not_found");
         }
@@ -465,8 +448,7 @@ file sealed class RpcSession(
                 return db.Annotate(
                     Owner,
                     Id(p, "runId"),
-                    Fields.Text(p, "note", 512) ?? throw new ApiError(422, "missing_note")
-                );
+                    Fields.Text(p, "note", 512) ?? throw new ApiError(422, "missing_note"));
             case "execution/topology":
                 Run pinned = db.Get(Owner, Id(p, "runId"));
                 WorkflowDesign? design = db.Catalog.DesignFor(pinned.WorkflowVersion);
@@ -490,10 +472,8 @@ file sealed class RpcSession(
                                             route.Id,
                                             route.Label,
                                             route.To,
-                                        }
-                                    ),
-                                }
-                            ),
+                                        }),
+                                }),
                         },
                 };
             case "execution/artifacts":
@@ -503,8 +483,7 @@ file sealed class RpcSession(
                     Owner,
                     Id(p, "runId"),
                     Id(p, "artifactId"),
-                    Fields.Number(p, "offset", 0)
-                );
+                    Fields.Number(p, "offset", 0));
             default:
                 return ExecutionRecord(method, p);
         }
@@ -553,8 +532,7 @@ file sealed class RpcSession(
                 return await files.AttachAsync(
                     db.Session(Owner, Id(p, "sessionId")),
                     p,
-                    lifetime.Token
-                );
+                    lifetime.Token);
             case "session/transcript":
                 return db.Transcript(Owner, Id(p, "sessionId"));
             case "session/children":
@@ -564,15 +542,13 @@ file sealed class RpcSession(
             case "session/list":
                 return db.Sessions(
                     Owner,
-                    p.TryGetProperty("archived", out JsonElement flag) && Boolean(flag)
-                );
+                    p.TryGetProperty("archived", out JsonElement flag) && Boolean(flag));
             case "session/rename":
                 return db.LabelSession(
                     Owner,
                     Id(p, "sessionId"),
                     Fields.Text(p, "title", 96) ?? throw new ApiError(422, "missing_title"),
-                    null
-                );
+                    null);
             case "session/archive":
                 return db.LabelSession(
                     Owner,
@@ -580,8 +556,7 @@ file sealed class RpcSession(
                     null,
                     p.TryGetProperty("archived", out JsonElement archive)
                         ? Boolean(archive)
-                        : throw new ApiError(422, "missing_archived")
-                );
+                        : throw new ApiError(422, "missing_archived"));
             case "session/get":
                 return db.SessionDetails(Owner, Id(p, "sessionId"));
             case "session/continue":
@@ -695,8 +670,7 @@ file sealed class RpcSession(
                     Owner,
                     Id(p, "runId"),
                     !p.TryGetProperty("inclusive", out JsonElement inclusive)
-                        || Boolean(inclusive, "invalid_inclusive")
-                );
+                        || Boolean(inclusive, "invalid_inclusive"));
             default:
                 throw new RpcError(-32601, "method_not_found");
         }
@@ -728,8 +702,7 @@ file static class RpcWire
     }
 
     internal static readonly Dictionary<string, string[]> AllowedFields = new(
-        StringComparer.Ordinal
-    )
+        StringComparer.Ordinal)
     {
         ["initialize"] = ["protocolVersion"],
         ["tool/list"] = [],
@@ -788,8 +761,7 @@ file static class RpcWire
     internal static async Task<byte[]?> Receive(WebSocket socket, int limit, CancellationToken ct)
     {
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(
-            ct
-        );
+            ct);
         deadline.CancelAfter(TimeSpan.FromMinutes(5));
         using var stream = new MemoryStream();
         byte[] buffer = new byte[4096];
@@ -797,8 +769,7 @@ file static class RpcWire
         {
             ValueWebSocketReceiveResult part = await socket.ReceiveAsync(
                 buffer.AsMemory(),
-                deadline.Token
-            );
+                deadline.Token);
             if (part.MessageType == WebSocketMessageType.Close)
                 return null;
             if (part.MessageType != WebSocketMessageType.Text || stream.Length + part.Count > limit)
@@ -812,14 +783,12 @@ file static class RpcWire
     internal static async Task Send(WebSocket socket, object value, CancellationToken ct)
     {
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(
-            ct
-        );
+            ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
         await socket.SendAsync(
             JsonSerializer.SerializeToUtf8Bytes(value, JsonSerializerOptions.Web).AsMemory(),
             WebSocketMessageType.Text,
             true,
-            deadline.Token
-        );
+            deadline.Token);
     }
 }

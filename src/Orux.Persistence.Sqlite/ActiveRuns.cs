@@ -12,8 +12,7 @@ public sealed partial class RunStore
         {
             string created = writer.Scalar(
                 "SELECT created FROM runs JOIN invocations ON root=id WHERE child=$0",
-                run.RunId
-            ) as string ?? run.CreatedAt;
+                run.RunId) as string ?? run.CreatedAt;
             return DateTimeOffset.Parse(created).AddSeconds(Limits.RunAgeSeconds) -
                 DateTimeOffset.UtcNow;
         }
@@ -41,14 +40,12 @@ public sealed partial class RunStore
                     "AND done=0 AND (intent=1 OR id IN " +
                     "(SELECT call FROM tool_approvals WHERE call IS NOT NULL))",
                     run,
-                    visit
-                ) != null ||
+                    visit) != null ||
                 writer.Scalar(
                     "SELECT 1 FROM attempts a WHERE a.run=$0 AND " +
                     "(a.visit=$1 OR a.visit IS NULL) AND a.state<>'settled'",
                     run,
-                    visit
-                ) != null ||
+                    visit) != null ||
                 HasUnsettledChildren(run, visit);
         }
     }
@@ -63,8 +60,7 @@ public sealed partial class RunStore
                     "SELECT 1 FROM run_tree JOIN runs ON id=child " +
                     "WHERE ancestor=$0 AND child!=$0 " +
                     "AND state IN ('uncertain','interrupted')",
-                    run
-                ) != null;
+                    run) != null;
     }
 
     private bool PendingDelegation(string run) =>

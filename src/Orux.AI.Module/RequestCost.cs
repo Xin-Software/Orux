@@ -114,8 +114,7 @@ internal readonly record struct RequestCost(int Bytes, int Tokens)
         ChatMessage[] messages,
         ref RequestCost cost,
         int bytes,
-        int tokens
-    )
+        int tokens)
     {
         if (cost.Bytes <= bytes && cost.Tokens <= tokens)
             return messages;

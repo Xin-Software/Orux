@@ -20,28 +20,23 @@ namespace Orux.Tests;
 public sealed class NativeMemoryInvestigationTests
 {
     private static async Task<(ServiceProvider, ActivityExecutionContext)> Create(
-        bool alias = false
-    )
+        bool alias = false)
     {
         var services = new ServiceCollection();
         services.AddLogging();
         if (alias)
             services.Configure<Elsa.Common.Serialization.SerializationTypeOptions>(
             options => options.AddTypeAlias<OperationalValue<JsonElement>>(
-            "ProbeOperationalValue"
-        )
-        );
+            "ProbeOperationalValue"));
         services.AddElsa();
         ServiceProvider provider = services.BuildServiceProvider();
         var root = new Sequence();
         WorkflowGraph graph = await provider.GetRequiredService<IWorkflowGraphBuilder>().BuildAsync(
-            new Workflow { Root = root }
-        );
+            new Workflow { Root = root });
         WorkflowExecutionContext workflow = await WorkflowExecutionContext.CreateAsync(
             provider,
             graph,
-            Guid.NewGuid().ToString()
-        );
+            Guid.NewGuid().ToString());
         ActivityExecutionContext context = await workflow.CreateActivityExecutionContextAsync(root);
         workflow.AddActivityExecutionContext(context);
         return (provider, context);
@@ -54,8 +49,7 @@ public sealed class NativeMemoryInvestigationTests
         (ServiceProvider? services, ActivityExecutionContext? context) = await Create();
         await using ServiceProvider owned = services;
         IStorageDriver driver = services.GetRequiredService<IStorageDriverManager>().Get(
-            typeof(WorkflowInstanceStorageDriver)
-        )!;
+            typeof(WorkflowInstanceStorageDriver))!;
         IWorkflowStateSerializer serializer =
             services.GetRequiredService<IWorkflowStateSerializer>();
         IWorkflowStateExtractor extractor = services.GetRequiredService<IWorkflowStateExtractor>();
@@ -74,9 +68,7 @@ public sealed class NativeMemoryInvestigationTests
             new Successful<JsonElement>(JsonSerializer.SerializeToElement("")),
             new Successful<JsonElement>(
                 JsonSerializer.SerializeToElement(
-                new { code = "application", message = "Not operational" }
-            )
-            ),
+                new { code = "application", message = "Not operational" })),
             new Successful<JsonElement>(JsonSerializer.SerializeToElement(new[] { 1, 2 })),
             new OperationalFailure("original", "Safe", new("run", "visit")),
             new OperationalCancelled("source", new("run", "visit")) ];
@@ -85,9 +77,7 @@ public sealed class NativeMemoryInvestigationTests
             await driver.WriteAsync(variable.Id, value, storage);
             WorkflowState state = serializer.Deserialize(
                 serializer.Serialize(
-                extractor.Extract(context.WorkflowExecutionContext)
-            )
-            );
+                extractor.Extract(context.WorkflowExecutionContext)));
             // A fresh context, not the producer's register/cache.
             (ServiceProvider? restoredServices, ActivityExecutionContext? restored) =
                 await Create();
@@ -99,9 +89,7 @@ public sealed class NativeMemoryInvestigationTests
             Assert.Equal(
                 JsonSerializer.Serialize(value),
                 JsonSerializer.Serialize(
-                Assert.IsType<OperationalValue<JsonElement>>(read)
-            )
-            );
+                Assert.IsType<OperationalValue<JsonElement>>(read)));
         }
     }
 
@@ -118,20 +106,16 @@ public sealed class NativeMemoryInvestigationTests
             "Safe",
             new(
             "run",
-            "visit"
-        )
-        );
+            "visit"));
         string direct = serializer.Serialize(new Dictionary<string, object> { ["value"] = value });
         Assert.Contains("ProbeOperationalValue", direct);
         Assert.Throws<JsonException>(
-            () => serializer.Deserialize<Dictionary<string, object>>(direct)
-        );
+            () => serializer.Deserialize<Dictionary<string, object>>(direct));
         JsonElement envelope = JsonSerializer.SerializeToElement(value);
         string adapted =
             serializer.Serialize(new Dictionary<string, object> { ["value"] = envelope });
         Dictionary<string, object> restored = serializer.Deserialize<Dictionary<string, object>>(
-            adapted
-        );
+            adapted);
         JsonElement json = JsonSerializer.SerializeToElement(restored["value"]);
         Assert.Equal(value, json.Deserialize<OperationalValue<JsonElement>>());
     }
@@ -172,46 +156,34 @@ public sealed class NativeMemoryInvestigationTests
         await driver.DeleteAsync(variable.Id, storage);
         Assert.Null(await driver.ReadAsync(variable.Id, storage));
         OperationalValue<JsonElement> value = new Successful<JsonElement>(
-            JsonSerializer.SerializeToElement(0)
-        );
+            JsonSerializer.SerializeToElement(0));
         await driver.WriteAsync(variable.Id, value, storage);
         Assert.Throws<JsonException>(
             () => driver.WriteAsync(
             variable.Id,
             default(OperationalValue<JsonElement>),
-            storage
-        )
-        );
+            storage));
         Assert.Equal(
             JsonSerializer.Serialize(value),
             JsonSerializer.Serialize(
             (OperationalValue<JsonElement>)(await driver.ReadAsync(
             variable.Id,
-            storage
-        ))!
-        )
-        );
+            storage))!));
         VariablesDictionary entries = context.GetProperty<VariablesDictionary>(
-            WorkflowInstanceStorageDriver.VariablesDictionaryStateKey
-        )!;
+            WorkflowInstanceStorageDriver.VariablesDictionaryStateKey)!;
         entries[variable.Id] = System.Text.Json.Nodes.JsonNode.Parse(
-            "{\"version\":1,\"case\":\"unknown\",\"payload\":null}"
-        )!;
+            "{\"version\":1,\"case\":\"unknown\",\"payload\":null}")!;
         var drivers = new StorageDriverManager([driver]);
         var manager = new OperationalVariablePersistence(
             drivers,
-            NullLogger<VariablePersistenceManager>.Instance
-        );
+            NullLogger<VariablePersistenceManager>.Instance);
         await Assert.ThrowsAsync<JsonException>(
-            () => manager.LoadVariablesAsync(context.WorkflowExecutionContext)
-        );
+            () => manager.LoadVariablesAsync(context.WorkflowExecutionContext));
         entries.Remove(variable.Id);
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => manager.LoadVariablesAsync(context.WorkflowExecutionContext)
-        );
+            () => manager.LoadVariablesAsync(context.WorkflowExecutionContext));
         await Assert.ThrowsAsync<InvalidDataException>(
-            () => manager.SaveVariablesAsync(context.WorkflowExecutionContext)
-        );
+            () => manager.SaveVariablesAsync(context.WorkflowExecutionContext));
     }
 
     /// <summary>Verifies strict values round-trip without an untyped fallback.</summary>
@@ -235,18 +207,14 @@ public sealed class NativeMemoryInvestigationTests
             new Successful<JsonElement>(JsonSerializer.SerializeToElement(false)),
             new Successful<JsonElement>(
                 JsonSerializer.SerializeToElement(
-                new { code = "application", message = "Success" }
-            )
-            ),
+                new { code = "application", message = "Success" })),
             new OperationalFailure("original", "Safe", new("run", "visit")),
             new OperationalCancelled("source", new("run", "visit")) })
         {
             await driver.WriteAsync(variable.Id, value, new(context, variable, default));
             WorkflowState state = serializer.Deserialize(
                 serializer.Serialize(
-                extractor.Extract(context.WorkflowExecutionContext)
-            )
-            );
+                extractor.Extract(context.WorkflowExecutionContext)));
             context.Properties.Clear();
             foreach ((string key, object propertyValue) in
                 state.ActivityExecutionContexts.Single().Properties)
@@ -255,9 +223,7 @@ public sealed class NativeMemoryInvestigationTests
             Assert.Equal(
                 JsonSerializer.Serialize(value),
                 JsonSerializer.Serialize(
-                (OperationalValue<JsonElement>)restored!
-            )
-            );
+                (OperationalValue<JsonElement>)restored!));
         }
     }
 
@@ -277,8 +243,7 @@ public sealed class NativeMemoryInvestigationTests
         Assert.Null(variable.Get(context));
         var output = new Output<OperationalValue<JsonElement>?>(variable);
         OperationalValue<JsonElement> value = new Successful<JsonElement>(
-            JsonSerializer.SerializeToElement(0)
-        );
+            JsonSerializer.SerializeToElement(0));
         output.Set(context, value);
         var input = new Input<OperationalValue<JsonElement>?>(variable);
         Assert.Equal(value, input.Get(context));
@@ -305,17 +270,14 @@ public sealed class NativeMemoryInvestigationTests
             destination,
             JsonSerializer.Serialize(
             results,
-            new JsonSerializerOptions { WriteIndented = true }
-        )
-        );
+            new JsonSerializerOptions { WriteIndented = true }));
     }
 
     private static async Task MeasureRepresentation(
         int count,
         int size,
         string representation,
-        List<object> results
-    )
+        List<object> results)
     {
         (ServiceProvider? services, ActivityExecutionContext? context) = await Create();
         await using ServiceProvider owned = services;
@@ -337,14 +299,16 @@ public sealed class NativeMemoryInvestigationTests
             var samples = new List<object>();
             for (int sample = 0; sample < 5; sample++)
             {
-                GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
                 long start = GC.GetAllocatedBytesForCurrentThread();
                 int[] collections = Enumerable.Range(
                     0,
-                    3
-                ).Select(GC.CollectionCount).ToArray();
+                    3).Select(GC.CollectionCount).ToArray();
                 Stopwatch clock = Stopwatch.StartNew();
-                for (int iteration = 0; iteration < 10; iteration++) Execute();
+                for (int iteration = 0; iteration < 10; iteration++)
+                    Execute();
                 clock.Stop();
                 using Process process = Process.GetCurrentProcess();
                 samples.Add(
@@ -358,13 +322,10 @@ public sealed class NativeMemoryInvestigationTests
                         peakBytes = process.PeakWorkingSet64,
                         collections = Enumerable.Range(
                         0,
-                        3
-                    ).Select(
-                        i => GC.CollectionCount(i) - collections[i]
-                    ).ToArray(),
+                        3).Select(
+                        i => GC.CollectionCount(i) - collections[i]).ToArray(),
                         retainedHeapBytesAfterCollection = GC.GetTotalMemory(true)
-                    }
-                );
+                    });
             }
             results.Add(
                 new
@@ -375,8 +336,7 @@ public sealed class NativeMemoryInvestigationTests
                     mode,
                     stateBytes = System.Text.Encoding.UTF8.GetByteCount(persisted),
                     samples
-                }
-            );
+                });
         }
     }
 
@@ -385,8 +345,7 @@ public sealed class NativeMemoryInvestigationTests
         ServiceProvider services,
         WorkflowRow[] rows,
         WorkflowDesign graph,
-        string representation
-    )
+        string representation)
     {
         private readonly Variable<OperationalValue<JsonElement>?>[] variables = rows.Select(
             row => new Variable<OperationalValue<JsonElement>?>
@@ -394,8 +353,7 @@ public sealed class NativeMemoryInvestigationTests
                 Id = row.Id,
                 Name = row.Id,
                 StorageDriverType = typeof(WorkflowInstanceStorageDriver)
-            }
-        ).ToArray();
+            }).ToArray();
         private readonly IStorageDriver driver = representation == "native-structured"
             ? new OperationalStorageDriver()
             : services.GetRequiredService<IStorageDriverManager>()
@@ -414,11 +372,8 @@ public sealed class NativeMemoryInvestigationTests
                     {
                         messages = new[] { new { role = "user", content = new string(
                             character,
-                            size
-                        ) } }
-                    }
-                )
-            );
+                            size) } }
+                    }));
 
         public void Initialize(int size)
         {
@@ -446,8 +401,7 @@ public sealed class NativeMemoryInvestigationTests
                 driver.WriteAsync(
                     variable.Id,
                     variable.Get(context)!,
-                    new(context, variable, default)
-                ).GetAwaiter().GetResult();
+                    new(context, variable, default)).GetAwaiter().GetResult();
         }
 
         public string Save() =>
@@ -502,9 +456,7 @@ public sealed class NativeMemoryInvestigationTests
                     context.ExpressionExecutionContext,
                     driver.ReadAsync(
                         variable.Id,
-                        new(context, variable, default)
-                    ).GetAwaiter().GetResult()
-                );
+                        new(context, variable, default)).GetAwaiter().GetResult());
         }
     }
 }
@@ -517,7 +469,6 @@ public sealed class MemorySchemaModule : ModuleActivity<int, bool>
     /// <inheritdoc />
     protected override ValueTask<(bool Result, string Outcome)> Evaluate(
         ActivityExecutionContext context,
-        int input
-    ) =>
+        int input) =>
         ValueTask.FromResult((input > 0, "done"));
 }

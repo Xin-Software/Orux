@@ -17,13 +17,11 @@ public sealed partial class Execution(
     ILogger<Execution> log,
     ExecutionConcurrency concurrency,
     IEnumerable<IExecutionMaintenance> maintenance,
-    IEnumerable<ResumeInput> inputs
-) : BackgroundService
+    IEnumerable<ResumeInput> inputs) : BackgroundService
 {
 
     private readonly Dictionary<string, ResumeInput> resumeInputs = inputs.ToDictionary(
-        i => i.Workflow
-    );
+        i => i.Workflow);
 
     /// <summary>Gets whether startup reconciliation has completed.</summary>
     public bool Ready { get; private set; }
@@ -38,9 +36,7 @@ public sealed partial class Execution(
         Ready = true;
         await Task.WhenAll(
             Enumerable.Range(0, slots).Select(
-            slot => Work(slot == 0, stoppingToken)
-        )
-        );
+            slot => Work(slot == 0, stoppingToken)));
     }
 
     private async Task Work(bool pollExternal, CancellationToken stoppingToken)
@@ -48,9 +44,9 @@ public sealed partial class Execution(
         while (!stoppingToken.IsCancellationRequested)
         {
             if (pollExternal)
-                foreach (IExecutionMaintenance task in maintenance) await task.PollAsync(
-                    stoppingToken
-                );
+                foreach (IExecutionMaintenance task in maintenance)
+                    await task.PollAsync(
+                    stoppingToken);
             (Run Run, string Prompt)? work = store.Next();
             if (work == null)
             {
@@ -75,8 +71,7 @@ public sealed partial class Execution(
                 run.RunId,
                 stoppingToken,
                 run.State == "cancelling" ? null : store.RemainingAge(run),
-                interruptible: run.State != "cancelling"
-            );
+                interruptible: run.State != "cancelling");
             if (run.State != "cancelling" && store.IsCancelling(run.RunId))
                 return true;
             await DispatchAsync(run, prompt, origin, active.Token);
@@ -94,8 +89,7 @@ public sealed partial class Execution(
             log.LogError(
                 "Execution {RunId} could not be reconciled ({Category})",
                 run.RunId,
-                ex.GetType().Name
-            );
+                ex.GetType().Name);
             store.Observe(run, "uncertain");
         }
         finally
@@ -118,7 +112,5 @@ file static class DispatchTrace
             origin.Span == null
                 ? ActivitySpanId.CreateRandom()
                 : ActivitySpanId.CreateFromString(origin.Span),
-            ActivityTraceFlags.Recorded
-        )
-        );
+            ActivityTraceFlags.Recorded));
 }

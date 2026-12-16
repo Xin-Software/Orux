@@ -1,5 +1,6 @@
 """Check module direction and the actual inputs to each lint compilation."""
 import json
+import re
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -123,6 +124,14 @@ def package_checks(projects):
                            f"here and {previous} in {source}. Select one shared version "
                            "in Directory.Packages.props.")
     yield from sorted(issues)
+
+
+def line_width(path):
+    # Python normalizes CR and CRLF. Only these other separators end a C# line.
+    text = path.read_text(encoding="utf-8-sig")
+    for number, line in enumerate(re.split(r"[\n\x85\u2028\u2029]", text), 1):
+        if len(line.expandtabs(4)) > 100:
+            yield f"{path}:{number}:1: error ORUX001: Keep lines within 100 columns."
 
 
 def compilation_checks(projects, files, reports):

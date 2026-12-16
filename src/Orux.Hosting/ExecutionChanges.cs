@@ -39,13 +39,14 @@ public static class ExecutionChanges
                                 ? preview.Attempt : null,
                             text = preview.Text,
                             provisional = true
-                        }
-                    );
+                        });
                 prior = preview;
                 await Task.Delay(150, ctx.RequestAborted);
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+        }
         async Task Send(string kind, object value)
         {
             using CancellationTokenSource deadline =

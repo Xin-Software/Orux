@@ -46,8 +46,7 @@ public sealed record ExternalContract(
     string? InputState = null,
     string? Respond = null,
     string? Cancel = null,
-    string? CancelledState = null
-);
+    string? CancelledState = null);
 
 /// <summary>Dispatches and polls work delegated to a configured external service.</summary>
 public sealed partial class Delegation : IDisposable
@@ -63,10 +62,8 @@ public sealed partial class Delegation : IDisposable
         byte[] bytes = Skills.ReadFile(path, 8192);
         contract = JsonSerializer.Deserialize<ExternalContract>(
             bytes,
-            JsonSerializerOptions.Web
-        ) ?? throw new InvalidDataException(
-            "Missing endpoint"
-        );
+            JsonSerializerOptions.Web) ?? throw new InvalidDataException(
+            "Missing endpoint");
         Uri origin = contract.Origin;
         ValidateOrigin(origin);
         ValidateOperations();
@@ -80,29 +77,23 @@ public sealed partial class Delegation : IDisposable
                 UseCookies = false,
                 UseProxy = false,
                 MaxResponseHeadersLength = 16
-            }
-        )
+            })
         {
             BaseAddress = origin,
             Timeout = TimeSpan.FromSeconds(
-            5
-        ),
+            5),
             MaxResponseContentBufferSize = 16384
         };
         if (contract.TokenEnvironment != null || config["Delegation:Credential"] != null)
         {
             string secret = config[
-                "Delegation:Credential"
-            ] ?? config[
-                contract.TokenEnvironment!
-            ] ?? throw new InvalidOperationException(
-                "Missing configured endpoint credential"
-            );
+                "Delegation:Credential"] ?? config[
+                contract.TokenEnvironment!] ?? throw new InvalidOperationException(
+                "Missing configured endpoint credential");
             secrets.Register(secret);
             http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
                 "Bearer",
-                secret
-            );
+                secret);
         }
     }
 
@@ -128,9 +119,7 @@ public sealed partial class Delegation : IDisposable
             }
             .Any(
                 value => string.IsNullOrWhiteSpace(
-                value
-            ) || value.Length > 128
-            ) || contract.CompleteState == contract.FailedState)
+                value) || value.Length > 128) || contract.CompleteState == contract.FailedState)
             throw new InvalidDataException("Invalid configured field or state");
     }
 
@@ -149,8 +138,7 @@ public sealed partial class Delegation : IDisposable
                 contract.HumanOnlyState, contract.InputState,
                 contract.FailedState, contract.CompleteState
             }.Contains(
-                contract.CancelledState
-            ))
+                contract.CancelledState))
             throw new InvalidDataException("Invalid remote cancellation mapping");
     }
 
@@ -181,8 +169,7 @@ public sealed partial class Delegation : IDisposable
             throw new InvalidDataException("Invalid configured operation path");
         if (route.Contains("..") ||
             route.Replace("{id}", "").Any(
-                c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '/')
-            ) ||
+                c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '/')) ||
             route.Split("{id}").Length != (needsId ? 2 : 1))
             throw new InvalidDataException("Invalid configured operation path");
     }
@@ -198,17 +185,18 @@ public sealed partial class Delegation : IDisposable
             {
                 Content = new StringContent(
                     JsonSerializer.Serialize(
-                    new { input = prompt, correlationId = run }
-                ),
+                    new { input = prompt, correlationId = run }),
                     Encoding.UTF8,
-                    "application/json"
-                )
+                    "application/json")
             };
             request.Headers.Add("Idempotency-Key", key);
             return await FieldAsync(request, contract.IdField, 128, ct);
         }
         string externalId;
-        try { externalId = await Create(); }
+        try
+        {
+            externalId = await Create();
+        }
         catch (Exception e) when (contract.IdempotentCreate && !ct.IsCancellationRequested &&
             e is HttpRequestException or TaskCanceledException)
         {
@@ -217,9 +205,7 @@ public sealed partial class Delegation : IDisposable
         }
         if (!externalId.All(
             c => char.IsAsciiLetterOrDigit(
-            c
-        ) || c is '-' or '_'
-        ) || externalId.Length == 0)
+            c) || c is '-' or '_') || externalId.Length == 0)
             throw new InvalidDataException("Invalid external identifier");
         db.ExternalAccepted(run, externalId);
     }
@@ -231,27 +217,20 @@ public sealed partial class Delegation : IDisposable
             HttpMethod.Get,
             contract.Status.Replace(
             "{id}",
-            id
-        )
-        );
+            id));
         using JsonDocument document = await JsonAsync(status, ct);
         string? state = Fields.Text(
             document.RootElement,
             contract.StateField,
-            128
-        ) ?? throw new InvalidDataException(
-            "Missing external state"
-        );
+            128) ?? throw new InvalidDataException(
+            "Missing external state");
         if (contract.HumanOnlyState != null && state == contract.HumanOnlyState)
         {
             string? checkpoint = Fields.Text(document.RootElement, contract.CheckpointField!, 128);
             if (string.IsNullOrEmpty(
-                checkpoint
-            ) || !checkpoint.All(
+                checkpoint) || !checkpoint.All(
                 c => char.IsAsciiLetterOrDigit(
-                c
-            ) || c is '-' or '_'
-            ))
+                c) || c is '-' or '_'))
                 throw new InvalidDataException("Invalid checkpoint identity");
             db.ObserveCheckpoint(run.RunId, checkpoint);
             return;
@@ -273,9 +252,7 @@ public sealed partial class Delegation : IDisposable
             HttpMethod.Get,
             contract.Result.Replace(
             "{id}",
-            id
-        )
-        );
+            id));
         db.ExternalReady(
             run.RunId,
             db.Catalog.Secrets.Redact(
@@ -283,27 +260,21 @@ public sealed partial class Delegation : IDisposable
             result,
             contract.ResultField,
             8192,
-            ct
-        )
-        )
-        );
+            ct)));
     }
 
     private async Task<string> FieldAsync(
         HttpRequestMessage request,
         string field,
         int max,
-        CancellationToken ct
-    )
+        CancellationToken ct)
     {
         using JsonDocument json = await JsonAsync(request, ct);
         return Fields.Text(
             json.RootElement,
             field,
-            max
-        ) ?? throw new InvalidDataException(
-            "Missing configured response field"
-        );
+            max) ?? throw new InvalidDataException(
+            "Missing configured response field");
     }
 
     private async Task<JsonDocument> JsonAsync(HttpRequestMessage request, CancellationToken ct)
@@ -311,12 +282,10 @@ public sealed partial class Delegation : IDisposable
         using HttpResponseMessage response = await http.SendAsync(
             request,
             HttpCompletionOption.ResponseContentRead,
-            ct
-        );
+            ct);
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException(
-            "external_http_error"
-        );
+            "external_http_error");
         return JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
     }
 
@@ -332,15 +301,13 @@ public sealed class StartDelegation : ModuleActivity<string, string>
     /// <inheritdoc/>
     protected override async ValueTask<(string Result, string Outcome)> Evaluate(
         ActivityExecutionContext context,
-        string input
-    )
+        string input)
     {
         await context.GetRequiredService<Delegation>().StartAsync(
             context.GetRequiredService<RunStore>(),
             context.ExecutionRunId(),
             input,
-            OperationTokens.Token(context)
-        );
+            OperationTokens.Token(context));
         return ("accepted", "Done");
     }
 }

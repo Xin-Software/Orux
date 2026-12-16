@@ -34,8 +34,7 @@ public sealed record BlockDescriptor(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     JsonElement? InputSchema = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    JsonElement? OutputSchema = null
-)
+    JsonElement? OutputSchema = null)
 {
     /// <summary>Returns the activity descriptors registered in the catalog.</summary>
     public static IEnumerable<BlockDescriptor> Available(Catalog catalog) =>
@@ -56,8 +55,7 @@ public sealed record ActivityField(
     int? Minimum = null,
     int? Maximum = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? ResourceType = null
-)
+    string? ResourceType = null)
 {
     /// <summary>Checks whether a JSON value matches the field type and its limits.</summary>
     public bool Accepts(JsonElement value) => Type switch

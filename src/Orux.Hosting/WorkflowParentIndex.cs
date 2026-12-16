@@ -17,8 +17,7 @@ public sealed class WorkflowParentIndex : Migration
                 VIRTUAL;
             CREATE INDEX IX_Orux_WorkflowInstances_Parent
                 ON WorkflowInstances(ParentWorkflowInstanceId);
-            """
-        );
+            """);
     }
 
     /// <inheritdoc/>
@@ -28,7 +27,6 @@ public sealed class WorkflowParentIndex : Migration
             """
             DROP INDEX IX_Orux_WorkflowInstances_Parent;
             ALTER TABLE WorkflowInstances DROP COLUMN ParentWorkflowInstanceId;
-            """
-        );
+            """);
     }
 }

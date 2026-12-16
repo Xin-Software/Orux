@@ -19,13 +19,11 @@ public abstract class ReceiptWait : WorkflowBlock
     protected override ValueTask<bool> Defer(
         ActivityExecutionContext context,
         WorkflowRow row,
-        string input
-    )
+        string input)
     {
         _ = context.GetServices<ResumeInput>().Single(s => s.Workflow == Source);
         context.CreateBookmark(
-            new CreateBookmarkArgs { BookmarkName = BookmarkName, Callback = ResumeReceipt }
-        );
+            new CreateBookmarkArgs { BookmarkName = BookmarkName, Callback = ResumeReceipt });
         return ValueTask.FromResult(true);
     }
 
@@ -39,8 +37,7 @@ public abstract class ReceiptWait : WorkflowBlock
             context,
             Row(context),
             JsonSerializer.Serialize(source.Read(context.ExecutionRunId())),
-            ["done"]
-        );
+            ["done"]);
     }
 }
 

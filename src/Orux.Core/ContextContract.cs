@@ -29,21 +29,18 @@ public static class ContextContract
             },"required":["kind"],"additionalProperties":true}}
           },"required":["role","content"],"additionalProperties":false}
         }},"required":["messages"],"additionalProperties":false}
-        """
-    );
+        """);
 
     /// <summary>Checks the context structure, content roles, and call sequencing.</summary>
     public static void Validate(
         JsonElement context,
         bool allowPendingCalls = true,
-        Capacity? policy = null
-    ) => ValidateAndMeasure(context, allowPendingCalls, policy);
+        Capacity? policy = null) => ValidateAndMeasure(context, allowPendingCalls, policy);
 
     internal static int ValidateAndMeasure(
         JsonElement context,
         bool allowPendingCalls,
-        Capacity? policy
-    )
+        Capacity? policy)
     {
         if (context.ValueKind != JsonValueKind.Object)
             throw ValueSchema.Error("context", "Expected a bounded Context object.");
@@ -60,8 +57,7 @@ public static class ContextContract
             if (pending.Count > 0 && role != "tool")
                 throw ValueSchema.Error(
                     "context.messages",
-                    "Resolve outstanding calls before adding another message."
-                );
+                    "Resolve outstanding calls before adding another message.");
             JsonElement contents = message.GetProperty("content");
             if (contents.GetArrayLength() == 0)
                 throw ValueSchema.Error("context.content", "Empty message content.");
@@ -74,8 +70,7 @@ public static class ContextContract
         if (!allowPendingCalls && pending.Count > 0)
             throw ValueSchema.Error(
                 "context",
-                "Tool results are required before requesting inference."
-            );
+                "Tool results are required before requesting inference.");
         return bytes;
     }
 
@@ -89,20 +84,17 @@ public static class ContextContract
             "image" when role == "user" => ["kind", "data", "mediaType"],
             _ => throw ValueSchema.Error(
                 "context.content",
-                "Unsupported content for message role."
-            )
+                "Unsupported content for message role.")
         };
         if (!fields.ToHashSet(StringComparer.Ordinal).SetEquals(
-            part.EnumerateObject().Select(p => p.Name)
-        ))
+            part.EnumerateObject().Select(p => p.Name)))
             throw ValueSchema.Error("context.content", "Invalid content fields.");
     }
 
     private static void CheckContent(
         JsonElement part,
         HashSet<string> calls,
-        HashSet<string> pending
-    )
+        HashSet<string> pending)
     {
         switch (part.GetProperty("kind").GetString())
         {
@@ -113,19 +105,20 @@ public static class ContextContract
                     !calls.Add(id))
                     throw ValueSchema.Error(
                         "context.callId",
-                        "Empty or duplicate call identity."
-                    );
+                        "Empty or duplicate call identity.");
                 pending.Add(id);
                 break;
             case "result":
                 if (!pending.Remove(part.GetProperty("callId").GetString()!))
                     throw ValueSchema.Error(
                         "context.callId",
-                        "Result has no outstanding call."
-                    );
+                        "Result has no outstanding call.");
                 break;
             case "image":
-                try { _ = Convert.FromBase64String(part.GetProperty("data").GetString()!); }
+                try
+                {
+                    _ = Convert.FromBase64String(part.GetProperty("data").GetString()!);
+                }
                 catch (FormatException)
                 {
                     throw ValueSchema.Error("context.data", "Expected base64 image bytes.");

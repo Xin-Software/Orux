@@ -23,8 +23,7 @@ public sealed record TypeRevision(
     int Revision,
     bool Retired,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string[]? Dependencies = null
-);
+    string[]? Dependencies = null);
 
 /// <summary>Resolves named schema references for workflow contracts.</summary>
 public static class NamedTypes
@@ -32,8 +31,7 @@ public static class NamedTypes
     /// <summary>Collects the pinned global type references used by the schemas.</summary>
     public static string[] Dependencies(
         IReadOnlyList<TypeRevision> revisions,
-        IEnumerable<JsonElement> schemas
-    )
+        IEnumerable<JsonElement> schemas)
     {
         SortedSet<string> pins = new(StringComparer.Ordinal);
         void Visit(JsonElement schema)
@@ -49,15 +47,15 @@ public static class NamedTypes
             if (schema.TryGetProperty("items", out JsonElement item))
                 Visit(item);
         }
-        foreach (JsonElement schema in schemas) Visit(schema);
+        foreach (JsonElement schema in schemas)
+            Visit(schema);
         return pins.ToArray();
     }
 
     private static void PinGlobal(
         JsonElement schema,
         IReadOnlyList<TypeRevision> revisions,
-        SortedSet<string> pins
-    )
+        SortedSet<string> pins)
     {
         if (schema.TryGetProperty("$ref", out JsonElement reference)
             && reference.ValueKind == JsonValueKind.String
@@ -77,8 +75,7 @@ public static class NamedTypes
     /// <summary>Indexes global revisions and local definitions by schema reference.</summary>
     public static Dictionary<string, JsonElement> Definitions(
         IEnumerable<TypeRevision> revisions,
-        Dictionary<string, JsonElement>? local = null
-    )
+        Dictionary<string, JsonElement>? local = null)
     {
         Dictionary<string, JsonElement> definitions = new(StringComparer.Ordinal);
         foreach (IGrouping<string, TypeRevision> group in revisions.GroupBy(t => t.Id))

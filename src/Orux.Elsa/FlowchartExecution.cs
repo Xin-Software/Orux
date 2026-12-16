@@ -31,6 +31,5 @@ public sealed class FlowchartExecution(Catalog catalog) : IActivityExecutionPipe
                     }
                 }
                 await next(context);
-            }
-        );
+            });
 }

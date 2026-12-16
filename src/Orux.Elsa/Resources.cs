@@ -12,14 +12,12 @@ public sealed class ReadSkill : ModuleActivity<string, string>
     /// <inheritdoc />
     protected override ValueTask<(string Result, string Outcome)> Evaluate(
         ActivityExecutionContext context,
-        string id
-    )
+        string id)
     {
         (Resource? resource, string? content) = context.GetRequiredService<Skills>().Read(id);
         context.GetRequiredService<IResourceUse>().RecordResource(
             context.ExecutionRunId(),
-            resource
-        );
+            resource);
         return ValueTask.FromResult((content, "Done"));
     }
 }

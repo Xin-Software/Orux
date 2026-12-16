@@ -18,8 +18,7 @@ internal sealed partial class WorkflowModel(
     IResourceUse resources,
     IResourceAccounting accounting,
     IEnumerable<AgentTool> registrations,
-    IEnumerable<IRegisteredTool> registeredTools
-) : IWorkflowModel
+    IEnumerable<IRegisteredTool> registeredTools) : IWorkflowModel
 {
     private readonly Dictionary<string, AgentTool> toolsByGrant = registrations
         .Concat(
@@ -28,17 +27,13 @@ internal sealed partial class WorkflowModel(
                     tool.Binding,
                     tool.Resource.Type,
                     tool.Resource.Id,
-                    c => new RegisteredFunction(tool, c)
-                )
-            )
-        )
+                    c => new RegisteredFunction(tool, c))))
         .ToDictionary(t => t.Grant);
 
     public async Task<string> Invoke(
         WorkflowRow row,
         string prompt,
-        ActivityExecutionContext context
-    )
+        ActivityExecutionContext context)
     {
         string run = context.ExecutionRunId();
         using GuardedClient client = OpenClient(row, run, context);
@@ -48,13 +43,11 @@ internal sealed partial class WorkflowModel(
         {
             ChatResponse response = await client.GetResponseAsync(
                 messages,
-                cancellationToken: OperationTokens.Token(context)
-            );
+                cancellationToken: OperationTokens.Token(context));
             if (response.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>().Any())
                 throw ValueSchema.Error(
                     "response",
-                    "Managed Inference does not execute function calls."
-                );
+                    "Managed Inference does not execute function calls.");
             result = response.Text;
         }
         else
@@ -68,8 +61,7 @@ internal sealed partial class WorkflowModel(
                 await agent.RunAsync(
                     messages,
                     session,
-                    cancellationToken: OperationTokens.Token(context)
-                )
+                    cancellationToken: OperationTokens.Token(context))
             ).Text;
             ValidateResult(row, result);
             if (row.History)
@@ -77,8 +69,11 @@ internal sealed partial class WorkflowModel(
                 SaveAgentSession(
                     row,
                     context,
-                    await SerializeAgentSession(agent, session, run, OperationTokens.Token(context))
-                );
+                    await SerializeAgentSession(
+                        agent,
+                        session,
+                        run,
+                        OperationTokens.Token(context)));
             }
         }
         ValidateResult(row, result);
@@ -99,8 +94,7 @@ internal sealed partial class WorkflowModel(
                     : catalog
                         .Resources.Single(r => r.Type == "provider" && r.Id == row.Provider)
                         .Revision,
-        }
-    );
+        });
 
     internal string? PriorAgentSession(WorkflowRow row, ActivityExecutionContext context)
     {
@@ -120,8 +114,7 @@ internal sealed partial class WorkflowModel(
     internal async ValueTask<AgentSession> RestoreAgentSession(
         ChatClientAgent agent,
         WorkflowRow row,
-        ActivityExecutionContext context
-    )
+        ActivityExecutionContext context)
     {
         string? prior = PriorAgentSession(row, context);
         return await AgentHistory.Restore(agent, prior, OperationTokens.Token(context));
@@ -131,14 +124,12 @@ internal sealed partial class WorkflowModel(
         ChatClientAgent agent,
         AgentSession session,
         string run,
-        CancellationToken token
-    ) => AgentHistory.Serialize(agent, session, run, accounting, token);
+        CancellationToken token) => AgentHistory.Serialize(agent, session, run, accounting, token);
 
     internal void SaveAgentSession(
         WorkflowRow row,
         ActivityExecutionContext context,
-        string checkpoint
-    )
+        string checkpoint)
     {
         if (!row.History)
             return;
@@ -181,8 +172,7 @@ file sealed class ModelMessages(IResourceUse resources, Skills skills)
         {
             string schema = ValueSchema.Compile(contract).ProviderSchema().GetRawText();
             messages.Add(
-                new(ChatRole.System, "Return a JSON value matching this schema: " + schema)
-            );
+                new(ChatRole.System, "Return a JSON value matching this schema: " + schema));
         }
         foreach (string id in row.Skills ?? [])
         {
@@ -203,14 +193,12 @@ file sealed class ModelMessages(IResourceUse resources, Skills skills)
                 .Compile(schema)
                 .Validate(
                     JsonSerializer.Deserialize<JsonElement>(result),
-                    policy: Capacity.Current
-                );
+                    policy: Capacity.Current);
         else
             Capacity.Check(
                 "value",
                 System.Text.Encoding.UTF8.GetByteCount(result),
-                Capacity.Current.ValueBytes
-            );
+                Capacity.Current.ValueBytes);
         if (row.Schema?.Count > 0)
         {
             using var doc = JsonDocument.Parse(result);
@@ -245,8 +233,7 @@ public sealed class ManagedInference : DynamicModuleActivity
     /// <summary>Invokes the configured model and returns its result on the done port.</summary>
     public override async ValueTask<(string, string)> InvokeAsync(
         ActivityExecutionContext context,
-        string input
-    ) =>
+        string input) =>
         (
             await context.GetRequiredService<IWorkflowModel>().Invoke(Row(context), input, context),
             "done"
@@ -258,16 +245,14 @@ file static class AgentHistory
     internal static async ValueTask<AgentSession> Restore(
         ChatClientAgent agent,
         string? prior,
-        CancellationToken token
-    )
+        CancellationToken token)
     {
         using JsonDocument? document = prior == null ? null : JsonDocument.Parse(prior);
         return document == null
             ? await agent.CreateSessionAsync(token)
             : await agent.DeserializeSessionAsync(
                 document.RootElement,
-                cancellationToken: token
-            );
+                cancellationToken: token);
     }
 
 
@@ -276,8 +261,7 @@ file static class AgentHistory
         AgentSession session,
         string run,
         IResourceAccounting accounting,
-        CancellationToken token
-    )
+        CancellationToken token)
     {
         JsonElement checkpoint =
             await agent.SerializeSessionAsync(session, cancellationToken: token);
@@ -299,8 +283,7 @@ file static class AgentHistory
                 provider.SetMessages(session, retained.ToList());
                 JsonElement candidate = await agent.SerializeSessionAsync(
                     session,
-                    cancellationToken: token
-                );
+                    cancellationToken: token);
                 if (JsonMarshal.GetRawUtf8Value(candidate).Length > limit)
                     low = count + 1;
                 else
@@ -315,8 +298,7 @@ file static class AgentHistory
                     run,
                     omitted,
                     before,
-                    JsonMarshal.GetRawUtf8Value(checkpoint).Length
-                );
+                    JsonMarshal.GetRawUtf8Value(checkpoint).Length);
         }
         Capacity.Check("checkpoint", JsonMarshal.GetRawUtf8Value(checkpoint).Length, limit);
         return checkpoint.GetRawText();

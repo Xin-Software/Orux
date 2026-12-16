@@ -22,17 +22,14 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
         new Dictionary<string, ModuleSetting>
         {
             [
-            "credential"
-        ] = new(
+            "credential"] = new(
             "Delegation:Credential",
             "credential",
-            "External service credential reference"
-        ),
+            "External service credential reference"),
             ["contract"] = new(
                 "ORUX_EXTERNAL_CONTRACT",
                 "string",
-                "External service contract path"
-            ),
+                "External service contract path"),
         };
 
     /// <summary>Registers delegation services and resources.</summary>
@@ -40,8 +37,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
         IServiceCollection services,
         Catalog catalog,
         string stateDirectory,
-        IConfiguration config
-    )
+        IConfiguration config)
     {
         Delegation? endpoint = null;
         string? path = config["ORUX_EXTERNAL_CONTRACT"];
@@ -54,9 +50,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
                 "delegation",
                 1,
                 endpoint.Revision,
-                "Configured task service"
-            )
-            );
+                "Configured task service"));
             catalog.Register("delegate", "orux-delegate-v2");
             services.AddSingleton(_ => endpoint);
             services.AddSingleton(
@@ -64,17 +58,13 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
                 "delegate",
                 sp.GetRequiredService<RunStore>().DelegatedResult,
                 "Wait for delegation",
-                sp.GetRequiredService<RunStore>().HasDelegatedResult
-            )
-            );
+                sp.GetRequiredService<RunStore>().HasDelegatedResult));
         }
         services.AddSingleton<IExecutionMaintenance>(
             sp => new ExternalPolling(
             sp.GetRequiredService<RunStore>(),
             endpoint,
-            sp.GetRequiredService<ILogger<DelegationModule>>()
-        )
-        );
+            sp.GetRequiredService<ILogger<DelegationModule>>()));
     }
 
     /// <summary>Registers workflow activities for external delegation.</summary>
@@ -91,13 +81,9 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
                 [],
                 ["result"],
                 InputSchema: System.Text.Json.JsonSerializer.SerializeToElement(
-                    new { type = "null" }
-                ),
+                    new { type = "null" }),
                 OutputSchema: System.Text.Json.JsonSerializer.SerializeToElement(
-                    new { type = "string" }
-                )
-            )
-            );
+                    new { type = "string" })));
         }
     }
 
@@ -106,8 +92,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
     {
         app.MapGet(
             "/v1/runs/{id}/external",
-            (RunStore db, string id) => db.ExternalStatus(Protocol.Owner, id)
-        );
+            (RunStore db, string id) => db.ExternalStatus(Protocol.Owner, id));
         Delegation? endpoint = app.Services.GetService<Delegation>();
         if (endpoint == null)
             return;
@@ -116,32 +101,25 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
             (
             HttpContext ctx,
             RunStore db,
-            string id
-        ) => endpoint.Cancel(
+            string id) => endpoint.Cancel(
             ctx,
             db,
-            id
-        )
-        );
+            id));
         app.MapPost(
             "/v1/runs/{id}/external/input",
             (
             HttpContext ctx,
             RunStore db,
-            string id
-        ) => endpoint.Respond(
+            string id) => endpoint.Respond(
             ctx,
             db,
-            id
-        )
-        );
+            id));
     }
 
     private sealed class ExternalPolling(
         RunStore store,
         Delegation? endpoint,
-        ILogger logger
-    ) : IExecutionMaintenance
+        ILogger logger) : IExecutionMaintenance
     {
         public async Task PollAsync(CancellationToken cancellationToken)
         {
@@ -152,9 +130,14 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
                 store.Observe(external.Run, "uncertain");
                 return;
             }
-            try { await endpoint.Poll(store, external.Run, external.Id, cancellationToken); }
+            try
+            {
+                await endpoint.Poll(store, external.Run, external.Id, cancellationToken);
+            }
             catch (Exception e) when (!cancellationToken.IsCancellationRequested && PollFailure(e))
-            { logger.LogWarning("Status unavailable for run {RunId}", external.Run.RunId); }
+            {
+                logger.LogWarning("Status unavailable for run {RunId}", external.Run.RunId);
+            }
         }
 
         private static bool PollFailure(Exception e) =>

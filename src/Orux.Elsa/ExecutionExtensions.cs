@@ -16,8 +16,7 @@ public sealed record ResumeInput(
     string Workflow,
     Func<string, string> Read,
     string ActivityKind,
-    Func<string, bool> Ready
-);
+    Func<string, bool> Ready);
 
 /// <summary>Specifies the concurrency available for workflow execution.</summary>
 /// <param name="Slots">The number of concurrent execution slots.</param>

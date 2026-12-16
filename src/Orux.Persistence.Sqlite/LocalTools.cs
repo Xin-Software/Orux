@@ -8,8 +8,7 @@ public sealed partial class RunStore
     private bool OperationAdmitted(string run) => InvocationPolicyCurrent(run) &&
         OperationScope.CanAdmit(
             run,
-            writer.Scalar("SELECT state FROM runs WHERE id=$0", run) as string
-        );
+            writer.Scalar("SELECT state FROM runs WHERE id=$0", run) as string);
 
     /// <summary>Gets the active execution preview store.</summary>
     public ExecutionPreviews Previews => Catalog.Previews;
@@ -23,8 +22,7 @@ public sealed partial class RunStore
                     "SELECT CASE WHEN r.workflow=s.workflow THEN r.session WHEN r.session "
                         + "IS NOT NULL THEN r.session||'-'||hex(r.workflow) ELSE r.id END FROM "
                         + "runs r LEFT JOIN sessions s ON s.id=r.session WHERE r. id=$0",
-                run
-            )!;
+                run)!;
     }
 
     /// <summary>Returns the selected workspace after checking access and revision.</summary>
@@ -36,8 +34,7 @@ public sealed partial class RunStore
                 "SELECT w.workspace,w.revision FROM runs r JOIN session_workspaces w "
                     + "ON w.session=r.session WHERE r.id=$0",
                 r => (Id: r.GetString(0), Revision: r.GetString(1)),
-                    SessionRun(run)
-                )
+                    SessionRun(run))
                 .SingleOrDefault();
             if (association.Id == null)
                 throw new InvalidOperationException("workspace_required");
@@ -46,14 +43,12 @@ public sealed partial class RunStore
                     "SELECT 1 FROM checkouts WHERE resource=$0 AND holder=$1",
                     "session/"
                         + writer.Scalar("SELECT session FROM runs WHERE id=$0", SessionRun(run)),
-                    TraceParent(run).Root
-                ) == null
+                    TraceParent(run).Root) == null
             )
                 throw new InvalidOperationException("workspace_checkout_required");
             Resource? resource = Catalog.Resources.SingleOrDefault(
                 r =>
-                r.Type == "workspace" && r.Id == association.Id
-            );
+                r.Type == "workspace" && r.Id == association.Id);
             if (resource?.Revision != association.Revision)
                 throw new InvalidOperationException("workspace_revision_changed");
             DemandResource(run, "workspace", association.Id);
@@ -63,16 +58,14 @@ public sealed partial class RunStore
                     writer.Scalar(
                         "SELECT environment FROM session_environments WHERE "
                             + "session=(SELECT session FROM runs WHERE id=$0)",
-                        SessionRun(run)
-                    ) as string;
+                        SessionRun(run)) as string;
                 if (
                     DelegatedReadOnly(run)
                     || environment != null
                         && Catalog
                             .Resources.SingleOrDefault(
                                 r =>
-                                r.Type == "environment" && r.Id == environment
-                            )
+                                r.Type == "environment" && r.Id == environment)
                             ?.Capabilities
                             is not EnvironmentPolicy { Access: "write" }
                 )
@@ -85,8 +78,7 @@ public sealed partial class RunStore
 
     /// <summary>Admits a local tool call for a run.</summary>
     public string BeginLocalCall(string run, string? toolName = null) => writer.Write(
-        () => AdmitLocalCall(run, toolName)
-    );
+        () => AdmitLocalCall(run, toolName));
 
     private string AdmitLocalCall(string run, string? toolName)
     {
@@ -104,8 +96,7 @@ public sealed partial class RunStore
             run,
             occurrence?.Run == run ? occurrence?.Visit : null,
             toolName,
-            Now()
-        );
+            Now());
         writer.Changed(run);
         return call;
     }
@@ -118,21 +109,18 @@ public sealed partial class RunStore
             "UPDATE local_calls SET intent=1,status='dispatched' "
                 + "WHERE run=$0 AND id=$1 AND done=0 AND intent=0",
             run,
-            call
-        ) != 1)
+            call) != 1)
             throw new InvalidOperationException("local_operation_uncertain");
         writer.Changed(run);
         return 0;
-    }
-    );
+    });
 
     /// <summary>Settles a local tool call and records permitted evidence.</summary>
     public void EndLocalCall(
         string run,
         string call,
         bool completed,
-        object? evidence = null
-    ) => writer.Write(
+        object? evidence = null) => writer.Write(
         () =>
     {
         JsonElement? original = captureEvidence && evidence != null
@@ -141,8 +129,7 @@ public sealed partial class RunStore
         CapturedEvidence captured = EvidenceCapture.Capture(
             captureEvidence,
             Catalog.Secrets,
-            original
-        );
+            original);
         writer.Exec(
             """
             UPDATE local_calls SET done=$2 OR EXISTS(SELECT 1 FROM process_results WHERE
@@ -162,20 +149,17 @@ public sealed partial class RunStore
             completed,
             Now(),
             captured.Body,
-            captured.Availability
-        );
+            captured.Availability);
         writer.Changed(run);
         return 0;
-    }
-    );
+    });
 
     /// <summary>Reserves workspace write capacity and dispatches the local operation.</summary>
     public void ReserveWorkspaceWrite(
         string run,
         string call,
         string workspace,
-        int bytes
-    ) => writer.Write(
+        int bytes) => writer.Write(
         () =>
     {
         if (SelectedWorkspace(run, true) != workspace || bytes is < 0 or > 8192)
@@ -185,20 +169,17 @@ public sealed partial class RunStore
             "UPDATE workspace_usage SET files=files+1,bytes=bytes+$1 "
                 + "WHERE workspace=$0 AND files<4096 AND bytes+$1<=16777216",
             workspace,
-            bytes
-        ) != 1)
+            bytes) != 1)
             throw new InvalidOperationException("workspace_write_quota");
         if (!OperationAdmitted(run) || writer.Exec(
             "UPDATE local_calls SET intent=1,status='dispatched' "
                 + "WHERE run=$0 AND id=$1 AND done=0 AND intent=0",
             run,
-            call
-        ) != 1)
+            call) != 1)
             throw new InvalidOperationException("local_operation_uncertain");
         writer.Changed(run);
         return 0;
-    }
-    );
+    });
 
     /// <summary>Checks whether an unfinished local operation has uncertain effects.</summary>
     public bool LocalUncertain(string run)
@@ -209,7 +190,6 @@ public sealed partial class RunStore
                     + "SELECT run FROM local_calls WHERE run=$0 AND done=0 "
                     + "AND (intent=1 OR id IN "
                     + "(SELECT call FROM tool_approvals WHERE call IS NOT NULL))",
-                run
-            ) != null;
+                run) != null;
     }
 }

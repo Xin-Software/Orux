@@ -9,8 +9,7 @@ internal sealed record FailureEvidence(string RunId, string VisitId);
 internal sealed record OperationalFailure(
     string Code,
     string Message,
-    FailureEvidence? Evidence = null
-);
+    FailureEvidence? Evidence = null);
 internal sealed record OperationalCancelled(string SourceId, FailureEvidence Evidence);
 
 [JsonConverter(typeof(OperationalValueConverter))]
@@ -21,21 +20,19 @@ internal union OperationalValue<T>(Successful<T>, OperationalFailure, Operationa
 internal sealed class OperationalValueConverter : JsonConverterFactory
 {
     public override bool CanConvert(
-        Type type
-    ) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(OperationalValue<>);
+        Type type) =>
+            type.IsGenericType && type.GetGenericTypeDefinition() == typeof(OperationalValue<>);
 
     public override JsonConverter CreateConverter(Type type, JsonSerializerOptions options) =>
         (JsonConverter)Activator.CreateInstance(
-            typeof(Converter<>).MakeGenericType(type.GetGenericArguments())
-        )!;
+            typeof(Converter<>).MakeGenericType(type.GetGenericArguments()))!;
 
     private sealed class Converter<T> : JsonConverter<OperationalValue<T>>
     {
         public override OperationalValue<T> Read(
             ref Utf8JsonReader reader,
             Type typeToConvert,
-            JsonSerializerOptions options
-        )
+            JsonSerializerOptions options)
         {
             using JsonDocument document = JsonDocument.ParseValue(ref reader);
             JsonElement root = document.RootElement;
@@ -67,8 +64,7 @@ internal sealed class OperationalValueConverter : JsonConverterFactory
 
         private static OperationalFailure ReadFailure(
             JsonElement payload,
-            JsonSerializerOptions options
-        )
+            JsonSerializerOptions options)
         {
             OperationalFailure? value = payload.Deserialize<OperationalFailure>(options);
             if (value == null || !ValidText(value.Code, 128) || !ValidText(value.Message, 2048)
@@ -79,8 +75,7 @@ internal sealed class OperationalValueConverter : JsonConverterFactory
 
         private static OperationalCancelled ReadCancelled(
             JsonElement payload,
-            JsonSerializerOptions options
-        )
+            JsonSerializerOptions options)
         {
             OperationalCancelled? value = payload.Deserialize<OperationalCancelled>(options);
             if (value == null || !WorkflowDesign.Identifier(value.SourceId) ||
@@ -101,8 +96,7 @@ internal sealed class OperationalValueConverter : JsonConverterFactory
         public override void Write(
             Utf8JsonWriter writer,
             OperationalValue<T> value,
-            JsonSerializerOptions options
-        )
+            JsonSerializerOptions options)
         {
             writer.WriteStartObject();
             writer.WriteNumber("version", 1);
@@ -135,43 +129,38 @@ internal static class FunctionalBinding
 {
     internal static OperationalValue<TResult> Map<TInput, TResult>(
         OperationalValue<TInput> input,
-        Func<TInput, OperationalValue<TResult>> execute
-    ) => input switch
-    {
-        Successful<TInput> success => execute(success.Value),
-        OperationalFailure failure => failure,
-        OperationalCancelled cancelled => cancelled,
-        _ => throw new InvalidOperationException(
-            "A missing input cannot be functionally bound."
-        )
-    };
+        Func<TInput, OperationalValue<TResult>> execute) => input switch
+        {
+            Successful<TInput> success => execute(success.Value),
+            OperationalFailure failure => failure,
+            OperationalCancelled cancelled => cancelled,
+            _ => throw new InvalidOperationException(
+                "A missing input cannot be functionally bound.")
+        };
 
     // No catch-all exception handling: infrastructure faults and uncertainty remain faults.
     internal static async ValueTask<OperationalValue<TResult>> Bind<TInput, TResult>(
         OperationalValue<TInput> input,
         Func<TInput, ValueTask<OperationalValue<TResult>>> execute,
-        Func<OperationalFailure, ValueTask<OperationalValue<TResult>>>? recover = null
-    ) => input switch
-    {
-        Successful<TInput> success => await execute(success.Value),
-        OperationalFailure failure => recover == null ? failure : await recover(failure),
-        OperationalCancelled cancelled => cancelled,
-        _ => throw new InvalidOperationException(
-            "A missing input cannot be functionally bound."
-        )
-    };
+        Func<OperationalFailure, ValueTask<OperationalValue<TResult>>>? recover = null) =>
+            input switch
+            {
+                Successful<TInput> success => await execute(success.Value),
+                OperationalFailure failure => recover == null ? failure : await recover(failure),
+                OperationalCancelled cancelled => cancelled,
+                _ => throw new InvalidOperationException(
+                    "A missing input cannot be functionally bound.")
+            };
 }
 
 internal sealed record OperationalInput(
     string Id,
     bool Required,
-    OperationalValue<JsonElement>? Value
-);
+    OperationalValue<JsonElement>? Value);
 internal sealed record UnsuccessfulInput(string Id, OperationalValue<JsonElement> Value);
 internal sealed record BoundInputs(
     OperationalValue<IReadOnlyDictionary<string, JsonElement>> Value,
-    UnsuccessfulInput[] Contributions
-);
+    UnsuccessfulInput[] Contributions);
 
 internal static class FunctionalInputs
 {
@@ -181,8 +170,7 @@ internal static class FunctionalInputs
     {
         OperationalInput[] ordered = inputs.OrderBy(
             input => input.Id,
-            StringComparer.Ordinal
-        ).ToArray();
+            StringComparer.Ordinal).ToArray();
         if (ordered.Length > 256 ||
             ordered.Select(input => input.Id).Distinct(StringComparer.Ordinal).Count() !=
                 ordered.Length ||
@@ -209,8 +197,7 @@ internal static class FunctionalInputs
                     break;
                 default:
                     throw new InvalidDataException(
-                        "An uninitialised input is not a produced value."
-                    );
+                        "An uninitialised input is not a produced value.");
             }
         }
         return Combine(values, unsuccessful);
@@ -218,8 +205,7 @@ internal static class FunctionalInputs
 
     private static BoundInputs Combine(
         Dictionary<string, JsonElement> values,
-        List<UnsuccessfulInput> unsuccessful
-    )
+        List<UnsuccessfulInput> unsuccessful)
     {
         foreach (UnsuccessfulInput input in unsuccessful)
             if (input.Value is OperationalFailure failure)

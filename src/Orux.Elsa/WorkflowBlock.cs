@@ -25,12 +25,9 @@ public partial class WorkflowBlock : Activity
     protected WorkflowRow Row(ActivityExecutionContext c) =>
         JsonSerializer.Deserialize<WorkflowRow>(
             c.GetProperty<string>(
-            "configuredRow"
-        ) ?? Settings.Get(
-            c
-        )!,
-            WorkflowDesign.Json
-        )!;
+            "configuredRow") ?? Settings.Get(
+            c)!,
+            WorkflowDesign.Json)!;
 
     /// <summary>Executes the workflow activity and routes the result.</summary>
     protected override async ValueTask ExecuteAsync(ActivityExecutionContext c)
@@ -84,15 +81,11 @@ public partial class WorkflowBlock : Activity
                 c,
                 row,
                 graph.Data != null && e.Data.Contains(
-                "orux.value"
-            ) ? e.Message : e.GetType().Name,
+                "orux.value") ? e.Message : e.GetType().Name,
                 e.Data.Contains(
-                    "orux.value"
-                ) ? "contract_invalid" : "activity_failed",
+                    "orux.value") ? "contract_invalid" : "activity_failed",
                 e.Data[
-                    "orux.diagnostic"
-                ] as string
-            );
+                    "orux.diagnostic"] as string);
         }
     }
 
@@ -101,33 +94,26 @@ public partial class WorkflowBlock : Activity
         WorkflowRow row = Row(context);
         WorkflowDesign graph = context.GetRequiredService<Catalog>().DesignFor(
             context.GetRequiredService<IBlockState>().BlockVersion(
-            context.ExecutionRunId()
-        )
-        )!;
+            context.ExecutionRunId()))!;
         await WorkflowCancellation.Complete(context, graph, row);
     }
 
     private async ValueTask ResumeSettlement(ActivityExecutionContext context)
     {
         if (!WorkflowCancellation.Settled(
-            context
-        ))
+            context))
             throw new InvalidOperationException(
-            "operations_not_settled"
-        );
+            "operations_not_settled");
         WorkflowDesign graph = context.GetRequiredService<Catalog>().DesignFor(
             context.GetRequiredService<IBlockState>().BlockVersion(
-            context.ExecutionRunId()
-        )
-        )!;
+            context.ExecutionRunId()))!;
         await CompleteSettlement(context, graph, Row(context));
     }
 
     private static async ValueTask CompleteSettlement(
         ActivityExecutionContext context,
         WorkflowDesign graph,
-        WorkflowRow row
-    )
+        WorkflowRow row)
     {
         BoundInputs inputs = Inputs(context, graph, row);
         if (inputs.Value is OperationalFailure failure)
@@ -157,18 +143,14 @@ public partial class WorkflowBlock : Activity
             execution.ActivityExecutionContexts.Any(
                 c => !ancestors.Contains(c.Id)
                     && c.Status is ActivityStatus.Pending or ActivityStatus.Running
-                        or ActivityStatus.Faulted
-            ))
+                        or ActivityStatus.Faulted))
             throw new InvalidOperationException("return_has_outstanding_execution");
         string run = context.ExecutionRunId();
         IRunDispatch dispatch = context.GetRequiredService<IRunDispatch>();
         if (dispatch.IsCancelling(
-            run
-        ) || dispatch.Ambiguous(
-            run
-        ) || context.GetRequiredService<IWorkflowInvocations>().HasUnsettledChildren(
-            run
-        ))
+            run) || dispatch.Ambiguous(
+            run) || context.GetRequiredService<IWorkflowInvocations>().HasUnsettledChildren(
+            run))
             throw new InvalidOperationException("return_has_unsettled_operations");
     }
 
@@ -176,8 +158,7 @@ public partial class WorkflowBlock : Activity
     protected virtual ValueTask<bool> Defer(
         ActivityExecutionContext context,
         WorkflowRow row,
-        string input
-    ) =>
+        string input) =>
         ValueTask.FromResult(false);
 
     /// <summary>Records and propagates a workflow activity failure.</summary>
@@ -186,8 +167,7 @@ public partial class WorkflowBlock : Activity
         WorkflowRow row,
         string reason,
         string code = "activity_failed",
-        string? diagnostic = null
-    )
+        string? diagnostic = null)
     {
         string run = c.ExecutionRunId();
         IBlockState db = c.GetRequiredService<IBlockState>();
@@ -197,8 +177,7 @@ public partial class WorkflowBlock : Activity
             row.Id,
             c.Id,
             "block.failed",
-            new { row.Title, reason }
-        );
+            new { row.Title, reason });
         if (reason is "child_uncertain" or "child_interrupted"
             || c.GetRequiredService<IRunDispatch>().IsCancelling(run))
             throw new InvalidOperationException("Child execution has not safely settled.");
@@ -209,25 +188,23 @@ public partial class WorkflowBlock : Activity
     protected static async ValueTask ResumeChecked(
         ActivityExecutionContext c,
         WorkflowRow row,
-        Func<ValueTask> resume
-    )
+        Func<ValueTask> resume)
     {
-        try { await resume(); }
+        try
+        {
+            await resume();
+        }
         catch (Exception error) when (KnownOperational(
-            error
-        ) && !c.CancellationToken.IsCancellationRequested)
+            error) && !c.CancellationToken.IsCancellationRequested)
         {
             await Fail(
                 c,
                 row,
                 error.GetType().Name,
                 error.Data.Contains(
-                "orux.value"
-            ) ? "contract_invalid" : "activity_failed",
+                "orux.value") ? "contract_invalid" : "activity_failed",
                 error.Data[
-                "orux.diagnostic"
-            ] as string
-            );
+                "orux.diagnostic"] as string);
         }
     }
 
@@ -241,24 +218,19 @@ public partial class WorkflowBlock : Activity
             c,
             row,
             c.GetRequiredService<IBlockState>().QuestionAnswer(
-            c.Id
-        )
-        )
-        );
+            c.Id)));
     }
 
     private static async ValueTask HumanAnswer(
         ActivityExecutionContext c,
         WorkflowRow row,
-        string answer
-    )
+        string answer)
     {
         string exit =
             row.Kind == "Text input"
                 ? "done"
                 : row.Routes.FirstOrDefault(
-                    r => r.Id == answer && r.Id is not ("failed" or "operational")
-                )?.Id
+                    r => r.Id == answer && r.Id is not ("failed" or "operational"))?.Id
                     ?? throw new InvalidDataException("invalid_choice");
         await Follow(c, row, answer, [exit]);
     }
@@ -268,8 +240,7 @@ public partial class WorkflowBlock : Activity
         ActivityExecutionContext c,
         WorkflowRow row,
         string output,
-        string[] exits
-    )
+        string[] exits)
     {
         IBlockState db = c.GetRequiredService<IBlockState>();
         string run = c.ExecutionRunId();
@@ -283,7 +254,8 @@ public partial class WorkflowBlock : Activity
         foreach (string exit in exits)
             typed.Output(row, exit).Validate(element, row.Id + "." + exit, Capacity.Current);
         catalog.Secrets.Reject(output);
-        foreach (string exit in exits) db.VisitOutput(c.Id, output, exit);
+        foreach (string exit in exits)
+            db.VisitOutput(c.Id, output, exit);
         WorkflowValues.Output(c, graph, row, exits, new Successful<JsonElement>(element));
 
         foreach (
@@ -309,8 +281,7 @@ public partial class WorkflowBlock : Activity
                     exit = route.Id,
                     route.Label,
                     destination = route.To,
-                }
-            );
+                });
         }
         await c.CompleteActivityWithOutcomesAsync(exits);
     }
@@ -319,20 +290,17 @@ public partial class WorkflowBlock : Activity
     {
         if (exits.Any(
             exit => exit is "operational" or "failed"
-            || !row.Routes.Any(r => r.Id == exit)
-        ))
+            || !row.Routes.Any(r => r.Id == exit)))
             throw new InvalidOperationException(
-                "An activity cannot publish success on an operational or undeclared outcome."
-            );
+                "An activity cannot publish success on an operational or undeclared outcome.");
         if (exits.Distinct().Count() != exits.Length ||
             (row.Kind == "Parallel"
                 ? !exits.ToHashSet().SetEquals(
-                    row.Routes.Where(r => r.Id is not ("failed" or "operational")).Select(r => r.Id)
-                )
+                    row.Routes.Where(r => r.Id is not ("failed" or "operational"))
+                        .Select(r => r.Id))
                 : exits.Length != 1))
             throw new InvalidDataException(
-                "Only Parallel may activate multiple execution outcomes."
-            );
+                "Only Parallel may activate multiple execution outcomes.");
     }
 
     private static string EncodeOutput(WorkflowRow row, string output, string[] exits) =>
@@ -346,8 +314,7 @@ public partial class WorkflowBlock : Activity
             "Text input"
             or "Managed Agent"
             or "Managed Inference" when row.ResponseSchema == null => JsonSerializer.Serialize(
-                output
-            ),
+                output),
             _ => output,
         };
     private static void CompleteReturn(
@@ -357,13 +324,11 @@ public partial class WorkflowBlock : Activity
         WorkflowRow row,
         string output,
         TypedWorkflow typed,
-        Catalog catalog
-    )
+        Catalog catalog)
     {
         if (row.Kind != "Return")
             throw new InvalidOperationException(
-            "Only Return completes a workflow."
-        );
+            "Only Return completes a workflow.");
         JsonElement returned = JsonSerializer.Deserialize<JsonElement>(output);
         typed.ReturnContract(row).Validate(returned, row.Id + ".return", Capacity.Current);
         catalog.Secrets.Reject(output);

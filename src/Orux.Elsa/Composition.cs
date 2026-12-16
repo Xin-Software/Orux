@@ -21,8 +21,7 @@ public sealed class CallWorkflow : WorkflowBlock
     protected override ValueTask<bool> Defer(
         ActivityExecutionContext context,
         WorkflowRow row,
-        string input
-    )
+        string input)
     {
         return BeginCall(context, row.Tools!.Single(), input, ResumeCall);
     }
@@ -33,8 +32,7 @@ public sealed class CallWorkflow : WorkflowBlock
         string binding,
         string input,
         Elsa.Workflows.ExecuteActivityDelegate resume,
-        bool tool = false
-    )
+        bool tool = false)
     {
         string bookmark = WorkflowCall.WaitId(context.ExecutionRunId(), context.Id);
         context
@@ -44,11 +42,9 @@ public sealed class CallWorkflow : WorkflowBlock
                 context.Id,
                 bookmark,
                 [new("direct", binding, input)],
-                tool
-            );
+                tool);
         context.CreateBookmark(
-            new CreateBookmarkArgs { BookmarkId = bookmark, Callback = resume }
-        );
+            new CreateBookmarkArgs { BookmarkId = bookmark, Callback = resume });
         return ValueTask.FromResult(true);
     }
 
@@ -71,13 +67,11 @@ public sealed class CallWorkflow : WorkflowBlock
                 throw new InvalidDataException("callable_unavailable");
             string outcome = WorkflowOutcome.PortId(
                 row.Id,
-                receipt.Outcome ?? throw new InvalidDataException("missing_callable_outcome")
-            );
+                receipt.Outcome ?? throw new InvalidDataException("missing_callable_outcome"));
             await ResumeChecked(
                 context,
                 row,
-                () => Follow(context, row, receipt.Output!, [outcome])
-            );
+                () => Follow(context, row, receipt.Output!, [outcome]));
         }
         else
             await Fail(context, Row(context), "child_" + receipt.State);

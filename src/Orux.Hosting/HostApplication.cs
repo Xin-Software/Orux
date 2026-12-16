@@ -32,8 +32,7 @@ public static class HostApplication
         IReadOnlySet<string>? resourceGrants = null,
         IReadOnlyList<IOruxModule>? modules = null,
         IReadOnlyDictionary<string, string?>? settings = null,
-        CancellationToken stoppingToken = default
-    )
+        CancellationToken stoppingToken = default)
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException();
@@ -59,8 +58,7 @@ public static class HostApplication
             builder,
             config,
             catalog,
-            token
-        );
+            token);
         ExecutionLimits limits = HostPolicy.Apply(config, catalog);
         string? fallback = HostPolicy.ConfigureLibrary(builder, config, catalog, directory);
         HostTelemetry.Configure(builder, config);
@@ -95,16 +93,14 @@ file static class HostConfiguration
 
     internal static IReadOnlyList<IOruxModule> Enabled(
         IConfiguration config,
-        IReadOnlyList<IOruxModule> modules
-    )
+        IReadOnlyList<IOruxModule> modules)
     {
         Capacity.Configure(key => config[key]);
         modules = modules
             .Where(
                 m =>
                     m is not IConfigurableModule module
-                    || config.GetValue($"Modules:{module.Section}:Enabled", true)
-            )
+                    || config.GetValue($"Modules:{module.Section}:Enabled", true))
             .ToArray();
         foreach (IConfigurableModule module in modules.OfType<IConfigurableModule>())
             module.ValidateConfiguration(config);
@@ -115,8 +111,7 @@ file static class HostConfiguration
         WebApplicationBuilder builder,
         IConfiguration config,
         Catalog? capabilities,
-        IReadOnlySet<string>? resourceGrants
-    )
+        IReadOnlySet<string>? resourceGrants)
     {
         int slots = int.Parse(config["ORUX_EXECUTION_SLOTS"] ?? "1");
         if (slots is < 1 or > 8)
@@ -126,12 +121,10 @@ file static class HostConfiguration
         builder.Services.AddSingleton(catalog);
         catalog.Access.Configure(Protocol.Owner, resourceGrants);
         builder.Logging.SetMinimumLevel(
-            Enum.Parse<LogLevel>(config["ORUX_LOG_LEVEL"] ?? "Warning", true)
-        );
+            Enum.Parse<LogLevel>(config["ORUX_LOG_LEVEL"] ?? "Warning", true));
         builder.Logging.AddFilter(
             "Elsa.Workflows.Middleware.Activities.ExceptionHandlingMiddleware",
-            LogLevel.None
-        );
+            LogLevel.None);
         return catalog;
     }
 
@@ -143,8 +136,7 @@ file static class HostConfiguration
         else
             Directory.CreateDirectory(
                 directory,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-            );
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         if (
             !OperatingSystem.IsWindows()
             && (File.GetUnixFileMode(directory) & (UnixFileMode)63) != 0
@@ -158,15 +150,13 @@ file static class HostConfiguration
         IConfiguration config,
         Catalog catalog,
         string directory,
-        IReadOnlyList<IOruxModule> modules
-    )
+        IReadOnlyList<IOruxModule> modules)
     {
         foreach (string gate in new[] { "choice", "text", "structured" })
             catalog.Register(gate, $"orux-{gate}-v2");
         builder.Services.AddSingleton<IWorkflowInvocations>(
             sp =>
-                sp.GetRequiredService<RunStore>()
-        );
+                sp.GetRequiredService<RunStore>());
         foreach (IOruxModule module in modules)
             module.Configure(builder.Services, catalog, directory, config);
     }
@@ -195,8 +185,7 @@ file static class HostCredentials
     {
         if (!BearerToken.Valid(config["ORUX_TOKEN"]))
             throw new InvalidOperationException(
-                "Set ORUX_TOKEN to a random 32–256 character bearer token"
-            );
+                "Set ORUX_TOKEN to a random 32–256 character bearer token");
         return Secret(catalog, config, "ORUX_TOKEN");
     }
 
@@ -205,8 +194,7 @@ file static class HostCredentials
         string? value = config[name];
         if (value is not { Length: >= 32 and <= 256 })
             throw new InvalidOperationException(
-                $"Set {name} to a random token of 32–256 characters"
-            );
+                $"Set {name} to a random token of 32–256 characters");
         catalog.Secrets.Register(value);
         return SHA256.HashData(Encoding.UTF8.GetBytes(value));
     }
@@ -215,8 +203,7 @@ file static class HostCredentials
         WebApplicationBuilder builder,
         IConfiguration config,
         Catalog catalog,
-        byte[] token
-    )
+        byte[] token)
     {
         string? eventSecret = config["ORUX_EVENT_SECRET"];
         string source = config["ORUX_EVENT_SOURCE"] ?? "configured-source";
@@ -238,14 +225,11 @@ file static class HostCredentials
                 "wait-event",
                 sp.GetRequiredService<RunStore>().EventValue,
                 "Wait for event",
-                sp.GetRequiredService<RunStore>().HasEventReceipt
-            )
-            );
+                sp.GetRequiredService<RunStore>().HasEventReceipt));
             ingress = new EventIngress(
                 source,
                 new[] { eventSecret, previous }.OfType<string>().ToArray(),
-                tokenHash
-            );
+                tokenHash);
             catalog.Register("wait-event", "orux-wait-event-v2");
         }
         var skills = new Skills(config["ORUX_SKILLS"]);
@@ -254,8 +238,12 @@ file static class HostCredentials
         builder.Services.AddSingleton(new Profiles(config["ORUX_PROFILES"], skills, catalog));
         if (ingress != null)
             catalog.AddResource(
-                new Resource("event-subscription", source, 1, "v1", "Signed external event source")
-            );
+                new Resource(
+                    "event-subscription",
+                    source,
+                    1,
+                    "v1",
+                    "Signed external event source"));
         if (skills.Metadata.Any())
             catalog.Register("skill", "orux-skill-v2");
         return ingress;
@@ -264,8 +252,7 @@ file static class HostCredentials
     private static byte[]? EventToken(
         IConfiguration config,
         Catalog catalog,
-        byte[] token
-    )
+        byte[] token)
     {
         var hashes = new List<byte[]> { token };
         byte[]? tokenHash = null;
@@ -324,8 +311,7 @@ file static class HostCredentials
                     ctx.Response.StatusCode = 400;
                     await ctx.Response.WriteAsJsonAsync(new { error = "invalid_json" });
                 }
-            }
-        );
+            });
     }
 
     private static void Authenticate(HttpContext ctx, byte[] token)
@@ -348,46 +334,37 @@ file static class HostPolicy
             config["ORUX_LIMITS"] != null
                 ? ExecutionLimits.Load(config["ORUX_LIMITS"])
                 : ExecutionLimits.Validate(
-                    config.GetSection("Limits").Get<ExecutionLimits>() ?? new()
-                );
+                    config.GetSection("Limits").Get<ExecutionLimits>() ?? new());
         string policyDigest = Convert.ToHexStringLower(
-            SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(limits))
-        );
+            SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(limits)));
         catalog.AddResource(
             new Resource(
                 "execution-policy",
                 "default",
                 1,
                 policyDigest,
-                "Run-level resource limits"
-            )
-        );
+                "Run-level resource limits"));
         if (config["ORUX_INVOCATION_LIMITS"] != null || config.GetSection("Invocation").Exists())
         {
             catalog.CallLimits = config["ORUX_INVOCATION_LIMITS"] is { } path
                 ? InvocationLimits.Load(path)
                 : InvocationLimits.Validate(
-                    config.GetSection("Invocation").Get<InvocationLimits>()!
-                );
+                    config.GetSection("Invocation").Get<InvocationLimits>()!);
             catalog.AddResource(
                 new(
                     "execution-policy",
                     "invocations",
                     1,
                     Convert.ToHexStringLower(
-                        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(catalog.CallLimits))
-                    ),
-                    "Workflow invocation limits"
-                )
-            );
+                        SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(catalog.CallLimits))),
+                    "Workflow invocation limits"));
         }
         CallableWorkflow.Load(catalog, config["ORUX_CALLABLES"]);
         catalog.SealPolicy(
             catalog
                 .Resources.SingleOrDefault(r => r.Type == "endpoint" && r.Id == "delegation")
                 ?.Revision,
-            limits
-        );
+            limits);
         return limits;
     }
 
@@ -395,8 +372,7 @@ file static class HostPolicy
         WebApplicationBuilder builder,
         IConfiguration config,
         Catalog catalog,
-        string directory
-    )
+        string directory)
     {
         string? workflows = config["ORUX_WORKFLOWS"];
         catalog.ShowExamples = config["ORUX_EXAMPLE_WORKFLOWS"] == "1";
@@ -408,9 +384,7 @@ file static class HostPolicy
         builder.Services.AddSingleton(
             new WorkflowDirectory(
                 Path.GetFullPath(workflows ?? Path.Combine(directory, "workflows")),
-                capacity
-            )
-        );
+                capacity));
         builder.Services.AddSingleton<WorkflowLibrary>();
         return config["ORUX_DEFAULT_WORKFLOW"];
     }
@@ -427,8 +401,7 @@ file static class HostTelemetry
                 k.Limits.MaxRequestBodySize = Capacity.Current.TransportBytes;
                 k.Limits.MaxConcurrentConnections = 64;
                 k.Limits.MaxConcurrentUpgradedConnections = 32;
-            }
-        );
+            });
         OpenTelemetryBuilder telemetry = builder
             .Services.AddOpenTelemetry()
             .ConfigureResource(r => r.AddService("orux"));
@@ -440,10 +413,8 @@ file static class HostTelemetry
                 if (export)
                     t.AddOtlpExporter(
                         o =>
-                            o.Endpoint = new Uri(config["OTEL_EXPORTER_OTLP_ENDPOINT"]!)
-                    );
-            }
-        );
+                            o.Endpoint = new Uri(config["OTEL_EXPORTER_OTLP_ENDPOINT"]!));
+            });
         telemetry.WithMetrics(
             m =>
             {
@@ -451,10 +422,8 @@ file static class HostTelemetry
                 if (export)
                     m.AddOtlpExporter(
                         o =>
-                            o.Endpoint = new Uri(config["OTEL_EXPORTER_OTLP_ENDPOINT"]!)
-                    );
-            }
-        );
+                            o.Endpoint = new Uri(config["OTEL_EXPORTER_OTLP_ENDPOINT"]!));
+            });
     }
 }
 
@@ -463,8 +432,7 @@ file static class WorkflowEngine
     internal static IModule Configure(
         WebApplicationBuilder builder,
         IReadOnlyList<IOruxModule> modules,
-        EventIngress? ingress
-    )
+        EventIngress? ingress)
     {
         builder.Services.AddSingleton<PipelineContributor, ActivityEvidence>();
         builder.Services.AddSingleton<PipelineContributor, FlowchartExecution>();
@@ -475,12 +443,11 @@ file static class WorkflowEngine
         // either loads state. The local client alone permits competing checkpoint writes.
         elsa.Configure<CompletionWorkerFeature>();
         builder.Services.Configure<Elsa.Common.DistributedHosting.DistributedLockingOptions>(
-            options => options.AllowLocalLockProviderInDistributedRuntime = true
-        ); // Orux remains a single-host SQLite server.
+            // Orux remains a single-host SQLite server.
+            options => options.AllowLocalLockProviderInDistributedRuntime = true);
         elsa.UseWorkflows(
             w =>
-                w.WithDefaultWorkflowExecutionPipeline().WithDefaultActivityExecutionPipeline()
-        );
+                w.WithDefaultWorkflowExecutionPipeline().WithDefaultActivityExecutionPipeline());
         elsa.AddActivity<Elsa.Workflows.Activities.Workflow>();
         elsa.AddActivity<Elsa.Workflows.Activities.Sequence>();
         elsa.AddActivity<Elsa.Workflows.Activities.Parallel>();
@@ -502,9 +469,7 @@ file static class WorkflowEngine
                     [],
                     ["result"],
                     InputSchema: JsonSerializer.SerializeToElement(new { type = "null" }),
-                    OutputSchema: JsonSerializer.SerializeToElement(new { type = "string" })
-                )
-            );
+                    OutputSchema: JsonSerializer.SerializeToElement(new { type = "string" })));
         foreach (IOruxModule module in modules)
             module.RegisterActivities(elsa);
         elsa.AddAuthorableActivity<ReadSkill>();
@@ -518,8 +483,7 @@ file static class EngineStorage
         WebApplicationBuilder builder,
         IConfiguration config,
         string connection,
-        IModule elsa
-    )
+        IModule elsa)
     {
         elsa.UseDapper(
             store =>
@@ -533,12 +497,9 @@ file static class EngineStorage
                             .ScanIn(
                                 typeof(Elsa.Persistence.Dapper.Migrations.Management.Initial)
                                     .Assembly,
-                                typeof(WorkflowParentIndex).Assembly
-                            )
-                            .For.Migrations()
-                );
-            }
-        );
+                                typeof(WorkflowParentIndex).Assembly)
+                            .For.Migrations());
+            });
         elsa.UseWorkflowManagement(
             management =>
             {
@@ -546,10 +507,8 @@ file static class EngineStorage
                 // Orux owns public execution records. Optional native payloads stay excluded;
                 // operationResult remains mandatory even when log output capture is off.
                 management.SetDefaultLogPersistenceMode(
-                    Elsa.Workflows.LogPersistence.LogPersistenceMode.Exclude
-                );
-            }
-        );
+                    Elsa.Workflows.LogPersistence.LogPersistenceMode.Exclude);
+            });
         elsa.UseWorkflowRuntime(runtime => runtime.UseDapper());
         elsa.Apply();
         if (!bool.Parse(config["ORUX_ENGINE_DIAGNOSTICS"] ?? "false"))
@@ -573,8 +532,7 @@ internal static class HostStorage
             Path.Combine(directory, "writer.lock"),
             FileMode.OpenOrCreate,
             FileAccess.ReadWrite,
-            FileShare.None
-        );
+            FileShare.None);
 
     internal static string Connection(string directory)
     {
@@ -587,22 +545,19 @@ internal static class HostStorage
                     DataSource = database,
                     Mode = SqliteOpenMode.ReadOnly,
                     Pooling = false,
-                }.ToString()
-            );
+                }.ToString());
             existing.Open();
             using SqliteCommand schema = existing.CreateCommand();
             schema.CommandText = "SELECT 1 FROM sqlite_schema WHERE name='__EFMigrationsHistory'";
             if (schema.ExecuteScalar() != null)
                 throw new InvalidDataException(
                     "EF workflow database detected. "
-                        + "Start the Dapper host with a fresh ORUX_STATE directory."
-                );
+                        + "Start the Dapper host with a fresh ORUX_STATE directory.");
         }
         else if (File.Exists(Path.Combine(directory, "orux.db")))
             throw new InvalidDataException(
                 "Application ledger without its Elsa database. "
-                    + "Restore the pair or use a fresh ORUX_STATE directory."
-            );
+                    + "Restore the pair or use a fresh ORUX_STATE directory.");
         return new SqliteConnectionStringBuilder { DataSource = database }.ToString();
     }
 
@@ -611,8 +566,7 @@ internal static class HostStorage
         IConfiguration config,
         Catalog catalog,
         string directory,
-        ExecutionLimits limits
-    )
+        ExecutionLimits limits)
     {
         int databaseMiB = int.Parse(config["ORUX_DATABASE_MIB"] ?? "512");
         builder.Services.AddSingleton<ActiveRunRegistry>();
@@ -623,20 +577,16 @@ internal static class HostStorage
             databaseMiB,
             catalog,
             sp.GetRequiredService<ActiveRunRegistry>(),
-            bool.Parse(config["ORUX_CAPTURE_EVIDENCE"] ?? "true")
-        )
-        );
+            bool.Parse(config["ORUX_CAPTURE_EVIDENCE"] ?? "true")));
         builder.Services.AddSingleton<IRunAdmission>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<ISessionStore>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<IResourceAccounting>(
             sp =>
-                sp.GetRequiredService<RunStore>().Accounting
-        );
+                sp.GetRequiredService<RunStore>().Accounting);
         builder.Services.AddSingleton<IExecutionRecords>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<IWorkflowDefinitions>(
             sp =>
-                sp.GetRequiredService<RunStore>().Definitions
-        );
+                sp.GetRequiredService<RunStore>().Definitions);
         builder.Services.AddSingleton<IHumanInteractions>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<IRunDispatch>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<IBlockState>(sp => sp.GetRequiredService<RunStore>());
@@ -653,8 +603,7 @@ file static class ServiceRoutes
     internal static void Map(
         WebApplication app,
         IReadOnlyList<IOruxModule> modules,
-        EventIngress? ingress
-    )
+        EventIngress? ingress)
     {
         foreach (IHttpModule module in modules.OfType<IHttpModule>())
             module.MapEndpoints(app);
@@ -662,8 +611,8 @@ file static class ServiceRoutes
             app.MapPost(
                 "/v1/events",
                 (HttpContext ctx, RunStore db, Execution execution) =>
-                    execution.Ready ? ingress.Receive(ctx, db) : throw new ApiError(503, "starting")
-            );
+                    execution.Ready
+                        ? ingress.Receive(ctx, db) : throw new ApiError(503, "starting"));
         app.MapPost("/v1/runs/{id}/reconcile", Recovery.Reconcile);
         app.MapGet("/health/live", () => Results.Ok());
         app.MapMethods(
@@ -673,8 +622,7 @@ file static class ServiceRoutes
             {
                 ctx.Response.Headers["X-Orux-Pid"] = Environment.ProcessId.ToString();
                 return execution.Ready ? Results.Ok() : Results.StatusCode(503);
-            }
-        );
+            });
     }
 
     internal static void MapResources(WebApplication app, Catalog catalog, TypeAdministration types)
@@ -687,13 +635,11 @@ file static class ServiceRoutes
                         context.RequestServices.GetRequiredService<RunStore>()
                             .RefreshEnvironments();
                     await next();
-                }
-            );
+                });
         app.MapGet(
             "/v1/models/{provider}",
             (HttpContext ctx, string provider, bool? refresh) =>
-                Protocol.DiscoverModels(ctx, catalog, provider, refresh == true)
-        );
+                Protocol.DiscoverModels(ctx, catalog, provider, refresh == true));
         app.MapGet(
             "/v1/types/{id}/dependencies",
             (string id) =>
@@ -701,14 +647,12 @@ file static class ServiceRoutes
                 if (!WorkflowDesign.Identifier(id))
                     throw new ApiError(422, "invalid_type_id");
                 return types.References(id);
-            }
-        );
+            });
         app.MapGet("/v1/types", () => catalog.Types);
         app.MapPost(
             "/v1/types/{action}",
             (string action, JsonElement data) =>
-                types.Manage(action, data)
-        );
+                types.Manage(action, data));
         app.MapGet(
             "/v1/resources",
             (string? type, int? offset, int? limit) =>
@@ -720,32 +664,27 @@ file static class ServiceRoutes
                     .Where(r => type == null || r.Type == type)
                     .Skip(offset ?? 0)
                     .Take(limit ?? 128);
-            }
-        );
+            });
         app.MapGet(
             "/v1/runs/{id}/resources",
-            (string id, RunStore db) => db.Resolved(Protocol.Owner, id)
-        );
+            (string id, RunStore db) => db.Resolved(Protocol.Owner, id));
         app.MapGet(
             "/v1/capabilities",
-            () => Protocol.Capabilities(catalog)
-        );
+            () => Protocol.Capabilities(catalog));
     }
 
     internal static void MapMetrics(WebApplication app)
     {
         app.MapGet(
             "/v1/runs/{id}/metrics",
-            (RunStore db, string id) => db.Metrics(Protocol.Owner, id)
-        );
+            (RunStore db, string id) => db.Metrics(Protocol.Owner, id));
         app.MapPost(
             "/v1/runs/{id}/metrics",
             async (HttpContext ctx, RunStore db, string id) =>
             {
                 using JsonDocument document = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
-                    cancellationToken: ctx.RequestAborted
-                );
+                    cancellationToken: ctx.RequestAborted);
                 JsonElement data = document.RootElement;
                 Fields.Object(data, "name", "value");
                 if (
@@ -758,80 +697,65 @@ file static class ServiceRoutes
                     Protocol.Owner,
                     id,
                     Fields.Text(data, "name", 48) ?? "",
-                    value
-                );
-            }
-        );
+                    value);
+            });
         app.MapGet(
             "/v1/history",
             (RunStore db, string workflow, int? limit) =>
-                db.History(Protocol.Owner, workflow, limit ?? 16)
-        );
+                db.History(Protocol.Owner, workflow, limit ?? 16));
         app.MapGet(
             "/v1/runs/{id}/annotations",
-            (RunStore db, string id) => db.Annotations(Protocol.Owner, id)
-        );
+            (RunStore db, string id) => db.Annotations(Protocol.Owner, id));
         app.MapPost(
             "/v1/runs/{id}/annotations",
             async (HttpContext ctx, RunStore db, string id) =>
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
-                    cancellationToken: ctx.RequestAborted
-                );
+                    cancellationToken: ctx.RequestAborted);
                 Fields.Object(body.RootElement, "note");
                 return db.Annotate(
                     Protocol.Owner,
                     id,
                     Fields.Text(body.RootElement, "note", 512)
-                        ?? throw new ApiError(422, "missing_note")
-                );
-            }
-        );
+                        ?? throw new ApiError(422, "missing_note"));
+            });
         app.MapGet(
             "/v1/executions/{id}/children",
             (string id, RunStore db, string? after, int? limit) =>
-                db.ChildInvocations(Protocol.Owner, id, after, limit ?? 50)
-        );
+                db.ChildInvocations(Protocol.Owner, id, after, limit ?? 50));
         app.MapGet(
             "/v1/runs/{id}/usage",
             (string id, bool? inclusive, IResourceAccounting db) =>
-                db.GetUsage(Protocol.Owner, id, inclusive ?? true)
-        );
+                db.GetUsage(Protocol.Owner, id, inclusive ?? true));
     }
 
     internal static void MapSessions(WebApplication app, string? fallback, Catalog catalog)
     {
         app.MapGet(
             "/v1/sessions",
-            (ISessionStore db) => db.Sessions(Protocol.Owner)
-        );
+            (ISessionStore db) => db.Sessions(Protocol.Owner));
         app.MapGet(
             "/v1/sessions/{id}",
-            (string id, ISessionStore db) => db.Session(Protocol.Owner, id)
-        );
+            (string id, ISessionStore db) => db.Session(Protocol.Owner, id));
         app.MapPost(
             "/v1/sessions",
             async (HttpContext ctx, ISessionStore db) =>
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
-                    cancellationToken: ctx.RequestAborted
-                );
+                    cancellationToken: ctx.RequestAborted);
                 return Protocol.CreateSession(db, Protocol.Owner, body.RootElement, fallback);
-            }
-        );
+            });
         app.MapPost(
             "/v1/workflows/manage/{action}",
             async (HttpContext ctx, string action, WorkflowLibrary library) =>
             {
                 using JsonDocument doc = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
-                    cancellationToken: ctx.RequestAborted
-                );
+                    cancellationToken: ctx.RequestAborted);
                 return await library.Manage(action, doc.RootElement, Protocol.Owner);
-            }
-        );
+            });
         app.MapGet("/v1/workflows", () => Protocol.Workflows(catalog));
     }
 }
@@ -847,23 +771,19 @@ file static class ExecutionRoutes
                 string? after,
                 int? limit,
                 string? workflow,
-                string? status
-            ) => db.Executions(Protocol.Owner, after, limit ?? 50, workflow, status)
-        );
+                string? status) =>
+                    db.Executions(Protocol.Owner, after, limit ?? 50, workflow, status));
         app.MapGet(
             "/v1/executions/{id}",
-            (RunStore db, string id) => db.Execution(Protocol.Owner, id)
-        );
+            (RunStore db, string id) => db.Execution(Protocol.Owner, id));
         app.MapGet(
             "/v1/executions/{id}/occurrences",
             (RunStore db, string id, string? after, int? limit) =>
-                db.Occurrences(Protocol.Owner, id, after, limit ?? 50)
-        );
+                db.Occurrences(Protocol.Owner, id, after, limit ?? 50));
         app.MapGet(
             "/v1/executions/{id}/occurrences/{occurrence}",
             (RunStore db, string id, string occurrence) =>
-                db.Occurrence(Protocol.Owner, id, occurrence)
-        );
+                db.Occurrence(Protocol.Owner, id, occurrence));
         app.MapGet(
             "/v1/executions/{id}/occurrences/{occurrence}/evidence/{direction}/{port}",
             (
@@ -871,37 +791,30 @@ file static class ExecutionRoutes
                 string id,
                 string occurrence,
                 string direction,
-                string port
-            ) => db.EvidenceValue(Protocol.Owner, id, occurrence, direction, port)
-        );
+                string port) => db.EvidenceValue(Protocol.Owner, id, occurrence, direction, port));
         app.MapGet(
             "/v1/executions/{id}/models",
             (RunStore db, string id, string? after, int? limit) =>
-                db.ModelInvocations(Protocol.Owner, id, after, limit ?? 50)
-        );
+                db.ModelInvocations(Protocol.Owner, id, after, limit ?? 50));
         app.MapGet(
             "/v1/executions/{id}/models/{invocation}/evidence/{direction}",
             (RunStore db, string id, string invocation, string direction) =>
-                db.ModelEvidence(Protocol.Owner, id, invocation, direction)
-        );
+                db.ModelEvidence(Protocol.Owner, id, invocation, direction));
         app.MapGet(
             "/v1/executions/{id}/tools/{invocation}/evidence",
             (RunStore db, string id, string invocation) =>
-                db.ToolEvidence(Protocol.Owner, id, invocation)
-        );
+                db.ToolEvidence(Protocol.Owner, id, invocation));
         app.MapPost(
             "/v1/executions/{id}/expire-evidence",
             (RunStore db, string id) =>
             {
                 db.ExpireEvidence(Protocol.Owner, id);
                 return new { expired = true };
-            }
-        );
+            });
         app.MapGet(
             "/v1/executions/{id}/tools",
             (RunStore db, string id, string? after, int? limit) =>
-                db.ToolInvocations(Protocol.Owner, id, after, limit ?? 50)
-        );
+                db.ToolInvocations(Protocol.Owner, id, after, limit ?? 50));
     }
 
     internal static void MapRuns(WebApplication app, string? fallback)
@@ -909,16 +822,14 @@ file static class ExecutionRoutes
         app.MapGet("/v1/runs", (IRunAdmission db) => db.List(Protocol.Owner));
         app.MapGet(
             "/v1/runs/{id}",
-            (string id, IRunAdmission db) => db.Get(Protocol.Owner, id)
-        );
+            (string id, IRunAdmission db) => db.Get(Protocol.Owner, id));
         app.MapPost(
             "/v1/runs",
             async (HttpContext ctx, IRunAdmission db) =>
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
-                    cancellationToken: ctx.RequestAborted
-                );
+                    cancellationToken: ctx.RequestAborted);
                 Run run = db.Admit(
                     Protocol.Owner,
                     Submission.Parse(
@@ -926,43 +837,34 @@ file static class ExecutionRoutes
                         ctx.Request.Headers["Idempotency-Key"].FirstOrDefault(),
                         fallback,
                         db,
-                        Protocol.Owner
-                    )
-                );
+                        Protocol.Owner));
                 return Results.Accepted($"/v1/runs/{run.RunId}", run);
-            }
-        );
+            });
         app.MapPost(
             "/v1/runs/{id}/cancel",
-            (string id, IRunAdmission db) => db.Cancel(Protocol.Owner, id)
-        );
+            (string id, IRunAdmission db) => db.Cancel(Protocol.Owner, id));
         app.MapGet("/v1/executions/{id}/changes", ExecutionChanges.Stream);
         app.MapGet(
             "/v1/interactions",
             (string? runId, IHumanInteractions db) =>
-                db.Interactions(Protocol.Owner, run: runId)
-        );
+                db.Interactions(Protocol.Owner, run: runId));
         app.MapGet(
             "/v1/interactions/{id}",
             (string id, RunStore db) =>
-                Protocol.Interaction(db, Protocol.Owner, id)
-        );
+                Protocol.Interaction(db, Protocol.Owner, id));
         app.MapPost(
             "/v1/interactions/{id}/respond",
             async (HttpContext ctx, string id, RunStore db) =>
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
-                    cancellationToken: ctx.RequestAborted
-                );
+                    cancellationToken: ctx.RequestAborted);
                 return Protocol.Respond(
                     db,
                     id,
                     body.RootElement,
-                    Protocol.Owner
-                );
-            }
-        );
+                    Protocol.Owner);
+            });
         app.MapGet("/v1/ws", (HttpContext ctx, RunStore db) => Protocol.Socket(ctx, db, fallback));
     }
 }

@@ -21,8 +21,7 @@ public sealed class StoreTests : IDisposable
     }
 
     private Run Admit(
-        string key = "test"
-    ) => store.Admit(
+        string key = "test") => store.Admit(
         "owner",
         new Submission(
         "echo",
@@ -30,9 +29,7 @@ public sealed class StoreTests : IDisposable
         "hello",
         key,
         null,
-        key
-    )
-    );
+        key));
 
     /// <summary>One faulty observer cannot undo or interrupt cancellation.</summary>
     [Fact]
@@ -45,8 +42,7 @@ public sealed class StoreTests : IDisposable
         using ActiveRunRegistry.Lease first = active.RegisterOperation(run.RunId, "first", default);
         using ActiveRunRegistry.Lease other = active.RegisterOperation(run.RunId, "next", default);
         using CancellationTokenRegistration callback = first.Token.Register(
-            () => throw new InvalidOperationException()
-        );
+            () => throw new InvalidOperationException());
         Assert.Equal("cancelling", ledger.Cancel("owner", run.RunId).State);
         Assert.True(other.Token.IsCancellationRequested);
         Assert.Equal("cancelling", ledger.Get("owner", run.RunId).State);
@@ -72,8 +68,7 @@ public sealed class StoreTests : IDisposable
                 "none",
                 "none",
                 10,
-                true
-            ),
+                true),
         };
         store.Catalog.AddResource(tool);
         JsonElement arguments = JsonSerializer.Deserialize<JsonElement>("{}");
@@ -89,18 +84,14 @@ public sealed class StoreTests : IDisposable
                     question,
                     Assert.Single(
                     store.Interactions(
-                    "owner"
-                ),
-                    i => i.State == "pending"
-                ).InteractionId
-                );
+                    "owner"),
+                    i => i.State == "pending").InteractionId);
                 store.Respond("owner", question, "approve", 1, "answer-" + index);
                 Assert.Equal("visit", store.ResolvedVisit(run.RunId, ["visit"]));
                 using var operation = new OperationScope(
                     run.RunId,
                     "visit",
-                    CancellationToken.None
-                );
+                    CancellationToken.None);
                 string call = store.BeginLocalCall(run.RunId, "approved");
                 using (new ToolInvocationScope(index == 1 ? "operation-0" : "unrelated"))
                     Assert.Throws<InvalidOperationException>(
@@ -108,23 +99,23 @@ public sealed class StoreTests : IDisposable
                         run.RunId,
                         call,
                         tool,
-                        arguments
-                    )
-                    );
+                        arguments));
                 using (new ToolInvocationScope(
-                    question
-                )) store.ConsumeToolApproval(
+                    question))
+                    store.ConsumeToolApproval(
                     run.RunId,
                     call,
                     tool,
-                    arguments
-                );
+                    arguments);
                 store.EndLocalCall(run.RunId, call, true);
                 Assert.Null(store.ResolvedVisit(run.RunId, ["visit"]));
             }
             Assert.Equal(2, store.Interactions("owner").Count);
         }
-        finally { store.Catalog.CurrentBlock.Value = null; }
+        finally
+        {
+            store.Catalog.CurrentBlock.Value = null;
+        }
     }
 
     /// <summary>Checks capability and budget enforcement for suspended work.</summary>
@@ -160,13 +151,11 @@ public sealed class StoreTests : IDisposable
             "run",
             CancellationToken.None,
             null,
-            interruptible: false
-        );
+            interruptible: false);
         using ActiveRunRegistry.Lease operation = registry.RegisterOperation(
             "run",
             "operation",
-            CancellationToken.None
-        );
+            CancellationToken.None);
         registry.Signal("run");
         Assert.True(operation.Token.IsCancellationRequested);
         Assert.False(reconciliation.Token.IsCancellationRequested);
@@ -188,27 +177,20 @@ public sealed class StoreTests : IDisposable
             100,
             [new(
             "system",
-            "Use private-key"
-        ), new(
+            "Use private-key"), new(
             "user",
-            prompt
-        ),
+            prompt),
             new(
                 "tool",
                 "Tool result",
                 JsonSerializer.SerializeToElement(
-                new { result = "key-with-\"-quote" }
-            )
-            )]
-        );
+                new { result = "key-with-\"-quote" }))]);
         JsonElement parts = JsonSerializer.SerializeToElement(
             store.ModelEvidence(
             "owner",
             run,
             attempt,
-            "request"
-        ).Value
-        );
+            "request").Value);
         Assert.Equal("Use [redacted]", parts[0].GetProperty("text").GetString());
         Assert.Equal(prompt, parts[1].GetProperty("text").GetString());
         Assert.Equal("[redacted]", parts[2].GetProperty("data").GetProperty("result").GetString());
@@ -218,21 +200,15 @@ public sealed class StoreTests : IDisposable
             () => store.ModelEvidence(
             "owner",
             Admit(
-            "other"
-        ).RunId,
+            "other").RunId,
             attempt,
-            "request"
-        )
-        );
+            "request"));
         Assert.DoesNotContain(
             "example",
             JsonSerializer.Serialize(
             store.ModelInvocations(
             "owner",
-            run
-        )
-        )
-        );
+            run)));
     }
 
     /// <summary>Checks that publish failure rolls back revision history.</summary>
@@ -253,12 +229,9 @@ public sealed class StoreTests : IDisposable
             new WorkflowFileReference(
             file.Id,
             file.Version,
-            file.Path
-        ),
+            file.Path),
             Assert.Single(
-            definitions.Files()
-        )
-        );
+            definitions.Files()));
         Assert.Equal(file.Body, definitions.RevisionBody(file.Version));
     }
 
@@ -282,8 +255,7 @@ public sealed class StoreTests : IDisposable
     {
         using var store = new RunStore(
             Path.Combine(dir.FullName, "concurrent.db"),
-            new ExecutionLimits(CumulativeInput: 65536, ReuseSettledReservations: false)
-        );
+            new ExecutionLimits(CumulativeInput: 65536, ReuseSettledReservations: false));
         string id = store
             .Admit("owner", new("echo", "orux-echo-v1", "hello", "test", null, "test"))
             .RunId;
@@ -303,10 +275,7 @@ public sealed class StoreTests : IDisposable
             {
                 return 0;
             }
-        }
-        )
-        )
-        );
+        })));
         Assert.InRange(calls.Sum(), 1, 4);
         Usage usage = store.GetUsage("owner", id);
         Assert.Equal(calls.Sum(), usage.Calls);
@@ -330,10 +299,7 @@ public sealed class StoreTests : IDisposable
             Assert.Single(
             store.ModelInvocations(
             "owner",
-            run.RunId
-        ).Items
-        ).Status
-        );
+            run.RunId).Items).Status);
         Assert.Equal(12, store.GetUsage("owner", run.RunId).ReportedInput);
     }
 
@@ -345,28 +311,24 @@ public sealed class StoreTests : IDisposable
     {
         using var db = new RunStore(
             Path.Combine(dir.FullName, "estimate.db"),
-            new ExecutionLimits(CumulativeInput: 500, ReuseSettledReservations: reuse)
-        );
+            new ExecutionLimits(CumulativeInput: 500, ReuseSettledReservations: reuse));
         string id = db.Admit(
             "owner",
-            new("echo", "orux-echo-v1", "hello", "test", null, "test")
-        ).RunId;
+            new("echo", "orux-echo-v1", "hello", "test", null, "test")).RunId;
         db.Next();
         string attempt = db.Reserve(id, 80, 10);
         Assert.True(db.Settle(id, attempt, 400, 1, estimatedInput: true));
         Assert.True(db.Settle(id, attempt, 400, 1, estimatedInput: true));
         Assert.Equal(
             "input_budget_limit",
-            Assert.Throws<InvalidOperationException>(() => db.Reserve(id, 101, 10)).Message
-        );
+            Assert.Throws<InvalidOperationException>(() => db.Reserve(id, 101, 10)).Message);
         string last = db.Reserve(id, 100, 10);
         Assert.True(db.Settle(id, last, 110, 1, estimatedInput: true));
         Assert.Equal(510, db.GetUsage("owner", id).ReportedInput);
         Assert.Equal(0, db.GetUsage("owner", id).Unsettled);
         Assert.Equal(
             "input_budget_limit",
-            Assert.Throws<InvalidOperationException>(() => db.Reserve(id, 1, 1)).Message
-        );
+            Assert.Throws<InvalidOperationException>(() => db.Reserve(id, 1, 1)).Message);
     }
 
     /// <summary>Checks that only confirmed usage releases reserved capacity.</summary>
@@ -383,8 +345,7 @@ public sealed class StoreTests : IDisposable
         Assert.Equal(12000, store.GetUsage("owner", run).ReportedInput);
         Assert.Equal(
             "provider_call_limit",
-            Assert.Throws<InvalidOperationException>(() => store.Reserve(run, 1, 1)).Message
-        );
+            Assert.Throws<InvalidOperationException>(() => store.Reserve(run, 1, 1)).Message);
     }
 
     /// <summary>Checks that a budget overshoot blocks further attempts.</summary>
@@ -405,8 +366,7 @@ public sealed class StoreTests : IDisposable
     {
         store.SetDefault("owner", "echo");
         using JsonDocument doc = JsonDocument.Parse(
-            """{"input":{"prompt":"test"},"idempotencyKey":"abc"}"""
-        );
+            """{"input":{"prompt":"test"},"idempotencyKey":"abc"}""");
         Submission Parse() => Submission.Parse(doc.RootElement, null, null, store, "owner");
         Run run = store.Admit("owner", Parse());
         store.SetDefault("owner", "confirm");
@@ -419,12 +379,12 @@ public sealed class StoreTests : IDisposable
     public void RecordPaginationPreservesOccurrencesWithoutEventReplay()
     {
         string id = Admit().RunId;
-        for (int i = 0; i < 140; i++) store.RecordActivity(
+        for (int i = 0; i < 140; i++)
+            store.RecordActivity(
             id,
             "activity",
             i.ToString(),
-            "activity.completed"
-        );
+            "activity.completed");
         RecordPage<ActivityOccurrence> first = store.Occurrences("owner", id, limit: 100);
         Assert.Equal(100, first.Items.Count);
         Assert.Equal(40, store.Occurrences("owner", id, first.NextCursor, 100).Items.Count);
@@ -444,8 +404,7 @@ public sealed class StoreTests : IDisposable
             "Confirmation",
             "Confirm",
             "Approve?",
-            ["approve", "reject"]
-        );
+            ["approve", "reject"]);
         store.WaitQuestions(run, ["question"]);
         Decision i = store.Interactions("owner").Single();
         store.Cancel("owner", id);
@@ -455,9 +414,7 @@ public sealed class StoreTests : IDisposable
             i.InteractionId,
             "approve",
             1,
-            "decision"
-        )
-        );
+            "decision"));
         Assert.Equal("cancelled", store.Interactions("owner").Single().State);
     }
 
@@ -468,9 +425,7 @@ public sealed class StoreTests : IDisposable
         using var connection = new SqliteConnection(
             "Data Source=" + Path.Combine(
             dir.FullName,
-            "store.db"
-        )
-        );
+            "store.db"));
         connection.Open();
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "CREATE TRIGGER record_fault BEFORE UPDATE OF record_revision " +
@@ -537,10 +492,10 @@ public sealed class StoreTests : IDisposable
             "safe",
             "retry",
             null,
-            "fingerprint"
-        );
+            "fingerprint");
         Run initial;
-        using (var first = new RunStore(path)) initial = first.Admit("owner", submitted);
+        using (var first = new RunStore(path))
+            initial = first.Admit("owner", submitted);
         using var recovered = new RunStore(path);
         Assert.Equal(initial.RunId, recovered.Admit("owner", submitted).RunId);
         Assert.Equal(initial.RunId, recovered.Next()!.Value.Run.RunId);
@@ -567,12 +522,10 @@ public sealed class StoreTests : IDisposable
         Assert.True(recovered.PolicyCurrent(run));
         recovered.DemandResource(run.RunId, "provider", "first");
         Assert.Throws<InvalidOperationException>(
-            () => recovered.DemandResource(run.RunId, "provider", "second")
-        );
+            () => recovered.DemandResource(run.RunId, "provider", "second"));
         Run next = recovered.Admit(
             "owner",
-            new("echo", "orux-echo-v2", "hello", "next", null, "next")
-        );
+            new("echo", "orux-echo-v2", "hello", "next", null, "next"));
         recovered.DemandResource(next.RunId, "provider", "second");
     }
 
@@ -594,8 +547,7 @@ public sealed class StoreTests : IDisposable
         using var recovered = new RunStore(path, catalog: changedCatalog);
         Assert.False(recovered.PolicyCurrent(run));
         Assert.Throws<InvalidOperationException>(
-            () => recovered.DemandResource(run.RunId, "provider", "first")
-        );
+            () => recovered.DemandResource(run.RunId, "provider", "first"));
     }
 
     /// <summary>Changes to grants do not expand a run's admitted providers.</summary>
@@ -611,11 +563,9 @@ public sealed class StoreTests : IDisposable
 
         catalog.Access.Configure("owner", new HashSet<string> { "provider/second" });
         Assert.Throws<InvalidOperationException>(
-            () => ledger.DemandResource(run.RunId, "provider", "first")
-        );
+            () => ledger.DemandResource(run.RunId, "provider", "first"));
         Assert.Throws<InvalidOperationException>(
-            () => ledger.DemandResource(run.RunId, "provider", "second")
-        );
+            () => ledger.DemandResource(run.RunId, "provider", "second"));
     }
 
     /// <summary>Non-provider policy changes still invalidate recovery.</summary>
@@ -665,16 +615,14 @@ public sealed class StoreTests : IDisposable
         {
             Assert.False(changed.PolicyCurrent(run));
             Assert.Throws<InvalidOperationException>(
-                () => changed.DemandResource(run.RunId, "provider", "second")
-            );
+                () => changed.DemandResource(run.RunId, "provider", "second"));
         }
         using (var unchanged = new RunStore(path, catalog: originalCatalog))
             Assert.True(unchanged.PolicyCurrent(run));
         using var upgraded = new RunStore(path, catalog: changedCatalog);
         Assert.True(upgraded.PolicyCurrent(run));
         Assert.Throws<InvalidOperationException>(
-            () => upgraded.DemandResource(run.RunId, "provider", "second")
-        );
+            () => upgraded.DemandResource(run.RunId, "provider", "second"));
     }
 
     /// <summary>Checks that an obsolete database requires a reset.</summary>
@@ -718,12 +666,9 @@ public sealed class StoreTests : IDisposable
         using var db = new RunStore(
             Path.Combine(
             dir.FullName,
-            "limit.db"
-        ),
+            "limit.db"),
             new ExecutionLimits(
-            Tools: 1
-        )
-        );
+            Tools: 1));
         Run run = db.Admit("owner", new Submission("echo", "orux-echo-v1", "x", "key", null, "fp"));
         db.Next();
         string call = db.BeginLocalCall(run.RunId);
@@ -744,15 +689,12 @@ public sealed class StoreTests : IDisposable
             "Confirmation",
             "Confirm",
             "Approve?",
-            ["approve", "reject"]
-        );
+            ["approve", "reject"]);
         store.WaitQuestions(store.Next()!.Value.Run, ["question"]);
         using var connection = new SqliteConnection(
             "Data Source=" + Path.Combine(
             dir.FullName,
-            "store.db"
-        )
-        );
+            "store.db"));
         connection.Open();
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText =
@@ -765,9 +707,7 @@ public sealed class StoreTests : IDisposable
             i.InteractionId,
             "approve",
             1,
-            "late"
-        )
-        );
+            "late"));
         store.Release(id);
         Assert.Equal("cancelling", store.Next()!.Value.Run.State);
         Assert.Equal("expired", store.Interactions("owner").Single().State);
@@ -782,8 +722,7 @@ public sealed class StoreTests : IDisposable
         store.Catalog.Secrets.Register("first-host-secret");
         Assert.Empty(other.Catalog.Resources);
         using JsonDocument doc = JsonDocument.Parse(
-            """{"workflow":"echo","input":{"prompt":"first-host-secret"},"idempotencyKey":"k"}"""
-        );
+            """{"workflow":"echo","input":{"prompt":"first-host-secret"},"idempotencyKey":"k"}""");
         Assert.Throws<ApiError>(() => Submission.Parse(doc.RootElement, null, null, store, "same"));
         Assert.Equal(
             "first-host-secret",
@@ -792,9 +731,7 @@ public sealed class StoreTests : IDisposable
             null,
             null,
             other,
-            "same"
-        ).Prompt
-        );
+            "same").Prompt);
     }
 
     /// <summary>Checks rollback of checkpoint data on a terminal write fault.</summary>
@@ -810,17 +747,13 @@ public sealed class StoreTests : IDisposable
             "hello",
             "key",
             session.SessionId,
-            "fp"
-        )
-        );
+            "fp"));
         Run run = store.Next()!.Value.Run;
         store.StageCheckpoint(run.RunId, "agent", "binding", "saved");
         using var connection = new SqliteConnection(
             "Data Source=" + Path.Combine(
             dir.FullName,
-            "store.db"
-        )
-        );
+            "store.db"));
         connection.Open();
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = "CREATE TRIGGER terminal_fault BEFORE UPDATE OF record_revision " +
@@ -833,9 +766,7 @@ public sealed class StoreTests : IDisposable
             store.Checkpoint(
             admitted.RunId,
             "agent",
-            "binding"
-        )
-        ); // Still staged, not committed.
+            "binding")); // Still staged, not committed.
         command.CommandText =
             "SELECT max(current) FROM context_values WHERE context='session/"
             + session.SessionId
@@ -854,8 +785,7 @@ public sealed class StoreTests : IDisposable
         // Released snapshots are reclaimed. Verify publication through a fresh checkout.
         store.Admit(
             "owner",
-            new("echo", session.WorkflowVersion!, "hello", "next", session.SessionId, "next")
-        );
+            new("echo", session.WorkflowVersion!, "hello", "next", session.SessionId, "next"));
         Run next = store.Next()!.Value.Run;
         Assert.Equal("saved", store.Checkpoint(next.RunId, "agent", "binding"));
     }
@@ -889,23 +819,18 @@ public sealed class StoreTests : IDisposable
             "hello",
             "first",
             session.SessionId,
-            "fp"
-        )
-        );
+            "fp"));
         Run run = store.Next()!.Value.Run;
         Parallel.Invoke(
             () => store.StageCheckpoint(run.RunId, "agent-a", "provider-a", "first"),
-            () => store.StageCheckpoint(run.RunId, "agent-b", "provider-b", "second")
-        );
+            () => store.StageCheckpoint(run.RunId, "agent-b", "provider-b", "second"));
         Assert.Equal("first", store.Checkpoint(run.RunId, "agent-a", "provider-a"));
         Assert.Equal("second", store.Checkpoint(run.RunId, "agent-b", "provider-b"));
         Assert.Throws<InvalidDataException>(
             () => store.Checkpoint(
             run.RunId,
             "agent-a",
-            "changed"
-        )
-        );
+            "changed"));
         store.Observe(run, "completed", "hello");
         store.Release(run.RunId);
         Run next = store.Admit(
@@ -916,9 +841,7 @@ public sealed class StoreTests : IDisposable
             "again",
             "second",
             session.SessionId,
-            "fp"
-        )
-        );
+            "fp"));
         Assert.Equal(next.RunId, store.Next()!.Value.Run.RunId);
         Assert.Equal("first", store.Checkpoint(next.RunId, "agent-a", "provider-a"));
         Assert.Equal("second", store.Checkpoint(next.RunId, "agent-b", "provider-b"));
@@ -933,9 +856,7 @@ public sealed class StoreTests : IDisposable
             Path.Combine(
             dir.FullName,
             "skills",
-            "test"
-        )
-        );
+            "test"));
         string outside = Path.Combine(dir.FullName, "outside");
         File.WriteAllText(outside, "---\nname: test\ndescription: x\n---\nbody");
         File.CreateSymbolicLink(Path.Combine(skill.FullName, "SKILL.md"), outside);

@@ -30,14 +30,12 @@ public sealed class AiModule(params IInferenceProvider[] additionalProviders)
     public async Task<object> TestConnection(
         IConfiguration configuration,
         string name,
-        ProtectedValues secrets
-    )
+        ProtectedValues secrets)
     {
         using var connections = new ProviderConnections(
             configuration,
             Providers(secrets, configuration),
-            secrets
-        );
+            secrets);
         return await connections.List(name, true, CancellationToken.None);
     }
 
@@ -47,8 +45,7 @@ public sealed class AiModule(params IInferenceProvider[] additionalProviders)
         using var connections = new ProviderConnections(
             configuration,
             Providers(new(), configuration),
-            new()
-        );
+            new());
     }
 
     /// <summary>Registers the AI services, workflows, and native tools.</summary>
@@ -56,8 +53,7 @@ public sealed class AiModule(params IInferenceProvider[] additionalProviders)
         IServiceCollection services,
         Catalog catalog,
         string stateDirectory,
-        IConfiguration config
-    )
+        IConfiguration config)
     {
         string mode = config["ORUX_PROVIDER"] ?? "fixture";
         catalog.Secrets.Register(config["OPENAI_API_KEY"]);
@@ -81,8 +77,7 @@ public sealed class AiModule(params IInferenceProvider[] additionalProviders)
             new("string"),
             "none",
             "none",
-            (_, run, ledger, _) => Task.FromResult(ledger.ServiceName(run))
-        );
+            (_, run, ledger, _) => Task.FromResult(ledger.ServiceName(run)));
         catalog.AddResource(serviceName.Resource);
         catalog.RegisterTool(serviceName.Resource.Id);
         services.AddSingleton<IRegisteredTool>(serviceName);
@@ -115,9 +110,7 @@ file static class AiActivities
                 ["context"],
                 ["result"],
                 InputSchema: ContextContract.Schema,
-                OutputSchema: ContextResults.Schema
-            )
-        );
+                OutputSchema: ContextResults.Schema));
         module.AddWorkflowActivity<CustomAgent>(
             new(
                 "Custom Agent",
@@ -126,9 +119,7 @@ file static class AiActivities
                 ["context"],
                 ["result"],
                 InputSchema: ContextContract.Schema,
-                OutputSchema: ContextResults.Schema
-            )
-        );
+                OutputSchema: ContextResults.Schema));
         module.AddWorkflowActivity<CreateContext>(
             new(
                 "Create Context",
@@ -137,9 +128,7 @@ file static class AiActivities
                 ["text"],
                 ["context"],
                 InputSchema: JsonSerializer.SerializeToElement(new { type = "string" }),
-                OutputSchema: ContextContract.Schema
-            )
-        );
+                OutputSchema: ContextContract.Schema));
         module.AddWorkflowActivity<AppendContext>(
             new(
                 "Append Context",
@@ -148,9 +137,7 @@ file static class AiActivities
                 ["context"],
                 ["context"],
                 InputSchema: AppendContext.InputSchema,
-                OutputSchema: ContextContract.Schema
-            )
-        );
+                OutputSchema: ContextContract.Schema));
         module.AddWorkflowActivity<SelectContext>(
             new(
                 "Select Context",
@@ -159,35 +146,27 @@ file static class AiActivities
                 ["context"],
                 ["context"],
                 InputSchema: SelectContext.InputSchema,
-                OutputSchema: ContextContract.Schema
-            )
-        );
+                OutputSchema: ContextContract.Schema));
         module.AddWorkflowActivity<ManagedInference>(
             new(
                 "Managed Inference",
                 ["text", "model", "schema"],
                 ["done"],
                 ["prompt"],
-                ["result"]
-            )
-        );
+                ["result"]));
         module.AddWorkflowActivity<AuthoredAgent>(
             new(
                 "Managed Agent",
                 ["text", "model", "tools", "memory", "schema"],
                 ["done"],
                 ["task"],
-                ["result"]
-            )
-        );
+                ["result"]));
         module.AddWorkflowActivity<IntelligentDispatch>(
             new(
                 "Intelligent Dispatch",
                 ["text", "model", "tools"],
                 ["done"],
                 ["prompt"],
-                ["result"]
-            )
-        );
+                ["result"]));
     }
 }

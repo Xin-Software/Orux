@@ -21,8 +21,7 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
             timestamp,
             NumberStyles.None,
             CultureInfo.InvariantCulture,
-            out long seconds
-        ) ||
+            out long seconds) ||
             Math.Abs((decimal)DateTimeOffset.UtcNow.ToUnixTimeSeconds() - seconds) > 300 ||
             !Guid.TryParseExact(id, "N", out _))
             throw new ApiError(401, "invalid_signature");
@@ -52,8 +51,7 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
             source + "/" + id,
             run,
             result,
-            Convert.ToHexString(SHA256.HashData(bytes))
-        );
+            Convert.ToHexString(SHA256.HashData(bytes)));
         return Results.Accepted(value: new { eventId = id, runId = run });
     }
 
@@ -62,8 +60,7 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
         string timestamp,
         string id,
         string signature,
-        byte[] bytes
-    )
+        byte[] bytes)
     {
         bool verified = false;
         if (headers.ContainsKey("Authorization"))
@@ -86,14 +83,12 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
             {
                 using IncrementalHash hmac = IncrementalHash.CreateHMAC(
                     HashAlgorithmName.SHA256,
-                    Encoding.UTF8.GetBytes(secret)
-                );
+                    Encoding.UTF8.GetBytes(secret));
                 hmac.AppendData(Encoding.UTF8.GetBytes(timestamp + "." + id + "."));
                 hmac.AppendData(bytes);
                 verified |= CryptographicOperations.FixedTimeEquals(
                     hmac.GetHashAndReset(),
-                    supplied
-                );
+                    supplied);
             }
         }
         if (!verified)
@@ -110,8 +105,7 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
             "type",
             "runId",
             "timestamp",
-            "payload"
-        );
+            "payload");
         if (Fields.Number(value, "schemaVersion", 0) != 1
             || Fields.Text(value, "eventId", 64) != id
             || Fields.Text(value, "source", 64) != source)

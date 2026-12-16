@@ -36,8 +36,7 @@ internal sealed class ControlFlow
                 .Select(route => route.To!)
                 .Where(id => id != Exit)
                 .Distinct()
-                .ToArray()
-        );
+                .ToArray());
         foreach ((string id, string[] successors) in Forward)
             foreach (string next in successors)
             {
@@ -56,8 +55,7 @@ internal sealed class ControlFlow
         Dictionary<string, int> degree =
             incoming.ToDictionary(pair => pair.Key, pair => pair.Value.Count);
         var ready = new Queue<string>(
-            degree.Where(pair => pair.Value == 0).Select(pair => pair.Key)
-        );
+            degree.Where(pair => pair.Value == 0).Select(pair => pair.Key));
         while (ready.TryDequeue(out string? id))
         {
             Order.Add(id);
@@ -67,8 +65,8 @@ internal sealed class ControlFlow
         }
         if (Order.Count != incoming.Count)
             throw new InvalidDataException(
-                "Explicit scheduling requires an acyclic graph. Use a callable Loop for iteration."
-            );
+                "Explicit scheduling requires an acyclic graph. "
+                    + "Use a callable Loop for iteration.");
     }
 
     private void InferContinuations(Dictionary<string, WorkflowRow> rows)
@@ -109,14 +107,12 @@ internal sealed class ControlFlow
             string? end = Order.FirstOrDefault(
                 id =>
                 rows[id].Kind is "Race" or "Join" or "Wait for settlement"
-                && arms.All(a => Guaranteed[a.To!].Contains(id))
-            );
+                && arms.All(a => Guaranteed[a.To!].Contains(id)));
             if (end == null || !Convergences.TryAdd(end, fork))
                 throw new InvalidDataException(
                     $"{fork} · Return may execute while another parallel branch remains "
                         + "active. Multiple execution paths require an explicit Merge for "
-                        + "mutually exclusive alternatives or Join for parallel branches."
-                );
+                        + "mutually exclusive alternatives or Join for parallel branches.");
             string prefix = ContextPaths.GetValueOrDefault(fork) ?? "";
             Forks[fork] = arms.Select(a => prefix + "/" + fork + "/" + a.Id).ToArray();
             for (int i = 0; i < arms.Length; i++)
@@ -137,8 +133,7 @@ internal sealed class ControlFlow
                 continue;
             if ((ContextPaths.GetValueOrDefault(id) ?? "") != prefix)
                 throw new InvalidDataException(
-                    $"{fork} · Parallel context overlaps at {id} before {end}."
-                );
+                    $"{fork} · Parallel context overlaps at {id} before {end}.");
             ContextPaths[id] = path;
             foreach (string next in Forward[id])
                 pending.Push(next);
@@ -148,21 +143,18 @@ internal sealed class ControlFlow
     private void AddBypass(
         string id,
         string boundary,
-        Dictionary<string, WorkflowRow> rows
-    )
+        Dictionary<string, WorkflowRow> rows)
     {
         if (boundary != Exit && rows[boundary].Kind is "Join" or "Race")
             throw new InvalidDataException(
                 $"{id} · Cannot bypass alternatives into {boundary}. "
-                + $"Converge them with Merge before {rows[boundary].Kind}."
-            );
+                + $"Converge them with Merge before {rows[boundary].Kind}.");
         // Grants attenuate inherited authority. If any bypassed route limits
         // access, no selection has authorised carrying resources across it.
         bool restricted = boundary != Exit && RestrictsAccess(id, boundary, rows);
         Derived.Add(
             id,
-            new("operational", "Implicit propagation", boundary, restricted ? [] : null)
-        );
+            new("operational", "Implicit propagation", boundary, restricted ? [] : null));
         if (boundary != Exit && !Forward[id].Contains(boundary))
         {
             Forward[id] = [.. Forward[id], boundary];
@@ -207,8 +199,7 @@ internal sealed class ControlFlow
     private static bool RestrictsAccess(
         string entry,
         string boundary,
-        Dictionary<string, WorkflowRow> rows
-    )
+        Dictionary<string, WorkflowRow> rows)
     {
         var pending = new Stack<string>();
         pending.Push(entry);
@@ -231,8 +222,7 @@ internal sealed class ControlFlow
 
     private static HashSet<string> Common(
         IEnumerable<WorkflowRoute> routes,
-        Dictionary<string, HashSet<string>> sets
-    )
+        Dictionary<string, HashSet<string>> sets)
     {
         HashSet<string>? result = null;
         foreach (WorkflowRoute route in routes)

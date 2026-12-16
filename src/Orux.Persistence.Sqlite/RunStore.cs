@@ -46,20 +46,17 @@ public sealed partial class RunStore
         int databaseMiB = 512,
         Catalog? catalog = null,
         ActiveRunRegistry? active = null,
-        bool captureEvidence = true
-    )
+        bool captureEvidence = true)
     {
         this.captureEvidence = captureEvidence;
         Active = active ?? new();
         Catalog = catalog ?? new();
         Limits = limits ?? new ExecutionLimits();
         db = new(
-            new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()
-        );
+            new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         if (databaseMiB is < 1 or > 16384)
             throw new InvalidDataException(
-            "Application database limit must be 1 to 16384 MiB"
-        );
+            "Application database limit must be 1 to 16384 MiB");
         db.Open();
         // A native cancellation turn must not decide uncertainty while a live
         // operation is still closing pipes and recording its settlement.
@@ -102,123 +99,96 @@ public sealed partial class RunStore
                     NULL,revision INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE preferences(owner TEXT PRIMARY KEY,workflow TEXT);
                     PRAGMA user_version=8;
-            """
-        )
-        );
+            """));
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS resolutions(run TEXT NOT NULL REFERENCES runs(id),type "
-                + "TEXT NOT NULL,id TEXT NOT NULL,revision TEXT NOT NULL)"
-        );
+                + "TEXT NOT NULL,id TEXT NOT NULL,revision TEXT NOT NULL)");
         writer.Exec("CREATE INDEX IF NOT EXISTS resolutions_run ON resolutions(run)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS inbox(event TEXT PRIMARY KEY,run TEXT UNIQUE REFERENCES "
-                + "runs(id),value TEXT NOT NULL,digest TEXT NOT NULL)"
-        );
+                + "runs(id),value TEXT NOT NULL,digest TEXT NOT NULL)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS external(run TEXT PRIMARY KEY REFERENCES runs(id),key TEXT "
                 + "UNIQUE NOT NULL,revision TEXT NOT NULL,remote TEXT,value TEXT,polls INTEGER NOT "
-                + "NULL,due TEXT NOT NULL)"
-        );
+                + "NULL,due TEXT NOT NULL)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS callbacks(event TEXT PRIMARY KEY,run TEXT NOT NULL "
-                + "REFERENCES runs(id),digest TEXT NOT NULL)"
-        );
+                + "REFERENCES runs(id),digest TEXT NOT NULL)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS local_intents(run TEXT PRIMARY KEY REFERENCES runs(id),"
-                + "done INTEGER NOT NULL)"
-        );
+                + "done INTEGER NOT NULL)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS admissions(run TEXT PRIMARY KEY REFERENCES runs(id),"
-                + "fingerprint TEXT NOT NULL)"
-        );
+                + "fingerprint TEXT NOT NULL)");
         writer.Exec(
-            "CREATE TABLE IF NOT EXISTS external_failures(run TEXT PRIMARY KEY REFERENCES runs(id))"
-        );
+            "CREATE TABLE IF NOT EXISTS external_failures(run TEXT PRIMARY KEY "
+                + "REFERENCES runs(id))");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS annotations(run TEXT REFERENCES runs(id),seq INTEGER,actor "
-                + "TEXT NOT NULL,note TEXT NOT NULL,PRIMARY KEY(run,seq))"
-        );
+                + "TEXT NOT NULL,note TEXT NOT NULL,PRIMARY KEY(run,seq))");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS policies(run TEXT PRIMARY KEY REFERENCES runs(id), "
-                + "revision TEXT NOT NULL)"
-        );
+                + "revision TEXT NOT NULL)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS provider_snapshots("
-                + "run TEXT PRIMARY KEY REFERENCES runs(id))"
-        );
+                + "run TEXT PRIMARY KEY REFERENCES runs(id))");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS snapshot_providers("
                 + "run TEXT NOT NULL REFERENCES provider_snapshots(run),"
-                + "provider TEXT NOT NULL,revision TEXT NOT NULL,PRIMARY KEY(run,provider))"
-        );
+                + "provider TEXT NOT NULL,revision TEXT NOT NULL,PRIMARY KEY(run,provider))");
         writer.Exec("CREATE TEMP TABLE dispatching(run TEXT PRIMARY KEY)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS reasons(run TEXT PRIMARY KEY REFERENCES runs(id),reason "
-                + "TEXT NOT NULL)"
-        );
+                + "TEXT NOT NULL)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS remote_checkpoints(run TEXT PRIMARY KEY REFERENCES "
-                + "runs(id),checkpoint TEXT)"
-        );
+                + "runs(id),checkpoint TEXT)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS local_calls(id TEXT PRIMARY KEY,run TEXT REFERENCES "
                 + "runs(id),intent INTEGER NOT NULL,done INTEGER NOT NULL,visit TEXT,tool TEXT,"
                 + "started TEXT NOT NULL,settled TEXT,status TEXT NOT NULL,result TEXT,"
                 + "evidence_availability TEXT NOT NULL DEFAULT 'unavailable',model_attempt TEXT "
-                + "REFERENCES attempts(id))"
-        );
+                + "REFERENCES attempts(id))");
         if (writer.Scalar(
-            "SELECT 1 FROM pragma_table_info('local_calls') WHERE name='visit'"
-        ) == null)
+            "SELECT 1 FROM pragma_table_info('local_calls') WHERE name='visit'") == null)
             throw new InvalidDataException(
                 "Obsolete development state. Reset the state directory for the operational value "
-                    + "architecture."
-            );
+                    + "architecture.");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS metrics(run TEXT REFERENCES runs(id),name TEXT NOT NULL,"
-                + "value REAL NOT NULL,seq INTEGER NOT NULL,PRIMARY KEY(run,seq))"
-        );
+                + "value REAL NOT NULL,seq INTEGER NOT NULL,PRIMARY KEY(run,seq))");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS external_decisions(run TEXT REFERENCES runs(id),key TEXT "
                 + "NOT NULL,checkpoint TEXT NOT NULL,digest TEXT NOT NULL,operation TEXT NOT NULL,"
-                + "outcome TEXT NOT NULL,PRIMARY KEY(run,key),UNIQUE(run,checkpoint))"
-        );
+                + "outcome TEXT NOT NULL,PRIMARY KEY(run,key),UNIQUE(run,checkpoint))");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS remote_cancellations(run TEXT PRIMARY KEY REFERENCES "
-                + "runs(id))"
-        );
+                + "runs(id))");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS session_providers(session TEXT REFERENCES sessions(id),"
-                + "provider TEXT,revision TEXT NOT NULL,PRIMARY KEY(session,provider))"
-        );
+                + "provider TEXT,revision TEXT NOT NULL,PRIMARY KEY(session,provider))");
         writer.Exec("CREATE INDEX IF NOT EXISTS runs_session_owner ON runs(session,owner)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS session_labels(session TEXT PRIMARY KEY REFERENCES "
-                + "sessions(id), title TEXT, archived INTEGER NOT NULL DEFAULT 0)"
-        );
+                + "sessions(id), title TEXT, archived INTEGER NOT NULL DEFAULT 0)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS resource_scopes(run TEXT REFERENCES runs(id),block TEXT,"
-                + "grants TEXT NOT NULL,PRIMARY KEY(run,block))"
-        );
+                + "grants TEXT NOT NULL,PRIMARY KEY(run,block))");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS session_workspaces(session TEXT PRIMARY KEY REFERENCES "
-                + "sessions(id),workspace TEXT NOT NULL,revision TEXT NOT NULL)"
-        );
+                + "sessions(id),workspace TEXT NOT NULL,revision TEXT NOT NULL)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS workspace_usage(workspace TEXT PRIMARY KEY,files INTEGER "
-                + "NOT NULL,bytes INTEGER NOT NULL)"
-        );
+                + "NOT NULL,bytes INTEGER NOT NULL)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS tool_artifacts(id TEXT PRIMARY KEY REFERENCES "
                 + "local_calls(id),run TEXT REFERENCES runs(id),root TEXT NOT NULL,expires INTEGER "
-                + "NOT NULL,body TEXT NOT NULL,size INTEGER NOT NULL)"
-        );
+                + "NOT NULL,body TEXT NOT NULL,size INTEGER NOT NULL)");
         writer.Exec("CREATE INDEX IF NOT EXISTS tool_artifacts_run ON tool_artifacts(run)");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS tool_approvals(visit TEXT PRIMARY KEY REFERENCES "
                 + "block_questions(id),digest TEXT NOT NULL,call TEXT UNIQUE REFERENCES "
-                + "local_calls(id))"
-        );
+                + "local_calls(id))");
         InitializeInvocations();
         InitializeWorkflows();
         accounting.InitializeUsage();
@@ -245,14 +215,12 @@ public sealed partial class RunStore
             if (command.ExecuteScalar() != null)
                 throw new InvalidDataException(
                     "Legacy workflow-pinned sessions. Drain and archive state before "
-                        + "upgrading to independent sessions."
-                );
+                        + "upgrading to independent sessions.");
         }
         if (schema is not (0 or 7 or SupportedSchema))
             throw new InvalidDataException(
                 "Obsolete development database. Reset Orux state before "
-                    + "starting the typed-only server."
-            );
+                    + "starting the typed-only server.");
         if (schema != 0 && owner != null)
             CheckOwner(command, owner);
         return schema;
@@ -271,8 +239,7 @@ public sealed partial class RunStore
         {
             throw new InvalidDataException(
                 "Incompatible ledger ownership. Archive the original database pair "
-                    + "and start with a fresh ORUX_STATE directory."
-            );
+                    + "and start with a fresh ORUX_STATE directory.");
         }
     }
 

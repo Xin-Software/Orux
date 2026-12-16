@@ -15,8 +15,7 @@ internal static class CheckpointBaseline
         int Version,
         Dictionary<string, OperationalValue<JsonElement>> Values,
         Dictionary<string, string[]> Outcomes,
-        Dictionary<string, string[]> Continuations
-    );
+        Dictionary<string, string[]> Continuations);
 
     internal static Checkpoint State(ActivityExecutionContext context, WorkflowDesign graph)
     {
@@ -27,39 +26,30 @@ internal static class CheckpointBaseline
             // Identity guards replacement/recovery without hashing the potentially large JSON.
             if (context.WorkflowExecutionContext.TransientProperties.TryGetValue(
                 ParsedKey,
-                out object? cached
-            ) &&
+                out object? cached) &&
                 cached is Parsed parsed && ReferenceEquals(
                     parsed.Serialized,
-                    serialized
-                ))
+                    serialized))
                 return parsed.State;
             Checkpoint restored = JsonSerializer.Deserialize<Checkpoint>(
                 serialized,
-                WorkflowDesign.Json
-            )!;
+                WorkflowDesign.Json)!;
             if (restored.Version != 1 || restored.Values == null ||
                 restored.Outcomes == null || restored.Continuations == null)
                 throw new InvalidDataException(
-                    "Unsupported development value checkpoint; reset development state."
-                );
+                    "Unsupported development value checkpoint; reset development state.");
             context.WorkflowExecutionContext.TransientProperties[
-                ParsedKey
-            ] = new Parsed(
+                ParsedKey] = new Parsed(
                 serialized,
-                restored
-            );
+                restored);
             return restored;
         }
         Dictionary<string, OperationalValue<JsonElement>> values = graph.Data!.Variables.Where(
-            v => v.Scope == "run" && v.InitialValue.ValueKind != JsonValueKind.Undefined
-        )
+            v => v.Scope == "run" && v.InitialValue.ValueKind != JsonValueKind.Undefined)
             .ToDictionary(
                 v => v.Key,
                 v => (OperationalValue<JsonElement>)new Successful<JsonElement>(
-                v.InitialValue
-            )
-            );
+                v.InitialValue));
         var state = new Checkpoint(1, values, [], []);
         Save(context, state);
         return state;
@@ -70,11 +60,9 @@ internal static class CheckpointBaseline
         string serialized = JsonSerializer.Serialize(state, WorkflowDesign.Json);
         context.WorkflowExecutionContext.SetProperty(StateKey, serialized);
         context.WorkflowExecutionContext.TransientProperties[
-            ParsedKey
-        ] = new Parsed(
+            ParsedKey] = new Parsed(
             serialized,
-            state
-        );
+            state);
     }
 
     // Never mutate a cached read view. A failed write must leave the persisted snapshot
@@ -91,8 +79,7 @@ internal static class CheckpointBaseline
     internal static UnsuccessfulInput[] Continuations(
         ActivityExecutionContext context,
         WorkflowDesign graph,
-        WorkflowRow row
-    )
+        WorkflowRow row)
     {
         Checkpoint state = State(context, graph);
         return (state.Continuations.GetValueOrDefault(row.Id) ?? []).Order(StringComparer.Ordinal)
@@ -100,10 +87,7 @@ internal static class CheckpointBaseline
                 source => new UnsuccessfulInput(
                 "execution." + source,
                 state.Values[
-                source
-            ]
-            )
-            ).ToArray();
+                source])).ToArray();
     }
 
     internal static void Output(
@@ -111,8 +95,7 @@ internal static class CheckpointBaseline
         WorkflowDesign graph,
         WorkflowRow row,
         string[] outcomes,
-        string value
-    ) =>
+        string value) =>
         Output(
             context,
             graph,
@@ -120,18 +103,14 @@ internal static class CheckpointBaseline
             outcomes,
             new Successful<JsonElement>(
             JsonSerializer.Deserialize<JsonElement>(
-            value
-        )
-        )
-        );
+            value)));
 
     internal static void Output(
         ActivityExecutionContext context,
         WorkflowDesign graph,
         WorkflowRow row,
         string[] outcomes,
-        OperationalValue<JsonElement> value
-    )
+        OperationalValue<JsonElement> value)
     {
         Checkpoint state = Writable(State(context, graph));
         state.Values[row.Id] = value;
@@ -139,19 +118,13 @@ internal static class CheckpointBaseline
         // Explicit operational continuations transport provenance, not ordinary application data.
         if (value is not Successful<JsonElement>)
             foreach (WorkflowRoute? route in graph.Rows.Single(
-                r => r.Id == row.Id
-            ).Routes.Where(
+                r => r.Id == row.Id).Routes.Where(
                 r => outcomes.Contains(
-                r.Id
-            ) && r.To != "$finish"
-            ))
+                r.Id) && r.To != "$finish"))
                 state.Continuations[
-                    route.To!
-                ] = (state.Continuations.GetValueOrDefault(
-                    route.To!
-                ) ?? []).Append(
-                    row.Id
-                ).Distinct().ToArray();
+                    route.To!] = (state.Continuations.GetValueOrDefault(
+                    route.To!) ?? []).Append(
+                    row.Id).Distinct().ToArray();
         Save(context, state);
     }
 
@@ -160,8 +133,7 @@ internal static class CheckpointBaseline
         WorkflowDesign graph,
         WorkflowVariable variable,
         JsonElement operand,
-        bool add
-    )
+        bool add)
     {
         Checkpoint state = State(context, graph);
         ValueSchema schema = ValueSchema.Compile(variable.Schema);
@@ -169,8 +141,8 @@ internal static class CheckpointBaseline
         {
             if (!state.Values.TryGetValue(
                 variable.Key,
-                out OperationalValue<JsonElement> current
-            ) || current is not Successful<JsonElement> success)
+                out OperationalValue<JsonElement> current)
+                    || current is not Successful<JsonElement> success)
                 throw new InvalidDataException("Uninitialised arithmetic operand.");
             schema.Validate(success.Value, variable.Key);
             operand = TypedWorkflow.Add(success.Value, operand, schema.Type);

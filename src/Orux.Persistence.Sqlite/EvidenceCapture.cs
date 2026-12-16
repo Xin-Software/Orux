@@ -11,8 +11,7 @@ internal static class EvidenceCapture
     internal static CapturedEvidence Capture(
         bool enabled,
         ProtectedValues secrets,
-        JsonElement? value
-    )
+        JsonElement? value)
     {
         if (!enabled)
             return new("notCaptured", null);
@@ -23,8 +22,7 @@ internal static class EvidenceCapture
         string canonical = JsonSerializer.Serialize(value.Value, JsonSerializerOptions.Web);
         string body = JsonSerializer.Serialize(
             secrets.Redact(value.Value),
-            JsonSerializerOptions.Web
-        );
+            JsonSerializerOptions.Web);
         if (System.Text.Encoding.UTF8.GetByteCount(body) > Capacity.EvidenceBytes)
             return new("truncated", null);
         return new(body == canonical ? "available" : "redacted", body);

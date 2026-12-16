@@ -56,8 +56,7 @@ internal static class LegacyEnvironment
         using FileStream held = PrivateFiles.Lock(Path.Combine(paths.ConfigDir, ".config.lock"));
         if (PrivateFiles.Check(paths.Config) && File.ReadAllText(paths.Config) != content)
             throw new InvalidDataException(
-                "Import into a fresh configuration directory before setup."
-            );
+                "Import into a fresh configuration directory before setup.");
         store.Change(
             map =>
             {
@@ -65,12 +64,10 @@ internal static class LegacyEnvironment
                 {
                     if (map.TryGetValue(key, out string? existing) && existing != value)
                         throw new InvalidDataException(
-                            "Existing credentials conflict with import."
-                        );
+                            "Existing credentials conflict with import.");
                     map[key] = value;
                 }
-            }
-        );
+            });
         PrivateFiles.Write(paths.Config, Encoding.UTF8.GetBytes(content));
     }
 
@@ -91,8 +88,7 @@ internal static class LegacyEnvironment
                 || !seen.Add(key)
                 || value.IndexOfAny(['$', '`', '\\']) >= 0)
                 throw new InvalidDataException(
-                    "Unsupported environment assignment. Expand it manually before importing."
-                );
+                    "Unsupported environment assignment. Expand it manually before importing.");
             if (value.Length >= 2 && value[0] is '\'' or '"' && value[^1] == value[0])
                 value = value[1..^1];
             yield return (key, value);
@@ -105,15 +101,13 @@ internal static class LegacyEnvironment
         InstallPaths paths,
         TomlTable legacy,
         TomlTable references,
-        Dictionary<string, string> secrets
-    )
+        Dictionary<string, string> secrets)
     {
         if (key == "ORUX_STATE")
         {
             if (Path.GetFullPath(value) != paths.Data)
                 throw new InvalidDataException(
-                    "Set ORUX_STATE to the existing database directory before importing."
-                );
+                    "Set ORUX_STATE to the existing database directory before importing.");
         }
         else if (Settings.Contains(key))
             legacy[key] = value;

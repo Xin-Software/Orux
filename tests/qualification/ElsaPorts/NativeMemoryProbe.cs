@@ -32,8 +32,7 @@ internal static class NativeMemoryProbe
         {
             DataSource = Path.Combine(
             directory,
-            "memory.db"
-        )
+            "memory.db")
         }.ToString();
         bool strict = Environment.GetEnvironmentVariable("ORUX_NATIVE_DRIVER") == "strict";
         using IHost host = MemoryProbeHost.Create(connection, strict);
@@ -61,17 +60,13 @@ internal static class NativeMemoryProbe
                     if (before.SubStatus != WorkflowSubStatus.Suspended)
                         throw new Exception(
                         host.Services.GetRequiredService<IWorkflowStateSerializer>().Serialize(
-                        before
-                    )
-                    );
+                        before));
                     await client.RunInstanceAsync(
                         new()
                         {
                             BookmarkId = before.Bookmarks.OrderBy(
-                        b => b.ActivityId
-                    ).First().Id
-                        }
-                    );
+                        b => b.ActivityId).First().Id
+                        });
                 }
                 await CheckState(host, client, phase, kind);
             }
@@ -81,7 +76,10 @@ internal static class NativeMemoryProbe
                 await Task.Delay(Timeout.Infinite);
             }
         }
-        finally { await host.StopAsync(); }
+        finally
+        {
+            await host.StopAsync();
+        }
     }
 
     private static async Task Start(IHost host, IWorkflowClient client, string kind, bool strict)
@@ -100,27 +98,23 @@ internal static class NativeMemoryProbe
                     Root = root
                 },
                 Publish = true
-            }
-        );
+            });
         if (!imported.Succeeded)
             throw new InvalidOperationException(
-            JsonSerializer.Serialize(imported.ValidationErrors)
-        );
+            JsonSerializer.Serialize(imported.ValidationErrors));
         await client.CreateAndRunInstanceAsync(
             new()
             {
                 WorkflowDefinitionHandle =
                     WorkflowDefinitionHandle.ByDefinitionVersionId(imported.WorkflowDefinition.Id)
-            }
-        );
+            });
     }
 
     private static async Task CheckState(
         IHost host,
         IWorkflowClient client,
         string phase,
-        string kind
-    )
+        string kind)
     {
         WorkflowState state = await client.ExportStateAsync();
         if (kind is "background" or "background-join" && phase == "memory-start")
@@ -134,39 +128,34 @@ internal static class NativeMemoryProbe
             expected = WorkflowSubStatus.Suspended;
         if (state.SubStatus != expected)
             throw new Exception(
-            host.Services.GetRequiredService<IWorkflowStateSerializer>().Serialize(state)
-        );
+            host.Services.GetRequiredService<IWorkflowStateSerializer>().Serialize(state));
         Console.WriteLine(
             JsonSerializer.Serialize(
-            new { phase, kind, status = state.SubStatus.ToString(), output = state.Output }
-        )
-        );
+            new { phase, kind, status = state.SubStatus.ToString(), output = state.Output }));
     }
 
     private static async Task<WorkflowState> WaitForBackground(
         IHost host,
         IWorkflowClient client,
         string kind,
-        WorkflowState state
-    )
+        WorkflowState state)
     {
         bool Ready() => kind == "background" ? state.Bookmarks.Any(
-            b => b.ActivityId == "pause"
-        ) : state.Bookmarks.Count(
+            b => b.ActivityId == "pause") : state.Bookmarks.Count(
             b => b.ActivityId.EndsWith(
             "-pause",
-            StringComparison.Ordinal
-        )
-        ) == 2;
+            StringComparison.Ordinal)) == 2;
         DateTime deadline = DateTime.UtcNow.AddSeconds(60);
         while (state.SubStatus != WorkflowSubStatus.Faulted && !Ready() &&
             DateTime.UtcNow < deadline)
-        { await Task.Delay(50); state = await client.ExportStateAsync(); }
+        {
+            await Task.Delay(50);
+            state = await client.ExportStateAsync();
+        }
         if (!Ready())
             throw new Exception(
             "Native background completion did not reach the gate: " + host.Services
-                .GetRequiredService<IWorkflowStateSerializer>().Serialize(state)
-        );
+                .GetRequiredService<IWorkflowStateSerializer>().Serialize(state));
         return state;
     }
 }
@@ -181,15 +170,12 @@ internal static class MemoryProbeHost
             options =>
             {
                 options.AddTypeAlias<OperationalValue<JsonElement>?>(
-            "ProbeOperational"
-        ); options.AddTypeAlias<OperationalValue<JsonElement>>(
-            "ProbeOperationalValue"
-        );
-            }
-        );
+            "ProbeOperational");
+                options.AddTypeAlias<OperationalValue<JsonElement>>(
+            "ProbeOperationalValue");
+            });
         builder.Services.Configure<Elsa.Common.DistributedHosting.DistributedLockingOptions>(
-            options => options.AllowLocalLockProviderInDistributedRuntime = true
-        );
+            options => options.AllowLocalLockProviderInDistributedRuntime = true);
         builder.Services.AddElsa(
             elsa =>
         {
@@ -198,8 +184,8 @@ internal static class MemoryProbeHost
                 elsa.AddNativeMemoryTypes();
             elsa.AddTypeAlias<OperationalValue<JsonElement>?>("ProbeOperational");
             elsa.UseWorkflows(
-                w => w.WithDefaultWorkflowExecutionPipeline().WithDefaultActivityExecutionPipeline()
-            );
+                w => w.WithDefaultWorkflowExecutionPipeline()
+                    .WithDefaultActivityExecutionPipeline());
             elsa.AddActivity<MemoryProduce>();
             elsa.AddActivity<MemoryConsume>();
             elsa.AddActivity<MemoryPause>();
@@ -214,18 +200,14 @@ internal static class MemoryProbeHost
                 store.UseMigrations(
                     runner => runner.AddSQLite().WithGlobalConnectionString(connection)
                     .ScanIn(
-                        typeof(Elsa.Persistence.Dapper.Migrations.Management.Initial).Assembly
-                    ).For.Migrations()
-                );
-            }
-            );
+                        typeof(Elsa.Persistence.Dapper.Migrations.Management.Initial).Assembly)
+                            .For.Migrations());
+            });
             elsa.UseWorkflowManagement(management => management.UseDapper());
             elsa.UseWorkflowRuntime(runtime => runtime.UseDapper());
-        }
-        );
+        });
         builder.Services.Configure<FlowchartOptions>(
-            options => options.DefaultExecutionMode = FlowchartExecutionMode.TokenBased
-        );
+            options => options.DefaultExecutionMode = FlowchartExecutionMode.TokenBased);
         return builder.Build();
     }
 }
@@ -253,17 +235,13 @@ internal static class MemoryProbeWorkflow
             Id = "root",
             Variables = [variable, second],
             Activities = [new MemoryProduce { Id = "produce", Kind = kind, Value = new(
-                variable
-            ), Count = new(
-                second
-            ) },
+                variable), Count = new(
+                second) },
                 new MemoryConsume { Id = "before", Kind = kind, Value = new(variable), Count = new(
-                    second
-                ) },
+                    second) },
                 new MemoryPause { Id = "pause" },
                 new MemoryConsume { Id = "after", Kind = kind, Value = new(variable), Count = new(
-                    second
-                ) }]
+                    second) }]
         };
         if (kind == "background")
         {
@@ -278,16 +256,12 @@ internal static class MemoryProbeWorkflow
             [new MemoryBackground
             {
                 Id = "background", RunAsynchronously = true, Receipt = new(receipt), Count = new(
-                second
-            ) },
+                second) },
                 new MemoryPublish { Receipt = new(receipt), Value = new(
-                    variable
-                ) }, new MemoryPause { Id = "pause" },
+                    variable) }, new MemoryPause { Id = "pause" },
                 new MemoryConsume { Id = "after", Kind = "object", Value = new(
-                    variable
-                ), Count = new(
-                    second
-                ) }];
+                    variable), Count = new(
+                    second) }];
         }
         if (kind is "join" or "background-join")
             return Join(kind, strict);
@@ -303,13 +277,11 @@ internal static class MemoryProbeWorkflow
                     Variables = [variable, second],
                     Activities = [new MemoryEmpty { Value = new(variable) },
                     new MemoryProduce { Kind = "object", Value = new(variable), Count = new(
-                        second
-                    ) }, new MemoryPause { Id = "iteration-pause" },
+                        second) }, new MemoryPause { Id = "iteration-pause" },
                     new MemoryConsume
                     {
                         Id = "iteration-read", Kind = "object", Value = new(variable), Count = new(
-                        second
-                    ) }]
+                        second) }]
                 }
             };
         }
@@ -339,15 +311,13 @@ internal static class MemoryProbeWorkflow
         {
             Id = "left",
             Activities = [new MemoryProduce { Kind = "failure", Value = new(
-            leftValue
-        ) }, new MemoryPause { Id = "left-pause" }]
+            leftValue) }, new MemoryPause { Id = "left-pause" }]
         };
         var right = new Sequence
         {
             Id = "right",
             Activities = [new MemoryProduce { Kind = "cancelled", Value = new(
-            rightValue
-        ) }, new MemoryPause { Id = "right-pause" }]
+            rightValue) }, new MemoryPause { Id = "right-pause" }]
         };
         if (kind == "background-join")
         {
@@ -373,8 +343,7 @@ internal static class MemoryProbeWorkflow
                     Id = branch.Id + "Work", RunAsynchronously = true,
                     Kind = outcome, Receipt = new(receipt) },
                     new MemoryPublish { Receipt = new(receipt), Value = new(
-                        target
-                    ) }, new MemoryPause { Id = branch.Id + "-pause" }];
+                        target) }, new MemoryPause { Id = branch.Id + "-pause" }];
             }
         }
         var join = new FlowJoin { Id = "join", Mode = new(FlowJoinMode.WaitAll) };
@@ -383,8 +352,7 @@ internal static class MemoryProbeWorkflow
             Id = "consume",
             Left = new(leftValue),
             Right = new(
-            rightValue
-        )
+            rightValue)
         };
         return new Flowchart
         {
@@ -393,20 +361,15 @@ internal static class MemoryProbeWorkflow
             Activities = [fork, left, right, join, consume],
             Connections = [new(
                 fork,
-                left
-            ), new(
+                left), new(
                 fork,
-                right
-            ), new(
+                right), new(
                 left,
-                join
-            ), new(
+                join), new(
                 right,
-                join
-            ), new(
+                join), new(
                 join,
-                consume
-            )]
+                consume)]
         };
     }
 }
@@ -437,9 +400,7 @@ internal sealed class MemoryProduce : CodeActivity
                 "object" => "{\"code\":\"application\",\"message\":\"Success\"}",
                 "array" => "[1,2]",
                 _ => "null"
-            }
-        )
-        )
+            }))
     };
 }
 
@@ -460,10 +421,8 @@ internal sealed class MemoryConsume : CodeActivity
                 throw new Exception("Unproduced output became present.");
         }
         else if (observed == null || JsonSerializer.Serialize(
-            observed.Value
-        ) != JsonSerializer.Serialize(
-            MemoryProduce.Expected(Kind)
-        ))
+            observed.Value) != JsonSerializer.Serialize(
+            MemoryProduce.Expected(Kind)))
             throw new Exception("Native memory changed an operational case or successful payload.");
         context.WorkflowExecutionContext.Output[Id] = Kind;
     }
@@ -487,12 +446,10 @@ internal sealed class MemoryJoinConsume : CodeActivity
         if (left.Value is not OperationalFailure || right.Value is not OperationalCancelled)
             throw new Exception("Strict Join lost unsuccessful native values.");
         BoundInputs result = FunctionalInputs.Resolve(
-            [new("left", true, left), new("right", true, right)]
-        );
+            [new("left", true, left), new("right", true, right)]);
         if (result.Value.Value is not OperationalFailure || result.Contributions.Length != 2)
             throw new Exception(
-            "Functional precedence or provenance changed."
-        );
+            "Functional precedence or provenance changed.");
         context.WorkflowExecutionContext.Output["join"] = JsonSerializer.Serialize(result);
     }
 }
@@ -505,15 +462,12 @@ internal sealed class MemoryEmpty : CodeActivity
     {
         if (Value.GetOrDefault(context) != null)
             throw new Exception(
-            "Previous iteration leaked into a new scope."
-        );
+            "Previous iteration leaked into a new scope.");
         string key = "freshIterations";
         context.WorkflowExecutionContext.Output[
-            key
-        ] = context.WorkflowExecutionContext.Output.TryGetValue(
+            key] = context.WorkflowExecutionContext.Output.TryGetValue(
             key,
-            out object? prior
-        )
+            out object? prior)
             ? Convert.ToInt32(prior.ToString()) + 1 : 1;
     }
 }
@@ -530,14 +484,19 @@ internal sealed class MemoryBackground : Activity
             return;
         OperationalValue<JsonElement> result;
         using CancellationTokenSource operation = CancellationTokenSource.CreateLinkedTokenSource(
-            context.CancellationToken
-        );
+            context.CancellationToken);
         if (Kind == "cancelled")
             operation.CancelAfter(5);
-        try { await Task.Delay(50, operation.Token); result = MemoryProduce.Expected(Kind); }
+        try
+        {
+            await Task.Delay(50, operation.Token);
+            result = MemoryProduce.Expected(Kind);
+        }
         catch (OperationCanceledException) when (operation.IsCancellationRequested &&
             !context.CancellationToken.IsCancellationRequested)
-        { result = MemoryProduce.Expected("cancelled"); }
+        {
+            result = MemoryProduce.Expected("cancelled");
+        }
         Receipt.Set(context, JsonSerializer.Serialize(result));
         Count.Set(context, 42);
         await context.CompleteActivityAsync();
@@ -555,7 +514,5 @@ internal sealed class MemoryPublish : CodeActivity
         Value.Set(
             context,
             JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
-            Receipt.Get(context)
-        )
-        );
+            Receipt.Get(context)));
 }

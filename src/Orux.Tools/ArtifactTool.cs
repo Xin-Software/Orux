@@ -18,8 +18,7 @@ internal sealed class ArtifactTool : GovernedTool
         static CallValue Contract(object fields) => new(
             "object",
             JsonSerializer.SerializeToElement(fields)
-                .Deserialize<Dictionary<string, JsonElement>>()
-        );
+                .Deserialize<Dictionary<string, JsonElement>>());
         Input = store
             ? Contract(new { text = "string" })
             : Contract(new { id = "string", offset = "number" });
@@ -33,8 +32,7 @@ internal sealed class ArtifactTool : GovernedTool
                     text = "string",
                     characters = "number",
                     more = "boolean"
-                }
-            );
+                });
         string name = store ? BuiltInTools.StoreArtifact : BuiltInTools.ReadArtifact;
         Descriptor = new(
             name,
@@ -46,8 +44,7 @@ internal sealed class ArtifactTool : GovernedTool
             "native",
             "none",
             "none",
-            0
-        );
+            0);
         string description = store
             ? "Retain a text result with this execution."
             : "Read up to 512 characters of retained output from this execution, "
@@ -60,8 +57,7 @@ internal sealed class ArtifactTool : GovernedTool
         string run,
         IToolOperations ledger,
         string call,
-        CancellationToken cancellation
-    )
+        CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
         if (!store)
@@ -69,13 +65,10 @@ internal sealed class ArtifactTool : GovernedTool
                 ledger.ReadToolArtifact(
                     run,
                     arguments.GetProperty("id").GetString()!,
-                    arguments.GetProperty("offset").GetInt32()
-                )
-            );
+                    arguments.GetProperty("offset").GetInt32()));
         string text = arguments.GetProperty("text").GetString()!;
         string artifact = ledger.StoreToolArtifact(run, call, text);
         return Task.FromResult(
-            JsonSerializer.Serialize(new { artifact, bytes = Encoding.UTF8.GetByteCount(text) })
-        );
+            JsonSerializer.Serialize(new { artifact, bytes = Encoding.UTF8.GetByteCount(text) }));
     }
 }

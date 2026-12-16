@@ -46,10 +46,7 @@ public sealed class ExecutionAccountingTests : IDisposable
                 run,
                 "activity",
                 "another-occurrence",
-                "activity.started"
-            )
-        ).Message
-        );
+                "activity.started")).Message);
     }
 
     /// <summary>Verifies that failed concurrent admissions consume the tool budget.</summary>
@@ -70,21 +67,17 @@ public sealed class ExecutionAccountingTests : IDisposable
                 Interlocked.Increment(ref admitted);
                 store.EndLocalCall(run, call, false);
             }
-            catch (InvalidOperationException e) when (e.Message == "tool_limit") { }
-        }
-        )
-        )
-        );
+            catch (InvalidOperationException e) when (e.Message == "tool_limit")
+            {
+            }
+        })));
         Assert.Equal(3, admitted);
         DeleteEvidence();
         Assert.Equal(
             "tool_limit",
             Assert.Throws<InvalidOperationException>(
             () => store.BeginLocalCall(
-            run
-        )
-        ).Message
-        );
+            run)).Message);
     }
 
     /// <summary>Verifies that a session mutation receipt survives restart independently.</summary>
@@ -96,9 +89,7 @@ public sealed class ExecutionAccountingTests : IDisposable
             "count",
             "session",
             JsonSerializer.SerializeToElement(
-            new { type = "integer" }
-        )
-        );
+            new { type = "integer" }));
         using (var store = new RunStore(Path))
         {
             run = Admit(store);
@@ -110,11 +101,8 @@ public sealed class ExecutionAccountingTests : IDisposable
                 "occurrence",
                 variable,
                 JsonSerializer.SerializeToElement(
-                1
-            ),
-                true
-            )
-            );
+                1),
+                true));
             DeleteEvidence();
         }
         using var recovered = new RunStore(Path);
@@ -125,11 +113,8 @@ public sealed class ExecutionAccountingTests : IDisposable
             "occurrence",
             variable,
             JsonSerializer.SerializeToElement(
-            1
-        ),
-            true
-        )
-        );
+            1),
+            true));
         Assert.Equal("1", recovered.BlockValue(run, variable.Key));
     }
 
@@ -146,10 +131,7 @@ public sealed class ExecutionAccountingTests : IDisposable
             "tool_limit",
             Assert.Throws<InvalidOperationException>(
             () => store.BeginLocalCall(
-            run
-        )
-        ).Message
-        );
+            run)).Message);
     }
 
     /// <summary>Verifies model attempt correlation without prompt evidence.</summary>

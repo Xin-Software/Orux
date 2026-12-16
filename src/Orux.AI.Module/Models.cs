@@ -15,15 +15,13 @@ internal sealed record Model(
     int? OutputCap,
     int? InputCap,
     int ContextBytes,
-    Func<CancellationToken, Task<InferenceCapabilities>> Discover
-)
+    Func<CancellationToken, Task<InferenceCapabilities>> Discover)
 {
     internal GuardedClient Open(
         string run,
         IResourceUse resources,
         IResourceAccounting accounting,
-        WorkflowRow row
-    )
+        WorkflowRow row)
     {
         resources.RecordResource(run, Resource);
         return new(
@@ -38,9 +36,7 @@ internal sealed record Model(
                     : OutputCap ?? row.MaxOutputTokens,
                 InputCap,
                 Math.Min(ContextBytes, row.ContextBytes ?? ContextBytes),
-                Discover
-            )
-        );
+                Discover));
     }
 }
 
@@ -66,10 +62,8 @@ public sealed record ModelConfig(
     int? ContextBytes = null,
     int? SimulatorPort = null,
     [property: System.Text.Json.Serialization.JsonIgnore(
-        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
-    )]
-        int? ContextTokens = null
-);
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        int? ContextTokens = null);
 
 internal sealed class Models : IDisposable
 {
@@ -82,8 +76,7 @@ internal sealed class Models : IDisposable
         Catalog catalog,
         IConfiguration config,
         IEnumerable<IInferenceProvider> registrations,
-        ModelCatalogue metadata
-    )
+        ModelCatalogue metadata)
     {
         this.metadata = metadata;
         discovery = new(() => profiles, catalog.Secrets, metadata);
@@ -104,9 +97,7 @@ internal sealed class Models : IDisposable
                     mode,
                     primary ?? selected.DefaultModel("default"),
                     workflows,
-                    selected.DefaultCredential
-                )
-            );
+                    selected.DefaultCredential));
             Add(
                 catalog,
                 providers,
@@ -115,9 +106,7 @@ internal sealed class Models : IDisposable
                     mode,
                     reviewer ?? selected.DefaultModel("review"),
                     workflows,
-                    selected.DefaultCredential
-                )
-            );
+                    selected.DefaultCredential));
         }
         if (config["ORUX_MODEL_PROFILES"] is { } file)
         {
@@ -127,8 +116,7 @@ internal sealed class Models : IDisposable
             };
             ModelConfig[]? profiles = JsonSerializer.Deserialize<ModelConfig[]>(
                 Skills.ReadFile(file, 16384),
-                options
-            );
+                options);
             if (profiles == null || profiles.Length > 16)
                 throw new InvalidDataException("Invalid model profile catalogue");
             foreach (ModelConfig profile in profiles)
@@ -139,8 +127,7 @@ internal sealed class Models : IDisposable
     private void Add(
         Catalog catalog,
         Dictionary<string, IInferenceProvider> providers,
-        ModelConfig p
-    )
+        ModelConfig p)
     {
         if (!ValidIdentity(p, providers) || !ValidWorkflows(p) || !ValidLimits(p)
             || entries.ContainsKey(p.Id))
@@ -153,8 +140,7 @@ internal sealed class Models : IDisposable
             : JsonSerializer.Serialize(p);
         identity += binding;
         string revision = Convert.ToHexStringLower(
-            SHA256.HashData(Encoding.UTF8.GetBytes(identity))
-        );
+            SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
         InferenceCapabilities capabilities = metadata.Resolve(provider, p.Model).ForProfile(p);
         var resource = new Resource(
             "model",
@@ -163,8 +149,7 @@ internal sealed class Models : IDisposable
             revision,
             p.OutputCap is { } cap
                 ? $"{p.Provider} model with {cap} completion token limit"
-                : $"{p.Provider} model with automatic output length"
-        )
+                : $"{p.Provider} model with automatic output length")
         {
             Capabilities = capabilities,
         };
@@ -187,21 +172,17 @@ internal sealed class Models : IDisposable
                 p.OutputCap,
                 p.InputCap,
                 capabilities.EffectiveBytes(),
-                Discover
-            )
-        );
+                Discover));
         if (!catalog.Resources.Any(r => r.Type == "provider" && r.Id == p.Provider))
             catalog.AddResource(
-                new Resource("provider", p.Provider, 1, "v1", "Configured inference adapter")
-            );
+                new Resource("provider", p.Provider, 1, "v1", "Configured inference adapter"));
         catalog.AddResource(resource);
         catalog.RegisterModel(new(p.Id, p.Provider, p.Model, revision, p.Workflows));
     }
 
     private static bool ValidIdentity(
         ModelConfig p,
-        Dictionary<string, IInferenceProvider> providers
-    )
+        Dictionary<string, IInferenceProvider> providers)
     {
         if (string.IsNullOrWhiteSpace(p.Id) || p.Id.Length > 64
             || !p.Id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
@@ -214,8 +195,7 @@ internal sealed class Models : IDisposable
         p.Workflows is { Length: > 0 and <= 32 }
             && p.Workflows.All(
                 w => !string.IsNullOrEmpty(w) && w.Length <= 64
-                    && w.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
-            );
+                    && w.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'));
 
     private static bool ValidLimits(ModelConfig p)
     {

@@ -23,8 +23,7 @@ internal sealed class ShellPreview : IDisposable
         ProtectedValues secrets,
         string run,
         string call,
-        JsonElement arguments
-    )
+        JsonElement arguments)
     {
         this.previews = previews;
         this.secrets = secrets;

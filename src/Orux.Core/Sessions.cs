@@ -10,8 +10,7 @@ public sealed record EnvironmentPolicy(
     string Network = "none",
     string Runtime = "Python 3",
     Dictionary<string, string>? Shared = null,
-    int TimeoutSeconds = 30
-)
+    int TimeoutSeconds = 30)
 {
     /// <summary>Checks the components of a relative shared directory.</summary>
     public static bool ValidLocation(string location) =>
@@ -22,8 +21,7 @@ public sealed record EnvironmentPolicy(
                 part =>
                 part.Length is > 0 and <= 64
                 && !part.EndsWith('.')
-                && part.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_')
-            );
+                && part.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'));
 }
 
 /// <summary>Identifies the environment revision and effective access for a run.</summary>
@@ -34,16 +32,14 @@ public sealed record EnvironmentAccess(
     string? Workspace,
     bool Write,
     bool PotentiallyModified,
-    string? Subdirectory = null
-);
+    string? Subdirectory = null);
 
 /// <summary>Reports checkout ownership and resource generations.</summary>
 public sealed record CheckoutStatus(
     bool Held,
     bool Waiting,
     bool PotentiallyModified,
-    Dictionary<string, long> Generations
-);
+    Dictionary<string, long> Generations);
 
 /// <summary>Describes the most recent execution in a session list.</summary>
 public sealed record SessionRunSummary(string Workflow, string State, string Created);
@@ -57,8 +53,7 @@ public sealed record RunSession(
     string SessionId,
     string Workflow,
     long Revision,
-    string? WorkflowVersion = null
-)
+    string? WorkflowVersion = null)
 {
     /// <summary>Gets the uncertain execution holding this session.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

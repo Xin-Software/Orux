@@ -13,8 +13,7 @@ internal static partial class Administration
             Path.Combine(paths.Data, "writer.lock"),
             FileMode.OpenOrCreate,
             FileAccess.ReadWrite,
-            FileShare.None
-        );
+            FileShare.None);
     }
 
     private static int EnvironmentCommand(InstallPaths paths, string[] args)
@@ -22,8 +21,7 @@ internal static partial class Administration
         paths.Prepare();
         bool adding = args is ["environment", "register", ..];
         using FileStream registryLock = PrivateFiles.Lock(
-            Path.Combine(paths.Data, ".environments.lock")
-        );
+            Path.Combine(paths.Data, ".environments.lock"));
         using FileStream? offline = adding || args is ["environment", "list"]
             ? null : Offline(paths);
         var registry = EnvironmentRegistry.Read(paths.Data, verify: false);
@@ -34,8 +32,7 @@ internal static partial class Administration
         }
         if (args.Length < 3 || !WorkspaceTools.ValidName(args[2]))
             throw new InvalidDataException(
-                "Expected a lowercase environment or workspace identifier."
-            );
+                "Expected a lowercase environment or workspace identifier.");
         string name = args[2];
         if (!adding)
             RequireIdleStore(paths.Data);
@@ -60,8 +57,7 @@ internal static partial class Administration
                 break;
             default:
                 throw new InvalidDataException(
-                    "Expected environment list, register, update or retire."
-                );
+                    "Expected environment list, register, update or retire.");
         }
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(registry);
         if (
@@ -85,8 +81,7 @@ internal static partial class Administration
                 {
                     DataSource = db,
                     Mode = SqliteOpenMode.ReadOnly,
-                }.ToString()
-            );
+                }.ToString());
             connection.Open();
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = "SELECT 1 FROM sqlite_master WHERE name='checkouts'";
@@ -102,8 +97,7 @@ internal static partial class Administration
                     + "LIMIT 1";
             if (command.ExecuteScalar() != null)
                 throw new InvalidDataException(
-                    "Drain active and resolve uncertain runs before changing resource policy."
-                );
+                    "Drain active and resolve uncertain runs before changing resource policy.");
         }
     }
 
@@ -111,14 +105,12 @@ internal static partial class Administration
         InstallPaths paths,
         EnvironmentRegistry registry,
         string[] args,
-        string storage
-    )
+        string storage)
     {
         string name = args[2];
         if (registry.Environments.ContainsKey(name) != (args[1] == "update"))
             throw new InvalidDataException(
-                "Use register for new environments or update for existing ones."
-            );
+                "Use register for new environments or update for existing ones.");
         string? workspace = null;
         string access = "none";
         Dictionary<string, string> shared = [];
@@ -136,8 +128,7 @@ internal static partial class Administration
         }
         else if (options != 0)
             throw new InvalidDataException(
-                "Expected registered workspace and read or write."
-            );
+                "Expected registered workspace and read or write.");
         List<string> programs = [];
         string[] flags = args.Skip(4 + options).ToArray();
         bool shell = flags.Contains("--grant-shell");
@@ -145,8 +136,7 @@ internal static partial class Administration
             flags.Where(flag => flag is not ("--grant-shell" or "--grant-environment")),
             workspace,
             shared,
-            programs
-        );
+            programs);
         Mount home = EnvironmentRegistry.Inspect(storage);
         registry.ValidateNew(home, paths.Data, paths.ConfigDir, name);
         Mount[] mounts = programs.Select(path => EnvironmentRegistry.Inspect(path)).ToArray();
@@ -159,8 +149,7 @@ internal static partial class Administration
             Guid.NewGuid().ToString("N"),
             shared,
             seconds,
-            mounts
-        )
+            mounts)
         {
             GrantEnvironment = shell || flags.Contains("--grant-environment"),
             GrantShell = shell,
@@ -171,8 +160,7 @@ internal static partial class Administration
         IEnumerable<string> arguments,
         string? workspace,
         Dictionary<string, string> shared,
-        List<string> programs
-    )
+        List<string> programs)
     {
         int seconds = 30;
         foreach (string option in arguments)
@@ -196,8 +184,7 @@ internal static partial class Administration
             )
                 throw new InvalidDataException(
                     "Use --programs=/path, --timeout=1..600, --share-read=relative/path or "
-                        + "--share-write=relative/path with a workspace."
-                );
+                        + "--share-write=relative/path with a workspace.");
         }
         return seconds;
     }
@@ -205,8 +192,7 @@ internal static partial class Administration
     private static bool AddSharedLocation(
         Dictionary<string, string> shared,
         string relative,
-        string option
-    ) =>
+        string option) =>
         shared.Count < 16
         && Core.EnvironmentPolicy.ValidLocation(relative)
         && shared.TryAdd(relative, option == "--share-write" ? "write" : "read");

@@ -14,12 +14,16 @@ Pull requests and pushes to main run the same command.
 - Handle named enum members explicitly. Switch expressions must cover other values too.
   Switch statements can ignore irrelevant values. Reject unexpected values when an operation
   needs exhaustive handling. Avoid empty defaults.
-- Start each `if` and `return` on its own line. Use a new line after each condition
-  and before the body of an `else` (`ORUX004`). Braces remain optional.
-- When a parameter or argument list wraps, start each item on a separate line.
-  Put the closing delimiter on its own line (`ORUX005`). This includes attribute arguments.
+- Write one statement per line (SA1107). Start branch bodies on a new line (SDK formatter and SA1501).
+  You can omit braces for a single statement.
+- Follow StyleCop for wrapped arguments, parameters and attributes (SA1116 and SA1117).
+  Put the closing parenthesis on the same line as the last item (SA1111).
+- Use four spaces for indentation. Prefer file-scoped namespaces.
 - Prefer pattern matching when it improves readability. Use `else if` chains where they read better.
 - Remove unused imports.
+
+Run `dotnet format whitespace Orux.slnx` to apply standard whitespace changes.
+Correct line lengths and wrapped lists separately. Lint verifies formatting without editing files.
 
 ## Analysis and measurements
 
@@ -84,11 +88,16 @@ These checks cover repository C# code. Review reflection, native calls and third
     through `EnableInvocableFunctionBypassing`.
   - `tests/qualification/HarnessReview/Program.cs` sets `DisableCompaction` to compare full histories.
 
-Lint restores centrally pinned packages and checks formatting across solution and standalone projects.
+Lint checks line widths before starting the .NET SDK.
+It restores centrally pinned packages and checks formatting across solution and standalone projects.
 It requires exact direct pins and one resolved version per package across all projects.
 It rebuilds one combined graph in separate output directories. It checks compiler inputs against
-tracked and non-ignored untracked sources. It rejects local overrides and suppression markers.
-The SDK builds the lint tool before loading its analyzers into the other projects.
+tracked and non-ignored untracked sources. It rejects local overrides.
+The compiler checks suppression attributes, warning directives and generated-code markers (`QUALITY003`).
+For files with conditional directives, this rule also checks the file without predefined symbols.
+It resolves attribute aliases and permits unrelated types with similar names.
+The SDK builds the Orux analyzer library before loading it into the other projects.
+Lint runs the quality fixtures and the full solution test suite.
 Regression tests compile temporary fixtures, including changed thresholds, to detect ignored settings.
 
 Obtain explicit approval for any suppression or weaker check. Document its location and rationale.

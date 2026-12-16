@@ -16,8 +16,7 @@ public sealed record ExecutableDefinition(
     JsonElement[] Arguments,
     bool Approval = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    JsonElement Output = default
-) : IExecutableCommand
+    JsonElement Output = default) : IExecutableCommand
 {
     /// <summary>Maximum combined size of all executable definitions in bytes.</summary>
     public const int MaximumBytes = 65536;
@@ -71,8 +70,7 @@ public sealed record ExecutableDefinition(
             throw new InvalidDataException(
                 $"Invalid {path} at line {error.LineNumber + 1}, field {error.Path}. "
                     + "Check required fields, duplicate names and types.",
-                error
-            );
+                error);
         }
     }
 
@@ -98,8 +96,7 @@ public sealed record ExecutableDefinition(
         if (!WorkflowDesign.Identifier(Name) || string.IsNullOrWhiteSpace(Description)
             || Description.Length > 512 || Arguments.Length > 64)
             throw new InvalidDataException(
-                "Check name, description (1–512 characters) and arguments (up to 64)."
-            );
+                "Check name, description (1–512 characters) and arguments (up to 64).");
         Dictionary<string, JsonElement> fields = [];
         bool operands = false;
         foreach (JsonElement argument in Arguments)
@@ -178,8 +175,7 @@ public sealed record ExecutableDefinition(
     {
         (string target, byte[] binary) = ContainedFile.InspectExecutable(Executable);
         byte[] contract = JsonSerializer.SerializeToUtf8Bytes(
-            new { runtime, target, binary, tool = this }
-        );
+            new { runtime, target, binary, tool = this });
         string revision = Convert.ToHexStringLower(SHA256.HashData(contract));
         return (revision, new(target, Convert.ToHexStringLower(binary)));
     }

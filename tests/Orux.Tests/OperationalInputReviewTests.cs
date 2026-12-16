@@ -13,16 +13,12 @@ public sealed class OperationalInputReviewTests
         "Original failure",
         new(
         "run",
-        "failed-visit"
-    )
-    );
+        "failed-visit"));
     private static readonly OperationalCancelled Cancelled = new(
         "cancel",
         new(
         "run",
-        "cancelled-visit"
-    )
-    );
+        "cancelled-visit"));
     private static JsonElement Json(string value) => JsonSerializer.Deserialize<JsonElement>(value);
     private static TypedWorkflow Typed() => new(
         new(
@@ -36,26 +32,17 @@ public sealed class OperationalInputReviewTests
             "first",
             "run",
             Json(
-            "{\"type\":\"integer\"}"
-        )
-        ), new(
+            "{\"type\":\"integer\"}")), new(
             "second",
             "run",
             Json(
-            "{\"type\":\"integer\"}"
-        )
-        ),
+            "{\"type\":\"integer\"}")),
          new(
              "parent",
              "run",
              Json(
-             "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}}}"
-         )
-         )]
-    )
-    ),
-        new Catalog()
-    );
+             "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}}}"))])),
+        new Catalog());
 
     /// <summary>Checks that available inputs combine without unavailable expressions.</summary>
     [Theory]
@@ -63,8 +50,7 @@ public sealed class OperationalInputReviewTests
     [InlineData(false)]
     public void
         ContinuationsAndAvailableDataCombineWithoutEvaluatingUnavailableSuccessfulExpressions(
-        bool failureContinuation
-    )
+        bool failureContinuation)
     {
         var row = new WorkflowRow(
             "consumer",
@@ -79,20 +65,14 @@ public sealed class OperationalInputReviewTests
                 ["unavailable"] = new("reference", Source: "vars.first"),
                 ["operation"] = new("reference", Source: "vars.second"),
                 [
-                "invalidConversion"
-            ] = new(
+                "invalidConversion"] = new(
                 "convert",
                 From: new(
                 "literal",
                 Json(
-                "\"not-a-number\""
-            )
-            ),
-                To: "integer"
-            )
-            }
-        )
-        );
+                "\"not-a-number\"")),
+                To: "integer")
+            }));
         OperationalValue<JsonElement> continuation = failureContinuation ? Failure : Cancelled;
         OperationalValue<JsonElement> data = failureContinuation ? Cancelled : Failure;
         BoundInputs result = WorkflowBlock.Inputs(
@@ -101,14 +81,11 @@ public sealed class OperationalInputReviewTests
             new Dictionary<string, OperationalValue<JsonElement>>
             {
                 [
-            "vars.second"
-        ] = data
+            "vars.second"] = data
             },
             [new(
             "execution.upstream",
-            continuation
-        )]
-        );
+            continuation)]);
         Assert.Same(Failure, result.Value.Value);
         Assert.Equal(2, result.Contributions.Length);
         Assert.Contains(result.Contributions, c => ReferenceEquals(c.Value.Value, Failure));
@@ -126,14 +103,11 @@ public sealed class OperationalInputReviewTests
             Property: "text",
             Fallback: new(
             "reference",
-            Source: "vars.second"
-        )
-        );
+            Source: "vars.second"));
         var values = new Dictionary<string, OperationalValue<JsonElement>>
         {
             [
-            "vars.second"
-        ] = Failure
+            "vars.second"] = Failure
         };
         Assert.Empty(typed.OperationalSources(binding, values));
         values["vars.parent"] = new Successful<JsonElement>(Json("{\"text\":\"present\"}"));
@@ -146,10 +120,7 @@ public sealed class OperationalInputReviewTests
             Assert.Single(
             typed.OperationalSources(
             binding,
-            values
-        )
-        ).Value.Value
-        );
+            values)).Value.Value);
     }
 
     /// <summary>Checks that preflight and binding use the same property order.</summary>
@@ -163,16 +134,13 @@ public sealed class OperationalInputReviewTests
             {
                 ["z"] = new("reference", Source: "vars.first"),
                 ["a"] = new("reference", Source: "vars.second")
-            }
-        );
+            });
         var values = new Dictionary<string, OperationalValue<JsonElement>>
         {
             [
-            "vars.first"
-        ] = Failure,
+            "vars.first"] = Failure,
             [
-            "vars.second"
-        ] = second
+            "vars.second"] = second
         };
         var row = new WorkflowRow(
             "consumer",
@@ -180,8 +148,7 @@ public sealed class OperationalInputReviewTests
             "Construct Object",
             "",
             [],
-            Value: binding
-        );
+            Value: binding);
         Assert.Same(second, Typed().ResolveOperational(binding, values).Value);
         Assert.Same(second, WorkflowBlock.Inputs(Typed(), row, values, []).Value.Value);
     }
@@ -202,8 +169,7 @@ public sealed class OperationalInputReviewTests
             {
                 ["first"] = new() { ["argument"] = new("reference", Source: "vars.first") },
                 ["second"] = new() { ["argument"] = new("reference", Source: "vars.second") }
-            }
-        );
+            });
         BoundInputs result = WorkflowBlock.Inputs(
             Typed(),
             row,
@@ -212,8 +178,7 @@ public sealed class OperationalInputReviewTests
                 ["vars.first"] = Failure,
                 ["vars.second"] = Cancelled
             },
-            []
-        );
+            []);
         Assert.Same(Cancelled, result.Value.Value);
         Assert.Equal("tool.second.argument:vars.second", Assert.Single(result.Contributions).Id);
     }
@@ -230,17 +195,13 @@ public sealed class OperationalInputReviewTests
             [],
             Value: new(
             "reference",
-            Source: "vars.first"
-        )
-        );
+            Source: "vars.first"));
         Assert.Throws<InvalidDataException>(
             () => WorkflowBlock.Inputs(
             Typed(),
             row,
             new Dictionary<string, OperationalValue<JsonElement>>(),
-            []
-        )
-        );
+            []));
     }
 
     /// <summary>Checks stable selection among cancellations when no failure exists.</summary>

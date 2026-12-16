@@ -46,8 +46,7 @@ public abstract partial class CallableModelActivity
                 row,
                 e.GetType().Name,
                 e.Data.Contains("orux.value") ? "contract_invalid" : "activity_failed",
-                e.Data["orux.diagnostic"] as string
-            );
+                e.Data["orux.diagnostic"] as string);
         }
     }
 
@@ -56,8 +55,7 @@ public abstract partial class CallableModelActivity
         if (receipts.Count == 0 || receipts.Any(
             r => r.InvalidOutput
                 || r.State is "uncertain" or "interrupted"
-                || r.Operational != null && r.State is not ("failed" or "cancelled")
-        ))
+                || r.Operational != null && r.State is not ("failed" or "cancelled")))
             throw new InvalidDataException("workflow_tool_integrity_failure");
     }
 
@@ -79,16 +77,14 @@ public abstract partial class CallableModelActivity
     private static async ValueTask CompleteDispatch(
         ActivityExecutionContext c,
         WorkflowRow row,
-        IReadOnlyList<Invocation> receipts
-    )
+        IReadOnlyList<Invocation> receipts)
     {
         Catalog catalog = c.GetRequiredService<Catalog>();
         if (receipts is not [var receipt]
             || !catalog.TryCallable(receipt.Binding, out CallableWorkflow? target))
             throw new InvalidDataException("invalid_inference_receipt");
         JsonElement value = JsonSerializer.SerializeToElement(
-            target.DecodeResult(receipt.Outcome, receipt.Output!)
-        );
+            target.DecodeResult(receipt.Outcome, receipt.Output!));
         string assignment = row.ToolAssignmentIds?.GetValueOrDefault(receipt.Binding)
             ?? throw new InvalidDataException("unknown_callable_assignment");
         string outcome = receipt.Outcome
@@ -103,8 +99,7 @@ public abstract partial class CallableModelActivity
             return new FunctionResultContent(id, ModelOperation(operation));
         if (!c.GetRequiredService<Catalog>().TryCallable(
             receipt.Binding,
-            out CallableWorkflow? target
-        ))
+            out CallableWorkflow? target))
             throw new InvalidDataException("callable_unavailable");
         return new FunctionResultContent(id, target.ModelResult(receipt.Outcome, receipt.Output!));
     }
@@ -114,12 +109,10 @@ public abstract partial class CallableModelActivity
         {
             OperationalFailure failure => JsonSerializer.SerializeToElement(
                 new { status = "failure", failure },
-                WorkflowDesign.Json
-            ),
+                WorkflowDesign.Json),
             OperationalCancelled cancelled => JsonSerializer.SerializeToElement(
                 new { status = "cancelled", evidence = cancelled.Evidence },
-                WorkflowDesign.Json
-            ),
+                WorkflowDesign.Json),
             _ => throw new InvalidDataException("Invalid operational tool result.")
         };
 

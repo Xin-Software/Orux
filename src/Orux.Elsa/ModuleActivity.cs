@@ -25,8 +25,7 @@ public sealed record AuthorableActivity(
     Type Type,
     string? GrantType,
     string? GrantId,
-    BlockDescriptor? Projection = null
-);
+    BlockDescriptor? Projection = null);
 
 /// <summary>Registers native activities for use in workflow authoring.</summary>
 public static class AuthoringExtensions
@@ -35,14 +34,12 @@ public static class AuthoringExtensions
     public static void AddAuthorableActivity<T>(
         this IModule module,
         string? grantType = null,
-        string? grantId = null
-    )
+        string? grantId = null)
         where T : ModuleActivity
     {
         if ((grantType == null) != (grantId == null))
             throw new ArgumentException(
-            "Incomplete activity grant"
-        );
+            "Incomplete activity grant");
         module.AddActivity<T>();
         module.Services.AddSingleton(new AuthorableActivity(typeof(T), grantType, grantId));
     }
@@ -62,11 +59,9 @@ public static class AuthoringExtensions
         foreach (AuthorableActivity registration in services.GetServices<AuthorableActivity>())
         {
             ActivityDescriptor descriptor = await lookup.FindAsync(
-                d => d.ClrType == registration.Type
-            )
+                d => d.ClrType == registration.Type)
                 ?? throw new InvalidDataException(
-                    $"Missing Elsa descriptor for {registration.Type}"
-                );
+                    $"Missing Elsa descriptor for {registration.Type}");
             if (registration.Projection is { } projection)
             {
                 catalog.RegisterActivity(
@@ -74,16 +69,13 @@ public static class AuthoringExtensions
                     {
                         NativeType = descriptor.TypeName,
                         Version = descriptor.Version
-                    }
-                );
+                    });
                 continue;
             }
             var configuration = new List<ActivityField>();
             foreach (InputDescriptor? input in descriptor.Inputs.Where(
                 i => i.Name != nameof(
-                WorkflowBlock.Settings
-            )
-            ))
+                WorkflowBlock.Settings)))
             {
                 configuration.Add(Describe(registration, descriptor, input));
             }
@@ -94,8 +86,7 @@ public static class AuthoringExtensions
     private static ActivityField Describe(
         AuthorableActivity registration,
         ActivityDescriptor descriptor,
-        InputDescriptor input
-    )
+        InputDescriptor input)
     {
         PropertyInfo property = registration.Type.GetProperty(input.Name)!;
         RangeAttribute? range = property.GetCustomAttribute<RangeAttribute>();
@@ -114,8 +105,7 @@ public static class AuthoringExtensions
                 "Int32",
                 initial,
                 min,
-                max
-            ),
+                max),
             "Boolean" => new ActivityField(fieldName, "Boolean", initial),
             "String" when length != null && length.MaximumLength <= 8192
                 => new ActivityField(
@@ -123,21 +113,16 @@ public static class AuthoringExtensions
                 "String",
                 initial,
                 length.MinimumLength,
-                length.MaximumLength
-            ),
+                length.MaximumLength),
             _ => throw new InvalidDataException(
-                $"Unsupported configuration schema for {descriptor.TypeName}.{input.Name}"
-            )
+                $"Unsupported configuration schema for {descriptor.TypeName}.{input.Name}")
         };
         if (!field.Accepts(
-            initial
-        ))
+            initial))
             throw new InvalidDataException(
-            $"Invalid default for {input.Name}"
-        );
+            $"Invalid default for {input.Name}");
         if (property.IsDefined(
-            typeof(RegisteredToolReferenceAttribute)
-        ))
+            typeof(RegisteredToolReferenceAttribute)))
             field = field with { ResourceType = "tool" };
         return field;
     }
@@ -145,20 +130,15 @@ public static class AuthoringExtensions
     private static BlockDescriptor DescribeBlock(
         AuthorableActivity registration,
         ActivityDescriptor descriptor,
-        List<ActivityField> configuration
-    )
+        List<ActivityField> configuration)
     {
         string[] exits = descriptor.Ports.Where(
             p => p.Name != nameof(
-            WorkflowBlock.Operation
-        )
-        ).Select(
-            p => p.Name
-        ).ToArray();
+            WorkflowBlock.Operation)).Select(
+            p => p.Name).ToArray();
         if (exits.Length == 0 || exits.Any(e => !WorkflowDesign.Identifier(e)))
             throw new InvalidDataException(
-                $"Invalid authorable outcomes for {descriptor.TypeName}"
-            );
+                $"Invalid authorable outcomes for {descriptor.TypeName}");
         Type? module = registration.Type.BaseType;
         while (module != null && !(module.IsGenericType
             && module.GetGenericTypeDefinition() == typeof(ModuleActivity<,>)))
@@ -166,15 +146,11 @@ public static class AuthoringExtensions
         JsonElement? runtimeInput = module == null ? (JsonElement?)null
             : NativeContracts.NativeSchema(
             module.GetGenericArguments()[
-            0
-        ]
-        );
+            0]);
         JsonElement? runtimeOutput = module == null ? (JsonElement?)null
             : NativeContracts.NativeSchema(
             descriptor.Outputs.Single(
-            o => o.Name == "Result"
-        ).Type
-        );
+            o => o.Name == "Result").Type);
         return new(
             descriptor.TypeName,
             ["text"],
@@ -187,8 +163,7 @@ public static class AuthoringExtensions
             GrantId: registration.GrantId,
             NativeType: descriptor.TypeName,
             InputSchema: runtimeInput,
-            OutputSchema: runtimeOutput
-        );
+            OutputSchema: runtimeOutput);
     }
 }
 
@@ -197,8 +172,7 @@ file static class NativeContracts
     internal static JsonElement NativeSchema(Type type)
     {
         var options = new JsonSerializerOptions(
-            WorkflowDesign.Json
-        )
+            WorkflowDesign.Json)
         { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict };
         options.MakeReadOnly(populateMissingResolver: true);
         try
@@ -209,50 +183,40 @@ file static class NativeContracts
                 {
                     TreatNullObliviousAsNonNullable = true,
                     TransformSchemaNode = (context, schema) => Transform(context, schema, options)
-                }
-            );
+                });
             return ValueSchema.Compile(JsonSerializer.SerializeToElement(node)).Document;
         }
         catch (Exception error) when (error is InvalidDataException or NotSupportedException)
         {
             throw new InvalidDataException(
                 $"Unsupported native workflow contract {type.Name}: {error.Message}",
-                error
-            );
+                error);
         }
     }
     private static JsonNode Transform(
         JsonSchemaExporterContext context,
         JsonNode schema,
-        JsonSerializerOptions options
-    )
+        JsonSerializerOptions options)
     {
         if (schema is not JsonObject obj)
             return schema;
         Type native = Nullable.GetUnderlyingType(
-            context.TypeInfo.Type
-        ) ?? context.TypeInfo.Type;
+            context.TypeInfo.Type) ?? context.TypeInfo.Type;
         if (native == typeof(float) || native == typeof(Half))
             throw new InvalidDataException(
-                "Use a portable number representation such as double or decimal."
-            );
+                "Use a portable number representation such as double or decimal.");
         if (native.IsEnum)
         {
             JsonNode?[] values = Enum.GetValues(
-                native
-            ).Cast<object>().Select(
+                native).Cast<object>().Select(
                 value => JsonSerializer.SerializeToNode(
                 value,
                 native,
-                options
-            )
-            ).ToArray();
+                options)).ToArray();
             obj["enum"] = new JsonArray(values);
             if (obj[
-                "type"
-            ] is JsonArray kinds && kinds.Any(
-                k => k?.GetValue<string>() == "null"
-            ))
+                "type"] is JsonArray kinds && kinds.Any(
+                k => k?.GetValue<string>() == "null"))
                 obj["enum"]!.AsArray().Add((JsonNode?)null);
         }
         (long Min, long Max)? bounds = Bounds(native);
@@ -282,14 +246,12 @@ file static class NativeContracts
     private static void ApplyConstraints(
         JsonSchemaExporterContext context,
         JsonObject obj,
-        (long Min, long Max)? bounds
-    )
+        (long Min, long Max)? bounds)
     {
         foreach (object attribute in context.PropertyInfo?.AttributeProvider
             ?.GetCustomAttributes(
             typeof(ValidationAttribute),
-            true
-        ) ?? [])
+            true) ?? [])
         {
             switch (attribute)
             {
@@ -305,8 +267,7 @@ file static class NativeContracts
                     throw new InvalidDataException(
                         $"Unsupported native constraint on "
                             + $"{context.PropertyInfo!.Name}: "
-                            + attribute.GetType().Name
-                );
+                            + attribute.GetType().Name);
             }
         }
     }
@@ -321,16 +282,14 @@ public abstract class DynamicModuleActivity : ModuleActivity
     /// <summary>Invokes the adapter using its protocol input and returns the outcome.</summary>
     public abstract ValueTask<(string Output, string Outcome)> InvokeAsync(
         ActivityExecutionContext context,
-        string input
-    );
+        string input);
 }
 
 internal interface ITypedModuleActivity
 {
     ValueTask<(JsonElement Value, string Outcome)> InvokeValue(
         ActivityExecutionContext context,
-        JsonElement value
-    );
+        JsonElement value);
 }
 
 /// <summary>Defines a module activity with typed input and result values.</summary>
@@ -343,8 +302,7 @@ public abstract class ModuleActivity<TInput, TResult> : ModuleActivity, ITypedMo
     /// <summary>Evaluates the typed input and selects an activity outcome.</summary>
     protected abstract ValueTask<(TResult Result, string Outcome)> Evaluate(
         ActivityExecutionContext context,
-        TInput input
-    );
+        TInput input);
 
     private static TInput ReadInput(JsonElement value)
     {
@@ -356,7 +314,8 @@ public abstract class ModuleActivity<TInput, TResult> : ModuleActivity, ITypedMo
         {
             // CLR integral readers require an integer token. JSON Schema also accepts 1.0 and 1e0.
             using var stream = new MemoryStream();
-            using (var writer = new Utf8JsonWriter(stream)) WriteNativeValue(writer, value);
+            using (var writer = new Utf8JsonWriter(stream))
+                WriteNativeValue(writer, value);
             return JsonSerializer.Deserialize<TInput>(stream.ToArray(), WorkflowDesign.Json)!;
         }
     }
@@ -367,15 +326,14 @@ public abstract class ModuleActivity<TInput, TResult> : ModuleActivity, ITypedMo
         {
             case JsonValueKind.Number when ValueSchema.Numeric(
                 value,
-                out decimal n
-            ) && decimal.Truncate(
-                n
-            ) == n:
+                out decimal n) && decimal.Truncate(
+                n) == n:
                 writer.WriteNumberValue((long)n);
                 break;
             case JsonValueKind.Array:
                 writer.WriteStartArray();
-                foreach (JsonElement item in value.EnumerateArray()) WriteNativeValue(writer, item);
+                foreach (JsonElement item in value.EnumerateArray())
+                    WriteNativeValue(writer, item);
                 writer.WriteEndArray();
                 break;
             case JsonValueKind.Object:
@@ -398,8 +356,7 @@ public abstract class ModuleActivity<TInput, TResult> : ModuleActivity, ITypedMo
 
     async ValueTask<(JsonElement Value, string Outcome)> ITypedModuleActivity.InvokeValue(
         ActivityExecutionContext context,
-        JsonElement value
-    )
+        JsonElement value)
     {
         TInput? input = ReadInput(value);
         (TResult? result, string? outcome) = await Evaluate(context, input);

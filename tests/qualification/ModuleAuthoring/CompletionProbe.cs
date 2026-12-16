@@ -19,15 +19,12 @@ internal sealed class CompletionProbe : IOruxModule
         IServiceCollection services,
         Catalog catalog,
         string stateDirectory,
-        IConfiguration config
-    )
+        IConfiguration config)
     {
         var samples = new CompletionSamples(
             Path.Combine(
             stateDirectory,
-            "completion-timeline.jsonl"
-        )
-        );
+            "completion-timeline.jsonl"));
         services.AddSingleton(samples);
         AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
         {
@@ -36,8 +33,7 @@ internal sealed class CompletionProbe : IOruxModule
                 samples.Record(
                     "exception." + e.Exception.GetType().Name,
                     activity: e.Exception.GetBaseException().GetType().Name + ": "
-                        + e.Exception.GetBaseException().Message
-                );
+                        + e.Exception.GetBaseException().Message);
         };
         services.AddSingleton<IActivityExecutionPipelineContributor, CompletionContributor>();
         services.AddNotificationHandler<CompletionNotifications, WorkflowStateCommitted>();
@@ -64,10 +60,10 @@ internal sealed record CompletionSamples(string Path)
         string phase,
         string? run = null,
         string? activity = null,
-        string? occurrence = null
-    )
+        string? occurrence = null)
     {
-        lock (sync) File.AppendAllText(
+        lock (sync)
+            File.AppendAllText(
             Path,
             JsonSerializer.Serialize(
             new
@@ -79,17 +75,14 @@ internal sealed record CompletionSamples(string Path)
                 ticks = Stopwatch.GetTimestamp(),
                 frequency = Stopwatch.Frequency,
                 at = DateTimeOffset.UtcNow
-            }
-        ) + "\n"
-        );
+            }) + "\n");
     }
 }
 internal sealed class TimedQueue(IBookmarkQueue inner, CompletionSamples samples) : IBookmarkQueue
 {
     public async Task EnqueueAsync(
         NewBookmarkQueueItem item,
-        CancellationToken cancellationToken = default
-    )
+        CancellationToken cancellationToken = default)
     {
         samples.Record("enqueue.begin", item.WorkflowInstanceId);
         await inner.EnqueueAsync(item, cancellationToken);
@@ -98,8 +91,7 @@ internal sealed class TimedQueue(IBookmarkQueue inner, CompletionSamples samples
 }
 internal sealed class TimedProcessor(
     IBookmarkQueueProcessor inner,
-    CompletionSamples samples
-) : IBookmarkQueueProcessor
+    CompletionSamples samples) : IBookmarkQueueProcessor
 {
     public async Task ProcessAsync(CancellationToken cancellationToken = default)
     {
@@ -109,13 +101,11 @@ internal sealed class TimedProcessor(
     }
 }
 internal sealed class CompletionContributor(
-    CompletionSamples samples
-) : IActivityExecutionPipelineContributor
+    CompletionSamples samples) : IActivityExecutionPipelineContributor
 {
     public int Order => int.MaxValue;
     public void Configure(
-        IActivityExecutionPipelineBuilder pipeline
-    ) => pipeline.Insert(
+        IActivityExecutionPipelineBuilder pipeline) => pipeline.Insert(
         0,
         next => async context =>
     {
@@ -123,43 +113,36 @@ internal sealed class CompletionContributor(
             "activity.begin",
             context.WorkflowExecutionContext.Id,
             context.Activity.GetType().Name,
-            context.Id
-        );
+            context.Id);
         await next(context);
         samples.Record(
             "activity.end",
             context.WorkflowExecutionContext.Id,
             context.Activity.GetType().Name,
-            context.Id
-        );
-    }
-    );
+            context.Id);
+    });
 }
 internal sealed class CompletionNotifications(
-    CompletionSamples samples
-) : INotificationHandler<WorkflowStateCommitted>,
+    CompletionSamples samples) : INotificationHandler<WorkflowStateCommitted>,
     INotificationHandler<BackgroundActivityExecutionCompleted>
 {
     public Task HandleAsync(
         WorkflowStateCommitted notification,
-        CancellationToken cancellationToken
-    )
+        CancellationToken cancellationToken)
     {
         samples.Record("state.committed", notification.WorkflowExecutionContext.Id);
         return Task.CompletedTask;
     }
     public Task HandleAsync(
         BackgroundActivityExecutionCompleted notification,
-        CancellationToken cancellationToken
-    )
+        CancellationToken cancellationToken)
     {
         ActivityExecutionContext c = notification.ActivityExecutionContext;
         samples.Record(
             "background.completed",
             c.WorkflowExecutionContext.Id,
             c.Activity.GetType().Name,
-            c.Id
-        );
+            c.Id);
         return Task.CompletedTask;
     }
 }

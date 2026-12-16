@@ -20,9 +20,7 @@ public sealed class WorkspaceSearchTests
                 WorkspaceFiles.Search(
                     root.FullName,
                     JsonSerializer.SerializeToElement(new { query = "hit" }),
-                    default
-                )
-            );
+                    default));
             File.WriteAllBytes(Path.Combine(root.FullName, "bad"), [255, 104, 105, 116]);
             File.WriteAllText(Path.Combine(root.FullName, "good"), "hit");
             JsonElement result = Search();

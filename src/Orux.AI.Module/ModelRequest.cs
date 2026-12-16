@@ -12,8 +12,7 @@ public abstract partial class CallableModelActivity
     private async ValueTask<ModelTurn> RequestTurn(
         ActivityExecutionContext c,
         WorkflowRow row,
-        List<ChatMessage> messages
-    )
+        List<ChatMessage> messages)
     {
         string run = c.ExecutionRunId();
         Catalog catalog = c.GetRequiredService<Catalog>();
@@ -34,8 +33,7 @@ public abstract partial class CallableModelActivity
                         ToolMode = tools.Count > 0 ? ChatToolMode.RequireAny : null,
                         AllowMultipleToolCalls = false,
                     },
-                    OperationTokens.Token(c)
-                )
+                    OperationTokens.Token(c))
             ).Messages.ToArray();
         }
         else
@@ -50,8 +48,7 @@ public abstract partial class CallableModelActivity
 #pragma warning disable MAAI001
                     EnableInvocableFunctionBypassing = true,
 #pragma warning restore MAAI001
-                }
-            );
+                });
             string? prior = c.GetProperty<string>("agentSession")
                 ?? model.PriorAgentSession(row, c);
             using JsonDocument? doc = prior == null ? null : JsonDocument.Parse(prior);
@@ -60,20 +57,17 @@ public abstract partial class CallableModelActivity
                     ? await agent.CreateSessionAsync(OperationTokens.Token(c))
                     : await agent.DeserializeSessionAsync(
                         doc.RootElement,
-                        cancellationToken: OperationTokens.Token(c)
-                    );
+                        cancellationToken: OperationTokens.Token(c));
             AgentResponse turn = await agent.RunAsync(
                 messages,
                 session,
-                cancellationToken: OperationTokens.Token(c)
-            );
+                cancellationToken: OperationTokens.Token(c));
             response = turn.Messages.ToArray();
             checkpoint = await model.SerializeAgentSession(
                 agent,
                     session,
                 run,
-                OperationTokens.Token(c)
-            );
+                OperationTokens.Token(c));
         }
         if (
             response
@@ -84,8 +78,7 @@ public abstract partial class CallableModelActivity
         {
             throw ValueSchema.Error(
                 "arguments",
-                "The provider returned malformed function arguments."
-            );
+                "The provider returned malformed function arguments.");
         }
         return new(response.ToArray(), checkpoint);
     }
@@ -99,8 +92,7 @@ internal static class ModelTools
         Catalog catalog,
         IResourceUse resources,
         WorkflowModel model,
-        string run
-    )
+        string run)
     {
         var targets = new Dictionary<string, CallableWorkflow>(StringComparer.Ordinal);
         var tools = new List<AITool>();
@@ -115,9 +107,7 @@ internal static class ModelTools
                         target.Name,
                         target.Description,
                         row.CallableParameters(grant, target.Input),
-                        null
-                    )
-                );
+                        null));
             }
             else
                 tools.Add(model.Bind(grant, c));

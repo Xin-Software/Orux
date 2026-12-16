@@ -12,8 +12,7 @@ public sealed partial class RunStore
         writer.Exec(
             "UPDATE local_calls SET done=1,status='completed',settled=$1 WHERE id=$0",
             call,
-            Now()
-        );
+            Now());
         const string result = "orux";
         writer.Changed(run);
         return result;

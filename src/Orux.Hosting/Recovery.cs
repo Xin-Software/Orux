@@ -17,28 +17,24 @@ public static class Recovery
         RunStore db,
         string id,
         IWorkflowRuntime runtime,
-        IWorkflowInstanceStore instances
-    )
+        IWorkflowInstanceStore instances)
     {
         Run run = db.Get(Protocol.Owner, id);
         if (run.State is not ("interrupted" or "uncertain"))
             throw new ApiError(
             409,
-            "recovery_unavailable"
-        );
+            "recovery_unavailable");
         if (db.Ambiguous(id) || !db.PolicyCurrent(run) ||
             await instances.FindAsync(
                 new WorkflowInstanceFilter { Id = id },
-                context.RequestAborted
-            ) == null)
+                context.RequestAborted) == null)
             throw new ApiError(409, "independent_evidence_required");
         IWorkflowClient client = await runtime.CreateClientAsync(id);
         WorkflowState state = await client.ExportStateAsync(context.RequestAborted);
         if (state.DefinitionVersionId != run.WorkflowVersion)
             throw new ApiError(
             409,
-            "version_mismatch"
-        );
+            "version_mismatch");
         ObserveTerminalState(db, run, state);
         return db.Get(Protocol.Owner, id);
     }
@@ -54,11 +50,9 @@ public static class Recovery
                 db.Observe(run, "failed");
                 break;
             case WorkflowSubStatus.Finished when !state.Output.ContainsKey(
-                "operation"
-            ) && state.Output.TryGetValue(
+                "operation") && state.Output.TryGetValue(
                 "result",
-                out object? result
-            ):
+                out object? result):
                 // A lost agent checkpoint cannot safely advance the session's revision.
                 if (run.SessionId != null)
                     throw new ApiError(409, "session_recovery_required");

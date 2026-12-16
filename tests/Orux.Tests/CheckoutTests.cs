@@ -24,8 +24,7 @@ public sealed class CheckoutTests : IDisposable
                 new("environment", id, 1, "rev", "")
                 {
                     Capabilities = new EnvironmentPolicy("mxc", "code", "write"),
-                }
-            );
+                });
         store = Open();
     }
 
@@ -41,8 +40,7 @@ public sealed class CheckoutTests : IDisposable
         string id = Guid.NewGuid().ToString();
         return store.Admit(
             "o",
-            new(workflow, catalog.Version(workflow), "hello", id, s.SessionId, id)
-        );
+            new(workflow, catalog.Version(workflow), "hello", id, s.SessionId, id));
     }
 
     /// <summary>Continuing releases queued work without resolving or replaying the run.</summary>
@@ -134,8 +132,7 @@ public sealed class CheckoutTests : IDisposable
             store.Observe(run, "uncertain");
             store.Release(run.RunId);
             Assert.Throws<ApiError>(
-                () => store.ContinueSession("o", session.SessionId, run.RunId)
-            );
+                () => store.ContinueSession("o", session.SessionId, run.RunId));
             Assert.True(store.Get("o", run.RunId).Checkout!.Held);
         }
         Run prior = store.ContinueSession("o", session.SessionId, run.RunId);
@@ -156,8 +153,7 @@ public sealed class CheckoutTests : IDisposable
             {
                 DataSource = Path.Combine(dir.FullName, "db"),
                 Pooling = false,
-            }.ToString()
-        );
+            }.ToString());
         connection.Open();
         using SqliteCommand sql = connection.CreateCommand();
         sql.CommandText = """
@@ -197,8 +193,7 @@ public sealed class CheckoutTests : IDisposable
         RunSession session = store.CreateSession("o", "echo");
         string path = Path.Combine(dir.FullName, "db");
         using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
-            $"Data Source={path};Pooling=False"
-        );
+            $"Data Source={path};Pooling=False");
         connection.Open();
         using SqliteCommand sql = connection.CreateCommand();
         long Count(string table)
@@ -216,8 +211,7 @@ public sealed class CheckoutTests : IDisposable
                     run.RunId,
                     "agent",
                     "model",
-                    new string('a', 48000) + i + "/" + update
-                );
+                    new string('a', 48000) + i + "/" + update);
             Assert.InRange(Count("revisions"), 1, 2);
             store.Observe(run, "completed", "ok");
             Assert.Equal(i, store.Session("o", session.SessionId).Revision);
@@ -237,8 +231,7 @@ public sealed class CheckoutTests : IDisposable
         }
         Console.WriteLine(
             $"20 roots with 100 48k checkpoint writes took {watch.ElapsedMilliseconds} ms, "
-                + $"db {new FileInfo(path).Length}, WAL {new FileInfo(path + "-wal").Length}"
-        );
+                + $"db {new FileInfo(path).Length}, WAL {new FileInfo(path + "-wal").Length}");
     }
 
     /// <summary>Checks that cancellation waits only for the affected session.</summary>
@@ -331,8 +324,7 @@ public sealed class CheckoutTests : IDisposable
             "Review",
             new("schema", Contract: text),
             ["environment/a", "workspace/code"],
-            [new("done", "Done", text)]
-        );
+            [new("done", "Done", text)]);
         catalog.RegisterCallable(review);
         RunSession session = store.CreateSession("o", "echo", environmentId: "a");
         Queue(session);
@@ -342,8 +334,7 @@ public sealed class CheckoutTests : IDisposable
             parent.RunId,
             "visit",
             "bookmark",
-            [new("call", review.Binding, "\"review\"")]
-        );
+            [new("call", review.Binding, "\"review\"")]);
         store.WaitQuestions(parent, ["visit"], quiescent: true);
         store.Release(parent.RunId);
         Run competing = Queue(session);
@@ -356,8 +347,7 @@ public sealed class CheckoutTests : IDisposable
 
         store.Observe(store.Get("o", parent.RunId), "uncertain");
         Assert.Throws<ApiError>(
-            () => store.ContinueSession("o", session.SessionId, parent.RunId)
-        );
+            () => store.ContinueSession("o", session.SessionId, parent.RunId));
         store.Observe(store.Get("o", child.RunId), "uncertain");
         store.Release(child.RunId);
         store.ContinueSession("o", session.SessionId, parent.RunId);

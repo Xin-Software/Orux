@@ -8,8 +8,7 @@ public sealed record Capacity(
     int ValueBytes = 256 * 1024,
     int RequestBytes = Capacity.DefaultRequest,
     int ResponseBytes = 2 * 1024 * 1024,
-    int ToolBytes = 64 * 1024
-)
+    int ToolBytes = 64 * 1024)
 {
     /// <summary>Limits the size of restored Context in bytes.</summary>
     public const int MaxContext = 4 * 1024 * 1024;
@@ -48,8 +47,7 @@ public sealed record Capacity(
             if (int.TryParse(raw, out int n) && n >= minimum && n <= maximum)
                 return n;
             throw new InvalidDataException(
-                $"{name} capacity must be {minimum} to {maximum} bytes."
-            );
+                $"{name} capacity must be {minimum} to {maximum} bytes.");
         }
         var defaults = new Capacity();
         int value = Limit("VALUE", defaults.ValueBytes, MaxValue);
@@ -58,8 +56,7 @@ public sealed record Capacity(
             value,
             Limit("REQUEST", defaults.RequestBytes, MaxRequest, 256),
             Limit("RESPONSE", defaults.ResponseBytes, Safety.ResponseBytes),
-            Limit("TOOL", Math.Min(defaults.ToolBytes, value), value)
-        );
+            Limit("TOOL", Math.Min(defaults.ToolBytes, value), value));
     }
 
     // Use the same compact UTF-8 encoding as persisted JsonElement values. In
@@ -113,8 +110,7 @@ public sealed record Capacity(
             return;
         Observability.CapacityRejections.Add(
             1,
-            new KeyValuePair<string, object?>("domain", domain)
-        );
+            new KeyValuePair<string, object?>("domain", domain));
         InvalidDataException error =
             ValueSchema.Error(domain, $"Capacity exceeded ({bytes} bytes, limit {limit}).");
         error.Data["orux.diagnostic"] =

@@ -43,8 +43,7 @@ public sealed class CommitTests
         {
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Task<object?> read = Task.Run(
-                () => writer.Write(() => writer.Scalar("SELECT sum(value) FROM sample"))
-            );
+                () => writer.Write(() => writer.Scalar("SELECT sum(value) FROM sample")));
             Assert.Equal(2L, await read.WaitAsync(TimeSpan.FromSeconds(5)));
         }
         finally

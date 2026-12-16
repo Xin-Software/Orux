@@ -19,8 +19,7 @@ internal static class OpenAiTransportProbe
                 Endpoint = new Uri("https://fixture.invalid/v1"),
                 Transport = new HttpClientPipelineTransport(transport),
                 RetryPolicy = new ClientRetryPolicy(0)
-            }
-        );
+            });
         using IChatClient chat = sdk.GetChatClient("fixture-model").AsIChatClient();
         var options = new ChatOptions
         {
@@ -40,15 +39,13 @@ internal static class OpenAiTransportProbe
         {
             await chat.GetResponseAsync("fixture", options);
             throw new InvalidOperationException(
-                "Expected the fixture's service-unavailable response."
-            );
+                "Expected the fixture's service-unavailable response.");
         }
         catch (ClientResultException ex) when (ex.Status == 503 && handler.Attempts == 2)
         {
             Console.WriteLine(
                 "OpenAI adapter sent the output cap and reasoning setting, "
-                    + "projected usage and did not retry HTTP 503."
-            );
+                    + "projected usage and did not retry HTTP 503.");
         }
 
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -60,8 +57,7 @@ internal static class OpenAiTransportProbe
         {
             await pending;
             throw new InvalidOperationException(
-                "Expected cancellation to interrupt the transport."
-            );
+                "Expected cancellation to interrupt the transport.");
         }
         catch (OperationCanceledException)
             when (handler.Attempts == 3 && handler.ObservedCancellation)
@@ -75,15 +71,13 @@ internal static class OpenAiTransportProbe
         internal int Attempts { get; private set; }
 
         internal TaskCompletionSource CancellationStarted { get; } = new(
-            TaskCreationOptions.RunContinuationsAsynchronously
-        );
+            TaskCreationOptions.RunContinuationsAsynchronously);
         internal bool WaitForCancellation { get; set; }
         internal bool ObservedCancellation { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
-            CancellationToken token
-        )
+            CancellationToken token)
         {
             Attempts++;
             using JsonDocument body =
@@ -92,8 +86,7 @@ internal static class OpenAiTransportProbe
             if (root.GetProperty("max_completion_tokens").GetInt32() != 32 ||
                 root.GetProperty("reasoning_effort").GetString() != "low")
                 throw new InvalidOperationException(
-                    "Missing bounded completion or reasoning settings."
-                );
+                    "Missing bounded completion or reasoning settings.");
             if (WaitForCancellation)
             {
                 CancellationStarted.SetResult();

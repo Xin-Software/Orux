@@ -17,8 +17,7 @@ internal sealed class CompletionWorkerFeature(IModule module) : FeatureBase(modu
 {
     public override void Configure() => Module.Configure<WorkflowRuntimeFeature>(
         runtime => runtime.BookmarkQueueWorker =
-            services => ActivatorUtilities.CreateInstance<CompletionWorker>(services)
-    );
+            services => ActivatorUtilities.CreateInstance<CompletionWorker>(services));
 }
 
 internal sealed class CompletionWorker(
@@ -28,24 +27,21 @@ internal sealed class CompletionWorker(
     ILogger<DistributedBookmarkQueueWorker> logger,
     IConfiguration configuration,
     ITenantScopeFactory? tenants = null,
-    ITenantAccessor? accessor = null
-) : DistributedBookmarkQueueWorker(
+    ITenantAccessor? accessor = null) : DistributedBookmarkQueueWorker(
     locks,
     signaler,
     scopes,
     logger,
     tenants,
     accessor,
-    Throttle(configuration)
-)
+    Throttle(configuration))
 {
     private static TimeSpan Throttle(IConfiguration configuration)
     {
         string value = configuration["ORUX_BOOKMARK_THROTTLE_MS"] ?? "0";
         if (!int.TryParse(value, out int milliseconds) || milliseconds is < 0 or > 500)
             throw new InvalidOperationException(
-                "ORUX_BOOKMARK_THROTTLE_MS must be between 0 and 500."
-            );
+                "ORUX_BOOKMARK_THROTTLE_MS must be between 0 and 500.");
         return TimeSpan.FromMilliseconds(milliseconds);
     }
 }

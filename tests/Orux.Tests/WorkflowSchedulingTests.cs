@@ -23,10 +23,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 [],
                 NativeType: "Test." + kind.Replace(
                 " ",
-                ""
-            )
-            )
-            );
+                "")));
         catalog.RegisterActivity(
             new(
             "Parallel",
@@ -35,9 +32,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             [],
             [],
             DynamicExits: true,
-            NativeType: "Test.Parallel"
-        )
-        );
+            NativeType: "Test.Parallel"));
         catalog.RegisterActivity(
             new(
             "Set variable",
@@ -45,9 +40,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             ["done"],
             [],
             ["result"],
-            NativeType: "Test.SetVariable"
-        )
-        );
+            NativeType: "Test.SetVariable"));
         catalog.RegisterActivity(
             new(
             "Condition",
@@ -55,9 +48,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             ["true", "false"],
             [],
             [],
-            NativeType: "Test.Condition"
-        )
-        );
+            NativeType: "Test.Condition"));
         return catalog;
     }
 
@@ -75,13 +66,10 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             [new(
             "left",
             "Left",
-            "left"
-        ), new(
+            "left"), new(
             "right",
             "Right",
-            "right"
-        )]
-        ),
+            "right")]),
         new("left", "Left", "Text input", "Left?", [new("done", "Done", "join")]),
         new("right", "Right", "Text input", "Right?", [new("done", "Done", "join")]),
         new("join", "Join", "Join", "", [new("done", "Done", "ret")]),
@@ -94,35 +82,25 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             Value: new(
                 "template",
                 Json(
-                "\"{{ports.left.done}} / {{ports.right.done}}\""
-            )
-            ),
-            Outcome: "done"
-        )
+                "\"{{ports.left.done}} / {{ports.right.done}}\"")),
+            Outcome: "done")
     ],
         Callable: new(
         "Join two questions",
         new(
         "schema",
         Contract: Json(
-        """{"type":"boolean"}"""
-    )
-    ),
+        """{"type":"boolean"}""")),
         [],
         [new(
             "done",
             "Done",
             Json(
-            """{"type":"string"}"""
-        )
-        )]
-    ),
+            """{"type":"string"}"""))]),
         Data: new(
             2,
-            []
-        ),
-        Scheduling: "explicit"
-    );
+            []),
+        Scheduling: "explicit");
 
     /// <summary>Rejects recovery reads that conflict with writes on a parallel branch.</summary>
     [Fact]
@@ -137,13 +115,9 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 "shared",
                 "run",
                 Json(
-                "{\"type\":\"string\"}"
-            ),
+                "{\"type\":\"string\"}"),
                 Json(
-                "\"initial\""
-            )
-            )]
-            ),
+                "\"initial\""))]),
             Rows = graph.Rows.Select(
                 r => r.Id switch
                 {
@@ -156,31 +130,23 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                     },
                     "right" => r with { RecoveryInput = new("reference", Source: "vars.shared") },
                     _ => r
-                }
-            ).ToArray()
+                }).ToArray()
         };
         Assert.Contains(
             graph.Check(
-            Catalog()
-        ),
+            Catalog()),
             e => e.Contains(
-            "Concurrent branches access the same variable"
-        )
-        );
+            "Concurrent branches access the same variable"));
         graph = graph with
         {
             Rows = graph.Rows.Select(
-            r => r with { RecoveryInput = null }
-        ).ToArray()
+            r => r with { RecoveryInput = null }).ToArray()
         };
         Assert.DoesNotContain(
             graph.Check(
-            Catalog()
-        ),
+            Catalog()),
             e => e.Contains(
-            "Concurrent branches access the same variable"
-        )
-        );
+            "Concurrent branches access the same variable"));
     }
 
     /// <summary>Checks join input guarantees and the resulting native metadata.</summary>
@@ -196,26 +162,16 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             "Merge",
             nodes.Single(
             n => (string?)n![
-            "id"
-        ] == "join"
-        )![
-            "customProperties"
-        ]![
-            "mergeMode"
-        ]!.GetValue<string>()
-        );
+            "id"] == "join")![
+            "customProperties"]![
+            "mergeMode"]!.GetValue<string>());
         Assert.Equal(
             "Cascade",
             nodes.Single(
             n => (string?)n![
-            "id"
-        ] == "left"
-        )![
-            "customProperties"
-        ]![
-            "mergeMode"
-        ]!.GetValue<string>()
-        );
+            "id"] == "left")![
+            "customProperties"]![
+            "mergeMode"]!.GetValue<string>());
         WorkflowDesign restored = WorkflowDesign.Read(Json(body.ToJsonString()), catalog);
         Assert.True(restored.UsesExplicitScheduling);
         Assert.Empty(restored.Check(catalog));
@@ -223,11 +179,8 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
         Assert.Throws<InvalidDataException>(
             () => WorkflowDesign.Read(
             Json(
-            body.ToJsonString()
-        ),
-            catalog
-        )
-        );
+            body.ToJsonString()),
+            catalog));
     }
 
     /// <summary>Requires a merge when mutually exclusive outcomes lead to a strict join.</summary>
@@ -244,27 +197,20 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 Routes = [.. row.Routes, new(
                 "operational",
                 "Propagate",
-                "join"
-            )]
-            } : row
-            ).ToArray()
+                "join")]
+            } : row).ToArray()
         };
         Assert.Contains(
             unsafeGraph.Check(
-            Catalog()
-        ),
+            Catalog()),
             error => error.Contains(
-            "Mutually exclusive outcomes"
-        )
-        );
+            "Mutually exclusive outcomes"));
         WorkflowDesign merged = unsafeGraph with
         {
             Rows = [.. unsafeGraph.Rows.Select(
                 row => row.Id == "left"
             ? row with { Routes = row.Routes.Select(
-                route => route with { To = "merge-left" }
-            ).ToArray() } : row
-            ),
+                route => route with { To = "merge-left" }).ToArray() } : row),
             new("merge-left", "Merge", "Merge", "", [new("done", "Done", "join")])]
         };
         Assert.Empty(merged.Check(Catalog()));
@@ -276,15 +222,13 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
     [InlineData("Text input", "explicit Merge")]
     public void ParallelPathsCannotUseAlternativeOrImplicitConvergence(
         string kind,
-        string diagnostic
-    )
+        string diagnostic)
     {
         WorkflowDesign graph = Parallel();
         graph = graph with
         {
             Rows = graph.Rows.Select(
-            r => r.Id == "join" ? r with { Kind = kind } : r
-        ).ToArray()
+            r => r.Id == "join" ? r with { Kind = kind } : r).ToArray()
         };
         Assert.Contains(graph.Check(Catalog()), e => e.Contains(diagnostic));
     }
@@ -310,22 +254,18 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 Routes = [new(
                     "true",
                     "Yes",
-                    "left"
-                ), new(
+                    "left"), new(
                     "false",
                     "No",
-                    "right"
-                ), new(
+                    "right"), new(
                     "operational",
                     "Propagate",
-                    "join"
-                )]
+                    "join")]
             },
             "join" => r with { Kind = "Merge" },
             "ret" => r with { Value = new("literal", Json("\"Merged\"")) },
             _ => r
-        }
-            ).ToArray()
+        }).ToArray()
         };
         Assert.Empty(graph.Check(Catalog()));
         WorkflowDesign unsafeValue = graph with
@@ -335,17 +275,14 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             {
                 Value = new(
             "reference",
-            Source: "ports.left.done"
-        )
-            } : r
-        ).ToArray()
+            Source: "ports.left.done")
+            } : r).ToArray()
         };
         Assert.Contains(unsafeValue.Check(Catalog()), e => e.Contains("not available"));
         WorkflowDesign strict = graph with
         {
             Rows = graph.Rows.Select(
-            r => r.Id == "join" ? r with { Kind = "Join" } : r
-        ).ToArray()
+            r => r.Id == "join" ? r with { Kind = "Join" } : r).ToArray()
         };
         Assert.Contains(strict.Check(Catalog()), e => e.Contains("guaranteed contribution"));
     }
@@ -361,34 +298,25 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
         {
             Kind = "Condition", Op = "equals", Value = new(
                 "reference",
-                Source:"ports.entry.done"
-            ), Right = new(
+                Source:"ports.entry.done"), Right = new(
                 "literal",
                 Json(
-                "true"
-            )
-            ),
+                "true")),
             Routes = [new(
                 "true",
                 "Yes",
-                "left"
-            ), new(
+                "left"), new(
                 "false",
                 "No",
-                "right"
-            ), new(
+                "right"), new(
                 "operational",
                 "Propagate",
-                "op-return"
-            )]
+                "op-return")]
         }, graph.Rows[2], graph.Rows[3], graph.Rows[4] with { Kind = "Merge" }, graph.Rows[
-            5
-        ] with { Value = new(
+            5] with { Value = new(
             "literal",
             Json(
-            "{}"
-        )
-        ) },
+            "{}")) },
             new("op-return", "Propagate", "Return", "", [new("done", "Done", "$finish")])
         ]
         };
@@ -401,25 +329,19 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 Value = new(
             "literal",
             Json(
-            "\"merged\""
-        )
-        )
-            } : r
-        ).ToArray()
+            "\"merged\""))
+            } : r).ToArray()
         };
         Assert.Empty(graph.Check(Catalog()));
         WorkflowDesign missing = graph with
         {
             Rows = graph.Rows.Where(
-            r => r.Id != "op-return"
-        ).Select(
+            r => r.Id != "op-return").Select(
             r => r.Id == "fork" ? r with
             {
                 Routes = r.Routes.Where(
-            e => e.Id != "operational"
-        ).ToArray()
-            } : r
-        ).ToArray()
+            e => e.Id != "operational").ToArray()
+            } : r).ToArray()
         };
         Assert.Empty(missing.Check(Catalog()));
         Assert.Equal("join", ControlFlow.For(missing).Derived["fork"].To);
@@ -431,19 +353,14 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 Routes = [new(
             "done",
             "Continue",
-            "op-return"
-        )]
-            } : r
-        ).ToArray()
+            "op-return")]
+            } : r).ToArray()
         };
         Assert.Contains(
             unsafeReturn.Check(
-            Catalog()
-        ),
+            Catalog()),
             e => e.Contains(
-            "guaranteed operational continuation"
-        )
-        );
+            "guaranteed operational continuation"));
     }
 
     /// <summary>Rejects unsupported cycles and returns before execution settles.</summary>
@@ -459,44 +376,33 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 Routes = [new(
             "done",
             "Again",
-            "fork"
-        )]
-            } : r
-        ).ToArray()
+            "fork")]
+            } : r).ToArray()
         };
         Assert.Contains(
             WorkflowConnections.Validate(
             cyclic,
-            Catalog()
-        ),
+            Catalog()),
             e => e.Contains(
-            "acyclic"
-        )
-        );
+            "acyclic"));
         WorkflowDesign premature = graph with
         {
             Rows = graph.Rows.Where(
-            r => r.Id != "join"
-        ).Select(
+            r => r.Id != "join").Select(
             r => r.Id is "left" or "right" ? r with
             {
                 Routes = [new(
             "done",
             "Done",
-            "ret"
-        )]
-            } : r
-        ).ToArray()
+            "ret")]
+            } : r).ToArray()
         };
         Assert.Contains(premature.Check(Catalog()), e => e.Contains("explicit Merge"));
         Assert.Contains(
             (graph with { Scheduling = null }).Check(
-            Catalog()
-        ),
+            Catalog()),
             e => e.Contains(
-            "explicit scheduling"
-        )
-        );
+            "explicit scheduling"));
     }
 
     /// <summary>
@@ -514,8 +420,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             {
                 Rows = rows.AsEnumerable().Reverse().Select(
                     row =>
-                row with { Routes = row.Routes.Reverse().ToArray() }
-                ).ToArray()
+                row with { Routes = row.Routes.Reverse().ToArray() }).ToArray()
             };
             AssertPaths(ControlFlow.For(graph), rows);
             AssertPaths(ControlFlow.For(reversed), rows);
@@ -538,9 +443,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 "Node",
                 edges.Count == 0 ? "Return" : "Choice",
                 "",
-                edges.Count == 0 ? [new("done", "Done", "$finish")] : edges.ToArray()
-            )
-            );
+                edges.Count == 0 ? [new("done", "Done", "$finish")] : edges.ToArray()));
         }
         return rows;
     }
@@ -561,9 +464,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             string[][] paths = Paths(row.Id).ToArray();
             string[] common = paths[0].Where(
                 id => paths.All(
-                path => path.Contains(id)
-            )
-            ).ToArray();
+                path => path.Contains(id))).ToArray();
             Assert.True(flow.Guaranteed[row.Id].SetEquals(common));
             if (row.Routes.Length > 1)
                 Assert.Equal(common[1], flow.Derived[row.Id].To);
@@ -592,20 +493,16 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             Rows = [graph.Entry, split, split with { Id = "inner", Routes = [new(
                 "true",
                 "Yes",
-                "left"
-            ), new(
+                "left"), new(
                 "false",
                 "No",
-                "close"
-            )] },
+                "close")] },
                 graph.Rows[2] with { Routes = [new("done", "Done", "close")] }, graph.Rows[3],
                 new("close", "Close", "Merge", "", [new("done", "Done", "join")]),
                 graph.Rows[4] with { Kind = "Merge" }, graph.Rows[5] with { Value = new(
                     "literal",
                     Json(
-                    "\"ok\""
-                )
-                ) }]
+                    "\"ok\"")) }]
         };
         Catalog catalog = Catalog();
         Assert.Empty(graph.Check(catalog));
@@ -619,39 +516,26 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             restored.Rows,
             row => Assert.DoesNotContain(
             row.Routes,
-            route => route.Id == "operational"
-        )
-        );
+            route => route.Id == "operational"));
         JsonNode? connection = native[
-            "root"
-        ]![
-            "connections"
-        ]!.AsArray().First(
+            "root"]![
+            "connections"]!.AsArray().First(
             edge => (string?)edge![
-            "source"
-        ]![
-            "port"
-        ] == "operational"
-        );
+            "source"]![
+            "port"] == "operational");
         native["root"]!["connections"]!.AsArray().Remove(connection);
         Assert.Throws<InvalidDataException>(
             () => WorkflowDesign.Read(
             Json(
-            native.ToJsonString()
-        ),
-            catalog
-        )
-        );
+            native.ToJsonString()),
+            catalog));
         native["root"]!["connections"]!.AsArray().Add(connection);
         connection!["target"]!["activity"] = "left";
         Assert.Throws<InvalidDataException>(
             () => WorkflowDesign.Read(
             Json(
-            native.ToJsonString()
-        ),
-            catalog
-        )
-        );
+            native.ToJsonString()),
+            catalog));
     }
 
     /// <summary>Rejects recovery that assumes another join input succeeded.</summary>
@@ -667,8 +551,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                     "join" => row with { Routes = [new("done", "Done", "recover")] },
                     "ret" => row with { Value = new("reference", Source: "ports.recover.done") },
                     _ => row
-                }
-            ),
+                }),
                 new(
                     "recover",
                     "Recover",
@@ -677,22 +560,16 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                     [new("done", "Done", "ret")],
                     Value: new(
                         "reference",
-                        Source: "ports.left.done"
-                    ),
+                        Source: "ports.left.done"),
                     RecoveryInput: new(
                         "reference",
-                        Source: "ports.right.done"
-                    )
-                )]
+                        Source: "ports.right.done"))]
         };
         Assert.Contains(
             graph.Check(
-            Catalog()
-        ),
+            Catalog()),
             error => error.Contains(
-            "not available on every recovery path"
-        )
-        );
+            "not available on every recovery path"));
     }
 
     /// <summary>Requires initialization when recovery adds to a variable.</summary>
@@ -709,40 +586,30 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             [new(
             "done",
             "Done",
-            "increment"
-        )],
+            "increment")],
             Value: new("literal", Json("1")),
             Variable: "count",
-            Op: "set"
-        );
+            Op: "set");
         graph = graph with
         {
             Data = new(2, [new("count", "run", number)]),
             Rows = [graph.Entry, set, set with { Id = "increment", Op = "add", RecoveryInput = new(
                 "literal",
                 Json(
-                "2"
-            )
-            ),
+                "2")),
                 Routes = [new(
                     "done",
                     "Done",
-                    "ret"
-                )] }, graph.Rows[^1] with { Value = new(
+                    "ret")] }, graph.Rows[^1] with { Value = new(
                     "literal",
                     Json(
-                    "\"ok\""
-                )
-                ) }]
+                    "\"ok\"")) }]
         };
         Assert.Contains(
             graph.Check(
-            Catalog()
-        ),
+            Catalog()),
             error => error.Contains(
-            "initialised non-null numeric variable"
-        )
-        );
+            "initialised non-null numeric variable"));
         Assert.Empty(
             (graph with
             {
@@ -753,22 +620,16 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             "run",
             number,
             Json(
-            "0"
-        )
-        )]
-        )
+            "0"))])
             }).Check(
-            Catalog()
-        )
-        );
+            Catalog()));
         // The explicit handler excludes failed assignments from the path to add.
         graph = graph with
         {
             Rows = [graph.Entry, set with { Routes = [.. set.Routes, new(
                 "operational",
                 "Failed",
-                "stop"
-            )] },
+                "stop")] },
                 .. graph.Rows.Skip(2), new(
                     "stop",
                     "Stop",
@@ -777,9 +638,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                     [new(
                     "done",
                     "Done",
-                    "$finish"
-                )]
-                )]
+                    "$finish")])]
         };
         Assert.Empty(graph.Check(Catalog()));
     }
@@ -803,12 +662,9 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 """
                 {"type":"object","properties":{"name":{"type":"string"}},
                  "required":["name"],"additionalProperties":false}
-                """
-            )
-        ),
+                """)),
             [],
-            [new("done", "Done", Json("""{"type":"string"}"""))]
-        );
+            [new("done", "Done", Json("""{"type":"string"}"""))]);
         catalog.RegisterCallable(tool);
         var source = new ValueBinding("reference", Source: "ports.left.done");
         var agent = new WorkflowRow(
@@ -819,8 +675,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             [new(
             "done",
             "Done",
-            "ret"
-        )],
+            "ret")],
             Value: source,
             RecoveryInput: new("literal", Json("\"replacement\"")),
             Tools: [tool.Binding],
@@ -829,16 +684,13 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 [tool.Binding] = catalog.ToolRevision(tool.Binding)!
             },
             ToolArguments: argument ? new() { [tool.Binding] = new() { ["name"] = source } } : null,
-            InferenceSettings: argument ? null : new() { ["model"] = source }
-        );
+            InferenceSettings: argument ? null : new() { ["model"] = source });
         var typed = new TypedWorkflow(Parallel(), catalog);
         InvalidDataException error = Assert.Throws<InvalidDataException>(
             () => typed.Check(
             agent,
             ["ports.left.done"],
-            []
-        )
-        );
+            []));
         Assert.Contains("not available on every recovery path", error.Message);
         typed.Check(agent, ["ports.left.done"], ["ports.left.done"]);
     }
@@ -858,14 +710,10 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 targets.Select(
                 (
                 target,
-                i
-            ) => new WorkflowRoute(
+                i) => new WorkflowRoute(
                 "p" + i,
                 "Route",
-                target
-            )
-            ).ToArray()
-            );
+                target)).ToArray());
         var flow = new ControlFlow(
             Parallel() with
             {
@@ -875,18 +723,14 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 Step(
                     "d",
                     "Wait for settlement",
-                    "end"
-                ), Step(
+                    "end"), Step(
                     "end",
                     "Merge",
-                    "ret"
-                ), Step(
+                    "ret"), Step(
                     "ret",
                     "Return",
-                    "$finish"
-                )]
-            }
-        );
+                    "$finish")]
+            });
         Assert.Equal("choice", Assert.Single(flow.RequiresSettlement));
     }
 
@@ -910,9 +754,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             [],
             [],
             DynamicExits: true,
-            NativeType: "Test.Choice"
-        )
-        );
+            NativeType: "Test.Choice"));
         List<WorkflowRow> rows = [graph.Rows[^1] with { Value = new("literal", Json("\"ok\"")) }];
         string start = new PlanBuilder(rows).Build(shape);
         rows.Add(graph.Entry with { Routes = [new("done", "Done", start)] });
@@ -924,26 +766,24 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             return;
         void Measure(string label, Func<object> work)
         {
-            for (int i = 0; i < 50; i++) work();
+            for (int i = 0; i < 50; i++)
+                work();
             long startBytes = GC.GetAllocatedBytesForCurrentThread();
             System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
-            for (int i = 0; i < 500; i++) work();
+            for (int i = 0; i < 500; i++)
+                work();
             long bytes = GC.GetAllocatedBytesForCurrentThread() - startBytes;
             output.WriteLine(
                 $"{shape} {rows.Count} {label} {clock.Elapsed.TotalMicroseconds / 500:F1} us "
-                    + $"{bytes / 500} B"
-            );
+                    + $"{bytes / 500} B");
         }
         long baseline = GC.GetTotalMemory(true);
         ControlFlow[] plans = Enumerable.Range(
             0,
-            500
-        ).Select(
-            _ => new ControlFlow(graph)
-        ).ToArray();
+            500).Select(
+            _ => new ControlFlow(graph)).ToArray();
         output.WriteLine(
-            $"{shape} retained estimate {(GC.GetTotalMemory(true) - baseline) / plans.Length} B"
-        );
+            $"{shape} retained estimate {(GC.GetTotalMemory(true) - baseline) / plans.Length} B");
         GC.KeepAlive(plans);
         Measure("analysis", () => new ControlFlow(graph));
         Measure("validation", () => graph.Check(catalog));
@@ -966,10 +806,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 [new(
                 "done",
                 "Done",
-                target
-            )]
-            )
-            );
+                target)]));
             return id;
         }
         private string Split(string kind, params string[] targets)
@@ -987,11 +824,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                     "p" + i,
                     "Option " + i,
                     target,
-                    Output: kind == "Choice" ? port : null
-                )
-            ).ToArray()
-            )
-            );
+                    Output: kind == "Choice" ? port : null)).ToArray()));
             return id;
         }
         private string Region(int depth, string next)
@@ -1030,8 +863,7 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                         start = Split(
                             "Parallel",
                             Region(shape == "mixed" ? 2 : 0, Step("Text input", join)),
-                            Step("Text input", join)
-                        );
+                            Step("Text input", join));
                     }
                     break;
                 default:

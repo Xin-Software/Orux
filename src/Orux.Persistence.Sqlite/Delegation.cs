@@ -10,8 +10,7 @@ public sealed partial class RunStore
         {
             string? prior = writer.Scalar(
                 "SELECT checkpoint FROM remote_checkpoints WHERE run=$0",
-                run
-            ) as string;
+                run) as string;
             if (prior == checkpoint)
                 return 0;
 
@@ -19,12 +18,10 @@ public sealed partial class RunStore
                 "INSERT INTO remote_checkpoints VALUES($0,$1) " +
                 "ON CONFLICT(run) DO UPDATE SET checkpoint=excluded.checkpoint",
                 run,
-                checkpoint
-            );
+                checkpoint);
             writer.Changed(run);
             return 0;
-        }
-    );
+        });
 
     /// <summary>Gets the external operation status visible to the run owner.</summary>
     public object ExternalStatus(string owner, string run)
@@ -43,8 +40,7 @@ public sealed partial class RunStore
                     humanOnlyCheckpoint = r.IsDBNull(3) ? null : r.GetString(3),
                     historyComplete = false
                 },
-                run
-            ).SingleOrDefault() ?? throw new ApiError(404, "unknown_external_operation");
+                run).SingleOrDefault() ?? throw new ApiError(404, "unknown_external_operation");
         }
     }
 
@@ -59,14 +55,12 @@ public sealed partial class RunStore
                 run,
                 key,
                 revision,
-                Now()
-            ) != 1)
+                Now()) != 1)
                 throw new InvalidOperationException("ambiguous_external_create");
 
             writer.Changed(run);
             return key;
-        }
-    );
+        });
 
     /// <summary>Returns whether the run has a recorded external operation intent.</summary>
     public bool HasExternalIntent(string run)
@@ -82,8 +76,7 @@ public sealed partial class RunStore
             writer.Exec("UPDATE external SET remote=$1 WHERE run=$0", run, id);
             writer.Changed(run);
             return 0;
-        }
-    );
+        });
 
     /// <summary>Claims the next external operation due for a status poll.</summary>
     public (Run Run, string Id, string Revision)? DueExternal() =>
@@ -100,8 +93,7 @@ public sealed partial class RunStore
                         Revision: r.GetString(r.GetOrdinal("externalRevision")),
                         Polls: r.GetInt32(r.GetOrdinal("externalPolls"))
                     ),
-                    Now()
-                ).SingleOrDefault();
+                    Now()).SingleOrDefault();
 
                 if (work.Run == null)
                     return null;
@@ -118,11 +110,9 @@ public sealed partial class RunStore
                 writer.Exec(
                     "UPDATE external SET polls=polls+1,due=$1 WHERE run=$0",
                     work.Run.RunId,
-                    DateTimeOffset.UtcNow.AddSeconds(delay).ToString("O")
-                );
+                    DateTimeOffset.UtcNow.AddSeconds(delay).ToString("O"));
                 return (work.Run, work.Id, work.Revision);
-            }
-        );
+            });
 
     /// <summary>Records external cancellation and starts cancelling a suspended run.</summary>
     public void ExternalCancelled(string run) => writer.Write(
@@ -135,8 +125,7 @@ public sealed partial class RunStore
             writer.Changed(run);
             Change(run, "cancelling");
             return 0;
-        }
-    );
+        });
 
     /// <summary>Resolves the run cancellation outcome from remote evidence.</summary>
     public string CancellationOutcome(string run)
@@ -163,8 +152,7 @@ public sealed partial class RunStore
             writer.Exec("INSERT OR IGNORE INTO external_failures VALUES($0)", run);
             Change(run, "cancelling");
             return 0;
-        }
-    );
+        });
 
     /// <summary>Returns whether a remote failure is recorded for the run.</summary>
     public bool KnownRemoteFailure(string run)
@@ -183,8 +171,7 @@ public sealed partial class RunStore
             writer.Exec("UPDATE external SET value=$1 WHERE run=$0", run, value);
             Change(run, "resuming");
             return 0;
-        }
-    );
+        });
 
     /// <summary>Returns whether the run has a persisted delegated result.</summary>
     public bool HasDelegatedResult(string run)

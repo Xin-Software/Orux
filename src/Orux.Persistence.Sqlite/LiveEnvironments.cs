@@ -13,8 +13,7 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             if (Catalog.Access.Execution.Entries.Any(
-                p => next.Entries.GetValueOrDefault(p.Key)?.Revision != p.Value.Revision
-            ))
+                p => next.Entries.GetValueOrDefault(p.Key)?.Revision != p.Value.Revision))
                 throw new InvalidDataException("Execution resource changed.");
             string revision = Catalog.RevisionWith(next.Entries.Values);
             writer.Write(() => RecordEnvironments(next, revision));
@@ -26,8 +25,7 @@ public sealed partial class RunStore
     {
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS execution_catalog("
-                + "id INTEGER PRIMARY KEY CHECK(id=1), resources TEXT NOT NULL)"
-        );
+                + "id INTEGER PRIMARY KEY CHECK(id=1), resources TEXT NOT NULL)");
         return RecordEnvironments(Catalog.Access.Execution, Catalog.RunPolicyRevision);
     }
 
@@ -41,20 +39,17 @@ public sealed partial class RunStore
             if (prior.Count < next.Restricted.Count && prior.IsSubsetOf(next.Restricted))
             {
                 string previous = Catalog.RevisionWith(
-                    next.Entries.Values.Where(r => prior.Contains(r.Type + "/" + r.Id))
-                );
+                    next.Entries.Values.Where(r => prior.Contains(r.Type + "/" + r.Id)));
                 writer.Exec(
                     "UPDATE policies SET revision=$0 WHERE revision=$1 AND run IN "
                         + "(SELECT id FROM runs WHERE " + Unfinished
                         + " OR state IN ('uncertain','interrupted'))",
                     revision,
-                    previous
-                );
+                    previous);
             }
         }
         return writer.Exec(
             "INSERT OR REPLACE INTO execution_catalog VALUES(1,$0)",
-            JsonSerializer.Serialize(next.Restricted)
-        );
+            JsonSerializer.Serialize(next.Restricted));
     }
 }

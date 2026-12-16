@@ -4,8 +4,7 @@ internal sealed class WorkflowConnections(
     WorkflowDesign graph,
     Catalog catalog,
     Dictionary<string, WorkflowRow> rows,
-    ControlFlow flow
-)
+    ControlFlow flow)
 {
     private readonly List<string> errors = [];
     private readonly Dictionary<string, HashSet<string>> before = [];
@@ -21,12 +20,14 @@ internal sealed class WorkflowConnections(
         WorkflowDesign graph,
         Catalog catalog,
         Action<WorkflowRow, HashSet<string>>? inspect = null,
-        bool recovery = false
-    )
+        bool recovery = false)
     {
         Dictionary<string, WorkflowRow> rows = graph.Rows.ToDictionary(r => r.Id);
         ControlFlow flow;
-        try { flow = ControlFlow.For(graph); }
+        try
+        {
+            flow = ControlFlow.For(graph);
+        }
         catch (InvalidDataException error)
         {
             return [error.Message];
@@ -36,8 +37,7 @@ internal sealed class WorkflowConnections(
 
     private IEnumerable<string> Check(
         Action<WorkflowRow, HashSet<string>>? inspect,
-        bool recovery
-    )
+        bool recovery)
     {
         foreach (WorkflowRow fork in graph.Rows.Where(r => r.Kind == "Parallel"))
             IndexFork(fork);
@@ -52,7 +52,10 @@ internal sealed class WorkflowConnections(
             {
                 new TypedWorkflow(graph, catalog).Check(row, before[row.Id], unconditional[row.Id]);
             }
-            catch (InvalidDataException e) { errors.Add($"{row.Id} · {e.Message}"); }
+            catch (InvalidDataException e)
+            {
+                errors.Add($"{row.Id} · {e.Message}");
+            }
         }
         foreach ((string forkId, List<HashSet<string>> branches) in arms)
         {
@@ -78,8 +81,7 @@ internal sealed class WorkflowConnections(
     private void IndexFork(WorkflowRow fork)
     {
         WorkflowRoute[] forkRoutes = fork.Routes.Where(
-            r => r.Id is not ("failed" or "operational")
-        ).ToArray();
+            r => r.Id is not ("failed" or "operational")).ToArray();
         List<HashSet<string>> branches = forkRoutes
             .Select(r => r.To == "$finish" ? [] : Reach(r.To!, fork.Id))
             .ToList();
@@ -88,14 +90,12 @@ internal sealed class WorkflowConnections(
         HashSet<string> outside = Reach(graph.Start, fork.Id);
         string? winner = flow.Order.FirstOrDefault(
             id => rows[id].Kind == "Race" &&
-            forkRoutes.All(route => flow.Guaranteed[route.To!].Contains(id))
-        );
+            forkRoutes.All(route => flow.Guaranteed[route.To!].Contains(id)));
         if (winner != null)
             activations[fork.Id] = forkRoutes.Select(route => Reach(route.To!, winner)).ToList();
         foreach (string join in rows.Keys.Where(
             id => flow.Predecessors[id].Length > 1 && rows[id].Kind == "Join"
-                && id != fork.Id && !outside.Contains(id)
-        ))
+                && id != fork.Id && !outside.Contains(id)))
             IndexJoin(fork, forkRoutes, join);
     }
 
@@ -108,8 +108,7 @@ internal sealed class WorkflowConnections(
                 r =>
                 r.To == join
                     ? new[] { fork.Id }
-                    : Reach(r.To!, join).Intersect(flow.Predecessors[join]).ToArray()
-            )
+                    : Reach(r.To!, join).Intersect(flow.Predecessors[join]).ToArray())
             .ToList();
         if (
             incoming.All(g => g.Length > 0)
@@ -130,8 +129,7 @@ internal sealed class WorkflowConnections(
         // Successful execution and recovery have different must-facts. A single
         // continuation can carry either case. A selected alternative proves success.
         string[] initial = graph.Data!.Variables.Where(
-            v => v.InitialValue.ValueKind != System.Text.Json.JsonValueKind.Undefined
-        )
+            v => v.InitialValue.ValueKind != System.Text.Json.JsonValueKind.Undefined)
             .Select(v => v.Key).ToArray();
         foreach (string id in flow.Order)
         {
@@ -153,30 +151,25 @@ internal sealed class WorkflowConnections(
         {
             WorkflowRow producer = rows[source];
             HashSet<string> success = producer.RecoveryInput == null ? before[
-                source
-            ] : unconditional[
-                source
-            ];
+                source] : unconditional[
+                source];
             foreach (WorkflowRoute? edge in flow.Routes(producer).Where(route => route.To == id))
             {
                 HashSet<string> selected = TypedWorkflow.OnOutcome(
                     producer,
                     edge.Id,
-                    success
-                );
+                    success);
                 ordinary.Add(selected);
                 bool successOnly = edge.Id != "operational" &&
                     (producer.Kind == "Workflow Input" ||
                     flow.Derived.ContainsKey(source) || producer.Routes.Any(
-                        route => route.Id == "operational"
-                    ));
+                        route => route.Id == "operational"));
                 all.Add(successOnly ? selected : unconditional[source]);
             }
         }
         // Alternative predecessors intersect. Strict Join groups contribute together.
         HashSet<string>[] successful = ordinary.Where(
-            edge => !edge.Contains("$operational")
-        ).ToArray();
+            edge => !edge.Contains("$operational")).ToArray();
         before[id].UnionWith(Intersect(successful.Length == 0 ? ordinary : successful));
         unconditional[id].UnionWith(Intersect(all));
     }
@@ -184,7 +177,8 @@ internal sealed class WorkflowConnections(
     private static HashSet<string> Intersect(IEnumerable<HashSet<string>> sets)
     {
         var common = new HashSet<string>(sets.First());
-        foreach (HashSet<string>? set in sets.Skip(1)) common.IntersectWith(set);
+        foreach (HashSet<string>? set in sets.Skip(1))
+            common.IntersectWith(set);
         return common;
     }
 
@@ -200,34 +194,27 @@ internal sealed class WorkflowConnections(
             row.Kind is not ("Join" or "Merge" or "Race" or "Wait for settlement"))
             errors.Add(
                 $"{row.Id} · Multiple execution paths require an explicit Merge for " +
-                "alternatives or Join for parallel branches."
-            );
+                "alternatives or Join for parallel branches.");
     }
 
     private void CheckRace(WorkflowRow row)
     {
         (WorkflowRow Row, WorkflowRoute Route)[] inputs = new TypedWorkflow(
             graph,
-            catalog
-        ).RaceInputs(row);
+            catalog).RaceInputs(row);
         if (inputs.Length < 2 || inputs.Select(p => p.Row.Id).Distinct().Count() != inputs.Length)
             errors.Add(
                 $"{row.Id} · Race requires at least two distinct producer " +
-                "activities, each with one connected outcome."
-            );
+                "activities, each with one connected outcome.");
         HashSet<string> expected = inputs.Select(
             p => WorkflowOutcome.PortId(
             row.Id,
-            p.Row.Id
-        )
-        ).ToHashSet();
+            p.Row.Id)).ToHashSet();
         if (!row.Routes.Where(r => r.Id is not ("failed" or "operational")).Select(
-            r => r.Id
-        ).ToHashSet().SetEquals(expected))
+            r => r.Id).ToHashSet().SetEquals(expected))
             errors.Add(
                 $"{row.Id} · Add the independently typed Race outcome ports from " +
-                "contract discovery."
-            );
+                "contract discovery.");
         CheckSettlement(row);
     }
 
@@ -244,9 +231,9 @@ internal sealed class WorkflowConnections(
             if (rows[next].Kind == "Return")
                 errors.Add(
                 $"{row.Id} · Race selects a winner but does not settle losing " +
-                "work. Use Wait for settlement before Return."
-            );
-            foreach (WorkflowRoute route in rows[next].Routes) pending.Push(route.To!);
+                "work. Use Wait for settlement before Return.");
+            foreach (WorkflowRoute route in rows[next].Routes)
+                pending.Push(route.To!);
         }
     }
 
@@ -254,23 +241,19 @@ internal sealed class WorkflowConnections(
     {
         if (graph.Rows.Any(
             source => source.Kind != "Parallel" && source.Routes.Count(
-            route => route.To == row.Id
-        ) > 1
-        ))
+            route => route.To == row.Id) > 1))
             errors.Add(
                 $"{row.Id} · Mutually exclusive outcomes from one activity cannot " +
                 "each satisfy a strict Join token. Converge those outcomes with " +
-                "Merge before Join."
-            );
+                "Merge before Join.");
         if ((!groups.TryGetValue(
             row.Id,
-            out List<string[]>? incoming
-        ) || incoming.Count < 2 || incoming.Any(g => g.Length != 1)))
+            out List<string[]>? incoming)
+                || incoming.Count < 2 || incoming.Any(g => g.Length != 1)))
             errors.Add(
                 $"{row.Id} · Join requires one guaranteed contribution from every " +
                 "parallel branch. Converge conditional alternatives with Merge " +
-                "before Join."
-            );
+                "before Join.");
     }
 
     private void CheckMerge(WorkflowRow row)
@@ -279,13 +262,11 @@ internal sealed class WorkflowConnections(
             fork => fork.Value.Count(arm => arm.Contains(row.Id)) > 1 &&
             (!activations.TryGetValue(
                 fork.Key,
-                out List<HashSet<string>>? active
-            ) || active.Count(arm => arm.Contains(row.Id)) > 1)
-        ))
+                out List<HashSet<string>>? active)
+                    || active.Count(arm => arm.Contains(row.Id)) > 1)))
             errors.Add(
                 $"{row.Id} · Merge accepts mutually exclusive paths, not concurrent " +
-                "parallel contributions. Use Join to synchronise parallel branches."
-            );
+                "parallel contributions. Use Join to synchronise parallel branches.");
     }
 
     private void CheckWrites(string forkId)
@@ -305,8 +286,7 @@ internal sealed class WorkflowConnections(
                 if (Conflicts(writes, other))
                     errors.Add(
                         $"{other.Id} · Concurrent branches access the same variable " +
-                        "while one branch writes it."
-                    );
+                        "while one branch writes it.");
         }
     }
 
@@ -315,27 +295,21 @@ internal sealed class WorkflowConnections(
         IEnumerable<string> reads = other.Bindings().SelectMany(b => b.Sources());
         return writes.Contains(other.VariableKey()) || reads.Any(
             read => writes.Any(
-                key => read == key || read.StartsWith(key + ".", StringComparison.Ordinal)
-            )
-        );
+                key => read == key || read.StartsWith(key + ".", StringComparison.Ordinal)));
     }
 
     private void CheckCompletion(string forkId, List<HashSet<string>> branches)
     {
         foreach (string id in flow.Derived.Where(pair => pair.Value.To == ControlFlow.Exit).Select(
-            pair => pair.Key
-        ))
+            pair => pair.Key))
             if (branches.Any(arm => arm.Contains(id)) && !branches.All(arm => arm.Contains(id)))
                 errors.Add(
                     $"{id} · Operational completion could leave work from {forkId} " +
-                    "active. Converge alternatives before synchronisation."
-                );
+                    "active. Converge alternatives before synchronisation.");
         if (graph.HasExplicitBoundary && branches.SelectMany(branch => branch).Any(
-            id => !branches.All(b => b.Contains(id)) && rows[id].Kind == "Return"
-        ))
+            id => !branches.All(b => b.Contains(id)) && rows[id].Kind == "Return"))
             errors.Add(
                 $"{forkId} · Return may execute while another parallel branch remains " +
-                "active. Synchronise all branches before Return."
-            );
+                "active. Synchronise all branches before Return.");
     }
 }

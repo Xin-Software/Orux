@@ -11,8 +11,7 @@ public sealed class SwitchDefaults : DiagnosticSuppressor
     private static readonly SuppressionDescriptor OptionalDefault = new(
         "ORUX003",
         "IDE0010",
-        "A switch statement need not handle other values when no named cases are missing."
-    );
+        "A switch statement need not handle other values when no named cases are missing.");
 
     /// <inheritdoc />
     public override ImmutableArray<SuppressionDescriptor> SupportedSuppressions =>

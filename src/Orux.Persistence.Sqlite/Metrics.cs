@@ -20,12 +20,10 @@ public sealed partial class RunStore
 
             writer.Changed(run);
             long seq = Convert.ToInt64(
-                writer.Scalar("SELECT COALESCE(MAX(seq),0)+1 FROM metrics WHERE run=$0", run)
-            );
+                writer.Scalar("SELECT COALESCE(MAX(seq),0)+1 FROM metrics WHERE run=$0", run));
             writer.Exec("INSERT INTO metrics VALUES($0,$1,$2,$3)", run, name, value, seq);
             return new Metric(name, value, seq);
-        }
-    );
+        });
 
     /// <summary>Lists the recorded metrics for the run in sequence order.</summary>
     public List<Metric> Metrics(string owner, string run)
@@ -36,8 +34,7 @@ public sealed partial class RunStore
             return writer.Rows(
                 "SELECT name,value,seq FROM metrics WHERE run=$0 ORDER BY seq LIMIT 32",
                 r => new Metric(r.GetString(0), r.GetDouble(1), r.GetInt64(2)),
-                run
-            );
+                run);
         }
     }
 
@@ -48,11 +45,9 @@ public sealed partial class RunStore
         {
             string owner = writer.Scalar(
                 "SELECT owner FROM runs WHERE id=$0",
-                run
-            ) as string ?? throw new ApiError(
+                run) as string ?? throw new ApiError(
                 404,
-                "unknown_run"
-            );
+                "unknown_run");
             Evidence snapshot = Snapshot(run);
             object records = section switch
             {

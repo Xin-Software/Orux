@@ -11,8 +11,7 @@ public sealed class ActiveRunRegistry
         string run,
         CancellationToken host,
         TimeSpan? remaining,
-        bool interruptible = true
-    ) => new(this, run, "dispatch", host, remaining, interruptible);
+        bool interruptible = true) => new(this, run, "dispatch", host, remaining, interruptible);
 
     internal Lease RegisterOperation(string run, string visit, CancellationToken host) =>
         new(this, run, visit, host, null, true);
@@ -44,14 +43,12 @@ public sealed class ActiveRunRegistry
             string occurrence,
             CancellationToken host,
             TimeSpan? remaining,
-            bool interruptible
-        )
+            bool interruptible)
         {
             source = CancellationTokenSource.CreateLinkedTokenSource(host);
             if (remaining.HasValue)
                 source.CancelAfter(
-                    remaining.Value > TimeSpan.Zero ? remaining.Value : TimeSpan.Zero
-                );
+                    remaining.Value > TimeSpan.Zero ? remaining.Value : TimeSpan.Zero);
             this.registry = registry;
             this.interruptible = interruptible;
             id = (run, occurrence);
@@ -67,7 +64,9 @@ public sealed class ActiveRunRegistry
             {
                 source.Cancel();
             }
-            catch (ObjectDisposedException) { }
+            catch (ObjectDisposedException)
+            {
+            }
             catch (AggregateException)
             {
                 // Cancellation ran every callback. Continue signalling the other leases.

@@ -17,17 +17,14 @@ public class ContextTests
     [InlineData("{\"messages\":[],\"messages\":[]}")]
     [InlineData(
         "{\"messages\":[{\"role\":\"user\",\"role\":\"user\",\"content\":[{\"kind\":\"text\"," +
-        "\"text\":\"x\"}]}]}"
-    )]
+        "\"text\":\"x\"}]}]}")]
     [InlineData(
         "{\"messages\":[{\"role\":\"user\",\"content\":[{\"kind\":\"text\",\"text\":\"x\"," +
-        "\"text\":\"y\"}]}]}"
-    )]
+        "\"text\":\"y\"}]}]}")]
     [InlineData("{\"messages\":[{\"role\":\"user\",\"content\":[]}]}")]
     [InlineData("{\"messages\":[{\"role\":\"user\",\"content\":[{\"kind\":\"text\"}]}]}")]
     [InlineData(
-        "{\"messages\":[{\"role\":\"user\",\"content\":[{\"kind\":\"text\",\"text\":null}]}]}"
-    )]
+        "{\"messages\":[{\"role\":\"user\",\"content\":[{\"kind\":\"text\",\"text\":null}]}]}")]
     public void DuplicateAndMalformedContextFieldsAreRejected(string value) =>
         Assert.Throws<InvalidDataException>(() => ContextContract.Validate(Json(value)));
 
@@ -54,11 +51,7 @@ public class ContextTests
                 () => ContextContract.Validate(
                 Json(
                 Wrap(
-                invalid
-            )
-            )
-            )
-            );
+                invalid))));
     }
 
     /// <summary>Checks duplicate keys in raw provider arguments.</summary>
@@ -69,17 +62,12 @@ public class ContextTests
     {
         OpenAI.Chat.ChatToolCall? raw = ModelReaderWriter.Read<OpenAI.Chat.ChatToolCall>(
             BinaryData.FromObjectAsJson(
-                new { id = "c", type = "function", function = new { name = "tool", arguments } }
-            )
-        );
+                new { id = "c", type = "function", function = new { name = "tool", arguments } }));
         Assert.Throws<InvalidDataException>(
             () => ContextMessages.Write(
             [new(
             ChatRole.Assistant,
-            "answer"
-        ) { RawRepresentation = raw }]
-        )
-        );
+            "answer") { RawRepresentation = raw }]));
     }
 
     /// <summary>Checks that unmapped provider fields cause validation to fail.</summary>
@@ -100,17 +88,12 @@ public class ContextTests
                     {
                         new { index = 0, finish_reason = "stop", message = Json(message) }
                     }
-                }
-            )
-        );
+                }));
         Assert.Throws<InvalidDataException>(
             () => ContextMessages.Write(
             [new(
             ChatRole.Assistant,
-            "answer"
-        ) { RawRepresentation = raw }]
-        )
-        );
+            "answer") { RawRepresentation = raw }]));
     }
 
     /// <summary>Checks the validation error type for malformed content.</summary>
@@ -120,17 +103,13 @@ public class ContextTests
     [InlineData("{\"kind\":\"call\",\"callId\":null,\"name\":\"t\",\"arguments\":{}}")]
     [InlineData("{\"kind\":\"call\",\"callId\":\"a\",\"name\":0,\"arguments\":{}}")]
     [InlineData(
-        "{\"kind\":\"call\",\"callId\":\"a\",\"name\":\"t\",\"arguments\":{},\"authority\":true}"
-    )]
+        "{\"kind\":\"call\",\"callId\":\"a\",\"name\":\"t\",\"arguments\":{},\"authority\":true}")]
     [InlineData("{\"kind\":\"reasoning\",\"text\":\"opaque\"}")]
     public void MalformedContentDoesNotEscapeAsClrConversionErrors(string part) =>
         Assert.Throws<InvalidDataException>(
             () => ContextContract.Validate(
             Json(
-            "{\"messages\":[{\"role\":\"assistant\",\"content\":[" + part + "]}]}"
-        )
-        )
-        );
+            "{\"messages\":[{\"role\":\"assistant\",\"content\":[" + part + "]}]}")));
 
     /// <summary>Checks where empty context is accepted.</summary>
     [Fact]
@@ -150,38 +129,24 @@ public class ContextTests
             () => ContextMessages.Write(
             [new(
             ChatRole.Assistant,
-            "answer"
-        ) { RawRepresentation = new { continuation = "opaque" } }]
-        )
-        );
+            "answer") { RawRepresentation = new { continuation = "opaque" } }]));
         Assert.Throws<InvalidDataException>(
             () => ContextMessages.Write(
             [new(
             ChatRole.Assistant,
-            "answer"
-        ) { AuthorName = "hidden" }]
-        )
-        );
+            "answer") { AuthorName = "hidden" }]));
         Assert.Throws<InvalidDataException>(
             () => ContextMessages.Write(
             [new(
             ChatRole.Assistant,
             [new TextContent(
-            "answer"
-        ) { RawRepresentation = new { continuation = "opaque" } }]
-        )]
-        )
-        );
+            "answer") { RawRepresentation = new { continuation = "opaque" } }])]));
         Assert.Throws<InvalidDataException>(
             () => ContextMessages.Write(
             [new(
             ChatRole.Assistant,
             [new TextReasoningContent(
-            "private protocol"
-        )]
-        )]
-        )
-        );
+            "private protocol")])]));
     }
 
     /// <summary>Checks indexed inspection of present and missing messages.</summary>
@@ -195,18 +160,13 @@ public class ContextTests
         JsonElement messages = ContextMessages.Write(
             [new(
             ChatRole.User,
-            "hello"
-        )]
-        ).GetProperty(
-            "messages"
-        );
+            "hello")]).GetProperty(
+            "messages");
         JsonElement first = new ValueBinding(
             "require",
             Source: "messages",
-            Property: "0"
-        ).Resolve(
-            _ => messages
-        );
+            Property: "0").Resolve(
+            _ => messages);
         Assert.Equal("user", first.GetProperty("role").GetString());
         JsonElement fallback = new ValueBinding(
             "coalesce",
@@ -215,22 +175,15 @@ public class ContextTests
             Fallback: new(
             "literal",
             Json(
-            "null"
-        )
-        )
-        ).Resolve(
-            _ => messages
-        );
+            "null"))).Resolve(
+            _ => messages);
         Assert.Equal(JsonValueKind.Null, fallback.ValueKind);
         Assert.Throws<InvalidDataException>(
             () => new ValueBinding(
             "require",
             Source: "messages",
-            Property: "1"
-        ).Resolve(
-            _ => messages
-        )
-        );
+            Property: "1").Resolve(
+            _ => messages));
     }
 
     /// <summary>Checks the declared context type and its inspectable properties.</summary>
@@ -259,19 +212,13 @@ public class ContextTests
                 "one",
                 "lookup",
                 new Dictionary<string, object?> { [
-                "n"
-            ] = 0 }
-            )]
-            ),
+                "n"] = 0 })]),
             new(
                 ChatRole.Tool,
                 [new FunctionResultContent(
                 "one",
                 Json(
-                "{\"accepted\":false,\"value\":null}"
-            )
-            )]
-            ),
+                "{\"accepted\":false,\"value\":null}"))]),
             new(ChatRole.Assistant, "answer")
         };
         JsonElement context = ContextMessages.Write(messages);
@@ -280,12 +227,8 @@ public class ContextTests
         JsonElement result = Assert.IsType<JsonElement>(
             Assert.IsType<FunctionResultContent>(
             restored[
-            3
-        ].Contents[
-            0
-        ]
-        ).Result
-        );
+            3].Contents[
+            0]).Result);
         Assert.False(result.GetProperty("accepted").GetBoolean());
         Assert.Equal(JsonValueKind.Null, result.GetProperty("value").ValueKind);
         Assert.True(JsonElement.DeepEquals(context, ContextMessages.Write(restored)));
@@ -295,30 +238,22 @@ public class ContextTests
     [Theory]
     [InlineData(
         "{\"messages\":[{\"role\":\"tool\",\"content\":[{\"kind\":\"result\",\"callId\":" +
-        "\"absent\",\"value\":null}]}]}"
-    )]
+        "\"absent\",\"value\":null}]}]}")]
     [InlineData(
         "{\"messages\":[{\"role\":\"user\",\"content\":[{\"kind\":\"call\",\"callId\":\"x\"," +
-        "\"name\":\"x\",\"arguments\":{}}]}]}"
-    )]
+        "\"name\":\"x\",\"arguments\":{}}]}]}")]
     [InlineData("{\"messages\":[],\"conversationId\":\"fabricated\"}")]
     [InlineData(
         "{\"messages\":[{\"role\":\"developer\",\"content\":[{\"kind\":\"text\",\"text\":" +
-        "\"hidden\"}]}]}"
-    )]
+        "\"hidden\"}]}]}")]
     [InlineData(
         "{\"messages\":[{\"role\":\"user\",\"content\":[{\"kind\":\"image\",\"data\":" +
-        "\"not base64\",\"mediaType\":\"image/png\"}]}]}"
-    )]
+        "\"not base64\",\"mediaType\":\"image/png\"}]}]}")]
     public void InvalidContextIsRejected(
-        string value
-    ) => Assert.Throws<InvalidDataException>(
+        string value) => Assert.Throws<InvalidDataException>(
         () => ContextMessages.Read(
         Json(
-        value
-    )
-    )
-    );
+        value)));
 
     /// <summary>Checks where context with pending calls is accepted.</summary>
     [Fact]
@@ -329,10 +264,7 @@ public class ContextTests
             ChatRole.Assistant,
             [new FunctionCallContent(
             "x",
-            "lookup"
-        )]
-        )]
-        );
+            "lookup")])]);
         ValueSchema.Compile(ContextContract.Schema).Validate(context);
         Assert.Throws<InvalidDataException>(() => ContextMessages.Read(context));
         Assert.Single(ContextMessages.Read(context, forRequest: false));
@@ -346,32 +278,23 @@ public class ContextTests
             ChatRole.Assistant,
             [new FunctionCallContent(
             "a",
-            "one"
-        ), new FunctionCallContent(
+            "one"), new FunctionCallContent(
             "b",
-            "two"
-        )]
-        );
+            "two")]);
         ChatMessage results = new(
             ChatRole.Tool,
             [new FunctionResultContent(
             "b",
-            0
-        ), new FunctionResultContent(
+            0), new FunctionResultContent(
             "a",
-            false
-        )]
-        );
+            false)]);
         Assert.Equal(2, ContextMessages.Read(ContextMessages.Write([calls, results])).Count);
         Assert.Throws<InvalidDataException>(() => ContextMessages.Write([calls, results, results]));
         Assert.Throws<InvalidDataException>(
             () => ContextMessages.Write(
             [calls, new(
             ChatRole.User,
-            "skipped results"
-        )]
-        )
-        );
+            "skipped results")]));
     }
 
     /// <summary>Checks that the context budget leaves ordinary value limits intact.</summary>
@@ -381,23 +304,19 @@ public class ContextTests
         JsonElement context = ContextMessages.Write(
             Enumerable
                 .Range(0, 140)
-                .Select(_ => new ChatMessage(ChatRole.User, new string('x', 4096)))
-        );
+                .Select(_ => new ChatMessage(ChatRole.User, new string('x', 4096))));
         ValueSchema.Compile(ContextContract.Schema).Validate(context, policy: Capacity.Current);
         Assert.Throws<InvalidDataException>(
             () =>
             ValueSchema
                 .Compile(Json("{\"type\":\"object\"}"))
-                .Validate(context, policy: Capacity.Current)
-        );
+                .Validate(context, policy: Capacity.Current));
         Assert.Throws<InvalidDataException>(
             () =>
-            ContextContract.Validate(context, policy: new(ContextBytes: 65536))
-        );
+            ContextContract.Validate(context, policy: new(ContextBytes: 65536)));
         Assert.Throws<InvalidDataException>(
             () =>
-            ContextMessages.Write([new(ChatRole.User, new string('x', Capacity.MaxContext))])
-        );
+            ContextMessages.Write([new(ChatRole.User, new string('x', Capacity.MaxContext))]));
     }
 
     /// <summary>Checks the exact size boundary for a typed context.</summary>
@@ -411,8 +330,7 @@ public class ContextTests
         JsonElement Make(string text) => ContextMessages.Write([new(ChatRole.User, text)]);
         int overhead = Capacity.Size(Make("🌏"));
         var schema = ValueSchema.Compile(
-            Json("""{"type":"object","properties":{"data":{"type":"context"}}}""")
-        );
+            Json("""{"type":"object","properties":{"data":{"type":"context"}}}"""));
         foreach (int offset in new[] { -1, 0, 1 })
         {
             JsonElement data = Make("🌏" + new string('x', limit - overhead + offset));
@@ -436,26 +354,22 @@ public class ContextTests
                 """
                 {"type":"object","properties":{
                     "items":{"type":"array","items":{"type":"context"}}}}
-                """
-        )
-        );
+                """));
         string text = new string('a', 3500);
         JsonElement context = ContextMessages.Write([new(ChatRole.Assistant, text)]);
         schema.Validate(
             JsonSerializer.SerializeToElement(new { items = new[] { context, context } }),
-            policy: policy
-        );
+            policy: policy);
         Assert.Throws<InvalidDataException>(
             () =>
-            schema.Validate(JsonSerializer.SerializeToElement(new { extra = text }), policy: policy)
-        );
+            schema.Validate(
+                JsonSerializer.SerializeToElement(new { extra = text }),
+                policy: policy));
         Assert.Throws<InvalidDataException>(
             () =>
             schema.Validate(
                 JsonSerializer.SerializeToElement(new { items = new[] { context }, extra = text }),
-                policy: policy
-        )
-        );
+                policy: policy));
         var result = ValueSchema.Compile(ContextResults.Schema);
         JsonElement Projection(string copy) =>
             JsonSerializer.SerializeToElement(
@@ -468,13 +382,11 @@ public class ContextTests
                         text = copy,
                         finishReason = "stop",
                     },
-                }
-        );
+                });
         result.Validate(Projection(text), policy: policy);
         Assert.Throws<InvalidDataException>(
             () =>
-            result.Validate(Projection(text + "!"), policy: policy)
-        );
+            result.Validate(Projection(text + "!"), policy: policy));
     }
 
     /// <summary>Checks independent limits on scalars and encoded bytes.</summary>
@@ -486,8 +398,7 @@ public class ContextTests
         Assert.Throws<InvalidDataException>(() => one.Validate(Json("\"🌏x\"")));
         Assert.Throws<InvalidDataException>(
             () =>
-            Capacity.Load(key => key == "ORUX_CONTEXT_BYTES" ? "4194305" : null)
-        );
+            Capacity.Load(key => key == "ORUX_CONTEXT_BYTES" ? "4194305" : null));
         var policy = Capacity.Load(key => key == "ORUX_VALUE_BYTES" ? "8192" : null);
         Assert.Equal(8192, policy.ToolBytes);
         Assert.Equal(1024 * 1024, policy.ContextBytes);
@@ -500,16 +411,12 @@ public class ContextTests
         JsonElement context = ContextMessages.Write(
             [new(
             ChatRole.User,
-            "{\"code\":\"failed\",\"message\":\"ordinary text\"}"
-        )]
-        );
+            "{\"code\":\"failed\",\"message\":\"ordinary text\"}")]);
         OperationalValue<JsonElement> operation = new Successful<JsonElement>(context);
         OperationalValue<JsonElement> restored =
             JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
             JsonSerializer.Serialize(
-            operation
-        )
-        );
+            operation));
         Successful<JsonElement> value = Assert.IsType<Successful<JsonElement>>(restored.Value);
         Assert.True(JsonElement.DeepEquals(context, value.Value));
     }

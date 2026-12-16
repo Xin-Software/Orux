@@ -20,8 +20,7 @@ public sealed partial class RunStore
                 ? Catalog.RunPolicyRevision : Catalog.PolicyRevision;
             return writer.Scalar(
                 "SELECT revision FROM policies WHERE run=$0",
-                run.RunId
-            ) as string == expected && ProviderSnapshotCurrent(run.RunId);
+                run.RunId) as string == expected && ProviderSnapshotCurrent(run.RunId);
         }
     }
 
@@ -35,8 +34,7 @@ public sealed partial class RunStore
                     + "WHERE owner=$0 AND key=$1",
                 r => (Run: r.GetString(0), Fingerprint: r.GetString(1)),
                 owner,
-                key
-            ).SingleOrDefault();
+                key).SingleOrDefault();
             if (prior.Run == null)
                 return null;
             if (prior.Fingerprint != fingerprint)
@@ -62,8 +60,7 @@ public sealed partial class RunStore
                     Session: r.IsDBNull(4) ? null : r.GetString(4)
                 ),
                 owner,
-                input.Key
-            );
+                input.Key);
         if (prior.Count != 0)
         {
             (string Id, string Workflow, string Version, string Prompt, string? Session) p =
@@ -75,8 +72,7 @@ public sealed partial class RunStore
         }
         CheckAdmission(owner, input);
         return InsertRun(owner, input);
-    }
-    );
+    });
 
     private Run InsertRun(string owner, Submission input)
     {
@@ -92,8 +88,7 @@ public sealed partial class RunStore
             input.Version,
             input.Prompt,
             Now(),
-            input.SessionId
-        );
+            input.SessionId);
         if (input.SessionId != null)
             checkouts.Request(id, input.SessionId);
         if (Catalog.DesignFor(input.Version) is { Data: { } data } graph)
@@ -103,14 +98,12 @@ public sealed partial class RunStore
                     v =>
                     input.SessionId == null
                     && v.InitialValue.ValueKind != JsonValueKind.Undefined
-                    && (!graph.UsesExplicitScheduling || v.Scope == "session")
-            ))
+                    && (!graph.UsesExplicitScheduling || v.Scope == "session")))
                 writer.Exec(
                     "INSERT OR IGNORE INTO block_values(run,name,value) VALUES($0,$1,$2)",
                     id,
                     variable.Key,
-                    variable.InitialValue.GetRawText()
-                );
+                    variable.InitialValue.GetRawText());
         }
 
         if (Catalog.Access.For(owner) is { } grants)
@@ -132,8 +125,7 @@ public sealed partial class RunStore
                 $"SELECT {Columns} FROM runs WHERE id=$0 AND owner=$1",
                 ReadRun,
                 id,
-                owner
-            )
+                owner)
                 .SingleOrDefault() ?? throw new ApiError(404, "unknown_run");
             return run with
             {
@@ -157,8 +149,7 @@ public sealed partial class RunStore
                 ) AS runs ORDER BY created DESC
                 """,
                 r => ReadRun(r) with { ResultOmitted = r.GetBoolean(9) },
-                owner
-            );
+                owner);
     }
 
     /// <summary>Requests cancellation of a run owned by the caller.</summary>
@@ -175,8 +166,7 @@ public sealed partial class RunStore
         if (result.State == "cancelling")
             writer.AfterCommit(() => Active.Signal(id));
         return result;
-    }
-    );
+    });
 
     /// <summary>Lists decisions that match the supplied filters.</summary>
     public List<Decision> Interactions(string owner, string? id = null, string? run = null)
@@ -185,12 +175,9 @@ public sealed partial class RunStore
             return Questions(
                 owner,
                 id,
-                run
-            ).OrderByDescending(
-                i => i.State == "pending"
-            ).ThenBy(
-                i => i.CreatedAt
-            ).ToList();
+                run).OrderByDescending(
+                i => i.State == "pending").ThenBy(
+                i => i.CreatedAt).ToList();
     }
 
     /// <summary>Records a response to a pending decision.</summary>
@@ -199,55 +186,45 @@ public sealed partial class RunStore
         string id,
         string response,
         long revision,
-        string key
-    ) => writer.Write(
+        string key) => writer.Write(
         () =>
     {
         Catalog.Secrets.Reject(response);
         Decision interaction = Interactions(
             owner,
-            id
-        ).SingleOrDefault() ?? throw new ApiError(
+            id).SingleOrDefault() ?? throw new ApiError(
             404,
-            "unknown_interaction"
-        );
+            "unknown_interaction");
         if (interaction.State == "resolved"
             && interaction.Response == response
             && revision == 1
             && writer.Scalar(
             "SELECT key FROM block_questions WHERE id=$0 AND actor=$1",
             id,
-            owner
-        ) as string == key)
+            owner) as string == key)
             return interaction;
         if (interaction.State != "pending" || revision != 1 || DateTimeOffset.Parse(
-            interaction.ExpiresAt
-        ) <= DateTimeOffset.UtcNow)
+            interaction.ExpiresAt) <= DateTimeOffset.UtcNow)
             throw new ApiError(
             409,
-            "interaction_closed_or_stale"
-        );
+            "interaction_closed_or_stale");
         ValidateResponse(interaction, response);
         writer.Exec(
             "UPDATE block_questions SET answer=$1,state='resolved',key=$2,actor=$3 WHERE id=$0",
             id,
             response,
             key,
-            owner
-        );
+            owner);
         writer.DescendantProjectionChanged(interaction.RunId);
         if ((string?)writer.Scalar(
             "SELECT state FROM runs WHERE id=$0",
-            interaction.RunId
-        ) == "suspended")
+            interaction.RunId) == "suspended")
             Change(
             interaction.RunId,
-            "resuming"
-        );
+            "resuming");
         return Questions(owner, id, null).Single();
 
-    }
-    );
+    });
 
     /// <summary>Claims the next dispatchable run and returns its prompt.</summary>
     public (Run Run, string Prompt)? Next() => writer.Write<(Run, string)?>(
@@ -257,8 +234,7 @@ public sealed partial class RunStore
             "SELECT id,state FROM runs WHERE created<$0 AND state IN ('queued','running',"
                 + "'suspended','resuming') LIMIT 16",
             r => (Id: r.GetString(0), State: r.GetString(1)),
-                    DateTimeOffset.UtcNow.AddSeconds(-Limits.RunAgeSeconds).ToString("O")
-            )
+                    DateTimeOffset.UtcNow.AddSeconds(-Limits.RunAgeSeconds).ToString("O"))
             )
         {
             writer.Exec("INSERT OR IGNORE INTO reasons VALUES($0,'workflow_timeout')", run.Id);
@@ -269,8 +245,7 @@ public sealed partial class RunStore
         List<string> expired = writer.Rows(
             "SELECT run FROM block_questions WHERE state='pending' AND expires<=$0 LIMIT 16",
             r => r.GetString(0),
-            Now()
-        );
+            Now());
         foreach (string id in expired)
         {
             CloseInteraction(id, "expired");
@@ -291,8 +266,7 @@ public sealed partial class RunStore
                     + "q.root=coalesce((SELECT root FROM invocations WHERE "
                     + "child=runs.id),runs.id) AND c.holder IS NOT NULL AND "
                     + "c.holder<>q.root) ORDER BY created LIMIT 1",
-        r => (Run: ReadRun(r), Prompt: r.GetString(r.GetOrdinal("prompt")))
-    ).SingleOrDefault();
+        r => (Run: ReadRun(r), Prompt: r.GetString(r.GetOrdinal("prompt")))).SingleOrDefault();
         if (next.Run == null)
             return null;
         Acquire(next.Run.RunId);
@@ -303,24 +277,20 @@ public sealed partial class RunStore
                     Catalog.DesignFor(next.Run.WorkflowVersion) != null
                     || writer.Scalar(
         "SELECT 1 FROM invocations WHERE parent=$0 AND consumed=0",
-        next.Run.RunId
-    ) != null))
+        next.Run.RunId) != null))
         {
             Change(next.Run.RunId, "running");
             next.Run = next.Run with { State = "running" };
         }
         writer.Exec("INSERT INTO dispatching VALUES($0)", next.Run.RunId);
         return next;
-    }
-    );
+    });
 
     /// <summary>Waits until work is available for dispatch.</summary>
     public Task WaitForWork(
-        CancellationToken token
-    ) => wake.WaitAsync(
+        CancellationToken token) => wake.WaitAsync(
         TimeSpan.FromSeconds(1),
-        token
-    );
+        token);
     private void Wake()
     {
         // Cancellation callbacks can race with commit notifications and disposal.
@@ -338,8 +308,7 @@ public sealed partial class RunStore
             writer.Exec("DELETE FROM dispatching WHERE run=$0", run);
             ReleaseIfIdle(TraceParent(run).Root);
             return 0;
-        }
-        );
+        });
     }
 
     /// <summary>Lists runs marked as running when recovery begins.</summary>
@@ -348,8 +317,7 @@ public sealed partial class RunStore
         lock (writer.Sync)
             return writer.Rows(
                 $"SELECT {Columns} FROM runs WHERE state='running'",
-                ReadRun
-            );
+                ReadRun);
     }
 
     /// <summary>Lists runs in the suspended state.</summary>
@@ -358,8 +326,7 @@ public sealed partial class RunStore
         lock (writer.Sync)
             return writer.Rows(
                 $"SELECT {Columns} FROM runs WHERE state='suspended'",
-                ReadRun
-            );
+                ReadRun);
     }
 
     /// <summary>Records a state observed by the dispatcher.</summary>
@@ -368,8 +335,7 @@ public sealed partial class RunStore
     {
         if ((string?)writer.Scalar(
             "SELECT state FROM runs WHERE id=$0",
-            run.RunId
-        ) != run.State)
+            run.RunId) != run.State)
             return 0;
         if (state == "completed")
             (state, result) = CompleteRun(run, result);
@@ -380,8 +346,7 @@ public sealed partial class RunStore
         if (run.State is "uncertain" or "interrupted")
             ReleaseIfIdle(TraceParent(run.RunId).Root);
         return 0;
-    }
-    );
+    });
 
     /// <summary>Marks a run for resumption after a native operation.</summary>
     public void ResumeOperation(string run) => writer.Write(
@@ -389,23 +354,19 @@ public sealed partial class RunStore
     {
         if (writer.Scalar(
             "SELECT state FROM runs WHERE id=$0",
-            run
-        ) is string state && state is "suspended" or "running")
+            run) is string state && state is "suspended" or "running")
             Change(
             run,
-            "resuming"
-        );
+            "resuming");
         return 0;
-    }
-    );
+    });
 
     private void CloseInteraction(string run, string state)
     {
         if (writer.Exec(
             "UPDATE block_questions SET state=$1 WHERE run=$0 AND state IN ('staged','pending')",
             run,
-            state
-        ) > 0)
+            state) > 0)
             writer.DescendantProjectionChanged(run);
     }
 
@@ -416,8 +377,7 @@ public sealed partial class RunStore
             id,
             state,
             result,
-            Now()
-        );
+            Now());
         if (state == "cancelling" || IsTerminal(state) && state != "completed")
         {
             CancelChildren(id);
@@ -449,8 +409,7 @@ public sealed partial class RunStore
             r.GetString(3),
             r.GetString(4),
             r.IsDBNull(5) ? null : r.GetString(5),
-            r.IsDBNull(6) ? null : r.GetString(6)
-        )
+            r.IsDBNull(6) ? null : r.GetString(6))
         {
             Outcome = r.IsDBNull(8) ? null : r.GetString(8),
         };
@@ -464,9 +423,7 @@ public sealed partial class RunStore
     {
         if (Convert.ToInt64(
             writer.Scalar(
-            "SELECT count(*) FROM runs WHERE " + Unfinished
-        )
-        ) >= 256)
+            "SELECT count(*) FROM runs WHERE " + Unfinished)) >= 256)
             throw new ApiError(429, "capacity");
         if (Convert.ToInt64(writer.Scalar("SELECT count(*) FROM runs")) >= 10000)
             throw new ApiError(429, "retained_run_capacity");
@@ -496,11 +453,9 @@ public sealed partial class RunStore
     {
         string? revision = writer.Scalar(
             "SELECT revision FROM session_environments WHERE session=$0",
-            session
-        ) as string;
+            session) as string;
         if (!Catalog.Discover(owner).Any(
-            r => r.Type == "environment" && r.Id == environment && r.Revision == revision
-        ))
+            r => r.Type == "environment" && r.Id == environment && r.Revision == revision))
             throw new ApiError(409, "environment_revision_changed");
     }
 
@@ -538,8 +493,7 @@ public sealed partial class RunStore
                 ValueSchema.Compile(schema).Validate(
                     JsonSerializer.Deserialize<JsonElement>(response),
                         "response",
-                        Capacity.Current
-                );
+                        Capacity.Current);
             }
             catch (Exception e) when (e is InvalidDataException or JsonException)
             {
@@ -549,8 +503,7 @@ public sealed partial class RunStore
         if (interaction.Options.Length != 0 && !interaction.Options.Contains(response))
             throw new ApiError(
             422,
-            "invalid_choice"
-        );
+            "invalid_choice");
     }
 
     private (string State, string? Result) CompleteRun(Run run, string? result)
@@ -559,8 +512,7 @@ public sealed partial class RunStore
         {
             writer.Exec(
                 "INSERT OR REPLACE INTO reasons VALUES($0,'call_output_invalid')",
-                run.RunId
-            );
+                run.RunId);
             return ("failed", null);
         }
         if (RemainingAge(run) <= TimeSpan.Zero)
@@ -587,8 +539,7 @@ public sealed partial class RunStore
             "SELECT child,state FROM invocations JOIN runs ON child=id WHERE parent=$0 AND "
                 + "state IN ('running','queued','resuming','suspended')",
             r => (Id: r.GetString(0), State: r.GetString(1)),
-            id
-        ))
+            id))
         {
             CloseInteraction(child.Id, "cancelled");
             Change(child.Id, child.State == "queued" ? "cancelled" : "cancelling");

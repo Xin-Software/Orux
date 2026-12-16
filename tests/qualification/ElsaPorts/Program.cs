@@ -50,18 +50,14 @@ builder.Services.AddElsa(
                 .AddSQLite()
                 .WithGlobalConnectionString(connection)
                 .ScanIn(typeof(Elsa.Persistence.Dapper.Migrations.Management.Initial).Assembly)
-                .For.Migrations()
-        );
-    }
-    );
+                .For.Migrations());
+    });
     elsa.UseWorkflowManagement(management => management.UseDapper());
     elsa.UseWorkflowRuntime(runtime => runtime.UseDapper());
-}
-);
+});
 builder.Services.Configure<FlowchartOptions>(
     options =>
-    options.DefaultExecutionMode = Enum.Parse<FlowchartExecutionMode>(args[1])
-);
+    options.DefaultExecutionMode = Enum.Parse<FlowchartExecutionMode>(args[1]));
 using IHost host = builder.Build();
 await host.StartAsync();
 try
@@ -73,8 +69,7 @@ try
         .Value.DefaultExecutionMode;
     Console.WriteLine(
         $"Mode={defaultMode}; StaticUseTokenFlow="
-            + $"{Elsa.Workflows.Activities.Flowchart.Activities.Flowchart.UseTokenFlow}"
-    );
+            + $"{Elsa.Workflows.Activities.Flowchart.Activities.Flowchart.UseTokenFlow}");
     foreach ((string name, JsonObject root) in Cases())
     {
         IWorkflowClient client = await runtime.CreateClientAsync(name);
@@ -88,8 +83,7 @@ try
                     name,
                     version = 1,
                     root,
-                }
-            );
+                });
             IActivitySerializer serializer = services.GetRequiredService<IActivitySerializer>();
             WorkflowDefinitionModel model =
                 serializer.Deserialize<WorkflowDefinitionModel>(modelJson);
@@ -98,16 +92,13 @@ try
                 .ImportAsync(new SaveWorkflowDefinitionRequest { Model = model, Publish = true });
             if (!imported.Succeeded)
                 throw new InvalidOperationException(
-                    JsonSerializer.Serialize(imported.ValidationErrors)
-                );
+                    JsonSerializer.Serialize(imported.ValidationErrors));
             await client.CreateAndRunInstanceAsync(
                 new CreateAndRunWorkflowInstanceRequest
                 {
                     WorkflowDefinitionHandle = WorkflowDefinitionHandle.ByDefinitionVersionId(
-                        imported.WorkflowDefinition.Id
-                    ),
-                }
-            );
+                        imported.WorkflowDefinition.Id),
+                });
         }
         else
         {
@@ -121,8 +112,7 @@ try
                     : orderedBookmarks.FirstOrDefault();
             if (bookmark != null && previous.SubStatus == WorkflowSubStatus.Suspended)
                 await client.RunInstanceAsync(
-                    new RunWorkflowInstanceRequest { BookmarkId = bookmark.Id }
-                );
+                    new RunWorkflowInstanceRequest { BookmarkId = bookmark.Id });
         }
         WorkflowState state = await client.ExportStateAsync();
         string result = JsonSerializer.Serialize(
@@ -134,8 +124,7 @@ try
                 status = state.SubStatus.ToString(),
                 bookmarks = state.Bookmarks.Select(b => b.ActivityId),
                 output = state.Output,
-            }
-        );
+            });
         Console.WriteLine(result);
         await File.AppendAllTextAsync(Path.Combine(directory, "observations.jsonl"), result + "\n");
     }
@@ -254,8 +243,7 @@ static IEnumerable<(string, JsonObject)> ConstructCases()
                     Edge("z-tests", "join"),
                     Edge("join", "end"),
                     Edge("u-unrelated", "other-end"),
-                ]
-            );
+                ]);
             yield return ($"explicit-{mode}-{selected}", root);
         }
         JsonObject race = Flow(
@@ -276,8 +264,7 @@ static IEnumerable<(string, JsonObject)> ConstructCases()
                 Edge("b", "merge"),
                 Edge("merge", "end"),
                 Edge("z-other", "other-end"),
-            ]
-        );
+            ]);
         yield return ($"concurrent-{mode}", race);
         // Use a fresh Flowchart per activation with the same static activity IDs.
         JsonObject body = Flow(
@@ -301,8 +288,7 @@ static IEnumerable<(string, JsonObject)> ConstructCases()
                 Edge("alternatives", "join"),
                 Edge("b", "join"),
                 Edge("join", "iteration-end"),
-            ]
-        );
+            ]);
         body["id"] = "body";
         JsonObject loop = Node("loop", "Elsa.For");
         loop["start"] = Literal(1, "Int32");
@@ -321,18 +307,13 @@ static IEnumerable<(string, JsonObject)> Cases()
         [Edge("fork", "a-operation", "left"), Edge("fork", "z-operation", "right"),
             Edge(
                 "a-operation",
-                "publish"
-            ), Edge(
+                "publish"), Edge(
                 "publish",
-                "join"
-            ), Edge(
+                "join"), Edge(
                 "z-operation",
-                "join"
-            ), Edge(
+                "join"), Edge(
                 "join",
-                "consume"
-            )]
-    ));
+                "consume")]));
 
     yield return (
         "targeted-cancel",
@@ -353,8 +334,7 @@ static IEnumerable<(string, JsonObject)> Cases()
                 Edge("a-signal", "cancel"),
                 Edge("cancel", "late"),
                 Edge("late", "end"),
-            ]
-        )
+            ])
     );
     foreach ((string, JsonObject) scenario in ConstructCases())
         yield return scenario;
@@ -399,8 +379,7 @@ static IEnumerable<(string, JsonObject)> Cases()
             ["value"] = 0,
             ["storageDriverTypeName"] =
                 "Elsa.Workflows.Services.WorkflowStorageDriver, Elsa.Workflows.Core",
-        }
-    );
+        });
     sequence["activities"] = new JsonArray(loop, Mark("end"));
     yield return ("structured-loop", sequence);
     foreach (bool produced in new[] { true, false })
@@ -449,8 +428,7 @@ static IEnumerable<(string, JsonObject)> Cases()
                 Edge("producer", "wait"),
                 Edge("skip", "wait"),
                 Edge("wait", "consumer"),
-            ]
-        );
+            ]);
         root["variables"] = new JsonArray(
             new JsonObject
             {
@@ -467,8 +445,7 @@ static IEnumerable<(string, JsonObject)> Cases()
                 ["typeName"] = "String",
                 ["storageDriverTypeName"] =
                     "Elsa.Workflows.Services.WorkflowStorageDriver, Elsa.Workflows.Core",
-            }
-        );
+            });
         yield return ($"native-values-{produced}", root);
     }
 }
@@ -499,8 +476,7 @@ static JsonObject JoinNode(string mode)
     if (mode != "Implicit")
         join["mode"] = Literal(
             mode,
-            "Elsa.Workflows.Activities.Flowchart.Models.FlowJoinMode, Elsa.Workflows.Core"
-        );
+            "Elsa.Workflows.Activities.Flowchart.Models.FlowJoinMode, Elsa.Workflows.Core");
     return join;
 }
 
@@ -543,16 +519,12 @@ namespace PortProbe
                     "source",
                     new(
                     "probe",
-                    context.Id
-                )
-                );
+                    context.Id));
                 context.WorkflowExecutionContext.SetProperty(
                     "probe:operational",
                     JsonSerializer.Serialize(
                     value,
-                    WorkflowDesign.Json
-                )
-                );
+                    WorkflowDesign.Json));
                 output["producedCase"] = "cancelled";
                 outcome = "Done";
             }
@@ -581,17 +553,14 @@ namespace PortProbe
 
         private static async Task ConsumeCancelled(
             ActivityExecutionContext context,
-            IDictionary<string, object> output
-        )
+            IDictionary<string, object> output)
         {
             string encoded = context.WorkflowExecutionContext.GetProperty<string>(
-                "probe:operational"
-            )!;
+                "probe:operational")!;
             OperationalValue<JsonElement>? value =
                 JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
                     encoded,
-                    WorkflowDesign.Json
-                );
+                    WorkflowDesign.Json);
             BoundInputs combined = FunctionalInputs.Resolve(
                 [
                 new("left", true, value),
@@ -600,11 +569,7 @@ namespace PortProbe
                     true,
                     new Successful<JsonElement>(
                     JsonSerializer.SerializeToElement(
-                    42
-                )
-                )
-                )]
-            );
+                    42)))]);
             OperationalValue<JsonElement> propagated = await FunctionalBinding.Bind<
                 IReadOnlyDictionary<string, JsonElement>,
                 JsonElement
@@ -614,30 +579,25 @@ namespace PortProbe
             {
                 output["unexpectedOperation"] = true;
                 throw new InvalidOperationException(
-                    "Cancelled input must bypass the operation."
-                );
-            }
-            );
+                    "Cancelled input must bypass the operation.");
+            });
             if (propagated is not OperationalCancelled cancelled)
                 throw new InvalidOperationException(
-                "Cancellation was lost."
-            );
+                "Cancellation was lost.");
             output["consumedCase"] = "cancelled";
             output["originalEvidence"] = cancelled.Evidence.VisitId;
         }
 
         private static async Task CancelTarget(
             ActivityExecutionContext context,
-            IDictionary<string, object> output
-        )
+            IDictionary<string, object> output)
         {
             ActivityExecutionContext? target =
                 context.WorkflowExecutionContext.ActivityExecutionContexts.SingleOrDefault(
                     x =>
                     x.Activity.Id == "target"
                     && x.Status != ActivityStatus.Completed
-                    && x.Status != ActivityStatus.Canceled
-                );
+                    && x.Status != ActivityStatus.Canceled);
             if (target != null)
             {
                 await target.CancelActivityAsync();

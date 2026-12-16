@@ -20,25 +20,23 @@ public sealed class NativeShellTests
             string commands = Path.Combine(state.FullName, "commands.json");
             File.WriteAllText(
                 commands,
-                """[{"name":"count","executable":"/usr/bin/wc","arguments":[],"network":"none"}]"""
-            );
+                """
+                    [{"name":"count","executable":"/usr/bin/wc","arguments":[],"network":"none"}]
+                    """);
             string packages = Directory.CreateDirectory(
-                Path.Combine(state.FullName, "registered-tools")
-            ).FullName;
+                Path.Combine(state.FullName, "registered-tools")).FullName;
             string marker = Path.Combine(packages, "count.active");
             File.WriteAllText(marker, new string('a', 64));
             IConfiguration config = new ConfigurationBuilder()
                 .AddInMemoryCollection(
-                    new Dictionary<string, string?> { ["ORUX_COMMANDS"] = commands }
-                )
+                    new Dictionary<string, string?> { ["ORUX_COMMANDS"] = commands })
                 .Build();
             var catalog = new Catalog();
             new LocalToolsModule().Configure(
                 new ServiceCollection(),
                 catalog,
                 state.FullName,
-                config
-            );
+                config);
             Assert.Empty(catalog.ToolGrants);
             Assert.True(File.Exists(marker));
         }
@@ -85,9 +83,7 @@ public sealed class NativeShellTests
                 (_, _) => throw new InvalidOperationException(),
                 TimeSpan.FromSeconds(1),
                 cancelled.Token,
-                TimeSpan.FromSeconds(1)
-            )
-        );
+                TimeSpan.FromSeconds(1)));
         Assert.Equal("cancelled", error.Message);
     }
 
@@ -106,15 +102,13 @@ public sealed class NativeShellTests
             },
             TimeSpan.FromMinutes(1),
             cancellation.Token,
-            TimeSpan.FromMilliseconds(50)
-        );
+            TimeSpan.FromMilliseconds(50));
         CancellationToken termination = await started.Task;
         cancellation.Cancel();
         try
         {
             InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => operation.WaitAsync(TimeSpan.FromSeconds(5))
-            );
+                () => operation.WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.Equal("process_settlement_uncertain", error.Message);
             Assert.True(termination.IsCancellationRequested);
         }
@@ -137,23 +131,20 @@ public sealed class NativeShellTests
             ", ",
             Microsoft
                 .Mxc.Sdk.V1.MxcPlatform.GetAvailableBackends()
-                .Select(b => b.Backend.ToString())
-        );
+                .Select(b => b.Backend.ToString()));
         if (OperatingSystem.IsWindows() && !backends.Split(", ").Contains("ProcessContainer"))
         {
             Assert.False(MxcRuntime.Supported);
             Assert.NotEqual("1", Environment.GetEnvironmentVariable("ORUX_NATIVE_SHELL_TEST"));
             Console.WriteLine(
                 "NO PROCESSCONTAINER. Native containment unqualified. Backend discovery "
-                    + $"[{backends}]."
-            );
+                    + $"[{backends}].");
             return;
         }
         Assert.True(
             MxcRuntime.Supported,
             "Native MXC backend failed the isolated interpreter probe. Available backends "
-                + $"[{backends}]"
-        );
+                + $"[{backends}]");
         DirectoryInfo root = Directory.CreateTempSubdirectory();
         try
         {
@@ -166,20 +157,17 @@ public sealed class NativeShellTests
             var env = new Sandbox("dev", StoragePaths.Inspect(home.FullName), "code", "write", "1");
             var registry = new EnvironmentRegistry(
                 new() { ["code"] = mount },
-                new() { ["dev"] = env }
-            );
+                new() { ["dev"] = env });
             var provider = new MxcProvider(registry);
             var access = new EnvironmentAccess("s", "dev", "1", "code", true, false);
             Task<ProcessObservation> Run(
                 string command,
-                CancellationToken token = default
-            ) =>
+                CancellationToken token = default) =>
                 provider.Execute(
                     ShellTool.Command(command),
                     access,
                     Array.Empty<object>(),
-                    token
-                );
+                    token);
             await CheckExecutable(provider, access, registry);
             bool win = OperatingSystem.IsWindows();
             ProcessObservation result = await Run(win ? "Write-Output native" : "echo native");
@@ -187,8 +175,7 @@ public sealed class NativeShellTests
             ProcessObservation python = await Run(
                 "python -c \"import orux,pathlib; print(orux.runtime()['shell']); "
                     + "pathlib.Path('flag').write_text('yes'); "
-                    + "pathlib.Path.home().joinpath('keep').touch()\" "
-            );
+                    + "pathlib.Path.home().joinpath('keep').touch()\" ");
             Assert.Equal(MxcRuntime.Shell, python.Stdout.Trim());
             Assert.True(File.Exists(Path.Combine(home.FullName, "keep")));
             Assert.True(File.Exists(Path.Combine(project.FullName, "flag")));
@@ -197,10 +184,8 @@ public sealed class NativeShellTests
                 (
                     await Run(
                         "python -c \"from pathlib import Path; "
-                            + "print(Path('../private.txt').exists())\" "
-                    )
-                ).Stdout.Trim()
-            );
+                            + "print(Path('../private.txt').exists())\" ")
+                ).Stdout.Trim());
             using (
                 var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0)
             )
@@ -209,8 +194,7 @@ public sealed class NativeShellTests
                 int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
                 ProcessObservation network = await Run(
                     "python -c \"import socket; "
-                        + $"socket.create_connection(('127.0.0.1',{port}),1)\" "
-                );
+                        + $"socket.create_connection(('127.0.0.1',{port}),1)\" ");
                 Assert.False(listener.Pending());
                 Assert.NotEqual(0, network.ExitCode);
             }
@@ -220,18 +204,14 @@ public sealed class NativeShellTests
                     "code",
                     "workspace_read",
                     JsonSerializer.SerializeToElement(
-                        new { path = "data.txt", start = 1, count = 1 }
-                    )
-                ),
+                        new { path = "data.txt", start = 1, count = 1 })),
                 access with { Write = false, Environment = "" },
                 Array.Empty<object>(),
-                default
-            );
+                default);
             Assert.Contains("sample", read.Stdout);
             access = access with { Write = false };
             ProcessObservation denied = await Run(
-                """python -c "from pathlib import Path; Path('denied').touch()" """
-            );
+                """python -c "from pathlib import Path; Path('denied').touch()" """);
             Assert.False(File.Exists(Path.Combine(project.FullName, "denied")));
             Assert.NotEmpty(denied.Stderr);
             access = access with { Write = true };
@@ -241,16 +221,14 @@ public sealed class NativeShellTests
                 Assert.NotEqual(0, (await Run("cat alias")).ExitCode);
                 Directory.CreateSymbolicLink(
                     Path.Combine(project.FullName, "redirect"),
-                    root.FullName
-                );
+                    root.FullName);
                 access = access with { Subdirectory = "redirect" };
                 await Assert.ThrowsAsync<SandboxFailure>(() => Run("cat private.txt"));
                 access = access with { Subdirectory = null };
                 registry.Environments["dev"] = env with { TimeoutSeconds = 1 };
                 SandboxFailure timeout = await Assert.ThrowsAsync<SandboxFailure>(
                     () =>
-                    Run("(sleep 3; touch late) & wait")
-                );
+                    Run("(sleep 3; touch late) & wait"));
                 Assert.Equal("timeout", timeout.Message);
                 registry.Environments["dev"] = env;
             }
@@ -259,9 +237,7 @@ public sealed class NativeShellTests
                 () =>
                 Run(
                     """python -c "import time; time.sleep(4); open('late','w').close()" """,
-                    stop.Token
-                )
-            );
+                    stop.Token));
             await Task.Delay(3000);
             Assert.False(File.Exists(Path.Combine(project.FullName, "late")));
         }
@@ -274,19 +250,16 @@ public sealed class NativeShellTests
     private static async Task CheckExecutable(
         MxcProvider provider,
         EnvironmentAccess access,
-        EnvironmentRegistry registry
-    )
+        EnvironmentRegistry registry)
     {
         Task<ProcessObservation> Run(Executable executable, EnvironmentAccess grant) =>
             provider.Execute(executable, grant, Array.Empty<object>(), default);
         var write = new Executable(MxcRuntime.Python, "-ISB", "-c", "open('bad','w').close()");
         Assert.NotEqual(0, (await Run(write, access with { Write = false })).ExitCode);
         await Assert.ThrowsAsync<SandboxFailure>(
-            () => Run(write, access with { Workspace = null })
-        );
+            () => Run(write, access with { Workspace = null }));
         await Assert.ThrowsAsync<SandboxFailure>(
-            () => Run(write, access with { Environment = "" })
-        );
+            () => Run(write, access with { Environment = "" }));
         await Assert.ThrowsAsync<SandboxFailure>(() => Run(new Executable("python"), access));
         Sandbox original = registry.Environments["dev"];
         registry.Environments["dev"] = original with { Access = "read" };

@@ -22,9 +22,7 @@ public sealed class HostIsolationTests
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
             () => HostApplication.RunAsync(
                 [],
-                settings: new Dictionary<string, string?> { ["ORUX_TOKEN"] = token }
-            )
-        );
+                settings: new Dictionary<string, string?> { ["ORUX_TOKEN"] = token }));
         Assert.Contains("ORUX_TOKEN", error.Message);
     }
 
@@ -47,8 +45,7 @@ public sealed class HostIsolationTests
                     {
                         DataSource = database,
                         Pooling = false
-                    }.ToString()
-                );
+                    }.ToString());
                 connection.Open();
                 using SqliteCommand command = connection.CreateCommand();
                 command.CommandText =
@@ -63,16 +60,17 @@ public sealed class HostIsolationTests
                 {
                     ["ORUX_STATE"] = root.FullName,
                     ["ORUX_TOKEN"] = Guid.NewGuid().ToString("N"),
-                }
-            )
-            );
+                }));
             Assert.Contains("fresh ORUX_STATE", error.Message);
             Assert.Equal("existing ledger", File.ReadAllText(ledger));
             Assert.Equal(efDatabase, File.Exists(database));
             if (efDatabase)
                 Assert.Equal(original, File.ReadAllBytes(database));
         }
-        finally { root.Delete(true); }
+        finally
+        {
+            root.Delete(true);
+        }
     }
 
     /// <summary>Checks that independent hosts isolate resources, access, and runs.</summary>
@@ -99,8 +97,7 @@ public sealed class HostIsolationTests
                 "failedState":"failed",
                 "idempotentCreate":true
             }
-            """
-        );
+            """);
         try
         {
             async Task<HttpClient> Start(string name)
@@ -124,14 +121,12 @@ public sealed class HostIsolationTests
                         ["ORUX_TOKEN"] = token,
                         ["ORUX_EXAMPLE_WORKFLOWS"] = "1"
                     },
-                    stoppingToken: stop.Token
-                );
+                    stoppingToken: stop.Token);
                 hosts.Add(host);
                 var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
                 client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
                     "Bearer",
-                    token
-                );
+                    token);
                 while (!stop.IsCancellationRequested)
                 {
                     if (host.IsCompleted)
@@ -140,12 +135,13 @@ public sealed class HostIsolationTests
                     {
                         using HttpResponseMessage ready = await client.GetAsync(
                             "/health/ready",
-                            stop.Token
-                        );
+                            stop.Token);
                         if (ready.IsSuccessStatusCode)
                             return client;
                     }
-                    catch (HttpRequestException) { }
+                    catch (HttpRequestException)
+                    {
+                    }
                     await Task.Delay(50, stop.Token);
                 }
                 throw new TimeoutException("Host readiness");
@@ -158,8 +154,7 @@ public sealed class HostIsolationTests
             using HttpResponseMessage unconfigured = await second.PostAsync(
                 cancel,
                 null,
-                stop.Token
-            );
+                stop.Token);
             Assert.Equal(HttpStatusCode.Forbidden, configured.StatusCode);
             Assert.Contains("remote_cancel_disabled", await configured.Content.ReadAsStringAsync());
             using var anonymous = new HttpClient { BaseAddress = first.BaseAddress };
@@ -180,16 +175,13 @@ public sealed class HostIsolationTests
                     input = new { value = "Wait" },
                     idempotencyKey = "isolation"
                 },
-                stop.Token
-            );
+                stop.Token);
             submitted.EnsureSuccessStatusCode();
             string? run = (await submitted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty(
-                "runId"
-            ).GetString();
+                "runId").GetString();
             using HttpResponseMessage missing = await second.GetAsync(
                 "/v1/runs/" + run,
-                stop.Token
-            );
+                stop.Token);
             Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
             second.DefaultRequestHeaders.Authorization = first.DefaultRequestHeaders.Authorization;
             using HttpResponseMessage denied = await second.GetAsync("/v1/runs", stop.Token);

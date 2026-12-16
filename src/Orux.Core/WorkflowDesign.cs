@@ -31,13 +31,10 @@ public sealed record WorkflowRoute(
     string Label,
     string? To,
     [property: System.Text.Json.Serialization.JsonIgnore(
-        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
-    )]
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string[]? Grants = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] WorkflowPortValue? Output = null
-);
+        Condition = JsonIgnoreCondition.WhenWritingNull)] WorkflowPortValue? Output = null);
 
 /// <summary>Selects a callable workflow that transforms Context.</summary>
 /// <param name="Binding">The callable workflow binding.</param>
@@ -46,8 +43,7 @@ public sealed record WorkflowRoute(
 public sealed record ContextWorkflowAssignment(
     string Binding,
     string Outcome,
-    string? Revision = null
-);
+    string? Revision = null);
 
 /// <summary>Defines how a workflow assigns a session to a child invocation.</summary>
 public sealed record ChildSession(
@@ -64,8 +60,7 @@ public sealed record ChildSession(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         string? EnvironmentVariable = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        string? ReadOnlyVariable = null
-)
+        string? ReadOnlyVariable = null)
 {
     internal bool Valid(WorkflowRow row, WorkflowData? data, Catalog catalog)
     {
@@ -73,8 +68,8 @@ public sealed record ChildSession(
             name == null
             || data?.Variables.Any(
                 v =>
-                v.Scope == "session" && v.Name == name && ValueSchema.Compile(v.Schema).Type == type
-            ) == true;
+                v.Scope == "session" && v.Name == name
+                    && ValueSchema.Compile(v.Schema).Type == type) == true;
         if (!ValidSelection(row) || !ValidEnvironment(catalog) || !ValidName())
             return false;
         if (ConflictingSource("directory", Directory != null, DirectoryVariable)
@@ -217,53 +212,42 @@ public sealed record WorkflowRow(
     bool History = false,
     Dictionary<string, string>? Schema = null,
     [property: System.Text.Json.Serialization.JsonIgnore(
-        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
-    )]
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     Dictionary<string, JsonElement>? Configuration = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Provider = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] int? MaxOutputTokens = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxOutputTokens = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] int? ContextBytes = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)] int? ContextBytes = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] string? ReasoningEffort = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReasoningEffort = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] float? Temperature = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)] float? Temperature = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Skills = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] Dictionary<string, JsonElement>? ProviderOptions = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)]
+        Dictionary<string, JsonElement>? ProviderOptions = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] string? VariableScope = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)] string? VariableScope = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingDefault
-    )] bool StreamResponse = false,
+        Condition = JsonIgnoreCondition.WhenWritingDefault)] bool StreamResponse = false,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] ValueBinding? Value = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)] ValueBinding? Value = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] ValueBinding? Right = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)] ValueBinding? Right = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] JsonElement? ResponseSchema = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? ResponseSchema = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] PinnedToolContract? ToolContract = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)] PinnedToolContract? ToolContract = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] Dictionary<string, string>? ToolRevisions = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)]
+        Dictionary<string, string>? ToolRevisions = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] Dictionary<string, ValueBinding>? InferenceSettings = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)]
+        Dictionary<string, ValueBinding>? InferenceSettings = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] Dictionary<string, Dictionary<string, ValueBinding>>? ToolArguments = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)]
+        Dictionary<string, Dictionary<string, ValueBinding>>? ToolArguments = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Outcome = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         Dictionary<string, string>? ToolAssignmentIds = null,
@@ -278,8 +262,7 @@ public sealed record WorkflowRow(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         string? Instructions = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        Dictionary<string, ChildSession>? ChildSessions = null
-)
+        Dictionary<string, ChildSession>? ChildSessions = null)
 {
     /// <summary>Gets whether the activity invokes a model.</summary>
     [JsonIgnore]
@@ -316,8 +299,7 @@ public sealed record WorkflowRow(
                 properties,
                 required = properties.Keys,
                 additionalProperties = false,
-            }
-        );
+            });
     }
 
     /// <summary>Extracts delegation metadata from callable arguments.</summary>
@@ -334,8 +316,7 @@ public sealed record WorkflowRow(
         )
             throw ValueSchema.Error("arguments", "Expected separate callable arguments.");
         return JsonSerializer.SerializeToElement(
-            fields.OrderBy(f => f.Key, StringComparer.Ordinal).ToDictionary()
-        );
+            fields.OrderBy(f => f.Key, StringComparer.Ordinal).ToDictionary());
     }
 
     /// <summary>Gets the workflow-owned argument bindings for a tool.</summary>
@@ -384,21 +365,16 @@ public sealed record WorkflowDesign(
     string Start,
     WorkflowRow[] Rows,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] CallableContract? Callable = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)] CallableContract? Callable = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] Dictionary<string, JsonElement>? LocalTypes = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)]
+        Dictionary<string, JsonElement>? LocalTypes = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] WorkflowData? Data = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)] WorkflowData? Data = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] string[]? TypeDependencies = null,
+        Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? TypeDependencies = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] string? Scheduling = null
-)
+        Condition = JsonIgnoreCondition.WhenWritingNull)] string? Scheduling = null)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -407,8 +383,7 @@ public sealed record WorkflowDesign(
 
     internal static readonly Regex Binding = new(
         @"\{\{([\w-]+)(?:\.([\w.-]+))?\}\}",
-        RegexOptions.CultureInvariant
-    );
+        RegexOptions.CultureInvariant);
 
     /// <summary>Gets the activity at the workflow entry.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -451,8 +426,8 @@ public sealed record WorkflowDesign(
         IEnumerable<JsonElement> schemas = ReferencedSchemas();
         string[] pins = NamedTypes.Dependencies(
             types,
-            schemas.Where(s => s.ValueKind != JsonValueKind.Undefined)
-        ).Concat(TypeDependencies ?? []).Distinct().Order(StringComparer.Ordinal).ToArray();
+            schemas.Where(s => s.ValueKind != JsonValueKind.Undefined))
+                .Concat(TypeDependencies ?? []).Distinct().Order(StringComparer.Ordinal).ToArray();
         return this with
         {
             TypeDependencies = pins.Length == 0 ? null : pins,
@@ -460,8 +435,7 @@ public sealed record WorkflowDesign(
             Rows = Rows.Select(r => PinRow(r, catalog, definitions)).ToArray(),
             LocalTypes = LocalTypes?.ToDictionary(
                 p => p.Key,
-                p => ValueSchema.Compile(p.Value, definitions).Document
-            ),
+                p => ValueSchema.Compile(p.Value, definitions).Document),
             Callable = PinCallable(definitions),
         };
     }
@@ -469,17 +443,14 @@ public sealed record WorkflowDesign(
     private IEnumerable<JsonElement> ReferencedSchemas()
     {
         IEnumerable<JsonElement> variables = Data?.Variables?.Where(
-            v => v != null
-        ).Select(v => v.Schema) ?? [];
+            v => v != null).Select(v => v.Schema) ?? [];
         IEnumerable<JsonElement> outcomes = Callable?.Outcomes?.Where(
-            o => o != null
-        ).Select(o => o.Schema) ?? [];
+            o => o != null).Select(o => o.Schema) ?? [];
         return (LocalTypes?.Values.AsEnumerable() ?? [])
             .Concat(variables)
             .Concat(
                 Rows.Select(r => r.ResponseSchema).Append(Callable?.Input?.Contract)
-                    .OfType<JsonElement>()
-            )
+                    .OfType<JsonElement>())
             .Concat(outcomes)
             .Concat(RouteSchemas());
     }
@@ -492,10 +463,9 @@ public sealed record WorkflowDesign(
     private WorkflowRow PinRow(
         WorkflowRow r,
         Catalog catalog,
-        Dictionary<string, JsonElement> definitions
-    ) => r with
-    {
-        Routes = r.Routes.Select(
+        Dictionary<string, JsonElement> definitions) => r with
+        {
+            Routes = r.Routes.Select(
             e => e with
             {
                 Output = e.Output is { } port
@@ -504,20 +474,19 @@ public sealed record WorkflowDesign(
                         Schema = ValueSchema.Compile(port.Schema, definitions).Document,
                     }
                             : null,
-            }
-        ).ToArray(),
-        ResponseSchema = r.ResponseSchema is { } schema
+            }).ToArray(),
+            ResponseSchema = r.ResponseSchema is { } schema
             ? ValueSchema.Compile(schema, definitions).Document
             : null,
-        ContextWorkflow = r.ContextWorkflow is { } manager
+            ContextWorkflow = r.ContextWorkflow is { } manager
             ? manager with
             {
                 Revision = manager.Revision ?? catalog.ToolRevision(manager.Binding),
             }
             : null,
-        ToolContract = Data == null ? null : r.ToolContract ?? catalog.PinTool(r),
-        ToolRevisions = PinTools(r, catalog),
-    };
+            ToolContract = Data == null ? null : r.ToolContract ?? catalog.PinTool(r),
+            ToolRevisions = PinTools(r, catalog),
+        };
 
     private Dictionary<string, string>? PinTools(WorkflowRow r, Catalog catalog) =>
         Data == null || r.Tools is not { Length: > 0 }
@@ -525,8 +494,7 @@ public sealed record WorkflowDesign(
             : r.ToolRevisions ?? r.Tools.Distinct().ToDictionary(
                 key => key,
                 key => catalog.ToolRevision(key)
-                    ?? throw new InvalidDataException("Unknown tool revision.")
-            );
+                    ?? throw new InvalidDataException("Unknown tool revision."));
 
     private CallableContract? PinCallable(Dictionary<string, JsonElement> definitions)
     {
@@ -564,9 +532,7 @@ public sealed record WorkflowDesign(
                     {
                         source = new { activity = row.Id, port = r.Id },
                         target = new { activity = r.To, port = "In" },
-                    }
-                )
-        );
+                    }));
         string body = JsonSerializer.Serialize(
             new
             {
@@ -583,8 +549,7 @@ public sealed record WorkflowDesign(
                     connections,
                 },
             },
-            Json
-        );
+            Json);
         if (Callable == null && LocalTypes == null && Data == null)
             return body;
         JsonObject native = JsonNode.Parse(body)!.AsObject();
@@ -594,19 +559,16 @@ public sealed record WorkflowDesign(
         if (Callable != null)
             custom["oruxCallable"] = JsonSerializer.SerializeToNode(
             pinned.Callable,
-            Json
-        );
+            Json);
         if (LocalTypes != null)
             custom["oruxLocalTypes"] = JsonSerializer.SerializeToNode(
             pinned.LocalTypes,
-            Json
-        );
+            Json);
         if (Data != null)
             custom["oruxData"] = JsonSerializer.SerializeToNode(pinned.Data, Json);
         if (pinned.TypeDependencies != null)
             custom["oruxTypeDependencies"] = JsonSerializer.SerializeToNode(
-            pinned.TypeDependencies
-        );
+            pinned.TypeDependencies);
         native["customProperties"] = custom;
         return native.ToJsonString(Json);
     }
@@ -636,8 +598,7 @@ public sealed record WorkflowDesign(
                     },
                 },
             },
-            Json
-        )!.AsObject();
+            Json)!.AsObject();
         if (row.Kind == "Loop")
             node["iterations"] = LoopNative(row);
         if (UsesExplicitScheduling && row.HasOperation)
@@ -650,8 +611,7 @@ public sealed record WorkflowDesign(
         foreach (ActivityField field in descriptor.Configuration ?? [])
             node[field.Name] = Literal(
                 field.Type,
-                row.Configuration?.GetValueOrDefault(field.Name, field.Default) ?? field.Default
-            );
+                row.Configuration?.GetValueOrDefault(field.Name, field.Default) ?? field.Default);
         return node;
     }
 
@@ -665,13 +625,11 @@ public sealed record WorkflowDesign(
             "oruxLocalTypes",
             "oruxData",
             "oruxTypeDependencies",
-            "oruxScheduling"
-        );
+            "oruxScheduling");
         if (!properties.TryGetProperty("oruxCallable", out _))
             return null;
         return properties.GetProperty("oruxCallable").Deserialize<CallableContract>(
-            Json
-        ) ?? throw new InvalidDataException("invalid_callable");
+            Json) ?? throw new InvalidDataException("invalid_callable");
     }
 
     internal static WorkflowDesign Read(JsonElement def, Catalog catalog) =>
@@ -687,8 +645,7 @@ internal static class NativeWorkflow
             type = "Orux.AsyncOperationBlock",
             version = 1,
             runAsynchronously = true,
-        }
-    )!;
+        })!;
 
     internal static JsonNode LoopNative(WorkflowRow row) => JsonSerializer.SerializeToNode(
         new
@@ -707,19 +664,16 @@ internal static class NativeWorkflow
                 type = "Orux.LoopIterationBlock",
                 version = 1,
             },
-        }
-    )!;
+        })!;
 
     internal static JsonNode Literal(
         string typeName,
-        JsonElement value
-    ) => JsonSerializer.SerializeToNode(
+        JsonElement value) => JsonSerializer.SerializeToNode(
         new
         {
             typeName,
             expression = new { type = "Literal", value }
-        }
-    )!;
+        })!;
 
     internal static WorkflowDesign Read(JsonElement def, Catalog catalog)
     {
@@ -754,8 +708,8 @@ internal static class NativeWorkflow
             if (
                 dest.GetProperty("port").GetString() != "In"
                 || !used.Add(
-                    (src.GetProperty("activity").GetString()!, src.GetProperty("port").GetString()!)
-                )
+                    (src.GetProperty("activity").GetString()!,
+                        src.GetProperty("port").GetString()!))
             )
                 throw new InvalidDataException("Invalid or duplicate connection.");
         }
@@ -766,8 +720,7 @@ internal static class NativeWorkflow
         JsonElement activity,
         Catalog catalog,
         JsonElement[] connections,
-        HashSet<(string, string)> used
-    )
+        HashSet<(string, string)> used)
     {
         string type = activity.GetProperty("type").GetString()!;
         BlockDescriptor? descriptor = catalog.ActivityTypes.GetValueOrDefault(type);
@@ -777,8 +730,7 @@ internal static class NativeWorkflow
                 "id", "type", "version", "settings", "customProperties", "operation",
                 .. (descriptor?.Kind == "Loop" ? new[] { "iterations" } : []),
                 .. (descriptor?.Configuration ?? []).Select(f => f.Name),
-            ]
-        );
+            ]);
         JsonElement settings = activity.GetProperty("settings");
         Fields.Object(settings, "typeName", "expression");
         Fields.Object(settings.GetProperty("expression"), "type", "value");
@@ -794,8 +746,7 @@ internal static class NativeWorkflow
             throw new InvalidDataException("Expected literal block settings.");
         WorkflowRow row = JsonSerializer.Deserialize<WorkflowRow>(
             expr.GetProperty("value").GetString()!,
-            Json
-        )!;
+            Json)!;
         CheckOperation(activity, row, descriptor);
         return row with
         {
@@ -813,36 +764,30 @@ internal static class NativeWorkflow
         }
         if (!row.HasOperation || !JsonNode.DeepEquals(
             JsonNode.Parse(operation.GetRawText()),
-            OperationNative(row)
-        ))
+            OperationNative(row)))
             throw new InvalidDataException("Native operation differs from the pinned contract.");
     }
 
     private static void CheckOperation(
         JsonElement activity,
         WorkflowRow row,
-        BlockDescriptor descriptor
-    )
+        BlockDescriptor descriptor)
     {
         ValidateNativeOperation(activity, row);
         if (row.Kind == "Loop" && (!activity.TryGetProperty(
             "iterations",
-            out JsonElement iterations
-        ) || !JsonNode.DeepEquals(
+            out JsonElement iterations) || !JsonNode.DeepEquals(
             JsonNode.Parse(iterations.GetRawText()),
-            LoopNative(row)
-        )))
+            LoopNative(row))))
             throw new InvalidDataException(
-                "Native Loop semantics differ from the pinned contract."
-            );
+                "Native Loop semantics differ from the pinned contract.");
         if (descriptor.Kind != row.Kind)
             throw new InvalidDataException("Activity type mismatch.");
         foreach (ActivityField field in descriptor.Configuration ?? [])
         {
             JsonElement value = row.Configuration?.GetValueOrDefault(
                 field.Name,
-                field.Default
-            ) ?? field.Default;
+                field.Default) ?? field.Default;
             var stored = JsonNode.Parse(activity.GetProperty(field.Name).GetRawText());
             if (!JsonNode.DeepEquals(stored, Literal(field.Type, value)))
                 throw new InvalidDataException("Activity configuration mismatch.");
@@ -855,8 +800,7 @@ internal static class NativeWorkflow
         WorkflowRow row,
         WorkflowRoute r,
         JsonElement[] connections,
-        HashSet<(string, string)> used
-    )
+        HashSet<(string, string)> used)
     {
         JsonElement[] matches = connections
             .Where(
@@ -864,8 +808,7 @@ internal static class NativeWorkflow
                 c.GetProperty("source").GetProperty("activity").GetString()
                     == row.Id
                 && c.GetProperty("source").GetProperty("port").GetString()
-                    == r.Id
-            )
+                    == r.Id)
             .ToArray();
         if (
             matches.Length != 0 && r.To != null
@@ -888,8 +831,7 @@ internal static class NativeWorkflow
     private static WorkflowDesign ReadGraph(
         JsonElement def,
         JsonElement root,
-        WorkflowRow[] rows
-    ) => new(
+        WorkflowRow[] rows) => new(
             def.GetProperty("definitionId").GetString()!,
             def.GetProperty("name").GetString()!,
             root.GetProperty("start").GetString()!,
@@ -897,33 +839,26 @@ internal static class NativeWorkflow
             ReadContract(def),
             def.TryGetProperty(
                 "customProperties",
-                out JsonElement custom
-            ) && custom.TryGetProperty(
+                out JsonElement custom) && custom.TryGetProperty(
                 "oruxLocalTypes",
-                out JsonElement types
-            )
+                out JsonElement types)
                 ? types.Deserialize<Dictionary<string, JsonElement>>(Json) : null,
             custom.ValueKind == JsonValueKind.Object && custom.TryGetProperty(
                 "oruxData",
-                out JsonElement data
-            ) ? data.Deserialize<WorkflowData>(Json) : null,
+                out JsonElement data) ? data.Deserialize<WorkflowData>(Json) : null,
             custom.ValueKind == JsonValueKind.Object && custom.TryGetProperty(
                 "oruxTypeDependencies",
-                out JsonElement deps
-            ) ? deps.Deserialize<string[]>() : null,
+                out JsonElement deps) ? deps.Deserialize<string[]>() : null,
             custom.ValueKind == JsonValueKind.Object && custom.TryGetProperty(
                 "oruxScheduling",
-                out JsonElement scheduling
-            ) ? scheduling.GetString() : null
-        );
+                out JsonElement scheduling) ? scheduling.GetString() : null);
 
     private static void CheckScheduling(JsonElement root, WorkflowDesign graph)
     {
         foreach (JsonElement activity in root.GetProperty("activities").EnumerateArray())
         {
             WorkflowRow row = graph.Rows.Single(
-                r => r.Id == activity.GetProperty("id").GetString()
-            );
+                r => r.Id == activity.GetProperty("id").GetString());
             bool hasMetadata =
                 activity.TryGetProperty("customProperties", out JsonElement metadata);
             if (graph.UsesExplicitScheduling)
@@ -934,11 +869,9 @@ internal static class NativeWorkflow
                 if (Fields.Text(
                     metadata,
                     "mergeMode",
-                    16
-                ) != (row.Kind == "Join" ? "Merge" : "Cascade"))
+                    16) != (row.Kind == "Join" ? "Merge" : "Cascade"))
                     throw new InvalidDataException(
-                        "Activity merge semantics differ from the scheduling contract."
-                    );
+                        "Activity merge semantics differ from the scheduling contract.");
             }
             else if (hasMetadata)
                 throw new InvalidDataException("Unexpected activity scheduling metadata.");
@@ -970,8 +903,7 @@ internal static class NativeWorkflow
     private static void CheckConnections(
         WorkflowDesign graph,
         HashSet<(string, string)> used,
-        JsonElement[] connections
-    )
+        JsonElement[] connections)
     {
         if (graph.UsesExplicitScheduling)
             foreach ((string? source, WorkflowRoute? route) in ControlFlow.For(graph).Derived)
@@ -982,11 +914,9 @@ internal static class NativeWorkflow
                     edge =>
                     edge.GetProperty("source").GetProperty("activity").GetString() == source &&
                     edge.GetProperty("source").GetProperty("port").GetString() == route.Id &&
-                    edge.GetProperty("target").GetProperty("activity").GetString() == route.To
-                ))
+                    edge.GetProperty("target").GetProperty("activity").GetString() == route.To))
                     throw new InvalidDataException(
-                        $"Invalid inferred operational continuation from {source}."
-                    );
+                        $"Invalid inferred operational continuation from {source}.");
             }
         if (used.Count != 0)
             throw new InvalidDataException("Connection refers to an unknown exit.");

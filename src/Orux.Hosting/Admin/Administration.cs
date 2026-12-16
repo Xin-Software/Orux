@@ -45,8 +45,7 @@ internal static partial class Administration
                     OperationCanceledException =>
                         "The service took too long to respond. Run orux doctor.",
                     _ => "Command failed. Run orux doctor and inspect orux logs.",
-                }
-            );
+                });
             return 1;
         }
     }
@@ -65,8 +64,7 @@ internal static partial class Administration
                     "ORUX_EVENT_TOKEN",
                     "ORUX_PREVIOUS_EVENT_SECRET",
                     "OPENAI_API_KEY",
-                ]
-                )
+                ])
                 .Distinct()
                 .ToArray()
         )
@@ -111,8 +109,7 @@ internal static partial class Administration
         InvocationLimits.Validate(config.GetSection("Invocation").Get<InvocationLimits>() ?? new());
         if (!BearerToken.Valid(config["ORUX_TOKEN"]))
             throw new InvalidDataException(
-                "Missing or invalid server credentials. Run orux setup."
-            );
+                "Missing or invalid server credentials. Run orux setup.");
         return address;
     }
 }
@@ -120,8 +117,7 @@ internal static partial class Administration
 file sealed class InstallationCommands(
     InstallPaths paths,
     IReadOnlyList<IOruxModule> modules,
-    FileCredentials store
-)
+    FileCredentials store)
 {
     internal async Task<int> Run(string[] args)
     {
@@ -131,8 +127,7 @@ file sealed class InstallationCommands(
             LegacyEnvironment.Import(Path.GetFullPath(environmentFile), paths, store);
             Console.WriteLine(
                 "Environment imported. Review config.toml and run config validate "
-                    + "before starting the service."
-            );
+                    + "before starting the service.");
             return 0;
         }
         if (args is ["setup"] or ["setup", "--non-interactive"])
@@ -165,12 +160,10 @@ file sealed class InstallationCommands(
             {
                 if (!map.ContainsKey("server.token"))
                     map.Add("server.token", FileCredentials.NewToken());
-            }
-        );
+            });
         Console.WriteLine(
             $"Configuration ready in {paths.ConfigDir}. Run orux start "
-                + "(or orux run in the foreground). Open orux-web on your workstation."
-        );
+                + "(or orux run in the foreground). Open orux-web on your workstation.");
         if (
             args.Length == 1
             && !Console.IsInputRedirected
@@ -183,8 +176,7 @@ file sealed class InstallationCommands(
     private void Initialize()
     {
         string sample = Path.GetFullPath(
-            Path.Combine(AppContext.BaseDirectory, "../examples/workflows/approve-request.json")
-        );
+            Path.Combine(AppContext.BaseDirectory, "../examples/workflows/approve-request.json"));
         string workflows = Path.Combine(paths.Data, "workflows");
         if (
             File.Exists(sample)
@@ -193,8 +185,7 @@ file sealed class InstallationCommands(
         )
             PrivateFiles.Write(
                 Path.Combine(workflows, "approve-request.json"),
-                Skills.ReadFile(sample, 16384)
-            );
+                Skills.ReadFile(sample, 16384));
         PrivateFiles.Write(paths.Config, Encoding.UTF8.GetBytes(ServerConfiguration.Initial));
     }
 
@@ -211,11 +202,8 @@ file sealed class InstallationCommands(
             $"Provider ({string.Join(
             ", ",
             types.Select(
-            t => t.Type
-        )
-        )}, skip)",
-            "skip"
-        );
+            t => t.Type))}, skip)",
+            "skip");
         if (type == "skip")
             return 0;
         ProviderSetup adapter =
@@ -258,8 +246,7 @@ file sealed class InstallationCommands(
         }
         Console.WriteLine(
             "# providers.NAME: configure a named connection with orux provider add.\n"
-                + "# access.grants: array of resource keys."
-        );
+                + "# access.grants: array of resource keys.");
         return 0;
     }
 
@@ -270,8 +257,7 @@ file sealed class InstallationCommands(
             != File.Exists(Path.Combine(paths.Data, "elsa.db"))
         )
             throw new InvalidDataException(
-                "Incomplete database pair. Restore both databases from a consistent backup."
-            );
+                "Incomplete database pair. Restore both databases from a consistent backup.");
         foreach (string name in new[] { "orux.db", "elsa.db" })
             if (File.Exists(Path.Combine(paths.Data, name)))
                 ServiceDiagnostics.CheckDatabase(Path.Combine(paths.Data, name));
@@ -310,8 +296,7 @@ file sealed class InstallationCommands(
 file sealed class ConfigurationCommands(
     InstallPaths paths,
     IReadOnlyList<IOruxModule> modules,
-    FileCredentials store
-)
+    FileCredentials store)
 {
     internal async Task<int> Run(string[] args)
     {
@@ -336,8 +321,7 @@ file sealed class ConfigurationCommands(
             config,
             values,
             overridden,
-            address
-        );
+            address);
         return await configured.Run(args);
     }
 
@@ -352,8 +336,7 @@ file sealed class ConfigurationCommands(
             if (
                 !System.Text.RegularExpressions.Regex.IsMatch(
                     args[3],
-                    @"^\.edit-[0-9a-f]{32}\.toml$"
-                )
+                    @"^\.edit-[0-9a-f]{32}\.toml$")
             )
                 throw new InvalidDataException("Invalid draft name.");
             candidate = Path.Combine(paths.ConfigDir, args[3]);
@@ -364,12 +347,9 @@ file sealed class ConfigurationCommands(
             PrivateFiles.Write(candidate, Skills.ReadFile(paths.Config, 65536));
         Console.WriteLine(
             $"Draft: {candidate}. To resume: orux config edit --resume {Path.GetFileName(
-            candidate
-        )}"
-        );
+            candidate)}");
         var info = new System.Diagnostics.ProcessStartInfo(
-            Environment.GetEnvironmentVariable("EDITOR") ?? "vi"
-        )
+            Environment.GetEnvironmentVariable("EDITOR") ?? "vi")
         {
             UseShellExecute = false,
         };
@@ -382,14 +362,12 @@ file sealed class ConfigurationCommands(
             paths,
             modules,
             store,
-            candidate
-        );
+            candidate);
         Validate(new ConfigurationBuilder().AddInMemoryCollection(proposed).Build(), modules);
         Dictionary<string, string?> current = ServerConfiguration.Load(paths, modules, store);
         if (current.Keys.Any(
             key => key.StartsWith("Connections:", StringComparison.Ordinal)
-                && key.EndsWith(":type", StringComparison.Ordinal) && !proposed.ContainsKey(key)
-        ))
+                && key.EndsWith(":type", StringComparison.Ordinal) && !proposed.ContainsKey(key)))
             throw new InvalidDataException("Use orux provider remove NAME --yes.");
         PrivateFiles.Write(paths.Config, Skills.ReadFile(candidate, 65536));
         Console.WriteLine("Configuration saved. Restart the service to apply.");
@@ -416,12 +394,10 @@ file sealed class ConfigurationCommands(
                     "integer" when long.TryParse(raw, out long n) => n,
                     "boolean" when bool.TryParse(raw, out bool flag) => flag,
                     "integer" or "boolean" => throw new InvalidDataException(
-                        $"{field} expects {rule.Type}."
-                    ),
+                        $"{field} expects {rule.Type}."),
                     _ => raw,
                 };
-            }
-        );
+            });
         return 0;
     }
 }
@@ -433,8 +409,7 @@ file sealed class ConfiguredCommands(
     IConfiguration config,
     Dictionary<string, string?> values,
     HashSet<string> overridden,
-    string address
-)
+    string address)
 {
     internal async Task<int> Run(string[] args)
     {
@@ -448,8 +423,7 @@ file sealed class ConfiguredCommands(
                 config["ORUX_TOKEN"]!,
                 args[2],
                 args.Length == 6 ? args[5] : null,
-                args.Length == 6 && args[4] == "--environment"
-            );
+                args.Length == 6 && args[4] == "--environment");
         if (args is ["run"] or ["run", "--port", _])
             return await Start();
         if (args is ["config", "validate"])
@@ -503,8 +477,7 @@ file sealed class ConfiguredCommands(
             capabilities: catalog,
             resourceGrants: grants,
             modules: modules,
-            settings: values
-        );
+            settings: values);
         return 0;
     }
 }
@@ -515,8 +488,7 @@ file sealed class ConfigurationDisplay(
     FileCredentials store,
     IConfiguration config,
     Dictionary<string, string?> values,
-    HashSet<string> overridden
-)
+    HashSet<string> overridden)
 {
     private ProtectedValues Redaction()
     {
@@ -536,8 +508,7 @@ file sealed class ConfigurationDisplay(
     {
         // Regenerate TOML from validated fields because comments may be sensitive.
         TomlTable document = Tomlyn.Toml.ToModel(
-            Encoding.UTF8.GetString(Skills.ReadFile(paths.Config, 65536))
-        );
+            Encoding.UTF8.GetString(Skills.ReadFile(paths.Config, 65536)));
         ProtectedValues redaction = Redaction();
         Show(document, "", redaction);
         return 0;
@@ -560,8 +531,7 @@ file sealed class ConfigurationDisplay(
                     _ => value,
                 };
                 Console.WriteLine(
-                    redaction.Redact(prefix + key) + " = " + JsonSerializer.Serialize(safe)
-                );
+                    redaction.Redact(prefix + key) + " = " + JsonSerializer.Serialize(safe));
             }
         }
     }
@@ -575,14 +545,12 @@ file sealed class ConfigurationDisplay(
                     schema[$"providers.{c.Key}.{key}"] = new(
                         $"Connections:{c.Key}:{key}",
                         "string",
-                        "Configured connection"
-                    );
+                        "Configured connection");
         schema["access.grants"] = new(
             "access.grants",
             "string",
             "Instance resource grants",
-            DefaultValue: "(catalogue defaults)"
-        );
+            DefaultValue: "(catalogue defaults)");
         return schema;
     }
 
@@ -595,8 +563,7 @@ file sealed class ConfigurationDisplay(
         foreach (
             (string? name, ModuleSetting? rule) in schema.Where(
                 k =>
-                    args[1] == "show" || k.Key == args[2]
-            )
+                    args[1] == "show" || k.Key == args[2])
         )
         {
             string? def = InstallationCommands.Default(name, rule);
@@ -615,11 +582,7 @@ file sealed class ConfigurationDisplay(
                 redact.Redact(
                     $"{name} = {JsonSerializer.Serialize(
                 redact.Redact(
-                display
-            )
-            )}  # {source}"
-                )
-            );
+                display))}  # {source}"));
         }
         return 0;
     }
@@ -628,8 +591,7 @@ file sealed class ConfigurationDisplay(
 file sealed class AuthenticationCommands(
     InstallPaths paths,
     IReadOnlyList<IOruxModule> modules,
-    FileCredentials store
-)
+    FileCredentials store)
 {
     internal static int Set(string[] args, FileCredentials store)
     {
@@ -704,8 +666,7 @@ file sealed class AuthenticationCommands(
             && (Console.IsInputRedirected || Prompt("Remove shared credential? y/N", "n") != "y")
         )
             throw new InvalidDataException(
-                "Credential retained. Use --yes to confirm shared removal."
-            );
+                "Credential retained. Use --yes to confirm shared removal.");
         store.Change(map => map.Remove(key));
     }
 
@@ -726,16 +687,13 @@ file sealed class AuthenticationCommands(
         if (
             !latest.Keys.Any(
                 k =>
-                    k.StartsWith("Connections:openai:", StringComparison.OrdinalIgnoreCase)
-            )
+                    k.StartsWith("Connections:openai:", StringComparison.OrdinalIgnoreCase))
         )
             PrivateFiles.Write(
                 paths.Config,
                 Encoding.UTF8.GetBytes(
                     File.ReadAllText(paths.Config)
-                        + "\n[providers.openai]\ntype = \"openai\"\ncredential = \"openai\"\n"
-                )
-            );
+                        + "\n[providers.openai]\ntype = \"openai\"\ncredential = \"openai\"\n"));
         else if (latest["Connections:openai:credential"] != reference)
             throw new InvalidDataException("Connection changed. Retry login.");
     }
@@ -744,8 +702,7 @@ file sealed class AuthenticationCommands(
     {
         if (Console.IsInputRedirected)
             throw new InvalidDataException(
-                "Use auth login CONNECTION --stdin for non-interactive input."
-            );
+                "Use auth login CONNECTION --stdin for non-interactive input.");
         Console.Write("API key (hidden): ");
         var result = new StringBuilder();
         while (true)
@@ -769,20 +726,17 @@ file static class ModelCommands
         string[] args,
         string address,
         IConfiguration config,
-        IConfigurationSection[] connections
-    )
+        IConfigurationSection[] connections)
     {
         using var http = new HttpClient(
-            new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }
-        )
+            new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
         {
             BaseAddress = new Uri(address),
             Timeout = TimeSpan.FromSeconds(10),
         };
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
-            config["ORUX_TOKEN"]
-        );
+            config["ORUX_TOKEN"]);
         bool machine = args.LastOrDefault() == "--json";
         if (machine)
             args = args[..^1];
@@ -800,12 +754,8 @@ file static class ModelCommands
                 JsonElement result = JsonSerializer.Deserialize<JsonElement>(
                     await http.GetStringAsync(
                         $"/v1/models/{Uri.EscapeDataString(
-                    name
-                )}?refresh={args[
-                    1
-                ] == "refresh"}"
-                    )
-                );
+                    name)}?refresh={args[
+                    1] == "refresh"}"));
                 results.Add(result);
                 if (machine)
                     continue;
@@ -825,24 +775,16 @@ file static class ModelCommands
         Console.WriteLine(
             $"{name}: {DiscoveryStatus(
             result.GetProperty(
-            "status"
-        ).GetString()
-        )}"
-        );
+            "status").GetString())}");
         foreach (JsonElement model in result.GetProperty("models").EnumerateArray())
         {
             JsonElement caps = model.GetProperty("capabilities");
             Console.WriteLine(
                 $"  {model.GetProperty(
-                "id"
-            ).GetString(),-28} tools: {caps.GetProperty(
-                "toolCalling"
-            )}   structured output: {caps.GetProperty(
-                "structuredOutput"
-            )}   reasoning: {caps.GetProperty(
-                "reasoning"
-            )}"
-            );
+                "id").GetString(),-28} tools: {caps.GetProperty(
+                "toolCalling")}   structured output: {caps.GetProperty(
+                "structuredOutput")}   reasoning: {caps.GetProperty(
+                "reasoning")}");
         }
     }
 }

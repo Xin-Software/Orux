@@ -20,8 +20,7 @@ internal sealed record Executable(string Path, params string[] Arguments) : Proc
 internal sealed record ProjectOperation(
     string Workspace,
     string Name,
-    JsonElement Arguments
-) : ProcessInvocation;
+    JsonElement Arguments) : ProcessInvocation;
 
 internal sealed class MxcProvider(EnvironmentRegistry registry)
 {
@@ -31,8 +30,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
         IToolOperations ledger,
         string run,
         string call,
-        CancellationToken cancellation
-    )
+        CancellationToken cancellation)
     {
         ToolDescriptor descriptor = tool.Descriptor;
         if (invocation is Executable && descriptor.Workspace != "environment")
@@ -50,8 +48,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
                 project.Workspace,
                 descriptor.Workspace == "write",
                 false,
-                ledger.WorkspaceDirectory(run)
-            )
+                ledger.WorkspaceDirectory(run))
             : ledger.SelectedEnvironment(run);
         object contracts = invocation is Executable
             ? ledger.AssignedContracts(run)
@@ -75,8 +72,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
             if (failure.Message == "executable_unavailable")
                 throw ValueSchema.Error(
                     descriptor.Name,
-                    "Check read-only program directories, executable identity and interpreter."
-                );
+                    "Check read-only program directories, executable identity and interpreter.");
             throw new InvalidDataException(failure.Message);
         }
     }
@@ -85,8 +81,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
         ProcessInvocation invocation,
         EnvironmentAccess access,
         object contracts,
-        CancellationToken cancellation
-    )
+        CancellationToken cancellation)
     {
         var program = invocation as Executable;
         var project = invocation as ProjectOperation;
@@ -121,8 +116,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
                 projectIdentity = access.Subdirectory == null ? paths.Project?.Identity : null,
                 homeIdentity = paths.Home?.Identity,
             },
-            JsonSerializerOptions.Web
-        );
+            JsonSerializerOptions.Web);
         if (payload.Length > 60000)
             throw new SandboxFailure("request_limit");
         ContainerRequest request = MxcRuntime.Request(paths);
@@ -130,8 +124,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
             request,
             payload,
             cancellation,
-            program?.Preview
-        );
+            program?.Preview);
         if (result.ExitCode == 126 && result.Stderr == launchFailure)
             throw new SandboxFailure("executable_unavailable");
         return result;
@@ -174,8 +167,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
         Mount? project,
         ref Mount? home,
         EnvironmentAccess access,
-        Sandbox? env
-    )
+        Sandbox? env)
     {
         Dictionary<string, string> shared = [];
         string? workspace = project?.Path;
@@ -198,8 +190,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
                         Path.GetRelativePath(path, workspace).Split(Path.DirectorySeparatorChar)[0]
                             != ".."
                         || Path.GetRelativePath(workspace, path).Split(Path.DirectorySeparatorChar)[
-                            0
-                        ] != ".."
+                            0] != ".."
                     )
                         throw new SandboxFailure("overlapping_shared_directory");
                     shared.Add(path, access.Write ? permission : "read");

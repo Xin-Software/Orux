@@ -24,10 +24,7 @@ public sealed class WorkflowCancellationTests
                 [],
                 NativeType: "Test." + kind.Replace(
                 " ",
-                ""
-            )
-            )
-            );
+                "")));
         catalog.RegisterActivity(
             new(
             "Race",
@@ -36,9 +33,7 @@ public sealed class WorkflowCancellationTests
             [],
             [],
             DynamicExits: true,
-            NativeType: "Test.Race"
-        )
-        );
+            NativeType: "Test.Race"));
         catalog.RegisterActivity(
             new(
             "Parallel",
@@ -47,9 +42,7 @@ public sealed class WorkflowCancellationTests
             [],
             [],
             DynamicExits: true,
-            NativeType: "Test.Parallel"
-        )
-        );
+            NativeType: "Test.Parallel"));
         return catalog;
     }
 
@@ -68,40 +61,29 @@ public sealed class WorkflowCancellationTests
             [new(
             "done",
             "Done",
-            "$finish"
-        )],
+            "$finish")],
             Value: new(
             "literal",
             Json(
-            "null"
-        )
-        ),
-            Outcome: "done"
-        )
+            "null")),
+            Outcome: "done")
     ],
         Callable: new(
         "Cancellation",
         new(
         "schema",
         Contract: Json(
-        """{"type":"null"}"""
-    )
-    ),
+        """{"type":"null"}""")),
         [],
         [new(
         "done",
         "Done",
         Json(
-        """{"type":"null"}"""
-    )
-    )]
-    ),
+        """{"type":"null"}"""))]),
         Data: new(
         2,
-        []
-    ),
-        Scheduling: "explicit"
-    );
+        []),
+        Scheduling: "explicit");
 
     /// <summary>Rejects invalid sources and cancellation on execution boundaries.</summary>
     [Theory]
@@ -115,8 +97,7 @@ public sealed class WorkflowCancellationTests
         graph = graph with
         {
             Rows = graph.Rows.Select(
-            r => r.Id == activity ? r with { CancellationSources = [source] } : r
-        ).ToArray()
+            r => r.Id == activity ? r with { CancellationSources = [source] } : r).ToArray()
         };
         Assert.Contains(graph.Check(Catalog()), e => e.Contains("distinct cancellation sources"));
     }
@@ -137,12 +118,9 @@ public sealed class WorkflowCancellationTests
                 [new(
                 "done",
                 "Done",
-                "race"
-            )],
+                "race")],
                 ResponseSchema: Json(
-                """{"type":"integer"}"""
-            )
-            ),
+                """{"type":"integer"}""")),
             new("race", "Race", "Race", "", [])
         ]
         };
@@ -152,10 +130,7 @@ public sealed class WorkflowCancellationTests
             new[] { "string", "integer" },
             ports.Select(
             p => p.Schema.GetProperty(
-            "type"
-        ).GetString()
-        )
-        );
+            "type").GetString()));
         Assert.Equal(WorkflowOutcome.PortId("race", "text"), ports[0].Id);
         Assert.Throws<InvalidDataException>(() => typed.SourceSchema("race"));
         WorkflowDesign cyclic = graph with
@@ -168,12 +143,8 @@ public sealed class WorkflowCancellationTests
         Assert.Throws<InvalidDataException>(
             () => new TypedWorkflow(
             cyclic,
-            Catalog()
-        ).DeclaredOutcomes(
+            Catalog()).DeclaredOutcomes(
             cyclic.Rows[
-            0
-        ]
-        )
-        );
+            0]));
     }
 }

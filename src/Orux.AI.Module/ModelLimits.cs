@@ -7,8 +7,7 @@ internal sealed record ModelLimits(int? Context, int? Output)
 {
     internal static ModelLimits Read(JsonElement model) => new(
         Positive(model, "context_length") ?? Positive(model, "context_window"),
-        Positive(model, "max_output_tokens") ?? Positive(model, "max_completion_tokens")
-    );
+        Positive(model, "max_output_tokens") ?? Positive(model, "max_completion_tokens"));
 
     internal static int? Positive(JsonElement item, string key)
     {
@@ -40,8 +39,7 @@ internal sealed class ModelCatalogue
                 if (model.Value.TryGetProperty("limit", out JsonElement limit))
                     limits[(provider.Name, model.Name)] = new(
                         ModelLimits.Positive(limit, "context"),
-                        ModelLimits.Positive(limit, "output")
-                    );
+                        ModelLimits.Positive(limit, "output"));
         }
     }
 
@@ -49,8 +47,7 @@ internal sealed class ModelCatalogue
         IInferenceProvider provider,
         string model,
         ModelLimits? reported = null,
-        bool useCatalogue = true
-    )
+        bool useCatalogue = true)
     {
         InferenceCapabilities known = provider.Describe(model);
         ModelLimits? cached = useCatalogue

@@ -24,8 +24,7 @@ public sealed partial class RunStore
             CREATE TEMP TABLE retired_contexts(id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS reconciled(source TEXT,period INTEGER,destination
                 TEXT,error TEXT,PRIMARY KEY(source,period));
-            """
-        );
+            """);
         foreach (string action in new[] { "DELETE", "UPDATE" })
             writer.Exec(
                 $"""
@@ -35,8 +34,7 @@ public sealed partial class RunStore
                     AND NOT EXISTS (SELECT 1 FROM context_values WHERE current=revisions.id)
                     AND NOT EXISTS (SELECT 1 FROM context_values WHERE baseline=revisions.id);
                 END;
-                """
-            );
+                """);
     }
 
     // No native continuation can consume a terminal, fully released tree.
@@ -50,8 +48,7 @@ public sealed partial class RunStore
                 UNION SELECT c.id FROM contexts c JOIN retired r ON c.parent=r.id
             ) INSERT INTO retired_contexts SELECT id FROM retired
             """,
-            root
-        );
+            root);
         writer.Exec(
             """
             UPDATE mutation_receipts SET value='' WHERE run IN retired_contexts;
@@ -59,8 +56,7 @@ public sealed partial class RunStore
             DELETE FROM reconciled WHERE source IN retired_contexts;
             DELETE FROM contexts WHERE id IN retired_contexts;
             DELETE FROM retired_contexts;
-            """
-        );
+            """);
     }
 
     private string ContextId(string run, string? block = null)
@@ -103,8 +99,7 @@ public sealed partial class RunStore
             "INSERT INTO context_values SELECT $0,name,current,current FROM "
                 + "context_values WHERE context=$1",
             id,
-            parent
-        );
+            parent);
     }
 
     private void AcquireContext(string root)
@@ -128,21 +123,18 @@ public sealed partial class RunStore
                     "SELECT schema_text FROM context_values JOIN revisions ON current=id "
                         + "WHERE context=$0 AND name=$1",
                     run,
-                    v.Key
-                ) as string;
+                    v.Key) as string;
             if (
                 existing != null
                 && !JsonElement.DeepEquals(
                     JsonSerializer.Deserialize<JsonElement>(existing),
-                    v.Schema
-                )
+                    v.Schema)
             )
             {
                 writer.Exec(
                     "UPDATE contexts SET error=$1 WHERE id=$0",
                     run,
-                    "Incompatible session schema for " + v.Key
-                );
+                    "Incompatible session schema for " + v.Key);
                 return;
             }
             if (existing == null && v.InitialValue.ValueKind != JsonValueKind.Undefined)
@@ -159,8 +151,7 @@ public sealed partial class RunStore
             ON CONFLICT(context,name) DO UPDATE SET current=excluded.current
             """,
             context,
-            name
-        );
+            name);
     }
 
     private string? ReadContext(string context, string name) =>
@@ -168,8 +159,7 @@ public sealed partial class RunStore
             "SELECT value FROM context_values JOIN revisions ON current=id WHERE "
                 + "context=$0 AND name=$1",
             context,
-            name
-        ) as string;
+            name) as string;
 
     // Called inside the same transaction as consumption, convergence or release.
     private bool IncompatibleSchema(string destination, string name, string? schema)
@@ -182,8 +172,7 @@ public sealed partial class RunStore
         return declaration != null
             && !JsonElement.DeepEquals(
                 declaration.Schema,
-                JsonSerializer.Deserialize<JsonElement>(schema)
-            );
+                JsonSerializer.Deserialize<JsonElement>(schema));
     }
 
     private string? MergeContexts(string[] sources, string destination)
@@ -203,8 +192,7 @@ public sealed partial class RunStore
                 "SELECT r.destination,r.error FROM reconciled r JOIN contexts c ON "
                     + "r.source=c.id AND r.period=c.period WHERE c.id=$0",
                 r => (Parent: r.GetString(0), Error: r.IsDBNull(1) ? null : r.GetString(1)),
-                source
-            );
+                source);
             if (prior.Count > 0)
             {
                 if (prior[0].Parent != destination)
@@ -223,15 +211,13 @@ public sealed partial class RunStore
                     """,
                     destination,
                     name,
-                    change.Revision
-                );
+                    change.Revision);
         foreach (string source in sources)
             writer.Exec(
                 "INSERT OR IGNORE INTO reconciled SELECT id,period,parent,$1 FROM "
                     + "contexts WHERE id=$0",
                 source,
-                error
-            );
+                error);
         return error;
     }
 
@@ -239,8 +225,7 @@ public sealed partial class RunStore
         string source,
         string destination,
         Dictionary<string, (string Source, long Revision)> changes,
-        ref string? error
-    )
+        ref string? error)
     {
         foreach (
             (string Name, long Revision, bool Matches, string? NewSchema) change in writer.Rows(
@@ -259,8 +244,7 @@ public sealed partial class RunStore
                         NewSchema: r.IsDBNull(3) ? null : r.GetString(3)
                     ),
                 source,
-                destination
-            )
+                destination)
         )
         {
             // A caller can declare a variable without giving it an initial
@@ -288,8 +272,7 @@ public sealed partial class RunStore
                 SELECT 1 FROM reconciled r JOIN contexts c ON c.id=r.source AND c.period=r.period
                 WHERE c.id=$0 AND r.destination=c.parent AND r.error IS NULL
                 """,
-                root
-            ) != null
+                root) != null
         )
             return;
         if (MergeContexts([root], "session/" + session) is { } error)
@@ -314,8 +297,7 @@ public sealed partial class RunStore
             if (writer.Scalar("SELECT error FROM contexts WHERE id=$0", run) is string error)
                 return error;
             return ReconcileBranches(run, block, winner);
-        }
-        );
+        });
 
     private string? ReconcileBranches(string run, string block, string? winner)
     {

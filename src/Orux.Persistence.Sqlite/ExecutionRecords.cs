@@ -15,8 +15,7 @@ public sealed partial class RunStore
                         "SELECT record_revision,state FROM runs WHERE id=$0 AND owner=$1",
                         r => new ExecutionRecordChange(run, r.GetInt64(0), r.GetString(1)),
                         run,
-                        owner
-                    )
+                        owner)
                     .SingleOrDefault()
                 ?? throw new ApiError(404, "unknown_run");
         }
@@ -28,8 +27,7 @@ public sealed partial class RunStore
         {
             writer.Changed(run);
             return writer.Exec("UPDATE runs SET checkpoint_at=$1 WHERE id=$0", run, Now());
-        }
-    );
+        });
 
     /// <summary>Gets the execution record for a run owned by the caller.</summary>
     public ExecutionRecord Execution(string owner, string id)
@@ -44,15 +42,13 @@ public sealed partial class RunStore
                     FROM runs r LEFT JOIN invocations i ON i.child=r.id WHERE r.id=$0
                     """,
                     r => (r.GetString(0), Text(r, 1), Text(r, 2), Text(r, 3)),
-                    id
-                ).Single();
+                    id).Single();
             string? terminal = BlockValue(id, "reply.operation");
             OperationalValue<JsonElement>? operation = terminal == null
                 ? (OperationalValue<JsonElement>?)null
                 : JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
                     terminal,
-                    WorkflowDesign.Json
-                );
+                    WorkflowDesign.Json);
             string? resultCase = operation switch
             {
                 OperationalFailure => "failure",
@@ -84,8 +80,7 @@ public sealed partial class RunStore
                 accounting.UsageForRun(id),
                 resultCase,
                 failure,
-                cancellation
-            );
+                cancellation);
         }
     }
 
@@ -111,8 +106,7 @@ public sealed partial class RunStore
         string? after = null,
         int limit = 50,
         string? workflow = null,
-        string? status = null
-    )
+        string? status = null)
     {
         if (limit is < 1 or > 100
             || after?.Length > 128 || workflow?.Length > 128 || status?.Length > 32)
@@ -123,8 +117,7 @@ public sealed partial class RunStore
                 ? long.MaxValue
                 : Convert.ToInt64(
                     writer.Scalar("SELECT rowid FROM runs WHERE owner=$0 AND id=$1", owner, after)
-                        ?? throw new ApiError(422, "invalid_record_cursor")
-                );
+                        ?? throw new ApiError(422, "invalid_record_cursor"));
             List<(string Id, long Bytes)> ids = writer.Rows(
                 """
                 SELECT id ,coalesce(octet_length(result),0) FROM runs WHERE owner=$0 AND rowid<$1
@@ -136,13 +129,11 @@ public sealed partial class RunStore
                 cursor,
                 workflow,
                 status,
-                limit + 1
-            );
+                limit + 1);
             int count = ResultPageSize(ids.Select(item => item.Bytes), limit);
             return new(
                 ids.Take(count).Select(item => Execution(owner, item.Id)).ToArray(),
-                ids.Count > count ? ids[count - 1].Id : null
-            );
+                ids.Count > count ? ids[count - 1].Id : null);
         }
     }
 }

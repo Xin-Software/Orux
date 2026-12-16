@@ -12,8 +12,7 @@ public abstract partial class CustomModelActivity
     private FunctionCallContent[] Calls(ActivityExecutionContext c) =>
         JsonSerializer.Deserialize<FunctionCallContent[]>(
             c.GetProperty<string>("customCalls")!,
-            WorkflowDesign.Json
-        )!;
+            WorkflowDesign.Json)!;
 
     private FunctionCallContent CurrentCall(ActivityExecutionContext c) =>
         Calls(c)[c.GetProperty<int>("customToolIndex")];
@@ -39,8 +38,7 @@ public abstract partial class CustomModelActivity
                 Callable = catalog.TryCallable(binding, out CallableWorkflow? target)
                     ? target
                     : null
-            }
-        ).ToArray();
+            }).ToArray();
         var callable = selected.SingleOrDefault(t => t.Callable?.Name == call.Name);
         if (callable?.Callable is { } target)
         {
@@ -58,14 +56,11 @@ public abstract partial class CustomModelActivity
                         round + "/" + call.CallId,
                         callable.Binding,
                             target.Input.ToolInput(arguments),
-                            delegation
-                        ),
+                            delegation),
                 ],
-                true
-            );
+                true);
             c.CreateBookmark(
-                new CreateBookmarkArgs { BookmarkId = bookmark, Callback = ResumeTool }
-            );
+                new CreateBookmarkArgs { BookmarkId = bookmark, Callback = ResumeTool });
             return;
         }
         var functions = selected.Where(t => t.Callable == null).Select(
@@ -73,16 +68,14 @@ public abstract partial class CustomModelActivity
             {
                 t.Binding,
                 Function = c.GetRequiredService<WorkflowModel>().Bind(t.Binding, c)
-            }
-        );
+            });
         var tool = functions.SingleOrDefault(t => t.Function.Name == call.Name)
             ?? throw ValueSchema.Error("tool", "The response selected an unassigned tool.");
         c.SetProperty("customToolBinding", tool.Binding);
         ExecutionResources execution = c.GetRequiredService<Catalog>().Access.Execution;
         IRegisteredTool? registered = execution.ResolveTool(
             c.GetServices<IRegisteredTool>(),
-            tool.Binding
-        );
+            tool.Binding);
         if (registered?.Descriptor.RequiresApproval == true)
         {
             JsonElement arguments = JsonSerializer.SerializeToElement(call.Arguments);
@@ -91,17 +84,14 @@ public abstract partial class CustomModelActivity
                 c.Id + "/" + c.GetProperty<int>("customRound") + "/" + index + "/" + call.CallId;
             string id = Convert.ToHexStringLower(
                 System.Security.Cryptography.SHA256.HashData(
-                    System.Text.Encoding.UTF8.GetBytes(approvalKey)
-                )
-            );
+                    System.Text.Encoding.UTF8.GetBytes(approvalKey)));
             c.GetRequiredService<IToolOperations>().StageToolApproval(
                 c.ExecutionRunId(),
                 c.Id,
                 row.Id,
                 registered.Resource,
                 arguments,
-                id
-            );
+                id);
             c.SetProperty("customApproval", id);
             c.CreateBookmark(ResumeApproval);
             return;
@@ -129,10 +119,8 @@ public abstract partial class CustomModelActivity
                 await StartOperation(
                     c,
                     row,
-                    JsonSerializer.Serialize(CurrentCall(c), WorkflowDesign.Json)
-                );
-            }
-        );
+                    JsonSerializer.Serialize(CurrentCall(c), WorkflowDesign.Json));
+            });
     }
 
     private async ValueTask ResumeTool(ActivityExecutionContext c)
@@ -156,8 +144,7 @@ public abstract partial class CustomModelActivity
                 Append(c, [new(ChatRole.Tool, [content])]);
                 c.SetProperty("customToolIndex", c.GetProperty<int>("customToolIndex") + 1);
                 await ExecuteNextTool(c);
-            }
-        );
+            });
     }
 
     private static object ToolResult(ActivityExecutionContext c, Invocation receipt)
@@ -176,8 +163,7 @@ file static class CustomArguments
     internal static (JsonElement Arguments, JsonElement? Delegation) Resolve(
         WorkflowRow row,
         string tool,
-        FunctionCallContent call
-    )
+        FunctionCallContent call)
     {
         JsonElement arguments = JsonSerializer.SerializeToElement(call.Arguments);
         JsonElement? delegation = row.SeparateDelegation(tool, ref arguments);
@@ -189,8 +175,7 @@ file static class CustomArguments
             if (bound.Keys.Any(fields.ContainsKey))
                 throw ValueSchema.Error(
                     "arguments",
-                    "A model cannot supply workflow-owned arguments."
-                );
+                    "A model cannot supply workflow-owned arguments.");
             // The configured row already contains visit-resolved trusted literals.
             foreach ((string name, ValueBinding binding) in bound)
             {

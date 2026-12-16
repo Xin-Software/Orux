@@ -19,8 +19,7 @@ public sealed partial class WorkflowLibrary(
     IWorkflowDefinitions store,
     ISessionStore sessions,
     WorkflowDirectory location,
-    Catalog catalog
-) : BackgroundService
+    Catalog catalog) : BackgroundService
 {
     private readonly SemaphoreSlim changes = new(1);
     private Dictionary<string, string> diagnostics = [];
@@ -42,16 +41,13 @@ public sealed partial class WorkflowLibrary(
                 using var document = JsonDocument.Parse(text);
                 if (!document.RootElement.TryGetProperty("rows", out _))
                     throw new InvalidDataException(
-                    "Built-in workflows require an editable typed definition."
-                );
+                    "Built-in workflows require an editable typed definition.");
                 WorkflowDesign design = document.RootElement.Deserialize<WorkflowDesign>(
-                    WorkflowDesign.Json
-                )!.PinTypes(catalog);
+                    WorkflowDesign.Json)!.PinTypes(catalog);
                 string[] errors = design.Check(catalog);
                 if (design.Id != name || errors.Length > 0)
                     throw new InvalidDataException(
-                    $"Invalid built-in {name}: {string.Join("; ", errors)}"
-                );
+                    $"Invalid built-in {name}: {string.Join("; ", errors)}");
                 string body = design.Native(catalog);
                 using var native = JsonDocument.Parse(body);
                 catalog.BuiltinDefinitions.Add(
@@ -60,14 +56,11 @@ public sealed partial class WorkflowLibrary(
                     name,
                     body,
                     design,
-                    Contract(native.RootElement, version)
-                )
-                );
+                    Contract(native.RootElement, version)));
                 if (store.RevisionBody(version) is { } previous && previous != body)
                     throw new InvalidDataException(
                         $"Built-in revision {version} changed. "
-                            + "Reset development state or restore its original definition."
-                    );
+                            + "Reset development state or restore its original definition.");
                 store.RecordDefinition(new(name, version, body, file), false);
                 await new WorkflowImporter(scopes).Import(body, version);
             }
@@ -117,8 +110,7 @@ public sealed partial class WorkflowLibrary(
         {
             WorkflowDesign? model = draft.Design.Deserialize<WorkflowDesign>(WorkflowDesign.Json);
             return model != null && model.Check(catalog).Length == 0 && Hash(
-                model.Native(catalog)
-            ) == file.Version;
+                model.Native(catalog)) == file.Version;
         }
         catch (Exception e) when (DefinitionError(e))
         {
@@ -132,8 +124,7 @@ public sealed partial class WorkflowLibrary(
         Dictionary<string, List<DefinitionFile>> entries = Scan(
             location,
             errors,
-            out string[] paths
-        );
+            out string[] paths);
         catalog.PendingContracts = Candidates(entries, errors);
         try
         {
@@ -147,9 +138,7 @@ public sealed partial class WorkflowLibrary(
                             $"Duplicate workflow {id}: {string.Join(
                                 ", ",
                                 list.Select(
-                                f => Path.GetFileName(f.Path)
-                            )
-                            )}";
+                                f => Path.GetFileName(f.Path)))}";
                     continue;
                 }
                 DefinitionFile file = list[0];
@@ -169,42 +158,43 @@ public sealed partial class WorkflowLibrary(
                     store.RemoveFile(file.Id);
                 }
         }
-        finally { catalog.PendingContracts = new Dictionary<string, CallableWorkflow>(); }
-        foreach (string obsolete in scanned.Keys.Except(paths).ToArray()) scanned.Remove(obsolete);
+        finally
+        {
+            catalog.PendingContracts = new Dictionary<string, CallableWorkflow>();
+        }
+        foreach (string obsolete in scanned.Keys.Except(paths).ToArray())
+            scanned.Remove(obsolete);
         invalidIds = entries.Where(
             pair => pair.Value.Any(
-            f => errors.ContainsKey(f.Path)
-        )
-        ).Select(pair => pair.Key).ToHashSet();
+            f => errors.ContainsKey(f.Path))).Select(pair => pair.Key).ToHashSet();
         diagnostics = errors;
     }
 
     private Dictionary<string, CallableWorkflow> Candidates(
         Dictionary<string, List<DefinitionFile>> entries,
-        Dictionary<string, string> errors
-    )
+        Dictionary<string, string> errors)
     {
         var candidates = new Dictionary<string, CallableWorkflow>();
         foreach (List<DefinitionFile>? list in entries.Values.Where(
             l => l.Count == 1 && scanned.GetValueOrDefault(
-            l[0].Path
-        ) != l[0].Version
-        ))
+            l[0].Path) != l[0].Version))
             try
             {
                 using var document = JsonDocument.Parse(list[0].Body);
                 if (Contract(document.RootElement, list[0].Version) is { } contract)
                     candidates[list[0].Version] = contract;
             }
-            catch (Exception e) when (DefinitionError(e)) { errors[list[0].Path] = e.Message; }
+            catch (Exception e) when (DefinitionError(e))
+            {
+                errors[list[0].Path] = e.Message;
+            }
         return candidates;
     }
 
     private async Task Activate(
         DefinitionFile file,
         List<WorkflowFileReference> files,
-        Dictionary<string, string> errors
-    )
+        Dictionary<string, string> errors)
     {
         string id = file.Id;
         try
@@ -212,15 +202,13 @@ public sealed partial class WorkflowLibrary(
             using IDisposable? publication = BeginPublication(catalog);
             Catalog.LoadedWorkflow loaded = await Prepare(file.Body, file.Version);
             if (!files.Contains(
-                new WorkflowFileReference(file.Id, file.Version, file.Path)
-            ))
+                new WorkflowFileReference(file.Id, file.Version, file.Path)))
             {
                 WorkflowFileReference? previous = files.SingleOrDefault(f => f.Id == id);
                 WorkflowDraft? draft = store.Draft(id);
                 if (draft != null && draft.Basis == previous?.Version && MatchesDraft(
                     file,
-                    draft
-                ))
+                    draft))
                     store.PublishDraft(file, draft);
                 else
                     store.RecordDefinition(file, true);
@@ -288,8 +276,7 @@ internal static class WorkflowDefinitionFiles
         {
             await File.WriteAllTextAsync(temp, file.Body);
             string? diskVersion = File.Exists(file.Path) ? Hash(
-                Encoding.UTF8.GetString(Skills.ReadFile(file.Path, 32768))
-            ) : null;
+                Encoding.UTF8.GetString(Skills.ReadFile(file.Path, 32768))) : null;
             if (diskVersion != active)
                 throw new ApiError(409, "file_changed");
             File.Move(temp, file.Path, overwrite: active != null);
@@ -314,8 +301,7 @@ internal static class WorkflowDefinitionFiles
     internal static Dictionary<string, List<DefinitionFile>> Scan(
         WorkflowDirectory location,
         Dictionary<string, string> errors,
-        out string[] paths
-    )
+        out string[] paths)
     {
         EnsureDirectory(location);
         var entries = new Dictionary<string, List<DefinitionFile>>();

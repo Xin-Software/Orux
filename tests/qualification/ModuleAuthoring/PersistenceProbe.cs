@@ -24,52 +24,41 @@ internal sealed class PersistenceProbe(string[] arguments) : IOruxModule
         IServiceCollection services,
         Catalog catalog,
         string stateDirectory,
-        IConfiguration config
-    )
+        IConfiguration config)
     {
         services.AddSingleton(
             new ProbeSettings(
             Path.Combine(
             stateDirectory,
-            "native-persistence.jsonl"
-        ),
-            arguments
-        )
-        );
+            "native-persistence.jsonl"),
+            arguments));
         if (arguments.Contains(
-            "--commit-activity"
-        ))
+            "--commit-activity"))
             services.Configure<CommitStateOptions>(
-            o => o.DefaultWorkflowCommitStrategy = new ActivityExecutedWorkflowStrategy()
-        );
+            o => o.DefaultWorkflowCommitStrategy = new ActivityExecutedWorkflowStrategy());
     }
     public void RegisterActivities(
-        IModule module
-    ) => module.Configure<PersistenceProbeFeature>(
+        IModule module) => module.Configure<PersistenceProbeFeature>(
         feature =>
         {
             feature.ExcludeLogs = arguments.Contains(
-        "--logs-exclude"
-    ); feature.DefaultDriver = arguments.Contains(
-        "--default-driver"
-    );
-        }
-    );
+        "--logs-exclude");
+            feature.DefaultDriver = arguments.Contains(
+        "--default-driver");
+        });
 }
 
 internal sealed record ProbeSettings(string Path, string[] Arguments)
 {
     private readonly object sync = new();
     public void Record(
-        object sample
-    )
+        object sample)
     {
-        lock (sync) File.AppendAllText(
+        lock (sync)
+            File.AppendAllText(
         Path,
         JsonSerializer.Serialize(
-        sample
-    ) + "\n"
-    );
+        sample) + "\n");
     }
 }
 
@@ -83,12 +72,10 @@ internal sealed class PersistenceProbeFeature(IModule module) : FeatureBase(modu
         Services.PostConfigure<ManagementOptions>(
             o => o.LogPersistenceMode = ExcludeLogs
                 ? LogPersistenceMode.Exclude
-                : LogPersistenceMode.Include
-        );
+                : LogPersistenceMode.Include);
         if (DefaultDriver)
             Services.Replace(
-            ServiceDescriptor.Scoped<IStorageDriverManager, DefaultDriverComparison>()
-        );
+            ServiceDescriptor.Scoped<IStorageDriverManager, DefaultDriverComparison>());
         Decorate<ICommitStateHandler>();
         Decorate<IVariablePersistenceManager>();
         Decorate<IWorkflowStateSerializer>();
@@ -108,13 +95,10 @@ internal sealed class PersistenceProbeFeature(IModule module) : FeatureBase(modu
             T proxy = DispatchProxy.Create<T, PersistenceTiming<T>>();
             ((PersistenceTiming<T>)(object)proxy).Initialize(
                 (T)instance,
-                sp.GetRequiredService<ProbeSettings>()
-            );
+                sp.GetRequiredService<ProbeSettings>());
             return proxy;
         },
-            descriptor.Lifetime
-        )
-        );
+            descriptor.Lifetime));
     }
 }
 
@@ -125,9 +109,11 @@ public class PersistenceTiming<T> : DispatchProxy where T : class
     private ProbeSettings settings = null!;
     internal void Initialize(
         T instance,
-        ProbeSettings options
-    )
-    { target = instance; settings = options; }
+        ProbeSettings options)
+    {
+        target = instance;
+        settings = options;
+    }
     /// <inheritdoc />
     protected override object? Invoke(MethodInfo? method, object?[]? arguments)
     {
@@ -143,8 +129,7 @@ public class PersistenceTiming<T> : DispatchProxy where T : class
                 .FirstOrDefault(
                     n => n != null && (n.Contains("WorkflowRunner+")
                         || n.Contains("ActivityInvokerMiddleware+")
-                        || n.Contains("ActivitySchedulerMiddleware+"))
-                )
+                        || n.Contains("ActivitySchedulerMiddleware+")))
             : null;
         void Record(object? result, bool failed)
         {
@@ -162,14 +147,10 @@ public class PersistenceTiming<T> : DispatchProxy where T : class
                     heapBytes = GC.GetTotalMemory(false),
                     collections = Enumerable.Range(
                     0,
-                    3
-                ).Select(
+                    3).Select(
                     i => GC.CollectionCount(
-                    i
-                ) - collections[
-                    i
-                ]
-                ).ToArray(),
+                    i) - collections[
+                    i]).ToArray(),
                     variables = context?.ActivityExecutionContexts.Sum(c => c.Variables.Count()),
                     resultBytes = result switch
                     {
@@ -177,8 +158,7 @@ public class PersistenceTiming<T> : DispatchProxy where T : class
                         byte[] bytes => bytes.Length,
                         _ => (int?)null
                     }
-                }
-            );
+                });
         }
         try
         {
@@ -188,18 +168,13 @@ public class PersistenceTiming<T> : DispatchProxy where T : class
                 if (method.ReturnType.IsGenericType)
                     return typeof(PersistenceTiming<T>).GetMethod(
                         nameof(
-                        ObserveResult
-                    ),
-                        BindingFlags.Static | BindingFlags.NonPublic
-                    )!
+                        ObserveResult),
+                        BindingFlags.Static | BindingFlags.NonPublic)!
                         .MakeGenericMethod(
                             method.ReturnType.GenericTypeArguments[
-                            0
-                        ]
-                        ).Invoke(
+                            0]).Invoke(
                             null,
-                            [result, (Action<object?, bool>)Record]
-                        );
+                            [result, (Action<object?, bool>)Record]);
                 return Observe(task, Record);
             }
             Record(result, false);
@@ -214,77 +189,74 @@ public class PersistenceTiming<T> : DispatchProxy where T : class
     }
     private static async Task Observe(Task task, Action<object?, bool> record)
     {
-        try { await task; record(null, false); } catch { record(null, true); throw; }
+        try
+        {
+            await task;
+            record(null, false);
+        }
+        catch
+        {
+            record(null, true);
+            throw;
+        }
     }
     private static async Task<TResult> ObserveResult<TResult>(
         Task<TResult> task,
-        Action<object?, bool> record
-    )
+        Action<object?, bool> record)
     {
         try
         {
-            TResult? result = await task; record(
+            TResult? result = await task;
+            record(
             result,
-            false
-        );
+            false);
             return result;
         }
         catch
         {
             record(
             null,
-            true
-        ); throw;
+            true);
+            throw;
         }
     }
 }
 
 // Controlled happy-path comparison only, never registered by the production host.
 internal sealed class DefaultDriverComparison(
-    IEnumerable<IStorageDriver> drivers
-) : IStorageDriverManager
+    IEnumerable<IStorageDriver> drivers) : IStorageDriverManager
 {
     private readonly StorageDriverManager native = new(drivers);
     public IStorageDriver? Get(Type type) => type == typeof(OperationalStorageDriver)
         ? new DefaultOperationalDriver(
             native.Get(
-            typeof(WorkflowInstanceStorageDriver)
-        )!,
+            typeof(WorkflowInstanceStorageDriver))!,
             native.Get(
-            typeof(OperationalStorageDriver)
-        )!
-        )
+            typeof(OperationalStorageDriver))!)
         : native.Get(type);
     public IEnumerable<IStorageDriver> List() => native.List();
 }
 internal sealed class DefaultOperationalDriver(
     IStorageDriver native,
-    IStorageDriver strict
-) : IStorageDriver
+    IStorageDriver strict) : IStorageDriver
 {
     public double Priority => 0;
     public IEnumerable<string> Tags => strict.Tags;
     public ValueTask WriteAsync(
         string id,
         object value,
-        StorageDriverContext context
-    ) => native.WriteAsync(
+        StorageDriverContext context) => native.WriteAsync(
         id,
         value,
-        context
-    );
+        context);
     public ValueTask<object?> ReadAsync(
         string id,
-        StorageDriverContext context
-    ) => native.ReadAsync(
+        StorageDriverContext context) => native.ReadAsync(
         id,
-        context
-    );
+        context);
     public ValueTask DeleteAsync(
         string id,
-        StorageDriverContext context
-    ) => strict.DeleteAsync(
+        StorageDriverContext context) => strict.DeleteAsync(
         id,
-        context
-    );
+        context);
 }

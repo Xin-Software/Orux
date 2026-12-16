@@ -11,8 +11,7 @@ public sealed partial class RunStore
         string run,
         string visit,
         Resource tool,
-        JsonElement arguments
-    )
+        JsonElement arguments)
     {
         DemandResource(run, tool.Type, tool.Id);
         ToolDescriptor descriptor = (ToolDescriptor)tool.Capabilities!;
@@ -33,8 +32,7 @@ public sealed partial class RunStore
                     access = AccessMode(selected),
                     descriptor.Network,
                 },
-                JsonSerializerOptions.Web
-        );
+                JsonSerializerOptions.Web);
             return (body, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(body))));
         }
         string? workspace =
@@ -53,15 +51,11 @@ public sealed partial class RunStore
                 access = descriptor.Workspace,
                 descriptor.Network
             },
-            JsonSerializerOptions.Web
-        );
+            JsonSerializerOptions.Web);
         return (proposal, Convert.ToHexStringLower(
             SHA256.HashData(
             Encoding.UTF8.GetBytes(
-            proposal
-        )
-        )
-        ));
+            proposal))));
     }
 
     /// <summary>Stages a one-time approval for the proposed tool call.</summary>
@@ -71,8 +65,7 @@ public sealed partial class RunStore
         string block,
         Resource tool,
         JsonElement arguments,
-        string? operationId = null
-    ) => writer.Write(
+        string? operationId = null) => writer.Write(
         () =>
     {
         string id = operationId ?? visit;
@@ -88,25 +81,20 @@ public sealed partial class RunStore
             "[\"approve\",\"reject\"]",
             Now(),
             DateTimeOffset.UtcNow.AddHours(
-                1
-            ).ToString(
-                "O"
-            ),
-            visit
-        );
+                1).ToString(
+                "O"),
+            visit);
         writer.Exec("INSERT INTO tool_approvals VALUES($0,$1,NULL)", id, digest);
         writer.Changed(run);
         return 0;
-    }
-    );
+    });
 
     /// <summary>Consumes a matching approval before running a tool call.</summary>
     public void ConsumeToolApproval(
         string run,
         string call,
         Resource tool,
-        JsonElement arguments
-    ) => writer.Write(
+        JsonElement arguments) => writer.Write(
         () =>
     {
         (string Run, string Block, string Visit)? block = Catalog.CurrentBlock.Value;
@@ -127,11 +115,9 @@ public sealed partial class RunStore
             id,
             run,
             Now(),
-            block.Value.Visit
-        ) != 1)
+            block.Value.Visit) != 1)
             throw new InvalidOperationException("tool_approval_required");
         writer.Changed(run);
         return 0;
-    }
-    );
+    });
 }

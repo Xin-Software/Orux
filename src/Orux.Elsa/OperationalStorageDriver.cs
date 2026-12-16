@@ -15,8 +15,7 @@ public sealed class OperationalStorageDriver : IStorageDriver
     private static VariablesDictionary Entries(StorageDriverContext context) =>
         context.ExecutionContext.Properties.GetOrAdd(
             WorkflowInstanceStorageDriver.VariablesDictionaryStateKey,
-            () => new VariablesDictionary()
-        );
+            () => new VariablesDictionary());
     /// <summary>Gets the priority used to select this storage driver.</summary>
     public double Priority => 0;
     /// <summary>Gets the storage tag used for operational values.</summary>

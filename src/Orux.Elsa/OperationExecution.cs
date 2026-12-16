@@ -20,15 +20,13 @@ public sealed class OperationTokens(ActiveRunRegistry runs) : IDisposable
     private static readonly AsyncLocal<CancellationToken?> current = new();
     /// <summary>Returns the cancellation token for the current operation.</summary>
     public static CancellationToken Token(
-        ActivityExecutionContext context
-    ) => current.Value ?? context.CancellationToken;
+        ActivityExecutionContext context) => current.Value ?? context.CancellationToken;
 
     internal void Reserve(string run, string visit, string[] sources)
     {
         if (active.Count >= 256)
             throw new InvalidOperationException(
-            "Operation concurrency capacity exceeded."
-        );
+            "Operation concurrency capacity exceeded.");
         var entry = new Entry(sources, new CancellationTokenSource());
         if (!active.TryAdd((run, visit), entry))
             entry.Source.Dispose();
@@ -42,41 +40,36 @@ public sealed class OperationTokens(ActiveRunRegistry runs) : IDisposable
                     Interlocked.CompareExchange(
                     ref entry.Signalled,
                     source,
-                    null
-                ); entry.Source.Cancel();
+                    null);
+                    entry.Source.Cancel();
                 }
-                catch (ObjectDisposedException) { }
+                catch (ObjectDisposedException)
+                {
+                }
     }
     internal string SignalledSource(
         string run,
-        string visit
-    ) => active.TryGetValue(
+        string visit) => active.TryGetValue(
         (run, visit),
-        out Entry? entry
-    ) && entry.Signalled != null
+        out Entry? entry) && entry.Signalled != null
         ? entry.Signalled : throw new InvalidOperationException(
-            "Missing operation cancellation request."
-        );
+            "Missing operation cancellation request.");
 
     internal async ValueTask<T> Invoke<T>(
         string run,
         string visit,
         CancellationToken native,
-        Func<CancellationToken, ValueTask<T>> operation
-    )
+        Func<CancellationToken, ValueTask<T>> operation)
     {
         if (!active.TryGetValue(
             (run, visit),
-            out Entry? entry
-        ))
+            out Entry? entry))
             throw new InvalidOperationException(
-            "Missing operation reservation; do not replay an interrupted operation."
-        );
+            "Missing operation reservation; do not replay an interrupted operation.");
         using ActiveRunRegistry.Lease activeRun = runs.RegisterOperation(run, visit, native);
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(
             activeRun.Token,
-            entry.Source.Token
-        );
+            entry.Source.Token);
         using var authority = new OperationScope(run, visit, linked.Token);
         CancellationToken? prior = current.Value;
         current.Value = linked.Token;
@@ -97,17 +90,18 @@ public sealed class OperationTokens(ActiveRunRegistry runs) : IDisposable
         foreach ((string Run, string Visit) key in active.Keys)
             if (active.TryRemove(
                 key,
-                out Entry? entry
-            ))
-            { entry.Source.Cancel(); entry.Source.Dispose(); }
+                out Entry? entry))
+            {
+                entry.Source.Cancel();
+                entry.Source.Dispose();
+            }
     }
 }
 
 internal sealed record OperationOutput(
     string Value,
     string Outcome,
-    string? InferenceBinding = null
-);
+    string? InferenceBinding = null);
 
 /// <summary>Executes a workflow operation in the native background activity.</summary>
 [Activity("Orux", Kind = ActivityKind.Task, RunAsynchronously = true)]
@@ -140,17 +134,13 @@ public sealed class AsyncOperationBlock : Activity
                     OperationOutput output = await block.ExecuteOperation(
                         owner,
                         owner.GetProperty<string>(
-                        "operationInput"
-                    )!
-                    );
+                        "operationInput")!);
                     return (OperationalValue<OperationOutput>)new Successful<OperationOutput>(
                         output with
                         {
                             InferenceBinding = owner.GetProperty<string>(
-                        "inferenceBinding"
-                                        ),
-                        }
-                    );
+                        "inferenceBinding"),
+                        });
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested &&
                     !context.CancellationToken.IsCancellationRequested)
@@ -158,11 +148,9 @@ public sealed class AsyncOperationBlock : Activity
                     IRunDispatch dispatch = context.GetRequiredService<IRunDispatch>();
                     if (dispatch.OperationUncertain(
                         run,
-                        owner.Id
-                    ))
+                        owner.Id))
                         throw new InvalidOperationException(
-                        "Operation cancellation has uncertain effects."
-                    );
+                        "Operation cancellation has uncertain effects.");
                     string? source = dispatch.IsCancelling(run)
                         ? owner.Activity.Id
                         : context
@@ -175,25 +163,22 @@ public sealed class AsyncOperationBlock : Activity
                     return WorkflowBlock.Failure(
                         owner,
                         error.Data.Contains(
-                        "orux.value"
-                    ) ? "contract_invalid" : "activity_failed",
+                        "orux.value") ? "contract_invalid" : "activity_failed",
                         error.Data[
-                        "orux.diagnostic"
-                    ] as string
-                    );
+                        "orux.diagnostic"] as string);
                 }
-            }
-            );
+            });
             context.SetProperty(
                 "operationResult",
                 JsonSerializer.Serialize(
                 result,
-                WorkflowDesign.Json
-            )
-            );
+                WorkflowDesign.Json));
             await context.CompleteActivityAsync();
         }
-        finally { catalog.CurrentBlock.Value = prior; }
+        finally
+        {
+            catalog.CurrentBlock.Value = prior;
+        }
     }
 }
 
@@ -202,31 +187,26 @@ public sealed class AsyncOperationBlock : Activity
 /// <param name="records">The execution record store.</param>
 public sealed class OperationResumed(
     IRunDispatch dispatch,
-    IExecutionRecords records
-) : INotificationHandler<BackgroundActivityExecutionCompleted>,
+    IExecutionRecords records) : INotificationHandler<BackgroundActivityExecutionCompleted>,
     INotificationHandler<WorkflowStateCommitted>
 {
     /// <inheritdoc/>
     public Task HandleAsync(
         BackgroundActivityExecutionCompleted notification,
-        CancellationToken cancellationToken
-    )
+        CancellationToken cancellationToken)
     {
         notification.ActivityExecutionContext.WorkflowExecutionContext.TransientProperties[
-            "Orux:OperationResumed"
-        ] = true;
+            "Orux:OperationResumed"] = true;
         return Task.CompletedTask;
     }
     /// <inheritdoc/>
     public Task HandleAsync(
         WorkflowStateCommitted notification,
-        CancellationToken cancellationToken
-    )
+        CancellationToken cancellationToken)
     {
         records.CheckpointObserved(notification.WorkflowExecutionContext.Id);
         if (notification.WorkflowExecutionContext.TransientProperties.ContainsKey(
-            "Orux:OperationResumed"
-        ))
+            "Orux:OperationResumed"))
             dispatch.ResumeOperation(notification.WorkflowExecutionContext.Id);
         return Task.CompletedTask;
     }
@@ -242,50 +222,41 @@ public partial class WorkflowBlock
 
     internal virtual async ValueTask<OperationOutput> ExecuteOperation(
         ActivityExecutionContext context,
-        string input
-    )
+        string input)
     {
         if (this is ITypedModuleActivity typed)
         {
             (JsonElement value, string? outcome) = await typed.InvokeValue(
                 context,
                 JsonSerializer.Deserialize<JsonElement>(
-                input
-            )
-            );
+                input));
             return new(value.GetRawText(), outcome);
         }
         (string Output, string Outcome) output = await ((DynamicModuleActivity)this).InvokeAsync(
             context,
-            input
-        );
+            input);
         return new(output.Output, output.Outcome);
     }
 
     internal async ValueTask StartOperation(
         ActivityExecutionContext context,
         WorkflowRow row,
-        string input
-    )
+        string input)
     {
         context.SetProperty("operationInput", input);
         context.GetRequiredService<OperationTokens>().Reserve(
             context.ExecutionRunId(),
             context.Id,
-            row.CancellationSources ?? []
-        );
+            row.CancellationSources ?? []);
         await context.ScheduleActivityAsync(
             Operation ?? throw new InvalidOperationException(
-            "Missing native operation port."
-        ),
-            OperationCompleted
-        );
+            "Missing native operation port."),
+            OperationCompleted);
     }
 
     internal virtual ValueTask CompleteOperation(
         ActivityExecutionContext context,
-        OperationOutput output
-    ) =>
+        OperationOutput output) =>
         Follow(context, Row(context), output.Value, [output.Outcome]);
 
     private async ValueTask OperationCompleted(ActivityCompletedContext completed)
@@ -294,8 +265,7 @@ public partial class WorkflowBlock
         using var authority = new OperationScope(
             context.ExecutionRunId(),
             context.Id,
-            context.CancellationToken
-        );
+            context.CancellationToken);
         Catalog catalog = context.GetRequiredService<Catalog>();
         (string Run, string Block, string Visit)? prior = catalog.CurrentBlock.Value;
         catalog.CurrentBlock.Value = (context.ExecutionRunId(), context.Activity.Id, context.Id);
@@ -315,8 +285,7 @@ public partial class WorkflowBlock
             )
             {
                 context.CreateBookmark(
-                    new CreateBookmarkArgs { BookmarkName = "Orux.RootCancellation" }
-            );
+                    new CreateBookmarkArgs { BookmarkName = "Orux.RootCancellation" });
                 return;
             }
             switch (result)
@@ -327,43 +296,36 @@ public partial class WorkflowBlock
                         string? pinned = context.GetProperty<string>("inferenceBinding");
                         if (pinned != null && pinned != binding)
                             throw new InvalidOperationException(
-                            "Inference binding changed during operation."
-                        );
+                            "Inference binding changed during operation.");
                         context.SetProperty("inferenceBinding", binding);
                     }
                     await ResumeChecked(
                         context,
                         Row(
-                        context
-                    ),
+                        context),
                         () => CompleteOperation(
                         context,
-                        success.Value
-                    )
-                    );
+                        success.Value));
                     break;
                 case OperationalFailure failure:
                     await Propagate(
                     context,
                     Row(
-                    context
-                ),
+                    context),
                     failure,
-                    true
-                ); break;
+                    true);
+                    break;
                 case OperationalCancelled cancelled:
                     await Propagate(
                     context,
                     Row(
-                    context
-                ),
+                    context),
                     cancelled,
-                    true
-                ); break;
+                    true);
+                    break;
                 default:
                     throw new InvalidOperationException(
-                    "Invalid native operation completion."
-                );
+                    "Invalid native operation completion.");
             }
         }
         finally

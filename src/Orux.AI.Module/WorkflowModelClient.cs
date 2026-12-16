@@ -27,11 +27,9 @@ internal sealed partial class WorkflowModel
         if (row.InferenceSettings?.ContainsKey("model") == true)
         {
             WorkflowDesign graph = catalog.DesignFor(
-                context.GetRequiredService<IBlockState>().BlockVersion(run)
-            )!;
+                context.GetRequiredService<IBlockState>().BlockVersion(run))!;
             if (!catalog.Models.Any(
-                profile => profile.Id == alias && WorkflowDesign.ModelAllowed(profile, graph.Id)
-            ))
+                profile => profile.Id == alias && WorkflowDesign.ModelAllowed(profile, graph.Id)))
                 throw new InvalidDataException("model_profile_unavailable");
             resources.DemandResource(run, "model", alias);
         }
@@ -54,8 +52,7 @@ internal sealed partial class WorkflowModel
         WorkflowRow row,
         string run,
         ActivityExecutionContext context,
-        IBlockState db
-    )
+        IBlockState db)
     {
         string provider = row.Provider!;
         string model = row.Model;
@@ -112,8 +109,7 @@ internal sealed partial class WorkflowModel
                     throw new InvalidDataException("inference_binding_changed");
                 context.SetProperty("inferenceBinding", serialized);
                 db.BlockEvent(run, row.Id, context.Id, "inference.bound", binding);
-            }
-        );
+            });
         if (row.StreamResponse)
         {
             if (!connections.Streaming(provider, model))

@@ -14,8 +14,7 @@ public abstract partial class CallableModelActivity
         ActivityExecutionContext c,
         WorkflowRow row,
         ModelTurn turn,
-        int round
-    )
+        int round)
     {
         string run = c.ExecutionRunId();
         Catalog catalog = c.GetRequiredService<Catalog>();
@@ -34,8 +33,7 @@ public abstract partial class CallableModelActivity
             if (row.Kind == "Intelligent Dispatch")
                 throw ValueSchema.Error(
                     "dispatch",
-                    "Select exactly one assigned callable workflow."
-                );
+                    "Select exactly one assigned callable workflow.");
             string text = response.LastOrDefault()?.Text ?? "";
             model.ValidateResult(row, text);
             if (checkpoint != null)
@@ -58,8 +56,7 @@ public abstract partial class CallableModelActivity
             Capacity.Check(
                 "checkpoint",
                 System.Text.Encoding.UTF8.GetByteCount(checkpoint),
-                Capacity.Current.ContextBytes
-            );
+                Capacity.Current.ContextBytes);
         }
         WorkflowCall[] batch = pending.Select(call => calls.Bind(call, round)).ToArray();
         string bookmark = WorkflowCall.WaitId(run, c.Id, round);
@@ -74,8 +71,7 @@ file sealed class ModelCalls(
     ActivityExecutionContext c,
     WorkflowRow row,
     string run,
-    Catalog catalog
-)
+    Catalog catalog)
 {
     private readonly Dictionary<string, CallableWorkflow> targets = (row.Tools ?? [])
         .Where(t => catalog.TryCallable(t, out _))
@@ -84,8 +80,7 @@ file sealed class ModelCalls(
             {
                 catalog.TryCallable(t, out CallableWorkflow? target);
                 return target!;
-            }
-        )
+            })
         .ToDictionary(t => t.Name);
     internal WorkflowCall Bind(FunctionCallContent call, int round)
     {
@@ -107,8 +102,7 @@ file sealed class ModelCalls(
             if (bound.Keys.Any(fields.ContainsKey))
                 throw ValueSchema.Error(
                     "arguments",
-                    "A model cannot supply workflow-owned arguments."
-                );
+                    "A model cannot supply workflow-owned arguments.");
             foreach ((string key, ValueBinding binding) in bound)
                 fields.Add(key, typed.ResolveValue(binding, values));
             args = JsonSerializer.SerializeToElement(fields);
@@ -117,7 +111,6 @@ file sealed class ModelCalls(
             round + "/" + call.CallId,
             target.Binding,
             target.Input.ToolInput(args),
-            delegation
-        );
+            delegation);
     }
 }

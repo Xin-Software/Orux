@@ -15,8 +15,7 @@ public sealed class ExecutionBoundary : DiagnosticAnalyzer
         "Use governed tool dispatch or native workflow invocation instead of {0}.",
         "Orux",
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
+        isEnabledByDefault: true);
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Rule];
@@ -32,8 +31,7 @@ public sealed class ExecutionBoundary : DiagnosticAnalyzer
             OperationKind.MethodReference,
             OperationKind.ObjectCreation,
             OperationKind.PropertyReference,
-            OperationKind.FieldReference
-        );
+            OperationKind.FieldReference);
     }
 
     private static void Check(OperationAnalysisContext context)
@@ -53,8 +51,7 @@ public sealed class ExecutionBoundary : DiagnosticAnalyzer
         string owner = $"{caller.ContainingNamespace}.{caller.ContainingType?.Name}";
         if (!Permitted(target, ns, member.Name, owner, caller))
             context.ReportDiagnostic(
-                Diagnostic.Create(Rule, context.Operation.Syntax.GetLocation(), member)
-            );
+                Diagnostic.Create(Rule, context.Operation.Syntax.GetLocation(), member));
     }
 
     private static bool Permitted(
@@ -62,8 +59,7 @@ public sealed class ExecutionBoundary : DiagnosticAnalyzer
         string ns,
         string method,
         string owner,
-        ISymbol caller
-    )
+        ISymbol caller)
     {
         string assembly = caller.ContainingAssembly.Name;
         if (ns.StartsWith("Microsoft.Mxc.", StringComparison.Ordinal))

@@ -37,8 +37,7 @@ public sealed partial class RunStore
                 KEY(visit,direction,port));
             CREATE TABLE IF NOT EXISTS block_values(run TEXT REFERENCES runs(id),name TEXT,value
             TEXT,PRIMARY KEY(run,name));
-            """
-        );
+            """);
     }
 
     /// <summary>Starts an activity visit and returns its occurrence number.</summary>
@@ -57,67 +56,54 @@ public sealed partial class RunStore
                 visit,
                 row.Id,
                 row.Title,
-                Now()
-            );
+                Now());
             writer.Changed(run);
             return Convert.ToInt32(
                 writer.Scalar(
                 "SELECT number FROM activity_occurrences WHERE visit=$0",
-                visit
-            )
-            );
-        }
-        );
+                visit));
+        });
 
     /// <summary>Records the input supplied to an activity visit.</summary>
     public void VisitInput(
         string visit,
         string field,
-        string value
-    ) => CaptureValue(
+        string value) => CaptureValue(
         visit,
         "input",
         field,
-        value
-    );
+        value);
 
     /// <summary>Records an activity output for the selected port and result case.</summary>
     public void VisitOutput(
         string visit,
         string output,
         string port = "result",
-        string resultCase = "success"
-    ) => CaptureValue(
+        string resultCase = "success") => CaptureValue(
         visit,
         "output",
         port,
         output,
-        resultCase
-    );
+        resultCase);
 
     private void CaptureValue(
         string visit,
         string direction,
         string port,
         string value,
-        string resultCase = "success"
-    ) => writer.Write(
+        string resultCase = "success") => writer.Write(
         () =>
     {
         if (writer.Scalar(
             "SELECT run FROM activity_occurrences WHERE visit=$0",
-            visit
-        ) is string run)
+            visit) is string run)
             writer.Changed(
-            run
-        );
+            run);
         CapturedEvidence evidence = EvidenceCapture.Capture(
             captureEvidence,
             Catalog.Secrets,
             JsonSerializer.Deserialize<JsonElement>(
-            value
-        )
-        );
+            value));
         return writer.Exec(
             """
             INSERT INTO occurrence_evidence VALUES($0,$1,$2,$3,$4,$5)
@@ -129,10 +115,8 @@ public sealed partial class RunStore
             port,
             evidence.Availability,
             evidence.Body,
-            resultCase
-        );
-    }
-    );
+            resultCase);
+    });
 
     /// <summary>Gets captured input or output evidence for an activity visit.</summary>
     public ValueEvidence EvidenceValue(
@@ -140,14 +124,12 @@ public sealed partial class RunStore
         string run,
         string occurrence,
         string direction,
-        string port
-    )
+        string port)
     {
         if (direction is not ("input" or "output") || port.Length is < 1 or > 128)
             throw new ApiError(
             422,
-            "invalid_evidence_reference"
-        );
+            "invalid_evidence_reference");
         lock (writer.Sync)
         {
             ActivityOccurrence observed = Occurrence(owner, run, occurrence);
@@ -160,32 +142,24 @@ public sealed partial class RunStore
                     port,
                     direction,
                     r.GetString(
-                    0
-                ),
+                    0),
                     r.IsDBNull(
-                    1
-                ) ? null : JsonSerializer.Deserialize<JsonElement>(
+                    1) ? null : JsonSerializer.Deserialize<JsonElement>(
                     r.GetString(
-                    1
-                )
-                ),
+                    1)),
                     r.GetString(
-                    2
-                ),
-                    contract
-                ),
+                    2),
+                    contract),
                 occurrence,
                 direction,
-                port
-            ).SingleOrDefault() ?? new(
+                port).SingleOrDefault() ?? new(
                     occurrence,
                     port,
                     direction,
                     "unavailable",
                     null,
                     null,
-                    contract
-                );
+                    contract);
         }
     }
 
@@ -199,29 +173,24 @@ public sealed partial class RunStore
         writer.Exec(
             "UPDATE occurrence_evidence SET availability='expired',value=NULL WHERE visit IN "
                 + "(SELECT visit FROM activity_occurrences WHERE run=$0)",
-            run
-        );
+            run);
         writer.Exec(
             "UPDATE local_calls SET result=NULL,evidence_availability='expired' WHERE run=$0",
-            run
-        );
+            run);
         writer.Exec(
             "UPDATE model_evidence SET availability='expired',parts=NULL WHERE attempt IN (SELECT "
                 + "id FROM attempts WHERE run=$0)",
-            run
-        );
+            run);
         writer.Changed(run);
         return 0;
-    }
-    );
+    });
 
 
     private JsonElement? EvidenceContract(
         string run,
         ActivityOccurrence observed,
         string direction,
-        string port
-    )
+        string port)
     {
         JsonElement? contract = null;
         WorkflowDesign? design = Catalog.DesignFor(BlockVersion(run));
@@ -230,13 +199,11 @@ public sealed partial class RunStore
         {
             var typed = new TypedWorkflow(design!, Catalog);
             if (direction == "output" && row.Routes.Any(
-                r => r.Id == port
-            ) && port is not ("operational" or "failed"))
+                r => r.Id == port) && port is not ("operational" or "failed"))
                 contract = typed.Output(row, port).Document;
             else if (direction == "input" && port == "input")
                 contract = typed.Input(
-                row
-            )?.Document;
+                row)?.Document;
         }
         return contract;
     }

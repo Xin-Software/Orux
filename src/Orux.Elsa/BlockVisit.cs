@@ -14,14 +14,12 @@ public partial class WorkflowBlock
         IBlockState db,
         WorkflowDesign graph,
         string run,
-        OperationalLookup values
-    )
+        OperationalLookup values)
     {
         internal async ValueTask Execute(
             WorkflowRow row,
             TypedWorkflow typed,
-            BlockDescriptor descriptor
-        )
+            BlockDescriptor descriptor)
         {
             var input = new VisitInput(c, db, row, typed, values);
             string text = input.Read();
@@ -63,13 +61,10 @@ public partial class WorkflowBlock
             // scheduling producer is the first completion, including an
             // operational case. Race never implicitly recovers a failure.
             (WorkflowRow Row, WorkflowRoute Route) contribution = typed!.RaceInputs(
-                row
-            ).Single(p => p.Row.Id == c.SchedulingActivityId);
+                row).Single(p => p.Row.Id == c.SchedulingActivityId);
             OperationalValue<JsonElement> operation = WorkflowValues.ReadOperational(
-                c
-            )(
-                TypedWorkflow.PortKey(contribution.Row, contribution.Route.Id)
-                )
+                c)(
+                TypedWorkflow.PortKey(contribution.Row, contribution.Route.Id))
                 ?? throw new InvalidDataException("Missing race contribution.");
             if (
                 operation is Successful<JsonElement>
@@ -83,9 +78,7 @@ public partial class WorkflowBlock
             c.WorkflowExecutionContext.SetProperty(
                 "Orux:Race:" + row.Id,
                 JsonSerializer.Serialize(
-                    new { visit = c.Id, source = contribution.Row.Id, port }
-                )
-            );
+                    new { visit = c.Id, source = contribution.Row.Id, port }));
             await WorkflowCancellation.Signal(c, graph, row);
             if (operation is Successful<JsonElement> value)
                 await Follow(c, row, value.Value.GetRawText(), [port]);
@@ -111,24 +104,21 @@ public partial class WorkflowBlock
                     {
                         BookmarkName = WorkflowCancellation.SettlementBookmark,
                         Callback = block.ResumeSettlement,
-                    }
-                );
+                    });
         }
 
         private async ValueTask ExecuteValue(
             WorkflowRow row,
             TypedWorkflow typed,
             string text,
-            BlockDescriptor descriptor
-        )
+            BlockDescriptor descriptor)
         {
             switch (row.Kind)
             {
                 case "Workflow Input":
                     JsonElement admitted = typed.ResolveValue(
                         new ValueBinding("reference", Source: "input"),
-                        values
-                    );
+                        values);
                     await Follow(c, row, admitted.GetRawText(), ["done"]);
                     return;
                 case "Return":
@@ -171,8 +161,7 @@ public partial class WorkflowBlock
             JsonElement right = row.Right == null ? default : typed.ResolveValue(row.Right, values);
             if (row.Right != null)
                 TypedWorkflow.Comparison(
-                typed.SourceSchema(row.Value!.Source!)
-            ).Validate(right, row.Id + ".right");
+                typed.SourceSchema(row.Value!.Source!)).Validate(right, row.Id + ".right");
             db.VisitInput(c.Id, "input", left.GetRawText());
             if (row.Right != null)
                 db.VisitInput(c.Id, "operand", right.GetRawText());
@@ -193,8 +182,7 @@ public partial class WorkflowBlock
             WorkflowRow row,
             TypedWorkflow typed,
             string text,
-            BlockDescriptor descriptor
-        )
+            BlockDescriptor descriptor)
         {
             if (graph.UsesExplicitScheduling && block.Operation != null && block is ModuleActivity)
             {
@@ -228,8 +216,7 @@ public partial class WorkflowBlock
                     c,
                     row,
                     "null",
-                    row.Kind == "Parallel" ? WorkflowDesign.Ports(row) : ["done"]
-                );
+                    row.Kind == "Parallel" ? WorkflowDesign.Ports(row) : ["done"]);
                 return;
             }
             throw new InvalidOperationException("Unsupported typed workflow activity.");
@@ -240,8 +227,7 @@ public partial class WorkflowBlock
             TypedWorkflow typed,
             string text,
             BlockDescriptor descriptor,
-            DynamicModuleActivity module
-        )
+            DynamicModuleActivity module)
         {
             (string Output, string Outcome) result = await module.InvokeAsync(c, text);
             bool declared = typed.ProjectsCallableOutcomes(row)
@@ -265,10 +251,8 @@ public partial class WorkflowBlock
                 row.Kind == "Text input"
                     ? []
                     : row.Routes.Where(
-                        r => r.Id is not ("failed" or "operational")
-                    ).Select(
-                        r => r.Id
-                    ).ToArray();
+                        r => r.Id is not ("failed" or "operational")).Select(
+                        r => r.Id).ToArray();
             db.StageQuestion(run, c.Id, row.Id, row.Kind, row.Title, text, options);
             c.CreateBookmark(block.Resume);
         }
@@ -279,8 +263,7 @@ public partial class WorkflowBlock
         IBlockState db,
         WorkflowDesign graph,
         string run,
-        OperationalLookup values
-    )
+        OperationalLookup values)
     {
         internal async ValueTask<WorkflowRow?> Resolve(WorkflowRow row)
         {
@@ -292,8 +275,7 @@ public partial class WorkflowBlock
             {
                 if (row.RecoveryInput != null && inputs.Contributions.All(
                     p => p.Id == "value" || p.Id.StartsWith("value:", StringComparison.Ordinal)
-                        || p.Id.StartsWith("execution.", StringComparison.Ordinal)
-                ))
+                        || p.Id.StartsWith("execution.", StringComparison.Ordinal)))
                     return Recover(c, graph, row, failure);
                 await Propagate(c, row, failure);
                 return null;
@@ -327,11 +309,9 @@ public partial class WorkflowBlock
                                 OperationalCancelled x => x.Evidence,
                                 _ => null,
                             },
-                        }
-                            )
+                        })
                             .ToArray(),
-                    }
-                );
+                    });
         }
 
         internal BlockDescriptor Authorize(WorkflowRow row)
@@ -343,9 +323,7 @@ public partial class WorkflowBlock
                 c.GetRequiredService<IResourceUse>().RecordResource(
                     run,
                     c.GetRequiredService<Catalog>().Resources.Single(
-                    r => r.Type == descriptor.GrantType && r.Id == descriptor.GrantId
-                )
-                );
+                    r => r.Type == descriptor.GrantType && r.Id == descriptor.GrantId));
             return descriptor;
         }
 
@@ -356,8 +334,7 @@ public partial class WorkflowBlock
             {
                 row = typed.ConfigureOperational(row, values);
                 c.GetRequiredService<Catalog>().Secrets.Reject(
-                    JsonSerializer.Serialize(row, WorkflowDesign.Json)
-                );
+                    JsonSerializer.Serialize(row, WorkflowDesign.Json));
                 c.SetProperty("configuredRow", JsonSerializer.Serialize(row, WorkflowDesign.Json));
             }
             if (graph.UsesExplicitScheduling)
@@ -371,8 +348,7 @@ file sealed class VisitInput(
     IBlockState db,
     WorkflowRow row,
     TypedWorkflow typed,
-    OperationalLookup values
-)
+    OperationalLookup values)
 {
     internal string Read()
     {
@@ -383,8 +359,7 @@ file sealed class VisitInput(
             value = WorkflowDesign.Human(row.Kind)
             ? typed.ResolveValue(
                 new ValueBinding("template", JsonSerializer.SerializeToElement(text)),
-                values
-            ).GetString()! : text;
+                values).GetString()! : text;
         else
         {
             JsonElement input = typed.ResolveValue(row.Value, values);
@@ -402,8 +377,7 @@ file sealed class VisitInput(
     {
         if (row.Kind == "Call workflow" && c.GetRequiredService<Catalog>().TryCallable(
             row.Tools![0],
-            out CallableWorkflow? callable
-        ))
+            out CallableWorkflow? callable))
             return callable.Input.Encode(input);
         bool human = WorkflowDesign.Human(row.Kind);
         bool managed = row.Kind is "Managed Agent" or "Managed Inference" or "Intelligent Dispatch";

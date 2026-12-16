@@ -9,13 +9,11 @@ internal static class MxcExecution
         ContainerRequest request,
         byte[] payload,
         CancellationToken cancellation,
-        ShellPreview? preview = null
-    ) => Supervise(
+        ShellPreview? preview = null) => Supervise(
         (stop, interrupt) => Execute(request, payload, stop, interrupt, cancellation, preview),
         TimeSpan.FromMilliseconds((double)request.TimeoutMs!),
         cancellation,
-        TimeSpan.FromSeconds(5)
-    );
+        TimeSpan.FromSeconds(5));
 
     // Native spawn, kill, wait and disposal can all block. The executing task retains
     // ownership if confirmation takes longer than the caller can wait.
@@ -23,8 +21,7 @@ internal static class MxcExecution
         Func<CancellationToken, Action, Task<ProcessObservation>> execute,
         TimeSpan timeout,
         CancellationToken cancellation,
-        TimeSpan grace
-    )
+        TimeSpan grace)
     {
         if (cancellation.IsCancellationRequested)
             throw new SandboxFailure("cancelled");
@@ -32,12 +29,10 @@ internal static class MxcExecution
         deadline.CancelAfter(timeout);
         var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using CancellationTokenRegistration signal = deadline.Token.Register(
-            () => stopping.TrySetResult()
-        );
+            () => stopping.TrySetResult());
         var stop = new CancellationTokenSource();
         Task<ProcessObservation> pending = Task.Run(
-            () => execute(stop.Token, () => stopping.TrySetResult())
-        );
+            () => execute(stop.Token, () => stopping.TrySetResult()));
         if (await Task.WhenAny(pending, stopping.Task) == pending)
         {
             stop.Dispose();
@@ -50,8 +45,7 @@ internal static class MxcExecution
                 _ = finished.Exception;
                 stop.Dispose();
             },
-            TaskScheduler.Default
-        );
+            TaskScheduler.Default);
         try
         {
             await settlement.WaitAsync(grace);
@@ -69,8 +63,7 @@ internal static class MxcExecution
         Stream stream,
         Action interrupt,
         ShellPreview? preview,
-        bool error
-    )
+        bool error)
     {
         byte[] bytes = new byte[PipeLimit + 1];
         int count = 0;
@@ -93,8 +86,7 @@ internal static class MxcExecution
         CancellationToken stop,
         Action interrupt,
         CancellationToken cancellation,
-        ShellPreview? preview
-    )
+        ShellPreview? preview)
     {
         if (cancellation.IsCancellationRequested)
             throw new SandboxFailure("cancelled");
@@ -112,8 +104,7 @@ internal static class MxcExecution
             catch (Exception)
             { /* Wait and pipe closure still required. */
             }
-        }
-        );
+        });
         Task<ReadOnlyMemory<byte>> stdout =
             ReadPipe(process.StandardOutput!, interrupt, preview, false);
         Task<ReadOnlyMemory<byte>> stderr =
@@ -144,8 +135,7 @@ internal static class MxcExecution
             result.ExitCode,
             output,
             errors,
-            timer.ElapsedMilliseconds
-        );
+            timer.ElapsedMilliseconds);
     }
 }
 

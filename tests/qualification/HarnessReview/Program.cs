@@ -31,20 +31,17 @@ var agent = new HarnessAgent(
                     "external",
                     "durable child",
                     JsonSerializer.Deserialize<JsonElement>(schema),
-                    null
-                ),
+                    null),
                 AIFunctionFactory.Create(
                     () =>
                     {
                         localCalls++;
                         return "local";
                     },
-                    "local"
-                )
+                    "local")
             ]
         }
-    }
-);
+    });
 AgentSession session = await agent.CreateSessionAsync();
 AgentResponse response = await agent.RunAsync("start", session);
 Console.WriteLine(
@@ -64,21 +61,16 @@ Console.WriteLine(
                 .Select(r => r.CallId)
                 .ToArray(),
             text = response.Text
-        }
-    )
-);
+        }));
 JsonElement checkpoint = await agent.SerializeSessionAsync(session);
 AgentSession restored = await agent.DeserializeSessionAsync(checkpoint);
 await agent.RunAsync(
     new ChatMessage(
         ChatRole.Tool,
-        [new FunctionResultContent("original", new { outcome = "accepted", value = "done" })]
-    ),
-    restored
-);
+        [new FunctionResultContent("original", new { outcome = "accepted", value = "done" })]),
+    restored);
 Console.WriteLine(
-    JsonSerializer.Serialize(new { requests = client.Requests, second = client.Second })
-);
+    JsonSerializer.Serialize(new { requests = client.Requests, second = client.Second }));
 
 sealed class Client : IChatClient
 {
@@ -88,8 +80,7 @@ sealed class Client : IChatClient
     public Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
-        CancellationToken cancellationToken = default
-    )
+        CancellationToken cancellationToken = default)
     {
         Requests++;
         if (Requests > 3)
@@ -104,17 +95,12 @@ sealed class Client : IChatClient
                             new FunctionCallContent(
                                 "original",
                                 "external",
-                                new Dictionary<string, object?>()
-                            ),
+                                new Dictionary<string, object?>()),
                             new FunctionCallContent(
                                 "local-id",
                                 "local",
-                                new Dictionary<string, object?>()
-                            )
-                        ]
-                    )
-                )
-            );
+                                new Dictionary<string, object?>())
+                        ])));
 
         Second = JsonSerializer.Serialize(messages);
         return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "finished")));
@@ -123,8 +109,7 @@ sealed class Client : IChatClient
     public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
-        CancellationToken cancellationToken = default
-    ) => throw new NotSupportedException();
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     public object? GetService(Type type, object? key = null) => null;
     public void Dispose() { }

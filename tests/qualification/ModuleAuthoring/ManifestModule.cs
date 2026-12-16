@@ -31,8 +31,7 @@ public sealed class CheckManifest : ModuleActivity<ManifestItem[], string>
     /// <summary>Validates artifact names, sizes, and total manifest size.</summary>
     protected override ValueTask<(string Result, string Outcome)> Evaluate(
         ActivityExecutionContext context,
-        ManifestItem[] input
-    )
+        ManifestItem[] input)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         long total = 0;
@@ -47,11 +46,9 @@ public sealed class CheckManifest : ModuleActivity<ManifestItem[], string>
             total += bytes;
         }
         if (names.Count == 0 && !AllowEmpty.Get(
-            context
-        ))
+            context))
             return ValueTask.FromResult(
-                ("Empty manifest", "Rejected")
-            );
+                ("Empty manifest", "Rejected"));
         return total <= MaximumBytes.Get(context)
             ? ValueTask.FromResult(($"Accepted {names.Count} artifacts, {total} bytes", "Accepted"))
             : ValueTask.FromResult(("Size limit exceeded", "Rejected"));
@@ -66,8 +63,7 @@ public sealed class PositiveCount : ModuleActivity<int, bool>
     /// <summary>Returns true when the count is greater than zero.</summary>
     protected override ValueTask<(bool Result, string Outcome)> Evaluate(
         ActivityExecutionContext context,
-        int input
-    ) =>
+        int input) =>
         ValueTask.FromResult((input > 0, "Done"));
 }
 
@@ -79,8 +75,7 @@ public sealed class CooperativeDelay : ModuleActivity<int, int>
     /// <summary>Waits for the requested duration or observes operation cancellation.</summary>
     protected override async ValueTask<(int Result, string Outcome)> Evaluate(
         ActivityExecutionContext context,
-        int input
-    )
+        int input)
     {
         await Task.Delay(input, OperationTokens.Token(context));
         return (input, "Done");
@@ -95,8 +90,7 @@ public sealed class SettlingDelay : ModuleActivity<int, int>
     /// <summary>Completes the delay without observing operation cancellation.</summary>
     protected override async ValueTask<(int Result, string Outcome)> Evaluate(
         ActivityExecutionContext context,
-        int input
-    )
+        int input)
     {
         // Simulate an operation which has already committed and cannot undo its completion.
         await Task.Delay(input);
@@ -112,8 +106,7 @@ public sealed class UnexpectedFault : ModuleActivity<int, int>
     /// <summary>Raises a qualification fault after a short delay.</summary>
     protected override async ValueTask<(int Result, string Outcome)> Evaluate(
         ActivityExecutionContext context,
-        int input
-    )
+        int input)
     {
         await Task.Delay(50);
         throw new InvalidOperationException("Qualification integrity fault");
@@ -159,8 +152,7 @@ public sealed class CountFindings : ModuleActivity<ReviewBatch, int>
     /// </summary>
     protected override ValueTask<(int Result, string Outcome)> Evaluate(
         ActivityExecutionContext context,
-        ReviewBatch input
-    ) =>
+        ReviewBatch input) =>
         input.Limit is { } limit && input.Findings.Length > limit
             ? throw new InvalidDataException("Batch exceeds configured limit.")
             : ValueTask.FromResult((input.Findings.Length, "Done"));
@@ -174,8 +166,7 @@ public sealed class UnsupportedDate : ModuleActivity<DateTime, bool>
     /// <summary>Returns success for the supplied input in the qualification fixture.</summary>
     protected override ValueTask<(bool Result, string Outcome)> Evaluate(
         ActivityExecutionContext context,
-        DateTime input
-    ) =>
+        DateTime input) =>
         ValueTask.FromResult((true, "Done"));
 }
 
@@ -191,16 +182,14 @@ public sealed class CheckLabel : ModuleActivity<ValidatedLabel, bool>
     /// <summary>Returns success for the supplied label in the qualification fixture.</summary>
     protected override ValueTask<(bool Result, string Outcome)> Evaluate(
         ActivityExecutionContext context,
-        ValidatedLabel input
-    ) =>
+        ValidatedLabel input) =>
         ValueTask.FromResult((true, "Done"));
 }
 
 internal sealed class ManifestModule(
     bool grant,
     bool unsupported = false,
-    bool unsupportedAttribute = false
-) : IOruxModule, IConfigurableModule
+    bool unsupportedAttribute = false) : IOruxModule, IConfigurableModule
 {
     public string Section => "manifest";
     public IReadOnlyDictionary<string, ModuleSetting> Settings { get; } =
@@ -210,16 +199,14 @@ internal sealed class ManifestModule(
                 "Manifest:Grant",
                 "boolean",
                 "Install the manifest-validator grant",
-                DefaultValue: "false"
-            )
+                DefaultValue: "false")
         };
 
     public void Configure(
         IServiceCollection services,
         Catalog catalog,
         string stateDirectory,
-        IConfiguration config
-    )
+        IConfiguration config)
     {
         if (grant || config.GetValue<bool>("Manifest:Grant"))
             catalog.AddResource(
@@ -228,9 +215,7 @@ internal sealed class ManifestModule(
                 "artifact-manifest",
                 1,
                 "v1",
-                "Validate artifact manifests"
-            )
-            );
+                "Validate artifact manifests"));
     }
 
     public void RegisterActivities(Elsa.Features.Services.IModule elsa)

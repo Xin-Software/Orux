@@ -48,13 +48,11 @@ public sealed partial class Execution
         Run run,
         IWorkflowInstanceStore instances,
         IWorkflowRuntime runtime,
-        CancellationToken stoppingToken
-    )
+        CancellationToken stoppingToken)
     {
         WorkflowInstance? found = await instances.FindAsync(
             new WorkflowInstanceFilter { Id = run.RunId },
-            stoppingToken
-        );
+            stoppingToken);
         if (found == null)
             return null;
         IWorkflowClient client = await runtime.CreateClientAsync(run.RunId);
@@ -65,14 +63,12 @@ public sealed partial class Execution
         Run run,
         WorkflowState state,
         IServiceProvider services,
-        CancellationToken stoppingToken
-    )
+        CancellationToken stoppingToken)
     {
         if (!state.Bookmarks.Any(b => BackgroundBookmark(run, b)))
             return false;
         if (state.DefinitionVersionId == run.WorkflowVersion && store.PolicyCurrent(
-            run
-        ) && MatchCalls(run, state.Bookmarks) &&
+            run) && MatchCalls(run, state.Bookmarks) &&
             await PendingBackgroundReceipts(run, state.Bookmarks, services, stoppingToken))
         {
             // Elsa owns completion delivery. Never replay the operation.
@@ -97,8 +93,7 @@ public sealed partial class Execution
 
     private bool ReadyToResume(Run run, WorkflowState state) =>
         SettlementReady(run, state.Bookmarks) || state.Bookmarks.Any(
-            b => OperationReady(run, b) || ReceiptReady(run, b)
-        );
+            b => OperationReady(run, b) || ReceiptReady(run, b));
 
     private bool RecoverRunning(Run run, WorkflowState state)
     {
@@ -148,16 +143,14 @@ public sealed partial class Execution
         Run run,
         IEnumerable<Bookmark> bookmarks,
         IServiceProvider services,
-        CancellationToken ct
-    )
+        CancellationToken ct)
     {
         IBookmarkQueueStore queue = services.GetRequiredService<IBookmarkQueueStore>();
         foreach (Bookmark? bookmark in bookmarks.Where(b => BackgroundBookmark(run, b)))
             if (await queue.FindAsync(
                 new Elsa.Workflows.Runtime.Filters.BookmarkQueueFilter
                 { WorkflowInstanceId = run.RunId, BookmarkId = bookmark.Id },
-                ct
-            ) == null)
+                ct) == null)
                 return false;
         return true;
     }

@@ -15,8 +15,7 @@ public sealed class DynamicType : DiagnosticAnalyzer
         "Replace dynamic with a statically checked type.",
         "Orux",
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true
-    );
+        isEnabledByDefault: true);
 
     /// <inheritdoc />
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [Rule];
@@ -35,8 +34,7 @@ public sealed class DynamicType : DiagnosticAnalyzer
             return;
         SymbolInfo info = context.SemanticModel.GetSymbolInfo(
             context.Node,
-            context.CancellationToken
-        );
+            context.CancellationToken);
         if (info.Symbol is IDynamicTypeSymbol)
             context.ReportDiagnostic(Diagnostic.Create(Rule, context.Node.GetLocation()));
     }

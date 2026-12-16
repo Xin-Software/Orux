@@ -54,8 +54,7 @@ public sealed record ToolDescriptor(
     int TimeoutSeconds,
     bool RequiresApproval = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    int ContractVersion = 2
-)
+    int ContractVersion = 2)
 {
     internal bool Exposes(string path)
     {
@@ -80,8 +79,7 @@ public sealed record PinnedToolContract(
     JsonElement Input,
     JsonElement Output,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-        bool Background = false
-);
+        bool Background = false);
 
 /// <summary>Exposes a tool registered for workflow invocation.</summary>
 public interface IRegisteredTool
@@ -99,21 +97,18 @@ public interface IRegisteredTool
         JsonElement arguments,
         string run,
         IToolOperations ledger,
-        CancellationToken cancellation
-    );
+        CancellationToken cancellation);
 
     /// <summary>Invokes the tool and validates the JSON arguments and result.</summary>
     async Task<JsonElement> InvokeValueAsync(
         JsonElement arguments,
         string run,
         IToolOperations ledger,
-        CancellationToken cancellation
-    )
+        CancellationToken cancellation)
     {
         ValueSchema.Compile(Descriptor.InputSchema).Validate(arguments, Descriptor.Name + ".input");
         JsonElement result = JsonSerializer.Deserialize<JsonElement>(
-            await InvokeAsync(arguments, run, ledger, cancellation)
-        );
+            await InvokeAsync(arguments, run, ledger, cancellation));
         ValueSchema.Compile(Descriptor.OutputSchema).Validate(result, Descriptor.Name + ".output");
         return result;
     }
@@ -138,8 +133,7 @@ public sealed class NativeTool : IRegisteredTool
         CallValue output,
         string workspace,
         string network,
-        Func<JsonElement, string, IToolOperations, CancellationToken, Task<string>> invoke
-    )
+        Func<JsonElement, string, IToolOperations, CancellationToken, Task<string>> invoke)
     {
         this.input = input;
         this.output = output;
@@ -155,8 +149,7 @@ public sealed class NativeTool : IRegisteredTool
             workspace,
             network,
             0,
-            ContractVersion: 2
-        );
+            ContractVersion: 2);
         Resource = resource with { Capabilities = Descriptor };
     }
 
@@ -168,8 +161,7 @@ public sealed class NativeTool : IRegisteredTool
         JsonElement arguments,
         string run,
         IToolOperations ledger,
-        CancellationToken cancellation
-    )
+        CancellationToken cancellation)
     {
         ValidateInput(arguments);
         ledger.DemandResource(run, Resource.Type, Resource.Id);

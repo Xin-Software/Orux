@@ -4,5 +4,4 @@ using Orux.AI;
 
 await HostApplication.RunAsync(
     args,
-    modules: [new LocalToolsModule(), new DelegationModule(), new AiModule()]
-);
+    modules: [new LocalToolsModule(), new DelegationModule(), new AiModule()]);

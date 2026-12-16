@@ -12,14 +12,11 @@ namespace Orux.Tests;
 public sealed class OperationalValueTests
 {
     private static T RoundTrip<T>(
-        T value
-    ) => JsonSerializer.Deserialize<T>(
+        T value) => JsonSerializer.Deserialize<T>(
         JsonSerializer.Serialize(
         value,
-        WorkflowDesign.Json
-    ),
-        WorkflowDesign.Json
-    )!;
+        WorkflowDesign.Json),
+        WorkflowDesign.Json)!;
 
     /// <summary>Checks that successful values round-trip as the original JSON value.</summary>
     [Theory]
@@ -34,19 +31,14 @@ public sealed class OperationalValueTests
     {
         OperationalValue<JsonElement> value = new Successful<JsonElement>(
             JsonSerializer.Deserialize<JsonElement>(
-            json
-        )
-        );
+            json));
         OperationalValue<JsonElement> restored = RoundTrip(value);
         Assert.True(restored is Successful<JsonElement>);
         Assert.True(
             JsonElement.DeepEquals(
             JsonSerializer.Deserialize<JsonElement>(
-            json
-        ),
-            ((Successful<JsonElement>)restored.Value!).Value
-        )
-        );
+            json),
+            ((Successful<JsonElement>)restored.Value!).Value));
     }
 
     /// <summary>Distinguishes failure-shaped JSON data from operational failure.</summary>
@@ -86,18 +78,14 @@ public sealed class OperationalValueTests
         Assert.Throws<JsonException>(
             () => JsonSerializer.Deserialize<OperationalValue<int>>(
             json,
-            WorkflowDesign.Json
-        )
-        );
+            WorkflowDesign.Json));
 
     /// <summary>Distinguishes a missing value from successful null or zero values.</summary>
     [Fact]
     public void DefaultUnionIsMissingNotSuccessfulNullOrZero() =>
         Assert.Throws<JsonException>(
             () => JsonSerializer.Serialize(
-            default(OperationalValue<int>)
-        )
-        );
+            default(OperationalValue<int>)));
 
     /// <summary>
     /// Checks that unsuccessful inputs retain their evidence and bypass execution.
@@ -108,26 +96,20 @@ public sealed class OperationalValueTests
         var failure = new OperationalFailure("conversion", "Cannot convert", new("run", "visit"));
         OperationalValue<int> failed = failure;
         static ValueTask<OperationalValue<string>> Forbidden(
-            int _
-        ) => throw new Exception(
-            "Must not dispatch"
-        );
+            int _) => throw new Exception(
+            "Must not dispatch");
         OperationalValue<string> first = await FunctionalBinding.Bind(failed, Forbidden);
         OperationalValue<bool> second = await FunctionalBinding.Bind<string, bool>(
             first,
             _ => throw new Exception(
-            "Must not dispatch"
-        )
-        );
+            "Must not dispatch"));
         Assert.Same(failure, second.Value);
         var cancellation = new OperationalCancelled("source", new("run", "visit"));
         OperationalValue<string> cancelled = await FunctionalBinding.Bind<int, string>(
             cancellation,
             Forbidden,
             _ => throw new Exception(
-            "Cannot recover cancellation"
-        )
-        );
+            "Cannot recover cancellation"));
         Assert.Same(cancellation, cancelled.Value);
     }
 
@@ -141,17 +123,12 @@ public sealed class OperationalValueTests
             _ => throw new Exception(),
             _ => ValueTask.FromResult<OperationalValue<string>>(
                 new Successful<string>(
-                "recovered"
-            )
-            )
-        );
+                "recovered")));
         Assert.Equal("recovered", Assert.IsType<Successful<string>>(recovered.Value).Value);
         await Assert.ThrowsAsync<InvalidOperationException>(
             async () => await FunctionalBinding.Bind<int, string>(
             new Successful<int>(0),
-            _ => throw new InvalidOperationException("integrity fault")
-        )
-        );
+            _ => throw new InvalidOperationException("integrity fault")));
     }
     /// <summary>
     /// Verifies deterministic resolution and preserves unsuccessful contributions.
@@ -165,16 +142,13 @@ public sealed class OperationalValueTests
         OperationalInput[] inputs = [new(
             "b",
             true,
-            second
-        ), new(
+            second), new(
             "a",
             true,
-            first
-        ), new(
+            first), new(
             "c",
             true,
-            cancelled
-        )];
+            cancelled)];
         foreach (OperationalInput[]? ordered in new[] { inputs, inputs.Reverse().ToArray() })
         {
             BoundInputs result = FunctionalInputs.Resolve(ordered);
@@ -196,20 +170,14 @@ public sealed class OperationalValueTests
                 true,
                 new Successful<JsonElement>(
                 JsonSerializer.SerializeToElement<object?>(
-                null
-            )
-            )
-            ),
+                null))),
             new("zero", true, new Successful<JsonElement>(JsonSerializer.SerializeToElement(0))),
             new(
                 "false",
                 true,
                 new Successful<JsonElement>(
                 JsonSerializer.SerializeToElement(
-                false
-            )
-            )
-            )];
+                false)))];
         BoundInputs result = FunctionalInputs.Resolve(inputs);
         Successful<IReadOnlyDictionary<string, JsonElement>> success =
             Assert.IsType<Successful<IReadOnlyDictionary<string, JsonElement>>>(result.Value.Value);
@@ -223,19 +191,13 @@ public sealed class OperationalValueTests
             [new(
             "required",
             true,
-            null
-        )]
-        )
-        );
+            null)]));
         Assert.Throws<InvalidDataException>(
             () => FunctionalInputs.Resolve(
             [new(
             "unset",
             false,
-            default(OperationalValue<JsonElement>)
-        )]
-        )
-        );
+            default(OperationalValue<JsonElement>))]));
     }
 
     /// <summary>Propagates failures through property bindings before property access.</summary>
@@ -252,13 +214,10 @@ public sealed class OperationalValueTests
             kind,
             Source: "upstream",
             Property: "missing",
-            Fallback: kind == "coalesce" ? new("reference", Source: "fallback") : null
-        );
+            Fallback: kind == "coalesce" ? new("reference", Source: "fallback") : null);
         OperationalValue<JsonElement> result = binding.ResolveOperational(
             key => key == "upstream" ? failure : throw new Exception(
-            "Fallback must not recover failure"
-        )
-        );
+            "Fallback must not recover failure"));
         Assert.Same(failure, result.Value);
     }
 
@@ -274,27 +233,21 @@ public sealed class OperationalValueTests
             {
                 ["b"] = new("reference", Source: "failure"),
                 ["a"] = new("reference", Source: "cancelled")
-            }
-        );
+            });
         OperationalValue<JsonElement> result = objectBinding.ResolveOperational(
-            key => key == "failure" ? failure : cancelled
-        );
+            key => key == "failure" ? failure : cancelled);
         Assert.Same(failure, result.Value);
         var template = new ValueBinding(
             "template",
             JsonSerializer.SerializeToElement(
-            "Value: {{upstream}}"
-        )
-        );
+            "Value: {{upstream}}"));
         Assert.Same(failure, template.ResolveOperational(_ => failure).Value);
         var convert = new ValueBinding(
             "convert",
             From: new(
             "reference",
-            Source: "upstream"
-        ),
-            To: "integer"
-        );
+            Source: "upstream"),
+            To: "integer");
         Assert.Same(failure, convert.ResolveOperational(_ => failure).Value);
         var array = new ValueBinding("array", Items: [new("reference", Source: "upstream")]);
         Assert.Same(cancelled, array.ResolveOperational(_ => cancelled).Value);
@@ -310,14 +263,11 @@ public sealed class OperationalValueTests
             Property: "value",
             Fallback: new(
             "reference",
-            Source: "fallback"
-        )
-        );
+            Source: "fallback"));
         OperationalValue<JsonElement> value = binding.ResolveOperational(
             key => key == "parent"
             ? new Successful<JsonElement>(JsonSerializer.Deserialize<JsonElement>("{\"value\":0}"))
-            : throw new Exception("Unused fallback")
-        );
+            : throw new Exception("Unused fallback"));
         Assert.Equal(0, Assert.IsType<Successful<JsonElement>>(value.Value).Value.GetInt32());
         var failure = new OperationalFailure("fallback", "Fallback failed");
         Assert.Same(
@@ -326,11 +276,7 @@ public sealed class OperationalValueTests
             key => key == "parent"
             ? new Successful<JsonElement>(
                 JsonSerializer.Deserialize<JsonElement>(
-                "{}"
-            )
-            ) : failure
-        ).Value
-        );
+                "{}")) : failure).Value);
     }
 
     /// <summary>Preserves operational case tags when restoring a native Elsa checkpoint.</summary>
@@ -348,9 +294,7 @@ public sealed class OperationalValueTests
             new Successful<JsonElement>(JsonSerializer.Deserialize<JsonElement>("null")),
             new Successful<JsonElement>(
                 JsonSerializer.Deserialize<JsonElement>(
-                "{\"code\":\"application\",\"message\":\"Not an operational failure\"}"
-            )
-            ),
+                "{\"code\":\"application\",\"message\":\"Not an operational failure\"}")),
             new OperationalFailure("failure", "Safe message", new("run", "visit")),
             new OperationalCancelled("source", new("run", "visit"))];
         foreach (OperationalValue<JsonElement> value in cases)
@@ -360,21 +304,16 @@ public sealed class OperationalValueTests
                 new Dictionary<string, OperationalValue<JsonElement>>
                 {
                     [
-                "port"
-            ] = value
+                "port"] = value
                 },
-                WorkflowDesign.Json
-            );
+                WorkflowDesign.Json);
             string restoredCheckpoint = serializer.Deserialize<string>(
                 serializer.Serialize(
-                checkpoint
-            )
-            );
+                checkpoint));
             Dictionary<string, OperationalValue<JsonElement>> restoredValues =
                 JsonSerializer.Deserialize<Dictionary<string, OperationalValue<JsonElement>>>(
                     restoredCheckpoint,
-                    WorkflowDesign.Json
-                )!;
+                    WorkflowDesign.Json)!;
             OperationalValue<JsonElement> restored = restoredValues["port"];
             Assert.Equal(value.Value!.GetType(), restored.Value!.GetType());
             Assert.Equal(
@@ -383,12 +322,9 @@ public sealed class OperationalValueTests
                 new Dictionary<string, OperationalValue<JsonElement>>
                 {
                     [
-                "port"
-            ] = restored
+                "port"] = restored
                 },
-                WorkflowDesign.Json
-            )
-            );
+                WorkflowDesign.Json));
         }
     }
 
@@ -400,8 +336,7 @@ public sealed class OperationalValueTests
     {
         JsonElement schema = JsonSerializer.Deserialize<JsonElement>(
             "{\"type\":\"object\",\"properties\":{\"count\":{\"type\":\"integer\"}},"
-                + "\"required\":[\"count\"],\"additionalProperties\":false}"
-        );
+                + "\"required\":[\"count\"],\"additionalProperties\":false}");
         var graph = new WorkflowDesign(
             "test",
             "Test",
@@ -412,10 +347,7 @@ public sealed class OperationalValueTests
             [new(
             "value",
             "run",
-            schema
-        )]
-        )
-        );
+            schema)]));
         var typed = new TypedWorkflow(graph, new Catalog());
         var failure = new OperationalFailure("upstream", "Original failure");
         var binding = new ValueBinding("reference", Source: "vars.value.count");
@@ -426,31 +358,22 @@ public sealed class OperationalValueTests
             new Dictionary<string, OperationalValue<JsonElement>>
             {
                 [
-            "vars.value"
-        ] = failure
-            }
-        ).Value
-        );
+            "vars.value"] = failure
+            }).Value);
         OperationalValue<JsonElement> value = typed.ResolveOperational(
             binding,
             new Dictionary<string, OperationalValue<JsonElement>>
             {
                 [
-                "vars.value"
-            ] = new Successful<JsonElement>(
+                "vars.value"] = new Successful<JsonElement>(
                 JsonSerializer.Deserialize<JsonElement>(
-                "{\"count\":42}"
-            )
-            )
-            }
-        );
+                "{\"count\":42}"))
+            });
         Assert.Equal(42, Assert.IsType<Successful<JsonElement>>(value.Value).Value.GetInt32());
         Assert.Throws<InvalidDataException>(
             () => typed.ResolveOperational(
             binding,
-            new Dictionary<string, OperationalValue<JsonElement>>()
-        )
-        );
+            new Dictionary<string, OperationalValue<JsonElement>>()));
     }
 
     /// <summary>
@@ -467,9 +390,7 @@ public sealed class OperationalValueTests
             [],
             Data: new(
             2,
-            [new("first", "run", schema), new("second", "run", schema)]
-        )
-        );
+            [new("first", "run", schema), new("second", "run", schema)]));
         var typed = new TypedWorkflow(graph, new Catalog());
         var first = new OperationalFailure("first", "First failure", new("run", "first-visit"));
         var second = new OperationalCancelled("cancel", new("run", "second-visit"));
@@ -479,21 +400,16 @@ public sealed class OperationalValueTests
             {
                 ["array"] = new("array", Items: [new("reference", Source: "vars.second")]),
                 [
-                "object"
-            ] = new(
+                "object"] = new(
                 "object",
                 Properties: new()
                 {
                     [
-                "value"
-            ] = new(
+                "value"] = new(
                 "reference",
-                Source: "vars.first"
-            )
-                }
-            )
-            }
-        );
+                Source: "vars.first")
+                })
+            });
         var observed = new Dictionary<string, OperationalValue<JsonElement>>();
         OperationalValue<JsonElement> result = typed.ResolveOperational(
             binding,
@@ -502,8 +418,7 @@ public sealed class OperationalValueTests
                 ["vars.first"] = first,
                 ["vars.second"] = second
             },
-            (source, value) => observed.Add(source, value)
-        );
+            (source, value) => observed.Add(source, value));
         Assert.Same(first, result.Value);
         Assert.Same(first, observed["vars.first"].Value);
         Assert.Same(second, observed["vars.second"].Value);

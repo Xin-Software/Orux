@@ -11,16 +11,16 @@ public sealed partial class RunStore
         string workflow,
         string? draftVersion = null,
         string? workspaceId = null,
-        string? environmentId = null
-    ) => writer.Write(() => NewSession(owner, workflow, draftVersion, workspaceId, environmentId));
+        string? environmentId = null) =>
+            writer.Write(
+                () => NewSession(owner, workflow, draftVersion, workspaceId, environmentId));
 
     private RunSession NewSession(
         string owner,
         string workflow,
         string? draftVersion,
         string? workspaceId,
-        string? environmentId
-    )
+        string? environmentId)
     {
         if (workflow.Length > 0 && draftVersion == null)
             Catalog.Version(workflow);
@@ -31,8 +31,7 @@ public sealed partial class RunStore
             "INSERT INTO sessions(id,owner,workflow) VALUES($0,$1,$2)",
             id,
             owner,
-            workflow
-        );
+            workflow);
         if (draftVersion != null)
             writer.Exec("INSERT INTO draft_sessions VALUES($0,$1)", id, draftVersion);
         if (environmentId != null)
@@ -52,8 +51,7 @@ public sealed partial class RunStore
                 "INSERT INTO session_environments VALUES($0,$1,$2)",
                 id,
                 environmentId,
-                resource.Revision
-            );
+                resource.Revision);
         }
         if (workspaceId != null)
         {
@@ -66,8 +64,7 @@ public sealed partial class RunStore
                 "INSERT INTO session_workspaces VALUES($0,$1,$2)",
                 id,
                 workspaceId,
-                environment.Revision
-            );
+                environment.Revision);
         }
         return Session(owner, id);
     }
@@ -109,8 +106,7 @@ public sealed partial class RunStore
                         : new SessionRunSummary(r.GetString(8), r.GetString(9), r.GetString(10)),
                 },
                 owner,
-                archived
-            );
+                archived);
     }
 
     /// <summary>Returns a session owned by the given subject.</summary>
@@ -121,8 +117,7 @@ public sealed partial class RunStore
                 SessionColumns + " " + SessionTables + " WHERE s.owner=$0 AND s.id=$1",
                 ReadSession,
                 owner,
-                id
-            )
+                id)
                 .SingleOrDefault() ?? throw new ApiError(404, "unknown_session");
     }
 
@@ -140,8 +135,7 @@ public sealed partial class RunStore
         AND r.state='uncertain'
         """,
         owner,
-        session
-    ) as string;
+        session) as string;
 
     /// <summary>Releases an uncertain execution without replaying or settling it.</summary>
     public Run ContinueSession(string owner, string session, string run) => writer.Write(
@@ -150,22 +144,20 @@ public sealed partial class RunStore
             if (BlockingRun(owner, session) != run)
                 throw new ApiError(409, "session_blocker_changed");
             if (CheckoutTree(run).Any(
-                member => member.Busy || !IsTerminal(member.State) || Active.HasOperation(member.Id)
-            ))
+                member => member.Busy
+                    || !IsTerminal(member.State) || Active.HasOperation(member.Id)))
                 throw new ApiError(409, "execution_still_active");
             ReleaseCheckout(run);
             RetireContexts(run);
             return Get(owner, run);
-        }
-    );
+        });
 
     /// <summary>Updates the title or archived status of a session.</summary>
     public RunSession LabelSession(
         string owner,
         string id,
         string? title,
-        bool? archived
-    ) => writer.Write(
+        bool? archived) => writer.Write(
         () =>
     {
         RunSession current = Session(owner, id);
@@ -180,11 +172,9 @@ public sealed partial class RunStore
                 + "SET title=excluded.title,archived=excluded.archived",
             id,
             title?.Trim() ?? current.Title,
-            archived ?? current.Archived
-        );
+            archived ?? current.Archived);
         return Session(owner, id);
-    }
-    );
+    });
 
     private RunSession ReadSession(Microsoft.Data.Sqlite.SqliteDataReader r)
     {
@@ -209,8 +199,7 @@ public sealed partial class RunStore
                     ?.Rows.Any(
                         row =>
                         row.Tools?.Any(t => t is "list_files" or "read_file" or "write_file")
-                        == true
-                    ) == true,
+                        == true) == true,
         };
     }
 
@@ -232,8 +221,7 @@ public sealed partial class RunStore
         WHERE run=$0 AND state='resolved' ORDER BY rowid
         """,
         r => new AnsweredQuestion(r.GetString(0), r.GetString(1)),
-        run
-    );
+        run);
 
     /// <summary>Returns recent runs and tool summaries for the session.</summary>
     public object Transcript(string owner, string id)
@@ -290,8 +278,7 @@ public sealed partial class RunStore
                 },
                 id,
                 owner,
-                BuiltInTools.Shell
-            );
+                BuiltInTools.Shell);
         }
     }
 
@@ -301,8 +288,7 @@ public sealed partial class RunStore
         lock (writer.Sync)
             return writer.Scalar(
                 "SELECT workflow FROM preferences WHERE owner=$0",
-                owner
-            ) as string;
+                owner) as string;
     }
 
     /// <summary>Sets or clears the owner’s default workflow.</summary>
@@ -315,11 +301,9 @@ public sealed partial class RunStore
             "INSERT INTO preferences VALUES($0,$1) ON CONFLICT(owner) DO UPDATE "
                 + "SET workflow=excluded.workflow",
             owner,
-            workflow
-        );
+            workflow);
         return workflow;
-    }
-    );
+    });
 
     private sealed record AgentCheckpoint(string Binding, string Value);
 
@@ -331,8 +315,7 @@ public sealed partial class RunStore
                 writer.Scalar("SELECT workflow FROM runs WHERE id=$0", run),
                 BlockVersion(run),
                 activity,
-    }
-        );
+    });
 
     /// <summary>Reads the activity checkpoint for the selected model.</summary>
     public string? Checkpoint(string run, string activity, string binding)
@@ -356,8 +339,7 @@ public sealed partial class RunStore
         if (
             writer.Scalar(
                 "SELECT 1 FROM contexts JOIN runs USING(id) WHERE id=$0 AND state='running'",
-                run
-            ) == null
+                run) == null
         )
             return 0;
         Checkpoint(run, activity, binding);
@@ -365,10 +347,8 @@ public sealed partial class RunStore
         Capacity.Check(
             "checkpoint",
             System.Text.Encoding.UTF8.GetByteCount(value),
-            Capacity.Current.ContextBytes
-    );
+            Capacity.Current.ContextBytes);
         WriteContext(ContextId(run), CheckpointKey(run, activity), "checkpoint", serialized);
         return 1;
-    }
-        );
+    });
 }

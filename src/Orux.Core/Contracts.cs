@@ -27,8 +27,7 @@ public sealed record Run(
     string State,
     string CreatedAt,
     [property: JsonIgnore] string? Result,
-    string? SessionId
-)
+    string? SessionId)
 {
     /// <summary>Gets the typed result when present or the legacy text result.</summary>
     [JsonPropertyName("result")]
@@ -43,14 +42,12 @@ public sealed record Run(
 
     /// <summary>Gets the resource ownership status for this run.</summary>
     [System.Text.Json.Serialization.JsonIgnore(
-        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
-    )]
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CheckoutStatus? Checkout { get; init; }
 
     /// <summary>Indicates that the result exceeds the list preview limit.</summary>
     [System.Text.Json.Serialization.JsonIgnore(
-        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault
-    )]
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool ResultOmitted { get; init; }
 
     /// <summary>Gets the diagnostic reason associated with the run state.</summary>
@@ -83,8 +80,7 @@ public sealed record Decision(
     string ExpiresAt,
     string Kind,
     string Description,
-    string CreatedAt
-)
+    string CreatedAt)
 {
     /// <summary>Gets the session that started the root execution, when present.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -111,8 +107,7 @@ public sealed record Decision(
 
     /// <summary>Indicates that the response exceeds the preview limit.</summary>
     [System.Text.Json.Serialization.JsonIgnore(
-        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault
-    )]
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool ResponseOmitted { get; init; }
 
     /// <summary>Gets the operation associated with this interaction, when present.</summary>
@@ -146,10 +141,8 @@ public static class Fields
 
     /// <summary>Validates an idempotency key and returns its original value.</summary>
     public static string Key(
-        string? key
-    ) => key is { Length: > 0 and <= 128 } && key.All(
-        c => c is >= '!' and <= '~'
-    )
+        string? key) => key is { Length: > 0 and <= 128 } && key.All(
+        c => c is >= '!' and <= '~')
         ? key : throw new ApiError(422, "invalid_idempotency_key");
 
     /// <summary>Reads an optional string field and validates its length.</summary>
@@ -174,8 +167,7 @@ public static class Fields
             || value < 0)
             throw new ApiError(
             422,
-            "invalid_" + name
-        );
+            "invalid_" + name);
         return value;
     }
 }
@@ -191,5 +183,4 @@ public sealed record ModelChoice(
     string Provider,
     string Model,
     string Revision,
-    string[] Workflows
-);
+    string[] Workflows);

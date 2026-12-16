@@ -13,8 +13,7 @@ public sealed partial class RunStore
             "UPDATE block_questions SET state='cancelled' " +
             "WHERE run=$0 AND visit=$1 AND state IN ('staged','pending')",
             run,
-            visit
-        ) > 0)
+            visit) > 0)
             writer.DescendantProjectionChanged(run);
         foreach ((string Id, string State) child in writer.Rows(
             "SELECT child,state FROM invocations JOIN runs ON id=child " +
@@ -22,8 +21,7 @@ public sealed partial class RunStore
             "AND state IN ('queued','running','resuming','suspended')",
             r => (Id: r.GetString(0), State: r.GetString(1)),
             run,
-            visit
-        ))
+            visit))
         {
             CloseInteraction(child.Id, "cancelled");
             Change(child.Id, child.State == "queued" ? "cancelled" : "cancelling");
@@ -33,8 +31,7 @@ public sealed partial class RunStore
         // remains independently tracked by HasUnsettledChildren, including uncertain effects.
         writer.Exec("UPDATE invocations SET consumed=1 WHERE parent=$0 AND visit=$1", run, visit);
         return 0;
-    }
-    );
+    });
 
     /// <summary>Gets the workflow version used by the run.</summary>
     public string BlockVersion(string run)
@@ -51,32 +48,26 @@ public sealed partial class RunStore
             int inserted = writer.Exec(
                 "INSERT OR IGNORE INTO block_values VALUES($0,'reply.visit',$1)",
                 run,
-                visit
-            );
+                visit);
             string? priorVisit = writer.Scalar(
                 "SELECT value FROM block_values WHERE run=$0 AND name='reply.visit'",
-                run
-            ) as string;
+                run) as string;
             string? priorOutcome = writer.Scalar(
                 "SELECT value FROM block_values WHERE run=$0 AND name='reply.outcome'",
-                run
-            ) as string;
+                run) as string;
             if (priorVisit != visit)
                 throw new InvalidDataException("competing_replies");
             if (inserted == 0 && priorOutcome != outcome)
                 throw new InvalidDataException(
-                "terminal_outcome_conflict"
-            );
+                "terminal_outcome_conflict");
             if (outcome != null)
                 writer.Exec(
                 "INSERT OR IGNORE INTO block_values VALUES($0,'reply.outcome',$1)",
                 run,
-                outcome
-            );
+                outcome);
             writer.ChildProjectionChanged(run);
             return 0;
-        }
-        );
+        });
 
     private string? PriorMutation(string run, string visit, string key)
     {
@@ -85,8 +76,7 @@ public sealed partial class RunStore
             "SELECT variable,value FROM mutation_receipts WHERE run=$0 AND visit=$1",
             row => (Variable: row.GetString(0), Value: row.GetString(1)),
             run,
-            visit
-        ).SingleOrDefault() switch
+            visit).SingleOrDefault() switch
         {
             (null, _) => null,
             (_, "") => throw new InvalidDataException("mutation_receipt_retired"),
@@ -101,8 +91,7 @@ public sealed partial class RunStore
         string visit,
         WorkflowVariable variable,
         JsonElement operand,
-        bool add
-    ) => writer.Write(
+        bool add) => writer.Write(
         () =>
     {
         if (PriorMutation(run, visit, variable.Key) is string prior)
@@ -121,8 +110,7 @@ public sealed partial class RunStore
                         : writer.Scalar(
             "SELECT value FROM block_values WHERE run=$0 AND name=$1",
             run,
-            variable.Key
-        ) as string
+            variable.Key) as string
                 ) ?? throw new InvalidDataException("Uninitialised arithmetic operand.");
             JsonElement left = JsonSerializer.Deserialize<JsonElement>(current);
             schema.Validate(left, variable.Key);
@@ -136,25 +124,21 @@ public sealed partial class RunStore
                 context,
                 variable.Key,
                 JsonSerializer.Serialize(variable.Schema),
-                output
-            );
+                output);
         else
             writer.Exec(
                 "INSERT OR REPLACE INTO block_values VALUES($0,$1,$2)",
                 run,
                 variable.Key,
-                output
-            );
+                output);
         writer.Exec(
             "INSERT INTO mutation_receipts VALUES($0,$1,$2,$3)",
             run,
             visit,
             variable.Key,
-            output
-        );
+            output);
         return output;
-    }
-    );
+    });
 
     /// <summary>Stores a named block value for the run.</summary>
     public void PutBlockValue(string run, string key, string value) => writer.Write(
@@ -165,14 +149,11 @@ public sealed partial class RunStore
             run,
             key,
             Catalog.Secrets.Redact(
-            value
-        )
-        );
+            value));
         if (key is "reply.outcome" or "reply.operation")
             writer.ChildProjectionChanged(run);
         return count;
-    }
-    );
+    });
 
     /// <summary>Reads a named block value from the run.</summary>
     public string? BlockValue(string run, string name)
@@ -194,8 +175,7 @@ public sealed partial class RunStore
             return writer.Scalar(
                 "SELECT value FROM block_values WHERE run=$0 AND name=$1",
                 run,
-                name
-            ) as string;
+                name) as string;
         }
     }
 
@@ -207,8 +187,7 @@ public sealed partial class RunStore
             RecordOccurrenceSemantics(run, visit, type, data);
             writer.Changed(run);
             return 0;
-        }
-        );
+        });
 
     /// <summary>Stages a human interaction for an activity visit.</summary>
     public void StageQuestion(
@@ -218,8 +197,7 @@ public sealed partial class RunStore
         string kind,
         string title,
         string description,
-        string[] choices
-    ) =>
+        string[] choices) =>
         writer.Write(
             () =>
             writer.Exec(
@@ -238,9 +216,7 @@ public sealed partial class RunStore
                 description,
                 JsonSerializer.Serialize(choices),
                 Now(),
-                DateTimeOffset.UtcNow.AddHours(1).ToString("O")
-            )
-        );
+                DateTimeOffset.UtcNow.AddHours(1).ToString("O")));
 
     /// <summary>Reads the recorded answer for an interaction.</summary>
     public string QuestionAnswer(string visit)
@@ -248,8 +224,7 @@ public sealed partial class RunStore
         lock (writer.Sync)
             return writer.Scalar(
                     "SELECT answer FROM block_questions WHERE id=$0 AND state='resolved'",
-                    visit
-                ) as string
+                    visit) as string
                 ?? throw new InvalidDataException("pending_answer");
     }
 
@@ -265,9 +240,7 @@ public sealed partial class RunStore
                     "(SELECT 1 FROM tool_approvals a " +
                     "WHERE a.visit=q.id AND a.call IS NOT NULL)",
                     v,
-                    run
-                ) != null
-            );
+                    run) != null);
     }
 
     /// <summary>Checks whether each visit has an interaction or a waiting condition.</summary>
@@ -283,9 +256,7 @@ public sealed partial class RunStore
                                     WHERE a.visit=q.id AND call IS NOT NULL)
                     """,
                     run,
-                    v
-                ) != null
-            );
+                    v) != null);
     }
 
     /// <summary>Publishes staged interactions and updates the run state.</summary>
@@ -299,8 +270,7 @@ public sealed partial class RunStore
             // Preserve its durable wakeup; the next dispatch reconciles the fresh checkpoint.
             if (run.State == "running" && writer.Scalar(
                 "SELECT state FROM runs WHERE id=$0",
-                run.RunId
-            ) is string current && current == "resuming")
+                run.RunId) is string current && current == "resuming")
                 return 0;
             if (quiescent)
                 writer.Exec("INSERT OR IGNORE INTO quiet_runs VALUES($0)", run.RunId);
@@ -313,14 +283,12 @@ public sealed partial class RunStore
                         "UPDATE block_questions SET state='pending' " +
                         "WHERE visit=$0 AND run=$1 AND state='staged'",
                         v,
-                        run.RunId
-                    ) > 0
+                        run.RunId) > 0
                 )
                     writer.DescendantProjectionChanged(run.RunId);
             Change(run.RunId, ResolvedVisit(run.RunId, visits) == null ? "suspended" : "resuming");
             return 0;
-        }
-        );
+        });
 
     private List<Decision> Questions(string owner, string? id, string? run) =>
         writer.Rows(
@@ -347,8 +315,7 @@ public sealed partial class RunStore
                 r.GetString(9),
                 r.GetString(2),
                 r.GetString(4),
-                r.GetString(8)
-            )
+                r.GetString(8))
             {
                 SessionId = r.IsDBNull(13) ? null : r.GetString(13),
                 ResponseOmitted = r.GetBoolean(12),
@@ -373,6 +340,5 @@ public sealed partial class RunStore
             },
             owner,
             id,
-            run
-        );
+            run);
 }

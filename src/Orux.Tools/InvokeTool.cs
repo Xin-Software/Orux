@@ -25,8 +25,7 @@ public sealed class InvokeTool : DynamicModuleActivity
     protected override ValueTask<bool> Defer(
         ActivityExecutionContext context,
         WorkflowRow row,
-        string input
-    )
+        string input)
     {
         _ = Tool.Get(context);
         using JsonDocument arguments = JsonDocument.Parse(input);
@@ -39,8 +38,7 @@ public sealed class InvokeTool : DynamicModuleActivity
             context.Id,
             row.Id,
             tool.Resource,
-            arguments.RootElement
-        );
+            arguments.RootElement);
         context.SetProperty("proposedInput", input);
         context.CreateBookmark(ResumeApproved);
         return ValueTask.FromResult(true);
@@ -64,31 +62,26 @@ public sealed class InvokeTool : DynamicModuleActivity
                     await StartOperation(
                         context,
                         row,
-                        context.GetProperty<string>("proposedInput")!
-                    );
+                        context.GetProperty<string>("proposedInput")!);
                     return;
                 }
                 (string Output, string Outcome) result = await InvokeAsync(
                     context,
-                    context.GetProperty<string>("proposedInput")!
-                );
+                    context.GetProperty<string>("proposedInput")!);
                 await Follow(context, row, result.Output, [result.Outcome]);
-            }
-        );
+            });
     }
 
     private IRegisteredTool Resolve(ActivityExecutionContext context) =>
         context.GetRequiredService<Catalog>().Access.Execution.ResolveTool(
             context.GetServices<IRegisteredTool>(),
-            Row(context).ToolContract?.Binding ?? Tool.Get(context)
-        )
+            Row(context).ToolContract?.Binding ?? Tool.Get(context))
             ?? throw new InvalidDataException("registered_tool_unavailable");
 
     /// <summary>Invokes the selected tool and returns its result on the Done outcome.</summary>
     public override async ValueTask<(string Output, string Outcome)> InvokeAsync(
         ActivityExecutionContext context,
-        string input
-    )
+        string input)
     {
         IRegisteredTool tool = Resolve(context);
         using JsonDocument args = JsonDocument.Parse(input);
@@ -97,8 +90,7 @@ public sealed class InvokeTool : DynamicModuleActivity
             args.RootElement,
             run,
             context.GetRequiredService<IToolOperations>(),
-            OperationTokens.Token(context)
-        );
+            OperationTokens.Token(context));
         return (result.GetRawText(), "Done");
     }
 }

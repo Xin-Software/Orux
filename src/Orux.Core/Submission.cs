@@ -16,8 +16,7 @@ public sealed record Submission(
     string Prompt,
     string Key,
     string? SessionId,
-    string Fingerprint
-)
+    string Fingerprint)
 {
     /// <summary>Validates the request and resolves its workflow and revision.</summary>
     public static Submission Parse(
@@ -25,8 +24,7 @@ public sealed record Submission(
         string? key,
         string? fallback,
         IRunAdmission db,
-        string owner
-    )
+        string owner)
     {
         Fields.Object(data, "workflow", "workflowVersion", "input", "idempotencyKey", "sessionId");
         string? sessionId = Fields.Text(data, "sessionId", 64);
@@ -42,10 +40,7 @@ public sealed record Submission(
         string fingerprint = (typed ? "json-" : "") + Convert.ToHexString(
             SHA256.HashData(
                 JsonSerializer.SerializeToUtf8Bytes(
-                    new { requestedWorkflow, requestedVersion, prompt, sessionId }
-                )
-            )
-        );
+                    new { requestedWorkflow, requestedVersion, prompt, sessionId })));
         if (db.Prior(owner, stableKey, fingerprint) is { } prior)
             return new(
                 prior.Workflow,
@@ -53,16 +48,14 @@ public sealed record Submission(
                 prompt,
                 stableKey,
                 sessionId,
-                fingerprint
-            );
+                fingerprint);
         RunSession? session = sessionId == null ? null : db.Session(owner, sessionId);
         (string workflow, string version) = Resolve(
             requestedWorkflow,
             session,
             db,
             owner,
-            fallback
-        );
+            fallback);
         if (db.Catalog.DesignFor(version) is { } graph)
             ValidateEntry(graph, typed, prompt, supplied, input);
         else if (typed || supplied == null)
@@ -90,8 +83,7 @@ public sealed record Submission(
         RunSession? session,
         IRunAdmission db,
         string owner,
-        string? fallback
-    )
+        string? fallback)
     {
         string workflow =
             requestedWorkflow
@@ -119,8 +111,7 @@ public sealed record Submission(
         bool typed,
         string prompt,
         string? supplied,
-        JsonElement input
-    )
+        JsonElement input)
     {
         WorkflowRow entry = graph.Entry;
         if (graph.Data != null && graph.Callable is { Input.Type: "schema" } callable)
@@ -139,8 +130,7 @@ public sealed record Submission(
         CallableContract callable,
         bool typed,
         string prompt,
-        WorkflowRow entry
-    )
+        WorkflowRow entry)
     {
         if (!typed)
             throw new ApiError(422, "typed_input_required");
@@ -175,14 +165,12 @@ public sealed record Submission(
     private static void ValidateHuman(
         WorkflowRow entry,
         string? supplied,
-        string prompt
-    )
+        string prompt)
     {
         if (string.IsNullOrWhiteSpace(supplied))
             throw new ApiError(422, "entry_answer_required");
         if (entry.Kind != "Text input" && !entry.Routes.Any(
-            r => r.Label == prompt && r.Id is not ("failed" or "operational")
-        ))
+            r => r.Label == prompt && r.Id is not ("failed" or "operational")))
             throw new ApiError(422, "invalid_choice");
     }
 }

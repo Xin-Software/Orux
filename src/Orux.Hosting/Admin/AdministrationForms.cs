@@ -24,15 +24,13 @@ internal static partial class Administration
         IReadOnlyList<IOruxModule> modules,
         Action<TomlTable> change,
         bool providerChange = false,
-        Action<Action>? guard = null
-    )
+        Action<Action>? guard = null)
     {
         using FileStream held = PrivateFiles.Lock(Path.Combine(paths.ConfigDir, ".config.lock"));
         if (!PrivateFiles.Check(paths.Config))
             throw new InvalidDataException("Run orux setup first.");
         TomlTable table = Toml.ToModel(
-            Encoding.UTF8.GetString(Skills.ReadFile(paths.Config, 65536))
-        );
+            Encoding.UTF8.GetString(Skills.ReadFile(paths.Config, 65536)));
         change(table);
         string candidate = paths.Config + "." + Guid.NewGuid().ToString("N");
         try
@@ -43,8 +41,7 @@ internal static partial class Administration
                 paths,
                 modules,
                 paths.Store,
-                candidate
-            );
+                candidate);
             Validate(new ConfigurationBuilder().AddInMemoryCollection(proposed).Build(), modules);
             void Save() => PrivateFiles.Write(paths.Config, bytes);
             if (guard == null)
@@ -59,8 +56,7 @@ internal static partial class Administration
         Console.WriteLine(
             providerChange
                 ? "Provider configuration saved."
-                : "Configuration saved. Run orux restart to apply."
-        );
+                : "Configuration saved. Run orux restart to apply.");
     }
 
     internal static TomlTable Section(TomlTable parent, string name)
@@ -87,8 +83,7 @@ internal static partial class Administration
 internal sealed class ProviderCommands(
     IConfiguration config,
     InstallPaths paths,
-    IReadOnlyList<IOruxModule> modules
-)
+    IReadOnlyList<IOruxModule> modules)
 {
     private readonly Dictionary<
         string,
@@ -106,8 +101,8 @@ internal sealed class ProviderCommands(
         string[] args,
         IConfiguration config,
         InstallPaths paths,
-        IReadOnlyList<IOruxModule> modules
-    ) => new ProviderCommands(config, paths, modules).Run(args);
+        IReadOnlyList<IOruxModule> modules) =>
+            new ProviderCommands(config, paths, modules).Run(args);
 
     private async Task<int> Run(string[] args)
     {
@@ -130,8 +125,7 @@ internal sealed class ProviderCommands(
                 modules,
                 t => Remove(Section(t, "providers"), remove, options.LastOrDefault()),
                 providerChange: true,
-                guard: save => ProviderRemoval.Remove(paths, remove, confirmed, save)
-            );
+                guard: save => ProviderRemoval.Remove(paths, remove, confirmed, save));
             return 0;
         }
         return await Edit(args);
@@ -169,11 +163,9 @@ internal sealed class ProviderCommands(
                     endpoint = protectedValues.Redact(
                         c["base_url"]
                             ?? adapters.GetValueOrDefault(c["type"]!).type?.Endpoint.ToString()
-                            ?? "provider default"
-                    ),
+                            ?? "provider default"),
                     credential = Credential(c),
-                }
-            )
+                })
             .ToArray();
         if (args.Length == 3 && rows.Length == 0)
             throw new InvalidDataException("Unknown provider connection.");
@@ -181,16 +173,13 @@ internal sealed class ProviderCommands(
             Console.WriteLine(protectedValues.Redact(JsonSerializer.Serialize(rows)));
         else if (rows.Length == 0)
             Console.WriteLine(
-                "No provider connections. Run orux provider add, or use a deterministic workflow."
-            );
+                "No provider connections. Run orux provider add, or use a deterministic workflow.");
         else
             foreach (var row in rows)
                 Console.WriteLine(
                     protectedValues.Redact(
                         $"{row.name,-20} {row.type,-12} {row.endpoint}   "
-                            + $"Credential: {row.credential}"
-                    )
-                );
+                            + $"Credential: {row.credential}"));
         return 0;
     }
 
@@ -204,13 +193,11 @@ internal sealed class ProviderCommands(
         if (
             !adapters.TryGetValue(
                 c["type"]!,
-                out (ProviderSetup type, IProviderConfiguration module) registered
-            )
+                out (ProviderSetup type, IProviderConfiguration module) registered)
         )
             throw new InvalidDataException("This provider has no connection test.");
         JsonElement result = JsonSerializer.SerializeToElement(
-            await registered.module.TestConnection(config, name, protectedValues)
-        );
+            await registered.module.TestConnection(config, name, protectedValues));
         string? status = result.GetProperty("status").GetString();
         if (json)
             Console.WriteLine(result);
@@ -229,8 +216,8 @@ internal sealed class ProviderCommands(
         )
             throw new InvalidDataException(
                 "Use provider add|edit NAME TYPE [ENDPOINT [CREDENTIAL]], list, show NAME, "
-                    + "test NAME or remove NAME --yes. Adding connections requires the AI profile."
-            );
+                    + "test NAME or remove NAME --yes. "
+                        + "Adding connections requires the AI profile.");
         string id = args.Length > 2 ? args[2] : Prompt("Connection name", "local");
         if (!WorkflowDesign.Identifier(id))
             throw new InvalidDataException("Invalid connection name.");
@@ -240,13 +227,11 @@ internal sealed class ProviderCommands(
                 ? args[3]
                 : Prompt(
                     "Provider type (" + string.Join(", ", adapters.Keys) + ")",
-                    existing?["type"] ?? adapters.Keys.First()
-                );
+                    existing?["type"] ?? adapters.Keys.First());
         if (
             !adapters.TryGetValue(
                 type,
-                out (ProviderSetup type, IProviderConfiguration module) adapter
-            )
+                out (ProviderSetup type, IProviderConfiguration module) adapter)
         )
             throw new InvalidDataException("Unknown provider type.");
         string endpoint = Endpoint(args, existing, type, adapter.type);
@@ -258,8 +243,7 @@ internal sealed class ProviderCommands(
         string[] args,
         IConfigurationSection? existing,
         string type,
-        ProviderSetup adapter
-    )
+        ProviderSetup adapter)
     {
         if (args.Length > 4)
             return args[4];
@@ -276,8 +260,7 @@ internal sealed class ProviderCommands(
         string type,
         string endpoint,
         IConfigurationSection? existing,
-        ProviderSetup adapter
-    )
+        ProviderSetup adapter)
     {
         string credential = args.Length > 5 ? args[5] : existing?["credential"] ?? id;
         if (!adapter.UsesApiKey && args.Length > 5)
@@ -290,8 +273,7 @@ internal sealed class ProviderCommands(
                 TomlTable providers = Section(t, "providers");
                 if (providers.ContainsKey(id) != (args[1] == "edit"))
                     throw new InvalidDataException(
-                        "Use add for a new connection or edit for an existing connection."
-                    );
+                        "Use add for a new connection or edit for an existing connection.");
                 TomlTable table = Section(providers, id);
                 table["type"] = type;
                 table["base_url"] = endpoint;
@@ -300,8 +282,7 @@ internal sealed class ProviderCommands(
                 else
                     table.Remove("credential");
             },
-            providerChange: true
-        );
+            providerChange: true);
     }
 
     private async Task<int> Verify(string[] args, string id, ProviderSetup adapter)
@@ -351,8 +332,7 @@ internal static class ServiceStatus
     internal static async Task<int> Status(
         InstallPaths paths,
         IReadOnlyList<IOruxModule> modules,
-        bool json
-    )
+        bool json)
     {
         var report = new Dictionary<string, object?>
         {
@@ -375,8 +355,7 @@ internal static class ServiceStatus
             Dictionary<string, string?> values = ServerConfiguration.Load(
                 paths,
                 modules,
-                paths.Store
-            );
+                paths.Store);
             ApplyEnvironment(values);
             IConfigurationRoot cfg = new ConfigurationBuilder()
                 .AddInMemoryCollection(values)
@@ -385,8 +364,7 @@ internal static class ServiceStatus
             report["Address"] = address;
             report["Providers"] = cfg.GetSection("Connections").GetChildren().Count();
             using var http = new HttpClient(
-                new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }
-            )
+                new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
             {
                 BaseAddress = new Uri(address),
                 Timeout = TimeSpan.FromSeconds(2),
@@ -407,8 +385,7 @@ internal static class ServiceStatus
                         Path.Combine(paths.ConfigDir, "auth.json"),
                     }.Any(
                         file =>
-                            File.GetLastWriteTimeUtc(file) > process.StartTime.ToUniversalTime()
-                    );
+                            File.GetLastWriteTimeUtc(file) > process.StartTime.ToUniversalTime());
                     report["Uptime (s)"] = (long)(DateTime.Now - process.StartTime).TotalSeconds;
                     report["Memory (MiB)"] = Math.Round(process.WorkingSet64 / 1048576d, 1);
                 }
@@ -430,8 +407,7 @@ internal static class ServiceStatus
                         DataSource = ledger,
                         Mode = SqliteOpenMode.ReadOnly,
                         Pooling = false,
-                    }.ToString()
-                );
+                    }.ToString());
                 db.Open();
                 using SqliteCommand command = db.CreateCommand();
                 command.CommandText = """
@@ -479,25 +455,21 @@ internal static class ServiceDiagnostics
 
     private static async Task Readiness(
         IConfiguration configuration,
-        IReadOnlyList<IOruxModule> modules
-    )
+        IReadOnlyList<IOruxModule> modules)
     {
         using var http = new HttpClient(
-            new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }
-        )
+            new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
         {
             Timeout = TimeSpan.FromSeconds(2),
         };
         try
         {
             using HttpResponseMessage ready = await http.GetAsync(
-                Validate(configuration, modules) + "/health/ready"
-            );
+                Validate(configuration, modules) + "/health/ready");
             Console.WriteLine(
                 ready.IsSuccessStatusCode && ready.Headers.Contains("X-Orux-Pid")
                     ? "PASS  Service readiness"
-                    : "WARN  Service is not ready. Inspect orux logs."
-            );
+                    : "WARN  Service is not ready. Inspect orux logs.");
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
         {
@@ -514,15 +486,13 @@ internal static class ServiceDiagnostics
                 DataSource = file,
                 Mode = SqliteOpenMode.ReadOnly,
                 Pooling = false,
-            }.ToString()
-        );
+            }.ToString());
         db.Open();
         using SqliteCommand command = db.CreateCommand();
         command.CommandText = "PRAGMA quick_check";
         if (!Equals(command.ExecuteScalar(), "ok"))
             throw new InvalidDataException(
-                "SQLite integrity check failed. Restore a verified backup."
-            );
+                "SQLite integrity check failed. Restore a verified backup.");
         if (Path.GetFileName(file) == "orux.db")
             Orux.Persistence.Sqlite.RunStore.CheckSchema(db, Protocol.Owner);
         if (Path.GetFileName(file) == "elsa.db")
@@ -531,8 +501,7 @@ internal static class ServiceDiagnostics
             if (command.ExecuteScalar() != null)
                 throw new InvalidDataException(
                     "Legacy Elsa schema. Keep the previous installation and "
-                        + "follow the database migration guide."
-                );
+                        + "follow the database migration guide.");
         }
     }
 }
@@ -557,8 +526,7 @@ file sealed class DiagnosticReport
                         e is InvalidDataException or IOException
                             ? e.Message
                             : "Check access, permissions and file integrity."
-                    )
-            );
+                    ));
         }
     }
 
@@ -574,16 +542,14 @@ file sealed class DiagnosticReport
                 Dictionary<string, string?> values = ServerConfiguration.Load(
                     paths,
                     modules,
-                    paths.Store
-                );
+                    paths.Store);
                 ApplyEnvironment(values);
                 IConfigurationRoot proposed = new ConfigurationBuilder()
                     .AddInMemoryCollection(values)
                     .Build();
                 Validate(proposed, modules);
                 configuration = proposed;
-            }
-        );
+            });
         return configuration;
     }
 
@@ -598,16 +564,14 @@ file sealed class DiagnosticReport
                     || paths.Store.Find("server.token") == null
                 )
                     throw new InvalidDataException("Run orux setup.");
-            }
-        );
+            });
         Check(
             "Storage permissions",
             () =>
             {
                 if (!PrivateFiles.Check(paths.Data, true))
                     throw new InvalidDataException("Data directory missing. Run orux setup.");
-            }
-        );
+            });
         foreach (string name in new[] { "orux.db", "elsa.db" })
         {
             string file = Path.Combine(paths.Data, name);
@@ -626,9 +590,8 @@ file sealed class DiagnosticReport
             "Memory",
             () =>
                 Console.WriteLine(
-                    File.ReadLines("/proc/meminfo").First(line => line.StartsWith("MemAvailable:"))
-                )
-        );
+                    File.ReadLines("/proc/meminfo")
+                        .First(line => line.StartsWith("MemAvailable:"))));
         Check(
             "Disk space",
             () =>
@@ -639,27 +602,22 @@ file sealed class DiagnosticReport
                         .Where(
                             d =>
                                 paths.Data.StartsWith(d.Name.TrimEnd('/') + "/") ||
-                                paths.Data == d.Name
-                        )
+                                paths.Data == d.Name)
                         .MaxBy(d => d.Name.Length)
                     ?? new DriveInfo("/");
                 Console.WriteLine(
-                    $"{mount.AvailableFreeSpace / 1048576} MiB available on {mount.Name}"
-                );
-            }
-        );
+                    $"{mount.AvailableFreeSpace / 1048576} MiB available on {mount.Name}");
+            });
         Console.WriteLine(
             File.Exists("/usr/bin/bwrap")
                 ? "PASS  Bubblewrap installed"
-                : "WARN  Install Bubblewrap for MXC on Linux."
-        );
+                : "WARN  Install Bubblewrap for MXC on Linux.");
     }
 
     internal async Task Connections(
         IConfiguration configuration,
         InstallPaths paths,
-        IReadOnlyList<IOruxModule> modules
-    )
+        IReadOnlyList<IOruxModule> modules)
     {
         foreach (IConfigurationSection c in configuration.GetSection("Connections").GetChildren())
         {
@@ -669,8 +627,7 @@ file sealed class DiagnosticReport
                     ["provider", "test", c.Key],
                     configuration,
                     paths,
-                    modules
-                );
+                    modules);
                 Console.WriteLine($"{(verified == 0 ? "PASS" : "FAIL")}  Connection {c.Key}");
                 if (verified != 0)
                     Failures++;

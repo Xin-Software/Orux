@@ -30,8 +30,7 @@ internal sealed class ExecutableTool : GovernedTool
         MxcProvider provider,
         ProtectedValues secrets,
         int maximum,
-        IExecutableCommand command
-    ) : base(secrets)
+        IExecutableCommand command) : base(secrets)
     {
         protection = secrets;
         this.provider = provider;
@@ -51,15 +50,13 @@ internal sealed class ExecutableTool : GovernedTool
             "environment",
             "none",
             maximum,
-            command.Approval
-        );
+            command.Approval);
         Resource = new(
             "tool",
             command.Name,
             1,
             revision,
-            command.Description
-        )
+            command.Description)
         {
             Capabilities = Descriptor,
         };
@@ -88,8 +85,7 @@ internal sealed class ExecutableTool : GovernedTool
         string run,
         IToolOperations ledger,
         string call,
-        CancellationToken cancellation
-    )
+        CancellationToken cancellation)
     {
         using ShellPreview? preview = command is ShellTool
             ? new ShellPreview(ledger.Previews, protection, run, call, args)
@@ -100,16 +96,14 @@ internal sealed class ExecutableTool : GovernedTool
             ledger,
             run,
             call,
-            cancellation
-        );
+            cancellation);
         if (!structured)
             return observation.Result(ledger, run, call);
         if (observation.ExitCode != 0)
             throw ValueSchema.Error(
                 command.Name,
                 $"Executable exited with code {observation.ExitCode}. "
-                    + "Check the program and its dependencies in the selected environment."
-            );
+                    + "Check the program and its dependencies in the selected environment.");
         if (!observation.StdoutValidUtf8)
             throw new InvalidDataException("Expected UTF-8 JSON on standard output.")
             {

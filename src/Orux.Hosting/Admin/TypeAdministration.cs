@@ -13,10 +13,8 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
         ? JsonSerializer.Deserialize<TypeRevision[]>(
             Skills.ReadFile(
             FilePath,
-            1048576
-        ),
-            WorkflowDesign.Json
-        )
+            1048576),
+            WorkflowDesign.Json)
             ?? throw new InvalidDataException("Invalid type catalogue.")
         : [];
 
@@ -25,8 +23,7 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
         if (action is not ("validate" or "register" or "retire"))
             throw new ApiError(
             404,
-            "unknown_type_operation"
-        );
+            "unknown_type_operation");
         catalog.Secrets.Reject(data.GetRawText());
         using FileStream held = PrivateFiles.Lock(Path.Combine(state, ".types.lock"));
         List<TypeRevision> revisions = Read().ToList();
@@ -53,39 +50,35 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
             byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(revisions, WorkflowDesign.Json);
             if (revisions.Count > 256 || bytes.Length > 1048576)
                 throw new InvalidDataException(
-                "Type catalogue capacity reached."
-            );
+                "Type catalogue capacity reached.");
             PrivateFiles.Write(FilePath, bytes);
             catalog.Types = revisions.AsReadOnly();
             return revision;
         }
-        catch (InvalidDataException e) { throw new ApiError(422, e.Message); }
+        catch (InvalidDataException e)
+        {
+            throw new ApiError(422, e.Message);
+        }
     }
 
     private static (TypeRevision Revision, bool Unchanged) ResolveRevision(
         JsonElement data,
-        List<TypeRevision> revisions
-    )
+        List<TypeRevision> revisions)
     {
         NamedType? input = data.Deserialize<NamedType>(WorkflowDesign.Json);
         if (input == null || !WorkflowDesign.Identifier(
-            input.Id
-        ) || input.Description is not { Length: <= 512 })
+            input.Id) || input.Description is not { Length: <= 512 })
             throw new InvalidDataException("Invalid type identifier or description.");
         JsonElement document = ValueSchema.Compile(
             input.Schema,
             NamedTypes.Definitions(
-            revisions
-        )
-        ).Document;
+            revisions)).Document;
         string[] pins = NamedTypes.Dependencies(revisions, [input.Schema]);
         TypeRevision? prior = revisions.LastOrDefault(t => t.Id == input.Id);
         if (prior is { Retired: false } && JsonElement.DeepEquals(
             prior.Schema,
-            document
-        ) && prior.Description == input.Description && pins.SequenceEqual(
-            prior.Dependencies ?? []
-        ))
+            document) && prior.Description == input.Description && pins.SequenceEqual(
+            prior.Dependencies ?? []))
             return (prior, true);
         var revision = new TypeRevision(
             input.Id,
@@ -93,19 +86,16 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
             document,
             (prior?.Revision ?? 0) + 1,
             false,
-            pins.Length == 0 ? null : pins
-        );
+            pins.Length == 0 ? null : pins);
         return (revision, false);
     }
 
     internal string[] References(string id)
     {
         if (!WorkflowDesign.Identifier(
-            id
-        ))
+            id))
             throw new InvalidDataException(
-            "Invalid type identifier."
-        );
+            "Invalid type identifier.");
         string prefix = "global:" + id + "@";
         bool Matches(string pin) => pin.StartsWith(prefix, StringComparison.Ordinal);
         SortedSet<string> consumers = new(StringComparer.Ordinal);
@@ -120,8 +110,7 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
                     DataSource = ledger,
                     Mode = SqliteOpenMode.ReadOnly,
                     Pooling = false
-                }.ToString()
-            );
+                }.ToString());
             consumers.UnionWith(
                 db.Query<string>(
                 """
@@ -138,9 +127,7 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
                     WHERE p.key='$ref' AND (p.value=@alias OR p.value GLOB @pattern)
                 )
                 """,
-                new { pattern = prefix + "*", alias = "global:" + id }
-            )
-            );
+                new { pattern = prefix + "*", alias = "global:" + id }));
         }
         return consumers.ToArray();
     }
@@ -151,32 +138,24 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
         using var offline = new FileStream(
             Path.Combine(
             state,
-            "writer.lock"
-        ),
+            "writer.lock"),
             FileMode.OpenOrCreate,
             FileAccess.ReadWrite,
-            FileShare.None
-        );
+            FileShare.None);
         using FileStream held = PrivateFiles.Lock(Path.Combine(state, ".types.lock"));
         TypeRevision[] all = Read();
         TypeRevision latest = all.LastOrDefault(
-            t => t.Id == id
-        ) ?? throw new InvalidDataException(
-            "Unknown type."
-        );
+            t => t.Id == id) ?? throw new InvalidDataException(
+            "Unknown type.");
         if (!latest.Retired || References(id).Length != 0)
             throw new InvalidDataException(
-                "Retire the type and inspect its dependencies before removal."
-            );
+                "Retire the type and inspect its dependencies before removal.");
         PrivateFiles.Write(
             FilePath,
             JsonSerializer.SerializeToUtf8Bytes(
             all.Where(
-            t => t.Id != id
-        ),
-            WorkflowDesign.Json
-        )
-        );
+            t => t.Id != id),
+            WorkflowDesign.Json));
         return new { removed = id };
     }
 
@@ -191,25 +170,19 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
             ["types", "dependencies", var id] => service.References(id),
             ["types", "export", var id, var revision] when int.TryParse(
                 revision,
-                out int n
-            ) && service.Read().SingleOrDefault(
-                t => t.Id == id && t.Revision == n
-            ) is { } t =>
+                out int n) && service.Read().SingleOrDefault(
+                t => t.Id == id && t.Revision == n) is { } t =>
                 new NamedType(t.Id, t.Description, t.Schema),
             ["types", "show", var id] => service.Read().Where(t => t.Id == id).ToArray(),
             ["types", "retire", var id] => service.Manage(
                 "retire",
                 JsonSerializer.SerializeToElement(
-                new { id }
-            )
-            ),
+                new { id })),
             ["types", "register" or "validate", var path] => service.Manage(
                 args[1],
-                JsonSerializer.Deserialize<JsonElement>(Skills.ReadFile(path, 32768))
-            ),
+                JsonSerializer.Deserialize<JsonElement>(Skills.ReadFile(path, 32768))),
             _ => throw new InvalidDataException(
-                "Use types list, show ID, validate FILE, register FILE or retire ID."
-            )
+                "Use types list, show ID, validate FILE, register FILE or retire ID.")
         };
         Console.WriteLine(JsonSerializer.Serialize(result, WorkflowDesign.Json));
         return 0;

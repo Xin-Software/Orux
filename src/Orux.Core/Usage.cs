@@ -17,8 +17,7 @@ public sealed record Usage(
     long ReportedOutput,
     long Unsettled,
     long ReportedCachedInput,
-    long ReportedReasoning
-);
+    long ReportedReasoning);
 
 /// <summary>Identifies the output constraint. Null delegates to the provider.</summary>
 /// <param name="Tokens">The maximum output count, when constrained.</param>

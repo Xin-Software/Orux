@@ -38,14 +38,12 @@ public sealed class LocalTools
         string id,
         string operation,
         CallValue output,
-        params string[] fields
-    ) =>
+        params string[] fields) =>
         new(
             new("tool", id, 1, "v1", $"Session attachments: {operation}"),
             new(
                 "object",
-                fields.ToDictionary(f => f, _ => JsonSerializer.SerializeToElement("string"))
-            ),
+                fields.ToDictionary(f => f, _ => JsonSerializer.SerializeToElement("string"))),
             output,
             operation == "write" ? "session-write" : "session-read",
             "none",
@@ -55,15 +53,13 @@ public sealed class LocalTools
                     args.Deserialize<Dictionary<string, object?>>()!;
                 payload["operation"] = operation;
                 return Invoke(JsonSerializer.Serialize(payload), run, ledger, token, id);
-            }
-        );
+            });
 
     /// <summary>Attaches a text file to a session workspace.</summary>
     public async Task<object> AttachAsync(
         RunSession session,
         JsonElement input,
-        CancellationToken token
-    )
+        CancellationToken token)
     {
         if (!session.Workspace)
             throw new ApiError(403, "workspace_unavailable");
@@ -91,8 +87,7 @@ public sealed class LocalTools
             if (File.Exists(target))
             {
                 if (Encoding.UTF8.GetString(
-                    Skills.ReadFile(target, 8192)
-                ) != text)
+                    Skills.ReadFile(target, 8192)) != text)
                     throw new ApiError(409, "file_already_exists");
             }
             else
@@ -105,7 +100,10 @@ public sealed class LocalTools
                     await File.WriteAllTextAsync(temp, text, token);
                     File.Move(temp, target);
                 }
-                finally { File.Delete(temp); }
+                finally
+                {
+                    File.Delete(temp);
+                }
             }
             return new { name };
         }
@@ -114,7 +112,10 @@ public sealed class LocalTools
         {
             throw new ApiError(409, "workspace_unavailable");
         }
-        finally { slot.Release(); }
+        finally
+        {
+            slot.Release();
+        }
     }
 
     /// <summary>Executes a local tool within the active run.</summary>
@@ -123,16 +124,14 @@ public sealed class LocalTools
         string run,
         IToolOperations store,
         CancellationToken ct,
-        string? toolName = null
-    )
+        string? toolName = null)
     {
         await slot.WaitAsync(ct);
         try
         {
             string call = store.BeginLocalCall(run, toolName);
             using System.Diagnostics.Activity? span = Observability.Source.StartActivity(
-                "tool.call"
-            );
+                "tool.call");
             try
             {
                 ct.ThrowIfCancellationRequested();
@@ -146,7 +145,10 @@ public sealed class LocalTools
                 throw;
             }
         }
-        finally { slot.Release(); }
+        finally
+        {
+            slot.Release();
+        }
     }
 
     private string Execute(string prompt, string run, IToolOperations store, string call)
@@ -164,8 +166,7 @@ public sealed class LocalTools
                 store.DemandResource(run, "tool", BuiltInTools.ListFiles);
                 Fields.Object(p, "operation");
                 return JsonSerializer.Serialize(
-                    Directory.EnumerateFiles(dir).Select(Path.GetFileName).Order().Take(32)
-                );
+                    Directory.EnumerateFiles(dir).Select(Path.GetFileName).Order().Take(32));
             case "read":
                 store.DemandResource(run, "tool", BuiltInTools.ReadFile);
                 Fields.Object(p, "operation", "name");
@@ -173,11 +174,8 @@ public sealed class LocalTools
                     Skills.ReadFile(
                     Path.Combine(
                     dir,
-                    FileName(p)
-                ),
-                    8192
-                )
-                );
+                    FileName(p)),
+                    8192));
             case "write" when Writable:
                 store.DemandResource(run, "tool", BuiltInTools.WriteFile);
                 Fields.Object(p, "operation", "name", "text");
@@ -198,17 +196,20 @@ public sealed class LocalTools
                         temp,
                         FileMode.CreateNew,
                         FileAccess.Write,
-                        FileShare.None
-                    ))
+                        FileShare.None))
                     {
                         stream.Write(Encoding.UTF8.GetBytes(value));
                         stream.Flush(true);
                     }
                     File.Move(temp, file, true);
                 }
-                finally { File.Delete(temp); }
+                finally
+                {
+                    File.Delete(temp);
+                }
                 return "written";
-            default: throw new InvalidOperationException("operation_denied");
+            default:
+                throw new InvalidOperationException("operation_denied");
         }
     }
 
@@ -216,10 +217,8 @@ public sealed class LocalTools
     {
         string? name = Fields.Text(p, "name", 64);
         if (string.IsNullOrEmpty(name) || !char.IsAsciiLetterOrDigit(
-            name[0]
-        ) || !name.All(
-            c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'
-        ))
+            name[0]) || !name.All(
+            c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))
             throw new InvalidDataException("Invalid workspace file name");
         return name;
     }
@@ -233,8 +232,7 @@ public sealed class LocalTool : ModuleActivity<string, string>
     /// <inheritdoc />
     protected override async ValueTask<(string Result, string Outcome)> Evaluate(
         ActivityExecutionContext context,
-        string input
-    )
+        string input)
     {
         string run = context.ExecutionRunId();
         IToolOperations store = context.GetRequiredService<IToolOperations>();
@@ -242,8 +240,7 @@ public sealed class LocalTool : ModuleActivity<string, string>
             input,
             run,
             store,
-            OperationTokens.Token(context)
-        );
+            OperationTokens.Token(context));
         return (result, "Done");
     }
 }

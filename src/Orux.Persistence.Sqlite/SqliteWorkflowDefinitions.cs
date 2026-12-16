@@ -13,9 +13,7 @@ internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWo
                 r => new WorkflowFileReference(
                     r.GetString(0),
                     r.GetString(1),
-                    r.GetString(2)
-                )
-            );
+                    r.GetString(2)));
     }
 
     public List<string> CallableRevisions()
@@ -25,9 +23,7 @@ internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWo
                 "SELECT version FROM workflow_revisions WHERE CASE WHEN json_valid(body) " +
                 "THEN json_type(body,'$.customProperties.oruxCallable') END = 'object'",
                 r => r.GetString(
-                0
-            )
-            );
+                0));
     }
 
     public string? RevisionBody(string version)
@@ -35,8 +31,7 @@ internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWo
         lock (writer.Sync)
             return writer.Scalar(
                 "SELECT body FROM workflow_revisions WHERE version=$0",
-                version
-            ) as string;
+                version) as string;
     }
 
     public bool IsPublished(string id, string version)
@@ -45,8 +40,7 @@ internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWo
             return writer.Scalar(
                 "SELECT 1 FROM workflow_history WHERE id=$0 AND version=$1",
                 id,
-                version
-            ) != null;
+                version) != null;
     }
 
     public void RecordDefinition(DefinitionFile file, bool published) =>
@@ -58,22 +52,19 @@ internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWo
             "INSERT OR IGNORE INTO workflow_revisions VALUES($0,$1,$2)",
             file.Version,
             file.Id,
-            file.Body
-        );
+            file.Body);
         if (published)
         {
             writer.Exec(
                 "INSERT OR REPLACE INTO workflow_files VALUES($0,$1,$2)",
                 file.Id,
                 file.Version,
-                file.Path
-            );
+                file.Path);
             writer.Exec(
                 "INSERT OR REPLACE INTO workflow_history VALUES($0,$1,$2)",
                 file.Id,
                 file.Version,
-                DateTimeOffset.UtcNow.ToString("O")
-            );
+                DateTimeOffset.UtcNow.ToString("O"));
         }
         return 0;
     }
@@ -85,12 +76,9 @@ internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWo
                 (string?)writer.Scalar(
                 "SELECT body FROM workflow_revisions WHERE id=$0 AND version=$1",
                 id,
-                version
-            ) ?? throw new ApiError(
+                version) ?? throw new ApiError(
                 404,
-                "unknown_revision"
-            )
-            );
+                "unknown_revision"));
     }
 
     public List<string> HistoryVersions(string id)
@@ -99,8 +87,7 @@ internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWo
             return writer.Rows(
                 "SELECT version FROM workflow_history WHERE id=$0 ORDER BY published DESC",
                 r => r.GetString(0),
-                id
-            );
+                id);
     }
 
     public void RemoveFile(string id) =>
@@ -111,8 +98,7 @@ internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWo
         lock (writer.Sync)
             return writer.Rows(
                 "SELECT id FROM workflow_drafts UNION SELECT id FROM workflow_history ORDER BY id",
-                r => r.GetString(0)
-            );
+                r => r.GetString(0));
     }
 
     public WorkflowDraft? Draft(string id)
@@ -124,10 +110,8 @@ internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWo
                         id,
                         r.GetInt64(0),
                         r.IsDBNull(1) ? null : r.GetString(1),
-                        JsonSerializer.Deserialize<JsonElement>(r.GetString(2))
-                    ),
-                    id
-                )
+                        JsonSerializer.Deserialize<JsonElement>(r.GetString(2))),
+                    id)
                 .SingleOrDefault();
     }
 
@@ -138,26 +122,22 @@ internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWo
             if (writer.Exec(
                 "DELETE FROM workflow_drafts WHERE id=$0 AND revision=$1",
                 id,
-                revision
-            ) != 1)
+                revision) != 1)
                 throw new ApiError(409, "draft_changed");
             return 0;
-        }
-        );
+        });
 
     public WorkflowDraft SaveDraft(string id, long expected, string? basis, JsonElement design) =>
         writer.Write(() => WriteDraft(id, expected, basis, design));
 
     public WorkflowDraft PublishDraft(
         DefinitionFile file,
-        WorkflowDraft draft
-    ) => writer.Write(
+        WorkflowDraft draft) => writer.Write(
         () =>
     {
         WriteDefinition(file, true);
         return WriteDraft(file.Id, draft.Revision, file.Version, draft.Design);
-    }
-    );
+    });
 
     private WorkflowDraft WriteDraft(string id, long expected, string? basis, JsonElement design)
     {
@@ -172,8 +152,7 @@ internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWo
             id,
             revision,
             basis,
-            design.GetRawText()
-        );
+            design.GetRawText());
         return Draft(id)!;
     }
 }

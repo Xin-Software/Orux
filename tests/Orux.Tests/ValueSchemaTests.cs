@@ -43,29 +43,24 @@ public sealed class ValueSchemaTests
     [InlineData(
         """{"type":"string","enum":["a"]}""",
         """{"type":"string","enum":["a","b"]}""",
-        true
-    )]
+        true)]
     [InlineData("""{"type":["string","null"]}""", """{"type":"string"}""", false)]
     [InlineData(
         """{"type":"array","items":{"type":"integer"}}""",
         """{"type":"array","items":{"type":"number"}}""",
-        true
-    )]
+        true)]
     [InlineData(
         """{"type":"object","properties":{"x":{"type":"integer"}}}""",
         """{"type":"object","properties":{"x":{"type":"number"}},"required":["x"]}""",
-        false
-    )]
+        false)]
     [InlineData(
         """{"type":"object"}""",
         """{"type":"object","additionalProperties":false}""",
-        false
-    )]
+        false)]
     [InlineData(
         """{"type":"object"}""",
         """{"type":"object","properties":{"x":{"type":"number"}}}""",
-        false
-    )]
+        false)]
     public void CompatibilityIsDirectional(string source, string target, bool expected) =>
         Assert.Equal(expected, Compile(source).AssignableTo(Compile(target)));
 
@@ -77,13 +72,9 @@ public sealed class ValueSchemaTests
         List<ValueSchema> schemas = types.Select(t => Compile($$"""{"type":"{{t}}"}""")).ToList();
         schemas.AddRange(
             types.Where(
-            t => t != "null"
-        ).Select(
+            t => t != "null").Select(
             t => Compile(
-            $$"""{"type":["{{t}}","null"]}"""
-        )
-        )
-        );
+            $$"""{"type":["{{t}}","null"]}""")));
         schemas.AddRange(
             new[] {
             """{"type":["integer","null"],"enum":[null,1]}""",
@@ -95,8 +86,7 @@ public sealed class ValueSchemaTests
             """,
             """{"type":"array","items":{"type":["number","null"]}}""",
             """{"type":"array","items":{"type":"integer"},"maxItems":1}"""
-        }.Select(Compile)
-        );
+        }.Select(Compile));
         string[] examples =
         [
             "null", "false", "true", "0", "1", "1.5", "-1", "20", "\"1\"", "{}", "[]", "[1]",
@@ -106,12 +96,18 @@ public sealed class ValueSchemaTests
         foreach (ValueSchema? source in schemas)
             foreach (JsonElement value in values)
             {
-                try { source.Validate(value); } catch (InvalidDataException) { continue; }
+                try
+                {
+                    source.Validate(value);
+                }
+                catch (InvalidDataException)
+                {
+                    continue;
+                }
                 foreach (ValueSchema? target in schemas.Where(
-                    source.AssignableTo
-                )) target.Validate(
-                    value
-                );
+                    source.AssignableTo))
+                    target.Validate(
+                    value);
             }
     }
 
@@ -139,17 +135,14 @@ public sealed class ValueSchemaTests
         var definitions = new Dictionary<string, JsonElement>
         {
             [
-            "global:Outcome"
-        ] = Json(
-            """{"type":["boolean","null"]}"""
-        )
+            "global:Outcome"] = Json(
+            """{"type":["boolean","null"]}""")
         };
         JsonElement request = Json(
             """
             {"type":"object","properties":{"x":{"$ref":"global:Outcome"}},
              "additionalProperties":false}
-            """
-        );
+            """);
         ValueSchema pinned = ValueSchema.Compile(request, definitions);
         definitions["global:Outcome"] = Json("""{"type":"string"}""");
         pinned.Validate(Json("""{"x":null}"""));
@@ -159,20 +152,13 @@ public sealed class ValueSchemaTests
         Assert.Throws<InvalidDataException>(
             () => pinned.Validate(
             Json(
-            """{"x":true,"x":false}"""
-        )
-        )
-        );
+            """{"x":true,"x":false}""")));
         Assert.Throws<InvalidDataException>(
             () => ValueSchema.Compile(
             request,
-            definitions
-        ).Validate(
+            definitions).Validate(
             Json(
-            """{"x":true}"""
-        )
-        )
-        );
+            """{"x":true}""")));
     }
 
     /// <summary>Verifies that the compiler rejects unsupported schemas.</summary>
@@ -197,27 +183,20 @@ public sealed class ValueSchemaTests
             new Dictionary<string, JsonElement>
             {
                 [
-            "local:Nested"
-        ] = reference
-            }
-        )
-        );
+            "local:Nested"] = reference
+            }));
         var defs = new Dictionary<string, JsonElement>
         {
             [
-            "local:0"
-        ] = Json(
-            """{"type":"integer"}"""
-        )
+            "local:0"] = Json(
+            """{"type":"integer"}""")
         };
         for (int i = 1; i <= 8; i++)
             defs[
-                "local:" + i
-            ] = Json(
+                "local:" + i] = Json(
                 """
                 {"type":"object","properties":{"a":{"$ref":"local:N"},"b":{"$ref":"local:N"}}}
-                """.Replace(":N", ":" + (i - 1))
-            );
+                """.Replace(":N", ":" + (i - 1)));
         Assert.Throws<InvalidDataException>(() => ValueSchema.Compile(defs["local:8"], defs));
     }
 }

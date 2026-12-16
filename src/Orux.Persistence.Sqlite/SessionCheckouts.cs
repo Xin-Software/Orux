@@ -16,16 +16,14 @@ internal sealed class SessionCheckouts(SqliteWriteContext writer)
                     session=$0
                 """,
                 r => r.GetString(0),
-                session
-            )
+                session)
         )
         {
             writer.Exec("INSERT OR IGNORE INTO checkouts(resource) VALUES($0)", key);
             writer.Exec(
                 "INSERT OR IGNORE INTO checkout_requests(root,resource) VALUES($0,$1)",
                 root,
-                key
-            );
+                key);
         }
     }
 
@@ -39,8 +37,7 @@ internal sealed class SessionCheckouts(SqliteWriteContext writer)
         List<string> requests = writer.Rows(
             "SELECT resource FROM checkout_requests WHERE root=$0",
             r => r.GetString(0),
-            root
-        );
+            root);
         foreach (string request in requests)
         {
             if (
@@ -51,8 +48,7 @@ internal sealed class SessionCheckouts(SqliteWriteContext writer)
                     WHERE resource=$1 AND (holder IS NULL OR holder=$0)
                     """,
                     root,
-                    request
-                ) != 1
+                    request) != 1
             )
                 throw new InvalidDataException("checkout_conflict");
         }
@@ -64,8 +60,7 @@ internal sealed class SessionCheckouts(SqliteWriteContext writer)
                 (q.seen IS NOT NULL AND q.seen<>c.generation)
             FROM checkouts c WHERE q.root=$0 AND q.resource=c.resource
             """,
-            root
-        );
+            root);
         return !held;
     }
 
@@ -78,13 +73,11 @@ internal sealed class SessionCheckouts(SqliteWriteContext writer)
         writer.Exec(
             "UPDATE checkouts SET holder=NULL WHERE resource=$0 AND holder=$1",
             key,
-            root
-        );
+            root);
         writer.Exec(
             "DELETE FROM checkout_requests WHERE resource=$0 AND root=$1",
             key,
-            root
-        );
+            root);
     }
 
     internal CheckoutStatus? Status(string root)
@@ -101,21 +94,18 @@ internal sealed class SessionCheckouts(SqliteWriteContext writer)
                     Generation: r.GetInt64(2),
                     Modified: r.GetBoolean(3)
                 ),
-            root
-        );
+            root);
         if (items.Count == 0)
             return null;
         bool waiting =
             items.Any(i => i.Owner != null && i.Owner != root)
             && writer.Scalar(
                 "SELECT 1 FROM runs WHERE id=$0 AND state IN ('queued','resuming','cancelling')",
-                root
-            ) != null;
+                root) != null;
         return new(
             items.Any(i => i.Owner == root),
             waiting,
             items.Any(i => i.Modified),
-            items.ToDictionary(i => i.Key, i => i.Generation)
-        );
+            items.ToDictionary(i => i.Key, i => i.Generation));
     }
 }

@@ -19,9 +19,7 @@ public static class WorkflowActivities
                 [],
                 ["done"],
                 [],
-                ["result"]
-            )
-        );
+                ["result"]));
         module.AddWorkflowActivity<ReturnBlock>(new("Return", [], ["done"], ["value"], ["result"]));
         module.AddWorkflowActivity<CallWorkflow>(
             new(
@@ -29,9 +27,7 @@ public static class WorkflowActivities
                 ["text", "tools"],
                 ["done"],
                 ["input"],
-                ["result"]
-            )
-        );
+                ["result"]));
         module.AddWorkflowActivity<TextInput>(
             new(
                 "Text input",
@@ -39,9 +35,7 @@ public static class WorkflowActivities
                 ["done"],
                 [],
                 ["answer"],
-                true
-            )
-        );
+                true));
         module.AddWorkflowActivity<ChoiceInput>(
             new(
                 "Choice",
@@ -50,9 +44,7 @@ public static class WorkflowActivities
                 [],
                 ["answer"],
                 true,
-                true
-            )
-        );
+                true));
         module.AddWorkflowActivity<ConfirmationInput>(
             new(
                 "Confirmation",
@@ -60,72 +52,56 @@ public static class WorkflowActivities
                 ["approve", "reject"],
                 [],
                 ["answer"],
-                true
-            )
-        );
+                true));
         module.AddWorkflowActivity<ConditionBlock>(
             new(
                 "Condition",
                 ["text", "op", "operand"],
                 ["true", "false"],
                 ["value"],
-                ["result"]
-            )
-        );
+                ["result"]));
         module.AddWorkflowActivity<SetVariableBlock>(
             new(
                 "Set variable",
                 ["text", "op", "variable", "variableScope"],
                 ["done"],
                 [],
-                ["result"]
-            )
-        );
+                ["result"]));
         module.AddWorkflowActivity<ConstructObjectBlock>(
             new(
                 "Construct Object",
                 [],
                 ["done"],
                 ["properties"],
-                ["result"]
-            )
-        );
+                ["result"]));
         module.AddWorkflowActivity<ConstructArrayBlock>(
             new(
                 "Construct Array",
                 [],
                 ["done"],
                 ["items"],
-                ["result"]
-            )
-        );
+                ["result"]));
         module.AddWorkflowActivity<FormatTextBlock>(
             new(
                 "Format text",
                 [],
                 ["done"],
                 ["values"],
-                ["result"]
-            )
-        );
+                ["result"]));
         module.AddWorkflowActivity<ConvertValueBlock>(
             new(
                 "Convert",
                 [],
                 ["done"],
                 ["value"],
-                ["result"]
-            )
-        );
+                ["result"]));
         module.AddWorkflowActivity<FallbackBlock>(
             new(
                 "Fallback",
                 [],
                 ["done"],
                 ["value"],
-                ["result"]
-            )
-        );
+                ["result"]));
         module.AddWorkflowActivity<LoopBlock>(
             new(
                 "Loop",
@@ -133,9 +109,7 @@ public static class WorkflowActivities
                 [],
                 ["initial state"],
                 ["result"],
-                DynamicExits: true
-            )
-        );
+                DynamicExits: true));
         module.AddActivity<LoopIterationBlock>();
         module.AddActivity<Elsa.Workflows.Activities.While>();
         module.Services.AddSingleton<IExpressionDescriptorProvider, LoopCondition>();
@@ -147,18 +121,14 @@ public static class WorkflowActivities
                 [],
                 [],
                 ["winner"],
-                DynamicExits: true
-            )
-        );
+                DynamicExits: true));
         module.AddWorkflowActivity<SettlementBlock>(
             new(
                 "Wait for settlement",
                 [],
                 ["done"],
                 [],
-                ["result"]
-            )
-        );
+                ["result"]));
         module.AddWorkflowActivity<MergeBlock>(new("Merge", [], ["done"], [], []));
         module.AddWorkflowActivity<JoinBlock>(new("Join", [], ["done"], [], []));
         module.AddWorkflowActivity<ParallelBlock>(
@@ -169,9 +139,7 @@ public static class WorkflowActivities
                 [],
                 [],
                 false,
-                true
-            )
-        );
+                true));
     }
 }
 

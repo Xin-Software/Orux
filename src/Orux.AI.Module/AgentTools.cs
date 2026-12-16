@@ -16,8 +16,7 @@ public sealed record AgentTool(
     string Grant,
     string ResourceType,
     string ResourceId,
-    Func<ActivityExecutionContext, AIFunction> Bind
-);
+    Func<ActivityExecutionContext, AIFunction> Bind);
 
 /// <summary>Provides registration helpers for agent tools.</summary>
 public static class AgentTools
@@ -26,8 +25,7 @@ public static class AgentTools
     public static void AddAgentTool(
         this IServiceCollection services,
         Catalog catalog,
-        AgentTool tool
-    )
+        AgentTool tool)
     {
         catalog.RegisterTool(tool.Grant);
         services.AddSingleton(tool);
@@ -36,8 +34,7 @@ public static class AgentTools
 
 internal sealed class RegisteredFunction(
     IRegisteredTool tool,
-    ActivityExecutionContext context
-) : AIFunction
+    ActivityExecutionContext context) : AIFunction
 {
     internal bool FixtureJson =>
         tool.Descriptor.Implementation == "mxc" || tool.Descriptor.Protocol == "json";
@@ -48,8 +45,7 @@ internal sealed class RegisteredFunction(
 
     protected override async ValueTask<object?> InvokeCoreAsync(
         AIFunctionArguments arguments,
-        CancellationToken cancellationToken
-    )
+        CancellationToken cancellationToken)
     {
         JsonElement args = JsonSerializer.SerializeToElement(arguments);
         string run = context.ExecutionRunId();
@@ -57,7 +53,6 @@ internal sealed class RegisteredFunction(
             args,
             run,
             context.GetRequiredService<IToolOperations>(),
-            cancellationToken
-        );
+            cancellationToken);
     }
 }

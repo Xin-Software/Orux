@@ -26,8 +26,7 @@ public sealed class Profiles
             new JsonSerializerOptions(JsonSerializerDefaults.Web)
             {
                 UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
-            }
-        ) ?? throw new InvalidDataException("Missing profiles");
+            }) ?? throw new InvalidDataException("Missing profiles");
         if (values.Length > 32)
             throw new InvalidDataException("Too many profiles");
         foreach (AgentProfile profile in values)
@@ -41,15 +40,13 @@ public sealed class Profiles
             if (profile.Skill != null)
                 skills.Read(profile.Skill);
             string revision = Convert.ToHexStringLower(
-                SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(profile))
-            );
+                SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(profile)));
             var resource = new Resource(
                 "agent-profile",
                 profile.Id,
                 1,
                 revision,
-                "Reusable model, instructions and skill selection"
-            );
+                "Reusable model, instructions and skill selection");
             entries.Add(profile.Id, (profile, resource));
             catalog.AddResource(resource);
         }

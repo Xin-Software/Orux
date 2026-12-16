@@ -17,18 +17,13 @@ public sealed class InvocationTests : IDisposable
         new(
             "schema",
             Contract: System.Text.Json.JsonSerializer.SerializeToElement(
-            new { type = "string" }
-        )
-        ),
+            new { type = "string" })),
         ["tool/service_name", "workflow/copy"],
         [new(
             "done",
             "Done",
             System.Text.Json.JsonSerializer.SerializeToElement(
-            new { type = "string" }
-        )
-        )]
-    );
+            new { type = "string" }))]);
     private readonly RunStore store;
     private readonly Run parent;
 
@@ -40,8 +35,7 @@ public sealed class InvocationTests : IDisposable
         store = new RunStore(
             Path.Combine(directory.FullName, "orux.db"),
             new ExecutionLimits(Calls: 2, CumulativeInput: 65536),
-            catalog: catalog
-        );
+            catalog: catalog);
         store.Admit("owner", new("echo", "orux-echo-v2", "root", "root", null, "root"));
         parent = store.Next()!.Value.Run;
     }
@@ -66,8 +60,7 @@ public sealed class InvocationTests : IDisposable
         catalog.AddResource(new("provider", "first", 1, "v1", ""));
         using var ledger = new RunStore(
             Path.Combine(directory.FullName, "providers.db"),
-            catalog: catalog
-        );
+            catalog: catalog);
         ledger.Admit("owner", new("echo", "orux-echo-v2", "root", "root", null, "root"));
         Run root = ledger.Next()!.Value.Run;
         catalog.AddResource(new("provider", "second", 1, "v1", ""));
@@ -76,14 +69,12 @@ public sealed class InvocationTests : IDisposable
             root.RunId,
             "visit",
             "bookmark",
-            [new("child", childTarget.Binding, "\"child\"")]
-        );
+            [new("child", childTarget.Binding, "\"child\"")]);
         ledger.WaitQuestions(root, ["visit"]);
         Run child = ledger.Next()!.Value.Run;
         ledger.DemandResource(child.RunId, "provider", "first");
         Assert.Throws<InvalidOperationException>(
-            () => ledger.DemandResource(child.RunId, "provider", "second")
-        );
+            () => ledger.DemandResource(child.RunId, "provider", "second"));
     }
 
     /// <summary>
@@ -99,10 +90,8 @@ public sealed class InvocationTests : IDisposable
             [new(
             "tool",
             target.Binding,
-            "\"child\""
-        )],
-            true
-        );
+            "\"child\"")],
+            true);
         store.WaitQuestions(parent, ["visit"]);
         long Revision(string run) => store.RecordChange("owner", run).Revision;
         long before = Revision(parent.RunId);
@@ -113,10 +102,7 @@ public sealed class InvocationTests : IDisposable
             Assert.Single(
             store.ToolInvocations(
             "owner",
-            parent.RunId
-        ).Items
-        ).Status
-        );
+            parent.RunId).Items).Status);
         store.BeginCalls(
             child.RunId,
             "nested",
@@ -124,9 +110,7 @@ public sealed class InvocationTests : IDisposable
             [new(
             "nested",
             target.Binding,
-            "\"grandchild\""
-        )]
-        );
+            "\"grandchild\"")]);
         store.WaitQuestions(child, ["nested"]);
         Run grandchild = store.Next()!.Value.Run;
         before = Revision(parent.RunId);
@@ -136,9 +120,7 @@ public sealed class InvocationTests : IDisposable
         Assert.Equal(
             before,
             Revision(
-            parent.RunId
-        )
-        ); // Grandchild status is not a root child projection.
+            parent.RunId)); // Grandchild status is not a root child projection.
         store.ResumeOperation(grandchild.RunId);
         store.Observe(store.Get("owner", grandchild.RunId), "running");
         grandchild = store.Get("owner", grandchild.RunId);
@@ -149,22 +131,17 @@ public sealed class InvocationTests : IDisposable
             "Confirmation",
             "Proceed?",
             "",
-            ["approve", "reject"]
-        );
+            ["approve", "reject"]);
         before = Revision(parent.RunId);
         store.WaitQuestions(grandchild, ["question"]);
         Assert.True(
             Revision(
-            parent.RunId
-        ) > before
-        ); // Root interaction query includes descendants.
+            parent.RunId) > before); // Root interaction query includes descendants.
         Assert.Contains(
             store.Interactions(
             "owner",
-            run: parent.RunId
-        ),
-            q => q.InteractionId == "question"
-        );
+            run: parent.RunId),
+            q => q.InteractionId == "question");
         before = Revision(parent.RunId);
         store.Respond("owner", "question", "approve", 1, "response");
         Assert.True(Revision(parent.RunId) > before);
@@ -193,8 +170,7 @@ public sealed class InvocationTests : IDisposable
             parent.RunId,
             "visit",
             "bookmark",
-            [new("left", target.Binding, "\"left\""), new("right", target.Binding, "\"right\"")]
-        );
+            [new("left", target.Binding, "\"left\""), new("right", target.Binding, "\"right\"")]);
         store.WaitQuestions(parent, ["visit"]);
         Run left = store.Next()!.Value.Run;
         Run right = store.Next()!.Value.Run;
@@ -203,8 +179,7 @@ public sealed class InvocationTests : IDisposable
             "input_budget_limit",
             Assert
                 .Throws<InvalidOperationException>(() => store.Reserve(right.RunId, 6000, 256))
-                .Message
-        );
+                .Message);
         Assert.Equal(
             confirmed,
             store.Settle(
@@ -212,9 +187,7 @@ public sealed class InvocationTests : IDisposable
                 attempt,
                 confirmed ? 200 : null,
                 confirmed ? 12 : null,
-                estimatedInput: true
-        )
-        );
+                estimatedInput: true));
         if (confirmed)
             Assert.True(store.Settle(right.RunId, store.Reserve(right.RunId, 65336, 256), 100, 12));
         else
@@ -222,8 +195,7 @@ public sealed class InvocationTests : IDisposable
                 "usage_uncertain",
                 Assert
                     .Throws<InvalidOperationException>(() => store.Reserve(right.RunId, 1, 1))
-                    .Message
-        ); // Ordinary descendant evidence is not projected.
+                    .Message); // Ordinary descendant evidence is not projected.
     }
 
     /// <summary>Verifies sibling invalidation when the shared call budget changes.</summary>
@@ -237,13 +209,10 @@ public sealed class InvocationTests : IDisposable
             [new(
             "left",
             target.Binding,
-            "\"left\""
-        ), new(
+            "\"left\""), new(
             "right",
             target.Binding,
-            "\"right\""
-        )]
-        );
+            "\"right\"")]);
         store.WaitQuestions(parent, ["visit"]);
         Run left = store.Next()!.Value.Run;
         Run right = store.Next()!.Value.Run;
@@ -276,10 +245,8 @@ public sealed class InvocationTests : IDisposable
             [new(
             "tool",
             target.Binding,
-            "\"child\""
-        )],
-            true
-        );
+            "\"child\"")],
+            true);
         store.WaitQuestions(parent, ["visit"]);
         Run child = store.Next()!.Value.Run;
         long before = store.RecordChange("owner", parent.RunId).Revision;
@@ -290,19 +257,13 @@ public sealed class InvocationTests : IDisposable
             Assert.Single(
             store.ToolInvocations(
             "owner",
-            parent.RunId
-        ).Items
-        ).Status
-        );
+            parent.RunId).Items).Status);
         Assert.Equal(
             status,
             Assert.Single(
             store.ChildInvocations(
             "owner",
-            parent.RunId
-        ).Items
-        ).State
-        );
+            parent.RunId).Items).State);
     }
 
     /// <summary>
@@ -318,10 +279,8 @@ public sealed class InvocationTests : IDisposable
             [new(
             "tool",
             target.Binding,
-            "\"child\""
-        )],
-            true
-        );
+            "\"child\"")],
+            true);
         store.WaitQuestions(parent, ["visit"]);
         Run child = store.Next()!.Value.Run;
         ExecutionRecordChange before = store.RecordChange("owner", parent.RunId);
@@ -329,9 +288,7 @@ public sealed class InvocationTests : IDisposable
         using var db = new Microsoft.Data.Sqlite.SqliteConnection(
             "Data Source=" + Path.Combine(
             directory.FullName,
-            "orux.db"
-        )
-        );
+            "orux.db"));
         db.Open();
         using SqliteCommand command = db.CreateCommand();
         command.CommandText = "CREATE TRIGGER reject_revision " +
@@ -340,9 +297,7 @@ public sealed class InvocationTests : IDisposable
         Assert.Throws<Microsoft.Data.Sqlite.SqliteException>(
             () => store.Observe(
             child,
-            "suspended"
-        )
-        );
+            "suspended"));
         Assert.Equal(before, store.RecordChange("owner", parent.RunId));
         Assert.Equal(childBefore, store.RecordChange("owner", child.RunId));
         command.CommandText = "DROP TRIGGER reject_revision";
@@ -354,10 +309,7 @@ public sealed class InvocationTests : IDisposable
             Assert.Single(
             store.ToolInvocations(
             "owner",
-            parent.RunId
-        ).Items
-        ).Status
-        );
+            parent.RunId).Items).Status);
     }
 
     /// <summary>Verifies the external polling projection independently of run outcomes.</summary>
@@ -385,16 +337,12 @@ public sealed class InvocationTests : IDisposable
             () => store.SetReply(
             parent.RunId,
             "return-visit",
-            "rejected"
-        )
-        );
+            "rejected"));
         Assert.Throws<InvalidDataException>(
             () => store.SetReply(
             parent.RunId,
             "other-visit",
-            "accepted"
-        )
-        );
+            "accepted"));
     }
 
     /// <summary>Verifies nested contract validation and rejection of unexpected fields.</summary>
@@ -404,10 +352,8 @@ public sealed class InvocationTests : IDisposable
         var fields = new Dictionary<string, System.Text.Json.JsonElement>
         {
             [
-                "scores"
-            ] = System.Text.Json.JsonSerializer.SerializeToElement(
-                new { type = "array", items = new { type = "number" } }
-            )
+                "scores"] = System.Text.Json.JsonSerializer.SerializeToElement(
+                new { type = "array", items = new { type = "number" } })
         };
         var contract = new CallValue("object", fields);
         contract.CheckSchema();
@@ -415,9 +361,7 @@ public sealed class InvocationTests : IDisposable
         Assert.Throws<InvalidDataException>(() => contract.Validate("""{"scores":[true]}"""));
         Assert.Throws<InvalidDataException>(
             () => contract.Validate(
-            """{"scores":[],"scores":[]}"""
-        )
-        );
+            """{"scores":[],"scores":[]}"""));
         Assert.Throws<InvalidDataException>(() => contract.Validate("""{}"""));
     }
 
@@ -428,21 +372,17 @@ public sealed class InvocationTests : IDisposable
         WorkflowCall[] batch = [new(
             "a",
             target.Binding,
-            "\"a\""
-        ), new(
+            "\"a\""), new(
             "b",
             target.Binding,
-            "\"b\""
-        )];
+            "\"b\"")];
         Assert.Throws<InvalidOperationException>(
             () =>
             store.BeginCalls(
                 parent.RunId,
                 "visit",
                 "bookmark",
-                [batch[0], new("other", "unknown", "")]
-            )
-        );
+                [batch[0], new("other", "unknown", "")]));
         Assert.Empty(store.ChildInvocations("owner", parent.RunId).Items);
         store.BeginCalls(parent.RunId, "visit", "bookmark", batch, true);
         store.BeginCalls(parent.RunId, "visit", "bookmark", batch, true);
@@ -455,9 +395,7 @@ public sealed class InvocationTests : IDisposable
                 parent.RunId,
                 "visit",
                 "bookmark",
-                [new("a", target.Binding, "\"different\"")]
-            )
-        );
+                [new("a", target.Binding, "\"different\"")]));
         Assert.Throws<ApiError>(() => store.ChildInvocations("other", parent.RunId).Items);
         store.WaitQuestions(parent, ["visit"]);
         Run first = store.Next()!.Value.Run;
@@ -474,8 +412,7 @@ public sealed class InvocationTests : IDisposable
         Assert.Equal(1, store.GetUsage("owner", first.RunId).Calls);
         Assert.Throws<InvalidOperationException>(
             () =>
-            store.DemandResource(first.RunId, "tool", "read_file")
-        );
+            store.DemandResource(first.RunId, "tool", "read_file"));
         store.SetReply(first.RunId, "ret", "done");
         store.Observe(first, "completed", "\"one\"");
         Assert.False(store.Ready(parent.RunId, "visit"));
@@ -499,8 +436,7 @@ public sealed class InvocationTests : IDisposable
     [InlineData("uncertain", true)]
     public void ReturnSettlementDistinguishesTerminalChildrenFromUnresolvedEffects(
         string state,
-        bool unsettled
-    )
+        bool unsettled)
     {
         Assert.False(store.HasUnsettledChildren(parent.RunId));
         store.BeginCalls(
@@ -510,9 +446,7 @@ public sealed class InvocationTests : IDisposable
             [new(
             "direct",
             target.Binding,
-            "\"value\""
-        )]
-        );
+            "\"value\"")]);
         Assert.True(store.HasUnsettledChildren(parent.RunId));
         store.WaitQuestions(parent, ["visit"]);
         Run child = store.Next()!.Value.Run;
@@ -535,8 +469,7 @@ public sealed class InvocationTests : IDisposable
                 current.RunId,
                 "visit",
                 "mark",
-                [new("direct", target.Binding, "\"input\"")]
-            );
+                [new("direct", target.Binding, "\"input\"")]);
             store.WaitQuestions(current, ["visit"]);
             current = store.Next()!.Value.Run;
         }
@@ -546,9 +479,7 @@ public sealed class InvocationTests : IDisposable
                 current.RunId,
                 "visit",
                 "mark",
-                [new("direct", target.Binding, "\"input\"")]
-            )
-        );
+                [new("direct", target.Binding, "\"input\"")]));
         Assert.Empty(store.ChildInvocations("owner", current.RunId).Items);
         store.Cancel("owner", parent.RunId);
         Assert.Equal("cancelling", store.Get("owner", current.RunId).State);
@@ -558,8 +489,6 @@ public sealed class InvocationTests : IDisposable
                 current.RunId,
                 "late",
                 "mark",
-                [new("direct", target.Binding, "\"input\"")]
-            )
-        );
+                [new("direct", target.Binding, "\"input\"")]));
     }
 }

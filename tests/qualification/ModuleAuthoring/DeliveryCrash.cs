@@ -14,11 +14,9 @@ internal sealed class DeliveryCrash : IOruxModule
         IServiceCollection services,
         Catalog catalog,
         string stateDirectory,
-        IConfiguration config
-    ) =>
+        IConfiguration config) =>
         services.AddSingleton<IWorkflowInvocations>(
-            sp => new CrashAfterConsume(sp.GetRequiredService<RunStore>())
-        );
+            sp => new CrashAfterConsume(sp.GetRequiredService<RunStore>()));
 
     public void RegisterActivities(IModule elsa) { }
 
@@ -34,8 +32,7 @@ internal sealed class DeliveryCrash : IOruxModule
             string visit,
             string bookmark,
             IReadOnlyList<WorkflowCall> calls,
-            bool tools = false
-        ) =>
+            bool tools = false) =>
             store.BeginCalls(parent, visit, bookmark, calls, tools);
         public IReadOnlyList<Invocation> Consume(string parent, string visit)
         {

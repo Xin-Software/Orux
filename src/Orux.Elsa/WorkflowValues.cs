@@ -21,14 +21,11 @@ public static class WorkflowValues
         while (owner.GetProperty<int>(Format) != 1 && owner.ParentActivityExecutionContext != null)
             owner = owner.ParentActivityExecutionContext;
         if (context.WorkflowExecutionContext.Properties.ContainsKey(
-            "Orux:Values"
-        ) || owner.GetProperty<int>(
-            Format
-        ) != 1)
+            "Orux:Values") || owner.GetProperty<int>(
+            Format) != 1)
             throw new InvalidDataException(
                 "Incompatible development value state. "
-                    + "Reset development state explicitly before resuming."
-            );
+                    + "Reset development state explicitly before resuming.");
         return owner;
     }
 
@@ -51,8 +48,7 @@ public static class WorkflowValues
             HashSet<string> expected = sources.GetValueOrDefault(row.Id) ?? [];
             if (recorded.Length != expected.Count || !expected.SetEquals(recorded))
                 throw new InvalidDataException(
-                    $"Invalid operational continuation sources at {row.Id}."
-                );
+                    $"Invalid operational continuation sources at {row.Id}.");
         }
     }
 
@@ -60,8 +56,7 @@ public static class WorkflowValues
         ActivityExecutionContext owner,
         ControlFlow flow,
         WorkflowRow row,
-        Dictionary<string, HashSet<string>> sources
-    )
+        Dictionary<string, HashSet<string>> sources)
     {
         string[] selected = Names(owner, "outcome." + row.Id);
         foreach (WorkflowRoute route in flow.Routes(row))
@@ -74,18 +69,14 @@ public static class WorkflowValues
             if (!present || value is Successful<JsonElement> || route.To == ControlFlow.Exit)
                 continue;
             if (!selected.Contains(
-                route.Id
-            ))
+                route.Id))
                 throw new InvalidDataException(
-                "Unselected operational continuation."
-            );
+                "Unselected operational continuation.");
             if (!sources.TryGetValue(
                 route.To!,
-                out HashSet<string>? inputs
-            ))
+                out HashSet<string>? inputs))
                 sources[
-                route.To!
-            ] = inputs = [];
+                route.To!] = inputs = [];
             inputs.Add(key);
         }
     }
@@ -97,15 +88,12 @@ public static class WorkflowValues
         WorkflowRoute route,
         string[] selected,
         bool present,
-        OperationalValue<JsonElement> value
-    )
+        OperationalValue<JsonElement> value)
     {
         bool waiting = flow.RequiresSettlement.Contains(
-            row.Id
-        ) && owner.WorkflowExecutionContext.Bookmarks.Any(
+            row.Id) && owner.WorkflowExecutionContext.Bookmarks.Any(
             bookmark => bookmark.ActivityId == row.Id
-                && bookmark.Name == WorkflowCancellation.SettlementBookmark
-        );
+                && bookmark.Name == WorkflowCancellation.SettlementBookmark);
         bool delivered = selected.Contains(route.Id);
         bool invalid = present != (waiting || delivered)
             || present && value is Successful<JsonElement>;
@@ -118,27 +106,21 @@ public static class WorkflowValues
     private static bool TryRead(
         ActivityExecutionContext context,
         string key,
-        out OperationalValue<JsonElement> value
-    )
+        out OperationalValue<JsonElement> value)
     {
         ActivityExecutionContext owner = Owner(context);
         if (key.StartsWith(
             "failure.",
-            StringComparison.Ordinal
-        ))
+            StringComparison.Ordinal))
             key = "ports." + key[
-            8..
-        ] + ".failed";
+            8..] + ".failed";
         else if (!key.StartsWith(
             "ports.",
-            StringComparison.Ordinal
-        ) && !key.StartsWith(
+            StringComparison.Ordinal) && !key.StartsWith(
             "vars.",
-            StringComparison.Ordinal
-        ) && !key.StartsWith(
+            StringComparison.Ordinal) && !key.StartsWith(
             "working.",
-            StringComparison.Ordinal
-        ))
+            StringComparison.Ordinal))
         {
             // Existing single-output source notation resolves to its selected real port.
             string? outcome = Names(owner, "outcome." + key).FirstOrDefault();
@@ -158,8 +140,7 @@ public static class WorkflowValues
             }
             if (block.Value is not OperationalValue<JsonElement> operation)
                 throw new InvalidDataException(
-                "Invalid operational memory slot."
-            );
+                "Invalid operational memory slot.");
             value = operation;
             return true;
         }
@@ -169,36 +150,29 @@ public static class WorkflowValues
 
     private static string[] Names(
         ActivityExecutionContext owner,
-        string key
-    ) => owner.GetProperty<string[]>(
-        "Orux:" + key
-    ) ?? [];
+        string key) => owner.GetProperty<string[]>(
+        "Orux:" + key) ?? [];
     private static void Set(
         ActivityExecutionContext context,
         string key,
-        OperationalValue<JsonElement> value
-    )
+        OperationalValue<JsonElement> value)
     {
         if (value.Value == null)
             throw new JsonException("Uninitialised operational union.");
         ActivityExecutionContext owner = Owner(context);
         if (!owner.ExpressionExecutionContext.Memory.TryGetBlock(
             Slot(
-            key
-        ),
-            out MemoryBlock? block
-        ))
+            key),
+            out MemoryBlock? block))
             throw new InvalidDataException(
-            "Undeclared native value slot."
-        );
+            "Undeclared native value slot.");
         block.Value = value;
     }
 
     internal static void PendingSettlement(
         ActivityExecutionContext context,
         WorkflowRow row,
-        OperationalValue<JsonElement> value
-    ) =>
+        OperationalValue<JsonElement> value) =>
         Set(context, TypedWorkflow.PortKey(row, "operational"), value);
 
     /// <summary>Gets the current working Context for the activity.</summary>
@@ -206,16 +180,14 @@ public static class WorkflowValues
         TryRead(
             context,
             "working." + activity,
-            out OperationalValue<JsonElement> value
-        ) && value is Successful<JsonElement> success
+            out OperationalValue<JsonElement> value) && value is Successful<JsonElement> success
             ? success.Value : throw new InvalidDataException("Missing working Context.");
 
     /// <summary>Validates and stores the current working Context for the activity.</summary>
     public static void WorkingContext(
         ActivityExecutionContext context,
         string activity,
-        JsonElement value
-    )
+        JsonElement value)
     {
         ContextContract.Validate(value, policy: Capacity.Current);
         Set(context, "working." + activity, new Successful<JsonElement>(value.Clone()));
@@ -223,11 +195,9 @@ public static class WorkflowValues
 
     internal static OperationalLookup ReadOperational(
         ActivityExecutionContext context,
-        OperationalFailure? error = null
-    ) => new View(
+        OperationalFailure? error = null) => new View(
         context,
-        error
-    ).Read;
+        error).Read;
 
     // Each execution reads only the slots its selected bindings actually reference.
     private sealed class View(ActivityExecutionContext context, OperationalFailure? error)
@@ -239,40 +209,34 @@ public static class WorkflowValues
                 return new Successful<JsonElement>(
                     JsonSerializer.SerializeToElement(
                     error,
-                    WorkflowDesign.Json
-                )
-                );
+                    WorkflowDesign.Json));
             if (key == "input" || key.StartsWith("vars.session.", StringComparison.Ordinal))
             {
                 if (admission.TryGetValue(
                     key,
-                    out OperationalValue<JsonElement> cached
-                ))
+                    out OperationalValue<JsonElement> cached))
                     return cached;
                 IBlockState db = context.GetRequiredService<IBlockState>();
                 if (db.BlockValue(context.ExecutionRunId(), key) is not { } serialized)
                     return null;
                 OperationalValue<JsonElement> value = new Successful<JsonElement>(
                     JsonSerializer.Deserialize<JsonElement>(
-                    serialized
-                )
-                );
+                    serialized));
                 admission[key] = value;
                 return value;
             }
             return TryRead(
                 context,
                 key,
-                out OperationalValue<JsonElement> result
-            ) ? result : (OperationalValue<JsonElement>?)null;
+                out OperationalValue<JsonElement> result)
+                    ? result : (OperationalValue<JsonElement>?)null;
         }
     }
 
     internal static UnsuccessfulInput[] Continuations(
         ActivityExecutionContext context,
         WorkflowDesign graph,
-        WorkflowRow row
-    ) =>
+        WorkflowRow row) =>
         Names(Owner(context), "continuation." + row.Id).Order(StringComparer.Ordinal)
             .Select(
                 source => new UnsuccessfulInput(
@@ -280,37 +244,27 @@ public static class WorkflowValues
                 TryRead(
                     context,
                     source,
-                    out OperationalValue<JsonElement> value
-                ) ? value : throw new InvalidDataException(
-                    "Missing operational continuation source."
-                )
-            )
-            ).ToArray();
+                    out OperationalValue<JsonElement> value)
+                        ? value : throw new InvalidDataException(
+                    "Missing operational continuation source."))).ToArray();
 
     internal static void Output(
         ActivityExecutionContext context,
         WorkflowDesign graph,
         WorkflowRow row,
         string[] outcomes,
-        OperationalValue<JsonElement> value
-    )
+        OperationalValue<JsonElement> value)
     {
         ActivityExecutionContext owner = Owner(context);
         WorkflowRoute[] declared = ControlFlow.For(
-            graph
-        ).Routes(
+            graph).Routes(
             graph.Rows.Single(
-            r => r.Id == row.Id
-        )
-        ).ToArray();
+            r => r.Id == row.Id)).ToArray();
         if (outcomes.Any(
             outcome => !declared.Any(
-            route => route.Id == outcome
-        )
-        ))
+            route => route.Id == outcome)))
             throw new InvalidDataException(
-            "Undeclared output port."
-        );
+            "Undeclared output port.");
         foreach (WorkflowRoute? route in declared)
         {
             string key = TypedWorkflow.PortKey(row, route.Id);
@@ -318,31 +272,23 @@ public static class WorkflowValues
                 Set(context, key, value);
             else if (owner.ExpressionExecutionContext.Memory.TryGetBlock(
                 Slot(
-                key
-            ),
-                out MemoryBlock? block
-            ))
+                key),
+                out MemoryBlock? block))
                 block.Value = null;
         }
         owner.SetProperty("Orux:outcome." + row.Id, outcomes);
         if (value is not Successful<JsonElement>)
             foreach (WorkflowRoute? route in declared.Where(
                 r => outcomes.Contains(
-                r.Id
-            ) && r.To != "$finish"
-            ))
+                r.Id) && r.To != "$finish"))
                 owner.SetProperty(
                     "Orux:continuation." + route.To,
                     Names(
                     owner,
-                    "continuation." + route.To
-                ).Append(
+                    "continuation." + route.To).Append(
                     TypedWorkflow.PortKey(
                     row,
-                    route.Id
-                )
-                ).Distinct().ToArray()
-                );
+                    route.Id)).Distinct().ToArray());
     }
 
     internal static string Assign(
@@ -350,8 +296,7 @@ public static class WorkflowValues
         WorkflowDesign graph,
         WorkflowVariable variable,
         JsonElement operand,
-        bool add
-    )
+        bool add)
     {
         ValueSchema schema = ValueSchema.Compile(variable.Schema);
         if (add)
@@ -359,8 +304,8 @@ public static class WorkflowValues
             if (!TryRead(
                 context,
                 variable.Key,
-                out OperationalValue<JsonElement> current
-            ) || current is not Successful<JsonElement> success)
+                out OperationalValue<JsonElement> current)
+                    || current is not Successful<JsonElement> success)
                 throw new InvalidDataException("Uninitialised arithmetic operand.");
             schema.Validate(success.Value, variable.Key);
             operand = TypedWorkflow.Add(success.Value, operand, schema.Type);
@@ -380,16 +325,14 @@ file static class NativeSlots
                 ControlFlow
                     .For(graph)
                     .Routes(row)
-                    .Select(route => TypedWorkflow.PortKey(row, route.Id))
-    )
+                    .Select(route => TypedWorkflow.PortKey(row, route.Id)))
         .Concat(graph.Rows.Where(r => r.IsCustomAi).Select(r => "working." + r.Id))
         .Concat(graph.Data!.Variables.Where(v => v.Scope == "run").Select(v => v.Key));
     internal static void Initialize(ActivityExecutionContext owner, WorkflowDesign graph)
     {
         if (owner.WorkflowExecutionContext.Properties.ContainsKey("Orux:Values"))
             throw new InvalidDataException(
-                "Incompatible development value state; explicit reset required."
-            );
+                "Incompatible development value state; explicit reset required.");
         if (owner.GetProperty<int>(Format) == 1)
             return;
         foreach (string key in Keys(graph))
@@ -403,13 +346,11 @@ file static class NativeSlots
             owner.DynamicVariables.Add(variable);
             MemoryBlock block = owner.ExpressionExecutionContext.Memory.Declare(variable);
             WorkflowVariable? declaration = graph.Data!.Variables.SingleOrDefault(
-                v => v.Key == key
-            );
+                v => v.Key == key);
             if (declaration != null
                 && declaration.InitialValue.ValueKind != JsonValueKind.Undefined)
                 block.Value = (OperationalValue<JsonElement>)new Successful<JsonElement>(
-                    declaration.InitialValue
-                );
+                    declaration.InitialValue);
         }
         owner.SetProperty(Format, 1);
     }
@@ -417,34 +358,27 @@ file static class NativeSlots
     internal static void ValidateRestored(ActivityExecutionContext owner, WorkflowDesign graph)
     {
         if (owner.GetProperty<int>(
-            Format
-        ) != 1)
+            Format) != 1)
             throw new InvalidDataException(
-            "Unsupported native value format."
-        );
+            "Unsupported native value format.");
         HashSet<string> expected = Keys(graph).Select(Slot).ToHashSet(StringComparer.Ordinal);
         Variable[] slots = owner.DynamicVariables.Where(
             v => v.Id.StartsWith(
             "orux.value.",
-            StringComparison.Ordinal
-        )
-        ).ToArray();
+            StringComparison.Ordinal)).ToArray();
         if (!expected.SetEquals(slots.Select(v => v.Id)) || slots.Length != expected.Count)
             throw new InvalidDataException("Invalid persisted native slot declarations.");
         if (owner.Properties.GetValueOrDefault(
-                WorkflowInstanceStorageDriver.VariablesDictionaryStateKey
-            )
+                WorkflowInstanceStorageDriver.VariablesDictionaryStateKey)
                 is not VariablesDictionary entries
             || entries.Keys.Any(
                 key =>
-                key.StartsWith("orux.value.", StringComparison.Ordinal) && !expected.Contains(key)
-            )
+                key.StartsWith("orux.value.", StringComparison.Ordinal) && !expected.Contains(key))
             || slots.Any(
                 v =>
                 v.Name != v.Id
                     || v.GetType() != typeof(Variable<OperationalValue<JsonElement>?>)
-                    || v.StorageDriverType != typeof(OperationalStorageDriver)
-            ))
+                    || v.StorageDriverType != typeof(OperationalStorageDriver)))
             throw new InvalidDataException("Invalid persisted native slot declarations.");
     }
 }

@@ -18,8 +18,7 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
     protected override async ValueTask<bool> Defer(
         ActivityExecutionContext c,
         WorkflowRow row,
-        string input
-    )
+        string input)
     {
         WorkflowValues.WorkingContext(c, row.Id, JsonSerializer.Deserialize<JsonElement>(input));
         c.SetProperty("customRound", 0);
@@ -30,8 +29,7 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
     /// <inheritdoc />
     public override ValueTask<(string Output, string Outcome)> InvokeAsync(
         ActivityExecutionContext context,
-        string input
-    ) =>
+        string input) =>
         throw new InvalidOperationException("Custom execution requires native owner turns.");
 
     private async ValueTask BeforeRequest(ActivityExecutionContext c)
@@ -49,11 +47,9 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
                 c.ExecutionRunId(),
                 c.Id,
                 bookmark,
-                [new("context/" + round, manager.Binding, context)]
-            );
+                [new("context/" + round, manager.Binding, context)]);
             c.CreateBookmark(
-                new CreateBookmarkArgs { BookmarkId = bookmark, Callback = ResumeContext }
-            );
+                new CreateBookmarkArgs { BookmarkId = bookmark, Callback = ResumeContext });
             return;
         }
         await Request(c);
@@ -89,8 +85,7 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
                 JsonElement context = JsonSerializer.Deserialize<JsonElement>(receipt.Output!);
                 WorkflowValues.WorkingContext(c, row.Id, context);
                 await Request(c);
-            }
-        );
+            });
     }
 
     private async ValueTask Request(ActivityExecutionContext c)
@@ -104,8 +99,7 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
 
     internal override async ValueTask CompleteOperation(
         ActivityExecutionContext c,
-        OperationOutput output
-    )
+        OperationOutput output)
     {
         WorkflowRow row = Row(c);
         if (output.Outcome == "$custom-tool")
@@ -113,8 +107,7 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
             FunctionCallContent call = CurrentCall(c);
             var result = new FunctionResultContent(
                 call.CallId,
-                JsonSerializer.Deserialize<JsonElement>(output.Value)
-            );
+                JsonSerializer.Deserialize<JsonElement>(output.Value));
             Append(c, [new(ChatRole.Tool, [result])]);
             c.SetProperty("customToolIndex", c.GetProperty<int>("customToolIndex") + 1);
             await ExecuteNextTool(c);
@@ -141,8 +134,7 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
                         text = string.Concat(response.Select(m => m.Text)),
                         finishReason = receipt.FinishReason
                     }
-                }
-            );
+                });
             await Follow(c, row, result, ["done"]);
             return;
         }
@@ -151,8 +143,7 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
         var callableNames = (row.Tools ?? [])
             .Select(
                 binding =>
-                    catalog.TryCallable(binding, out CallableWorkflow? target) ? target.Name : null
-            )
+                    catalog.TryCallable(binding, out CallableWorkflow? target) ? target.Name : null)
             .ToHashSet();
         foreach (FunctionCallContent call in calls)
             Capacity.Check(
@@ -160,8 +151,7 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
                 Capacity.Size(JsonSerializer.SerializeToElement(call.Arguments)),
                 callableNames.Contains(call.Name)
                     ? Capacity.Current.EnvelopeBytes
-                    : Capacity.ToolArgumentBytes
-            );
+                    : Capacity.ToolArgumentBytes);
         // Only this settled, newly received response establishes actionable calls.
         // Historical calls in author-supplied Context are never scanned for execution.
         c.SetProperty("customCalls", JsonSerializer.Serialize(calls, WorkflowDesign.Json));

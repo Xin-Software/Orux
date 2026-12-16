@@ -50,8 +50,7 @@ internal sealed class LiveEnvironments(Catalog catalog, string state, IConfigura
                 // Keep the last verified catalog available during a failed addition.
                 System.Diagnostics.Trace.TraceWarning(
                     "Environment registration unavailable: {0}",
-                    e.GetType().Name
-                );
+                    e.GetType().Name);
             }
         }
     }
@@ -61,8 +60,7 @@ internal sealed class LiveEnvironments(Catalog catalog, string state, IConfigura
         && Registry.Projects.All(p => next.Projects.GetValueOrDefault(p.Key) == p.Value)
         && Registry.Environments.All(
             p => next.Environments.TryGetValue(p.Key, out Sandbox? value)
-                && JsonSerializer.Serialize(value) == JsonSerializer.Serialize(p.Value)
-        );
+                && JsonSerializer.Serialize(value) == JsonSerializer.Serialize(p.Value));
 
     private ExecutionResources Build(EnvironmentRegistry registry)
     {

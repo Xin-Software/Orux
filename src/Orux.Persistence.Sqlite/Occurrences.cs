@@ -11,18 +11,14 @@ public sealed partial class RunStore
             Catalog.Secrets.Redact(
             JsonSerializer.SerializeToElement(
             data,
-            JsonSerializerOptions.Web
-        )
-        ),
-            JsonSerializerOptions.Web
-        );
+            JsonSerializerOptions.Web)),
+            JsonSerializerOptions.Web);
         if (type == "inference.bound")
             writer.Exec(
                 "UPDATE activity_occurrences SET binding=$2 WHERE run=$0 AND visit=$1",
                 run,
                 visit,
-                payload.GetRawText()
-            );
+                payload.GetRawText());
         if (type == "block.routed" && payload.TryGetProperty("exit", out JsonElement outcome))
             writer.Exec(
                 """
@@ -34,8 +30,7 @@ public sealed partial class RunStore
                 """,
                 run,
                 visit,
-                outcome.GetString()
-            );
+                outcome.GetString());
         if (type is "operation.cancellation_settled" or "cancellation.requested")
             writer.Exec(
                 "UPDATE activity_occurrences " +
@@ -46,8 +41,7 @@ public sealed partial class RunStore
                 type == "cancellation.requested"
                     ? "$.cancellationRequest"
                     : "$.cancellationSettlement",
-                payload.GetRawText()
-            );
+                payload.GetRawText());
         if (type == "operation.continuation")
             writer.Exec(
                 "UPDATE activity_occurrences " +
@@ -55,8 +49,7 @@ public sealed partial class RunStore
                 "WHERE run=$0 AND visit=$1",
                 run,
                 visit,
-                payload.GetRawText()
-            );
+                payload.GetRawText());
         if (type == "operation.recovering")
             writer.Exec(
                 "UPDATE activity_occurrences SET behavior='recovered'," +
@@ -64,8 +57,7 @@ public sealed partial class RunStore
                 "WHERE run=$0 AND visit=$1",
                 run,
                 visit,
-                payload.GetRawText()
-            );
+                payload.GetRawText());
         if (type == "operation.unsuccessful_inputs")
             writer.Exec(
                 "UPDATE activity_occurrences " +
@@ -73,8 +65,7 @@ public sealed partial class RunStore
                 "WHERE run=$0 AND visit=$1",
                 run,
                 visit,
-                payload.GetRawText()
-            );
+                payload.GetRawText());
     }
 
     /// <summary>Records the unsuccessful outcome and origin for an activity occurrence.</summary>
@@ -83,8 +74,7 @@ public sealed partial class RunStore
         string visit,
         UnsuccessfulCase resultCase,
         bool produced,
-        OperationalOrigin origin
-    ) => writer.Write(
+        OperationalOrigin origin) => writer.Write(
         () =>
     {
         string kind = resultCase switch
@@ -97,13 +87,9 @@ public sealed partial class RunStore
             Catalog.Secrets.Redact(
             JsonSerializer.SerializeToElement(
             new OriginObservation(
-            origin
-        ),
-            JsonSerializerOptions.Web
-        )
-        ),
-            JsonSerializerOptions.Web
-        );
+            origin),
+            JsonSerializerOptions.Web)),
+            JsonSerializerOptions.Web);
         int changed = writer.Exec(
             """
             UPDATE activity_occurrences SET result_case=$2,behavior=$3,
@@ -114,50 +100,36 @@ public sealed partial class RunStore
             visit,
             kind,
             produced ? "produced" : "propagated",
-            payload
-        );
+            payload);
         if (changed > 0)
             writer.Changed(run);
         return changed;
-    }
-    );
+    });
 
     private const string OccurrenceColumns =
         "visit,run,block,title,number,status,result_case,behavior,outcomes," +
         "started,updated,completed,duration,activations,provenance,phases,binding";
     private static ActivityOccurrence ReadOccurrence(
-        Microsoft.Data.Sqlite.SqliteDataReader r
-    ) => new(
+        Microsoft.Data.Sqlite.SqliteDataReader r) => new(
         r.GetString(
-            0
-        ),
+            0),
         r.GetString(
-            1
-        ),
+            1),
         r.GetString(
-            2
-        ),
+            2),
         r.IsDBNull(
-            3
-        ) ? null : r.GetString(
-            3
-        ),
+            3) ? null : r.GetString(
+            3),
         r.GetInt32(
-            4
-        ),
+            4),
         r.GetString(
-            5
-        ),
+            5),
         r.IsDBNull(
-            6
-        ) ? null : r.GetString(
-            6
-        ),
+            6) ? null : r.GetString(
+            6),
         r.IsDBNull(
-            7
-        ) ? null : r.GetString(
-            7
-        ),
+            7) ? null : r.GetString(
+            7),
         JsonSerializer.Deserialize<string[]>(r.GetString(8))!,
         r.GetString(9),
         r.GetString(10),
@@ -165,42 +137,31 @@ public sealed partial class RunStore
         r.GetDouble(12),
         r.GetInt32(13),
         r.IsDBNull(
-            14
-        ) ? null : JsonSerializer.Deserialize<OccurrenceProvenance>(
+            14) ? null : JsonSerializer.Deserialize<OccurrenceProvenance>(
             r.GetString(
-            14
-        ),
-            JsonSerializerOptions.Web
-        ),
+            14),
+            JsonSerializerOptions.Web),
         JsonSerializer.Deserialize<BackgroundPhases>(
             r.GetString(
-            15
-        ),
-            JsonSerializerOptions.Web
-        )!,
+            15),
+            JsonSerializerOptions.Web)!,
         r.IsDBNull(
-            16
-        ) ? null : JsonSerializer.Deserialize<EffectiveModelBinding>(
+            16) ? null : JsonSerializer.Deserialize<EffectiveModelBinding>(
             r.GetString(
-            16
-        ),
-            JsonSerializerOptions.Web
-        )
-    );
+            16),
+            JsonSerializerOptions.Web));
 
     /// <summary>Returns a page of occurrence records visible to the run owner.</summary>
     public RecordPage<ActivityOccurrence> Occurrences(
         string owner,
         string run,
         string? after = null,
-        int limit = 50
-    )
+        int limit = 50)
     {
         if (limit is < 1 or > 100 || after?.Length > 128)
             throw new ApiError(
             422,
-            "invalid_record_page"
-        );
+            "invalid_record_page");
         lock (writer.Sync)
         {
             Get(owner, run);
@@ -208,18 +169,15 @@ public sealed partial class RunStore
                 writer.Scalar(
                 "SELECT rowid FROM activity_occurrences WHERE run=$0 AND visit=$1",
                 run,
-                after
-            )
-                ?? throw new ApiError(422, "invalid_record_cursor")
-            );
+                after)
+                ?? throw new ApiError(422, "invalid_record_cursor"));
             List<ActivityOccurrence> rows = writer.Rows(
                 $"SELECT {OccurrenceColumns} FROM activity_occurrences " +
                 "WHERE run=$0 AND rowid>$1 ORDER BY rowid LIMIT $2",
                 ReadOccurrence,
                 run,
                 cursor,
-                limit + 1
-            );
+                limit + 1);
             return new(rows.Take(limit).ToArray(), rows.Count > limit ? rows[limit - 1].Id : null);
         }
     }
@@ -234,8 +192,7 @@ public sealed partial class RunStore
                 $"SELECT {OccurrenceColumns} FROM activity_occurrences WHERE run=$0 AND visit=$1",
                 ReadOccurrence,
                 run,
-                id
-            )
+                id)
                 .SingleOrDefault() ?? throw new ApiError(404, "unknown_occurrence");
         }
     }

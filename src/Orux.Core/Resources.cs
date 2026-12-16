@@ -22,8 +22,7 @@ public sealed record Resource(
     string Id,
     int SchemaVersion,
     string Revision,
-    string Description
-)
+    string Description)
 {
     /// <summary>The optional capabilities advertised by the resource provider.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -69,8 +68,7 @@ public sealed partial class Skills : IResourceProvider
                 id,
                 1,
                 Convert.ToHexStringLower(SHA256.HashData(bytes)),
-                header.Groups[2].Value
-            );
+                header.Groups[2].Value);
             entries.Add(id, (resource, text[header.Length..]));
         }
     }
@@ -113,8 +111,7 @@ public sealed partial class Skills : IResourceProvider
 
     [GeneratedRegex(
         @"\A---\nname: ([a-z0-9][a-z0-9-]{0,63})\ndescription: ([^\r\n]{1,256})\n---\n",
-        RegexOptions.CultureInvariant
-    )]
+        RegexOptions.CultureInvariant)]
     private static partial Regex Header();
 }
 

@@ -7,8 +7,7 @@ namespace Orux.Workflows;
 public sealed partial class WorkflowLibrary
 {
     private readonly Dictionary<string, (Catalog.LoadedWorkflow Value, bool Imported)> cached = new(
-        StringComparer.Ordinal
-    );
+        StringComparer.Ordinal);
     private readonly Queue<string> order = new();
 
     private CallableWorkflow? LoadContract(string version)
@@ -41,8 +40,7 @@ public sealed partial class WorkflowLibrary
             contract.Description,
             contract.Input,
             contract.Grants,
-            contract.Outcomes
-        );
+            contract.Outcomes);
         catalog.ValidateCallable(item);
         return item;
     }
@@ -69,8 +67,7 @@ public sealed partial class WorkflowLibrary
     private Catalog.LoadedWorkflow Remember(
         string version,
         Catalog.LoadedWorkflow value,
-        bool imported = false
-    )
+        bool imported = false)
     {
         lock (cached)
         {
@@ -99,8 +96,7 @@ public sealed partial class WorkflowLibrary
         if (root.GetProperty("type").GetString() != "Elsa.Flowchart")
             throw new InvalidDataException(
                 "Only typed workflow definitions are supported. "
-                    + "Recreate obsolete development definitions."
-            );
+                    + "Recreate obsolete development definitions.");
         WorkflowDesign graph = WorkflowDesign.Read(def, catalog);
         string[] errors = graph.Check(catalog);
         if (errors.Length > 0)
@@ -122,8 +118,7 @@ public sealed partial class WorkflowLibrary
         lock (cached)
             if (cached.TryGetValue(
                 version,
-                out (Catalog.LoadedWorkflow Value, bool Imported) hit
-            ) && hit.Imported)
+                out (Catalog.LoadedWorkflow Value, bool Imported) hit) && hit.Imported)
                 return;
         await changes.WaitAsync(cancellationToken);
         try
@@ -131,15 +126,16 @@ public sealed partial class WorkflowLibrary
             lock (cached)
                 if (cached.TryGetValue(
                     version,
-                    out (Catalog.LoadedWorkflow Value, bool Imported) hit
-                ) && hit.Imported)
+                    out (Catalog.LoadedWorkflow Value, bool Imported) hit) && hit.Imported)
                     return;
             Catalog.LoadedWorkflow loaded = catalog.Revision(
-                version
-            ) ?? throw new InvalidDataException("Pinned workflow unavailable.");
+                version) ?? throw new InvalidDataException("Pinned workflow unavailable.");
             await new WorkflowImporter(scopes).Import(loaded.Body, version);
             Remember(version, loaded, imported: true);
         }
-        finally { changes.Release(); }
+        finally
+        {
+            changes.Release();
+        }
     }
 }

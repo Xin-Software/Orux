@@ -28,8 +28,7 @@ internal static class ScopeProbe
             store.RouteInput(run, "right", "repeated", "", null);
         }
         using var db = new SqliteConnection(
-            new SqliteConnectionStringBuilder { DataSource = path }.ToString()
-        );
+            new SqliteConnectionStringBuilder { DataSource = path }.ToString());
         db.Open();
         foreach (
             (string target, string[] expected) in new (string, string[])[]
@@ -54,7 +53,6 @@ internal static class ScopeProbe
         }
         Console.WriteLine(
             "Resource scopes: intersection, exclusive selection, narrowing " +
-            "and repeated-visit limitation verified."
-        );
+            "and repeated-visit limitation verified.");
     }
 }

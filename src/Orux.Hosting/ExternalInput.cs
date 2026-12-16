@@ -16,8 +16,7 @@ public sealed partial class Delegation
             throw new ApiError(403, "external_input_disabled");
         using JsonDocument doc = await JsonDocument.ParseAsync(
             ctx.Request.Body,
-            cancellationToken: ctx.RequestAborted
-        );
+            cancellationToken: ctx.RequestAborted);
         JsonElement data = doc.RootElement;
         Fields.Object(data, "checkpoint", "response", "idempotencyKey");
         string? checkpoint = Fields.Text(data, "checkpoint", 128);
@@ -27,28 +26,22 @@ public sealed partial class Delegation
         string answer = Fields.Text(
             data,
             "response",
-            2048
-        ) ?? throw new ApiError(
+            2048) ?? throw new ApiError(
             422,
-            "missing_response"
-        );
+            "missing_response");
         db.Catalog.Secrets.Reject(answer);
         string key = Fields.Key(Fields.Text(data, "idempotencyKey", 128));
         string digest = Convert.ToHexString(
             System.Security.Cryptography.SHA256.HashData(
             Encoding.UTF8.GetBytes(
-            answer
-        )
-        )
-        );
+            answer)));
         string? saved = db.ExternalDecision(id, key, checkpoint, digest);
         if (saved != null)
             return Receipt(saved);
         string target = db.ExternalInputTarget(id, Revision);
         using var status = new HttpRequestMessage(
             HttpMethod.Get,
-            contract.Status.Replace("{id}", target)
-        );
+            contract.Status.Replace("{id}", target));
         using JsonDocument current = await JsonAsync(status, ctx.RequestAborted);
         string? state = Fields.Text(current.RootElement, contract.StateField, 128);
         if (state == contract.HumanOnlyState)
@@ -56,29 +49,24 @@ public sealed partial class Delegation
         if (state != contract.InputState || Fields.Text(
             current.RootElement,
             contract.CheckpointField,
-            128
-        ) != checkpoint)
+            128) != checkpoint)
             throw new ApiError(409, "stale_checkpoint");
         (string? operation, string? existing) = db.ExternalDecisionIntent(
             id,
             key,
             checkpoint,
-            digest
-        );
+            digest);
         if (existing != null)
             return Receipt(existing);
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
-            contract.Respond.Replace("{id}", target)
-        )
+            contract.Respond.Replace("{id}", target))
         {
             Content = new StringContent(
                 JsonSerializer.Serialize(
-                new { checkpoint, response = answer }
-            ),
+                new { checkpoint, response = answer }),
                 Encoding.UTF8,
-                "application/json"
-            )
+                "application/json")
         };
         request.Headers.Add("If-Match", "\"" + checkpoint + "\"");
         request.Headers.Add("Idempotency-Key", operation);
@@ -92,8 +80,7 @@ public sealed partial class Delegation
             throw new ApiError(403, "remote_cancel_disabled");
         using JsonDocument doc = await JsonDocument.ParseAsync(
             ctx.Request.Body,
-            cancellationToken: ctx.RequestAborted
-        );
+            cancellationToken: ctx.RequestAborted);
         Fields.Object(doc.RootElement, "idempotencyKey");
         string key = Fields.Key(Fields.Text(doc.RootElement, "idempotencyKey", 128));
         // This reserved operation cannot collide with any validated checkpoint identifier.
@@ -106,14 +93,12 @@ public sealed partial class Delegation
             id,
             key,
             cancel,
-            cancel
-        );
+            cancel);
         if (existing != null)
             return Receipt(existing);
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
-            contract.Cancel.Replace("{id}", target)
-        );
+            contract.Cancel.Replace("{id}", target));
         request.Headers.Add("Idempotency-Key", operation);
         return await SubmitDecision(db, id, key, request);
     }
@@ -122,16 +107,14 @@ public sealed partial class Delegation
         RunStore db,
         string id,
         string key,
-        HttpRequestMessage request
-    )
+        HttpRequestMessage request)
     {
         try
         {
             // After recording intent, let the bounded upstream write outlast the caller.
             using HttpResponseMessage response = await http.SendAsync(
                 request,
-                HttpCompletionOption.ResponseContentRead
-            );
+                HttpCompletionOption.ResponseContentRead);
             string outcome = response switch
             {
                 { IsSuccessStatusCode: true } => "accepted",

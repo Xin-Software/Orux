@@ -15,8 +15,7 @@ public abstract partial class CallableModelActivity : DynamicModuleActivity
     protected override async ValueTask<bool> Defer(
         ActivityExecutionContext context,
         WorkflowRow row,
-        string input
-    )
+        string input)
     {
         if (row.Kind != "Intelligent Dispatch"
             && row.Tools?.Any(t => t.StartsWith("workflow:", StringComparison.Ordinal)) != true)
@@ -30,8 +29,7 @@ public abstract partial class CallableModelActivity : DynamicModuleActivity
     /// <summary>Invokes the configured model and returns its result on the done port.</summary>
     public override async ValueTask<(string, string)> InvokeAsync(
         ActivityExecutionContext context,
-        string input
-    ) =>
+        string input) =>
         (
             await context.GetRequiredService<IWorkflowModel>().Invoke(Row(context), input, context),
             "done"
@@ -43,8 +41,7 @@ public abstract partial class CallableModelActivity : DynamicModuleActivity
         ActivityExecutionContext c,
         WorkflowRow row,
         List<ChatMessage> messages,
-        int round
-    )
+        int round)
     {
         c.SetProperty("operationRound", round);
         if (Operation != null)
@@ -58,33 +55,28 @@ public abstract partial class CallableModelActivity : DynamicModuleActivity
 
     internal override async ValueTask<OperationOutput> ExecuteOperation(
         ActivityExecutionContext c,
-        string input
-    )
+        string input)
     {
         if (!c.GetProperty<bool>("modelOperation"))
             return await base.ExecuteOperation(c, input);
         List<ChatMessage> messages = JsonSerializer.Deserialize<List<ChatMessage>>(
             input,
-            WorkflowDesign.Json
-        )!;
+            WorkflowDesign.Json)!;
         string output = JsonSerializer.Serialize(
             await RequestTurn(c, Row(c), messages),
-            WorkflowDesign.Json
-        );
+            WorkflowDesign.Json);
         return new(output, "$model");
     }
 
     internal override ValueTask CompleteOperation(
         ActivityExecutionContext c,
-        OperationOutput output
-    ) =>
+        OperationOutput output) =>
         output.Outcome == "$model"
             ? CompleteTurn(
                 c,
                 Row(c),
                 JsonSerializer.Deserialize<ModelTurn>(output.Value, WorkflowDesign.Json)!,
-                c.GetProperty<int>("operationRound")
-            )
+                c.GetProperty<int>("operationRound"))
             : base.CompleteOperation(c, output);
 
 }

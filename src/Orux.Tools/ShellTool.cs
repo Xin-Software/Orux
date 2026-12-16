@@ -10,8 +10,7 @@ internal sealed record ShellTool(bool Approval, int Maximum) : IExecutableComman
         new Dictionary<string, JsonElement>
         {
             { "command", JsonSerializer.SerializeToElement("string") },
-        }
-    );
+        });
 
     public string Name => BuiltInTools.Shell;
     public string Protocol => "command";
@@ -35,20 +34,17 @@ internal sealed record ShellTool(bool Approval, int Maximum) : IExecutableComman
                     Environment.GetFolderPath(Environment.SpecialFolder.System),
                     "WindowsPowerShell",
                     "v1.0",
-                    "powershell.exe"
-                ),
+                    "powershell.exe"),
                 "-NoLogo",
                 "-NonInteractive",
                 "-NoProfile",
                 "-Command",
-                command
-            );
+                command);
         return new(
             "/usr/bin/bash",
             "--noprofile",
             "--norc",
             "-c",
-            "python() { /usr/bin/python3 \"$@\"; }; export -f python\n" + command
-        );
+            "python() { /usr/bin/python3 \"$@\"; }; export -f python\n" + command);
     }
 }

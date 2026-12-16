@@ -19,14 +19,12 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
             ["shell_approval"] = new(
                 "Sandbox:ShellApproval",
                 "boolean",
-                "Require a fresh approval before each Shell invocation"
-            ),
+                "Require a fresh approval before each Shell invocation"),
             ["workspace"] = new(
                 "ORUX_WORKSPACE_TOOLS",
                 "string",
                 "Enable session attachment tools",
-                ["read", "read-write"]
-            ),
+                ["read", "read-write"]),
         };
 
     /// <summary>Registers the enabled local tools and their resources.</summary>
@@ -34,8 +32,7 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
         IServiceCollection services,
         Catalog catalog,
         string stateDirectory,
-        IConfiguration config
-    )
+        IConfiguration config)
     {
         var live = new LiveEnvironments(catalog, stateDirectory, config);
         EnvironmentRegistry registry = live.Registry;
@@ -73,8 +70,7 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
     {
         elsa.AddAuthorableActivity<InvokeTool>();
         if (elsa.Services.Any(
-            s => s.ImplementationInstance is LocalTools { Writable: true }
-        ))
+            s => s.ImplementationInstance is LocalTools { Writable: true }))
             elsa.AddAuthorableActivity<LocalTool>();
     }
 }

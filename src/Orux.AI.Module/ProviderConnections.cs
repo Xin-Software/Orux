@@ -10,8 +10,7 @@ namespace Orux.AI;
 
 internal sealed class ConnectionCapabilities(
     INamedInferenceProvider provider,
-    bool authenticated
-) : IWorkflowResourceValidation
+    bool authenticated) : IWorkflowResourceValidation
 {
     /// <summary>Measures inference request sizes in bytes.</summary>
     public int RequestBytes => Capacity.Current.RequestBytes;
@@ -54,8 +53,7 @@ internal sealed record Connection(
     Uri Endpoint,
     string? Credential,
     string? Secret,
-    bool Profile = false
-)
+    bool Profile = false)
 {
     internal bool Authenticated => Credential == null || Secret != null;
     internal Resource Resource => new(
@@ -64,17 +62,13 @@ internal sealed record Connection(
         1,
         Convert.ToHexStringLower(
             SHA256.HashData(
-                Encoding.UTF8.GetBytes($"{Adapter.Id}/{Endpoint.AbsoluteUri}/{Credential}")
-            )
-        ),
-        "Named inference connection"
-    )
+                Encoding.UTF8.GetBytes($"{Adapter.Id}/{Endpoint.AbsoluteUri}/{Credential}"))),
+        "Named inference connection")
     { Capabilities = new ConnectionCapabilities(Adapter, Authenticated) };
 
     internal static Connection Read(
         IConfigurationSection section,
-        Dictionary<string, INamedInferenceProvider> adapters
-    )
+        Dictionary<string, INamedInferenceProvider> adapters)
     {
         string? type = section["type"];
         string? key = section["credential"];
@@ -82,15 +76,13 @@ internal sealed record Connection(
             || !adapters.TryGetValue(type, out INamedInferenceProvider? adapter)
             || adapter.UsesApiKey != (key != null))
             throw new InvalidDataException(
-                $"Invalid providers.{section.Key}.type or credential reference."
-            );
+                $"Invalid providers.{section.Key}.type or credential reference.");
 
         string url = section["base_url"] ?? adapter.DefaultEndpoint.AbsoluteUri;
         if (!Uri.TryCreate(url.TrimEnd('/') + "/", UriKind.Absolute, out Uri? uri)
             || !ValidEndpoint(uri))
             throw new InvalidDataException(
-                $"Invalid providers.{section.Key} type, endpoint or credential reference."
-            );
+                $"Invalid providers.{section.Key} type, endpoint or credential reference.");
 
         if (uri.AbsolutePath == "/")
             uri = new(uri, "v1/");
@@ -118,8 +110,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
         IConfiguration config,
         IEnumerable<IInferenceProvider> providers,
         ProtectedValues secrets,
-        ModelCatalogue? metadata = null
-    )
+        ModelCatalogue? metadata = null)
     {
         adapters = providers.OfType<INamedInferenceProvider>().ToDictionary(p => p.Id);
         connections = Read(config);
@@ -185,8 +176,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
         string run,
         IResourceUse resources,
         IResourceAccounting accounting,
-        Action<string> recordBinding
-    )
+        Action<string> recordBinding)
     {
         if (!connections.TryGetValue(name, out Connection? connection))
             throw new InvalidDataException("unknown_provider_connection");
@@ -199,8 +189,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
 
         Action<ChatOptions>? configure = connection.Adapter.PrepareOptions(
             model,
-            providerOptions ?? []
-        );
+            providerOptions ?? []);
         resources.RecordResource(run, connection.Resource);
         recordBinding(connection.Resource.Revision);
         lock (clients)
@@ -225,8 +214,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
                     model,
                     connection.Endpoint,
                     connection.Secret,
-                    http
-                );
+                    http);
                 clients.Add(key, entry = new(client));
             }
             entry.Uses++;
@@ -241,8 +229,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
                     output,
                     null,
                     connection.Adapter.Describe(model).EffectiveBytes(contextBytes),
-                    ct => discovery.Resolve(connection, model, ct)
-                ),
+                    ct => discovery.Resolve(connection, model, ct)),
                 () =>
                 {
                     lock (clients)
@@ -257,8 +244,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
                 temperature,
                 reasoning,
                 connection.Adapter.DisableReasoningWithTools(model),
-                configure
-            );
+                configure);
         }
     }
 
@@ -268,8 +254,7 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
         int? output,
         int contextBytes,
         float? temperature,
-        string? reasoning
-    )
+        string? reasoning)
     {
         if (!ModelId(model) || output is < 1)
             throw new InvalidDataException("invalid_model_settings");
@@ -288,7 +273,8 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
     {
         lock (clients)
         {
-            foreach (Entry e in clients.Values) e.Client.Dispose();
+            foreach (Entry e in clients.Values)
+                e.Client.Dispose();
             clients.Clear();
         }
         http.Dispose();
@@ -299,12 +285,10 @@ internal sealed class ProviderConnections : IModelDiscovery, IDisposable
 internal sealed class ModelDiscovery(
     Func<Dictionary<string, Connection>> current,
     ProtectedValues secrets,
-    ModelCatalogue metadata
-) : IDisposable
+    ModelCatalogue metadata) : IDisposable
 {
     private readonly HttpClient directory = new(
-        new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }
-    )
+        new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
     {
         Timeout = TimeSpan.FromSeconds(5),
         MaxResponseContentBufferSize = 512 * 1024
@@ -313,14 +297,12 @@ internal sealed class ModelDiscovery(
         Connection Source,
         DateTimeOffset At,
         object Models,
-        Dictionary<string, InferenceCapabilities> Capabilities
-    );
+        Dictionary<string, InferenceCapabilities> Capabilities);
 
     internal async Task<InferenceCapabilities> Resolve(
         Connection connection,
         string model,
-        CancellationToken ct
-    )
+        CancellationToken ct)
     {
         await List(connection.Name, false, ct);
         lock (discovery)
@@ -375,8 +357,7 @@ internal sealed class ModelDiscovery(
                 c.Endpoint,
                 c.Secret,
                 directory,
-                ct
-            );
+                ct);
             if (ids == null)
                 return new
                 {
@@ -400,8 +381,7 @@ internal sealed class ModelDiscovery(
                             RequestBytes = model.EffectiveBytes(),
                         },
                     };
-                }
-                )
+                })
                 .ToArray();
             var result = new
             {

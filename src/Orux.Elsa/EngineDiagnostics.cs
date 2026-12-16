@@ -16,6 +16,5 @@ public sealed class DisabledEngineDiagnostics :
     /// <summary>Completes without storing the execution logs.</summary>
     public Task PersistExecutionLogsAsync(
         WorkflowExecutionContext context,
-        CancellationToken cancellationToken = default
-    ) => Task.CompletedTask;
+        CancellationToken cancellationToken = default) => Task.CompletedTask;
 }

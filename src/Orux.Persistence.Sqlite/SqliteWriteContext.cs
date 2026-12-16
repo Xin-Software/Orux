@@ -16,8 +16,7 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
         foreach (string parent in Rows(
             "SELECT parent FROM invocations WHERE child=$0",
             r => r.GetString(0),
-            run
-        ))
+            run))
             Changed(parent);
     }
     internal void DescendantProjectionChanged(string run)
@@ -26,8 +25,7 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
         foreach (string ancestor in Rows(
             "SELECT ancestor FROM run_tree WHERE child=$0",
             r => r.GetString(0),
-            run
-        ))
+            run))
             Changed(ancestor);
     }
     // A session page can already be watching a later queued run.
@@ -37,8 +35,7 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
             "SELECT id FROM runs WHERE session=(SELECT session FROM runs WHERE id=$0) "
                 + "AND state='queued'",
             r => r.GetString(0),
-            run
-        ))
+            run))
             Changed(waiting);
     }
 
@@ -51,8 +48,7 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
         foreach (string member in Rows(
             "SELECT child FROM run_tree WHERE ancestor=$0",
             r => r.GetString(0),
-            root
-        ))
+            root))
             Changed(member);
     }
     internal void AfterCommit(Action action) => committed.Add(action);
@@ -113,7 +109,8 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
         using SqliteCommand command = Command(sql, args);
         using SqliteDataReader reader = command.ExecuteReader();
         var rows = new List<T>();
-        while (reader.Read()) rows.Add(read(reader));
+        while (reader.Read())
+            rows.Add(read(reader));
         return rows;
     }
 

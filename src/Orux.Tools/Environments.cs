@@ -16,8 +16,7 @@ public sealed record Sandbox(
     string Revision,
     Dictionary<string, string>? Shared = null,
     int TimeoutSeconds = 30,
-    Mount[]? Programs = null
-)
+    Mount[]? Programs = null)
 {
     /// <summary>Gets the environment grant under the default access policy.</summary>
     public bool GrantEnvironment { get; init; }
@@ -29,8 +28,7 @@ public sealed record Sandbox(
 /// <summary>Stores registered project and environment definitions.</summary>
 public sealed record EnvironmentRegistry(
     Dictionary<string, Mount> Projects,
-    Dictionary<string, Sandbox> Environments
-)
+    Dictionary<string, Sandbox> Environments)
 {
     /// <summary>Gets the registry path for the service state directory.</summary>
     public static string FilePath(string state) =>
@@ -71,9 +69,8 @@ public sealed record EnvironmentRegistry(
         CheckOverlap(
             mount,
             Projects.Values.Concat(
-                Environments.Values.Where(e => e.Id != replace).Select(e => e.Home)
-            ).Concat(Programs)
-        );
+                Environments.Values.Where(e => e.Id != replace)
+                    .Select(e => e.Home)).Concat(Programs));
     }
 
     /// <summary>Checks read-only program directories against private and mutable storage.</summary>
@@ -81,8 +78,7 @@ public sealed record EnvironmentRegistry(
         Mount[] programs,
         string state,
         string config,
-        Mount home
-    )
+        Mount home)
     {
         List<Mount> mounts = [];
         foreach (Mount mount in programs)
@@ -108,20 +104,17 @@ public sealed record EnvironmentRegistry(
                 parent,
                 OperatingSystem.IsWindows()
                     ? StringComparison.OrdinalIgnoreCase
-                    : StringComparison.Ordinal
-            )
+                    : StringComparison.Ordinal)
             || path.StartsWith(
                 Path.TrimEndingDirectorySeparator(parent) + Path.DirectorySeparatorChar,
                 OperatingSystem.IsWindows()
                     ? StringComparison.OrdinalIgnoreCase
-                    : StringComparison.Ordinal
-            );
+                    : StringComparison.Ordinal);
     private static void ValidateHostPath(
         string path,
         string state,
         string config,
-        bool program = false
-    )
+        bool program = false)
     {
         string[] protectedPaths =
         [
@@ -145,8 +138,7 @@ public sealed record EnvironmentRegistry(
                 .OfType<string>()
                 .Any(
                     p =>
-                    p.Length > 0 && (Below(p, path) || p != user && Below(path, p))
-                )
+                    p.Length > 0 && (Below(p, path) || p != user && Below(path, p)))
         )
             throw new InvalidDataException("Protected Windows path.");
         bool credentials = new[]
@@ -183,8 +175,7 @@ public sealed record EnvironmentRegistry(
         Catalog catalog,
         bool approval,
         string state,
-        ProtectedValues? secrets = null
-    )
+        ProtectedValues? secrets = null)
     {
         if (Environments.Count == 0)
             yield break;
@@ -196,21 +187,18 @@ public sealed record EnvironmentRegistry(
                 env.Access,
                 Runtime: MxcRuntime.Shell + ", Python 3",
                 Shared: env.Shared,
-                TimeoutSeconds: env.TimeoutSeconds
-            );
+                TimeoutSeconds: env.TimeoutSeconds);
             catalog.AddResource(
                 new(
                     "environment",
                     env.Id,
                     1,
                     env.Revision,
-                    "Persistent Python and shell environment"
-                )
+                    "Persistent Python and shell environment")
                 {
                     Capabilities = policy,
                 },
-                true
-            );
+                true);
         }
         int maximum = Environments.Values.Max(e => e.TimeoutSeconds);
         var provider = new MxcProvider(this);
@@ -221,8 +209,7 @@ public sealed record EnvironmentRegistry(
                 provider,
                 secrets ?? catalog.Secrets,
                 maximum,
-                definition
-            );
+                definition);
     }
 }
 
@@ -263,8 +250,7 @@ internal static class StoragePaths
         info.Environment.Clear();
         if (MxcRuntime.Windows)
             info.Environment["SystemRoot"] = Environment.GetFolderPath(
-                Environment.SpecialFolder.Windows
-            );
+                Environment.SpecialFolder.Windows);
         info.ArgumentList.Add("-ISB");
         info.ArgumentList.Add(Path.Combine(MxcRuntime.Library, "register.py"));
         info.ArgumentList.Add(path);
@@ -276,8 +262,7 @@ internal static class StoragePaths
         JsonElement result = JsonSerializer.Deserialize<JsonElement>(output);
         if (result.TryGetProperty("error", out JsonElement error))
             throw new InvalidDataException(
-                $"Storage check failed for {path}: {error.GetString()}."
-            );
+                $"Storage check failed for {path}: {error.GetString()}.");
         return new(path, result.GetProperty("identity").GetString()!);
     }
 

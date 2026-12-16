@@ -14,8 +14,7 @@ internal sealed class BackgroundResumeGate : IOruxModule
         IServiceCollection services,
         Catalog catalog,
         string stateDirectory,
-        IConfiguration config
-    )
+        IConfiguration config)
     {
         services.AddSingleton(new GatePath(stateDirectory));
         services.AddNotificationHandler<PauseCompletion>();
@@ -23,25 +22,23 @@ internal sealed class BackgroundResumeGate : IOruxModule
     public void RegisterActivities(IModule module) { }
     private sealed record GatePath(string Directory);
     private sealed class PauseCompletion(
-        GatePath path
-    ) : INotificationHandler<BackgroundActivityExecutionCompleted>
+        GatePath path) : INotificationHandler<BackgroundActivityExecutionCompleted>
     {
         public async Task HandleAsync(
             BackgroundActivityExecutionCompleted notification,
-            CancellationToken cancellationToken
-        )
+            CancellationToken cancellationToken)
         {
             string ready = Path.Combine(path.Directory, "background-ready");
             string release = Path.Combine(path.Directory, "background-release");
             await File.WriteAllTextAsync(
                 ready,
                 notification.ActivityExecutionContext.WorkflowExecutionContext.Id,
-                cancellationToken
-            );
+                cancellationToken);
             using CancellationTokenSource timeout =
                 CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            while (!File.Exists(release)) await Task.Delay(10, timeout.Token);
+            while (!File.Exists(release))
+                await Task.Delay(10, timeout.Token);
         }
     }
 }

@@ -19,16 +19,13 @@ public abstract partial class CustomModelActivity
                 c.GetRequiredService<IResourceUse>().DemandResource(
                     c.ExecutionRunId(),
                     "workflow",
-                    callable.Name
-                );
+                    callable.Name);
                 result.Add(
                     AIFunctionFactory.CreateDeclaration(
                         callable.Name,
                         callable.Description,
                         row.CallableParameters(binding, callable.Input),
-                        null
-                    )
-                );
+                        null));
             }
             else
             {
@@ -39,9 +36,7 @@ public abstract partial class CustomModelActivity
                         function.Name,
                         function.Description,
                         ((AIFunctionDeclaration)function).JsonSchema,
-                        null
-                    )
-                );
+                        null));
             }
         }
         if (result.Select(t => t.Name).Distinct().Count() != result.Count)
@@ -51,8 +46,7 @@ public abstract partial class CustomModelActivity
 
     internal override async ValueTask<OperationOutput> ExecuteOperation(
         ActivityExecutionContext c,
-        string input
-    )
+        string input)
     {
         WorkflowRow row = Row(c);
         if (c.GetProperty<string>("customPhase") == "tool")
@@ -66,8 +60,7 @@ public abstract partial class CustomModelActivity
                 new ToolInvocationScope(c.GetProperty<string>("customApproval"));
             object? value = await function.InvokeAsync(
                 new AIFunctionArguments(call.Arguments ?? new Dictionary<string, object?>()),
-                OperationTokens.Token(c)
-            );
+                OperationTokens.Token(c));
             return new(JsonSerializer.Serialize(value, WorkflowDesign.Json), "$custom-tool");
         }
         using GuardedClient client =
@@ -77,8 +70,7 @@ public abstract partial class CustomModelActivity
         ChatResponse response = await client.GetResponseAsync(
             ContextMessages.Read(JsonSerializer.Deserialize<JsonElement>(input)),
             new ChatOptions { Tools = Declarations(c, row) },
-            OperationTokens.Token(c)
-        );
+            OperationTokens.Token(c));
         if (response.Messages.Count == 0
             || response.Messages.Any(m => m.Role != ChatRole.Assistant))
             throw ValueSchema.Error("response", "Expected assistant response messages.");
@@ -86,9 +78,7 @@ public abstract partial class CustomModelActivity
         return new(
             JsonSerializer.Serialize(
                 new ResponseReceipt(messages, response.FinishReason?.Value),
-                WorkflowDesign.Json
-            ),
-            "$custom-model"
-        );
+                WorkflowDesign.Json),
+            "$custom-model");
     }
 }

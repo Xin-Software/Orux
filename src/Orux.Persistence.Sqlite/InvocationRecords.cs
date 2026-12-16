@@ -11,8 +11,7 @@ public sealed partial class RunStore
         string owner,
         string run,
         string? after = null,
-        int limit = 50
-    )
+        int limit = 50)
     {
         lock (writer.Sync)
         {
@@ -31,82 +30,60 @@ public sealed partial class RunStore
                 """,
                 r => new ModelInvocationRecord(
                     r.GetString(
-                    0
-                ),
+                    0),
                     r.GetString(
-                    1
-                ),
+                    1),
                     Text(
                     r,
-                    2
-                ),
+                    2),
                     Text(
                     r,
-                    3
-                ),
+                    3),
                     r.GetString(
-                    4
-                ),
+                    4),
                     r.GetString(
-                    5
-                ),
+                    5),
                     Text(
                         r,
-                        6
-                    ),
+                        6),
                     Text(
                         r,
-                        7
-                    ),
+                        7),
                     Text(
                         r,
-                        8
-                    ),
+                        8),
                     r.GetInt64(
-                        9
-                    ),
+                        9),
                     r.GetInt64(
-                        10
-                    ),
+                        10),
                     Integer(
                         r,
-                        11
-                    ),
+                        11),
                     Integer(
                         r,
-                        12
-                    ),
+                        12),
                     Integer(
                         r,
-                        13
-                    ),
+                        13),
                     Integer(
                         r,
-                        14
-                    ),
+                        14),
                     r.IsDBNull(
-                        15
-                    ) ? null : r.GetDouble(
-                        15
-                    ),
+                        15) ? null : r.GetDouble(
+                        15),
                     Text(
                         r,
-                        16
-                    ),
+                        16),
                     Text(
                         r,
-                        17
-                    ) ?? "unavailable",
+                        17) ?? "unavailable",
                     Text(
                         r,
-                        18
-                    ) ?? "unavailable"
-                )
+                        18) ?? "unavailable")
                 { OutputLimitSource = Text(r, 19) },
                 run,
                 cursor,
-                limit + 1
-            );
+                limit + 1);
             return new(rows.Take(limit).ToArray(), rows.Count > limit ? rows[limit - 1].Id : null);
         }
     }
@@ -116,8 +93,7 @@ public sealed partial class RunStore
         string owner,
         string run,
         string? after = null,
-        int limit = 50
-    )
+        int limit = 50)
     {
         lock (writer.Sync)
         {
@@ -125,8 +101,7 @@ public sealed partial class RunStore
             if (limit is < 1 or > 100 || after?.Length > 128)
                 throw new ApiError(
                 422,
-                "invalid_record_page"
-            );
+                "invalid_record_page");
             const string projection = """
                 WITH tools AS (
                     SELECT c.id,c.run,c.visit,c.tool,c.status,c.started,c.settled,c.intent,c.done,
@@ -148,8 +123,7 @@ public sealed partial class RunStore
             string? start = after == null ? null : writer.Scalar(
                 projection + " SELECT started FROM tools WHERE id=$1",
                 run,
-                after
-            ) as string
+                after) as string
                 ?? throw new ApiError(422, "invalid_record_cursor");
             List<ToolInvocationRecord> rows = writer.Rows(
                 projection
@@ -169,14 +143,12 @@ public sealed partial class RunStore
                                 Text(r, 18),
                                 r.GetString(19),
                                 (int?)Integer(r, 20),
-                                Text(r, 21)
-                            ),
+                                Text(r, 21)),
                     },
                 run,
                 after,
                 start,
-                limit + 1
-            );
+                limit + 1);
             return new(rows.Take(limit).ToArray(), rows.Count > limit ? rows[limit - 1].Id : null);
         }
     }
@@ -192,22 +164,15 @@ public sealed partial class RunStore
                 r => new ToolValueEvidence(
                     invocation,
                     r.GetString(
-                    0
-                ),
+                    0),
                     r.IsDBNull(
-                    1
-                ) ? null : JsonSerializer.Deserialize<JsonElement>(
+                    1) ? null : JsonSerializer.Deserialize<JsonElement>(
                     r.GetString(
-                    1
-                )
-                )
-                ),
+                    1))),
                 run,
-                invocation
-            ).SingleOrDefault() ?? throw new ApiError(
+                invocation).SingleOrDefault() ?? throw new ApiError(
                     404,
-                    "unknown_tool_invocation"
-                );
+                    "unknown_tool_invocation");
         }
     }
 
@@ -218,40 +183,30 @@ public sealed partial class RunStore
         string table,
         string key,
         string? after,
-        int limit
-    )
+        int limit)
     {
         Get(owner, run);
         if (limit is < 1 or > 100 || after?.Length > 128)
             throw new ApiError(
             422,
-            "invalid_record_page"
-        );
+            "invalid_record_page");
         return after == null ? 0 : Convert.ToInt64(
             writer.Scalar(
             $"SELECT rowid FROM {table} WHERE run=$0 AND {key}=$1",
             run,
-            after
-        )
-            ?? throw new ApiError(422, "invalid_record_cursor")
-        );
+            after)
+            ?? throw new ApiError(422, "invalid_record_cursor"));
     }
     private static string? Text(
         SqliteDataReader r,
-        int index
-    ) => r.IsDBNull(
-        index
-    ) ? null : r.GetString(
-        index
-    );
+        int index) => r.IsDBNull(
+        index) ? null : r.GetString(
+        index);
     private static long? Integer(
         SqliteDataReader r,
-        int index
-    ) => r.IsDBNull(
-        index
-    ) ? null : r.GetInt64(
-        index
-    );
+        int index) => r.IsDBNull(
+        index) ? null : r.GetInt64(
+        index);
 
     private static ToolInvocationRecord ReadToolInvocation(SqliteDataReader row)
     {
@@ -276,7 +231,6 @@ public sealed partial class RunStore
             row.GetString(12),
             Text(row, 13),
             Text(row, 14),
-            Text(row, 16)
-        );
+            Text(row, 16));
     }
 }

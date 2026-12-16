@@ -10,8 +10,7 @@ public sealed partial class RunStore
         {
             writer.Changed(run);
             return 0;
-        }
-    );
+        });
 
     /// <summary>Records a resolved resource and pins applicable provider revisions.</summary>
     public void RecordResource(string run, Resource resource) => writer.Write(
@@ -25,22 +24,18 @@ public sealed partial class RunStore
                     "INSERT OR IGNORE INTO session_providers VALUES($0,$1,$2)",
                     session,
                     resource.Id,
-                    resource.Revision
-                );
+                    resource.Revision);
                 if (!Equals(
                     writer.Scalar(
                         "SELECT revision FROM session_providers WHERE session=$0 AND provider=$1",
                         session,
-                        resource.Id
-                    ),
-                    resource.Revision
-                ))
+                        resource.Id),
+                    resource.Revision))
                     throw new InvalidDataException("provider_binding_changed");
             }
             WriteResolution(run, resource);
             return 0;
-        }
-    );
+        });
 
     private void WriteResolution(string run, Resource resource)
     {
@@ -49,8 +44,7 @@ public sealed partial class RunStore
             run,
             resource.Type,
             resource.Id,
-            resource.Revision
-        );
+            resource.Revision);
         writer.Changed(run);
     }
 
@@ -63,8 +57,7 @@ public sealed partial class RunStore
             return writer.Rows<object>(
                 "SELECT type,id,revision FROM resolutions WHERE run=$0 ORDER BY rowid LIMIT 128",
                 r => new { type = r.GetString(0), id = r.GetString(1), revision = r.GetString(2) },
-                run
-            );
+                run);
         }
     }
 }

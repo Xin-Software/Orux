@@ -21,8 +21,7 @@ internal static partial class Administration
             case ["tools", "inspect", var name]:
                 return Describe(
                     tools.GetValueOrDefault(name)
-                        ?? throw new InvalidDataException($"Unknown executable tool {name}.")
-                );
+                        ?? throw new InvalidDataException($"Unknown executable tool {name}."));
             case ["tools", "retire", var id]:
                 if (!tools.Remove(id))
                     throw new InvalidDataException($"Unknown executable tool {id}.");
@@ -34,8 +33,7 @@ internal static partial class Administration
             default:
                 throw new InvalidDataException(
                     "Use tools validate FILE, register FILE [--replace], list, inspect NAME "
-                        + "or retire NAME."
-                );
+                        + "or retire NAME.");
         }
         RequireIdleStore(paths.Data);
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(tools.Values, JsonSerializerOptions.Web);
@@ -51,33 +49,28 @@ internal static partial class Administration
         Console.WriteLine(
             JsonSerializer.Serialize(
                 new { definition, revision = definition.Validate() },
-                JsonSerializerOptions.Web
-            )
-        );
+                JsonSerializerOptions.Web));
         return 0;
     }
 
     private static bool Register(
         Dictionary<string, ExecutableDefinition> tools,
         ExecutableDefinition candidate,
-        bool replace
-    )
+        bool replace)
     {
         candidate.Validate();
         if (tools.TryGetValue(candidate.Name, out ExecutableDefinition? current))
         {
             if (JsonElement.DeepEquals(
                 JsonSerializer.SerializeToElement(candidate),
-                JsonSerializer.SerializeToElement(current)
-            ))
+                JsonSerializer.SerializeToElement(current)))
             {
                 Console.WriteLine("Definition unchanged.");
                 return false;
             }
             if (!replace)
                 throw new InvalidDataException(
-                    $"Tool {candidate.Name} already exists. Use --replace to change it."
-                );
+                    $"Tool {candidate.Name} already exists. Use --replace to change it.");
         }
         tools[candidate.Name] = candidate;
         return true;

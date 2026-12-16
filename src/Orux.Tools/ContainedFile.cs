@@ -23,16 +23,14 @@ internal static class ContainedFile
         int directory,
         string path,
         ref OpenHow how,
-        nuint size
-    );
+        nuint size);
     [DllImport("libc", SetLastError = true)]
     private static extern int statx(
         int directory,
         string path,
         int flags,
         uint mask,
-        out Stat stat
-    );
+        out Stat stat);
 
     private static SafeFileHandle Open(int directory, string path, ulong flags, ulong resolve)
     {
@@ -41,8 +39,7 @@ internal static class ContainedFile
         if (fd < 0)
             throw new IOException(
              "Cannot open authorised file or directory "
-                + $"(Linux errno {Marshal.GetLastPInvokeError()})."
-        );
+                + $"(Linux errno {Marshal.GetLastPInvokeError()}).");
         return new SafeFileHandle(fd, ownsHandle: true);
     }
 
@@ -84,8 +81,7 @@ internal static class ContainedFile
     }
 
     internal static string ProcPath(
-        SafeFileHandle handle
-    ) => "/proc/self/fd/" + handle.DangerousGetHandle().ToInt32();
+        SafeFileHandle handle) => "/proc/self/fd/" + handle.DangerousGetHandle().ToInt32();
 
     internal static void Validate(string relative)
     {
@@ -97,8 +93,7 @@ internal static class ContainedFile
 
     internal static IEnumerable<(string Path, bool Directory)> Walk(
         string root,
-        CancellationToken token
-    )
+        CancellationToken token)
     {
         var todo = new Stack<string>();
         todo.Push(".");
@@ -126,8 +121,7 @@ internal static class ContainedFile
             name,
             0x100,
             0x7ff,
-            out Stat stat
-        ) != 0)
+            out Stat stat) != 0)
             throw new IOException("Workspace entry changed.");
         int kind = stat.Mode & 0xf000;
         if (kind != 0x4000 && (kind != 0x8000 || stat.Links != 1))
@@ -144,14 +138,12 @@ internal static class ContainedFile
             -100,
             Path.GetFullPath(directory),
             0x210000,
-            4
-        ); // O_PATH|O_DIRECTORY, RESOLVE_NO_SYMLINKS
+            4); // O_PATH|O_DIRECTORY, RESOLVE_NO_SYMLINKS
         using SafeFileHandle handle = Open(
             root.DangerousGetHandle().ToInt32(),
             relative,
             0x200000,
-            0x0d
-        ); // BENEATH|NO_SYMLINKS|NO_XDEV
+            0x0d); // BENEATH|NO_SYMLINKS|NO_XDEV
         GC.KeepAlive(root);
         int fd = handle.DangerousGetHandle().ToInt32();
         if (statx(
@@ -159,8 +151,8 @@ internal static class ContainedFile
             "",
             0x1000,
             0x7ff,
-            out Stat stat
-        ) != 0 || (stat.Mode & 0xf000) != 0x8000 || stat.Links != 1 || stat.Size > (ulong)maximum)
+            out Stat stat) != 0
+                || (stat.Mode & 0xf000) != 0x8000 || stat.Links != 1 || stat.Size > (ulong)maximum)
             throw new InvalidDataException("Expected a bounded, singly linked regular file.");
         // Opening a FIFO or a device can block or cause side effects. Inspect the inode first.
         using FileStream stream = File.OpenRead("/proc/self/fd/" + fd);

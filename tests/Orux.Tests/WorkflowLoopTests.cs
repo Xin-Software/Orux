@@ -25,10 +25,7 @@ public sealed class WorkflowLoopTests
                 [],
                 NativeType: "Test." + kind.Replace(
                 " ",
-                ""
-            )
-            )
-            );
+                "")));
         catalog.RegisterActivity(
             new(
             "Loop",
@@ -37,9 +34,7 @@ public sealed class WorkflowLoopTests
             [],
             [],
             DynamicExits: true,
-            NativeType: "Orux.LoopBlock"
-        )
-        );
+            NativeType: "Orux.LoopBlock"));
         JsonElement integer = Json("""{"type":"integer"}""");
         var target = new CallableWorkflow(
             "body",
@@ -48,11 +43,9 @@ public sealed class WorkflowLoopTests
             "Body",
             new(
             "schema",
-            Contract: integer
-        ),
+            Contract: integer),
             [],
-            [new("repeat", "Repeat", integer), new("done", "Done", integer)]
-        );
+            [new("repeat", "Repeat", integer), new("done", "Done", integer)]);
         catalog.RegisterCallable(target);
         string outcome = WorkflowOutcome.PortId("loop", "done");
         var graph = new WorkflowDesign(
@@ -69,15 +62,12 @@ public sealed class WorkflowLoopTests
                 [new(
                 outcome,
                 "Done",
-                "ret"
-            )],
+                "ret")],
                 Tools: [target.Binding],
                 Value: new(
                 "reference",
-                Source: "ports.entry.done"
-            ),
-                RepeatOutcome: "repeat"
-            ),
+                Source: "ports.entry.done"),
+                RepeatOutcome: "repeat"),
             new(
                 "ret",
                 "Return",
@@ -86,14 +76,11 @@ public sealed class WorkflowLoopTests
                 [new(
                 "done",
                 "Done",
-                "$finish"
-            )],
+                "$finish")],
                 Value: new(
                 "reference",
-                Source: "ports.loop." + outcome
-            ),
-                Outcome: "done"
-            )
+                Source: "ports.loop." + outcome),
+                Outcome: "done")
         ],
             Callable: new(
             "Loop",
@@ -102,42 +89,30 @@ public sealed class WorkflowLoopTests
             [new(
             "done",
             "Done",
-            integer
-        )]
-        ),
+            integer)]),
             Data: new(
             2,
-            []
-        ),
-            Scheduling: "explicit"
-        );
+            []),
+            Scheduling: "explicit");
         Assert.Empty(graph.Check(catalog));
         JsonNode native = JsonNode.Parse(graph.Native(catalog))!;
         Assert.Empty(WorkflowDesign.Read(Json(native.ToJsonString()), catalog).Check(catalog));
         JsonNode loop = native[
-            "root"
-        ]![
-            "activities"
-        ]!.AsArray().Single(
+            "root"]![
+            "activities"]!.AsArray().Single(
             n => (string?)n![
-            "id"
-        ] == "loop"
-        )!;
+            "id"] == "loop")!;
         Assert.Equal("Elsa.While", (string?)loop["iterations"]!["type"]);
         loop["iterations"]!["condition"]!["expression"]!["type"] = "JavaScript";
         Assert.Throws<InvalidDataException>(
             () => WorkflowDesign.Read(
             Json(
-            native.ToJsonString()
-        ),
-            catalog
-        )
-        );
+            native.ToJsonString()),
+            catalog));
         WorkflowDesign missing = graph with
         {
             Rows = graph.Rows.Select(
-            r => r.Id == "loop" ? r with { RepeatOutcome = "unknown" } : r
-        ).ToArray()
+            r => r.Id == "loop" ? r with { RepeatOutcome = "unknown" } : r).ToArray()
         };
         Assert.Contains(missing.Check(catalog), e => e.Contains("repeat outcome compatible"));
     }

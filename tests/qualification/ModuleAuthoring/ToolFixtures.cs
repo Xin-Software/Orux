@@ -15,8 +15,7 @@ internal sealed class ToolFixtures : IOruxModule
         IServiceCollection services,
         Catalog catalog,
         string stateDirectory,
-        IConfiguration config
-    )
+        IConfiguration config)
     {
         void Add(
             string name,
@@ -24,8 +23,7 @@ internal sealed class ToolFixtures : IOruxModule
             CallValue output,
             Func<JsonElement, object> result,
             bool approval = false,
-            bool waitForCancellation = false
-        )
+            bool waitForCancellation = false)
         {
             var tool = new FixtureTool(
                 catalog.Secrets,
@@ -34,8 +32,7 @@ internal sealed class ToolFixtures : IOruxModule
                 output,
                 result,
                 approval,
-                waitForCancellation
-            );
+                waitForCancellation);
             catalog.AddResource(tool.Resource, requiresExplicitGrant: true);
             catalog.RegisterTool(name);
             services.AddSingleton<IRegisteredTool>(tool);
@@ -48,8 +45,7 @@ internal sealed class ToolFixtures : IOruxModule
                 accepted = "boolean",
                 summary = "string",
                 findings = new { type = "array", items = new { type = "string" } },
-            }
-        );
+            });
         Add("review_changes", description, review, Review);
         Add("invalid_review", description, review, _ => new { });
         Add("review_summary", review, new("string"), p => p.GetProperty("summary"));
@@ -61,9 +57,7 @@ internal sealed class ToolFixtures : IOruxModule
                     type = "object",
                     properties = new { summary = new { type = new[] { "string", "null" } } },
                     additionalProperties = false,
-                }
-            )
-        );
+                }));
         Add("optional_summary", description, optional, OptionalSummary);
 
         CallValue text = FieldsOf(new { text = "string" });
@@ -76,8 +70,7 @@ internal sealed class ToolFixtures : IOruxModule
             "calculate_statistics",
             FieldsOf(new { values = new { type = "array", items = new { type = "number" } } }),
             FieldsOf(new { mean = "number", median = "number" }),
-            Statistics
-        );
+            Statistics);
     }
 
     private static object Review(JsonElement p)
@@ -117,8 +110,8 @@ internal sealed class ToolFixtures : IOruxModule
     private static CallValue FieldsOf(object fields) =>
         new(
             "object",
-            JsonSerializer.SerializeToElement(fields).Deserialize<Dictionary<string, JsonElement>>()
-        );
+            JsonSerializer.SerializeToElement(fields)
+                .Deserialize<Dictionary<string, JsonElement>>());
 }
 
 file sealed class FixtureTool(
@@ -128,8 +121,7 @@ file sealed class FixtureTool(
     CallValue output,
     Func<JsonElement, object> result,
     bool approval,
-    bool waitForCancellation
-) : GovernedTool(secrets)
+    bool waitForCancellation) : GovernedTool(secrets)
 {
     protected override CallValue Input => input;
     public override ToolDescriptor Descriptor { get; } = new(
@@ -143,8 +135,7 @@ file sealed class FixtureTool(
         "none",
         "none",
         0,
-        approval
-    );
+        approval);
 
     public override Resource Resource =>
         new("tool", name, 1, "v1", name) { Capabilities = Descriptor };
@@ -154,8 +145,7 @@ file sealed class FixtureTool(
         string run,
         IToolOperations ledger,
         string call,
-        CancellationToken cancellation
-    )
+        CancellationToken cancellation)
     {
         if (waitForCancellation)
         {

@@ -1,5 +1,6 @@
 <Project>
   <PropertyGroup>
+    <OruxRoot>$(MSBuildThisFileDirectory)</OruxRoot>
     <Version>0.1.0</Version>
     <TargetFramework>net11.0</TargetFramework>
     <RuntimeIdentifiers>linux-x64;linux-arm64</RuntimeIdentifiers>
@@ -29,6 +30,7 @@
     <Analyzer Include="$(PkgSonarAnalyzer_CSharp)/analyzers/SonarAnalyzer.CSharp.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(OruxLint)' == 'true' Or '$(DesignTimeBuild)' == 'true'">
+    <CompilerVisibleProperty Include="OruxRoot" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)lint/Orux.Lint.csproj"
                       Condition="'$(MSBuildProjectName)' != 'Orux.Lint'"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />

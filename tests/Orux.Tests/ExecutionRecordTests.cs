@@ -13,8 +13,7 @@ public sealed class ExecutionRecordTests : IDisposable
     public void Dispose() => directory.Delete(true);
     private RunStore Store(bool capture = true) => new(
         Path.Combine(directory.FullName, "records.db"),
-        captureEvidence: capture
-    );
+        captureEvidence: capture);
     private static string Admit(RunStore store, string key = "key")
     {
         Run run = store.Admit("owner", new("echo", "orux-echo-v1", "hello", key, null, key));
@@ -40,16 +39,13 @@ public sealed class ExecutionRecordTests : IDisposable
             "original",
             "Safe",
             null,
-            new(run, "origin")
-        )
-        );
+            new(run, "origin")));
         store.BlockEvent(
             run,
             "activity",
             "occurrence",
             "block.routed",
-            new { exit = "operational" }
-        );
+            new { exit = "operational" });
         store.RecordActivity(run, "activity", "occurrence", "activity.operational_failure", 3);
         ActivityOccurrence record = Assert.Single(store.Occurrences("owner", run).Items);
         Assert.Equal("completed", record.Status);
@@ -68,12 +64,12 @@ public sealed class ExecutionRecordTests : IDisposable
     {
         using RunStore store = Store();
         string run = Admit(store);
-        for (int i = 0; i < 4; i++) store.RecordActivity(
+        for (int i = 0; i < 4; i++)
+            store.RecordActivity(
             run,
             "activity",
             "visit-" + i,
-            "activity.started"
-        );
+            "activity.started");
         RecordPage<ActivityOccurrence> page = store.Occurrences("owner", run, limit: 2);
         Assert.Equal(2, page.Items.Count);
         RecordPage<ActivityOccurrence> last = store.Occurrences("owner", run, page.NextCursor, 2);
@@ -118,20 +114,17 @@ public sealed class ExecutionRecordTests : IDisposable
                 run,
                 "occurrence",
                 "output",
-                "result"
-            );
+                "result");
             Assert.Equal("available", value.Availability);
             Assert.Equal(JsonValueKind.Null, value.Value!.Value.ValueKind);
             Assert.Equal(
                 "unavailable",
-                store.EvidenceValue("owner", run, "occurrence", "input", "input").Availability
-            );
+                store.EvidenceValue("owner", run, "occurrence", "input", "input").Availability);
             store.Catalog.Secrets.Register("private-key");
             store.VisitInput("occurrence", "input", "\"private-key\"");
             Assert.Equal(
                 "redacted",
-                store.EvidenceValue("owner", run, "occurrence", "input", "input").Availability
-            );
+                store.EvidenceValue("owner", run, "occurrence", "input", "input").Availability);
         }
         using RunStore without = Store(false);
         string next = Admit(without, "other");
@@ -139,8 +132,7 @@ public sealed class ExecutionRecordTests : IDisposable
         without.VisitOutput("other", "false");
         Assert.Equal(
             "notCaptured",
-            without.EvidenceValue("owner", next, "other", "output", "result").Availability
-        );
+            without.EvidenceValue("owner", next, "other", "output", "result").Availability);
         Assert.Null(without.EvidenceValue("owner", next, "other", "output", "result").Value);
         Assert.Throws<ApiError>(() => without.ExpireEvidence("owner", next));
     }
@@ -155,20 +147,16 @@ public sealed class ExecutionRecordTests : IDisposable
             run,
             20,
             10,
-            prompt: [new("user", "secret-with-\"-quote")]
-        );
+            prompt: [new("user", "secret-with-\"-quote")]);
         Assert.Equal(
             "redacted",
-            store.ModelEvidence("owner", run, attempt, "request").Availability
-        );
+            store.ModelEvidence("owner", run, attempt, "request").Availability);
         store.Accounting.RecordModelResponse(
             run,
             attempt,
             [new(
             "assistant",
-            new string('x', 70000)
-        )]
-        );
+            new string('x', 70000))]);
         ModelValueEvidence response = store.ModelEvidence("owner", run, attempt, "response");
         Assert.Equal("truncated", response.Availability);
         Assert.Null(response.Value);
@@ -212,16 +200,13 @@ public sealed class ExecutionRecordTests : IDisposable
         store.VisitOutput(
             "occurrence",
             JsonSerializer.Serialize(
-            new { content = "quote-\"-secret", valid = false }
-        )
-        );
+            new { content = "quote-\"-secret", valid = false }));
         ValueEvidence evidence = store.EvidenceValue(
             "owner",
             run,
             "occurrence",
             "output",
-            "result"
-        );
+            "result");
         Assert.Equal("redacted", evidence.Availability);
         Assert.Equal("[redacted]", evidence.Value!.Value.GetProperty("content").GetString());
         Assert.False(evidence.Value.Value.GetProperty("valid").GetBoolean());
@@ -247,10 +232,12 @@ public sealed class ExecutionRecordTests : IDisposable
             Assert.Equal("notCaptured", store.ToolEvidence("owner", run, call).Availability);
             Assert.Equal(
                 "notCaptured",
-                store.ModelEvidence("owner", run, attempt, "request").Availability
-            );
+                store.ModelEvidence("owner", run, attempt, "request").Availability);
         }
-        finally { store.Catalog.CurrentBlock.Value = null; }
+        finally
+        {
+            store.Catalog.CurrentBlock.Value = null;
+        }
     }
 
 }

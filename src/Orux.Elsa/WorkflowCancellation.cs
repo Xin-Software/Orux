@@ -15,9 +15,7 @@ internal static class WorkflowCancellation
     private static HashSet<string> Read(ActivityExecutionContext context) =>
         JsonSerializer.Deserialize<HashSet<string>>(
             context.WorkflowExecutionContext.GetProperty<string>(
-            Signals
-        ) ?? "[]"
-        )!;
+            Signals) ?? "[]")!;
 
     internal static bool Requested(ActivityExecutionContext context, WorkflowRow row) =>
         row.CancellationSources?.Any(Read(context).Contains) == true;
@@ -27,26 +25,20 @@ internal static class WorkflowCancellation
     internal static async ValueTask Request(
         ActivityExecutionContext context,
         WorkflowDesign graph,
-        WorkflowRow row
-    )
+        WorkflowRow row)
     {
         string source = row.CancellationSources!.Order(
-            StringComparer.Ordinal
-        ).First(
+            StringComparer.Ordinal).First(
             Read(
-            context
-        ).Contains
-        );
+            context).Contains);
         context.SetProperty("operationCancellation", source);
         context.GetRequiredService<IBlockState>().BeginVisit(
             context.ExecutionRunId(),
             context.Id,
-            row
-        );
+            row);
         if (context.Children.Any(
             child => child.Activity is AsyncOperationBlock &&
-                child.Status is ActivityStatus.Pending or ActivityStatus.Running
-        ))
+                child.Status is ActivityStatus.Pending or ActivityStatus.Running))
         {
             context.GetRequiredService<OperationTokens>().Signal(context.ExecutionRunId(), source);
             return;
@@ -62,24 +54,20 @@ internal static class WorkflowCancellation
         if (visits.Any(
             visit => context.GetRequiredService<IWorkflowInvocations>().HasUnsettledChildren(
             context.ExecutionRunId(),
-            visit
-        )
-        ))
+            visit)))
             context.CreateBookmark(
                 new Elsa.Workflows.Models.CreateBookmarkArgs
                 {
                     BookmarkName = OperationBookmark,
                     Callback = ((WorkflowBlock)context.Activity).ResumeOperationCancellation,
                     Stimulus = JsonSerializer.SerializeToElement(new { visits })
-                }
-            );
+                });
         else
             await Complete(context, graph, row);
     }
 
     private static IEnumerable<ActivityExecutionContext> Descendants(
-        ActivityExecutionContext context
-    ) =>
+        ActivityExecutionContext context) =>
         new[] { context }.Concat(context.Children.SelectMany(Descendants));
 
     private static async ValueTask CancelOwned(ActivityExecutionContext child)
@@ -93,33 +81,25 @@ internal static class WorkflowCancellation
     internal static async ValueTask Complete(
         ActivityExecutionContext context,
         WorkflowDesign graph,
-        WorkflowRow row
-    )
+        WorkflowRow row)
     {
         string[] visits = JsonSerializer.Deserialize<string[]>(
             context.GetProperty<string>(
-            "operationVisits"
-        ) ?? "[]"
-        )!;
+            "operationVisits") ?? "[]")!;
         if (visits.Length == 0 || visits.Any(
             visit => context.GetRequiredService<IRunDispatch>().OperationUncertain(
             context.ExecutionRunId(),
-            visit
-        )
-        ))
+            visit)))
             throw new InvalidOperationException("Cancellation has not safely settled.");
         string source = context.GetProperty<string>(
-            "operationCancellation"
-        ) ?? throw new InvalidOperationException(
-            "Missing cancellation request."
-        );
+            "operationCancellation") ?? throw new InvalidOperationException(
+            "Missing cancellation request.");
         context.GetRequiredService<IBlockState>().BlockEvent(
             context.ExecutionRunId(),
             row.Id,
             context.Id,
             "operation.cancellation_settled",
-            new { source }
-        );
+            new { source });
         await WorkflowBlock.Propagate(
             context,
             row,
@@ -127,18 +107,14 @@ internal static class WorkflowCancellation
             source,
             new(
             context.ExecutionRunId(),
-            context.Id
-        )
-        ),
-            true
-        );
+            context.Id)),
+            true);
     }
 
     internal static async ValueTask Signal(
         ActivityExecutionContext context,
         WorkflowDesign graph,
-        WorkflowRow source
-    )
+        WorkflowRow source)
     {
         HashSet<string> signals = Read(context);
         bool first = signals.Add(source.Id);
@@ -154,24 +130,19 @@ internal static class WorkflowCancellation
                 source = source.Id,
                 winner = source.Kind == "Race" &&
                     context.WorkflowExecutionContext.GetProperty<string>(
-                    "Orux:Race:" + source.Id
-                ) is { } winner
+                    "Orux:Race:" + source.Id) is { } winner
                     ? JsonSerializer.Deserialize<JsonElement>(winner) : (JsonElement?)null
-            }
-        );
+            });
         HashSet<string> subscribers = graph.Rows.Where(
             row => row.CancellationSources?.Contains(
-            source.Id
-        ) == true
-        ).Select(
-            row => row.Id
-        ).ToHashSet();
+            source.Id) == true).Select(
+            row => row.Id).ToHashSet();
         ActivityExecutionContext[] targets =
             context.WorkflowExecutionContext.ActivityExecutionContexts.ToArray();
         foreach (ActivityExecutionContext target in targets)
             if (subscribers.Contains(
-                target.Activity.Id
-            ) && target.Id != context.Id && target.Status == ActivityStatus.Running)
+                target.Activity.Id)
+                    && target.Id != context.Id && target.Status == ActivityStatus.Running)
                 await Request(target, graph, graph.Rows.Single(r => r.Id == target.Activity.Id));
         // Future activations observe the same latch before resolving inputs or dispatching work.
         // Completed effects are deliberately untouched. No retry is inferred from cancellation.
@@ -197,11 +168,9 @@ internal static class WorkflowCancellation
         }
         return !context.WorkflowExecutionContext.Scheduler.HasAny &&
             !context.WorkflowExecutionContext.ActivityExecutionContexts.Any(
-                c => !ancestors.Contains(c.Id) && Unsettled(c)
-            ) &&
+                c => !ancestors.Contains(c.Id) && Unsettled(c)) &&
             !context.GetRequiredService<IWorkflowInvocations>().HasUnsettledChildren(
-                context.ExecutionRunId()
-            ) &&
+                context.ExecutionRunId()) &&
             !context.GetRequiredService<IRunDispatch>().Ambiguous(context.ExecutionRunId());
     }
 }

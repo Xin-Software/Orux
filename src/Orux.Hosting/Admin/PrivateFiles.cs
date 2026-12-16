@@ -42,8 +42,7 @@ internal static class PrivateFiles
             || (!directory && stat.Links != 1))
             throw new InvalidDataException(
                 $"Unsafe ownership, type or permissions on {path} "
-                    + $"(expected {(directory ? "0700" : "0600")})."
-            );
+                    + $"(expected {(directory ? "0700" : "0600")}).");
         return true;
     }
 
@@ -61,8 +60,7 @@ internal static class PrivateFiles
             FileSystemAccessRule rule in acl.GetAccessRules(
                 true,
                 true,
-                typeof(SecurityIdentifier)
-            )
+                typeof(SecurityIdentifier))
         )
             if (
                 rule.AccessControlType == AccessControlType.Allow
@@ -88,9 +86,7 @@ internal static class PrivateFiles
                     FileSystemRights.FullControl,
                     InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
                     PropagationFlags.None,
-                    AccessControlType.Allow
-                )
-            );
+                    AccessControlType.Allow));
             new DirectoryInfo(path).Create(acl);
             Check(path, true);
             return;
@@ -143,8 +139,7 @@ internal static class PrivateFiles
                     Mode = FileMode.CreateNew,
                     Access = FileAccess.Write,
                     UnixCreateMode = FileMode600,
-                }
-            );
+                });
 
     internal static void Write(string path, byte[] bytes)
     {
@@ -159,7 +154,10 @@ internal static class PrivateFiles
             }
             File.Move(temporary, path, true);
         }
-        finally { File.Delete(temporary); }
+        finally
+        {
+            File.Delete(temporary);
+        }
     }
 
     internal static FileStream Lock(string path)
@@ -170,8 +168,7 @@ internal static class PrivateFiles
                 path,
                 FileMode.OpenOrCreate,
                 FileAccess.ReadWrite,
-                FileShare.None
-            );
+                FileShare.None);
         // O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC
         int fd = open(path, 2 | 0x40 | 0x20000 | 0x80000, 384);
         if (fd < 0)

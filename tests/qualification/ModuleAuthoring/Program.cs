@@ -34,7 +34,6 @@ static List<IOruxModule> SelectModules(string[] args)
         new ManifestModule(
             args.Contains("--grant"),
             args.Contains("--unsupported"),
-            args.Contains("--unsupported-attribute")
-        )
+            args.Contains("--unsupported-attribute"))
     ];
 }

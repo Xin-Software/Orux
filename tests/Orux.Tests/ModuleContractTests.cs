@@ -27,15 +27,13 @@ public sealed class ModuleContractTests
         MethodInfo? configure = contract.GetMethod(nameof(IOruxModule.Configure), configuration);
         MethodInfo? register = contract.GetMethod(
             nameof(IOruxModule.RegisterActivities),
-            [typeof(IModule)]
-        );
+            [typeof(IModule)]);
         Assert.NotNull(configure);
         Assert.NotNull(register);
         Assert.Equal(typeof(void), configure.ReturnType);
         Assert.Equal(typeof(void), register.ReturnType);
         Assert.DoesNotContain(
             contract.GetMethods(),
-            method => method.IsAbstract && method != configure && method != register
-        );
+            method => method.IsAbstract && method != configure && method != register);
     }
 }

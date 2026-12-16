@@ -24,8 +24,7 @@ public sealed class LoopBlock : WorkflowBlock
     {
         context.SetProperty(
             "configuredRow",
-            JsonSerializer.Serialize(Row(context), WorkflowDesign.Json)
-        );
+            JsonSerializer.Serialize(Row(context), WorkflowDesign.Json));
         context.SetProperty("loopInput", input.GetRawText());
         context.SetProperty("loopContinue", true);
         await context.ScheduleActivityAsync(Iterations, Completed);
@@ -42,9 +41,7 @@ public sealed class LoopBlock : WorkflowBlock
                 row,
                 JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
                     operation,
-                    WorkflowDesign.Json
-                )
-            );
+                    WorkflowDesign.Json));
             return;
         }
         string outcome = context.GetProperty<string>("loopOutcome")
@@ -88,16 +85,14 @@ public sealed class LoopIterationBlock : WorkflowBlock
         db.BeginVisit(run, context.Id, row);
         db.RouteInput(run, row.Id, context.Activity.Id, "", null, false);
         JsonElement input = JsonSerializer.Deserialize<JsonElement>(
-            owner.GetProperty<string>("loopInput")!
-        );
+            owner.GetProperty<string>("loopInput")!);
         db.VisitInput(context.Id, "input", input.GetRawText());
         string bookmark = WorkflowCall.WaitId(run, context.Id);
         context.GetRequiredService<IWorkflowInvocations>().BeginCalls(
             run,
             context.Id,
             bookmark,
-            [new("iteration", target.Binding, target.Input.Encode(input))]
-        );
+            [new("iteration", target.Binding, target.Input.Encode(input))]);
         context.CreateBookmark(new CreateBookmarkArgs { BookmarkId = bookmark, Callback = Resume });
         return ValueTask.CompletedTask;
     }
@@ -108,8 +103,7 @@ public sealed class LoopIterationBlock : WorkflowBlock
         WorkflowRow row = ((LoopBlock)owner.Activity).Configuration(owner);
         Invocation receipt = context.GetRequiredService<IWorkflowInvocations>().Consume(
             context.ExecutionRunId(),
-            context.Id
-        ).Single();
+            context.Id).Single();
         if (receipt.Operational is { } operation)
         {
             if (receipt.State is not ("failed" or "cancelled") || receipt.InvalidOutput)
@@ -117,8 +111,7 @@ public sealed class LoopIterationBlock : WorkflowBlock
             owner.SetProperty("loopContinue", false);
             owner.SetProperty(
                 "loopOperation",
-                JsonSerializer.Serialize(operation, WorkflowDesign.Json)
-            );
+                JsonSerializer.Serialize(operation, WorkflowDesign.Json));
             await context.CompleteActivityAsync();
             return;
         }
@@ -139,9 +132,7 @@ public sealed class LoopIterationBlock : WorkflowBlock
                     code = "child_failed",
                     message = "The loop body did not complete successfully.",
                     evidence = new { runId = context.ExecutionRunId(), visitId = context.Id }
-                }
-            )
-            );
+                }));
         }
         else
         {
@@ -175,8 +166,7 @@ internal sealed class LoopCondition : IExpressionDescriptorProvider, IExpression
         Expression expression,
         Type returnType,
         ExpressionExecutionContext context,
-        ExpressionEvaluatorOptions options
-    )
+        ExpressionEvaluatorOptions options)
     {
         ActivityExecutionContext? owner =
             context.GetActivityExecutionContext().ParentActivityExecutionContext;

@@ -16,8 +16,8 @@ internal sealed class SessionCrash(string point) : IOruxModule
         IServiceCollection services,
         Catalog catalog,
         string stateDirectory,
-        IConfiguration config
-    ) => services.AddHostedService(sp => new Probe(sp.GetRequiredService<RunStore>(), point));
+        IConfiguration config) =>
+            services.AddHostedService(sp => new Probe(sp.GetRequiredService<RunStore>(), point));
 
     public void RegisterActivities(IModule elsa) { }
 
@@ -47,8 +47,7 @@ internal sealed class SessionCrash(string point) : IOruxModule
                     else
                         Crash();
                     return 0;
-                }
-            );
+                });
             string boundary = point.Split('-', 2)[1] switch
             {
                 "parallel" => "INSERT ON reconciled WHEN instr(new.source,'/')>0",

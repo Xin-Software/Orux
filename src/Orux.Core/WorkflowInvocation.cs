@@ -17,17 +17,13 @@ public sealed record CallValue(
     Dictionary<string, JsonElement>? Properties = null,
     CallValue? Items = null,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] JsonElement? Contract = null
-)
+        Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Contract = null)
 {
     private static readonly ConditionalWeakTable<CallValue, ValueSchema> compiled = new();
     private ValueSchema RuntimeSchema => compiled.GetValue(
         this,
         c => ValueSchema.Compile(
-        c.SchemaDocument()
-    )
-    );
+        c.SchemaDocument()));
 
     // Tool contracts may describe the supported JSON schema directly. All validation
     // still uses ValueSchema; callable workflow boundaries require the schema wrapper.
@@ -35,8 +31,7 @@ public sealed record CallValue(
     {
         if (Type == "schema")
             return Contract ?? throw new InvalidDataException(
-                "Missing value schema."
-            );
+                "Missing value schema.");
         if (Contract != null)
             throw new InvalidDataException("Unexpected schema wrapper.");
         if (Type == "object" && Properties != null && Items == null)
@@ -48,17 +43,13 @@ public sealed record CallValue(
                     p => p.Key,
                     p => p.Value.ValueKind == JsonValueKind.String
                     ? JsonSerializer.SerializeToElement(
-                        new { type = p.Value.GetString() }
-                    ) : p.Value
-                ),
+                        new { type = p.Value.GetString() }) : p.Value),
                     required = Properties.Keys,
                     additionalProperties = false
-                }
-            );
+                });
         if (Type == "array" && Items != null && Properties == null)
             return JsonSerializer.SerializeToElement(
-                new { type = Type, items = Items.Schema(), maxItems = 64 }
-            );
+                new { type = Type, items = Items.Schema(), maxItems = 64 });
         if (Properties != null || Items != null)
             throw new InvalidDataException("Invalid value schema.");
         return JsonSerializer.SerializeToElement(new { type = Type });
@@ -87,8 +78,7 @@ public sealed record CallValue(
             properties = new { input = RuntimeSchema.ProviderSchema() },
             required = new[] { "input" },
             additionalProperties = false,
-        }
-    );
+        });
 
     /// <summary>Removes workflow-owned inputs from the model schema.</summary>
     public JsonElement ModelParameters(Dictionary<string, ValueBinding>? bound)
@@ -116,8 +106,7 @@ public sealed record CallValue(
             return arguments.GetRawText();
         if (arguments.ValueKind != JsonValueKind.Object || !arguments.TryGetProperty(
             "input",
-            out JsonElement arg
-        ) || arguments.EnumerateObject().Count() != 1)
+            out JsonElement arg) || arguments.EnumerateObject().Count() != 1)
             throw ValueSchema.Error("arguments", "Expected exactly one input property.");
         return Encode(arg);
     }
@@ -141,29 +130,22 @@ public sealed record WorkflowOutcome(string Id, string Label, JsonElement Schema
 {
     internal static WorkflowOutcome[] Pin(
         WorkflowOutcome[] outcomes,
-        IReadOnlyDictionary<string, JsonElement> definitions
-    )
+        IReadOnlyDictionary<string, JsonElement> definitions)
     {
         if (outcomes.Length is < 1 or > 16 || outcomes.Any(
             o => o == null || !WorkflowDesign.Identifier(
-            o.Id
-        ) || string.IsNullOrWhiteSpace(
-            o.Label
-        ) || o.Label.Length > 256
-        ) ||
+            o.Id) || string.IsNullOrWhiteSpace(
+            o.Label) || o.Label.Length > 256) ||
             outcomes.Select(o => o.Id).Distinct().Count() != outcomes.Length)
             throw new InvalidDataException(
-                "Declare 1–16 unique terminal outcomes with stable IDs and labels."
-            );
+                "Declare 1–16 unique terminal outcomes with stable IDs and labels.");
         return outcomes.Select(
             o => o with
             {
                 Schema = ValueSchema.Compile(
             o.Schema,
-            definitions
-        ).Document
-            }
-        ).ToArray();
+            definitions).Document
+            }).ToArray();
     }
 
     /// <summary>Derives a stable port identifier from the assignment and outcome.</summary>
@@ -171,10 +153,7 @@ public sealed record WorkflowOutcome(string Id, string Label, JsonElement Schema
         Convert.ToHexStringLower(
             SHA256.HashData(
             JsonSerializer.SerializeToUtf8Bytes(
-            new[] { assignment, outcome }
-        )
-        )
-        );
+            new[] { assignment, outcome })));
 }
 
 /// <summary>Describes a workflow callable from another workflow or tool.</summary>
@@ -187,9 +166,7 @@ public sealed record CallableContract(
     CallValue Input,
     string[] Grants,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] WorkflowOutcome[]? Outcomes = null
-);
+        Condition = JsonIgnoreCondition.WhenWritingNull)] WorkflowOutcome[]? Outcomes = null);
 
 /// <summary>Registers a callable workflow at a specific version.</summary>
 /// <param name="Name">The public callable name.</param>
@@ -207,18 +184,13 @@ public sealed record CallableWorkflow(
     CallValue Input,
     string[] Grants,
     [property: JsonIgnore(
-        Condition = JsonIgnoreCondition.WhenWritingNull
-    )] WorkflowOutcome[]? Outcomes = null
-)
+        Condition = JsonIgnoreCondition.WhenWritingNull)] WorkflowOutcome[]? Outcomes = null)
 {
     internal ValueSchema OutcomeSchema(
-        string? outcome
-    ) => ValueSchema.Compile(
+        string? outcome) => ValueSchema.Compile(
         Outcomes?.SingleOrDefault(
-        o => o.Id == outcome
-    )?.Schema
-        ?? throw new InvalidDataException("Unknown callable terminal outcome.")
-    );
+        o => o.Id == outcome)?.Schema
+        ?? throw new InvalidDataException("Unknown callable terminal outcome."));
 
     internal void ValidateResult(string? outcome, string value)
     {
@@ -250,8 +222,7 @@ public sealed record CallableWorkflow(
             new JsonSerializerOptions(JsonSerializerDefaults.Web)
             {
                 UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-            }
-        );
+            });
         if (entries == null || entries.Length > 128)
             throw new InvalidDataException("invalid_callable_catalog");
         foreach (CallableWorkflow item in entries)
@@ -268,8 +239,7 @@ public sealed record InvocationLimits(
     int Depth = 4,
     int Total = 32,
     int Outstanding = 8,
-    int Batch = 8
-)
+    int Batch = 8)
 {
     /// <summary>Loads and validates the limits from a configuration file.</summary>
     public static InvocationLimits Load(string path)
@@ -277,8 +247,7 @@ public sealed record InvocationLimits(
         InvocationLimits limits =
             JsonSerializer.Deserialize<InvocationLimits>(
                 Skills.ReadFile(path, 4096),
-                WorkflowDesign.Json
-            ) ?? throw new InvalidDataException("missing_call_limits");
+                WorkflowDesign.Json) ?? throw new InvalidDataException("missing_call_limits");
         return Validate(limits);
     }
 
@@ -302,20 +271,15 @@ public sealed record WorkflowCall(
     string Key,
     string Binding,
     string Input,
-    JsonElement? Delegation = null
-)
+    JsonElement? Delegation = null)
 {
     /// <summary>Derives the wait identifier for a parent occurrence and round.</summary>
     public static string WaitId(string parent, string occurrence, int round = 0) =>
         Convert.ToHexStringLower(
             SHA256.HashData(
             JsonSerializer.SerializeToUtf8Bytes(
-            new { parent, occurrence, round }
-        )
-        )
-        )[
-            ..32
-        ];
+            new { parent, occurrence, round })))[
+            ..32];
 }
 
 /// <summary>Identifies the parent and root of a workflow invocation.</summary>
@@ -329,8 +293,7 @@ public sealed record InvocationOrigin(
     string? Parent = null,
     string? Visit = null,
     int Depth = 0,
-    string? Span = null
-);
+    string? Span = null);
 
 /// <summary>Records a child workflow invocation and its current state.</summary>
 /// <param name="Parent">The parent run identifier.</param>
@@ -349,8 +312,7 @@ public sealed record Invocation(
     string Key,
     string Binding,
     string State,
-    string? Output
-)
+    string? Output)
 {
     /// <summary>Indicates whether the child output failed validation.</summary>
     [JsonIgnore]
@@ -378,8 +340,7 @@ public interface IWorkflowInvocations
         string visit,
         string bookmark,
         IReadOnlyList<WorkflowCall> calls,
-        bool tools = false
-    );
+        bool tools = false);
     /// <summary>Consumes the invocation results for a parent visit.</summary>
     IReadOnlyList<Invocation> Consume(string parent, string visit);
     /// <summary>Checks whether the parent visit is waiting for child calls.</summary>

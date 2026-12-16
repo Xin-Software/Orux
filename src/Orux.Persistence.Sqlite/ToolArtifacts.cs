@@ -17,14 +17,10 @@ public sealed partial class RunStore
         if (size > 131072 || Convert.ToInt64(
             writer.Scalar(
             "SELECT coalesce(sum(size),0) FROM tool_artifacts WHERE root=$0",
-            root
-        )
-        ) + size > 524288 ||
+            root)) + size > 524288 ||
             Convert.ToInt64(
                 writer.Scalar(
-                "SELECT coalesce(sum(size),0) FROM tool_artifacts"
-            )
-            ) + size > 4194304)
+                "SELECT coalesce(sum(size),0) FROM tool_artifacts")) + size > 4194304)
             throw new InvalidOperationException("artifact_quota");
         if (writer.Exec(
             "INSERT INTO tool_artifacts SELECT id,run,$2,$3,$4,$5 " +
@@ -34,15 +30,12 @@ public sealed partial class RunStore
             root,
             now + 86400,
             text,
-            size
-        ) != 1)
+            size) != 1)
             throw new InvalidOperationException(
-                    "unknown_tool_call"
-                );
+                    "unknown_tool_call");
         writer.Changed(run);
         return call;
-    }
-    );
+    });
 
     /// <summary>Lists unexpired tool artifacts visible to the run owner.</summary>
     public object ToolArtifacts(string owner, string run)
@@ -57,20 +50,15 @@ public sealed partial class RunStore
                 new
                 {
                     id = r.GetString(
-                    0
-                ),
+                    0),
                     bytes = r.GetInt32(
-                    1
-                ),
+                    1),
                     expires = DateTimeOffset.FromUnixTimeSeconds(
                     r.GetInt64(
-                    2
-                )
-                )
+                    2))
                 },
                 run,
-                DateTimeOffset.UtcNow.ToUnixTimeSeconds()
-            );
+                DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         }
     }
 
@@ -103,23 +91,18 @@ public sealed partial class RunStore
                     id,
                     offset,
                     text = r.GetString(
-                    0
-                ),
+                    0),
                     characters = r.GetInt32(
-                    1
-                ),
+                    1),
                     more = offset + limit < r.GetInt32(
-                    1
-                )
+                    1)
                 },
                 run,
             id,
             DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             offset,
-            limit
-        ).SingleOrDefault() ?? throw new ApiError(
+            limit).SingleOrDefault() ?? throw new ApiError(
                     404,
-                    "unknown_artifact"
-                );
+                    "unknown_artifact");
     }
 }

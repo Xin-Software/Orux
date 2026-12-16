@@ -17,8 +17,7 @@ internal sealed class BackgroundReceiptCrash : IOruxModule
         IServiceCollection services,
         Catalog catalog,
         string stateDirectory,
-        IConfiguration config
-    )
+        IConfiguration config)
     { }
     public void RegisterActivities(IModule module) => module.Configure<ReceiptCrashFeature>();
 }
@@ -27,8 +26,7 @@ internal sealed class BackgroundReceiptCrash : IOruxModule
 internal sealed class ReceiptCrashFeature(IModule module) : FeatureBase(module)
 {
     public override void Apply() => Services.Replace(
-        ServiceDescriptor.Scoped<IBookmarkQueue, CrashAfterReceipt>()
-    );
+        ServiceDescriptor.Scoped<IBookmarkQueue, CrashAfterReceipt>());
 }
 
 // Persist the genuine native completion, then lose the process before it can be delivered.
@@ -36,8 +34,7 @@ internal sealed class CrashAfterReceipt(IBookmarkQueueStore store) : IBookmarkQu
 {
     public async Task EnqueueAsync(
         NewBookmarkQueueItem item,
-        CancellationToken cancellationToken = default
-    )
+        CancellationToken cancellationToken = default)
     {
         await store.AddAsync(
             new BookmarkQueueItem
@@ -48,8 +45,7 @@ internal sealed class CrashAfterReceipt(IBookmarkQueueStore store) : IBookmarkQu
                 Options = item.Options,
                 CreatedAt = DateTimeOffset.UtcNow
             },
-            cancellationToken
-        );
+            cancellationToken);
         Process.GetCurrentProcess().Kill();
         await Task.Delay(Timeout.Infinite, cancellationToken);
     }

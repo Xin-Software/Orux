@@ -12,8 +12,7 @@ public sealed partial class RunStore
         string? ownerOccurrence = null,
         string? ownerActivity = null,
         string? phase = null,
-        bool authored = true
-    ) => writer.Write(
+        bool authored = true) => writer.Write(
         () =>
     {
         if (type == "activity.started")
@@ -41,8 +40,7 @@ public sealed partial class RunStore
                 status,
                 status is "running" or "suspended" ? null : now,
                 durationMs ?? 0,
-                type == "activity.started" ? 1 : 0
-            );
+                type == "activity.started" ? 1 : 0);
         }
         else if (ownerOccurrence != null && ownerActivity != null &&
             phase is "dispatch" or "background" or "delivery")
@@ -57,14 +55,11 @@ public sealed partial class RunStore
                 now,
                 "$." + phase,
                 System.Text.Json.JsonSerializer.Serialize(
-                    new { status, observedAt = now, durationMs }
-                )
-            );
+                    new { status, observedAt = now, durationMs }));
         }
         writer.Changed(run);
         return 0;
-    }
-    );
+    });
 
     private static string ActivityStatus(string type) =>
         type switch
@@ -83,7 +78,6 @@ public sealed partial class RunStore
         writer.Exec(
             "INSERT INTO activity_charges VALUES($0,1) " +
             "ON CONFLICT(run) DO UPDATE SET activations=activations+1",
-            run
-        );
+            run);
     }
 }

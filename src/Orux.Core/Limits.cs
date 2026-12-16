@@ -21,8 +21,7 @@ public sealed record ExecutionLimits(
     int RunAgeSeconds = 3600,
     int ProviderSeconds = 30,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-        bool ReuseSettledReservations = true
-)
+        bool ReuseSettledReservations = true)
 {
     /// <summary>The maximum serialized context size in bytes.</summary>
     public const int MaximumContextBytes = Capacity.MaxRequest;
@@ -37,8 +36,7 @@ public sealed record ExecutionLimits(
                 new JsonSerializerOptions(JsonSerializerDefaults.Web)
                 {
                     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
-                }
-            ) ?? throw new InvalidDataException("Missing limits");
+                }) ?? throw new InvalidDataException("Missing limits");
         return Validate(limits);
     }
 

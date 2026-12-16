@@ -9,8 +9,7 @@ public class DelegationTests
 {
     private static readonly CallValue Input = new(
         "schema",
-        Contract: JsonSerializer.SerializeToElement(new { type = "string" })
-    );
+        Contract: JsonSerializer.SerializeToElement(new { type = "string" }));
 
     /// <summary>Checks that the model receives only the selected fields.</summary>
     [Theory]
@@ -25,24 +24,21 @@ public class DelegationTests
             "",
             ReadOnly: true,
             Select: ["name", "directory", "environment"],
-            Environments: ["dev"]
-        );
+            Environments: ["dev"]);
         var row = new WorkflowRow(
             "delegate",
             "Delegate",
             kind,
             "",
             [],
-            ChildSessions: new() { ["worker"] = child }
-        );
+            ChildSessions: new() { ["worker"] = child });
         Assert.True(child.Valid(row, null, catalog));
         Assert.False(child.Valid(row with { Kind = "Call workflow" }, null, catalog));
         JsonElement properties = row.CallableParameters("worker", Input).GetProperty("properties");
         Assert.False(properties.TryGetProperty("readOnly", out _));
         Assert.Equal(
             "dev",
-            properties.GetProperty("environment").GetProperty("enum")[0].GetString()
-        );
+            properties.GetProperty("environment").GetProperty("enum")[0].GetString());
         JsonElement args = JsonSerializer.SerializeToElement(
             new
             {
@@ -50,8 +46,7 @@ public class DelegationTests
                 directory = "first",
                 environment = "dev",
                 arguments = new { input = "task" },
-            }
-        );
+            });
         ChildSession chosen = child.Resolve(row.SeparateDelegation("worker", ref args));
         Assert.Equal("one", chosen.Name);
         Assert.True(chosen.ReadOnly);
@@ -65,10 +60,7 @@ public class DelegationTests
                         name = "two",
                         directory = "second",
                         environment = "other",
-                    }
-                )
-            )
-        );
+                    })));
         Assert.Throws<InvalidDataException>(
             () =>
             child.Resolve(
@@ -79,10 +71,7 @@ public class DelegationTests
                         directory = "second",
                         environment = "dev",
                         readOnly = false,
-                    }
-                )
-            )
-        );
+                    })));
     }
 
     /// <summary>Checks the path constraints for shared directories.</summary>

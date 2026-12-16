@@ -19,8 +19,7 @@ public sealed class WorkspaceTools
     internal static IEnumerable<IRegisteredTool> Load(
         string state,
         Catalog catalog,
-        EnvironmentRegistry registry
-    )
+        EnvironmentRegistry registry)
     {
         string root = Root(state);
         if (Directory.Exists(root))
@@ -30,8 +29,7 @@ public sealed class WorkspaceTools
             : [];
         if (markers.Length > MaximumRoots)
             throw new InvalidDataException(
-            "Workspace limit exceeded."
-        );
+            "Workspace limit exceeded.");
         var roots = new Dictionary<string, string>();
         foreach (string marker in markers)
         {
@@ -40,21 +38,15 @@ public sealed class WorkspaceTools
                 ContainedFile.Read(
                 root,
                 Path.GetFileName(
-                marker
-            ),
-                32
-            )
-            );
+                marker),
+                32));
             if (!ValidName(
-                name
-            ) || !Guid.TryParseExact(
+                name) || !Guid.TryParseExact(
                 revision,
                 "N",
-                out _
-            ))
+                out _))
                 throw new InvalidDataException(
-                "Invalid workspace registration."
-            );
+                "Invalid workspace registration.");
             string directory = Path.Combine(root, name);
             using SafeFileHandle check = ContainedFile.DirectoryHandle(directory, ".");
             roots.Add(name, directory);
@@ -64,37 +56,29 @@ public sealed class WorkspaceTools
                 name,
                 1,
                 revision,
-                "Read the selected workspace tree"
-            ),
-                true
-            );
+                "Read the selected workspace tree"),
+                true);
             catalog.AddResource(
                 new(
                 "workspace-write",
                 name,
                 1,
                 revision,
-                "Create files in the selected workspace"
-            ),
-                true
-            );
+                "Create files in the selected workspace"),
+                true);
         }
         foreach ((string? id, Mount? project) in registry.Projects)
         {
             roots.Add(id, project.Path);
             string revision = Convert.ToHexStringLower(
                 System.Security.Cryptography.SHA256.HashData(
-                    JsonSerializer.SerializeToUtf8Bytes(project)
-                )
-            );
+                    JsonSerializer.SerializeToUtf8Bytes(project)));
             catalog.AddResource(
                 new("workspace", id, 1, revision, "Read the selected project"),
-                true
-            );
+                true);
             catalog.AddResource(
                 new("workspace-write", id, 1, revision, "Write the selected project"),
-                true
-            );
+                true);
         }
         if (roots.Count == 0)
             yield break;
@@ -105,8 +89,7 @@ public sealed class WorkspaceTools
             bool write,
             object properties,
             object result,
-            Func<string, JsonElement, Action<int>, CancellationToken, object> invoke
-        ) =>
+            Func<string, JsonElement, Action<int>, CancellationToken, object> invoke) =>
             new(
                 name,
                 description,
@@ -116,8 +99,7 @@ public sealed class WorkspaceTools
                 roots,
                 catalog.Secrets,
                 invoke,
-                registry
-            );
+                registry);
 
         yield return Tool(
             BuiltInTools.WorkspaceList,
@@ -134,38 +116,28 @@ public sealed class WorkspaceTools
                 using SafeFileHandle directory = ContainedFile.DirectoryHandle(
                     rootPath,
                     args.GetProperty(
-                    "path"
-                ).GetString()!
-                );
+                    "path").GetString()!);
                 string?[] names = Directory.EnumerateFileSystemEntries(
                     ContainedFile.ProcPath(
-                    directory
-                )
-                ).Take(
-                    65
-                ).Select(
-                    Path.GetFileName
-                ).ToArray();
+                    directory)).Take(
+                    65).Select(
+                    Path.GetFileName).ToArray();
                 GC.KeepAlive(directory);
                 return new
                 {
                     entries = names.Take(
-                    64
-                ).Order(
-                    StringComparer.Ordinal
-                ),
+                    64).Order(
+                    StringComparer.Ordinal),
                     truncated = names.Length > 64
                 };
-            }
-        );
+            });
         yield return Tool(
             BuiltInTools.WorkspaceRead,
             "Read numbered lines of a UTF-8 text file. Start at line 1 and request up to 64 lines.",
             false,
             new { path = "string", start = "number", count = "number" },
             new { text = "string", content = "string", truncated = "boolean" },
-            (rootPath, args, _, _) => WorkspaceFiles.Read(rootPath, args)
-        );
+            (rootPath, args, _, _) => WorkspaceFiles.Read(rootPath, args));
         yield return Tool(
             BuiltInTools.WorkspaceSearch,
             "Find literal text in workspace files. Returns up to 24 matching lines.",
@@ -176,24 +148,22 @@ public sealed class WorkspaceTools
                 matches = new { type = "array", items = new { type = "string" } },
                 truncated = "boolean"
             },
-            (rootPath, args, _, ct) => WorkspaceFiles.Search(rootPath, args, ct)
-        );
+            (rootPath, args, _, ct) => WorkspaceFiles.Search(rootPath, args, ct));
         yield return Tool(
             BuiltInTools.WorkspaceCreate,
             "Create a new UTF-8 file. The parent directory must exist.",
             true,
             new { path = "string", text = "string" },
             new { path = "string" },
-            (rootPath, args, intent, ct) => WorkspaceFiles.Write(rootPath, args, intent, ct, false)
-        );
+            (rootPath, args, intent, ct) =>
+                WorkspaceFiles.Write(rootPath, args, intent, ct, false));
         yield return Tool(
             BuiltInTools.WorkspacePatch,
             "Replace one exact, unique text occurrence in a managed workspace file.",
             true,
             new { path = "string", expected = "string", replacement = "string" },
             new { path = "string" },
-            (rootPath, args, intent, ct) => WorkspaceFiles.Write(rootPath, args, intent, ct, true)
-        );
+            (rootPath, args, intent, ct) => WorkspaceFiles.Write(rootPath, args, intent, ct, true));
     }
 
 
@@ -219,8 +189,7 @@ file sealed class WorkspaceTool : GovernedTool
         Dictionary<string, string> roots,
         ProtectedValues secrets,
         Func<string, JsonElement, Action<int>, CancellationToken, object> invoke,
-        EnvironmentRegistry registry
-        )
+        EnvironmentRegistry registry)
         : base(secrets)
     {
         this.roots = roots;
@@ -229,13 +198,10 @@ file sealed class WorkspaceTool : GovernedTool
         this.write = write;
         this.invoke = invoke;
         CallValue Contract(
-            object fields
-        ) => new(
+            object fields) => new(
             "object",
             JsonSerializer.SerializeToElement(
-            fields
-        ).Deserialize<Dictionary<string, JsonElement>>()
-        );
+            fields).Deserialize<Dictionary<string, JsonElement>>());
         Input = Contract(properties);
         CallValue output = Contract(result);
         bool direct = registry.Projects.Count > 0;
@@ -246,13 +212,11 @@ file sealed class WorkspaceTool : GovernedTool
             direct ? "mxc" : "native",
             Input.ToolParameters(),
             JsonSerializer.SerializeToElement(
-            output.Schema()
-        ),
+            output.Schema()),
             "native",
             write ? "write" : "read",
             "none",
-            0
-        );
+            0);
         Resource = new("tool", name, 1, direct ? MxcRuntime.Digest() : "v1", description)
         {
             Capabilities = Descriptor,
@@ -264,8 +228,7 @@ file sealed class WorkspaceTool : GovernedTool
         string run,
         IToolOperations ledger,
         string call,
-        CancellationToken cancellation
-    )
+        CancellationToken cancellation)
     {
         string id = ledger.SelectedWorkspace(run, write);
         if (!registry.Projects.ContainsKey(id))
@@ -274,9 +237,7 @@ file sealed class WorkspaceTool : GovernedTool
                     roots[id],
                     arguments,
                     bytes => ledger.ReserveWorkspaceWrite(run, call, id, bytes),
-                    cancellation
-                )
-            );
+                    cancellation));
 
         if (
             arguments.TryGetProperty("path", out JsonElement path)
@@ -289,8 +250,7 @@ file sealed class WorkspaceTool : GovernedTool
             ledger,
             run,
             call,
-            cancellation
-        );
+            cancellation);
         if (result.ExitCode != 0)
             throw new InvalidDataException("workspace_operation_failed");
         return result.Stdout;
@@ -304,8 +264,7 @@ internal static class WorkspaceFiles
         JsonElement args,
         Action<int> intent,
         CancellationToken ct,
-        bool patch
-    )
+        bool patch)
     {
         string path = args.GetProperty("path").GetString()!;
         ContainedFile.Validate(path);
@@ -313,9 +272,7 @@ internal static class WorkspaceFiles
         using SafeFileHandle dir = ContainedFile.DirectoryHandle(
             rootPath,
             string.IsNullOrEmpty(
-            parent
-        ) ? "." : parent
-        );
+            parent) ? "." : parent);
         string directory = ContainedFile.ProcPath(dir);
         string destination = Path.Combine(directory, Path.GetFileName(path));
         string temporary = Path.Combine(directory, ".orux-" + Guid.NewGuid().ToString("N"));
@@ -325,33 +282,24 @@ internal static class WorkspaceFiles
         {
             string original = new UTF8Encoding(
                 false,
-                true
-            ).GetString(
+                true).GetString(
                 ContainedFile.Read(
                 rootPath,
                 path,
-                8192
-            )
-            );
+                8192));
             string expected = args.GetProperty("expected").GetString()!;
             int pos = original.IndexOf(expected, StringComparison.Ordinal);
             if (expected.Length == 0 || pos < 0 || original.LastIndexOf(
                 expected,
-                StringComparison.Ordinal
-            ) != pos)
+                StringComparison.Ordinal) != pos)
                 throw new InvalidDataException("workspace_patch_conflict");
             bytes = Encoding.UTF8.GetBytes(
                 original[
-                ..pos
-            ] + args.GetProperty(
-                "replacement"
-            ).GetString() + original[
-                (pos + expected.Length)..
-            ]
-            );
+                ..pos] + args.GetProperty(
+                "replacement").GetString() + original[
+                (pos + expected.Length)..]);
             mode = OperatingSystem.IsLinux() ? File.GetUnixFileMode(
-                destination
-            ) & (UnixFileMode)0x1ff : throw new PlatformNotSupportedException();
+                destination) & (UnixFileMode)0x1ff : throw new PlatformNotSupportedException();
         }
         else
         {
@@ -365,20 +313,21 @@ internal static class WorkspaceFiles
             temporary,
             FileMode.CreateNew,
             FileAccess.Write,
-            FileShare.None
-        );
+            FileShare.None);
         try
         {
             stream.Write(bytes);
             if (OperatingSystem.IsLinux() && mode.HasValue)
                 File.SetUnixFileMode(
                 stream.SafeFileHandle,
-                mode.Value
-            );
+                mode.Value);
             stream.Flush(true);
             File.Move(temporary, destination, patch);
         }
-        finally { File.Delete(temporary); }
+        finally
+        {
+            File.Delete(temporary);
+        }
         GC.KeepAlive(dir);
         return new { path };
     }
@@ -389,20 +338,17 @@ internal static class WorkspaceFiles
         int count = args.GetProperty("count").GetInt32();
         if (start < 1 || count is < 1 or > 64)
             throw new InvalidDataException(
-            "invalid_line_range"
-        );
+            "invalid_line_range");
         using var reader = new StringReader(
             new UTF8Encoding(false, true).GetString(
             ContainedFile.Read(
                 rootPath,
                 args.GetProperty(
-                "path"
-            ).GetString()!,
-                1024 * 1024
-            )
-        )
-        );
-        for (int i = 1; i < start && reader.ReadLine() != null; i++) { }
+                "path").GetString()!,
+                1024 * 1024)));
+        for (int i = 1; i < start && reader.ReadLine() != null; i++)
+        {
+        }
         var text = new StringBuilder();
         var content = new StringBuilder();
         for (int i = 0; i < count && reader.ReadLine() is { } line; i++)

@@ -13,8 +13,7 @@ public interface IOruxModule
         IServiceCollection services,
         Catalog catalog,
         string stateDirectory,
-        IConfiguration config
-    );
+        IConfiguration config);
 
     /// <summary>Registers the module's workflow activities with Elsa.</summary>
     void RegisterActivities(IModule elsa);
@@ -31,8 +30,7 @@ public sealed record ModuleSetting(
     string Type,
     string Description,
     string[]? Choices = null,
-    string? DefaultValue = null
-);
+    string? DefaultValue = null);
 
 /// <summary>Exposes the configuration settings and validation for a module.</summary>
 public interface IConfigurableModule
@@ -63,11 +61,9 @@ public interface IProviderConfiguration
     Task<object> TestConnection(
         IConfiguration configuration,
         string name,
-        ProtectedValues secrets
-    ) =>
+        ProtectedValues secrets) =>
         Task.FromResult<object>(
-            new { provider = name, status = "unsupported", models = Array.Empty<object>() }
-        );
+            new { provider = name, status = "unsupported", models = Array.Empty<object>() });
 
     /// <summary>Validates the configured provider connections.</summary>
     void ValidateConnections(IConfiguration configuration);

@@ -34,8 +34,7 @@ public sealed class ActivityEvidence(Catalog catalog) : IActivityExecutionPipeli
                 operationOwner?.Id,
                 operationOwner?.Activity.Id,
                 phase,
-                context.Activity is WorkflowBlock
-            );
+                context.Activity is WorkflowBlock);
             (string Run, string Block, string Visit)? previous = catalog.CurrentBlock.Value;
             if (context.Activity is WorkflowBlock)
                 catalog.CurrentBlock.Value = (run, OwnerId(context), occurrence);
@@ -59,8 +58,7 @@ public sealed class ActivityEvidence(Catalog catalog) : IActivityExecutionPipeli
                 catalog.CurrentBlock.Value = previous;
                 Observability.Durations.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             }
-        }
-    );
+        });
     private static string OwnerId(ActivityExecutionContext context) =>
         context.Activity is LoopIterationBlock
             ? LoopIterationBlock.Owner(context).Activity.Id

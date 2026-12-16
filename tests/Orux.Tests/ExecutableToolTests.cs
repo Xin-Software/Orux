@@ -26,8 +26,7 @@ public sealed class ExecutableToolTests
             "literal",
             "Print an argument.",
             path,
-            JsonSerializer.Deserialize<JsonElement[]>(arguments)!
-        );
+            JsonSerializer.Deserialize<JsonElement[]>(arguments)!);
         Assert.Throws<InvalidDataException>(() => Register(definition));
     }
 
@@ -42,25 +41,20 @@ public sealed class ExecutableToolTests
             "Count bytes.",
             "/usr/bin/wc",
             JsonSerializer.Deserialize<JsonElement[]>(
-                """[{"mode":{"type":"string","enum":["-c","-l"]}},"--","file"]"""
-            )!
-        );
+                """[{"mode":{"type":"string","enum":["-c","-l"]}},"--","file"]""")!);
         IRegisteredTool tool = Register(definition);
         tool.ValidateInput(JsonSerializer.SerializeToElement(new { mode = "-c" }));
         Assert.Throws<InvalidDataException>(
-            () => tool.ValidateInput(JsonSerializer.SerializeToElement(new { mode = "--help" }))
-        );
+            () => tool.ValidateInput(JsonSerializer.SerializeToElement(new { mode = "--help" })));
         string revision = tool.Resource.Revision;
         Assert.Equal(revision, Register(definition).Resource.Revision);
         Assert.NotEqual(revision, Register(definition with { Approval = true }).Resource.Revision);
         Assert.NotEqual(
             revision,
-            Register(definition with { Executable = "/usr/bin/printf" }).Resource.Revision
-        );
+            Register(definition with { Executable = "/usr/bin/printf" }).Resource.Revision);
         Assert.NotEqual(
             revision,
-            Register(definition with { Arguments = [] }).Resource.Revision
-        );
+            Register(definition with { Arguments = [] }).Resource.Revision);
     }
 
     /// <summary>Pin the output contract and the target of an executable link.</summary>
@@ -82,8 +76,7 @@ public sealed class ExecutableToolTests
             JsonElement other = JsonSerializer.SerializeToElement(new { type = "string" });
             Assert.NotEqual(
                 Register(definition with { Output = other }).Resource.Revision,
-                tool.Resource.Revision
-            );
+                tool.Resource.Revision);
             File.Delete(path);
             string copy = Path.Combine(root.FullName, "copy");
             File.Copy("/usr/bin/printf", copy);
@@ -115,13 +108,10 @@ public sealed class ExecutableToolTests
             "Search text.",
             "/usr/bin/grep",
             JsonSerializer.Deserialize<JsonElement[]>(
-                """["-e","--",{"text":{"type":"string"}},"/dev/null"]"""
-            )!
-        );
+                """["-e","--",{"text":{"type":"string"}},"/dev/null"]""")!);
         IRegisteredTool tool = Register(definition);
         Assert.Throws<InvalidDataException>(
-            () => tool.ValidateInput(JsonSerializer.SerializeToElement(new { text }))
-        );
+            () => tool.ValidateInput(JsonSerializer.SerializeToElement(new { text })));
     }
 
     private static ExecutableTool Register(ExecutableDefinition definition) =>
@@ -141,11 +131,9 @@ public sealed class ExecutableToolTests
                 """
                 [{"name":"literal","description":"Print text.","network":true,
                   "executable":"/usr/bin/printf","arguments":["hello"]}]
-                """
-            );
+                """);
             InvalidDataException error = Assert.Throws<InvalidDataException>(
-                () => ExecutableDefinition.Read(root.FullName).ToArray()
-            );
+                () => ExecutableDefinition.Read(root.FullName).ToArray());
             Assert.Contains("executable-tools.json", error.Message);
         }
         finally
@@ -166,11 +154,9 @@ public sealed class ExecutableToolTests
             var tool = new ExecutableDefinition("print", "Print.", "/usr/bin/printf", []);
             File.WriteAllText(
                 ExecutableDefinition.FilePath(root.FullName),
-                JsonSerializer.Serialize(new[] { tool, tool }, JsonSerializerOptions.Web)
-            );
+                JsonSerializer.Serialize(new[] { tool, tool }, JsonSerializerOptions.Web));
             InvalidDataException error = Assert.Throws<InvalidDataException>(
-                () => ExecutableDefinition.Read(root.FullName)
-            );
+                () => ExecutableDefinition.Read(root.FullName));
             Assert.Contains("Duplicate", error.Message);
         }
         finally
@@ -189,19 +175,16 @@ public sealed class ExecutableToolTests
             var home = new Mount(root.FullName, "test");
             var registry = new EnvironmentRegistry(
                 [],
-                new() { ["dev"] = new("dev", home, null, "none", "rev") }
-            );
+                new() { ["dev"] = new("dev", home, null, "none", "rev") });
             File.WriteAllText(
                 EnvironmentRegistry.FilePath(root.FullName),
-                JsonSerializer.Serialize(registry)
-            );
+                JsonSerializer.Serialize(registry));
             File.WriteAllText(
                 Path.Combine(root.FullName, "executable-tools.json"),
                 """
                 [{"name":"literal","description":"Print text.",
                   "executable":"/usr/bin/printf","arguments":["hello"]}]
-                """
-            );
+                """);
             EnvironmentRegistry loaded = EnvironmentRegistry.Read(root.FullName);
             IRegisteredTool[] Tools() =>
                 loaded.Load(new Catalog(), false, root.FullName).ToArray();
@@ -235,8 +218,7 @@ public sealed class ExecutableToolTests
             Mount home = StoragePaths.Inspect(root.CreateSubdirectory("home").FullName);
             var registry = new EnvironmentRegistry(
                 [],
-                new() { ["dev"] = new("dev", home, null, "none", "rev") }
-            );
+                new() { ["dev"] = new("dev", home, null, "none", "rev") });
             var catalog = new Catalog();
             File.WriteAllText(
                 Path.Combine(root.FullName, "executable-tools.json"),
@@ -244,8 +226,7 @@ public sealed class ExecutableToolTests
                 [{"name":"literal","description":"Print a literal argument.",
                   "executable":"/usr/bin/printf",
                   "arguments":["--","%s",{"value":{"type":"string"}}]}]
-                """
-            );
+                """);
             IRegisteredTool[] tools = registry.Load(catalog, false, root.FullName).ToArray();
             IRegisteredTool tool = tools.Single(t => t.Binding == "literal");
             IRegisteredTool shell = tools.Single(t => t.Binding == "shell");
@@ -253,14 +234,12 @@ public sealed class ExecutableToolTests
                 catalog.AddResource(item.Resource, requiresExplicitGrant: true);
             catalog.Access.Configure(
                 "owner",
-                new HashSet<string> { "tool/literal", "environment/dev" }
-            );
+                new HashSet<string> { "tool/literal", "environment/dev" });
             using var store = new RunStore(Path.Combine(root.FullName, "store"), catalog: catalog);
             RunSession session = store.CreateSession("owner", "echo", environmentId: "dev");
             store.Admit(
                 "owner",
-                new("echo", catalog.Version("echo"), "hello", "k", session.SessionId, "k")
-            );
+                new("echo", catalog.Version("echo"), "hello", "k", session.SessionId, "k"));
             string run = store.Next()!.Value.Run.RunId;
             const string value = "a b; echo expanded && $(pwd)";
             JsonElement input = JsonSerializer.SerializeToElement(new { value });
@@ -268,8 +247,7 @@ public sealed class ExecutableToolTests
             Assert.Equal(value, result.GetProperty("stdout").GetString()!.Trim());
             JsonElement command = JsonSerializer.SerializeToElement(new { command = "pwd" });
             await Assert.ThrowsAsync<InvalidOperationException>(
-                () => shell.InvokeAsync(command, run, store, default)
-            );
+                () => shell.InvokeAsync(command, run, store, default));
             ToolInvocationRecord record = Assert.Single(store.ToolInvocations("owner", run).Items);
             Assert.Equal("literal", record.Tool);
             Assert.True(record.Dispatched && record.Settled && !record.Uncertain);

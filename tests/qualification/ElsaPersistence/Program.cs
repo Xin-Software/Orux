@@ -24,12 +24,9 @@ if (args is not [("start" or "resume" or "finish"), var stateDirectory])
 
 string database = Path.GetFullPath(Path.Combine(stateDirectory, "elsa.db"));
 if (args[
-    0
-] == "start" && Directory.Exists(
-    stateDirectory
-) && Directory.EnumerateFileSystemEntries(
-    stateDirectory
-).Any())
+    0] == "start" && Directory.Exists(
+    stateDirectory) && Directory.EnumerateFileSystemEntries(
+    stateDirectory).Any())
 {
     Console.Error.WriteLine("Start requires an empty qualification directory.");
     return 2;
@@ -49,9 +46,7 @@ HostApplicationBuilder builder = Host.CreateApplicationBuilder();
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.Services.Configure<Elsa.Common.Serialization.SerializationTypeOptions>(
     options => options.AddTypeAlias<ResourceReference>(
-    "ResourceReference"
-)
-);
+    "ResourceReference"));
 builder.Services.AddElsa(
     elsa =>
 {
@@ -66,15 +61,11 @@ builder.Services.AddElsa(
             runner => runner.AddSQLite().WithGlobalConnectionString(connection)
             .ScanIn(
                 typeof(Elsa.Persistence.Dapper.Migrations.Management.Initial).Assembly,
-                typeof(WorkflowParentIndex).Assembly
-            ).For.Migrations()
-        );
-    }
-    );
+                typeof(WorkflowParentIndex).Assembly).For.Migrations());
+    });
     elsa.UseWorkflowManagement(management => management.UseDapper());
     elsa.UseWorkflowRuntime(runtime => runtime.UseDapper());
-}
-);
+});
 
 using IHost host = builder.Build();
 await host.StartAsync();
@@ -93,16 +84,12 @@ try
             await RunAsync(
                 gate,
                 WorkflowDefinitionHandle.ByDefinitionVersionId(
-                gateVersion
-            ),
+                gateVersion),
                 WorkflowSubStatus.Suspended,
-                ["gate-root"]
-            );
+                ["gate-root"]);
             WorkflowDefinitionHandle versionOne = WorkflowDefinitionHandle.ByDefinitionVersionId(
                 await PublishAsync(
-                "parallel-v1"
-            )
-            );
+                "parallel-v1"));
             string[] branchGates = ["left-gate", "right-gate"];
             await RunAsync(
                 parallel,
@@ -110,26 +97,22 @@ try
                 WorkflowSubStatus.Suspended,
                 branchGates,
                 "review",
-                parentId: "qualification-gate-instance"
-            );
+                parentId: "qualification-gate-instance");
             await RunAsync(draft, versionOne, WorkflowSubStatus.Suspended, branchGates, "draft");
             await RunAsync(
                 await runtime.CreateClientAsync(),
                 versionOne,
                 WorkflowSubStatus.Faulted,
                 [],
-                "missing"
-            );
+                "missing");
             string versionTwo = await PublishAsync("parallel-v2");
             IWorkflowClient latest = await runtime.CreateClientAsync();
             await RunAsync(
                 latest,
                 WorkflowDefinitionHandle.ByDefinitionId(
                 "parallel",
-                VersionOptions.Published
-            ),
-                WorkflowSubStatus.Finished
-            );
+                VersionOptions.Published),
+                WorkflowSubStatus.Finished);
             CheckVersion((await latest.ExportStateAsync()).DefinitionVersionId, versionTwo);
             break;
         case "resume":
@@ -139,15 +122,13 @@ try
                 "parallel-v1",
                 "right-gate",
                 WorkflowSubStatus.Suspended,
-                "left-gate"
-            );
+                "left-gate");
             await ResumeAsync(
                 draft,
                 "parallel-v1",
                 "left-gate",
                 WorkflowSubStatus.Suspended,
-                "right-gate"
-            );
+                "right-gate");
             break;
         case "finish":
             await ResumeAsync(parallel, "parallel-v1", "left-gate", WorkflowSubStatus.Finished);
@@ -158,18 +139,14 @@ try
                 "prompt",
                 "review-instructions",
                 1,
-                "rev-7"
-            )
-            );
+                "rev-7"));
             await CheckResourceAsync(
                 draft,
                 new ResourceReference(
                 "prompt",
                 "draft-instructions",
                 1,
-                "rev-3"
-            )
-            );
+                "rev-3"));
             break;
         default:
             throw new InvalidOperationException("Unexpected qualification stage.");
@@ -177,8 +154,7 @@ try
 
     IWorkflowInstanceStore store = services.GetRequiredService<IWorkflowInstanceStore>();
     IEnumerable<WorkflowInstance> children = await store.FindManyAsync(
-        new WorkflowInstanceFilter { ParentWorkflowInstanceIds = ["qualification-gate-instance"] }
-    );
+        new WorkflowInstanceFilter { ParentWorkflowInstanceIds = ["qualification-gate-instance"] });
     WorkflowInstance child = children.Single();
     if (child.Id != "qualification-parallel-instance"
         || child.WorkflowState.ParentWorkflowInstanceId != "qualification-gate-instance")
@@ -192,19 +168,14 @@ try
         string path = Path.Combine(AppContext.BaseDirectory, "Definitions", name + ".json");
         WorkflowDefinitionModel model = serializer.Deserialize<WorkflowDefinitionModel>(
             await File.ReadAllTextAsync(
-            path
-        )
-        );
+            path));
         ImportWorkflowResult imported = await importer.ImportAsync(
-            new SaveWorkflowDefinitionRequest { Model = model, Publish = true }
-        );
+            new SaveWorkflowDefinitionRequest { Model = model, Publish = true });
         if (!imported.Succeeded)
             throw new InvalidOperationException(
                 $"Could not import {name}: {string.Join(
                 ", ",
-                imported.ValidationErrors
-            )}"
-            );
+                imported.ValidationErrors)}");
         return imported.WorkflowDefinition.Id;
     }
 }
@@ -220,8 +191,7 @@ static async Task RunAsync(
     WorkflowSubStatus expected,
     string[]? bookmarks = null,
     string? alias = null,
-    string? parentId = null
-)
+    string? parentId = null)
 {
     var request = new CreateAndRunWorkflowInstanceRequest
     {
@@ -239,8 +209,7 @@ static async Task ResumeAsync(
     string version,
     string activity,
     WorkflowSubStatus expected,
-    params string[] remaining
-)
+    params string[] remaining)
 {
     WorkflowState state = await client.ExportStateAsync();
     CheckVersion(state.DefinitionVersionId, version);
@@ -248,12 +217,10 @@ static async Task ResumeAsync(
         state.SubStatus,
         state.Bookmarks,
         WorkflowSubStatus.Suspended,
-        [activity, .. remaining]
-    );
+        [activity, .. remaining]);
     Bookmark bookmark = state.Bookmarks.Single(b => b.ActivityId == activity);
     RunWorkflowInstanceResponse result = await client.RunInstanceAsync(
-        new RunWorkflowInstanceRequest { BookmarkId = bookmark.Id }
-    );
+        new RunWorkflowInstanceRequest { BookmarkId = bookmark.Id });
     CheckState(result.SubStatus, result.Bookmarks, expected, remaining);
     CheckVersion((await client.ExportStateAsync()).DefinitionVersionId, version);
 }
@@ -262,20 +229,16 @@ static void CheckState(
     WorkflowSubStatus observed,
     IEnumerable<Bookmark> bookmarks,
     WorkflowSubStatus expected,
-    string[] activities
-)
+    string[] activities)
 {
     string[] actual = bookmarks.Select(b => b.ActivityId).Order(StringComparer.Ordinal).ToArray();
     if (observed != expected || !actual.SequenceEqual(activities.Order(StringComparer.Ordinal)))
         throw new InvalidOperationException(
             $"Expected {expected} [{string.Join(
             ", ",
-            activities
-        )}], observed {observed} [{string.Join(
+            activities)}], observed {observed} [{string.Join(
             ", ",
-            actual
-        )}]"
-        );
+            actual)}]");
     Console.WriteLine($"{observed}, bookmarks=[{string.Join(", ", actual)}]");
 }
 
@@ -283,8 +246,7 @@ static void CheckVersion(string observed, string expected)
 {
     if (observed != expected)
         throw new InvalidOperationException(
-            $"Expected definition version {expected}, observed {observed}"
-        );
+            $"Expected definition version {expected}, observed {observed}");
 }
 
 static async Task CheckResourceAsync(IWorkflowClient client, ResourceReference expected)

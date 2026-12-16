@@ -12,8 +12,7 @@ public sealed partial class RunStore
                 "SELECT remote FROM external JOIN runs ON runs.id=external.run " +
                 "WHERE run=$0 AND revision=$1 AND runs.state='suspended'",
                 run,
-                revision
-            ) as string ?? throw new ApiError(409, "external_input_unavailable");
+                revision) as string ?? throw new ApiError(409, "external_input_unavailable");
     }
 
     /// <summary>Reads the prior outcome for a matching idempotent external decision.</summary>
@@ -25,8 +24,7 @@ public sealed partial class RunStore
                 "SELECT checkpoint,digest,outcome FROM external_decisions WHERE run=$0 AND key=$1",
                 r => (Checkpoint: r.GetString(0), Digest: r.GetString(1), Outcome: r.GetString(2)),
                 run,
-                key
-            ).SingleOrDefault();
+                key).SingleOrDefault();
             if (existing.Outcome != null
                 && (existing.Checkpoint != checkpoint || existing.Digest != digest))
                 throw new ApiError(409, "idempotency_conflict");
@@ -39,8 +37,7 @@ public sealed partial class RunStore
         string run,
         string key,
         string checkpoint,
-        string digest
-    ) =>
+        string digest) =>
         writer.Write<(string, string?)>(
             () =>
         {
@@ -51,9 +48,7 @@ public sealed partial class RunStore
             if (Convert.ToInt64(
                 writer.Scalar(
                 "SELECT count(*) FROM external_decisions WHERE run=$0",
-                run
-            )
-            ) >= 16)
+                run)) >= 16)
                 throw new ApiError(429, "external_input_capacity");
             if (writer.Exec(
                 "INSERT OR IGNORE INTO external_decisions " +
@@ -62,31 +57,26 @@ public sealed partial class RunStore
                 key,
                 checkpoint,
                 digest,
-                operation
-            ) != 1)
+                operation) != 1)
                 throw new ApiError(409, "checkpoint_claimed");
             writer.Changed(run);
             return (operation, null);
-        }
-        );
+        });
 
     /// <summary>Records the decision outcome and schedules an immediate status poll.</summary>
     public void ExternalDecisionOutcome(
         string run,
         string key,
-        string outcome
-    ) => writer.Write(
+        string outcome) => writer.Write(
         () =>
     {
         writer.Exec(
             "UPDATE external_decisions SET outcome=$2 WHERE run=$0 AND key=$1",
             run,
             key,
-            outcome
-        );
+            outcome);
         writer.Exec("UPDATE external SET due=$1 WHERE run=$0", run, Now());
         writer.Changed(run);
         return 0;
-    }
-    );
+    });
 }

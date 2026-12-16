@@ -11,8 +11,7 @@ public sealed record Evidence(
     bool Incomplete,
     Usage Usage,
     long RemainingCalls,
-    long ToolFailures
-);
+    long ToolFailures);
 
 /// <summary>Records a note made by an identified actor.</summary>
 /// <param name="Sequence">The annotation's sequence number.</param>

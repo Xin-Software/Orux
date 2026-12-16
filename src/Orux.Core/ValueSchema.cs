@@ -23,14 +23,14 @@ public sealed class ValueSchema
     public JsonElement ProviderSchema()
     {
         JsonObject node = JsonNode.Parse(
-            Type == "context" ? ContextContract.Structure.GetRawText() : Document.GetRawText()
-        )!.AsObject();
+            Type == "context" ? ContextContract.Structure.GetRawText()
+                : Document.GetRawText())!.AsObject();
         if (Type == "context" && Nullable)
             node["type"] = new JsonArray("object", "null");
         if (node["properties"] is JsonObject fields)
-            foreach ((string name, ValueSchema child) in properties) fields[name] = JsonNode.Parse(
-                child.ProviderSchema().GetRawText()
-            );
+            foreach ((string name, ValueSchema child) in properties)
+                fields[name] = JsonNode.Parse(
+                child.ProviderSchema().GetRawText());
         if (items != null)
             node["items"] = JsonNode.Parse(items.ProviderSchema().GetRawText());
         return JsonSerializer.SerializeToElement(node);
@@ -58,8 +58,7 @@ public sealed class ValueSchema
     /// <summary>Compiles a bounded schema using the supplied definitions.</summary>
     public static ValueSchema Compile(
         JsonElement document,
-        IReadOnlyDictionary<string, JsonElement>? definitions = null
-    )
+        IReadOnlyDictionary<string, JsonElement>? definitions = null)
     {
         int nodes = 0, bytes = 0;
         if (document.ValueKind != JsonValueKind.Object)
@@ -73,8 +72,7 @@ public sealed class ValueSchema
                 0,
                 ref nodes,
                 ref bytes,
-                []
-            );
+                []);
         lock (cache)
             if (cache.TryGetValue(key, out ValueSchema? prior))
                 return prior;
@@ -98,8 +96,7 @@ public sealed class ValueSchema
         int depth,
         ref int nodes,
         ref int bytes,
-        HashSet<string> resolving
-    )
+        HashSet<string> resolving)
     {
         List<string> followed = [];
         schema = Resolve(
@@ -110,8 +107,7 @@ public sealed class ValueSchema
             ref nodes,
             ref bytes,
             resolving,
-            followed
-        );
+            followed);
         string[] kinds = ReadKinds(schema, path);
         Type = kinds.FirstOrDefault(t => t != "null") ?? "null";
         Nullable = kinds.Contains("null");
@@ -136,8 +132,7 @@ public sealed class ValueSchema
             depth,
             ref nodes,
             ref bytes,
-            resolving
-        );
+            resolving);
         if (Type == "array")
         {
             if (!schema.TryGetProperty("items", out JsonElement element))
@@ -149,13 +144,13 @@ public sealed class ValueSchema
                 depth + 1,
                 ref nodes,
                 ref bytes,
-                resolving
-            );
+                resolving);
             projected["items"] = JsonNode.Parse(items.Document.GetRawText());
         }
         choices = ReadChoices(schema, path);
         Document = JsonSerializer.SerializeToElement(projected);
-        foreach (string key in followed) resolving.Remove(key);
+        foreach (string key in followed)
+            resolving.Remove(key);
     }
 
     private static JsonElement Resolve(
@@ -166,8 +161,7 @@ public sealed class ValueSchema
         ref int nodes,
         ref int bytes,
         HashSet<string> resolving,
-        List<string> followed
-    )
+        List<string> followed)
     {
         while (true)
         {
@@ -202,8 +196,7 @@ public sealed class ValueSchema
             kinds = [type.GetString()!];
         else if (type.ValueKind == JsonValueKind.Array)
             kinds = type.EnumerateArray().Select(
-                x => x.ValueKind == JsonValueKind.String ? x.GetString()! : ""
-            ).ToArray();
+                x => x.ValueKind == JsonValueKind.String ? x.GetString()! : "").ToArray();
         else
             kinds = [];
         if (kinds.Length is < 1 or > 2 || kinds.Distinct().Count() != kinds.Length ||
@@ -231,15 +224,13 @@ public sealed class ValueSchema
         HashSet<string> seen = [];
         foreach (JsonProperty field in schema.EnumerateObject())
             if (!seen.Add(
-                field.Name
-            ) || (field.Name is not ("type" or "enum" or "description") && !specific.Contains(
-                field.Name
-            )))
+                field.Name)
+                    || (field.Name is not ("type" or "enum" or "description") && !specific.Contains(
+                field.Name)))
                 throw Error(path, "Unsupported or duplicate schema keyword.");
         if (schema.TryGetProperty(
             "description",
-            out JsonElement description
-        ) && description.ValueKind != JsonValueKind.String)
+            out JsonElement description) && description.ValueKind != JsonValueKind.String)
             throw Error(path, "Expected a text description.");
     }
 
@@ -255,8 +246,7 @@ public sealed class ValueSchema
         JsonElement schema,
         string path,
         string name,
-        decimal fallback
-    )
+        decimal fallback)
     {
         if (!schema.TryGetProperty(name, out JsonElement value))
             return fallback;
@@ -287,8 +277,7 @@ public sealed class ValueSchema
         int depth,
         ref int nodes,
         ref int bytes,
-        HashSet<string> resolving
-    )
+        HashSet<string> resolving)
     {
         if (schema.TryGetProperty("properties", out JsonElement props))
         {
@@ -307,8 +296,7 @@ public sealed class ValueSchema
                     depth + 1,
                     ref nodes,
                     ref bytes,
-                    resolving
-                );
+                    resolving);
                 properties.Add(p.Name, child);
                 fields[p.Name] = JsonNode.Parse(child.Document.GetRawText());
             }
@@ -318,8 +306,7 @@ public sealed class ValueSchema
         {
             if (req.ValueKind != JsonValueKind.Array || req.EnumerateArray().Any(
                 x => x.ValueKind != JsonValueKind.String ||
-                !properties.ContainsKey(x.GetString()!) || !required.Add(x.GetString()!)
-            ))
+                !properties.ContainsKey(x.GetString()!) || !required.Add(x.GetString()!)))
                 throw Error(path, "Invalid required property.");
         }
     }
@@ -339,9 +326,7 @@ public sealed class ValueSchema
                 if (entries.Take(i).Any(
                     x => JsonElement.DeepEquals(
                     x,
-                    entries[i]
-                )
-                ))
+                    entries[i])))
                     throw Error(path, "Duplicate enum value.");
             }
             return entries;
@@ -361,8 +346,7 @@ public sealed class ValueSchema
                 ((double)result).ToString("R", CultureInfo.InvariantCulture),
                 NumberStyles.Float,
                 CultureInfo.InvariantCulture,
-                out decimal roundTrip
-            ) && roundTrip == result;
+                out decimal roundTrip) && roundTrip == result;
     }
 
     /// <summary>Returns the schema for a property or indexed item when available.</summary>
@@ -389,8 +373,7 @@ public sealed class ValueSchema
         Capacity.Check(
             ContainsContext ? "envelope" : "value",
             bytes,
-            ContainsContext ? policy.EnvelopeBytes : policy.ValueBytes
-        );
+            ContainsContext ? policy.EnvelopeBytes : policy.ValueBytes);
         // A missing, null or tiny Context cannot subsidise unrelated data.
         // Previously admitted envelopes still restore under the safety policy.
         bool partition = bytes > policy.ValueBytes && !ReferenceEquals(policy, Capacity.Safety);
@@ -405,8 +388,7 @@ public sealed class ValueSchema
         JsonElement value,
         string path,
         Capacity? policy = null,
-        bool partition = false
-    )
+        bool partition = false)
     {
         if (Type == "context" && value.ValueKind != JsonValueKind.Null)
             return ContextContract.ValidateAndMeasure(value, true, policy);
@@ -416,8 +398,7 @@ public sealed class ValueSchema
         if (!valid || choices != null && !choices.Any(c => JsonElement.DeepEquals(c, value)))
             throw Error(
                 path,
-                $"Expected {Type} within its declared constraints, received {value.ValueKind}."
-            );
+                $"Expected {Type} within its declared constraints, received {value.ValueKind}.");
         if (value.ValueKind == JsonValueKind.Object)
             contextBytes += ValidateObject(value, path, policy, partition);
         if (value.ValueKind == JsonValueKind.Array)
@@ -435,8 +416,7 @@ public sealed class ValueSchema
             && value.TryGetProperty("messages", out JsonElement messages)
             && JsonElement.DeepEquals(
                 schema.Document,
-                ContextContract.Structure.GetProperty("properties").GetProperty("messages")
-            )
+                ContextContract.Structure.GetProperty("properties").GetProperty("messages"))
         )
         {
             // Append and response projections use the portable message array.
@@ -503,8 +483,7 @@ public sealed class ValueSchema
                     field.Value,
                     path + "." + field.Name,
                     policy,
-                    partition
-                );
+                    partition);
             else if (!additional)
                 throw Error(path, "Unexpected property.");
             else
@@ -533,11 +512,11 @@ public sealed class ValueSchema
             }
         }
         if (value.ValueKind == JsonValueKind.Array)
-            foreach (JsonElement child in value.EnumerateArray()) ValidateExtra(
+            foreach (JsonElement child in value.EnumerateArray())
+                ValidateExtra(
                 child,
                 path,
-                depth + 1
-            );
+                depth + 1);
     }
 
     private static bool ExceedsLimits(JsonElement value) =>
@@ -545,8 +524,7 @@ public sealed class ValueSchema
         value.ValueKind == JsonValueKind.Array && value.GetArrayLength() > 256;
 
     internal bool AcceptsNull() => Nullable && (choices == null || choices.Any(
-        c => c.ValueKind == JsonValueKind.Null
-    ));
+        c => c.ValueKind == JsonValueKind.Null));
     internal bool NonNullAssignableTo(ValueSchema destination) => AssignableTo(destination, true);
     /// <summary>Checks whether every permitted source value fits the destination schema.</summary>
     public bool AssignableTo(ValueSchema destination) => AssignableTo(destination, false);
@@ -607,8 +585,7 @@ public sealed class ValueSchema
         }
         return properties.All(
             p => destination.properties.ContainsKey(p.Key) ||
-            destination.additional && p.Value.FitsExtra(1)
-        );
+            destination.additional && p.Value.FitsExtra(1));
     }
 
     private bool FitsExtra(int depth)

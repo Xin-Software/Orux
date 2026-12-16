@@ -59,8 +59,7 @@ internal sealed class WorkflowValidation(WorkflowDesign design, Catalog catalog)
             && pinned.Rows.Any(r => r.Id == Start && Human(r.Kind)))
             errors.Add(
                 "A typed callable must start with a data activity. "
-                    + "Place human questions after its entry."
-            );
+                    + "Place human questions after its entry.");
         if (pinned.Callable is { } contract)
             catalog.ValidateCallable(
                 new(
@@ -70,9 +69,7 @@ internal sealed class WorkflowValidation(WorkflowDesign design, Catalog catalog)
                     contract.Description,
                     contract.Input,
                     contract.Grants,
-                    contract.Outcomes
-                )
-            );
+                    contract.Outcomes));
     }
 
     private void CheckBoundaries()
@@ -97,14 +94,12 @@ internal sealed class WorkflowValidation(WorkflowDesign design, Catalog catalog)
         if (r.Routes.Any(e => e.To == Start))
             errors.Add(
                 $"{r.Id} · Workflow Input cannot be reactivated. "
-                    + "Loop over an internal region instead."
-            );
+                    + "Loop over an internal region instead.");
         if (r.Kind == "Return"
             && (r.Routes.Length != 1 || r.Routes[0].Id != "done" || r.Routes[0].To != "$finish"))
             errors.Add(
                 $"{r.Id} · Return completes the declared outcome directly "
-                    + "and cannot continue execution."
-            );
+                    + "and cannot continue execution.");
         if (r.Kind != "Return" && r.Routes.Any(e => e.To == "$finish"))
             errors.Add($"{r.Id} · Connect terminal execution paths to a Return activity.");
     }
@@ -132,8 +127,7 @@ internal sealed class WorkflowRowValidation(
     WorkflowDesign pinned,
     Catalog catalog,
     HashSet<string> ids,
-    List<string> errors
-)
+    List<string> errors)
 {
     private void Error(string message) => errors.Add($"{row.Id} · {message}");
 
@@ -184,8 +178,7 @@ internal sealed class WorkflowRowValidation(
     private void CheckModel()
     {
         if (row.Skills is { Length: > 16 } || row.Skills?.Any(
-            id => !catalog.Resources.Any(r => r.Type == "skill" && r.Id == id)
-        ) == true)
+            id => !catalog.Resources.Any(r => r.Type == "skill" && r.Id == id)) == true)
             Error("Unknown skill or too many skills.");
         bool dynamicProvider = row.InferenceSettings?.ContainsKey("provider") == true;
         bool dynamicModel = row.InferenceSettings?.ContainsKey("model") == true;
@@ -196,13 +189,11 @@ internal sealed class WorkflowRowValidation(
             CheckProvider(dynamicProvider, dynamicModel);
         }
         else if (!dynamicModel && !catalog.Models.Any(
-            m => m.Id == row.Model && ModelAllowed(m, pinned.Id)
-        ))
+            m => m.Id == row.Model && ModelAllowed(m, pinned.Id)))
             Error(
                 catalog.Models.Count == 0
                     ? "Select a provider connection and enter a model identifier."
-                    : "Model profile unavailable."
-            );
+                    : "Model profile unavailable.");
     }
 
     private void CheckProvider(bool dynamicProvider, bool dynamicModel)
@@ -210,14 +201,12 @@ internal sealed class WorkflowRowValidation(
         if (!dynamicProvider && row.Provider != null && !Binding.IsMatch(row.Provider))
         {
             Resource? resource = catalog.Resources.FirstOrDefault(
-                r => r.Type == "provider" && r.Id == row.Provider
-            );
+                r => r.Type == "provider" && r.Id == row.Provider);
             if (resource?.Capabilities == null)
                 Error("Unknown provider connection.");
             else if (resource.Capabilities is IWorkflowResourceValidation validation
                 && validation.Validate(
-                    dynamicModel ? row with { Model = "{{model}}" } : row
-                ) is { } message)
+                    dynamicModel ? row with { Model = "{{model}}" } : row) is { } message)
                 Error(message);
         }
         if (row.ProviderOptions?.Count > 16)
@@ -245,15 +234,13 @@ internal sealed class WorkflowRowValidation(
             )
                 Error(
                     $"Check child assignment {key}. Use one source per field, typed "
-                        + "session variables and registered environments."
-                );
+                        + "session variables and registered environments.");
     }
 
     private void CheckInvocation()
     {
         if (row.StreamResponse && (row.Provider == null && row.InferenceSettings?.ContainsKey(
-            "provider"
-        ) != true || !row.IsAi))
+            "provider") != true || !row.IsAi))
             Error("Live responses require a named provider on an Agent or Inference activity.");
         CheckChildSessions();
         if (
@@ -277,8 +264,7 @@ internal sealed class WorkflowRowValidation(
         {
             Error(
                 "Custom activities use only their explicit Context; managed history, skills, "
-                    + "instructions and text streaming are unavailable."
-            );
+                    + "instructions and text streaming are unavailable.");
         }
         if (row.Instructions != null
             && (row.Kind is not (
@@ -287,8 +273,7 @@ internal sealed class WorkflowRowValidation(
         {
             Error(
                 "Instructions require a managed activity or Intelligent Dispatch "
-                    + "and must fit the text bound."
-            );
+                    + "and must fit the text bound.");
         }
     }
 
@@ -298,23 +283,21 @@ internal sealed class WorkflowRowValidation(
             && !ValidContext(management))
             Error(
                 "Select a pinned Context-to-Context callable "
-                    + "and an explicit Context output outcome."
-            );
+                    + "and an explicit Context output outcome.");
     }
 
     private bool ValidContext(ContextWorkflowAssignment management)
     {
         if (!row.IsCustomAi || !catalog.TryCallable(
             management.Binding,
-            out CallableWorkflow? manager
-        ) || manager.Input.Contract is not { } managerInput)
+            out CallableWorkflow? manager) || manager.Input.Contract is not { } managerInput)
             return false;
         return ValueSchema.Compile(ContextContract.Schema).AssignableTo(
-            ValueSchema.Compile(managerInput)
-        ) && manager.Outcomes?.SingleOrDefault(o => o.Id == management.Outcome) is { } terminal
+            ValueSchema.Compile(managerInput))
+            && manager.Outcomes?.SingleOrDefault(o => o.Id == management.Outcome) is { } terminal
             && ValueSchema.Compile(terminal.Schema).AssignableTo(
-                ValueSchema.Compile(ContextContract.Schema)
-            ) && management.Revision == catalog.ToolRevision(management.Binding);
+                ValueSchema.Compile(ContextContract.Schema))
+            && management.Revision == catalog.ToolRevision(management.Binding);
     }
 
     private void CheckTools()
@@ -322,9 +305,7 @@ internal sealed class WorkflowRowValidation(
         if (row.Kind == "Intelligent Dispatch" && row.Tools?.Any(
             t => !catalog.TryCallable(
             t,
-            out _
-        )
-        ) == true)
+            out _)) == true)
             Error("Inference tools must be callable workflows.");
         foreach (string tool in row.Tools ?? [])
             if (!catalog.Activities[row.Kind].Fields.Contains("tools") || !catalog.HasTool(tool))
@@ -351,16 +332,13 @@ internal sealed class WorkflowRowValidation(
             || subscriptions.Distinct().Count() != subscriptions.Length
             || subscriptions.Any(
                 source => source == row.Id || !pinned.Rows.Any(
-                    r => r.Id == source && r.Kind is "Cancel" or "Race"
-                )
-            );
+                    r => r.Id == source && r.Kind is "Cancel" or "Race"));
         bool boundary = row.Kind is "Workflow Input" or "Return" or "Join" or "Merge";
         if (invalidSources || boundary || row.Kind is "Parallel" or "Wait for settlement")
         {
             Error(
                 "Select distinct cancellation sources on cancellable activities, "
-                    + "not execution boundaries or synchronisation nodes."
-            );
+                    + "not execution boundaries or synchronisation nodes.");
         }
     }
 
@@ -372,21 +350,16 @@ internal sealed class WorkflowRowValidation(
         {
             if (row.Tools is [var bodyBinding] && catalog.TryCallable(
                 bodyBinding,
-                out CallableWorkflow? body
-            ))
+                out CallableWorkflow? body))
             {
                 WorkflowOutcome? repeat = body.Outcomes?.SingleOrDefault(
-                    o => o.Id == row.RepeatOutcome
-                );
+                    o => o.Id == row.RepeatOutcome);
                 if (repeat == null || body.Outcomes!.Length < 2 || !ValueSchema.Compile(
-                    repeat.Schema
-                ).AssignableTo(
-                    ValueSchema.Compile(JsonSerializer.SerializeToElement(body.Input.Schema()))
-                ))
+                    repeat.Schema).AssignableTo(
+                    ValueSchema.Compile(JsonSerializer.SerializeToElement(body.Input.Schema()))))
                     Error(
                         "Select a repeat outcome compatible with the body input "
-                            + "and at least one terminal outcome."
-                    );
+                            + "and at least one terminal outcome.");
             }
         }
         if (row.Outcome != null && row.Kind != "Return")
@@ -399,12 +372,11 @@ internal sealed class WorkflowRowValidation(
         {
             MatchCollection inputs = Binding.Matches(row.Text);
             if (inputs.Any(
-                m => m.Groups[1].Value == "input"
-            ) || inputs.Select(m => m.Value).Distinct().Count() < 2)
+                m => m.Groups[1].Value == "input")
+                    || inputs.Select(m => m.Value).Distinct().Count() < 2)
                 Error(
                     "Choose at least two distinct named bindings for the combined output. "
-                        + "A routed input is ambiguous here."
-                );
+                        + "A routed input is ambiguous here.");
         }
         if (row.Kind == "Condition" && row.Op is not ("equals" or "greater" or "atLeast")
             && row.Op is not ("isNull" or "isNotNull"))
@@ -416,8 +388,7 @@ internal sealed class WorkflowRowValidation(
         if (
             row.Schema?.Any(
                 p =>
-                !Identifier(p.Key) || p.Value is not ("string" or "number" or "boolean")
-            ) == true
+                !Identifier(p.Key) || p.Value is not ("string" or "number" or "boolean")) == true
         )
             Error("Invalid structured result schema.");
         if (
@@ -474,8 +445,7 @@ internal sealed class WorkflowRowValidation(
     private bool ValidRoute(WorkflowRoute route, string[] ports)
     {
         if (route.Grants is { Length: > 128 } || route.Grants?.Any(
-            g => string.IsNullOrEmpty(g) || g.Length > 192 || !g.Contains('/')
-        ) == true)
+            g => string.IsNullOrEmpty(g) || g.Length > 192 || !g.Contains('/')) == true)
             return false;
         if (!Identifier(route.Id) || string.IsNullOrWhiteSpace(route.Label))
             return false;

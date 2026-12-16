@@ -8,7 +8,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
-from quality import compilation_checks, package_checks, preflight
+from quality import compilation_checks, line_width, package_checks, preflight
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,20 +63,17 @@ def main():
         return 1
 
     sources = tracked("*.cs")
+    if report(issue for path in sources for issue in line_width(path)):
+        return 1
     Path("artifacts").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / "artifacts") as directory:
         reports = Path(directory)
         build(projects, reports)
         failed = report(compilation_checks(projects, sources, reports))
         failed |= report(package_checks(projects))
-    subprocess.run(
-        ["dotnet", "lint/bin/lint/net11.0/Orux.Lint.dll"],
-        input="".join(f"{path}\n" for path in sources), text=True, check=True,
-    )
     subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests/quality"], check=True)
     subprocess.run(
-        ["dotnet", "test", "tests/Orux.Tests", "--no-build", "-p:OruxLint=true",
-         "--filter", "FullyQualifiedName~ModuleContractTests",
+        ["dotnet", "test", "Orux.slnx", "--no-build", "-p:OruxLint=true",
          "--", "RunConfiguration.TreatNoTestsAsError=true"],
         check=True,
     )

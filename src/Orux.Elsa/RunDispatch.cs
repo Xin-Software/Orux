@@ -16,15 +16,13 @@ public sealed partial class Execution
 {
     private static string WireResult(
         Run run,
-        object? output
-    ) => System.Text.Json.JsonSerializer.Serialize(output);
+        object? output) => System.Text.Json.JsonSerializer.Serialize(output);
 
     private async Task DispatchAsync(
         Run run,
         string prompt,
         InvocationOrigin origin,
-        CancellationToken ct
-    )
+        CancellationToken ct)
     {
         using IServiceScope scope = scopes.CreateScope();
         IWorkflowRuntime runtime = scope.ServiceProvider.GetRequiredService<IWorkflowRuntime>();
@@ -33,8 +31,7 @@ public sealed partial class Execution
         IWorkflowClient client = await runtime.CreateClientAsync(run.RunId);
         WorkflowInstance? instance = await instances.FindAsync(
             new WorkflowInstanceFilter { Id = run.RunId },
-            ct
-        );
+            ct);
         if (run.State != "cancelling" && !store.PolicyCurrent(run))
         {
             store.Observe(run, "uncertain");
@@ -70,8 +67,7 @@ public sealed partial class Execution
         IWorkflowClient client,
         WorkflowState state,
         Dictionary<string, object> input,
-        CancellationToken ct
-    )
+        CancellationToken ct)
     {
         if (run.State == "cancelling" && state.SubStatus is not (WorkflowSubStatus.Finished
                 or WorkflowSubStatus.Cancelled or WorkflowSubStatus.Faulted))
@@ -85,8 +81,7 @@ public sealed partial class Execution
         {
             await client.RunInstanceIfPendingAsync(
                 new RunWorkflowInstanceRequest { Input = input },
-                ct
-            );
+                ct);
             state = await client.ExportStateAsync(ct);
         }
         return state;
@@ -101,8 +96,7 @@ public sealed partial class Execution
         Dictionary<string, object> input,
         IServiceScope scope,
         IWorkflowClient client,
-        CancellationToken ct
-    )
+        CancellationToken ct)
     {
         if (run.State == "cancelling")
         {
@@ -121,22 +115,19 @@ public sealed partial class Execution
         }
         await scope.ServiceProvider.GetRequiredService<WorkflowLibrary>().EnsureImported(
             run.WorkflowVersion,
-            ct
-        );
+            ct);
         await client.CreateAndRunInstanceAsync(
             new CreateAndRunWorkflowInstanceRequest
             {
                 WorkflowDefinitionHandle = WorkflowDefinitionHandle.ByDefinitionVersionId(
-                run.WorkflowVersion
-            ),
+                run.WorkflowVersion),
                 ParentId = origin.Parent,
                 SchedulingWorkflowInstanceId = origin.Parent,
                 SchedulingActivityExecutionId = origin.Visit,
                 SchedulingCallStackDepth = origin.Depth,
                 Input = input,
             },
-            ct
-        );
+            ct);
         return true;
     }
 
@@ -145,8 +136,7 @@ public sealed partial class Execution
         WorkflowState state,
         IWorkflowClient client,
         Dictionary<string, object> input,
-        CancellationToken ct
-    )
+        CancellationToken ct)
     {
         while (state.SubStatus == WorkflowSubStatus.Suspended && !store.IsCancelling(run.RunId))
         {
@@ -168,8 +158,7 @@ public sealed partial class Execution
                     BookmarkId = state.Bookmarks.Single(b => b.ActivityInstanceId == visit).Id,
                     Input = input,
                 },
-                ct
-            );
+                ct);
             state = await client.ExportStateAsync(ct);
         }
         return state;
@@ -180,8 +169,7 @@ public sealed partial class Execution
         string? visit = blocks.ResolvedVisit(run.RunId, ordinary);
         if (visit == null)
             visit = state.Bookmarks.FirstOrDefault(
-            b => OperationReady(run, b) || ReceiptReady(run, b)
-        )?.ActivityInstanceId;
+            b => OperationReady(run, b) || ReceiptReady(run, b))?.ActivityInstanceId;
         if (visit == null && SettlementReady(run, state.Bookmarks))
             visit = state.Bookmarks.First().ActivityInstanceId;
         return visit;
@@ -190,8 +178,8 @@ public sealed partial class Execution
     private void Wait(Run run, WorkflowState state, string[] ordinary)
     {
         if (state.Bookmarks.Any(
-            b => SettlementBookmark(run, b) || OperationBookmark(run, b)
-        ) && store.Ambiguous(run.RunId))
+            b => SettlementBookmark(run, b) || OperationBookmark(run, b))
+                && store.Ambiguous(run.RunId))
         {
             store.Observe(run, "uncertain");
             return;
@@ -204,8 +192,7 @@ public sealed partial class Execution
         OperationalValue<JsonElement> operation =
             JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
                 terminal is JsonElement text ? text.GetString()! : (string)terminal!,
-                WorkflowDesign.Json
-            );
+                WorkflowDesign.Json);
         string status = operation is OperationalCancelled ? "cancelled" : "failed";
         store.Observe(run, store.Ambiguous(run.RunId) ? "uncertain" : status);
     }
@@ -225,8 +212,7 @@ public sealed partial class Execution
         store.Observe(
             run,
             "completed",
-            state.Output.TryGetValue("result", out object? value) ? WireResult(run, value) : null
-        );
+            state.Output.TryGetValue("result", out object? value) ? WireResult(run, value) : null);
     }
 
     private void ObserveState(Run run, WorkflowState state)
@@ -235,8 +221,7 @@ public sealed partial class Execution
         {
             case WorkflowSubStatus.Finished when state.Output.TryGetValue(
                 "result",
-                out object? result
-            ) && WireResult(run, result) is { } value:
+                out object? result) && WireResult(run, result) is { } value:
                 store.Observe(run, "completed", value);
                 break;
             case WorkflowSubStatus.Cancelled:

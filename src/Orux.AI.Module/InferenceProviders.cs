@@ -30,8 +30,7 @@ public sealed record InferenceCapabilities(
     string Session = "client-managed",
     int? RequestBytes = null,
     int? MaxOutputTokens = null,
-    bool RequiresOutputLimit = false
-)
+    bool RequiresOutputLimit = false)
 {
     internal InferenceCapabilities ForProfile(ModelConfig profile) => this with
     {
@@ -44,8 +43,7 @@ public sealed record InferenceCapabilities(
     internal int EffectiveBytes(int? profile = null) =>
         Math.Min(
             Capacity.Current.RequestBytes,
-            Math.Min(profile ?? Capacity.MaxRequest, RequestBytes ?? Capacity.MaxRequest)
-);
+            Math.Min(profile ?? Capacity.MaxRequest, RequestBytes ?? Capacity.MaxRequest));
 }
 
 /// <summary>Describes and prepares an inference provider.</summary>
@@ -75,8 +73,7 @@ internal sealed class FixtureProvider : IInferenceProvider
         "fixture",
         "unsupported",
         "unsupported",
-        UsageReporting: "synthetic"
-    );
+        UsageReporting: "synthetic");
     public string DefaultModel(string alias) => "fixture-" + alias;
     public (Func<IChatClient>, string) Prepare(ModelConfig profile)
     {
@@ -103,15 +100,13 @@ public interface INamedInferenceProvider : IInferenceProvider
         Uri endpoint,
         string? key,
         HttpClient http,
-        CancellationToken ct
-    ) =>
+        CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<string>?>(null);
 
     /// <summary>Prepares the provider-specific options for a model.</summary>
     Action<ChatOptions>? PrepareOptions(
         string model,
-        IReadOnlyDictionary<string, JsonElement> options
-    ) =>
+        IReadOnlyDictionary<string, JsonElement> options) =>
         options.Count == 0 ? null : throw new InvalidDataException("unsupported_provider_options");
 
     /// <summary>Gets whether the provider can accept reasoning options.</summary>
@@ -129,8 +124,7 @@ internal abstract class ChatCompletionsProvider
         Uri endpoint,
         string? key,
         HttpClient http,
-        CancellationToken ct
-    )
+        CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint, "models"));
         if (key != null)
@@ -142,8 +136,7 @@ internal abstract class ChatCompletionsProvider
             .Where(
                 m => m.ValueKind == JsonValueKind.Object
                     && m.TryGetProperty("id", out JsonElement id)
-                    && id.ValueKind == JsonValueKind.String
-            )
+                    && id.ValueKind == JsonValueKind.String)
             .DistinctBy(m => m.GetProperty("id").GetString())
             .ToDictionary(m => m.GetProperty("id").GetString()!, ModelLimits.Read);
     }
@@ -157,8 +150,7 @@ internal abstract class ChatCompletionsProvider
         string model,
         string key,
         Uri? endpoint,
-        HttpClient? http = null
-    )
+        HttpClient? http = null)
     {
         var options = new OpenAIClientOptions { RetryPolicy = new ClientRetryPolicy(0) };
         options.Transport = new HttpClientPipelineTransport(http ?? Shared);
@@ -207,8 +199,7 @@ internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration con
     public InferenceCapabilities Describe(string model) => new(
         Reasoning: model == "gpt-6-luna" ? "disabled-with-tools" : "model-dependent",
         Streaming: "supported",
-        UsageReporting: "reported"
-    );
+        UsageReporting: "reported");
     public string DefaultCredential => "OPENAI_API_KEY";
     internal override Connection ProfileConnection(ModelConfig profile)
     {
@@ -218,8 +209,7 @@ internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration con
         {
             if (port is < 1 or > 65535 || profile.CredentialEnvironment != null)
                 throw new InvalidDataException(
-                    "Simulator must use a loopback port and no credential reference"
-                );
+                    "Simulator must use a loopback port and no credential reference");
             key = "offline-simulator";
             endpoint = new($"http://127.0.0.1:{port}/v1/");
         }
@@ -244,8 +234,7 @@ internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration con
                     {
                         if (options.Tools is { Count: > 0 })
                             options.Reasoning = new() { Effort = ReasoningEffort.None };
-                    }
-                ).Build();
+                    }).Build();
             return client;
         }
     }
@@ -257,8 +246,7 @@ internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration con
             || string.IsNullOrEmpty(profile.CredentialEnvironment))
         {
             throw new InvalidDataException(
-                "OpenAI requires a qualified model and credential reference"
-            );
+                "OpenAI requires a qualified model and credential reference");
         }
         string key = config[profile.CredentialEnvironment] ?? "";
         if (string.IsNullOrWhiteSpace(key))

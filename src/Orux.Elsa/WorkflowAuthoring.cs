@@ -18,8 +18,7 @@ public sealed partial class WorkflowLibrary
         WorkflowDesign model,
         string owner,
         string? workspace,
-        string? environment = null
-    )
+        string? environment = null)
     {
         string body = model.Native(catalog);
         if (Encoding.UTF8.GetByteCount(body) > 32768)
@@ -28,8 +27,7 @@ public sealed partial class WorkflowLibrary
         Catalog.LoadedWorkflow prepared = await Prepare(body, version);
         store.RecordDefinition(
             new(model.Id, version, body, Path.Combine(location.Directory, model.Id + ".json")),
-            false
-        );
+            false);
         Remember(version, prepared, imported: true);
         return sessions.CreateSession(owner, model.Id, version, workspace, environment);
     }
@@ -50,8 +48,7 @@ public sealed partial class WorkflowLibrary
                     editor.ToolTest(p, owner),
                     owner,
                     Fields.Text(p, "workspaceId", 64),
-                    Fields.Text(p, "environmentId", 64)
-                ),
+                    Fields.Text(p, "environmentId", 64)),
                 _ => await ManageDraft(action, p, owner),
             };
         }
@@ -98,8 +95,7 @@ public sealed partial class WorkflowLibrary
             owner,
             id,
             active,
-            draft ?? throw new ApiError(404, "unknown_draft")
-        );
+            draft ?? throw new ApiError(404, "unknown_draft"));
     }
 
     private object Preview(string id, string? active, WorkflowDraft? draft)
@@ -110,11 +106,9 @@ public sealed partial class WorkflowLibrary
             published = active,
             draft,
             design = Projection(
-                active ?? (catalog.ShowExamples ? catalog.Builtins.GetValueOrDefault(id) : null)
-            ),
+                active ?? (catalog.ShowExamples ? catalog.Builtins.GetValueOrDefault(id) : null)),
             models = catalog.Models.Where(
-                m => WorkflowDesign.ModelAllowed(m, id)
-            ).Select(m => m.Id).ToArray(),
+                m => WorkflowDesign.ModelAllowed(m, id)).Select(m => m.Id).ToArray(),
             history = store.HistoryVersions(id),
         };
     }
@@ -133,8 +127,7 @@ public sealed partial class WorkflowLibrary
         string id,
         WorkflowDraft? draft,
         string? active,
-        long expected
-    )
+        long expected)
     {
         WorkflowFileReference file =
             store.Files().SingleOrDefault(f => f.Id == id)
@@ -144,8 +137,7 @@ public sealed partial class WorkflowLibrary
             ?? JsonSerializer.SerializeToElement(
                 Projection(active)
                     ?? throw new ApiError(422, "workflow_projection_unavailable"),
-                WorkflowDesign.Json
-            );
+                WorkflowDesign.Json);
         if (invalidIds.Contains(id) || diagnostics.ContainsKey(file.Path))
             throw new ApiError(409, "file_changed");
         store.SaveDraft(id, expected, null, design);
@@ -160,8 +152,7 @@ public sealed partial class WorkflowLibrary
         string owner,
         string id,
         string? active,
-        WorkflowDraft draft
-    )
+        WorkflowDraft draft)
     {
         WorkflowDesign model = draft.Design.Deserialize<WorkflowDesign>(WorkflowDesign.Json)!;
         using IDisposable? publication = action == "publish" ? BeginPublication(catalog) : null;
@@ -177,8 +168,7 @@ public sealed partial class WorkflowLibrary
                 model,
                 owner,
                 Fields.Text(p, "workspaceId", 64),
-                Fields.Text(p, "environmentId", 64)
-            );
+                Fields.Text(p, "environmentId", 64));
         return await Publish(id, active, draft, model);
     }
 
@@ -186,8 +176,7 @@ public sealed partial class WorkflowLibrary
         string id,
         string? active,
         WorkflowDraft draft,
-        WorkflowDesign model
-    )
+        WorkflowDesign model)
     {
         string body = model.Native(catalog);
         if (Encoding.UTF8.GetByteCount(body) > 32768)
@@ -216,8 +205,7 @@ file sealed class DraftEditor(Catalog catalog, IWorkflowDefinitions store)
         string id,
         WorkflowDraft? draft,
         string? active,
-        long expected
-    )
+        long expected)
     {
         JsonElement data = p.GetProperty("design");
         CheckVersion(p, draft, active);
@@ -236,15 +224,13 @@ file sealed class DraftEditor(Catalog catalog, IWorkflowDefinitions store)
             id,
             expected,
             draft == null ? active : draft.Basis,
-            JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json)
-        );
+            JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json));
     }
 
     private void CheckVersion(JsonElement p, WorkflowDraft? draft, string? active)
     {
         WorkflowDesign? previous = draft?.Design.Deserialize<WorkflowDesign>(
-            WorkflowDesign.Json
-        ) ?? catalog.DesignFor(active);
+            WorkflowDesign.Json) ?? catalog.DesignFor(active);
         if ((previous?.Data != null || previous?.LocalTypes != null ||
             previous?.Callable?.Input?.Contract != null) && Fields.Number(p, "dataVersion", 0) != 2)
             throw new ApiError(409, "typed_workflow_editor_required");
@@ -256,8 +242,7 @@ file sealed class DraftEditor(Catalog catalog, IWorkflowDefinitions store)
             || !catalog.Activities.ContainsKey(r.Kind))
             return true;
         return r.Title == null || r.Text == null || r.Routes == null || r.Routes.Any(
-            e => e == null || !WorkflowDesign.Identifier(e.Id) || e.Label == null
-        );
+            e => e == null || !WorkflowDesign.Identifier(e.Id) || e.Label == null);
     }
 }
 
@@ -277,8 +262,7 @@ file sealed class WorkflowEditor(Catalog catalog)
             graph = graph.PinTypes(catalog);
             string? activity = Fields.Text(p, "activity", 64);
             WorkflowRow selected = graph.Rows.SingleOrDefault(
-                r => r.Id == activity
-            ) ?? throw new ApiError(422, "unknown_activity");
+                r => r.Id == activity) ?? throw new ApiError(422, "unknown_activity");
             var typedWorkflow = new TypedWorkflow(graph, catalog);
             HashSet<string> allowed =
                 catalog.DiscoverTools(owner).Select(t => t.Id).ToHashSet();
@@ -289,14 +273,16 @@ file sealed class WorkflowEditor(Catalog catalog)
                 ? Contracts(graph, selected, typedWorkflow)
                 : new BindingQuery(catalog, graph, selected, typedWorkflow).Bindings(p, activity);
         }
-        catch (InvalidDataException e) { throw new ApiError(422, e.Message); }
+        catch (InvalidDataException e)
+        {
+            throw new ApiError(422, e.Message);
+        }
     }
 
     private object Contracts(
         WorkflowDesign graph,
         WorkflowRow selected,
-        TypedWorkflow typedWorkflow
-    )
+        TypedWorkflow typedWorkflow)
     {
         BlockDescriptor descriptor = catalog.Activities[selected.Kind];
         ValueSchema? left = selected.Kind == "Condition"
@@ -310,15 +296,13 @@ file sealed class WorkflowEditor(Catalog catalog)
                 : typedWorkflow.Input(selected)?.Document,
             operators = left == null ? null : TypedWorkflow.Operators(left),
             output = typedWorkflow.IndependentOutputs(
-                selected
-            ) ? (JsonElement?)null : typedWorkflow.Output(selected).Document,
+                selected) ? (JsonElement?)null : typedWorkflow.Output(selected).Document,
             outputPorts = typedWorkflow.OutputContracts(selected),
             configuration = descriptor.Configuration,
             failure = TypedWorkflow.Failure.Document,
             inferenceSettings = selected.IsAi ? TypedWorkflow.Settings.ToDictionary(
                 k => k.Key,
-                k => k.Value.Document
-            ) : null,
+                k => k.Value.Document) : null,
             recoveryInput = SupportsRecovery(selected.Kind) && selected.Right == null
                 ? typedWorkflow.Input(selected)?.Document
                 : (JsonElement?)null,
@@ -344,8 +328,7 @@ file sealed class WorkflowEditor(Catalog catalog)
     internal object List(
         string owner,
         IWorkflowDefinitions store,
-        Dictionary<string, string> diagnostics
-    )
+        Dictionary<string, string> diagnostics)
     {
         return new
         {
@@ -373,8 +356,7 @@ file sealed class WorkflowEditor(Catalog catalog)
                     c.Outcomes,
                     inputSchema = c.Input.Schema(),
                     c.Grants,
-                }
-            ),
+                }),
             resources = catalog.Discover(owner).Select(r => r.Type + "/" + r.Id),
         };
     }
@@ -396,14 +378,12 @@ file sealed class WorkflowEditor(Catalog catalog)
         Resource tool = catalog.DiscoverTools(owner).SingleOrDefault(t => t.Id == key)
             ?? throw new ApiError(403, "tool_unavailable");
         BlockDescriptor block = catalog.Activities.Values.SingleOrDefault(
-            d => d.Configuration?.Any(f => f.ResourceType == "tool") == true
-        )
+            d => d.Configuration?.Any(f => f.ResourceType == "tool") == true)
             ?? throw new ApiError(422, "tool_activity_unavailable");
         ActivityField field = block.Configuration!.Single(f => f.ResourceType == "tool");
         ToolDescriptor contract = tool.Capabilities as ToolDescriptor ?? throw new ApiError(
             422,
-            "tool_contract_unavailable"
-        );
+            "tool_contract_unavailable");
         var graph = new WorkflowDesign(
             "tool-test",
             "Test " + tool.Id,
@@ -420,8 +400,7 @@ file sealed class WorkflowEditor(Catalog catalog)
                 {
                     [field.Name] = JsonSerializer.SerializeToElement(key)
                 },
-                Value: new("reference", Source: "ports.request.done")
-            ),
+                Value: new("reference", Source: "ports.request.done")),
             new(
                 "ret",
                 "Return",
@@ -429,18 +408,15 @@ file sealed class WorkflowEditor(Catalog catalog)
                 "",
                 [new("done", "Done", "$finish")],
                 Value: new("reference", Source: "ports.invoke.Done"),
-                Outcome: "done"
-                ),
+                Outcome: "done"),
         ],
             Callable: new(
             "Test " + tool.Id,
             new("schema", Contract: contract.InputSchema),
             [],
-            [new("done", "Done", contract.OutputSchema)]
-        ),
+            [new("done", "Done", contract.OutputSchema)]),
             Data: new(2, []),
-            Scheduling: "explicit"
-        );
+            Scheduling: "explicit");
         string[] issues = graph.Check(catalog);
         if (issues.Length != 0)
             throw new ApiError(422, string.Join("\n", issues));
@@ -450,8 +426,7 @@ file sealed class WorkflowEditor(Catalog catalog)
     private static string? ImplicitDestination(WorkflowDesign graph, WorkflowRow selected)
     {
         if (selected.Kind is "Return" or "Parallel" || selected.Routes.Any(
-            route => route.Id == "operational"
-        ))
+            route => route.Id == "operational"))
             return null;
         if (selected.Routes.Length == 1)
             return selected.Routes[0].To;
@@ -473,27 +448,23 @@ file sealed class BindingQuery(
     Catalog catalog,
     WorkflowDesign graph,
     WorkflowRow selected,
-    TypedWorkflow typedWorkflow
-)
+    TypedWorkflow typedWorkflow)
 {
     internal object Bindings(JsonElement p, string? activity)
     {
         ValueSchema destination = ValueSchema.Compile(
             p.GetProperty("schema"),
-            NamedTypes.Definitions(catalog.Types, graph.LocalTypes)
-        );
+            NamedTypes.Definitions(catalog.Types, graph.LocalTypes));
         var bindings = new List<object>();
         var sources = new BindingSources(bindings, destination);
         if (p.TryGetProperty(
             "recovery",
-            out JsonElement recovery
-        ) && recovery.ValueKind == JsonValueKind.True)
+            out JsonElement recovery) && recovery.ValueKind == JsonValueKind.True)
             sources.Add("error", TypedWorkflow.Failure);
         if (graph.Callable != null)
             sources.Add(
             "input",
-            ValueSchema.Compile(JsonSerializer.SerializeToElement(graph.Callable.Input.Schema()))
-        );
+            ValueSchema.Compile(JsonSerializer.SerializeToElement(graph.Callable.Input.Schema())));
         HashSet<string> available = Available(p, activity, recovery);
         foreach (WorkflowVariable v in graph.Data!.Variables)
             if (available.Contains(v.Key) || v.InitialValue.ValueKind != JsonValueKind.Undefined)
@@ -509,14 +480,13 @@ file sealed class BindingQuery(
                 if (available.Contains(TypedWorkflow.PortKey(r, route.Id)))
                     sources.Add(
                     TypedWorkflow.PortKey(r, route.Id),
-                    typedWorkflow.Output(r, route.Id)
-                );
+                    typedWorkflow.Output(r, route.Id));
         foreach (WorkflowRow? r in graph.Rows.Where(
-            r => !typedWorkflow.IndependentOutputs(r) && available.Contains(r.Id)
-        )) sources.Add(r.Id, typedWorkflow.Output(r));
+            r => !typedWorkflow.IndependentOutputs(r) && available.Contains(r.Id)))
+            sources.Add(r.Id, typedWorkflow.Output(r));
         foreach (WorkflowRow? r in graph.Rows.Where(
-            r => available.Contains("failure." + r.Id)
-        )) sources.Add("failure." + r.Id, TypedWorkflow.Failure);
+            r => available.Contains("failure." + r.Id)))
+            sources.Add("failure." + r.Id, TypedWorkflow.Failure);
     }
 
     private HashSet<string> Available(JsonElement p, string? activity, JsonElement recovery)
@@ -524,8 +494,7 @@ file sealed class BindingQuery(
         HashSet<string> keys = graph.Rows.Select(r => r.Id).ToHashSet();
         HashSet<string> available = [];
         if (keys.Contains(graph.Start) && graph.Rows.All(
-            r => r.Routes.All(e => e != null && (e.To == "$finish" || keys.Contains(e.To!)))
-        ))
+            r => r.Routes.All(e => e != null && (e.To == "$finish" || keys.Contains(e.To!)))))
             WorkflowConnections.Validate(
                 graph,
                 catalog,
@@ -534,12 +503,10 @@ file sealed class BindingQuery(
                 if (r.Id == activity)
                     available.UnionWith(before);
             },
-                recovery.ValueKind == JsonValueKind.True
-            ).ToArray();
+                recovery.ValueKind == JsonValueKind.True).ToArray();
         if (p.TryGetProperty(
             "after",
-            out JsonElement after
-        ) && after.ValueKind == JsonValueKind.True && activity != null)
+            out JsonElement after) && after.ValueKind == JsonValueKind.True && activity != null)
         {
             string? outcome = Fields.Text(p, "outcome", 64);
             if (outcome != null && !selected.Routes.Any(route => route.Id == outcome))
@@ -562,8 +529,7 @@ file sealed class BindingSources(List<object> bindings, ValueSchema destination)
                 source = name,
                 schema = source.Document,
                 compatible = source.AssignableTo(destination),
-            }
-        );
+            });
         if ((source.Type == "context" ? ContextContract.Structure : source.Document)
             .TryGetProperty("properties", out JsonElement properties))
             foreach (JsonProperty property in properties.EnumerateObject())

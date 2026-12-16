@@ -35,22 +35,17 @@ public sealed class ProviderLifetimeTests
         public Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,
-            CancellationToken cancellationToken = default
-        ) =>
+            CancellationToken cancellationToken = default) =>
             Task.FromResult(
                 new ChatResponse(
                 new ChatMessage(
                 ChatRole.Assistant,
-                "ok"
-            )
-            )
-                { Usage = new() { InputTokenCount = 4, OutputTokenCount = 1 } }
-            );
+                "ok"))
+                { Usage = new() { InputTokenCount = 4, OutputTokenCount = 1 } });
         public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,
-            CancellationToken cancellationToken = default
-        ) =>
+            CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
     }
 
@@ -69,8 +64,7 @@ public sealed class ProviderLifetimeTests
         Task host = HostApplication.RunAsync(
             [],
             modules: [new AiModule(
-            provider
-        )],
+            provider)],
             settings: new Dictionary<string, string?>
             {
                 ["ORUX_STATE"] = root.FullName,
@@ -80,8 +74,7 @@ public sealed class ProviderLifetimeTests
                 ["ORUX_EXECUTION_SLOTS"] = "2",
                 ["ORUX_EXAMPLE_WORKFLOWS"] = "0"
             },
-            stoppingToken: stop.Token
-        );
+            stoppingToken: stop.Token);
         using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         try
@@ -94,12 +87,13 @@ public sealed class ProviderLifetimeTests
                 {
                     using HttpResponseMessage ready = await client.GetAsync(
                     "/health/ready",
-                    stop.Token
-                );
+                    stop.Token);
                     if (ready.IsSuccessStatusCode)
                         break;
                 }
-                catch (HttpRequestException) { }
+                catch (HttpRequestException)
+                {
+                }
                 await Task.Delay(50, stop.Token);
             }
             string resources = await client.GetStringAsync("/v1/resources?type=model", stop.Token);
@@ -136,26 +130,21 @@ public sealed class ProviderLifetimeTests
                     }
                   ]
                 }
-                """
-                );
+                """);
                 using HttpResponseMessage saved = await client.PostAsJsonAsync(
                     "/v1/workflows/manage/save",
                     new { id = alias, revision = 0, design = graph, dataVersion = 2 },
-                    stop.Token
-                );
+                    stop.Token);
                 saved.EnsureSuccessStatusCode();
                 int revision = (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty(
-                    "revision"
-                ).GetInt32();
+                    "revision").GetInt32();
                 using HttpResponseMessage published = await client.PostAsJsonAsync(
                     "/v1/workflows/manage/publish",
                     new { id = alias, revision },
-                    stop.Token
-                );
+                    stop.Token);
                 Assert.True(
                     published.IsSuccessStatusCode,
-                    await published.Content.ReadAsStringAsync()
-                );
+                    await published.Content.ReadAsStringAsync());
             }
             async Task<string> Run(string workflow)
             {
@@ -167,20 +156,16 @@ public sealed class ProviderLifetimeTests
                         input = new { value = "hello" },
                         idempotencyKey = Guid.NewGuid().ToString("N")
                     },
-                    stop.Token
-                );
+                    stop.Token);
                 reply.EnsureSuccessStatusCode();
                 string? run = (await reply.Content.ReadFromJsonAsync<JsonElement>()).GetProperty(
-                    "runId"
-                ).GetString();
+                    "runId").GetString();
                 while (true)
                 {
                     string state = (await client.GetFromJsonAsync<JsonElement>(
                         "/v1/runs/" + run,
-                        stop.Token
-                    )).GetProperty(
-                        "state"
-                    ).GetString()!;
+                        stop.Token)).GetProperty(
+                        "state").GetString()!;
                     if (state is not ("queued" or "running" or "suspended" or "resuming"))
                         return state;
                     await Task.Delay(20, stop.Token);
@@ -194,13 +179,9 @@ public sealed class ProviderLifetimeTests
                 new[] { "completed", "completed" },
                 await Task.WhenAll(
                 Run(
-                "review"
-            ),
+                "review"),
                 Run(
-                "review"
-            )
-            )
-            );
+                "review")));
             Assert.Equal(1, provider.Created["review"]);
             Assert.Equal(0, provider.Disposed);
         }

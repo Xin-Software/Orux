@@ -25,8 +25,7 @@ public sealed class ExecutionPreviews(ProtectedValues secrets)
             attempt,
             version,
             secrets.Preview(text),
-            process ? "process.preview" : "assistant.preview"
-        );
+            process ? "process.preview" : "assistant.preview");
     }
 
     /// <summary>Returns the current preview for a run, if one exists.</summary>

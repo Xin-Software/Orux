@@ -18,25 +18,20 @@ internal sealed class HistoryProbe : IOruxModule
         IServiceCollection services,
         Catalog catalog,
         string stateDirectory,
-        IConfiguration config
-    )
+        IConfiguration config)
     {
         services.AddSingleton(
             new HistorySamples(
             Path.Combine(
             stateDirectory,
-            "history-notifications.jsonl"
-        )
-        )
-        );
+            "history-notifications.jsonl")));
         services.AddSingleton<IActivityExecutionPipelineContributor, HistoryContributor>();
         services.AddNotificationHandler<HistoryCommitted, WorkflowStateCommitted>();
     }
     public void RegisterActivities(IModule module) { }
 }
 internal sealed class HistoryContributor(
-    HistorySamples samples
-) : IActivityExecutionPipelineContributor
+    HistorySamples samples) : IActivityExecutionPipelineContributor
 {
     public int Order => int.MaxValue;
     public void Configure(IActivityExecutionPipelineBuilder pipeline) => pipeline.Insert(
@@ -58,19 +53,16 @@ internal sealed class HistoryContributor(
                         commitTransaction = context.GetRequiredService<IWorkflowCommitTransaction>()
                             .GetType().Name,
                         at = DateTimeOffset.UtcNow
-                    }
-                );
+                    });
                 context.JournalData["oruxProbe"] = "semantic-v1";
                 context.JournalData["oruxOccurrence"] = context.Id;
                 context.AddExecutionLogEntry(
                     "OruxProbe",
-                    payload: new { occurrence = context.Id, semantic = "activation" }
-                );
+                    payload: new { occurrence = context.Id, semantic = "activation" });
             }
 
             await next(context);
-        }
-    );
+        });
 }
 internal sealed record HistorySamples(string Path)
 {
@@ -84,13 +76,11 @@ internal sealed record HistorySamples(string Path)
 }
 
 internal sealed class HistoryCommitted(
-    HistorySamples samples
-) : INotificationHandler<WorkflowStateCommitted>
+    HistorySamples samples) : INotificationHandler<WorkflowStateCommitted>
 {
     public Task HandleAsync(
         WorkflowStateCommitted notification,
-        CancellationToken cancellationToken
-    )
+        CancellationToken cancellationToken)
     {
         samples.Record(
             new
@@ -98,8 +88,7 @@ internal sealed class HistoryCommitted(
                 phase = "committed",
                 run = notification.WorkflowExecutionContext.Id,
                 at = DateTimeOffset.UtcNow
-            }
-        );
+            });
         return Task.CompletedTask;
     }
 }

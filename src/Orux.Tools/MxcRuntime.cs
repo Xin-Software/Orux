@@ -11,8 +11,7 @@ internal sealed record LaunchPaths(
     Dictionary<string, string> Shared,
     string Mode,
     int Seconds,
-    Mount[] Programs
-)
+    Mount[] Programs)
 {
     internal string WorkingDirectory => Workspace ?? Home!.Path;
 }
@@ -22,8 +21,7 @@ internal static class MxcRuntime
     internal static readonly string Script = Path.Combine(
         AppContext.BaseDirectory,
         "runtime",
-        "launch.py"
-    );
+        "launch.py");
 
     internal static string Digest(bool approval = false)
     {
@@ -31,9 +29,7 @@ internal static class MxcRuntime
         hash.AppendData(BitConverter.GetBytes(approval));
         hash.AppendData(
             System.Text.Encoding.UTF8.GetBytes(
-                typeof(MxcContainer).Assembly.FullName! + Platform + Python
-            )
-        );
+                typeof(MxcContainer).Assembly.FullName! + Platform + Python));
         foreach (
             string file in Directory
                 .GetFiles(Path.GetDirectoryName(Script)!, "*.py", SearchOption.AllDirectories)
@@ -42,9 +38,7 @@ internal static class MxcRuntime
         {
             hash.AppendData(
                 System.Text.Encoding.UTF8.GetBytes(
-                    Path.GetRelativePath(Path.GetDirectoryName(Script)!, file)
-                )
-            );
+                    Path.GetRelativePath(Path.GetDirectoryName(Script)!, file)));
             hash.AppendData(SHA256.HashData(Skills.ReadFile(file, 65536)));
         }
         return Convert.ToHexStringLower(hash.GetHashAndReset());
@@ -76,8 +70,7 @@ internal static class MxcRuntime
         {
             return false;
         }
-    }
-    );
+    });
     internal static bool Supported => Available.Value;
 
     private static void Grant(FilesystemPolicy fs, LaunchPaths paths)
@@ -105,8 +98,7 @@ internal static class MxcRuntime
         {
             fs.ReadonlyPaths.Add(Path.GetDirectoryName(Python)!);
             environment["SystemRoot"] = Environment.GetFolderPath(
-                Environment.SpecialFolder.Windows
-            );
+                Environment.SpecialFolder.Windows);
         }
         else
         {

@@ -38,8 +38,7 @@ public sealed record ActivityOccurrence(
     int Activations,
     OccurrenceProvenance? Provenance,
     BackgroundPhases Phases,
-    EffectiveModelBinding? ModelBinding
-);
+    EffectiveModelBinding? ModelBinding);
 
 /// <summary>Identifies the kind of an unsuccessful workflow result.</summary>
 public enum UnsuccessfulCase
@@ -65,8 +64,7 @@ public sealed record OperationalOrigin(
     string? Code,
     string? Message,
     string? SourceId,
-    EvidenceReference? Evidence
-);
+    EvidenceReference? Evidence);
 
 /// <summary>Records the origin of an observed outcome.</summary>
 /// <param name="Value">The recorded value, if available.</param>
@@ -79,8 +77,7 @@ public sealed record OriginObservation(OperationalOrigin Value);
 public sealed record UnsuccessfulContribution(
     string Input,
     string Case,
-    EvidenceReference? Evidence
-);
+    EvidenceReference? Evidence);
 
 /// <summary>Collects the unsuccessful inputs that contributed to an outcome.</summary>
 /// <param name="Inputs">The unsuccessful inputs.</param>
@@ -127,8 +124,7 @@ public sealed record OccurrenceProvenance(
     CancellationObservation? CancellationRequest,
     CancellationObservation? CancellationSettlement,
     CompactionObservation? Compaction,
-    ContinuationObservation? Continuation = null
-);
+    ContinuationObservation? Continuation = null);
 
 /// <summary>Records the status and duration of an observed phase.</summary>
 /// <param name="Status">The observed status.</param>
@@ -153,8 +149,7 @@ public sealed record EffectiveModelBinding(
     int ContextBytes,
     string? Reasoning,
     double? Temperature,
-    JsonElement? ProviderOptions
-);
+    JsonElement? ProviderOptions);
 
 /// <summary>Collects observations of the dispatch, background, and delivery phases.</summary>
 /// <param name="Dispatch">The dispatch observation.</param>
@@ -163,8 +158,7 @@ public sealed record EffectiveModelBinding(
 public sealed record BackgroundPhases(
     PhaseObservation? Dispatch,
     PhaseObservation? Background,
-    PhaseObservation? Delivery
-);
+    PhaseObservation? Delivery);
 
 /// <summary>Represents a page of records and its continuation cursor.</summary>
 /// <typeparam name="T">The type of record in the page.</typeparam>
@@ -187,8 +181,7 @@ public sealed record ValueEvidence(
     string Availability,
     JsonElement? Value,
     string? ResultCase = null,
-    JsonElement? Contract = null
-);
+    JsonElement? Contract = null);
 
 /// <summary>Reads execution records and records lifecycle observations.</summary>
 public interface IExecutionRecords
@@ -205,8 +198,7 @@ public interface IExecutionRecords
         string? after = null,
         int limit = 50,
         string? workflow = null,
-        string? status = null
-    );
+        string? status = null);
 
     /// <summary>Returns observed evidence for an activity port value.</summary>
     ValueEvidence EvidenceValue(
@@ -214,16 +206,14 @@ public interface IExecutionRecords
         string run,
         string occurrence,
         string direction,
-        string port
-    );
+        string port);
 
     /// <summary>Lists the model invocations observed in an execution.</summary>
     RecordPage<ModelInvocationRecord> ModelInvocations(
         string owner,
         string run,
         string? after = null,
-        int limit = 50
-    );
+        int limit = 50);
 
     /// <summary>Returns request or response evidence for a model invocation.</summary>
     ModelValueEvidence ModelEvidence(string owner, string run, string attempt, string direction);
@@ -233,16 +223,14 @@ public interface IExecutionRecords
         string owner,
         string run,
         string? after = null,
-        int limit = 50
-    );
+        int limit = 50);
 
     /// <summary>Lists executions invoked by a parent execution.</summary>
     RecordPage<Invocation> ChildInvocations(
         string owner,
         string parent,
         string? after = null,
-        int limit = 50
-    );
+        int limit = 50);
 
     /// <summary>Returns result evidence for a tool invocation.</summary>
     ToolValueEvidence ToolEvidence(string owner, string run, string invocation);
@@ -260,16 +248,14 @@ public interface IExecutionRecords
         string? ownerOccurrence = null,
         string? ownerActivity = null,
         string? phase = null,
-        bool authored = true
-    );
+        bool authored = true);
 
     /// <summary>Lists activity occurrences observed in an execution.</summary>
     RecordPage<ActivityOccurrence> Occurrences(
         string owner,
         string run,
         string? after = null,
-        int limit = 50
-    );
+        int limit = 50);
 
     /// <summary>Returns a single observed activity occurrence.</summary>
     ActivityOccurrence Occurrence(string owner, string run, string id);
@@ -314,8 +300,7 @@ public sealed record ModelInvocationRecord(
     double? DurationMs,
     string? FinishReason,
     string RequestEvidence,
-    string ResponseEvidence
-)
+    string ResponseEvidence)
 {
     /// <summary>Gets the constraint that selected the output allowance.</summary>
     public string? OutputLimitSource { get; init; }
@@ -354,13 +339,11 @@ public sealed record ToolInvocationRecord(
     string Kind = "registered",
     string? ChildExecutionId = null,
     string? ModelCallId = null,
-    string? ModelInvocationId = null
-)
+    string? ModelInvocationId = null)
 {
     /// <summary>Gets the process outcome for this invocation.</summary>
     [System.Text.Json.Serialization.JsonIgnore(
-        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
-    )]
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ProcessReceipt? Process { get; init; }
 }
 
@@ -370,8 +353,7 @@ public sealed record ProcessReceipt(
     string? Workspace,
     string Access,
     int? ExitCode,
-    string? Error
-);
+    string? Error);
 
 // Latest observed successful native commit only. It is NOT a watermark for the current
 // record revision, observed occurrences, or settled/consumed operational receipts.
@@ -408,8 +390,7 @@ public sealed record ExecutionRecord(
     Usage Usage,
     string? ResultCase,
     JsonElement? Failure,
-    JsonElement? Cancellation
-);
+    JsonElement? Cancellation);
 
 /// <summary>Identifies a revision of an execution record.</summary>
 /// <param name="ExecutionId">The execution identifier.</param>
@@ -426,8 +407,7 @@ public sealed record ModelValueEvidence(
     string InvocationId,
     string Direction,
     string Availability,
-    JsonElement? Value
-);
+    JsonElement? Value);
 
 /// <summary>Describes result evidence for a tool invocation.</summary>
 /// <param name="InvocationId">The invocation identifier.</param>
@@ -436,5 +416,4 @@ public sealed record ModelValueEvidence(
 public sealed record ToolValueEvidence(
     string InvocationId,
     string Availability,
-    JsonElement? Value
-);
+    JsonElement? Value);

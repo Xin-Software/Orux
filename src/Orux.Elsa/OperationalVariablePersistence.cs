@@ -13,8 +13,7 @@ namespace Orux.Workflows;
 /// </remarks>
 public sealed class OperationalVariablePersistence(
     IStorageDriverManager drivers,
-    ILogger<VariablePersistenceManager> logger
-) : IVariablePersistenceManager
+    ILogger<VariablePersistenceManager> logger) : IVariablePersistenceManager
 {
     private static readonly object FailedRestoration = new();
     private readonly VariablePersistenceManager native = new(drivers, logger);
@@ -22,8 +21,7 @@ public sealed class OperationalVariablePersistence(
     /// <inheritdoc />
     public async Task LoadVariablesAsync(
         WorkflowExecutionContext context,
-        IEnumerable<string>? excludeTags = null
-    )
+        IEnumerable<string>? excludeTags = null)
     {
         try
         {
@@ -40,24 +38,21 @@ public sealed class OperationalVariablePersistence(
 
     private async Task LoadStrict(
         WorkflowExecutionContext context,
-        IEnumerable<string>? excludeTags
-    )
+        IEnumerable<string>? excludeTags)
     {
         if (context.Properties.ContainsKey("Orux:Values"))
             throw new InvalidDataException(
-                "Incompatible development value state; explicit reset required."
-            );
+                "Incompatible development value state; explicit reset required.");
         List<(ActivityExecutionContext Owner, WorkflowDesign Graph)> owners = [];
         foreach (ActivityExecutionContext owner in context.ActivityExecutionContexts.Where(
             c => c.Properties.ContainsKey(WorkflowValues.Format)
                 || context.ServiceProvider.GetService<Catalog>() != null
                 && c.Activity is Elsa.Workflows.Activities.Flowchart.Activities.Flowchart
-                && c.Activity.Id == "root"
-        ))
+                && c.Activity.Id == "root"))
         {
             WorkflowDesign graph = context.GetRequiredService<Catalog>().DesignFor(
-                context.GetRequiredService<IBlockState>().BlockVersion(context.Id)
-            ) ?? throw new InvalidDataException("Pinned workflow contract is unavailable.");
+                context.GetRequiredService<IBlockState>().BlockVersion(context.Id))
+                    ?? throw new InvalidDataException("Pinned workflow contract is unavailable.");
             WorkflowValues.ValidateRestored(owner, graph);
             owners.Add((owner, graph));
         }
@@ -69,13 +64,11 @@ public sealed class OperationalVariablePersistence(
             ?? throw new InvalidOperationException("Operational storage driver is unavailable.");
         foreach (ActivityExecutionContext activity in context.ActivityExecutionContexts)
             foreach (Variable variable in activity.Variables.Where(
-                v => v.StorageDriverType == typeof(OperationalStorageDriver)
-            ))
+                v => v.StorageDriverType == typeof(OperationalStorageDriver)))
             {
                 object? value = await driver.ReadAsync(
                     variable.Id,
-                    new(activity, variable, context.CancellationToken)
-                );
+                    new(activity, variable, context.CancellationToken));
                 // No ObjectConverter or permissive CLR conversion at this boundary.
                 MemoryRegister register = activity.ExpressionExecutionContext.Memory;
                 if (!register.TryGetBlock(variable.Id, out MemoryBlock? block))
@@ -105,12 +98,12 @@ public sealed class OperationalVariablePersistence(
     /// <inheritdoc />
     public Task DeleteVariablesAsync(
         ActivityExecutionContext context,
-        IEnumerable<string>? includeTags = null
-    ) => native.DeleteVariablesAsync(context, includeTags);
+        IEnumerable<string>? includeTags = null) =>
+            native.DeleteVariablesAsync(context, includeTags);
 
     /// <inheritdoc />
     public Task DeleteVariablesAsync(
         WorkflowExecutionContext context,
-        IEnumerable<string>? includeTags = null
-    ) => native.DeleteVariablesAsync(context, includeTags);
+        IEnumerable<string>? includeTags = null) =>
+            native.DeleteVariablesAsync(context, includeTags);
 }

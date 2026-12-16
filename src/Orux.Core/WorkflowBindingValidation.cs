@@ -9,8 +9,7 @@ internal sealed class WorkflowBindingValidation(
     Catalog catalog,
     WorkflowRow row,
     HashSet<string> available,
-    HashSet<string>? unconditional
-)
+    HashSet<string>? unconditional)
 {
     internal void Check()
     {
@@ -35,8 +34,7 @@ internal sealed class WorkflowBindingValidation(
     {
         (string? id, ValueSchema? schema, string[]? path) = workflow.Source(key);
         if (id != "input" && !available.Contains(id) && !(available.Contains(
-            "$operational"
-        ) && row.RecoveryInput == null))
+            "$operational") && row.RecoveryInput == null))
             throw new InvalidDataException($"{key} is not available on every incoming route.");
         foreach (string part in path)
             schema = schema.Property(part)
@@ -59,13 +57,11 @@ internal sealed class WorkflowBindingValidation(
             && (!available.Contains("$operational") || row.Value != null))
             throw new InvalidDataException(
                 "Return without an application outcome requires a guaranteed " +
-                "operational continuation and no value binding."
-            );
+                "operational continuation and no value binding.");
         if (graph.UsesExplicitScheduling && row.Routes.Any(r => r.Id == "failed"))
             throw new InvalidDataException(
                 "Use an operational continuation and explicit recovery input " +
-                "instead of historical failed routes."
-            );
+                "instead of historical failed routes.");
         if (row.RecoveryInput is { } recovery)
             CheckRecoveryInput(recovery);
     }
@@ -77,15 +73,13 @@ internal sealed class WorkflowBindingValidation(
         bool control = row.Kind is "Loop" or "Cancel" or "Wait for settlement";
         if (boundary || synchronization || control || row.Right != null)
             throw new InvalidDataException(
-                "Recovery input requires an ordinary single-input operation."
-            );
+                "Recovery input requires an ordinary single-input operation.");
         recovery.Check(
             workflow.Input(row) ?? Primitive("string"),
             key => key == "error" || key.StartsWith("error.", StringComparison.Ordinal)
                 ? workflow.SourceSchema(key)
                 : RecoveryBinding(key),
-            row.Id + ".recoveryInput"
-        );
+            row.Id + ".recoveryInput");
     }
 
     private void CheckRevisions()
@@ -95,8 +89,7 @@ internal sealed class WorkflowBindingValidation(
                 throw new InvalidDataException("Tool revision changed.");
         if (row.ToolContract is { } pinned && !MatchesContract(pinned))
             throw new InvalidDataException(
-                "Selected tool revision differs from the pinned contract."
-            );
+                "Selected tool revision differs from the pinned contract.");
     }
 
     private bool MatchesContract(PinnedToolContract pinned)
@@ -118,11 +111,9 @@ internal sealed class WorkflowBindingValidation(
             row.ToolAssignmentIds.Any(
                 p => !(row.Tools ?? []).Contains(p.Key)
                     || !WorkflowDesign.Identifier(p.Value)
-                    || !catalog.TryCallable(p.Key, out _)
-            )))
+                    || !catalog.TryCallable(p.Key, out _))))
             throw new InvalidDataException(
-                "Callable assignment IDs must uniquely identify configured workflows."
-            );
+                "Callable assignment IDs must uniquely identify configured workflows.");
     }
 
     private void CheckRoutes()
@@ -132,32 +123,26 @@ internal sealed class WorkflowBindingValidation(
             if (row.Kind == "Choice" && route.Id is not ("failed" or "operational"))
             {
                 WorkflowPortValue port = route.Output ?? throw new InvalidDataException(
-                    "Declare a type and literal value for each Choice option."
-                );
+                    "Declare a type and literal value for each Choice option.");
                 workflow.Output(row, route.Id).Validate(port.Value, row.Id + "." + route.Id);
             }
             else if (route.Output != null)
                 throw new InvalidDataException(
-                    "Literal output is only supported on Choice option ports."
-                );
+                    "Literal output is only supported on Choice option ports.");
         }
     }
 
     private void CheckTools()
     {
         if (new[] { row.Provider, row.Model, row.ReasoningEffort }.Any(
-            s => s != null && WorkflowDesign.Binding.IsMatch(s)
-        ))
+            s => s != null && WorkflowDesign.Binding.IsMatch(s)))
             throw new InvalidDataException(
                 "Use an inferenceSettings binding for a dynamic provider, " +
-                "model or reasoning effort."
-            );
+                "model or reasoning effort.");
         if (row.ToolArguments != null && row.ToolArguments.Any(
-            pair => pair.Value == null || !(row.Tools ?? []).Contains(pair.Key)
-        ))
+            pair => pair.Value == null || !(row.Tools ?? []).Contains(pair.Key)))
             throw new InvalidDataException(
-                "Bound arguments must identify a configured tool revision."
-            );
+                "Bound arguments must identify a configured tool revision.");
         foreach (string tool in row.Tools ?? [])
             CheckTool(tool);
     }
@@ -168,33 +153,28 @@ internal sealed class WorkflowBindingValidation(
         if (row.Kind == "Intelligent Dispatch" && callable?.Outcomes != null
             && row.ToolAssignmentIds == null)
             throw new InvalidDataException(
-                "Assign callable outcome ports for this Inference activity."
-            );
+                "Assign callable outcome ports for this Inference activity.");
         if (row.ArgumentsFor(tool) is not { } bound)
             return;
         bool permitsArguments = row.Kind is "Managed Agent" or "Custom Agent"
             or "Intelligent Dispatch";
         if (!permitsArguments || callable == null || !callable.Input.ObjectParameters())
             throw new InvalidDataException(
-                "Workflow-bound arguments require a callable object contract."
-            );
+                "Workflow-bound arguments require a callable object contract.");
         var parameters = ValueSchema.Compile(callable.Input.ToolParameters());
         if (parameters.Document.TryGetProperty(
             "enum",
-            out _
-        ))
+            out _))
             throw new InvalidDataException("Cannot project enumerated objects.");
         foreach ((string? key, ValueBinding? binding) in bound)
         {
             ValueSchema property = parameters.Property(
                 key,
-                false
-            ) ?? throw new InvalidDataException("Unknown bound callable property.");
+                false) ?? throw new InvalidDataException("Unknown bound callable property.");
             (binding ?? throw new InvalidDataException("Missing callable binding.")).Check(
                 property,
                 RecoveryBinding,
-                tool + "." + key
-            );
+                tool + "." + key);
         }
     }
 
@@ -205,8 +185,7 @@ internal sealed class WorkflowBindingValidation(
             if (!row.IsAi || !Settings.TryGetValue(name, out ValueSchema? schema)
                     || binding == null || MissingProvider(name))
                 throw new InvalidDataException(
-                    "Select a named provider for inference setting bindings."
-                );
+                    "Select a named provider for inference setting bindings.");
             binding.Check(schema, RecoveryBinding, name);
             if (binding.Kind == "literal" && name is ("tools" or "skills"))
                 CheckSelection(name, binding);
@@ -225,8 +204,7 @@ internal sealed class WorkflowBindingValidation(
         string[]? allowed = name == "tools" ? row.Tools : row.Skills;
         if (binding.Value.EnumerateArray().Any(v => !(allowed ?? []).Contains(v.GetString())))
             throw new InvalidDataException(
-                "Resource selection exceeds the activity's configured resources."
-            );
+                "Resource selection exceeds the activity's configured resources.");
     }
 
     private string? Known(string key, string? configured)
@@ -245,8 +223,7 @@ internal sealed class WorkflowBindingValidation(
         if (provider != null)
         {
             Resource? resource = catalog.Resources.FirstOrDefault(
-                r => r.Type == "provider" && r.Id == provider
-            );
+                r => r.Type == "provider" && r.Id == provider);
             if (resource?.Capabilities is not IWorkflowResourceValidation capabilities)
                 throw new InvalidDataException("Unknown provider connection.");
             if (capabilities.Validate(
@@ -254,8 +231,7 @@ internal sealed class WorkflowBindingValidation(
                 {
                     Model = model ?? "{{model}}",
                     ReasoningEffort = Known("reasoningEffort", row.ReasoningEffort)
-                }
-            ) is { } issue)
+                }) is { } issue)
                 throw new InvalidDataException(issue);
         }
         else if (!settings.ContainsKey("provider") && model != null && model != "session.model"
@@ -291,8 +267,7 @@ internal sealed class WorkflowBindingValidation(
         if (row.Kind == "Construct Object" && output!.Type is not ("object" or "context")
             || row.Kind == "Construct Array" && output!.Type != "array")
             throw new InvalidDataException(
-                "Construction requires the corresponding structured contract."
-            );
+                "Construction requires the corresponding structured contract.");
     }
 
     private void CheckVariable(ValueSchema? output)
@@ -301,8 +276,7 @@ internal sealed class WorkflowBindingValidation(
             return;
         if (output!.Type is not ("integer" or "number") || output.Nullable || !CanReadVariable())
             throw new InvalidDataException(
-                "Add requires an initialised non-null numeric variable."
-            );
+                "Add requires an initialised non-null numeric variable.");
     }
 
     private bool CanReadVariable()
@@ -325,8 +299,7 @@ internal sealed class WorkflowBindingValidation(
             (row.Right ?? throw new InvalidDataException("Missing right operand.")).Check(
                 Comparison(left),
                 Binding,
-                "right"
-            );
+                "right");
     }
 
     private void CheckInput()

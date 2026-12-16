@@ -51,8 +51,7 @@ public interface ISessionStore
         string workflow,
         string? draftVersion = null,
         string? workspaceId = null,
-        string? environmentId = null
-    );
+        string? environmentId = null);
 
     /// <summary>Loads a checkpoint with the expected model binding.</summary>
     string? Checkpoint(string run, string activity, string binding);
@@ -92,8 +91,7 @@ public interface IResourceAccounting
         string run,
         int inputCap,
         OutputLimit output,
-        IReadOnlyList<PromptPart>? prompt = null
-    );
+        IReadOnlyList<PromptPart>? prompt = null);
 
     /// <summary>Reserves capacity for a model attempt and returns the attempt identifier.</summary>
     string Reserve(
@@ -101,8 +99,7 @@ public interface IResourceAccounting
         int inputCap,
         int outputCap,
         int? estimatedBytes = null,
-        IReadOnlyList<PromptPart>? prompt = null
-    );
+        IReadOnlyList<PromptPart>? prompt = null);
 
     /// <summary>
     /// Settles a reserved attempt using the available usage and outcome information.
@@ -116,8 +113,7 @@ public interface IResourceAccounting
         long? reasoning = null,
         double? elapsedMs = null,
         string? finish = null,
-        bool estimatedInput = false
-    );
+        bool estimatedInput = false);
 }
 
 /// <summary>Queries and resolves human decisions requested by workflows.</summary>
@@ -132,8 +128,7 @@ public interface IHumanInteractions
         string id,
         string response,
         long revision,
-        string key
-    );
+        string key);
 }
 
 /// <summary>Stores workflow files, published revisions, and drafts.</summary>
@@ -266,8 +261,7 @@ public interface IBlockState
         string visit,
         UnsuccessfulCase resultCase,
         bool produced,
-        OperationalOrigin origin
-    );
+        OperationalOrigin origin);
 
     /// <summary>Stages a question with its description and choices for a visit.</summary>
     void StageQuestion(
@@ -277,8 +271,7 @@ public interface IBlockState
         string kind,
         string title,
         string description,
-        string[] choices
-    );
+        string[] choices);
 
     /// <summary>Assigns or adds a typed value to a workflow variable.</summary>
     string AssignTypedVariable(
@@ -286,8 +279,7 @@ public interface IBlockState
         string visit,
         WorkflowVariable variable,
         JsonElement operand,
-        bool add
-    );
+        bool add);
 
     /// <summary>Stores a workflow value by key.</summary>
     void PutBlockValue(string run, string key, string value);
@@ -300,8 +292,7 @@ public interface IBlockState
         string visit,
         string output,
         string port = "result",
-        string resultCase = "success"
-    );
+        string resultCase = "success");
 
     /// <summary>Records the reply and optional outcome selected by a visit.</summary>
     void SetReply(string run, string visit, string? outcome = null);
@@ -313,8 +304,7 @@ public interface IBlockState
         string target,
         string value,
         string[]? grants,
-        bool persistValue = true
-    );
+        bool persistValue = true);
 
     /// <summary>Gets the answer to a resolved question.</summary>
     string QuestionAnswer(string visit);
@@ -367,8 +357,7 @@ public interface IToolOperations : IResourceUse
         string block,
         Resource tool,
         JsonElement arguments,
-        string? operationId = null
-    );
+        string? operationId = null);
 
     /// <summary>Consumes matching approval when the tool call begins.</summary>
     void ConsumeToolApproval(string run, string call, Resource tool, JsonElement arguments);
@@ -381,8 +370,7 @@ public interface IToolOperations : IResourceUse
         string call,
         EnvironmentAccess access,
         int? exitCode,
-        string? error
-    );
+        string? error);
 
     /// <summary>Records intent to execute the local tool call.</summary>
     void LocalIntent(string run, string call);

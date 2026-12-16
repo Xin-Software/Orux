@@ -33,8 +33,7 @@ public static class ContextResults
             },
             required = new[] { "context", "response" },
             additionalProperties = false,
-        }
-    );
+        });
 }
 
 /// <summary>Creates a context containing an initial user message.</summary>
@@ -44,8 +43,7 @@ public sealed class CreateContext : DynamicModuleActivity
     /// <inheritdoc />
     public override ValueTask<(string, string)> InvokeAsync(
         ActivityExecutionContext context,
-        string input
-    )
+        string input)
     {
         string? message = JsonSerializer.Deserialize<string>(input);
         JsonElement result = ContextMessages.Write([new(ChatRole.User, message)]);
@@ -71,14 +69,12 @@ public sealed class AppendContext : DynamicModuleActivity
             },
             required = new[] { "context", "messages" },
             additionalProperties = false,
-        }
-    );
+        });
 
     /// <inheritdoc />
     public override ValueTask<(string, string)> InvokeAsync(
         ActivityExecutionContext context,
-        string input
-    )
+        string input)
     {
         JsonElement value = JsonSerializer.Deserialize<JsonElement>(input);
         JsonElement merged = JsonSerializer.SerializeToElement(
@@ -90,8 +86,7 @@ public sealed class AppendContext : DynamicModuleActivity
                     .EnumerateArray()
                     .Concat(value.GetProperty("messages").EnumerateArray())
                     .ToArray(),
-            }
-        );
+            });
         ContextContract.Validate(merged);
         return ValueTask.FromResult((merged.GetRawText(), "done"));
     }
@@ -123,14 +118,12 @@ public sealed class SelectContext : DynamicModuleActivity
             },
             required = new[] { "context", "indices" },
             additionalProperties = false,
-        }
-    );
+        });
 
     /// <inheritdoc />
     public override ValueTask<(string, string)> InvokeAsync(
         ActivityExecutionContext context,
-        string input
-    )
+        string input)
     {
         JsonElement value = JsonSerializer.Deserialize<JsonElement>(input);
         JsonElement[] messages = value.GetProperty("context").GetProperty("messages")
@@ -141,11 +134,9 @@ public sealed class SelectContext : DynamicModuleActivity
             || !indices.SequenceEqual(indices.Distinct().Order()))
             throw ValueSchema.Error(
                 "indices",
-                "Select existing message indices in their original order, without duplicates."
-            );
+                "Select existing message indices in their original order, without duplicates.");
         JsonElement result = JsonSerializer.SerializeToElement(
-            new { messages = indices.Select(i => messages[i]).ToArray() }
-        );
+            new { messages = indices.Select(i => messages[i]).ToArray() });
         ContextContract.Validate(result);
         return ValueTask.FromResult((result.GetRawText(), "done"));
     }

@@ -25,8 +25,7 @@ public static class NativeMemoryRegistration
                 options.AddTypeAlias<OperationalValue<JsonElement>?>("OruxOperationalSlot");
                 options.AddTypeAlias<OperationalValue<JsonElement>>("OruxOperationalValue");
                 options.AddTypeAlias<OperationalStorageDriver>("OruxOperationalStorage");
-            }
-        );
+            });
     }
 
     /// <summary>Registers operational storage and replaces Elsa's persistence manager.</summary>
@@ -35,8 +34,8 @@ public static class NativeMemoryRegistration
     {
         services.AddStorageDriver<OperationalStorageDriver>();
         services.Replace(
-            ServiceDescriptor.Scoped<IVariablePersistenceManager, OperationalVariablePersistence>()
-        );
+            ServiceDescriptor.Scoped<IVariablePersistenceManager,
+                OperationalVariablePersistence>());
     }
 }
 

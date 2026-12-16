@@ -22,9 +22,7 @@ public static class ContextMessages
             .Select(
                 message => new ChatMessage(
                     new ChatRole(message.GetProperty("role").GetString()!),
-                    message.GetProperty("content").EnumerateArray().Select(ReadContent).ToList()
-                )
-            )
+                    message.GetProperty("content").EnumerateArray().Select(ReadContent).ToList()))
             .ToArray();
     }
 
@@ -35,16 +33,13 @@ public static class ContextMessages
             "call" => new FunctionCallContent(
                 part.GetProperty("callId").GetString()!,
                 part.GetProperty("name").GetString()!,
-                part.GetProperty("arguments").Deserialize<Dictionary<string, object?>>()
-            ),
+                part.GetProperty("arguments").Deserialize<Dictionary<string, object?>>()),
             "result" => new FunctionResultContent(
                 part.GetProperty("callId").GetString()!,
-                part.GetProperty("value").Clone()
-            ),
+                part.GetProperty("value").Clone()),
             "image" => new DataContent(
                 Convert.FromBase64String(part.GetProperty("data").GetString()!),
-                part.GetProperty("mediaType").GetString()!
-            ),
+                part.GetProperty("mediaType").GetString()!),
             _ => throw new InvalidDataException("unsupported_context_content"),
         };
 
@@ -68,8 +63,7 @@ public static class ContextMessages
                     .GetProperty("messages")
                     .EnumerateArray()
                     .Concat(suffix.GetProperty("messages").EnumerateArray()),
-            }
-        );
+            });
     }
 
     private static JsonElement Encode(IEnumerable<ChatMessage> messages)
@@ -84,13 +78,10 @@ public static class ContextMessages
                         || p.AdditionalProperties is { Count: > 0 }
                         || p.Annotations is { Count: > 0 }
                         || p is FunctionCallContent { InformationalOnly: true }
-                            or FunctionCallContent { Exception: not null }
-                )
-        ))
+                            or FunctionCallContent { Exception: not null })))
             throw ValueSchema.Error(
                 "context",
-                "Unsupported provider metadata cannot be discarded from caller-owned Context."
-            );
+                "Unsupported provider metadata cannot be discarded from caller-owned Context.");
 
         return JsonSerializer.SerializeToElement(
             new
@@ -100,11 +91,9 @@ public static class ContextMessages
                     {
                         role = message.Role.Value,
                         content = message.Contents.Select(WriteContent).ToArray(),
-                    }
-                    )
+                    })
                     .ToArray(),
-            }
-        );
+            });
     }
 
     // The installed Chat Completions adapter uses these SDK objects as diagnostic
@@ -114,16 +103,14 @@ public static class ContextMessages
     {
         null => true,
         OpenAI.Chat.ChatCompletion completion => PortableCompletion(
-            JsonSerializer.Deserialize<JsonElement>(ModelReaderWriter.Write(completion).ToString())
-        ),
+            JsonSerializer.Deserialize<JsonElement>(
+                ModelReaderWriter.Write(completion).ToString())),
         OpenAI.Chat.ChatToolCall call => PortableCall(
-            JsonSerializer.Deserialize<JsonElement>(ModelReaderWriter.Write(call).ToString())
-        ),
+            JsonSerializer.Deserialize<JsonElement>(ModelReaderWriter.Write(call).ToString())),
         OpenAI.Chat.ChatMessageContentPart part => Fields(
             JsonSerializer.Deserialize<JsonElement>(ModelReaderWriter.Write(part).ToString()),
             "type",
-            "text"
-        ),
+            "text"),
         _ => false,
     };
 
@@ -178,8 +165,7 @@ public static class ContextMessages
             "choices",
             "usage",
             "system_fingerprint",
-            "service_tier"
-        )
+            "service_tier")
             || !value.TryGetProperty("choices", out JsonElement choices)
             || choices.ValueKind != JsonValueKind.Array
             || choices.GetArrayLength() != 1)

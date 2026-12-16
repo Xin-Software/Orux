@@ -16,8 +16,7 @@ internal sealed class GuardedClient(
     float? temperature = null,
     string? reasoning = null,
     bool disableReasoningWithTools = false,
-    Action<ChatOptions>? configure = null
-) : DelegatingChatClient(client)
+    Action<ChatOptions>? configure = null) : DelegatingChatClient(client)
 {
     internal ExecutionPreviews? Previews { get; set; }
     internal JsonElement? ResponseSchema { get; set; }
@@ -27,8 +26,7 @@ internal sealed class GuardedClient(
     public override async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
-        CancellationToken cancellationToken = default
-    )
+        CancellationToken cancellationToken = default)
     {
         options = options?.Clone() ?? new ChatOptions();
         configure?.Invoke(options);
@@ -40,17 +38,14 @@ internal sealed class GuardedClient(
                 AuthoritativeContext,
                 CompactHistory,
                 ResponseSchema,
-                cancellationToken
-            );
+                cancellationToken);
         using System.Diagnostics.Activity? span = Observability.Source.StartActivity(
-            "provider.call"
-        );
+            "provider.call");
         span?.SetTag("orux.attempt.id", attempt);
         span?.SetTag("orux.input.estimated", estimate);
         span?.SetTag("orux.input.reserved", reservation);
         using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken
-        );
+            cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(store.Limits.ProviderSeconds));
         long started = Stopwatch.GetTimestamp();
         ChatResponse response;
@@ -118,8 +113,7 @@ internal sealed class GuardedClient(
             response.Usage?.ReasoningTokenCount,
             Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                 response.FinishReason?.Value,
-                estimatedInput: admission.EstimatedInput
-            )
+                estimatedInput: admission.EstimatedInput)
         )
         {
             store.SetReason(run, "usage_uncertain");
@@ -131,8 +125,7 @@ internal sealed class GuardedClient(
         ChatMessage[] history,
         ChatOptions options,
         CancellationToken cancellationToken,
-        string attempt
-    )
+        string attempt)
     {
         try
         {
@@ -140,8 +133,7 @@ internal sealed class GuardedClient(
                 base.GetStreamingResponseAsync(history, options, cancellationToken),
                 this,
                 run,
-                attempt
-            );
+                attempt);
         }
         finally
         {
@@ -151,8 +143,7 @@ internal sealed class GuardedClient(
     public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
-        CancellationToken cancellationToken = default
-    ) => throw new NotSupportedException();
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     // The host owns the shared underlying client.
     private Action? onRelease = release;
@@ -190,8 +181,7 @@ file sealed class ResponsePreview
         IAsyncEnumerable<ChatResponseUpdate> stream,
         GuardedClient client,
         string run,
-        string attempt
-    )
+        string attempt)
     {
         var updates = new List<ChatResponseUpdate>();
         var preview = new ResponsePreview();
@@ -218,8 +208,7 @@ file sealed class ResponsePreview
         ExecutionPreviews previews,
         string run,
         string attempt,
-        int count
-    )
+        int count)
     {
         // Expose only assistant text, excluding reasoning and function arguments.
         if (update.Role != null && update.Role != ChatRole.Assistant)
@@ -255,8 +244,7 @@ internal sealed class RequestAdmission(
     int? outputCap,
     int? inputCap,
     int contextBytes,
-    Func<CancellationToken, Task<InferenceCapabilities>> discover
-)
+    Func<CancellationToken, Task<InferenceCapabilities>> discover)
 {
     internal bool EstimatedInput => inputCap == null;
 
@@ -266,8 +254,7 @@ internal sealed class RequestAdmission(
         bool authoritative,
         bool compact,
         JsonElement? schema,
-        CancellationToken cancellationToken
-    )
+        CancellationToken cancellationToken)
     {
         InferenceCapabilities model = await discover(cancellationToken);
         int? contextTokens = model.ContextTokens;
@@ -278,15 +265,13 @@ internal sealed class RequestAdmission(
             contextBytes,
             inputCap,
             contextTokens,
-            outputCap == null ? 1 : output.Tokens ?? 1
-        );
+            outputCap == null ? 1 : output.Tokens ?? 1);
         int estimate = request.Prepare(
             ref history,
             options,
             authoritative,
             compact,
-            schema
-        );
+            schema);
         int reservation = inputCap ?? estimate;
         cancellationToken.ThrowIfCancellationRequested();
         int? remaining = contextTokens - estimate;
@@ -295,8 +280,7 @@ internal sealed class RequestAdmission(
         ModelReservation reserved = Reserve(
             output,
             reservation,
-            ModelEvidence.Prompt(history, options)
-        );
+            ModelEvidence.Prompt(history, options));
         options.MaxOutputTokens = reserved.Output.Tokens;
         return (reserved.Attempt, history, estimate, reservation);
     }
@@ -315,8 +299,7 @@ internal sealed class RequestAdmission(
     private ModelReservation Reserve(
         OutputLimit output,
         int reservation,
-        List<PromptPart> prompt
-    )
+        List<PromptPart> prompt)
     {
         try
         {
@@ -328,23 +311,20 @@ internal sealed class RequestAdmission(
             {
                 store.SetReason(run, ex.Message);
                 throw RequestContext.TokenLimit(
-                    "The execution has no remaining output tokens."
-                );
+                    "The execution has no remaining output tokens.");
             }
             if (ex.Message == "input_budget_limit")
             {
                 store.SetReason(run, ex.Message);
                 throw RequestContext.TokenLimit(
                     $"Cannot reserve {reservation} input tokens within the remaining "
-                        + "execution budget."
-                );
+                        + "execution budget.");
             }
             store.SetReason(
                 run,
                 ex.Message is "provider_call_limit" or "usage_uncertain"
                     ? ex.Message
-                    : "budget_exhausted"
-            );
+                    : "budget_exhausted");
             throw;
         }
     }
@@ -356,8 +336,7 @@ file sealed class RequestContext(
     int contextBytes,
     int? inputCap,
     int? contextTokens,
-    int outputCap
-)
+    int outputCap)
 {
     internal static InvalidDataException TokenLimit(string message)
     {
@@ -371,8 +350,7 @@ file sealed class RequestContext(
         ChatOptions options,
         bool authoritative,
         bool compact,
-        JsonElement? schema
-    )
+        JsonElement? schema)
     {
         if (authoritative)
             Validate(options, compact);
@@ -383,8 +361,7 @@ file sealed class RequestContext(
         if (providerSchema is { } declaredResponse)
             options.ResponseFormat = ChatResponseFormat.ForJsonSchema(
                 declaredResponse,
-                "workflow_response"
-            );
+                "workflow_response");
         var cost = RequestCost.Declarations(options, providerSchema);
         foreach (ChatMessage message in history)
             cost += RequestCost.Message(message);
@@ -396,8 +373,7 @@ file sealed class RequestContext(
                 history,
                 ref cost,
                 byteLimit,
-                Math.Min(inputCap ?? int.MaxValue, contextTokens - outputCap ?? int.MaxValue)
-            );
+                Math.Min(inputCap ?? int.MaxValue, contextTokens - outputCap ?? int.MaxValue));
             if (history.Length < count)
                 store.RecordCompaction(run, count - history.Length, before.Bytes, cost.Bytes);
         }
@@ -418,24 +394,21 @@ file sealed class RequestContext(
         {
             store.SetReason(run, "image_cost_unknown");
             throw RequestContext.TokenLimit(
-                "Unknown image token cost with a configured token window or input cap."
-            );
+                "Unknown image token cost with a configured token window or input cap.");
         }
         int estimate = checked(cost.Tokens + 1024 * images);
         if (inputCap is { } cap && estimate > cap)
         {
             store.SetReason(run, "profile_input_limit");
             throw RequestContext.TokenLimit(
-                $"Estimated input {estimate} exceeds profile input cap {cap} tokens."
-            );
+                $"Estimated input {estimate} exceeds profile input cap {cap} tokens.");
         }
         if (contextTokens is { } window && estimate >= window)
         {
             store.SetReason(run, "token_window_limit");
             throw RequestContext.TokenLimit(
                 $"Estimated input {estimate} plus {outputCap} reserved output exceeds "
-                    + $"model window {window} tokens."
-            );
+                    + $"model window {window} tokens.");
         }
         return estimate;
     }
@@ -447,8 +420,7 @@ file sealed class RequestContext(
             throw ValueSchema.Error(
                 "context",
                 "Provider-managed history and injected instructions are unavailable " +
-                "for Custom activities."
-            );
+                "for Custom activities.");
     }
 
     internal static void Validate(ChatResponse response)
@@ -458,8 +430,7 @@ file sealed class RequestContext(
             || !ContextMessages.PortableRaw(response.RawRepresentation))
             throw ValueSchema.Error(
                 "context",
-                "This provider returned unsupported metadata or opaque continuation state."
-            );
+                "This provider returned unsupported metadata or opaque continuation state.");
     }
 }
 
@@ -477,10 +448,7 @@ file static class ModelEvidence
                     "tool definition",
                     tool.Name,
                     JsonSerializer.SerializeToElement(
-                        new { tool.Description, parameters = tool.JsonSchema }
-                    )
-                )
-            );
+                        new { tool.Description, parameters = tool.JsonSchema })));
         return prompt;
     }
     // Optional inspection evidence is separate from the mandatory attempt and
@@ -495,8 +463,7 @@ file static class ModelEvidence
     private static void AddMessages(
         List<PromptPart> prompt,
         IEnumerable<ChatMessage> history,
-        bool includeOmissions
-    )
+        bool includeOmissions)
     {
         foreach (ChatMessage message in history)
             foreach (AIContent part in message.Contents)
@@ -512,10 +479,7 @@ file static class ModelEvidence
                                 message.Role.Value,
                                 "Tool call",
                                 JsonSerializer.SerializeToElement(
-                                    new { call.CallId, call.Name, call.Arguments }
-                                )
-                            )
-                        );
+                                    new { call.CallId, call.Name, call.Arguments })));
                         break;
                     case FunctionResultContent result:
                         prompt.Add(
@@ -523,10 +487,7 @@ file static class ModelEvidence
                                 message.Role.Value,
                                 "Tool result",
                                 JsonSerializer.SerializeToElement(
-                                    new { result.CallId, result.Result }
-                                )
-                            )
-                        );
+                                    new { result.CallId, result.Result })));
                         break;
                     default:
                         if (includeOmissions)
@@ -541,8 +502,7 @@ internal sealed class FixtureClient : IChatClient
     public Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
-        CancellationToken cancellationToken = default
-    )
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ChatMessage last = messages.Last();
@@ -561,15 +521,13 @@ internal sealed class FixtureClient : IChatClient
                         CachedInputTokenCount = 2,
                         ReasoningTokenCount = 1,
                     },
-            }
-        );
+            });
     }
 
     private static ChatMessage Reply(
         ChatMessage last,
         IEnumerable<ChatMessage> messages,
-        ChatOptions? options
-    )
+        ChatOptions? options)
     {
         if (last.Role != ChatRole.Tool && options?.Tools?.OfType<AIFunctionDeclaration>()
             .FirstOrDefault(t => t is not AIFunction) is { } callable)
@@ -594,8 +552,7 @@ internal sealed class FixtureClient : IChatClient
             : JsonSerializer.Deserialize<Dictionary<string, object?>>(last.Text!)!;
         return new(
             ChatRole.Assistant,
-            [new FunctionCallContent("fixture-workflow", callable.Name, arguments)]
-        );
+            [new FunctionCallContent("fixture-workflow", callable.Name, arguments)]);
     }
 
     private static ChatMessage InvokeRegistered(RegisteredFunction registered, ChatMessage last)
@@ -606,24 +563,20 @@ internal sealed class FixtureClient : IChatClient
                 new FunctionCallContent(
                     "fixture-registered",
                     registered.Name,
-                    JsonSerializer.Deserialize<Dictionary<string, object?>>(last.Text!)!
-                ),
-            ]
-        );
+                    JsonSerializer.Deserialize<Dictionary<string, object?>>(last.Text!)!),
+            ]);
     }
 
     private static ChatMessage ReplyToTool(
         ChatMessage last,
         IEnumerable<ChatMessage> messages,
-        ChatOptions? options
-    )
+        ChatOptions? options)
     {
         if (options?.Tools?.Any(t => t.Name == "service_name") == true
             && last.Role != ChatRole.Tool)
             return new(
                 ChatRole.Assistant,
-                [new FunctionCallContent("fixture-name", "service_name")]
-            );
+                [new FunctionCallContent("fixture-name", "service_name")]);
         if (last.Contents.OfType<FunctionResultContent>()
             .FirstOrDefault(t => t.CallId == "fixture-workflow") is { } receipt)
             return Receipt(receipt, options, messages);
@@ -634,8 +587,7 @@ internal sealed class FixtureClient : IChatClient
     private static ChatMessage Receipt(
         FunctionResultContent receipt,
         ChatOptions? options,
-        IEnumerable<ChatMessage> messages
-    )
+        IEnumerable<ChatMessage> messages)
     {
         // Simulate a model selecting the logical child value for a requested
         // structured response. Text-mode fixtures retain the complete tool receipt.
@@ -644,9 +596,7 @@ internal sealed class FixtureClient : IChatClient
                 m => m.Role == ChatRole.System
                     && m.Text?.StartsWith(
                         "Return a JSON value matching this schema: ",
-                        StringComparison.Ordinal
-                    ) == true
-        );
+                        StringComparison.Ordinal) == true);
         if (structured
             && JsonSerializer.Deserialize<JsonElement>(result) is
             { ValueKind: JsonValueKind.Object } envelope
@@ -664,8 +614,7 @@ internal sealed class FixtureClient : IChatClient
     public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
-        CancellationToken cancellationToken = default
-    ) => throw new NotSupportedException();
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public object? GetService(Type type, object? key = null) => null;
     public void Dispose() { }
 }

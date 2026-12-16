@@ -9,8 +9,7 @@ namespace Orux.Hosting;
 internal sealed class LiveProviders(
     InstallPaths paths,
     IReadOnlyList<IOruxModule> modules,
-    Action<IConfiguration> reload
-) : IProviderLifecycle
+    Action<IConfiguration> reload) : IProviderLifecycle
 {
     private readonly Lock sync = new();
     private (DateTime Config, DateTime Auth)? loaded;
@@ -18,8 +17,7 @@ internal sealed class LiveProviders(
     internal static void Configure(
         WebApplication app,
         Catalog catalog,
-        IReadOnlyList<IOruxModule> modules
-    )
+        IReadOnlyList<IOruxModule> modules)
     {
         if (app.Services.GetService<Action<IConfiguration>>() is not { } update)
             return;
@@ -31,8 +29,7 @@ internal sealed class LiveProviders(
                 if (context.Request.Path.StartsWithSegments("/v1"))
                     providers.Refresh();
                 await next();
-            }
-        );
+            });
     }
 
     internal static FileStream PublicationLock(InstallPaths paths) =>
@@ -105,8 +102,7 @@ internal static class ProviderRemoval
                 DataSource = ledger,
                 Mode = SqliteOpenMode.ReadWrite,
                 Pooling = false,
-            }.ToString()
-        );
+            }.ToString());
         db.Open();
         RunStore.CheckSchema(db, Protocol.Owner);
         var writer = new SqliteWriteContext(db);
@@ -118,23 +114,20 @@ internal static class ProviderRemoval
                 CheckPublished(writer, name, confirmed);
                 save();
                 return 0;
-            }
-        );
+            });
     }
 
     private static void CheckRuns(SqliteWriteContext writer, string name)
     {
         bool snapshots = writer.Scalar(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='provider_snapshots'"
-        ) != null;
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='provider_snapshots'") != null;
         string filter = snapshots
             ? " AND (NOT EXISTS (SELECT 1 FROM provider_snapshots WHERE run=runs.id) "
                 + "OR EXISTS (SELECT 1 FROM snapshot_providers WHERE run=runs.id AND provider=$0))"
             : "";
         if (writer.Scalar(
             "SELECT 1 FROM runs WHERE " + RunStore.Unfinished + filter + " LIMIT 1",
-            snapshots ? [name] : []
-        ) != null)
+            snapshots ? [name] : []) != null)
             throw new ProviderConflict(3, "An unfinished run protects this provider.");
     }
 
@@ -143,8 +136,7 @@ internal static class ProviderRemoval
         bool dynamicSelection = false;
         foreach (string body in writer.Rows(
             "SELECT body FROM workflow_files JOIN workflow_revisions USING(id,version)",
-            reader => reader.GetString(0)
-        ))
+            reader => reader.GetString(0)))
         {
             using var document = JsonDocument.Parse(body);
             JsonElement root = document.RootElement.GetProperty("root");
@@ -153,8 +145,7 @@ internal static class ProviderRemoval
                 JsonElement expression = activity.GetProperty("settings").GetProperty("expression");
                 WorkflowRow row = JsonSerializer.Deserialize<WorkflowRow>(
                     expression.GetProperty("value").GetString()!,
-                    WorkflowDesign.Json
-                )!;
+                    WorkflowDesign.Json)!;
                 ValueBinding? binding = row.InferenceSettings?.GetValueOrDefault("provider");
                 if (binding is { Kind: not "literal" })
                 {
@@ -171,7 +162,6 @@ internal static class ProviderRemoval
             throw new ProviderConflict(
                 4,
                 "A published workflow selects its provider dynamically. "
-                    + "It may fail after removal. Add --allow-dynamic to confirm."
-            );
+                    + "It may fail after removal. Add --allow-dynamic to confirm.");
     }
 }

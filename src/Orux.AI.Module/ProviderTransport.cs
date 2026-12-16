@@ -9,17 +9,14 @@ internal sealed class ProviderTransport(HttpMessageHandler inner) : DelegatingHa
     internal static HttpClient Create() =>
         new(
             new ProviderTransport(
-                new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }
-            )
-        )
+                new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }))
         {
             Timeout = Timeout.InfiniteTimeSpan,
         };
 
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
-        CancellationToken cancellationToken
-    )
+        CancellationToken cancellationToken)
     {
         HttpResponseMessage response = await base.SendAsync(request, cancellationToken);
         try
@@ -29,15 +26,13 @@ internal sealed class ProviderTransport(HttpMessageHandler inner) : DelegatingHa
             if (
                 original.Headers.ContentEncoding.Any(
                     e =>
-                    !e.Equals("identity", StringComparison.OrdinalIgnoreCase)
-                )
+                    !e.Equals("identity", StringComparison.OrdinalIgnoreCase))
             )
                 throw new InvalidDataException("unsupported_provider_encoding");
             if (original.Headers.ContentLength > limit)
                 throw new ResponseLimitException();
             var content = new StreamContent(
-                new LimitedStream(await original.ReadAsStreamAsync(cancellationToken), limit)
-            );
+                new LimitedStream(await original.ReadAsStreamAsync(cancellationToken), limit));
             foreach (KeyValuePair<string, IEnumerable<string>> header in original.Headers)
                 content.Headers.TryAddWithoutValidation(header.Key, header.Value);
             response.Content = content;
@@ -67,16 +62,13 @@ internal sealed class ProviderTransport(HttpMessageHandler inner) : DelegatingHa
             byte[] buffer,
             int offset,
             int count,
-            CancellationToken token
-        ) => ReadAsync(buffer.AsMemory(offset, count), token).AsTask();
+            CancellationToken token) => ReadAsync(buffer.AsMemory(offset, count), token).AsTask();
 
         public override async ValueTask<int> ReadAsync(
             Memory<byte> buffer,
-            CancellationToken token = default
-        ) =>
+            CancellationToken token = default) =>
             Consume(
-                await source.ReadAsync(buffer[..Math.Min(buffer.Length, remaining + 1)], token)
-            );
+                await source.ReadAsync(buffer[..Math.Min(buffer.Length, remaining + 1)], token));
 
         protected override void Dispose(bool disposing)
         {
