@@ -72,7 +72,7 @@ A **workflow** is a set of connected steps. This one pauses at **Confirmation** 
 A **session** keeps your inputs and results together. Each time you submit an input, Orux starts an **execution**, which records what happened on that attempt.
 
 1. Open **Sessions**. Select **New Session**. Select **Continue**. Select `review-agenda` under **Published workflow**. Select **Create session**. The list uses the workflow ID. If it is missing, check that you published it on the same server.
-2. Enter `the planning meeting agenda` in **Answer** and select **Start workflow**. The session shows **Approve the planning meeting agenda?** under **Pending requests**. You can also find the decision under **Requests**.
+2. Enter `the planning meeting agenda` in **Answer** and select the **Start workflow** arrow. The session shows **Approve the planning meeting agenda?** under **Pending requests**. You can also find the decision under **Requests**.
 3. Select **approve**. The session shows `true` and **completed**. Choosing **reject** on another attempt returns `false`. Both choices finish the review.
 4. Select **Execution details** beside the completed result. Follow the highlighted activity states to see that one **Return** ran and the other route was unused.
 

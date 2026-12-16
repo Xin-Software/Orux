@@ -226,10 +226,23 @@ main:has(.session-history) .heading { max-height: 18dvh; overflow: auto; padding
 .session-history #snapshot { margin-top: .75rem; gap: 1.5rem; }
 .session-detail .panelbox { padding: clamp(.875rem, 1.6vw, 1.5rem); }
 .session-detail .panelbox > h3:first-child { margin: 0 0 .5rem; }
-.session-prompt { justify-self: end; max-width: 90%; background: var(--wash); }
+.session-prompt { background: var(--wash); }
 .turn .panelbox > a:last-child { display: inline-block; margin-top: .75rem; }
 .session-input { max-height: 45dvh; overflow: auto; }
-.session-input label { margin-block: .25rem; }
+.session-controls, .session-controls label { display: flex; align-items: center; gap: .65rem; margin: 0; white-space: nowrap; }
+.session-controls, .session-controls form { min-width: 0; }
+.session-controls select { margin: 0; width: auto; max-width: 20rem; }
+.session-controls button { flex: none; }
+.session-submit { display: flex; align-items: flex-end; gap: .75rem; }
+.session-submit > :is(label, [data-value-schema]) { flex: 1; min-width: 0; }
+.session-submit label { margin-block: 0; }
+.session-submit > button { display: grid; place-items: center; flex: none; margin-left: auto; width: 2.5rem; height: 2.5rem; padding: 0; }
+.session-submit > button svg { width: 1.25rem; height: 1.25rem; }
+@media (max-width: 48rem) {
+  .session-controls { width: 100%; justify-content: flex-end; }
+  .session-controls form, .session-controls select { flex: 1; max-width: none; }
+  .session-controls label span { position: absolute; clip-path: inset(50%); }
+}
 #new-session, #session-drawer { position: fixed; background: var(--surface); color: var(--ink); padding: 1.5rem; border: 1px solid var(--line); width: min(30rem, 95vw); margin: auto; }
 #new-session::backdrop, #session-drawer::backdrop { background: rgb(10 8 20 / 40%); }
 #new-session [data-step][hidden] { display: none; }

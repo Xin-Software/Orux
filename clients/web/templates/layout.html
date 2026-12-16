@@ -92,8 +92,22 @@
       </div>
       {{ if and .Connected (eq .Area "Sessions") }}
         {{ if .Session }}
-          <button disabled data-session-dialog="session-drawer" aria-haspopup="dialog"
-            hx-get="{{ .Base }}/sessions?current={{ .Session.sessionId }}" hx-target="#session-switch-list">Switch session</button>
+          <div class="session-controls">
+            {{ if .CanSwitchWorkflow }}
+              {{ $workflow := or .Session.selected .Session.workflow "" }}
+              <form method="get" action="{{ .Base }}/sessions">
+                <input type="hidden" name="id" value="{{ .Session.sessionId }}">
+                <label><span>Run with</span><select name="workflow" data-run-workflow disabled>
+                  {{ if not .Session.available }}<option value="">Choose a workflow</option>{{ end }}
+                  {{ range .Workflows }}
+                    <option {{ if eq .name $workflow }}selected{{ end }}>{{ .name }}</option>
+                  {{ end }}
+                </select></label>
+              </form>
+            {{ end }}
+            <button disabled data-session-dialog="session-drawer" aria-haspopup="dialog"
+              hx-get="{{ .Base }}/sessions?current={{ .Session.sessionId }}" hx-target="#session-switch-list">Switch session</button>
+          </div>
         {{ else if and (not .TestTool) (not .Error) }}
           <button class="primary" disabled data-session-dialog="new-session" aria-haspopup="dialog">New Session</button>
         {{ end }}

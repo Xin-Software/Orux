@@ -28,8 +28,12 @@ func (p *page) sessionPage(number int) {
 	}
 }
 
+func (p page) CanSwitchWorkflow() bool {
+	return p.SharedSessions && p.Session != nil && p.Session["draft"] != true && p.TestTool == nil
+}
+
 func (p *page) selectSessionWorkflow(requested string) {
-	if !p.SharedSessions || p.Session == nil || p.Session["draft"] == true {
+	if !p.CanSwitchWorkflow() {
 		return
 	}
 	name := requested

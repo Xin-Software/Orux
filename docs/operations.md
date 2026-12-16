@@ -22,7 +22,8 @@ A **workflow** defines the steps to follow. A **session** keeps the inputs, resu
 5. Select a **Published workflow** or leave **Choose later** selected.
 6. Select **Create session**. Orux opens the session without starting a run.
 
-Use **Run with** on the session page to select a workflow. Enter the input that the workflow requires.
+Select a workflow from the list beside **Switch session**. Enter the input that the workflow requires.
+Select the up arrow beside the input to start the workflow.
 
 The input stays at the bottom of the window. The session opens at the latest output and follows new output automatically.
 Scroll up to pause automatic scrolling. Scroll to the bottom to resume it.

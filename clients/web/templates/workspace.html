@@ -63,9 +63,7 @@
             </form>
           {{ end }}
         </details>
-        {{ $selectable := and .SharedSessions (not .Session.draft) (not .TestTool) }}
-        {{ $workflow := or .Session.selected .Session.workflow "" }}
-        {{ $canRun := or (not $selectable) .Session.available }}
+        {{ $canRun := or (not .CanSwitchWorkflow) .Session.available }}
         <div id="snapshot" data-stream="{{ .Stream }}">
           {{ range .Turns }}
             <article class="turn">
@@ -93,20 +91,10 @@
           {{ end }}{{ if .Stream }}<section class="panelbox" hidden data-assistant-preview><h3>Response in progress</h3><p class="literal"></p></section>{{ end }}{{ template "requests" . }}
         </div>
         </div>
-        <div class="panelbox session-input">
-        {{ if $selectable }}
-          <form method="get" action="{{ .Base }}/sessions">
-            <input type="hidden" name="id" value="{{ .Session.sessionId }}">
-            <label>Run with<select name="workflow" data-run-workflow disabled>
-              {{ if not $canRun }}<option value="">Choose a workflow</option>{{ end }}
-              {{ range .Workflows }}
-                <option {{ if eq .name $workflow }}selected{{ end }}>{{ .name }}</option>
-              {{ end }}
-            </select></label>
-          </form>
-        {{ end }}
         {{ if $canRun }}
+        <div class="panelbox session-input">
         <form
+          {{ if not .TestTool }}class="session-submit"{{ end }}
           method="post"
           hx-boost="true"
           hx-target="#workspace"
@@ -126,28 +114,27 @@
           {{ $entry:=.Session.entry }}{{ if .TestTool }}
             <input type="hidden" name="typedValue"><div data-context-structure="{{ pretty $.ContextStructure }}" data-value-schema="{{ pretty .TestTool.capabilities.inputSchema }}"></div>
             <p>This test executes {{ .TestTool.id }} with your grants and can perform real actions.</p><button>Run tool test</button>
-          {{ else if $entry.inputSchema }}
-            <input type="hidden" name="typedValue"><div data-context-structure="{{ pretty $.ContextStructure }}" data-value-schema="{{ pretty $entry.inputSchema }}"></div>
-            <button class="primary">Start workflow</button>
-          {{ else if or (not $entry) (eq $entry.kind "Text input") }}
-            <label
-              >{{ or $entry.text "Message" }}<textarea
-                name="prompt"
-                required
-              ></textarea></label
-            ><button class="primary">Send message</button>
-          {{ else if or (eq $entry.kind "Choice") (eq $entry.kind "Confirmation") }}
-            <label
-              >{{ $entry.text }}<select name="prompt">
-                {{ range $entry.options }}<option value="{{ .value }}">{{ .label }}</option>{{ end }}
-              </select></label
-            ><button>Start</button>
           {{ else }}
-            <button class="primary">Start workflow</button>
+            {{ $action := "Start workflow" }}
+            {{ if $entry.inputSchema }}
+              <input type="hidden" name="typedValue"><div data-context-structure="{{ pretty $.ContextStructure }}" data-value-schema="{{ pretty $entry.inputSchema }}"></div>
+            {{ else if or (not $entry) (eq $entry.kind "Text input") }}
+              {{ $action = "Send message" }}
+              <label>{{ or $entry.text "Message" }}<textarea name="prompt" required></textarea></label>
+            {{ else if or (eq $entry.kind "Choice") (eq $entry.kind "Confirmation") }}
+              <label>{{ $entry.text }}<select name="prompt">
+                {{ range $entry.options }}<option value="{{ .value }}">{{ .label }}</option>{{ end }}
+              </select></label>
+            {{ end }}
+            <button class="primary" aria-label="{{ $action }}" title="{{ $action }}">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20V4m-7 7 7-7 7 7"/>
+              </svg>
+            </button>
           {{ end }}
         </form>
-        {{ end }}
         </div>
+        {{ end }}
       {{ else if $prepareTest }}
         <h2>New test session for {{ .TestTool.id }}</h2>
         <p>These settings apply only to this session. You can use the same tool in other sessions.</p>

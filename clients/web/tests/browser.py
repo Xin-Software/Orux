@@ -378,6 +378,10 @@ def main():
         expect(page.locator("#feedback")).to_contain_text("Published")
         create_session(page, "")
         expect(page.get_by_role("button", name="Start workflow")).to_have_count(0)
+        workflow_box = page.get_by_label("Run with").bounding_box()
+        switch_box = page.get_by_role("button", name="Switch session").bounding_box()
+        assert workflow_box["x"] + workflow_box["width"] <= switch_box["x"]
+        assert abs(workflow_box["y"] - switch_box["y"]) < 4
         empty_url = page.url
         page.get_by_label("Run with").select_option("request-review")
         expect(page).to_have_url(re.compile(r"workflow=request-review$"))
@@ -952,6 +956,12 @@ def main():
         page.reload()
         expect(latest).to_be_in_viewport()
         before = submit.bounding_box()
+        answer = page.get_by_label("Answer", exact=True).bounding_box()
+        assert answer["x"] + answer["width"] <= before["x"]
+        assert abs(answer["y"] + answer["height"] - before["y"] - before["height"]) < 4
+        prompt = page.get_by_role("heading", name="You", exact=True).first.bounding_box()
+        reply = page.locator(".markdown").first.bounding_box()
+        assert abs(prompt["x"] - reply["x"]) < 2
         page.locator(".turn").first.locator("h3").first.scroll_into_view_if_needed()
         expect(latest).not_to_be_in_viewport()
         expect(submit).to_be_in_viewport()
