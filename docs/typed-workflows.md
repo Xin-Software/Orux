@@ -26,6 +26,9 @@ Assignment is directional. The source schema must guarantee the destination's re
 
 ## Variables, expressions and operations
 
+The web editor shows activity titles in binding lists. For example, `Reviewer · done · string` identifies the string output from the Reviewer activity's `done` port.
+If activities share a title, the editor adds their IDs in parentheses. Saved bindings use IDs, so you can rename activities without breaking references.
+
 | Binding | Meaning |
 | --- | --- |
 | `literal` | A value entered directly, preserving its type. |

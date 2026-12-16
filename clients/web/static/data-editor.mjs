@@ -1,3 +1,20 @@
+export function bindingLabel(source, rows) {
+  const parts = source.split(".");
+  const port = parts[0] === "ports";
+  // Workflows without failed routes can use "failure" as an activity ID.
+  const failure = parts[0] === "failure" && !rows.some(r => r.id === "failure");
+  const index = port || failure ? 1 : 0;
+  const row = rows.find(r => r.id === parts[index]);
+  const title = row?.title?.trim();
+  if (!title) return source;
+  const duplicate = rows.some(r => r !== row && r.title?.trim() === title);
+  const name = duplicate ? title + " (" + row.id + ")" : title;
+  const path = parts.slice(index + 1);
+  if (failure) path.unshift("failure");
+  if (port || failure) return name + " · " + path.join(".");
+  return [name, ...path].join(".");
+}
+
 // Server-provided schemas and binding compatibility drive the type-aware controls.
 export function dataEditor({
   field,
@@ -11,6 +28,11 @@ export function dataEditor({
   changed,
 }) {
   const doc = graph.document;
+  const sourceLabel = source => bindingLabel(source, doc.rows);
+  const sourceOption = item => new Option(
+    sourceLabel(item.source) + " · " + (item.schema.type || ""),
+    item.source,
+  );
   const primitives = [
     "string",
     "boolean",
@@ -378,7 +400,7 @@ export function dataEditor({
           save(b);
           refresh();
         },
-        { options: b.source ? [b.source] : [""] },
+        { options: b.source ? [[sourceLabel(b.source), b.source]] : [""] },
       );
       rpc(base, "bindings", {
         design: doc,
@@ -395,7 +417,7 @@ export function dataEditor({
           );
           selected.replaceChildren(
             new Option("Select object", ""),
-            ...objects.map((item) => new Option(item.source, item.source)),
+            ...objects.map((item) => new Option(sourceLabel(item.source), item.source)),
           );
           selected.value = b.source || "";
           const selectedSchema=resolve(objects.find(item=>item.source===b.source)?.schema);
@@ -440,7 +462,7 @@ export function dataEditor({
           save({ kind: "reference", source: v });
           refresh();
         },
-        { options: b.source ? [b.source] : [["Select a source", ""]] },
+        { options: b.source ? [[sourceLabel(b.source), b.source]] : [["Select a source", ""]] },
       );
       rpc(base, "bindings", {
         design: doc,
@@ -454,10 +476,7 @@ export function dataEditor({
           if (!control.isConnected) return;
           control.replaceChildren(new Option("Select a source", ""));
           for (const item of options) {
-            const option = new Option(
-              item.source + " · " + (item.schema.type || ""),
-              item.source,
-            );
+            const option = sourceOption(item);
             option.disabled = !any && !item.compatible;
             control.add(option);
           }
@@ -465,7 +484,7 @@ export function dataEditor({
             b.source &&
             ![...control.options].some((o) => o.value === b.source)
           )
-            control.add(new Option(b.source + " · unavailable", b.source));
+            control.add(new Option(sourceLabel(b.source) + " · unavailable", b.source));
           control.value = b.source;
         })
         .catch((error) => {
@@ -593,11 +612,7 @@ export function dataEditor({
         ...(typeof after === "string" ? { outcome: after } : {}),
       })
         .then((items) =>
-          items.forEach((item) =>
-            picker.add(
-              new Option(item.source + " · " + item.schema.type, item.source),
-            ),
-          ),
+          items.forEach((item) => picker.add(sourceOption(item))),
         )
         .catch((error) => {
           picker.title = error.message;

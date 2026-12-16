@@ -175,3 +175,24 @@ test("removing a stale data edge does not clear a whole-value replacement", asyn
   disconnectRelationship(row,"value",current,"data");
   assert.equal(Object.hasOwn(row,"value"),false);
 });
+
+import { bindingLabel } from "../static/data-editor.mjs";
+
+test("binding labels identify activities and preserve outcomes and property paths", () => {
+  const rows = [{ id: "a1", title: "Review draft" }];
+  const label = source => bindingLabel(source, rows);
+  assert.equal(label("ports.a1.done.text"), "Review draft · done.text");
+  assert.equal(label("a1.text"), "Review draft.text");
+  assert.equal(label("failure.a1.message"), "Review draft · failure.message");
+  assert.equal(label("input.a1"), "input.a1");
+  assert.equal(label("ports.missing.done"), "ports.missing.done");
+  rows.push({ id: "a2", title: "Review draft" });
+  assert.equal(label("a1"), "Review draft (a1)");
+  rows[0].title = "";
+  assert.equal(label("a1"), "a1");
+});
+
+test("an activity named failure can supply a direct binding", () => {
+  const rows = [{ id: "failure", title: "Check" }, { id: "message", title: "Reply" }];
+  assert.equal(bindingLabel("failure.message", rows), "Check.message");
+});
