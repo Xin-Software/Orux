@@ -136,6 +136,7 @@ def exercise(page, create, expect):
     expect(page.locator('#snapshot')).to_contain_text('cancelled', timeout=15000)
     page.get_by_role('link', name='Execution details', exact=False).last.click()
     expect(page.locator('#execution-graph')).to_contain_text('Inferred → workflow completion', timeout=15000)
+    page.get_by_role("dialog", name="Execution details").get_by_role("button", name="Close").click()
     library()
     create('functional-join','Parallel questions','Parallel questions')
     select('Join')

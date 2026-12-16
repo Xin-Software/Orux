@@ -59,7 +59,10 @@ Select an [execution environment](environments.md) for Shell access to a persist
 
 ## Review an execution
 
-1. Select the **Execution details** icon at the bottom right of a result. You can also select an entry in **Executions**.
+Select the **Execution details** icon at the bottom right of a result. A panel slides in from the right.
+Select **Close** or press Escape to return to your draft. Select **Open full page** for a separate view.
+
+1. Check the execution status and workflow revision at the top of the panel.
 2. Use the activity graph and **Activity occurrences** to see which steps ran and what each step produced. Expand a visit and select **Inspect value evidence** when available to see the inputs and outputs recorded for that visit.
 3. For an AI step, use **Model calls** and **Inspect messages** where available to see the conversation and instructions sent to the model. An older or expired record may lack this evidence. Inputs and outputs can include sensitive material supplied to a workflow. The server can retain that material in its data and backups.
 

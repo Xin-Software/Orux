@@ -17,6 +17,14 @@
     <section class="session-detail{{ if $prepareTest }} panelbox{{ end }}">
       {{ if .Session }}
         {{ template "sessionDrawer" . }}
+        <dialog id="execution-drawer" aria-labelledby="execution-title">
+          <header>
+            <h2 id="execution-title">Execution details</h2>
+            <a data-full-execution>Open full page</a>
+            <button data-close-session autofocus>Close</button>
+          </header>
+          <div data-execution-content></div>
+        </dialog>
         <div class="session-history" role="region" aria-label="Session history" tabindex="0">
         {{ if .Session.archived }}<p>Archived session</p>{{ end }}
         {{ if .Session.environmentId }}<p>Environment · {{ .Session.environmentId }}</p>{{ end }}
@@ -86,7 +94,7 @@
                   {{ else }}
                     {{ template "execution-status" .state }}
                   {{ end }}
-                  <a href="{{ $.Base }}/executions?id={{ .runId }}" aria-label="Execution details" title="Execution details">
+                  <a href="{{ $.Base }}/executions?id={{ .runId }}" aria-label="Execution details" title="Execution details" aria-haspopup="dialog">
                     <svg aria-hidden="true" viewBox="0 0 24 24">
                       <path d="M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/>
                     </svg>

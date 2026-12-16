@@ -1,9 +1,6 @@
 import { Graph } from "./graph.mjs";
 import { editor, canvas, rpc, typeAdministration, responseFields } from "./editor.mjs";
-let source,
-  sessionObserver,
-  refreshTimer,
-  epoch = 0;
+let workspace;
 async function inspection(root, base) {
   const box = root.querySelector("#execution-graph");
   if (!box || box.dataset.loading) return;
@@ -119,33 +116,115 @@ function followOutput(history, snapshot) {
   observer.observe(snapshot);
   return observer;
 }
+function executionDrawer(root, dialog, signal, refreshSession) {
+  const content = dialog.querySelector("[data-execution-content]");
+  const full = dialog.querySelector("[data-full-execution]");
+  let pending, active;
+  function stop() {
+    pending?.abort();
+    active?.abort();
+    content.replaceChildren();
+  }
+  signal.addEventListener("abort", stop);
+  dialog.addEventListener("close", stop, { signal });
+
+  async function load(url, body) {
+    pending?.abort();
+    const controller = new AbortController();
+    pending = controller;
+    const request = controller.signal;
+    if (!body) {
+      active?.abort();
+      full.setAttribute("href", url);
+      content.textContent = "Loading execution…";
+    }
+    if (!dialog.open) dialog.showModal();
+    try {
+      const response = await fetch(url, {
+        signal: request,
+        headers: { "HX-Target": "workspace" },
+        method: body ? "POST" : "GET",
+        body,
+      });
+      const html = await response.text();
+      if (request.aborted) return;
+      if (!response.ok) throw Error(html || "Could not load execution.");
+      const page = new DOMParser().parseFromString(html, "text/html");
+      const snap = page.querySelector("#snapshot");
+      if (!snap) throw Error(page.querySelector(".alert")?.textContent || "Execution unavailable.");
+      // Keep the current stream alive if an answer or cancellation fails.
+      active?.abort();
+      active = controller;
+      pending = null;
+      if (body) refreshSession();
+      const target = new URL(body ? response.url : url, location.href);
+      full.setAttribute("href", target.pathname + target.search + target.hash);
+      snap.removeAttribute("id");
+      content.replaceChildren(snap);
+      content.scrollTop = 0;
+      watchSnapshot(content, snap, root.dataset.base, target.href, request);
+      if (target.hash) document.getElementById(target.hash.slice(1))?.scrollIntoView();
+    } catch (error) {
+      if (request.aborted) return;
+      const alert = document.createElement("p");
+      alert.className = "alert";
+      alert.setAttribute("role", "alert");
+      alert.textContent = error.message;
+      content.querySelector(":scope > .alert")?.remove();
+      if (body) content.prepend(alert);
+      else content.replaceChildren(alert);
+      content.scrollTop = 0;
+    }
+  }
+  root.addEventListener("click", event => {
+    const link = event.target.closest("a[href]");
+    if (!link || event.defaultPrevented || event.button || event.metaKey ||
+        event.ctrlKey || event.shiftKey || event.altKey || link === full ||
+        link.closest(".markdown") || link.origin !== location.origin ||
+        link.pathname !== root.dataset.base + "/executions") return;
+    event.preventDefault();
+    load(link.getAttribute("href"));
+  }, { signal });
+  content.addEventListener("submit", event => {
+    event.preventDefault();
+    const form = event.target;
+    load(form.action, new URLSearchParams(new FormData(form, event.submitter)));
+  }, { signal });
+}
 function init() {
-  sessionObserver?.disconnect();
-  sessionObserver = null;
-  source?.close();
-  clearTimeout(refreshTimer);
-  refreshTimer = null;
-  const current = ++epoch;
+  workspace?.abort();
+  workspace = new AbortController();
+  const { signal } = workspace;
   const root = document.querySelector("#workspace");
   if (!root) return;
   const base = root.dataset.base;
   for (const control of root.querySelectorAll("[data-session-dialog], [data-run-workflow]"))
     control.disabled = false;
-  for (const panel of root.querySelectorAll("[data-value-schema]")) responseFields(panel);
+  for (const panel of root.querySelectorAll("[data-value-schema]"))
+    if (!panel.closest("#snapshot")) responseFields(panel);
   const typePanel = root.querySelector("[data-type-admin]");
   if (typePanel) typeAdministration(typePanel, base).catch(error=>{typePanel.textContent=error.message;});
   if (root.querySelector("#author"))
     editor(root.querySelector("#author"), base).catch(
       (e) => (document.querySelector("#feedback").textContent = e.message),
     );
+  const snap = root.querySelector("#snapshot");
+  if (!snap) return;
+  const refresh = watchSnapshot(root, snap, base, location.href, signal);
+  const drawer = root.querySelector("#execution-drawer");
+  if (drawer) executionDrawer(root, drawer, signal, refresh);
+}
+function watchSnapshot(root, snap, base, url, signal) {
+  for (const panel of snap.querySelectorAll("[data-value-schema]")) responseFields(panel);
   inspection(root, base);
-  let snap = root.querySelector("#snapshot");
   const history = root.querySelector(".session-history");
-  if (history && snap) sessionObserver = followOutput(history, snap);
-  if (!snap?.dataset.stream) return;
-  source = new EventSource(
-    base + "/events/" + encodeURIComponent(snap.dataset.stream),
-  );
+  const observer = history && followOutput(history, snap);
+  if (observer) signal.addEventListener("abort", () => observer.disconnect());
+  let refreshTimer, source;
+  signal.addEventListener("abort", () => {
+    source?.close();
+    clearTimeout(refreshTimer);
+  });
   let previewText = "", previewLabel = "";
   function showPreview() {
     const panel = snap.querySelector("[data-assistant-preview]");
@@ -154,32 +233,26 @@ function init() {
     panel.querySelector("h3").textContent = previewLabel;
     panel.querySelector("p").textContent = previewText;
   }
-  source.addEventListener("preview", event => {
-    if (current !== epoch) return;
-    const data = JSON.parse(event.data);
-    previewText = data.text;
-    previewLabel = data.kind === "process.preview" ? "Process output" : "Response in progress";
-    showPreview();
-  });
   let busy = false,
     again = false,
     retryDelay = 120;
   async function refresh() {
-    if (current !== epoch) return;
+    if (signal.aborted) return;
     if (busy) {
       again = true;
       return;
     }
     busy = true;
     try {
-      const response = await fetch(location.href, {
+      const response = await fetch(url, {
+        signal,
         headers: { "HX-Target": "workspace" },
       });
       if (!response.ok) { retryDelay = Math.min(5000, Math.max(1000, retryDelay * 2)); again = true; return; }
       const next = new DOMParser()
         .parseFromString(await response.text(), "text/html")
         .querySelector("#snapshot");
-      if (!next || current !== epoch) return;
+      if (!next || signal.aborted) return;
       retryDelay = 120;
       // Keep a partially answered request intact until the user leaves the field.
       if (
@@ -198,16 +271,18 @@ function init() {
       const slot = next.querySelector("#execution-graph");
       if (existing && slot && existing.dataset.run === slot.dataset.run)
         slot.replaceWith(existing);
-      sessionObserver?.unobserve(snap);
+      if (!snap.id) next.removeAttribute("id");
+      for (const panel of next.querySelectorAll("[data-value-schema]")) responseFields(panel);
+      observer?.unobserve(snap);
       snap.replaceWith(next);
-      sessionObserver?.observe(next);
+      observer?.observe(next);
       snap = next;
       showPreview();
       for (const d of snap.querySelectorAll("details"))
         if (open.includes(d.id || d.dataset.block)) d.open = true;
       if (existing?.updateEvidence) await existing.updateEvidence();
       else await inspection(root, base);
-      if (!next.dataset.stream) source.close();
+      if (!next.dataset.stream) source?.close();
     } catch (error) {
       retryDelay = Math.min(5000, Math.max(1000, retryDelay * 2));
       again = true;
@@ -220,12 +295,21 @@ function init() {
     }
   }
   function schedule() {
-    if (current !== epoch || refreshTimer) return;
+    if (signal.aborted || refreshTimer) return;
     refreshTimer = setTimeout(() => {
       refreshTimer = null;
       refresh();
     }, retryDelay);
   }
+  if (!snap.dataset.stream) return schedule;
+  source = new EventSource(base + "/events/" + encodeURIComponent(snap.dataset.stream));
+  source.addEventListener("preview", event => {
+    if (signal.aborted) return;
+    const data = JSON.parse(event.data);
+    previewText = data.text;
+    previewLabel = data.kind === "process.preview" ? "Process output" : "Response in progress";
+    showPreview();
+  });
   source.addEventListener("snapshot", schedule);
   source.addEventListener("terminal", () => {
     source.close();
@@ -241,6 +325,7 @@ function init() {
   });
   source.onopen = schedule;
   source.onerror = schedule;
+  return schedule;
 }
 document.addEventListener("click", (e) => {
   const opener = e.target.closest("[data-session-dialog]");
@@ -306,9 +391,7 @@ document.addEventListener("htmx:responseError", (e) => {
   document.querySelector("#workspace").prepend(msg);
 });
 window.addEventListener("pagehide", () => {
-  source?.close();
-  clearTimeout(refreshTimer);
-  epoch++;
+  workspace?.abort();
 });
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) location.reload();

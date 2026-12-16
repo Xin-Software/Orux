@@ -259,17 +259,23 @@ main:has(.session-history) > .heading h1 { font-size: clamp(1.25rem, 2vw, 1.625r
   .session-controls form, .session-controls select { flex: 1; max-width: none; }
   .session-controls label span { position: absolute; clip-path: inset(50%); }
 }
-#new-session, #session-drawer { position: fixed; background: var(--surface); color: var(--ink); padding: 1.5rem; border: 1px solid var(--line); width: min(30rem, 95vw); margin: auto; }
-#new-session::backdrop, #session-drawer::backdrop { background: rgb(10 8 20 / 40%); }
+#new-session, #session-drawer, #execution-drawer { position: fixed; background: var(--surface); color: var(--ink); padding: 1.5rem; border: 1px solid var(--line); width: min(30rem, 95vw); margin: auto; }
+#new-session::backdrop, #session-drawer::backdrop, #execution-drawer::backdrop { background: rgb(10 8 20 / 40%); }
 #new-session [data-step][hidden] { display: none; }
 #new-session h2 { margin-top: .5rem; }
-#session-drawer { margin: 0; height: 100dvh; max-height: none; transform: translateX(-100%); }
-#session-drawer[open] { transform: translateX(0); }
+#session-drawer, #execution-drawer { --slide: -100%; margin: 0; height: 100dvh; max-height: none; transform: translateX(var(--slide)); }
+#execution-drawer { --slide: 100%; margin-left: auto; width: min(56rem, 100vw); max-width: 100vw; padding: 0; }
+#execution-drawer header { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
+#execution-drawer h2 { margin: 0 auto 0 0; }
+#execution-drawer[open] { display: flex; flex-direction: column; }
+#execution-drawer [data-execution-content] { overflow: auto; overscroll-behavior: contain; padding: 1rem; overflow-wrap: anywhere; }
+#execution-drawer .panelbox { border: 0; padding: 0; }
+#session-drawer[open], #execution-drawer[open] { transform: translateX(0); }
 #session-switch-list { margin-block: 1rem; }
 #session-drawer .session-row { grid-template-columns: 1fr; gap: .25rem; }
 @media (prefers-reduced-motion: no-preference) {
-  #session-drawer { transition: transform .2s ease, display .2s allow-discrete, overlay .2s allow-discrete; }
-  @starting-style { #session-drawer[open] { transform: translateX(-100%); } }
+  #session-drawer, #execution-drawer { transition: transform .2s ease, display .2s allow-discrete, overlay .2s allow-discrete; }
+  @starting-style { #session-drawer[open], #execution-drawer[open] { transform: translateX(var(--slide)); } }
 }
 @media (max-width: 44rem) {
   .session-row { grid-template-columns: 1fr; gap: .25rem; }
