@@ -108,6 +108,12 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 			p.selectSessionWorkflow(q.Get("workflow"))
 			call("session/transcript", args, &p.Turns)
 			for _, turn := range p.Turns {
+				// Typed text arrives as a JSON string. Keep structured inputs and plain text intact.
+				prompt := text(turn, "prompt")
+				var message string
+				if strings.HasPrefix(prompt, `"`) && json.Unmarshal([]byte(prompt), &message) == nil {
+					turn["prompt"] = message
+				}
 				activity, _ := turn["activity"].([]any)
 				var actions []string
 				for _, entry := range activity {

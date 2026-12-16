@@ -1012,9 +1012,16 @@ def main():
         publish()
         page.get_by_role("link", name="Connections", exact=True).click()
         page.get_by_role("button", name="Open workspace").click()
-        start_session("chat-test", "Hello")
+        message = 'Hello "Orux"'
+        start_session("chat-test", message)
         expect(page.locator(".turn").last).to_contain_text("completed", timeout=15000)
         expect(page.locator(".markdown")).to_contain_text("Recorded reply", timeout=15000)
+        prompt_text = page.locator(".session-prompt .literal").first
+        expect(prompt_text).to_have_text(message)
+        for field in (prompt_text, page.locator(".markdown"), page.get_by_label("Answer", exact=True)):
+            expect(field).to_have_css("font-family", re.compile("IBM Plex Mono"))
+        assert page.evaluate("""async () =>
+            (await document.fonts.load('14px "IBM Plex Mono"')).length > 0""")
         latest = page.get_by_role("link", name="Execution details").last
         submit = page.get_by_role("button", name="Start workflow", exact=True)
         def check_session_scroll():
