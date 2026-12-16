@@ -19,6 +19,10 @@ import websocket
 from workflow_authoring import ROOT, request, route, row
 
 
+def state_directory(root):
+    return root / "private" if os.name == "nt" else root
+
+
 @contextmanager
 def host(state, ai, *, binary=None, args=(), crashed=False, configuration=None):
     with socket.socket() as listener:
@@ -33,7 +37,7 @@ def host(state, ai, *, binary=None, args=(), crashed=False, configuration=None):
         if key in os.environ
     }
     env.update(
-        ORUX_STATE=str(state),
+        ORUX_STATE=str(state_directory(state)),
         ORUX_PORT=str(port),
         ORUX_TOKEN=token,
         ORUX_PROVIDER="fixture",
@@ -43,7 +47,6 @@ def host(state, ai, *, binary=None, args=(), crashed=False, configuration=None):
     env.update(configuration or {})
     if os.name == "nt":
         binary = binary.with_suffix(binary.suffix + ".exe")
-        env["ORUX_STATE"] = str(state / "private")
     with (state / "service.log").open("a") as log:
         proc = subprocess.Popen([binary, *args], env=env, cwd=state, stdout=log, stderr=log)
     try:
@@ -229,7 +232,7 @@ def exercise(directory, kind, *, crash=False, typed=False):
 
     if typed:
         # Inject a settled interrupted receipt at the durable delivery boundary with the host offline.
-        with sqlite3.connect(directory / "orux.db") as db:
+        with sqlite3.connect(state_directory(directory) / "orux.db") as db:
             db.execute("UPDATE runs SET state='interrupted' WHERE id=?", (interrupted_child,))
             db.execute("UPDATE block_questions SET state='invalidated' WHERE run=?", (interrupted_child,))
             db.execute("UPDATE runs SET state='resuming' WHERE id=?", (interrupted,))
@@ -238,10 +241,10 @@ def exercise(directory, kind, *, crash=False, typed=False):
         with host(directory, False, binary=probe, args=["--crash-delivery"], crashed=True) as api:
             api("interaction/respond", interactionId=prompt["interactionId"], expectedRevision=1,
                 response="Approved", idempotencyKey="answer")
-        with sqlite3.connect(directory / "orux.db") as db:
+        with sqlite3.connect(state_directory(directory) / "orux.db") as db:
             (delivery,) = db.execute("SELECT bookmark,visit,consumed FROM invocations WHERE parent=?", (rid,)).fetchall()
             assert delivery[2] == 1
-        with sqlite3.connect(directory / "elsa.db") as db:
+        with sqlite3.connect(state_directory(directory) / "elsa.db") as db:
             assert db.execute("SELECT Id,ActivityInstanceId FROM Bookmarks WHERE WorkflowInstanceId=?", (rid,)).fetchall() == [delivery[:2]]
         with host(directory, False) as api:
             recovered = finish(api, rid, "uncertain")
@@ -249,7 +252,7 @@ def exercise(directory, kind, *, crash=False, typed=False):
             assert api("run/submit", workflow="parent", input={"value": "Question"}, idempotencyKey="first")["runId"] == rid
             (receipt,) = records(api,rid,"children")
             assert receipt["state"] == "completed" and json.loads(receipt["output"]) == "Approved"
-            with sqlite3.connect(directory / "orux.db") as db:
+            with sqlite3.connect(state_directory(directory) / "orux.db") as db:
                 assert db.execute("SELECT consumed FROM invocations WHERE parent=?", (rid,)).fetchall() == [(1,)]
                 assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         return
@@ -275,7 +278,7 @@ def exercise(directory, kind, *, crash=False, typed=False):
         (child,) = records(api,rid,"children")
         assert api("execution/detail", executionId=child["child"])["parentExecutionId"] == rid
         assert json.loads(child["output"]) == "Approved" and child["state"] == "completed"
-        with sqlite3.connect(directory / "elsa.db") as db:
+        with sqlite3.connect(state_directory(directory) / "elsa.db") as db:
             assert db.execute("SELECT Id FROM WorkflowInstances WHERE ParentWorkflowInstanceId=?", (rid,)).fetchall() == [(child["child"],)]
         other = api(
             "run/submit",
@@ -409,7 +412,7 @@ def parallel_and_faults(directory):
         finish(api, denied, "failed")
         assert not records(api,denied,"children")
         # Independent SQLite failure after Elsa persists the wait and before admission is armed.
-        with sqlite3.connect(directory / "orux.db") as db:
+        with sqlite3.connect(state_directory(directory) / "orux.db") as db:
             db.execute(
                 "CREATE TRIGGER stop_dispatch BEFORE UPDATE OF armed ON invocations WHEN NEW.armed=1 BEGIN SELECT RAISE(ABORT,'injected'); END;"
             )
@@ -422,7 +425,7 @@ def parallel_and_faults(directory):
         finish(api, lost, "uncertain")
         children = records(api,lost,"children")
         assert len(children) == 2 and all(c["state"] == "cancelled" for c in children)
-        with sqlite3.connect(directory / "orux.db") as db:
+        with sqlite3.connect(state_directory(directory) / "orux.db") as db:
             db.execute("DROP TRIGGER stop_dispatch")
     with host(directory, False) as api:
         assert (

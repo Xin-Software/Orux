@@ -5,6 +5,11 @@ on:
   schedule:
     - cron: '17 3 * * 1'
   workflow_dispatch:
+    inputs:
+      release:
+        description: 'Version to publish from main, for example 0.1.0. Leave blank to qualify only.'
+        type: string
+        required: false
 permissions:
   contents: read
 jobs:
@@ -13,25 +18,14 @@ jobs:
     timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
-      - name: Check release version for main
-        if: github.event_name == 'push'
+      - name: Check requested release against published versions
+        if: inputs.release != ''
         env:
-          BASE: ${{ github.event.before }}
+          RELEASE: ${{ inputs.release }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE"
-          python3 - <<'PY'
-          import re, subprocess, xml.etree.ElementTree as ET
-          from pathlib import Path
-          def version(xml):
-              value = ET.fromstring(xml).findtext("./PropertyGroup/Version", "")
-              if not re.fullmatch(r"(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}", value):
-                  raise SystemExit(f"Expected a numeric major.minor.patch version, got {value!r}")
-              return value, tuple(map(int, value.split(".")))
-          current, numbers = version(Path("Directory.Build.props").read_bytes())
-          _, previous = version(subprocess.check_output(["git", "show", "FETCH_HEAD:Directory.Build.props"]))
-          if numbers <= previous or not Path(f"docs/releases/v{current}.md").is_file():
-              raise SystemExit("Increment Directory.Build.props Version and add matching release notes.")
-          PY
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          git ls-remote --tags --refs origin 'refs/tags/v*' | python3 scripts/check-release.py "$RELEASE"
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -176,57 +170,38 @@ jobs:
           python clients/web/tests/browser.py "$web" tests/qualification/ModuleAuthoring/bin/Debug/net11.0/ModuleAuthoring --tls-gateway "$RUNNER_TEMP/tls-gateway" --tool-fixtures
           python clients/web/tests/browser.py "$web" tests/qualification/ModuleAuthoring/bin/Debug/net11.0/ModuleAuthoring --module
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [qualification, web, web-browser]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release != ''
+    needs: [qualification, packaged, web, web-browser]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-      pull-requests: read
+    concurrency: publish-orux
     steps:
       - uses: actions/checkout@v4
-      - name: Identify merged pull request
-        id: merge
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          number=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
-            --jq '.[] | select(.merged_at and .base.ref == "main" and .merge_commit_sha == env.GITHUB_SHA) | .number')
-          echo "number=$number" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
-        if: steps.merge.outputs.number != ''
         with:
           name: orux-linux
           path: dist
       - uses: actions/download-artifact@v4
-        if: steps.merge.outputs.number != ''
         with:
           pattern: orux-web-linux-*
           path: dist
           merge-multiple: true
       - name: Publish qualified Linux archives
-        if: steps.merge.outputs.number != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
+          RELEASE: ${{ inputs.release }}
         run: |
           set -euo pipefail
-          version=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' Directory.Build.props)
-          TAG=v$version
-          cd "dist/$TAG"
+          git ls-remote --tags --refs origin 'refs/tags/v*' | python3 scripts/check-release.py "$RELEASE"
+          tag="v$RELEASE"
+          cd "dist/$tag"
           sha256sum --check SHA256SUMS
-          test -f orux-ai-"${TAG#v}"-linux-x64.tar.gz
-          test -f orux-service-"${TAG#v}"-linux-arm64.tar.gz
-          for rid in linux-x64 linux-arm64; do sha256sum --check "web-checksums-$rid"; done
+          for rid in linux-x64 linux-arm64; do
+            sha256sum --check "web-checksums-$rid"
+          done
           ../../scripts/release-checksums.sh .
-          if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
-            git fetch --depth=1 origin "refs/tags/$TAG"
-            test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
-            # A failed asset upload can leave an unpublished draft. Surface it for recovery.
-            test "$(gh release view "$TAG" --repo "$REPOSITORY" --json isDraft --jq .isDraft)" = false
-            exit 0
-          fi
-          if [[ -n "$(git ls-remote --tags origin "refs/tags/$TAG")" ]]; then
-            git fetch --depth=1 origin "refs/tags/$TAG"
-            test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
-          fi
-          gh release create "$TAG" --repo "$REPOSITORY" --target "$GITHUB_SHA" --title "Orux $TAG" --notes-file "../../docs/releases/$TAG.md" install.sh install-web.sh SHA256SUMS *.tar.gz
+          sha256sum --check SHA256SUMS
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Orux $tag" --notes-file "../../docs/releases/$tag.md" --latest \
+            install.sh install-web.sh SHA256SUMS orux-{ai,service,web}-"$RELEASE"-linux-{x64,arm64}.tar.gz

@@ -65,7 +65,7 @@ Central version pins do not record package content hashes.
 
 ## Release archives
 
-Build self-contained release packages from the repository root. This path is for developers and administrators who need packages before public downloads are available. Install the SDK pinned in [global.json](../global.json), Go as specified by [go.mod](../clients/web/go.mod), and the installer utilities listed in [Get started](getting-started.md#install-on-linux).
+Build self-contained release packages from the repository root. Install the SDK pinned in [global.json](../global.json), Go as specified by [go.mod](../clients/web/go.mod), and the installer utilities listed in [Get started](getting-started.md#install-on-linux).
 
 ```bash
 dotnet restore Orux.slnx
@@ -125,7 +125,24 @@ Qualification from `clients/web`: run `go test ./...`, then `uv run --script tes
 
 ## Publish a release
 
-For a PR into `main`, increment the numeric `Version` in `Directory.Build.props`, and add `docs/releases/vX.Y.Z.md`. CI qualifies each push to `main` and runs operational checks weekly. For pre-merge qualification, select **Framework qualification → Run workflow** in Actions and choose the branch. Manual runs do not publish. After merge, GitHub Actions qualifies the merged commit, verifies the archives and publishes the corresponding GitHub release and tag. The release contains the server and web installers, Linux x64 and ARM64 archives, and a combined checksum manifest. Direct pushes qualify without publishing.
+Pushes to `main` run qualification. Publication requires a separate request for a specific version.
+
+1. Set the numeric `Version` in `Directory.Build.props` to a version newer than every stable release tag.
+2. Add `docs/releases/vX.Y.Z.md` and update the [release index](releases/README.md).
+3. Land the changes on `main`.
+4. Run **Framework qualification** on `main` with the numeric version in the **release** field.
+
+For example, the first Orux release used this command.
+
+```bash
+gh workflow run qualification.yml --ref main -f release=0.1.0
+```
+
+Leave the field empty to qualify without publishing.
+The workflow checks the version and notes before building.
+It verifies both installers and the six Linux archives after server, package, web and browser checks pass.
+GitHub creates the release and tag at the qualified commit.
+If an upload fails, inspect the release drafts before retrying. Never move a published tag.
 
 ## Development state
 

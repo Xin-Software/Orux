@@ -2,6 +2,7 @@
 
 import secrets
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -13,6 +14,7 @@ from workflow_invocation import (
     ret,
     route,
     row,
+    state_directory,
     typed_graph,
     waiting,
 )
@@ -79,7 +81,7 @@ def exercise(state):
         first = submit("pause")
         one = waiting(api, first)
         def receipts(run_id):
-            with sqlite3.connect(state / "orux.db") as db:
+            with closing(sqlite3.connect(state_directory(state) / "orux.db")) as db:
                 return db.execute(
                     "SELECT value FROM mutation_receipts WHERE run=?", (run_id,)
                 ).fetchall()
@@ -145,7 +147,7 @@ def exercise(state):
         publish(api, default)
         assert run("write-null") is None
         assert run("default-note") is None
-        with sqlite3.connect(state / "orux.db") as db:
+        with closing(sqlite3.connect(state_directory(state) / "orux.db")) as db:
             assert db.execute("""
                 SELECT count(*) FROM revisions r WHERE NOT EXISTS
                 (SELECT 1 FROM context_values WHERE current=r.id OR baseline=r.id)

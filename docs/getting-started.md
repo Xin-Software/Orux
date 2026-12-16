@@ -18,9 +18,11 @@ Orux has two parts. **Orux Web** opens the workspace in your browser. The **Orux
 
 You need a Linux computer with an x64 or ARM64 processor, a browser and an internet connection for the download. The installers use Bash, curl, GNU tar, GNU core utilities and flock. Most Linux distributions provide these through their software manager. Orux installs under your account, so run the commands as your normal user.
 
-**Download availability.** Public installers are pending. Check [Orux Releases](https://github.com/Xin-Software/orux/releases) for a release containing both `install.sh` and `install-web.sh`. If the assets are unavailable, you need an administrator-provided build or an existing workstation with Orux Web. Developers can [build packages from source](development.md#release-archives).
+[Download the server installer](https://github.com/Xin-Software/Orux/releases/latest/download/install.sh) and [download the web installer](https://github.com/Xin-Software/Orux/releases/latest/download/install-web.sh).
+[Orux Releases](https://github.com/Xin-Software/Orux/releases/latest) includes the archives and checksums.
+Developers can [build packages from source](development.md#release-archives).
 
-1. When the assets are available, save both installers from the latest release to your **Downloads** folder. Open **Terminal**, paste the following and press Enter. The installers download and verify the applications and put the commands in `~/.local/bin` under your home folder. Run each line after the preceding one succeeds.
+1. Save both files to your **Downloads** folder. Open **Terminal**, paste the following and press Enter. The installers download and verify the applications and put the commands in `~/.local/bin` under your home folder. Run each line after the preceding one succeeds.
 
    ```bash
    bash "$HOME/Downloads/install.sh"

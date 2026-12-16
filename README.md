@@ -6,7 +6,7 @@ Orux is a browser workspace for building and running workflows. Use it to review
 
 **[Get started with Orux](docs/getting-started.md)** · [Documentation](docs/README.md)
 
-Orux runs on Linux. You can run it on your own computer or connect to a server someone manages for you. Public installation downloads are pending.
+Orux runs on Linux. You can run it on your own computer or connect to a server someone manages for you. [Download the latest Orux release](https://github.com/Xin-Software/Orux/releases/latest).
 
 ![Orux workflow editor showing how an agenda review branches after approval or rejection](docs/images/workflow-editor.png)
 
