@@ -1,4 +1,4 @@
-"""Check a requested release against the source version and git ls-remote --tags --refs."""
+"""Print the source version after checking release notes and remote tags."""
 
 import re
 import sys
@@ -7,7 +7,7 @@ from pathlib import Path
 
 version = ET.parse("Directory.Build.props").findtext("./PropertyGroup/Version", "")
 stable = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
-if not stable.fullmatch(version) or sys.argv[1:] != [version]:
+if not stable.fullmatch(version):
     raise SystemExit(f"Expected the numeric release version from Directory.Build.props ({version}).")
 
 notes = Path(f"docs/releases/v{version}.md")
@@ -26,3 +26,5 @@ for line in sys.stdin:
     tag = ref.removeprefix("refs/tags/")
     if stable.fullmatch(tag[1:]) and numbers(tag[1:]) >= numbers(version):
         raise SystemExit(f"Release v{version} must be newer than existing tag {tag}.")
+
+print(version)

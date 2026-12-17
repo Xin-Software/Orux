@@ -13,6 +13,7 @@ internal sealed class ShellPreview : IDisposable
     private readonly string run;
     private readonly string call;
     private readonly string command;
+    private ProtectedValues? variables;
     private string stdout = "";
     private string stderr = "";
     private long version;
@@ -35,6 +36,8 @@ internal sealed class ShellPreview : IDisposable
         Publish();
     }
 
+    internal void Protect(ProtectedValues masking) => variables = masking;
+
     internal void Update(ReadOnlyMemory<byte> bytes, bool error)
     {
         lock (sync)
@@ -44,7 +47,8 @@ internal sealed class ShellPreview : IDisposable
             // Wait for complete UTF-8 characters before checking for split secrets.
             if (!System.Text.Unicode.Utf8.IsValid(bytes.Span))
                 return;
-            string text = secrets.Preview(Encoding.UTF8.GetString(bytes.Span));
+            string raw = Encoding.UTF8.GetString(bytes.Span);
+            string text = secrets.Preview(variables?.Preview(raw) ?? raw);
             if (error)
                 stderr = text;
             else

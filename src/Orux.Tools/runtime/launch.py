@@ -57,6 +57,7 @@ if request["argv"] is not None:
     if sys.platform == "win32" and not runtime["home"]:
         runtime["home"] = os.environ["TEMP"]
     env = {
+        **request["variables"],
         "HOME": runtime["home"],
         "ORUX_RUNTIME": json.dumps(runtime),
         "PYTHONPATH": library,

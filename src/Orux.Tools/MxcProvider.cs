@@ -10,6 +10,7 @@ internal sealed record ProgramIdentity(string Target, string Digest);
 
 internal sealed record Executable(string Path, params string[] Arguments) : ProcessInvocation
 {
+    internal CommandEnvironment Variables { get; } = new();
     internal ShellPreview? Preview { get; init; }
     internal ProgramIdentity? Identity { get; init; }
 
@@ -26,7 +27,7 @@ internal sealed record ProjectOperation(
     JsonElement Arguments
 ) : ProcessInvocation(Name, Arguments);
 
-internal sealed class MxcProvider(EnvironmentRegistry registry)
+internal sealed class MxcProvider(EnvironmentRegistry registry, string? state = null)
 {
     internal async Task<ProcessObservation> Dispatch(
         ProcessInvocation invocation,
@@ -114,6 +115,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
         byte[] payload = JsonSerializer.SerializeToUtf8Bytes(
             new
             {
+                variables = program?.Variables.Load(state, access.Environment, program.Preview),
                 argv = program?.Argv,
                 identity = program?.Identity,
                 launchFailure,

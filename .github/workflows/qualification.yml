@@ -1,31 +1,40 @@
 name: Framework qualification
 on:
-  push:
+  pull_request_target:
+    types: [closed]
     branches: [main]
   schedule:
     - cron: '17 3 * * 1'
   workflow_dispatch:
-    inputs:
-      release:
-        description: 'Version to publish from main, for example 0.1.0. Leave blank to qualify only.'
-        type: string
-        required: false
 permissions:
   contents: read
+env:
+  QUALIFICATION_SHA: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
 jobs:
+  prepare:
+    if: >-
+      github.event_name != 'pull_request_target' ||
+      (github.event.pull_request.merged == true &&
+       github.event.pull_request.merge_commit_sha != '' &&
+       contains(github.event.pull_request.labels.*.name, 'Release'))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QUALIFICATION_SHA }}
+      - name: Validate the release version and notes
+        if: github.event_name == 'pull_request_target'
+        run: |
+          set -euo pipefail
+          git ls-remote --tags --refs origin 'refs/tags/v*' | python3 scripts/check-release.py
   qualification:
+    needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
-      - name: Check requested release against published versions
-        if: inputs.release != ''
-        env:
-          RELEASE: ${{ inputs.release }}
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/main
-          git ls-remote --tags --refs origin 'refs/tags/v*' | python3 scripts/check-release.py "$RELEASE"
+        with:
+          ref: ${{ env.QUALIFICATION_SHA }}
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -47,7 +56,6 @@ jobs:
           if-no-files-found: error
   packaged:
     needs: qualification
-    if: github.event_name != 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +66,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QUALIFICATION_SHA }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -79,10 +89,13 @@ jobs:
           path: artifacts/operational/
           if-no-files-found: error
   windows-native:
+    needs: prepare
     runs-on: windows-2025
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QUALIFICATION_SHA }}
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -108,6 +121,7 @@ jobs:
           dotnet test tests/Orux.Tests --no-restore --logger "console;verbosity=detailed" --filter "FullyQualifiedName~NativeShellTests|FullyQualifiedName~CheckoutTests"
 
   web:
+    needs: prepare
     strategy:
       matrix:
         include:
@@ -116,6 +130,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QUALIFICATION_SHA }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: clients/web/go.mod
@@ -136,6 +152,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QUALIFICATION_SHA }}
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -172,7 +190,7 @@ jobs:
           python clients/web/tests/browser.py "$web" tests/qualification/ModuleAuthoring/bin/Debug/net11.0/ModuleAuthoring --tls-gateway "$RUNNER_TEMP/tls-gateway" --tool-fixtures
           python clients/web/tests/browser.py "$web" tests/qualification/ModuleAuthoring/bin/Debug/net11.0/ModuleAuthoring --module
   release:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release != ''
+    if: github.event_name == 'pull_request_target'
     needs: [qualification, packaged, web, web-browser]
     runs-on: ubuntu-24.04
     permissions:
@@ -180,6 +198,8 @@ jobs:
     concurrency: publish-orux
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QUALIFICATION_SHA }}
       - uses: actions/download-artifact@v4
         with:
           name: orux-linux
@@ -192,10 +212,9 @@ jobs:
       - name: Publish qualified Linux archives
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE: ${{ inputs.release }}
         run: |
           set -euo pipefail
-          git ls-remote --tags --refs origin 'refs/tags/v*' | python3 scripts/check-release.py "$RELEASE"
+          RELEASE=$(git ls-remote --tags --refs origin 'refs/tags/v*' | python3 scripts/check-release.py)
           tag="v$RELEASE"
           cd "dist/$tag"
           sha256sum --check SHA256SUMS
@@ -204,6 +223,6 @@ jobs:
           done
           ../../scripts/release-checksums.sh .
           sha256sum --check SHA256SUMS
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$QUALIFICATION_SHA" \
             --title "Orux $tag" --notes-file "../../docs/releases/$tag.md" --latest \
             install.sh install-web.sh SHA256SUMS orux-{ai,service,web}-"$RELEASE"-linux-{x64,arm64}.tar.gz

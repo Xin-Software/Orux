@@ -13,7 +13,7 @@ from pathlib import Path
 
 import websocket
 from registered_tools import HOST, open_service, request
-from workflow_invocation import ref, ret, typed_graph
+from workflow_invocation import caller, finish, publish, ref, ret, route, row, typed_graph
 
 home, project = map(Path, sys.argv[1:3])
 if len(sys.argv) == 4:
@@ -30,8 +30,8 @@ with tempfile.TemporaryDirectory() as temp:
         "TEST_SECRET": "private",
     }
 
-    def admin(*args):
-        return subprocess.check_output([HOST, "--admin", *args], env=env, text=True)
+    def admin(*args, value=None):
+        return subprocess.check_output([HOST, "--admin", *args], env=env, text=True, input=value)
 
     admin("setup", "--non-interactive")
     config_path = root / "config/orux/config.toml"
@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory() as temp:
     programs.mkdir()
     program = programs / "calculate"
     program.write_text("""#!/usr/bin/python3 -I
-import json, sys
+import json, os, sys
 from pathlib import Path
 try:
     Path(__file__).with_name("forbidden").touch()
@@ -76,7 +76,7 @@ except OSError as error:
     assert error.errno == 30
 else:
     sys.exit(2)
-print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
+print(json.dumps({"count": len(sys.argv[2]), "padding": os.getenv("DEMO_TOKEN", "x" * 1500)}))
 """)
     program.chmod(0o700)
     with socket.socket() as sock:
@@ -172,12 +172,32 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
             "workflow/manage/tool-test-session", tool="shell", environmentId="live"
         )["sessionId"]
         assert run(session, command="echo ready")["stdout"].strip() == "ready"
+        admin("environment", "set", "live", "DEMO_URL", value="one & two")
+        assert run(session, command='printf %s "$DEMO_URL"')["stdout"] == "one & two"
+        admin("environment", "set", "live", "DEMO_URL", value="updated")
+        assert run(session, command='printf %s "$DEMO_URL"')["stdout"] == "updated"
+        admin("environment", "unset", "live", "DEMO_URL")
+        assert run(session, command='echo "${DEMO_URL-unset}"')["stdout"].strip() == "unset"
+        token = secrets.token_hex(20)
+        admin("environment", "set", "live", "DEMO_TOKEN", "--sensitive", value=token)
+        listing = admin("environment", "list")
+        assert token not in listing
+        assert json.loads(listing)["variables"]["live"] == {"DEMO_TOKEN": True}
+        result = run(session, command='echo "${#DEMO_TOKEN} $DEMO_TOKEN"; echo "$DEMO_TOKEN" >&2')
+        assert result["stdout"].strip() == "40 [redacted]" and token not in str(result)
+        for key in ("PATH", "ORUX_RUNTIME", "BASH_ENV", "bad-key"):
+            try:
+                admin("environment", "set", "live", key, value="override")
+            except subprocess.CalledProcessError:
+                continue
+            raise AssertionError(f"accepted invalid name {key}")
         network = root / "network"
         network.mkdir()
         admin("environment", "register", "online", str(network), "--grant-shell", "--allow-network")
         online = rpc(
             "workflow/manage/tool-test-session", tool="shell", environmentId="online"
         )["sessionId"]
+        assert run(online, command='echo "${DEMO_TOKEN-unset}"')["stdout"].strip() == "unset"
         check_network(session, online)
         check = """set -e
 test ! -e /run/docker.sock
@@ -285,6 +305,12 @@ cat /etc/resolv.conf"""
              executable="/usr/bin/bash", arguments=["-c", "exit 126"]),
         dict(name="bad_encoding", description="Invalid UTF-8.", executable="/usr/bin/printf",
              arguments=[r'"\377"'], output={"type": "string"}),
+        dict(name="pin", description="Return a number.", executable="/usr/bin/printf",
+             arguments=["123456"], output={"type": "integer"}),
+        dict(name="flag", description="Return a Boolean.", executable="/usr/bin/printf",
+             arguments=["true"], output={"type": "boolean"}),
+        dict(name="wrong_scalar", description="Return a Boolean instead of text.",
+             executable="/usr/bin/printf", arguments=["true"], output={"type": "string"}),
         dict(name="malformed", description="Invalid JSON.", executable="/usr/bin/printf",
              arguments=["1 2"], output={"type": "integer"}),
         dict(name="mismatch", description="Wrong type.", executable="/usr/bin/printf",
@@ -329,7 +355,7 @@ cat /etc/resolv.conf"""
     save(dict(calculate, name="unassigned"))
     grants = ["environment/dev", "model/default", "workflow/print-agent", "workflow/measure"]
     grants.extend("tool/" + item["name"] for item in definitions)
-    grants.extend(["workflow/measure-agent", "environment/isolated"])
+    grants.extend(["workflow/measure-agent", "workflow/recover-output", "environment/isolated"])
     configure(grants)
     start()
     try:
@@ -349,6 +375,9 @@ cat /etc/resolv.conf"""
         receipt, = rpc("execution/tools", executionId=rid)["items"]
         assert receipt["settled"] and receipt["process"]["error"] == "executable_unavailable"
         assert run(tool("calculate"), text="test") == {"count": 4, "padding": "x" * 1500}
+        admin("environment", "set", "dev", "DEMO_TOKEN", "--sensitive", value='demo"token')
+        assert run(tool("calculate"), text="test") == {"count": 4, "padding": "[redacted]"}
+        admin("environment", "unset", "dev", "DEMO_TOKEN")
         kind = next(b["kind"] for b in rpc("workflow/manage/list")["blocks"]
                     if b["kind"].endswith("InvokeTool"))
         step = dict(id="work", title="Count", kind=kind, text="", configuration={"tool":"calculate"},
@@ -360,6 +389,31 @@ cat /etc/resolv.conf"""
         rpc("workflow/manage/publish", id="measure", revision=rev)
         measure = rpc("session/start", workflow="measure", environmentId="dev")["sessionId"]
         assert run(measure, text="hello") == 5
+        for name, value in [("pin", "123456"), ("flag", "true"), ("pin", "2345")]:
+            session = tool(name)
+            assert run(session) == (123456 if name == "pin" else True)
+            admin("environment", "set", "dev", "PRIVATE_VALUE", "--sensitive", value=value)
+            rid = submit(session, {})
+            settled(rid, "failed")
+            receipt, = rpc("execution/tools", executionId=rid)["items"]
+            assert receipt["settled"] and receipt["status"] == "failed", receipt
+            admin("environment", "unset", "dev", "PRIVATE_VALUE")
+        # Masking must not convert invalid Boolean output into a valid string.
+        admin("environment", "set", "dev", "PRIVATE_VALUE", "--sensitive", value="true")
+        settled(submit(tool("wrong_scalar"), {}), "failed")
+        work = row("work", kind, "", [
+            route("Done", "Done", "format"), route("operational", "Failed", "format")
+        ])
+        work.update(configuration={"tool": "malformed"}, value=dict(kind="literal", value={}))
+        recover = row("format", "Format text", "", [route("done", "Done", "ret")])
+        recover.update(value=dict(kind="template", value="unexpected success"),
+                       recoveryInput=dict(kind="template", value="{{error.code}}"))
+        publish(rpc, typed_graph("recover-output", [work, recover, ret("ret", "ports.format.done")],
+                                grants=["environment/dev", "tool/malformed"]))
+        recovery = rpc("session/start", workflow="recover-output", environmentId="dev")["sessionId"]
+        admin("environment", "set", "dev", "PRIVATE_VALUE", "--sensitive", value="demo-token")
+        assert settled(submit(recovery, "test"), "completed")["result"] == "tool_output_invalid"
+        admin("environment", "unset", "dev", "PRIVATE_VALUE")
         for name, code in [("malformed", 0), ("mismatch", 0), ("nonzero", 1),
                            ("escape", None), ("broken", None), ("bad_encoding", 0)]:
             rid = submit(tool(name), {})
@@ -640,16 +694,6 @@ exit 7""",
         ), response
         # Worktrees are prepared by an ordinary shell. Each native child sees a
         # distinct directory, with no implicit access to shared repository metadata.
-        from workflow_invocation import (
-            caller,
-            finish,
-            publish,
-            ret,
-            route,
-            row,
-            typed_graph,
-        )
-
         setup = run(
             shell,
             command="""set -e

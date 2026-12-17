@@ -2,6 +2,7 @@
 
 # Orux releases
 
+- [Orux 0.1.4](v0.1.4.md) adds live environment variables for Shell and registered executables.
 - [Orux 0.1.3](v0.1.3.md) adds workflow text loaders, skills and optional environment guidance.
 - [Orux 0.1.2](v0.1.2.md) fixes Linux sandbox DNS and adds package setup.
 - [Orux 0.1.1](v0.1.1.md) adds optional outbound networking for Linux execution environments.

@@ -32,6 +32,8 @@ Usage: orux COMMAND [OPTIONS]
   environment register NAME HOME [WORKSPACE read|write]
     [--grant-environment | --grant-shell] [--allow-network]   Grant the environment alone or with Shell
     [--programs=/absolute/path]    Expose a read-only program directory (repeatable)
+  environment set NAME KEY [--sensitive]   Read a variable value from standard input
+  environment unset NAME KEY               Remove a variable
   environment list | update NAME HOME [WORKSPACE read|write] | retire NAME
   tools validate FILE | register FILE [--replace] | list | inspect NAME | retire NAME
   tools test NAME --stdin [--workspace NAME|--environment NAME]   Execute with instance grants

@@ -135,7 +135,7 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
         return evidence;
     }
 
-    private JsonDocument ReadOutput(string result)
+    private protected JsonDocument ReadOutput(string result)
     {
         JsonDocument? document = null;
         try

@@ -57,20 +57,25 @@ public sealed class ProtectedValues
                 foreach (JsonProperty item in value.EnumerateObject())
                     fields[Redact(item.Name)] = Redact(item.Value);
                 return fields;
-            case JsonValueKind.Undefined:
             case JsonValueKind.Number:
             case JsonValueKind.True:
             case JsonValueKind.False:
             case JsonValueKind.Null:
+                // A scalar cannot contain a partial mask without changing its JSON type.
+                return ContainsSecret(value.GetRawText()) ? "[redacted]" : value;
+            case JsonValueKind.Undefined:
             default:
                 return value;
         }
     }
 
+    private bool ContainsSecret(string input) =>
+        Values.Any(secret => input.Contains(secret, StringComparison.Ordinal));
+
     /// <summary>Rejects input containing a registered protected string.</summary>
     public void Reject(string input)
     {
-        if (Values.Any(secret => input.Contains(secret, StringComparison.Ordinal)))
+        if (ContainsSecret(input))
             throw new ApiError(422, "credential_input_rejected");
     }
 }
