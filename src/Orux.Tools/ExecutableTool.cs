@@ -49,7 +49,7 @@ internal sealed class ExecutableTool : GovernedTool
             output ?? ProcessObservation.Schema,
             command.Protocol,
             "environment",
-            "none",
+            "environment",
             maximum,
             command.Approval
         );

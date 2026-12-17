@@ -24,6 +24,11 @@ public sealed record Sandbox(
 
     /// <summary>Gets the local grant for Shell under the default access policy.</summary>
     public bool GrantShell { get; init; }
+
+    /// <summary>Allows outbound connections from processes in this environment.</summary>
+    public bool AllowNetwork { get; init; }
+
+    internal string Network => AllowNetwork ? "outbound" : "none";
 }
 
 /// <summary>Stores registered project and environment definitions.</summary>
@@ -194,6 +199,7 @@ public sealed record EnvironmentRegistry(
                 "mxc",
                 env.Workspace,
                 env.Access,
+                env.Network,
                 Runtime: MxcRuntime.Shell + ", Python 3",
                 Shared: env.Shared,
                 TimeoutSeconds: env.TimeoutSeconds

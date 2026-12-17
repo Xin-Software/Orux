@@ -37,6 +37,7 @@ class Runtime(TypedDict):
     shell: Literal["Bash", "PowerShell"]
     workingDirectory: str
     access: Literal["none", "read", "write"]
+    network: Literal["none", "outbound"]
     potentiallyModified: bool
     contracts: list[Contract]
 

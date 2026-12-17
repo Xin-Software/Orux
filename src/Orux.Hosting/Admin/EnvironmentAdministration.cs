@@ -141,8 +141,13 @@ internal static partial class Administration
         List<string> programs = [];
         string[] flags = args.Skip(4 + options).ToArray();
         bool shell = flags.Contains("--grant-shell");
+        bool network = flags.Contains("--allow-network");
+        if (network && !OperatingSystem.IsLinux())
+            throw new InvalidDataException("External networking requires Linux MXC.");
         int seconds = ParseEnvironmentOptions(
-            flags.Where(flag => flag is not ("--grant-shell" or "--grant-environment")),
+            flags.Where(
+                flag => flag is not ("--grant-shell" or "--grant-environment" or "--allow-network")
+            ),
             workspace,
             shared,
             programs
@@ -164,6 +169,7 @@ internal static partial class Administration
         {
             GrantEnvironment = shell || flags.Contains("--grant-environment"),
             GrantShell = shell,
+            AllowNetwork = network,
         };
     }
 

@@ -103,6 +103,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
             shell = MxcRuntime.Shell,
             workingDirectory = paths.WorkingDirectory,
             access = paths.Mode,
+            network = paths.Network,
             access.PotentiallyModified,
             contracts,
         };
@@ -167,7 +168,16 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
         (string? workspace, Dictionary<string, string> shared) =
             ResolvePaths(project, ref home, access, env);
         Mount[] programs = env?.Programs ?? [];
-        return new(home, project, workspace, shared, mode, seconds, programs);
+        return new(
+            home,
+            project,
+            workspace,
+            shared,
+            mode,
+            seconds,
+            programs,
+            env?.Network ?? "none"
+        );
     }
 
     private static (string? Workspace, Dictionary<string, string> Shared) ResolvePaths(

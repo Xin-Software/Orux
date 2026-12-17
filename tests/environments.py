@@ -134,6 +134,26 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
             time.sleep(0.025)
         raise RuntimeError("run timeout")
 
+    def connect(session, address, port):
+        command = f"""python -c 'import socket; socket.create_connection(("{address}", {port}), 2)'"""
+        return run(session, command=command)["exitCode"] == 0
+
+    def check_network(offline, online):
+        # Select a non-loopback host interface without sending traffic to the internet.
+        with socket.socket(type=socket.SOCK_DGRAM) as route:
+            route.connect(("192.0.2.1", 443))
+            address = route.getsockname()[0]
+        with socket.socket() as listener:
+            listener.bind((address, 0))
+            listener.listen()
+            listener.settimeout(3)
+            target = listener.getsockname()
+            assert not connect(offline, *target)
+            assert connect(online, *target)
+            connection, _ = listener.accept()
+            connection.close()
+            assert not connect(online, "127.0.0.1", port)
+
     live = root / "live"
     live.mkdir()
     start()
@@ -151,10 +171,25 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
             "workflow/manage/tool-test-session", tool="shell", environmentId="live"
         )["sessionId"]
         assert run(session, command="echo ready")["stdout"].strip() == "ready"
+        network = root / "network"
+        network.mkdir()
+        admin("environment", "register", "online", str(network), "--grant-shell", "--allow-network")
+        online = rpc(
+            "workflow/manage/tool-test-session", tool="shell", environmentId="online"
+        )["sessionId"]
+        check_network(session, online)
+        check = "test ! -e /etc/passwd && test ! -e /run/docker.sock && test -r /etc/resolv.conf"
+        assert run(online, command=check)["exitCode"] == 0
+        snapshot = 'python -c "import orux; print(orux.runtime()[\'network\'])"'
+        assert run(online, command=snapshot)["stdout"].strip() == "outbound"
+        assert run(session, command=snapshot)["stdout"].strip() == "none"
         admin("environment", "register", "hidden", str(home))
         assert "environment/hidden" not in rpc("workflow/manage/list")["resources"]
     finally:
         stop()
+    admin("environment", "update", "online", str(network), "--grant-shell")
+    assert not json.loads(admin("environment", "list"))["environments"]["online"]["allowNetwork"]
+    admin("environment", "retire", "online")
     admin("environment", "retire", "private")
     admin("environment", "retire", "hidden")
     admin("environment", "retire", "live")

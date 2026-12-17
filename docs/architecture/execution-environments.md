@@ -50,7 +50,9 @@ Linux uses the SDK Bubblewrap backend. Windows requests ProcessContainer.
 Failed discovery or a failed isolation probe withholds dependent tools.
 MXC starts the fixed library entry point with isolated Python startup.
 It checks mounted identities before dispatch. The launcher accepts structured input and constructs a minimal environment.
-It omits host credentials. Network isolation blocks the host management listener on qualified hosts.
+It omits host credentials. The environment revision controls outbound network access for Shell and registered executables.
+Linux uses MXC egress with slirp4netns when the administrator enables access.
+Ingress and host loopback remain disabled. Workspace operations and the interpreter probe remain offline.
 
 Shell can run any accessible code, including a copied CLI. Orux cannot infer intent from a command name.
 Keep tokens, forwarding services and management sockets outside every grant.
