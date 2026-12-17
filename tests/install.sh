@@ -43,7 +43,10 @@ SH
 chmod +x "$temp/mock/systemctl"
 export TEST_PID=$temp/pid ORUX_PORT=$((20000 + RANDOM))
 install_app() { bash "$root/scripts/install.sh" "$@"; }
-install_app --profile core --version "$version"
+install_app --profile core --version "$version" --skip-dependencies
+test -f "$HOME/.local/lib/orux/current/deploy/sandbox-dependencies.sh"
+orux update --version "$version" --check --install-dependencies | grep -F 'is installed.'
+orux update --version "$version" --skip-dependencies | grep -F 'is installed.'
 orux setup --non-interactive
 test ! -f "$TEST_PID"
 orux enable

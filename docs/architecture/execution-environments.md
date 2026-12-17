@@ -52,6 +52,9 @@ MXC starts the fixed library entry point with isolated Python startup.
 It checks mounted identities before dispatch. The launcher accepts structured input and constructs a minimal environment.
 It omits host credentials. The environment revision controls outbound network access for Shell and registered executables.
 Linux uses MXC egress with slirp4netns when the administrator enables access.
+MXC owns the online resolver file and its symlink chain. An explicit file grant disables loopback DNS forwarding.
+Online tools use the MXC baseline with additional masks for account and credential paths.
+Offline tools retain the broader system directory masks.
 Ingress and host loopback remain disabled. Workspace operations and the interpreter probe remain offline.
 
 Shell can run any accessible code, including a copied CLI. Orux cannot infer intent from a command name.

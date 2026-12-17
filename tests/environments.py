@@ -1,5 +1,6 @@
 """Disposable administrator-provisioned home and project. Never point at live data."""
 
+import ipaddress
 import json
 import os
 import secrets
@@ -178,8 +179,25 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
             "workflow/manage/tool-test-session", tool="shell", environmentId="online"
         )["sessionId"]
         check_network(session, online)
-        check = "test ! -e /etc/passwd && test ! -e /run/docker.sock && test -r /etc/resolv.conf"
-        assert run(online, command=check)["exitCode"] == 0
+        check = """set -e
+test ! -e /run/docker.sock
+test ! -e /run/systemd/resolve/io.systemd.Resolve
+test ! -e /etc/ssh/ssh_config
+test ! -e /etc/passwd || test /etc/passwd -ef /dev/null
+test ! -e /etc/shadow || test /etc/shadow -ef /dev/null
+cat /etc/resolv.conf"""
+        result = run(online, command=check)
+        assert result["exitCode"] == 0, result
+
+        def nameservers(text):
+            return [parts[1] for line in text.splitlines()
+                    if len(parts := line.split()) >= 2 and parts[0] == "nameserver"]
+
+        addresses = nameservers(Path("/etc/resolv.conf").read_text())
+        host = [ipaddress.ip_address(addr) for addr in addresses]
+        if all(addr.is_loopback for addr in host) and any(addr.version == 4 for addr in host):
+            assert nameservers(result["stdout"]) == ["10.0.2.3"]
+        assert run(session, command="test ! -e /etc/resolv.conf")["exitCode"] == 0
         snapshot = 'python -c "import orux; print(orux.runtime()[\'network\'])"'
         assert run(online, command=snapshot)["stdout"].strip() == "outbound"
         assert run(session, command=snapshot)["stdout"].strip() == "none"

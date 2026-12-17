@@ -136,7 +136,7 @@ Select the environment when creating a session. Assign **shell** alone to a gene
 
 ### Allow outbound connections on Linux
 
-Orux blocks external connections by default. Install `slirp4netns` on the server before enabling outbound access.
+Orux blocks external connections by default. The [server installer](administration.md#linux-sandbox-packages) checks the Linux sandbox requirements.
 Use the checkbox during local registration or include `--allow-network` on the command line.
 
 ```sh
@@ -148,10 +148,14 @@ Commands can transmit anything they can read. Grant access only to trusted workf
 The setting does not grant Shell access or publish listening ports.
 Direct workspace tools remain offline.
 
-Orux shares the resolver file and the system CA bundle at `/etc/ssl/certs/ca-certificates.crt` read-only when available.
-A resolver on the host loopback interface cannot answer requests from this isolated network.
-Use a reachable DNS server or supply the destination address with `curl --resolve`.
-Keep TLS verification enabled.
+MXC manages DNS inside the private network. When the host uses only loopback resolvers
+and at least one uses IPv4, MXC directs queries through the slirp4netns forwarder.
+Leave the host DNS settings unchanged. Keep TLS verification enabled.
+
+Online tools can read system configuration under `/etc`, including the system CA certificates.
+Orux masks standard account files, SSH configuration, and common private key and credential directories.
+Keep custom secrets outside world-readable system configuration.
+MXC excludes host resolver sockets and the Docker socket from its default mounts.
 
 To disable networking, stop the server and update the environment without `--allow-network`.
 Repeat the other grants and options you want to keep.

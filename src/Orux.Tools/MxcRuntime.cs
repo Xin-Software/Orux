@@ -94,6 +94,25 @@ internal static class MxcRuntime
             (write && mode == "write" ? fs.ReadwritePaths : fs.ReadonlyPaths).Add(path);
     }
 
+    private static void ProtectHost(FilesystemPolicy fs, bool outbound)
+    {
+        // MXC must own the resolver and its symlink chain to forward loopback DNS.
+        // Mask individual files for online tools. Offline tools need no host configuration.
+        string[] denied = outbound
+            ? [
+                "/etc/passwd", "/etc/group", "/etc/shadow", "/etc/gshadow",
+                "/etc/passwd-", "/etc/group-", "/etc/shadow-", "/etc/gshadow-",
+                "/etc/default", "/etc/sysconfig", "/etc/krb5.keytab", "/etc/letsencrypt",
+                "/etc/environment", "/etc/ssh", "/etc/sudoers", "/etc/sudoers.d",
+                "/etc/ssl/private", "/etc/pki/tls/private", "/etc/wireguard",
+                "/etc/NetworkManager/system-connections",
+                "/etc/credstore", "/etc/credstore.encrypted", "/etc/orux",
+            ]
+            : ["/etc", "/run", "/var", "/usr/local"];
+        foreach (string path in denied.Where(Path.Exists))
+            fs.DeniedPaths.Add(path);
+    }
+
     internal static ContainerRequest Request(LaunchPaths? paths)
     {
         string script = paths == null ? Path.Combine(Library, "probe.py") : Script;
@@ -107,12 +126,6 @@ internal static class MxcRuntime
         {
             if (!OperatingSystem.IsLinux())
                 throw new SandboxFailure("network_unsupported");
-            // Keep the parent directories masked. Only share resolver and trust data.
-            foreach (
-                string file in new[] { "/etc/resolv.conf", "/etc/ssl/certs/ca-certificates.crt" }
-                    .Where(File.Exists)
-            )
-                fs.ReadonlyPaths.Add(file);
             network = new NetworkPolicy
             {
                 Egress = new NetworkEgressPolicy { Default = NetworkAction.Allow },
@@ -126,13 +139,7 @@ internal static class MxcRuntime
             );
         }
         else
-        {
-            foreach (
-                string path in new[] { "/etc", "/run", "/var", "/usr/local" }
-                    .Where(Directory.Exists)
-            )
-                fs.DeniedPaths.Add(path);
-        }
+            ProtectHost(fs, paths?.Network == "outbound");
         return new($"\"{Python}\" -ISB \"{script}\"")
         {
             Containment = Windows
