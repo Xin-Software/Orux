@@ -83,6 +83,9 @@ func (a *app) saveEnvironment(w http.ResponseWriter, r *http.Request) {
 		args = append(args, workspace, access)
 	}
 	args = append(args, "--timeout="+strconv.Itoa(timeout), "--grant-environment")
+	if v("allowNetwork") == "yes" {
+		args = append(args, "--allow-network")
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	if err := admin.command(ctx, args...).Run(); err != nil {

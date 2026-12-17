@@ -57,9 +57,13 @@ func TestRegisterEnvironment(t *testing.T) {
 	defer a.cancel()
 	s.Config.Default = "local"
 	s.Config.Connections["local"] = profile.Connection{Endpoint: "ws://127.0.0.1:7331/v1/ws", Local: true}
-	for _, grant := range []string{"", "yes"} {
+	for _, grant := range []string{"", "yes", "network"} {
 		form := url.Values{"csrf": {"csrf"}, "name": {"dev"}, "home": {"/srv/private home"}, "timeout": {"45"}}
-		if grant != "" {
+		want := "--admin\nenvironment\nregister\ndev\n/srv/private home\n--timeout=45\n--grant-environment\n"
+		if grant == "network" {
+			form.Set("allowNetwork", "yes")
+			want += "--allow-network\n"
+		} else if grant != "" {
 			form.Set("grant", grant) // An older web client can still submit this field.
 		}
 		r := httptest.NewRequest("POST", "http://"+a.host+"/s/local/environments", strings.NewReader(form.Encode()))
@@ -71,7 +75,7 @@ func TestRegisterEnvironment(t *testing.T) {
 			t.Fatalf("registration failed: %v", w.Result())
 		}
 		args, err := os.ReadFile(server + ".args")
-		if err != nil || string(args) != "--admin\nenvironment\nregister\ndev\n/srv/private home\n--timeout=45\n--grant-environment\n" {
+		if err != nil || string(args) != want {
 			t.Fatalf("unexpected arguments %q (%v)", args, err)
 		}
 	}

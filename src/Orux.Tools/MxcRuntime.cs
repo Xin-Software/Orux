@@ -11,7 +11,8 @@ internal sealed record LaunchPaths(
     Dictionary<string, string> Shared,
     string Mode,
     int Seconds,
-    Mount[] Programs
+    Mount[] Programs,
+    string Network
 )
 {
     internal string WorkingDirectory => Workspace ?? Home!.Path;
@@ -101,6 +102,22 @@ internal static class MxcRuntime
         if (paths != null)
             Grant(fs, paths);
         Dictionary<string, string> environment = [];
+        NetworkPolicy network = new();
+        if (paths?.Network == "outbound")
+        {
+            if (!OperatingSystem.IsLinux())
+                throw new SandboxFailure("network_unsupported");
+            // Keep the parent directories masked. Only share resolver and trust data.
+            foreach (
+                string file in new[] { "/etc/resolv.conf", "/etc/ssl/certs/ca-certificates.crt" }
+                    .Where(File.Exists)
+            )
+                fs.ReadonlyPaths.Add(file);
+            network = new NetworkPolicy
+            {
+                Egress = new NetworkEgressPolicy { Default = NetworkAction.Allow },
+            };
+        }
         if (Windows)
         {
             fs.ReadonlyPaths.Add(Path.GetDirectoryName(Python)!);
@@ -124,7 +141,7 @@ internal static class MxcRuntime
             WorkingDirectory = paths?.WorkingDirectory ?? Library,
             TimeoutMs = checked((uint)(paths?.Seconds ?? 30) * 1000),
             Filesystem = fs,
-            Network = new NetworkPolicy(),
+            Network = network,
             Environment = environment,
             InheritDefaultEnvironment = false,
         };

@@ -243,7 +243,10 @@ public sealed partial class RunStore
                 write && !DelegatedReadOnly(run),
                 status.PotentiallyModified,
                 WorkspaceDirectory(run)
-            );
+            )
+            {
+                Network = policy.Network,
+            };
         }
     }
 }

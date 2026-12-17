@@ -84,7 +84,8 @@ Windows uses native MXC ProcessContainer with PowerShell and an administrator-se
 4. Enter a unique name such as `project`.
 5. Enter the absolute path to an existing private home directory.
 6. Select a registered project and access level if necessary.
-7. Select **Add environment**.
+7. For outbound connections, select **Allow outbound network access** on Linux.
+8. Select **Add environment**.
 
 ![The expanded form shows the name, private home directory and command timeout.](images/environment.png)
 
@@ -133,6 +134,35 @@ Repeat the desired flag on updates. Without either flag, the registration suppli
 
 Select the environment when creating a session. Assign **shell** alone to a general-purpose Agent, or use Tool Call directly. Enable `shell_approval = true` under `[modules.local_tools]` for per-invocation approval. A reviewer can instead receive only `workspace_read` and `workspace_search`.
 
+### Allow outbound connections on Linux
+
+Orux blocks external connections by default. Install `slirp4netns` on the server before enabling outbound access.
+Use the checkbox during local registration or include `--allow-network` on the command line.
+
+```sh
+orux environment register online /srv/online-home --grant-shell --allow-network
+```
+
+This setting allows Shell and registered executables to connect to any reachable destination, including local network services.
+Commands can transmit anything they can read. Grant access only to trusted workflows.
+The setting does not grant Shell access or publish listening ports.
+Direct workspace tools remain offline.
+
+Orux shares the resolver file and the system CA bundle at `/etc/ssl/certs/ca-certificates.crt` read-only when available.
+A resolver on the host loopback interface cannot answer requests from this isolated network.
+Use a reachable DNS server or supply the destination address with `curl --resolve`.
+Keep TLS verification enabled.
+
+To disable networking, stop the server and update the environment without `--allow-network`.
+Repeat the other grants and options you want to keep.
+
+```sh
+orux environment update online /srv/online-home --grant-shell
+```
+
+Restart the server and create a new session after an update.
+Check `allowNetwork` in `orux environment list` or inspect `orux.runtime()["network"]` inside the environment.
+
 ## Worktrees and shared directories
 
 Suppose the registered project contains a repository in `source`, a sibling `reference` dataset and a directory for worktrees. Let the coordinator use the full project. For Shell in delegated subdirectories, explicitly share the common metadata and dataset.
@@ -179,7 +209,7 @@ Each command gets a fresh process tree. Shell defaults to 30 seconds. Operators 
 
 ## Security and concurrency
 
-Use trusted development deployments. Arbitrary Shell commands can change any writable content within their mounts. External networking is disabled. Linux shares the host kernel. There are no aggregate CPU, memory, task or storage quotas. Commands can exhaust host resources. This deployment is unsuitable for hostile multi-tenant workloads.
+Use trusted development deployments. Arbitrary Shell commands can change any writable content within their mounts. External networking requires explicit permission. Linux shares the host kernel. There are no aggregate CPU, memory, task or storage quotas. Commands can exhaust host resources. This deployment is unsuitable for hostile multi-tenant workloads.
 
 Different sessions can edit the same files concurrently. Coordinate changes yourself. Environment files persist across commands, sessions and restarts. Never put secrets there. Inspect `run/get` for `checkout.held`, `waiting`, generations and `potentiallyModified`. Generations indicate possible intervening use by Orux. They cannot detect every host edit. Interrupted operations with uncertain effects are never automatically replayed.
 
