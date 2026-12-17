@@ -85,9 +85,17 @@ Windows uses native MXC ProcessContainer with PowerShell and an administrator-se
 5. Enter the absolute path to an existing private home directory.
 6. Select a registered project and access level if necessary.
 7. For outbound connections, select **Allow outbound network access** on Linux.
-8. Select **Add environment**.
+8. For trusted projects, optionally select **Inherit project instructions and skills**.
+9. Select **Add environment**.
 
 ![The expanded form shows the name, private home directory and command timeout.](images/environment.png)
+
+Automatic inheritance starts off. The command-line flag is `--inherit-guidance` for environment registration or update.
+Managed Agent reads `AGENTS.md` and discovers `.agents/skills/**/SKILL.md` in the effective working directory.
+This directory is the project, the delegated subdirectory or the private home.
+Orux does not search above that directory.
+A project author can influence model behaviour through these files. Enable inheritance only when you trust the files.
+The setting grants no extra tool permissions. Explicit file loaders work independently of automatic inheritance.
 
 The running server loads the new environment on the next request.
 Open **Sessions → New Session**. Choose the new name in step one.

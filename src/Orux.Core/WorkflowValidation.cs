@@ -149,6 +149,8 @@ internal sealed class WorkflowRowValidation(
             CheckModel();
         CheckInvocation();
         CheckHistory();
+        CheckGuidance();
+        CheckFileSource();
         CheckContext();
         CheckTools();
         CheckVariables();
@@ -170,6 +172,28 @@ internal sealed class WorkflowRowValidation(
         }
         CheckPorts(ports);
         CheckTemplates();
+    }
+
+    private void CheckGuidance()
+    {
+        bool validLoading = row.Kind switch
+        {
+            "Managed Agent" or "Custom Agent" =>
+                row.SkillLoading is null or "alwaysInclude" or "onDemand",
+            "Managed Inference" or "Custom Inference" =>
+                row.SkillLoading is null or "alwaysInclude",
+            _ => row.SkillLoading == null,
+        };
+        if (!validLoading)
+            Error("Only agents can load skills on demand.");
+    }
+
+    private void CheckFileSource()
+    {
+        if (row.FromFile && row.Kind is not ("Load Text" or "Load Skill"))
+            Error("File input requires Load Text or Load Skill.");
+        if (row.Separator != null && (row.Kind != "Load Text" || row.Separator.Length > 256))
+            Error("Load Text separators must fit within 256 characters.");
     }
 
     private bool ValidId()

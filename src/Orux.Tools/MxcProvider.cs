@@ -4,7 +4,7 @@ using Orux.Core;
 
 namespace Orux.Tools;
 
-internal abstract record ProcessInvocation;
+internal abstract record ProcessInvocation(string? Operation = null, JsonElement? Input = null);
 
 internal sealed record ProgramIdentity(string Target, string Digest);
 
@@ -17,11 +17,14 @@ internal sealed record Executable(string Path, params string[] Arguments) : Proc
         ? [Path, .. Arguments] : throw new SandboxFailure("invalid_executable");
 }
 
+internal sealed record FileRead(JsonElement Arguments)
+    : ProcessInvocation("load_files", Arguments);
+
 internal sealed record ProjectOperation(
     string Workspace,
     string Name,
     JsonElement Arguments
-) : ProcessInvocation;
+) : ProcessInvocation(Name, Arguments);
 
 internal sealed class MxcProvider(EnvironmentRegistry registry)
 {
@@ -39,7 +42,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
             throw new InvalidDataException("environment_required");
         string revision = tool is ExecutableTool executable
             ? executable.Revision() : MxcRuntime.Digest(descriptor.RequiresApproval);
-        if (tool.Resource.Revision != revision)
+        if (tool.RuntimeRevision != revision)
             throw ValueSchema.Error(descriptor.Name, "tool_runtime_revision_changed");
         cancellation.ThrowIfCancellationRequested();
         EnvironmentAccess access = invocation is ProjectOperation project
@@ -89,7 +92,6 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
     )
     {
         var program = invocation as Executable;
-        var project = invocation as ProjectOperation;
         LaunchPaths paths = PrepareLaunch(invocation, access);
         var snapshot = new
         {
@@ -116,8 +118,8 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
                 identity = program?.Identity,
                 launchFailure,
                 programs = paths.Programs,
-                operation = project?.Name,
-                arguments = project?.Arguments,
+                operation = invocation.Operation,
+                arguments = invocation.Input,
                 snapshot,
                 projectIdentity = access.Subdirectory == null ? paths.Project?.Identity : null,
                 homeIdentity = paths.Home?.Identity,

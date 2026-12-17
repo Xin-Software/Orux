@@ -65,6 +65,7 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
             if (files.Writable)
                 catalog.Register("local", "orux-local-v2");
         }
+        services.AddSingleton<IEnvironmentFiles>(new EnvironmentFiles(live, catalog));
         live.Install();
     }
 

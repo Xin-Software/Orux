@@ -47,8 +47,16 @@ public sealed class CreateContext : DynamicModuleActivity
         string input
     )
     {
-        string? message = JsonSerializer.Deserialize<string>(input);
-        JsonElement result = ContextMessages.Write([new(ChatRole.User, message)]);
+        JsonElement value = JsonSerializer.Deserialize<JsonElement>(input);
+        bool composed = value.ValueKind == JsonValueKind.Object;
+        var messages = new List<ChatMessage>();
+        if (composed && value.TryGetProperty("instructions", out JsonElement instructions))
+            messages.Add(new(ChatRole.System, instructions.GetString()));
+        JsonElement message = composed ? value.GetProperty("message") : value;
+        messages.Add(new(ChatRole.User, message.GetString()));
+        JsonElement result = ContextMessages.Write(messages);
+        if (composed)
+            result = ContextMessages.WithSkills(value, result);
         return ValueTask.FromResult((result.GetRawText(), "done"));
     }
 }
@@ -92,6 +100,7 @@ public sealed class AppendContext : DynamicModuleActivity
                     .ToArray(),
             }
         );
+        merged = ContextMessages.WithSkills(value.GetProperty("context"), merged);
         ContextContract.Validate(merged);
         return ValueTask.FromResult((merged.GetRawText(), "done"));
     }
@@ -146,6 +155,7 @@ public sealed class SelectContext : DynamicModuleActivity
         JsonElement result = JsonSerializer.SerializeToElement(
             new { messages = indices.Select(i => messages[i]).ToArray() }
         );
+        result = ContextMessages.WithSkills(value.GetProperty("context"), result);
         ContextContract.Validate(result);
         return ValueTask.FromResult((result.GetRawText(), "done"));
     }

@@ -720,7 +720,7 @@ export async function editor(root, base) {
       select(selected);
     }
   }
-  const typedEditor = () => dataEditor({field, group, button, el, rpc, base, catalog, graph, changed, simple: !advanced});
+  const typedEditor = (simple = !advanced) => dataEditor({field, group, button, el, rpc, base, catalog, graph, changed, simple});
   function types() {
     panel.replaceChildren(el("h2","Workflow and global types"));
     typedEditor().types(panel,types);
@@ -965,12 +965,57 @@ export async function editor(root, base) {
         }).catch(error=>controls.append(el("p",error.message)));
       }
     }
-    if (typed && d.inputSchema) typedEditor().binding(panel,"Activity input",d.inputSchema,r.value,v=>set("value",v),r,inspect);
+    if (typed && ["Load Text","Load Skill"].includes(r.kind)) {
+      const skill = r.kind === "Load Skill";
+      field(panel, "Source", r.fromFile ? "file" : "direct", source => {
+        r.fromFile = source === "file";
+        if (skill) delete r.value;
+        changed();
+        paint();
+        inspect();
+      }, {options:[["Direct","direct"],["From file","file"]]});
+      if (skill && !r.fromFile) {
+        const value = r.value?.value || {};
+        for (const [key, label, max] of [
+          ["name","Skill name",64], ["description","Description",1024], ["instructions","Skill instructions"]
+        ]) {
+          field(panel, label, value[key] || "", text => {
+            value[key] = text;
+            set("value", {kind:"literal", value});
+          }, {type:key === "instructions" ? "long" : "text", max});
+        }
+      } else {
+        const name = r.fromFile ? "File path or pattern" : "Text";
+        typedEditor().binding(panel, name, {type:"string"}, r.value || {kind:"template",value:""},
+          v => set("value",v), r, inspect);
+        if (r.fromFile) {
+          panel.append(el("small", "Paths start in the session working directory. Use ** to search subdirectories."));
+          if (!skill) field(panel, "Separator", r.separator ?? "\n\n", v => {
+            r.separator = v;
+            changed();
+          }, {type:"long", max:256});
+        }
+      }
+    } else if (typed && r.kind === "Create Context") {
+      const properties = r.value?.kind === "object" ? {...r.value.properties} : {message:r.value};
+      const editor = typedEditor(false);
+      for (const [key, label] of [["message","Message"],["instructions","Instructions"],["skills","Skills"]]) {
+        const schema = key === "skills" ? graph.descriptors.get("Load Skill").outputSchema : {type:"string"};
+        const value = properties[key] || {kind:"reference", source:""};
+        editor.binding(panel, label, schema, value, v => {
+          if (v.kind === "reference" && !v.source) delete properties[key];
+          else properties[key] = v;
+          set("value", {kind:"object", properties});
+        }, r, inspect);
+      }
+    } else if (typed && d.inputSchema)
+      typedEditor().binding(panel,"Activity input",d.inputSchema,r.value,v=>set("value",v),r,inspect);
     if (advanced && typed && fields.includes("model")) {
       const settings = group(panel,"Dynamic inference settings");
       rpc(base,"contracts",{design:graph.document,activity:r.id}).then(contract=>{
         if (!settings.isConnected) return;
         for (const [key,schema] of Object.entries(contract.inferenceSettings || {})) {
+          if (key === "skills" && ["Custom Inference", "Custom Agent"].includes(r.kind)) continue;
           if (r.inferenceSettings?.[key]) {
             settings.append(button("Use configured "+key,()=>{delete r.inferenceSettings[key];changed();inspect();}));
             typedEditor().binding(settings,key,schema,r.inferenceSettings[key],v=>{r.inferenceSettings[key]=v;changed();},r,inspect);
@@ -978,7 +1023,7 @@ export async function editor(root, base) {
         }
       }).catch(error=>settings.append(el("p",error.message)));
     }
-    if (typed && fields.includes("model"))
+    if (typed && fields.includes("model") && !d.inputSchema)
       typedEditor().binding(panel,"Prompt",{type:"string"},r.value,v=>set("value",v),r,inspect);
     if (typed && ["Call workflow","Loop"].includes(r.kind) && r.tools?.length) {
       const input=catalog.callables[r.tools[0]]?.input;
@@ -1039,6 +1084,10 @@ export async function editor(root, base) {
       });
       discover.disabled = !provider;
       panel.append(discover, status);
+      if (["Managed Agent", "Custom Agent"].includes(r.kind))
+        field(panel, "Skill loading", r.skillLoading || "onDemand", v => set("skillLoading", v), {
+          options:[["On demand", "onDemand"], ["Always include", "alwaysInclude"]]
+        });
       const advanced = group(panel, "Inference settings");
       if (catalog.assistantPreviews && !["Custom Inference","Custom Agent"].includes(r.kind))
         field(advanced, "Show live response", r.streamResponse, v => set("streamResponse", v), { type: "checkbox" });
@@ -1100,7 +1149,7 @@ export async function editor(root, base) {
       if (r.contextWorkflow) field(panel,"Context replacement outcome",r.contextWorkflow.outcome,outcome=>{
         r.contextWorkflow={binding:r.contextWorkflow.binding,outcome};changed();
       },{options:(catalog.callables[r.contextWorkflow.binding]?.outcomes || []).filter(o=>o.schema?.type==="context").map(o=>[o.label,o.id])});
-      panel.append(el("p","The selected workflow replaces Context before each model request. No implicit history, skills or summaries are added."));
+      panel.append(el("p","The selected workflow replaces Context before each model request. Only skills in the resulting Context reach the model."));
     }
     if (fields.includes("memory"))
       field(

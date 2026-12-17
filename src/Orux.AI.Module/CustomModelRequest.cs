@@ -6,9 +6,9 @@ using Orux.Workflows;
 
 namespace Orux.AI;
 
-public abstract partial class CustomModelActivity
+internal static class CustomTools
 {
-    private List<AITool> Declarations(ActivityExecutionContext c, WorkflowRow row)
+    internal static List<AITool> Declarations(ActivityExecutionContext c, WorkflowRow row)
     {
         Catalog catalog = c.GetRequiredService<Catalog>();
         var result = new List<AITool>();
@@ -49,6 +49,47 @@ public abstract partial class CustomModelActivity
         return result;
     }
 
+    internal static bool StageApproval(
+        ActivityExecutionContext c,
+        WorkflowRow row,
+        FunctionCallContent call,
+        string binding,
+        int index
+    )
+    {
+        ExecutionResources execution = c.GetRequiredService<Catalog>().Access.Execution;
+        IRegisteredTool? registered = execution.ResolveTool(
+            c.GetServices<IRegisteredTool>(),
+            binding
+        );
+        if (registered?.Descriptor.RequiresApproval == true)
+        {
+            JsonElement arguments = JsonSerializer.SerializeToElement(call.Arguments);
+            registered.ValidateInput(arguments);
+            string approvalKey =
+                c.Id + "/" + c.GetProperty<int>("customRound") + "/" + index + "/" + call.CallId;
+            string id = Convert.ToHexStringLower(
+                System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(approvalKey)
+                )
+            );
+            c.GetRequiredService<IToolOperations>().StageToolApproval(
+                c.ExecutionRunId(),
+                c.Id,
+                row.Id,
+                registered.Resource,
+                arguments,
+                id
+            );
+            c.SetProperty("customApproval", id);
+            return true;
+        }
+        return false;
+    }
+}
+
+public abstract partial class CustomModelActivity
+{
     internal override async ValueTask<OperationOutput> ExecuteOperation(
         ActivityExecutionContext c,
         string input
@@ -74,18 +115,19 @@ public abstract partial class CustomModelActivity
             c.GetRequiredService<WorkflowModel>().OpenClient(row, c.ExecutionRunId(), c);
         client.AuthoritativeContext = true;
         client.CompactHistory = false;
+        List<AITool> tools = CustomTools.Declarations(c, row);
         ChatResponse response = await client.GetResponseAsync(
-            ContextMessages.Read(JsonSerializer.Deserialize<JsonElement>(input)),
-            new ChatOptions { Tools = Declarations(c, row) },
+            ContextMessages.Request(input, row, tools),
+            new ChatOptions { Tools = tools },
             OperationTokens.Token(c)
         );
         if (response.Messages.Count == 0
             || response.Messages.Any(m => m.Role != ChatRole.Assistant))
             throw ValueSchema.Error("response", "Expected assistant response messages.");
-        JsonElement messages = ContextMessages.Write(response.Messages);
+        JsonElement reply = ContextMessages.Write(response.Messages);
         return new(
             JsonSerializer.Serialize(
-                new ResponseReceipt(messages, response.FinishReason?.Value),
+                new ResponseReceipt(reply, response.FinishReason?.Value),
                 WorkflowDesign.Json
             ),
             "$custom-model"

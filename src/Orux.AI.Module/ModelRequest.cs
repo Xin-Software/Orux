@@ -21,6 +21,7 @@ public abstract partial class CallableModelActivity
         WorkflowModel model = c.GetRequiredService<WorkflowModel>();
         using GuardedClient client = model.OpenClient(row, run, c);
         List<AITool> tools = ModelTools.Bind(row, c, catalog, resources, model, run);
+        ModelTools.AddSkills(tools, c);
         IReadOnlyList<ChatMessage> response;
         string? checkpoint = null;
         if (row.Kind == "Intelligent Dispatch")
@@ -93,6 +94,16 @@ public abstract partial class CallableModelActivity
 
 internal static class ModelTools
 {
+    internal static void AddSkills(List<AITool> tools, ActivityExecutionContext c)
+    {
+        if (c.GetProperty<string>("availableSkills") is { } skills)
+            SkillLoading.AddTool(
+                tools,
+                JsonSerializer.Deserialize<SkillDefinition[]>(skills)!,
+                c
+            );
+    }
+
     internal static List<AITool> Bind(
         WorkflowRow row,
         ActivityExecutionContext c,

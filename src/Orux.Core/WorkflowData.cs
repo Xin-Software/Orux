@@ -1028,8 +1028,21 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
             out CallableWorkflow? target
         ))
             return ValueSchema.Compile(JsonSerializer.SerializeToElement(target.Input.Schema()));
+        if (row.Kind == "Load Skill" && row.FromFile)
+            return Primitive("string");
+        if (row.Kind == "Create Context" && ComposedContext(row.Value))
+            return ValueSchema.Compile(ContextContract.ContextInput);
         return ActivityInput(row);
     }
+
+    private bool ComposedContext(ValueBinding? binding) => binding switch
+    {
+        { Kind: "object" } => true,
+        { Kind: "literal", Value.ValueKind: JsonValueKind.Object } => true,
+        { Kind: "reference", Source: { Length: > 0 } source } =>
+            SourceSchema(source).Type == "object",
+        _ => false,
+    };
 
     private ValueSchema? ActivityInput(WorkflowRow row)
     {

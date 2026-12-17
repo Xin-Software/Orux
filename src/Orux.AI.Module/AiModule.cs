@@ -95,6 +95,7 @@ public sealed class AiModule(params IInferenceProvider[] additionalProviders)
         services.AddSingleton<IModelDiscovery>(sp => sp.GetRequiredService<ProviderConnections>());
         var models = new Models(mode, catalog, config, providers, metadata);
         services.AddSingleton(_ => models);
+        services.AddSingleton<ModelMessages>();
         services.AddSingleton<WorkflowModel>();
         services.AddSingleton<IWorkflowModel>(sp => sp.GetRequiredService<WorkflowModel>());
     }
@@ -127,6 +128,29 @@ file static class AiActivities
                 ["result"],
                 InputSchema: ContextContract.Schema,
                 OutputSchema: ContextResults.Schema
+            )
+        );
+        JsonElement text = JsonSerializer.SerializeToElement(new { type = "string" });
+        module.AddWorkflowActivity<LoadText>(
+            new(
+                "Load Text",
+                ["text"],
+                ["done"],
+                ["text"],
+                ["text"],
+                InputSchema: text,
+                OutputSchema: text
+            )
+        );
+        module.AddWorkflowActivity<LoadSkill>(
+            new(
+                "Load Skill",
+                ["text"],
+                ["done"],
+                ["skill"],
+                ["skills"],
+                InputSchema: SkillDefinition.Schema,
+                OutputSchema: SkillDefinition.Collection
             )
         );
         module.AddWorkflowActivity<CreateContext>(

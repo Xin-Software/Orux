@@ -21,8 +21,8 @@ public abstract partial class CallableModelActivity : DynamicModuleActivity
         if (row.Kind != "Intelligent Dispatch"
             && row.Tools?.Any(t => t.StartsWith("workflow:", StringComparison.Ordinal)) != true)
             return false;
-        List<ChatMessage> messages = context.GetRequiredService<WorkflowModel>()
-            .Messages(row, input, context.ExecutionRunId());
+        List<ChatMessage> messages = await context.GetRequiredService<WorkflowModel>()
+            .Messages(row, input, context);
         await Turn(context, row, messages, 0);
         return true;
     }
