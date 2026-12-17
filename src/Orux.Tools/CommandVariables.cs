@@ -100,11 +100,12 @@ internal sealed class CommandEnvironment
             Stderr = masking.Redact(result.Stderr),
         };
 
-    internal string RedactJson(string json)
+    internal string RedactJson(string json, Func<string, JsonDocument> readOutput)
     {
         if (masking == null)
             return json;
-        using JsonDocument document = JsonDocument.Parse(json);
+        // Validate before masking can change a scalar's type. The caller checks the result too.
+        using JsonDocument document = readOutput(json);
         return JsonSerializer.Serialize(masking.Redact(document.RootElement));
     }
 }

@@ -116,6 +116,6 @@ internal sealed class ExecutableTool : GovernedTool
             {
                 Data = { ["orux.diagnostic"] = "tool_output" },
             };
-        return program.Variables.RedactJson(observation.Stdout);
+        return program.Variables.RedactJson(observation.Stdout, ReadOutput);
     }
 }

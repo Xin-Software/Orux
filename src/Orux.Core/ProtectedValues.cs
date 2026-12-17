@@ -57,11 +57,13 @@ public sealed class ProtectedValues
                 foreach (JsonProperty item in value.EnumerateObject())
                     fields[Redact(item.Name)] = Redact(item.Value);
                 return fields;
-            case JsonValueKind.Undefined:
             case JsonValueKind.Number:
             case JsonValueKind.True:
             case JsonValueKind.False:
             case JsonValueKind.Null:
+                // A scalar cannot contain a partial mask without changing its JSON type.
+                return Values.Contains(value.GetRawText()) ? "[redacted]" : value;
+            case JsonValueKind.Undefined:
             default:
                 return value;
         }
