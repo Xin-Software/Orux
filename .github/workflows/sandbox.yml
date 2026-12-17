@@ -10,6 +10,7 @@ on:
       - src/Orux.Tools/**
       - src/Orux.Hosting/Admin/EnvironmentAdministration.cs
       - tests/environments.py
+      - tests/workflow_files.py
 permissions:
   contents: read
 jobs:

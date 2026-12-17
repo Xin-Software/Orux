@@ -656,12 +656,63 @@ def main():
             for kind in ("Managed Inference", "Custom Inference", "Managed Agent", "Custom Agent", "Intelligent Dispatch"):
                 expect(page.get_by_role("button", name=kind, exact=True)).to_have_count(1)
             page.get_by_role("button", name="Custom Agent", exact=True).click()
+            loading = page.get_by_label("Skill loading", exact=True)
+            expect(loading).to_have_value("onDemand")
+            loading.select_option("alwaysInclude")
             manager=page.get_by_label("Context management workflow", exact=True)
             selected=next(value for value in manager.locator("option").evaluate_all("options => options.map(o => o.value)") if value.startswith("workflow:browser-context-manager@"))
             manager.select_option(selected)
             expect(page.get_by_label("Context replacement outcome", exact=True)).to_have_value("done")
             expect(page.get_by_label("Instructions", exact=True)).to_have_count(0)
             expect(page.get_by_label("Context management workflow", exact=True)).not_to_contain_text("browser-boundary")
+            for kind in ("Managed Inference", "Custom Inference"):
+                page.get_by_role("button", name=kind, exact=True).click()
+                expect(loading).to_have_count(0)
+            library()
+            create("browser-skills", "Project guidance", "Workflow Input and Return")
+            page.get_by_role("button", name="Load Text", exact=True).click()
+            page.get_by_label("Text", exact=True).fill("Review the change")
+            page.get_by_role("button", name="Load Skill", exact=True).click()
+            page.get_by_label("Skill name", exact=True).fill("review")
+            page.get_by_label("Source", exact=True).select_option("file")
+            path = page.get_by_label("File path or pattern", exact=True)
+            path.fill("./.agents/skills/**/SKILL.md")
+            path.press("Tab")
+            page.get_by_role("button", name="Save draft", exact=True).click()
+            expect(page.locator("#feedback")).to_contain_text("Draft saved")
+            page.reload()
+            page.locator(".drawflow-node").filter(has_text="Load Skill").click()
+            expect(path).to_have_value("./.agents/skills/**/SKILL.md")
+            if args.screenshots:
+                page.screenshot(path=args.screenshots / "load-skill.png", animations="disabled")
+            page.get_by_role("button", name="Create Context", exact=True).click()
+            def guidance_node(title):
+                return page.locator(".drawflow-node").filter(has_text=title)
+
+            for source, target in [("Workflow Input", "Load Text"), ("Load Text", "Load Skill"),
+                                   ("Load Skill", "Create Context"), ("Create Context", "Return")]:
+                guidance_node(source).click()
+                page.locator("#inspect summary").filter(has_text="done →").click()
+                page.get_by_label("Destination", exact=True).select_option(label=target)
+            page.get_by_role("button", name="Contract", exact=True).click()
+            page.locator("#inspect summary").filter(has_text="Done").click()
+            page.get_by_label("Outcome type", exact=True).select_option("context")
+
+            def bind_guidance(label, source):
+                node_id = guidance_node(source).get_attribute("data-row")
+                page.get_by_label(label + " binding", exact=True).select_option("ports." + node_id + ".done")
+
+            guidance_node("Create Context").click()
+            bind_guidance("Message", "Workflow Input")
+            bind_guidance("Instructions", "Load Text")
+            bind_guidance("Skills", "Load Skill")
+            if args.screenshots:
+                page.get_by_label("Message mode", exact=True).evaluate(
+                    "control => control.closest('label').scrollIntoView({block:'start'})")
+                page.locator("#inspect").screenshot(path=args.screenshots / "context.png", animations="disabled")
+            guidance_node("Return").click()
+            bind_guidance("Return value", "Create Context")
+            publish()
             print("Context contracts, five AI activities and compatible management assignment inspected in Chromium.")
 
             library()

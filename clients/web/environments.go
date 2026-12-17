@@ -83,6 +83,9 @@ func (a *app) saveEnvironment(w http.ResponseWriter, r *http.Request) {
 		args = append(args, workspace, access)
 	}
 	args = append(args, "--timeout="+strconv.Itoa(timeout), "--grant-environment")
+	if v("inheritGuidance") == "yes" {
+		args = append(args, "--inherit-guidance")
+	}
 	if v("allowNetwork") == "yes" {
 		args = append(args, "--allow-network")
 	}

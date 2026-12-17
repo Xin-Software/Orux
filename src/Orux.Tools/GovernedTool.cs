@@ -12,6 +12,8 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
 {
     /// <inheritdoc/>
     public abstract Resource Resource { get; }
+    internal virtual string RuntimeRevision => Resource.Revision;
+
     /// <inheritdoc/>
     public abstract ToolDescriptor Descriptor { get; }
     /// <summary>The callable schema used to validate the tool input.</summary>

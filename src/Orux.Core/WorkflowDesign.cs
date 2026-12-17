@@ -203,6 +203,9 @@ public sealed record ChildSession(
 /// <param name="ContextWorkflow">The callable used to transform Context.</param>
 /// <param name="Instructions">Managed model instructions for the activity.</param>
 /// <param name="ChildSessions">Child session assignments by callable binding.</param>
+/// <param name="SkillLoading">How an agent receives skill instructions.</param>
+/// <param name="FromFile">Read paths relative to the session directory.</param>
+/// <param name="Separator">Text inserted between matching files.</param>
 public sealed record WorkflowRow(
     string Id,
     string Title,
@@ -278,7 +281,13 @@ public sealed record WorkflowRow(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         string? Instructions = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        Dictionary<string, ChildSession>? ChildSessions = null
+        Dictionary<string, ChildSession>? ChildSessions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        string? SkillLoading = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        bool FromFile = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        string? Separator = null
 )
 {
     /// <summary>Gets whether the activity invokes a model.</summary>

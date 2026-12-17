@@ -57,10 +57,13 @@ func TestRegisterEnvironment(t *testing.T) {
 	defer a.cancel()
 	s.Config.Default = "local"
 	s.Config.Connections["local"] = profile.Connection{Endpoint: "ws://127.0.0.1:7331/v1/ws", Local: true}
-	for _, grant := range []string{"", "yes", "network"} {
+	for _, grant := range []string{"", "yes", "network", "guidance"} {
 		form := url.Values{"csrf": {"csrf"}, "name": {"dev"}, "home": {"/srv/private home"}, "timeout": {"45"}}
 		want := "--admin\nenvironment\nregister\ndev\n/srv/private home\n--timeout=45\n--grant-environment\n"
-		if grant == "network" {
+		if grant == "guidance" {
+			form.Set("inheritGuidance", "yes")
+			want += "--inherit-guidance\n"
+		} else if grant == "network" {
 			form.Set("allowNetwork", "yes")
 			want += "--allow-network\n"
 		} else if grant != "" {

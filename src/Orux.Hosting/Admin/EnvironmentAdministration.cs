@@ -146,7 +146,8 @@ internal static partial class Administration
             throw new InvalidDataException("External networking requires Linux MXC.");
         int seconds = ParseEnvironmentOptions(
             flags.Where(
-                flag => flag is not ("--grant-shell" or "--grant-environment" or "--allow-network")
+                flag => flag is not ("--grant-shell" or "--grant-environment"
+                    or "--allow-network" or "--inherit-guidance")
             ),
             workspace,
             shared,
@@ -170,6 +171,7 @@ internal static partial class Administration
             GrantEnvironment = shell || flags.Contains("--grant-environment"),
             GrantShell = shell,
             AllowNetwork = network,
+            InheritGuidance = flags.Contains("--inherit-guidance"),
         };
     }
 

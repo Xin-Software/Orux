@@ -1,6 +1,8 @@
 using System.ClientModel.Primitives;
 using System.Text.Json;
+using Elsa.Workflows;
 using Microsoft.Extensions.AI;
+using Orux.Workflows;
 using Orux.Core;
 
 namespace Orux.AI;
@@ -26,6 +28,36 @@ public static class ContextMessages
                 )
             )
             .ToArray();
+    }
+
+    internal static List<ChatMessage> Request(string input, WorkflowRow row, List<AITool> tools)
+    {
+        JsonElement context = JsonSerializer.Deserialize<JsonElement>(input);
+        List<ChatMessage> messages = Read(context).ToList();
+        SkillLoading.AddTool(
+            tools,
+            SkillLoading.Prepare(row, messages, SkillLoading.FromContext(context))
+        );
+        return messages;
+    }
+
+    internal static ChatMessage? SkillResult(
+        ActivityExecutionContext context,
+        WorkflowRow row,
+        FunctionCallContent call
+    )
+    {
+        if (call.Name != SkillLoading.ToolName || row.SkillLoading == "alwaysInclude")
+            return null;
+        SkillDefinition[] skills = SkillLoading.FromContext(
+            WorkflowValues.WorkingContext(context, row.Id)
+        );
+        if (skills.Length == 0)
+            return null;
+        string? name = call.Arguments?.TryGetValue("name", out object? arg) == true
+            ? arg?.ToString() : null;
+        string content = SkillLoading.Read(skills, name);
+        return new(ChatRole.Tool, [new FunctionResultContent(call.CallId, content)]);
     }
 
     private static AIContent ReadContent(JsonElement part) =>
@@ -61,7 +93,7 @@ public static class ContextMessages
     internal static JsonElement Append(JsonElement prefix, IEnumerable<ChatMessage> messages)
     {
         JsonElement suffix = Encode(messages);
-        return JsonSerializer.SerializeToElement(
+        JsonElement combined = JsonSerializer.SerializeToElement(
             new
             {
                 messages = prefix
@@ -70,7 +102,15 @@ public static class ContextMessages
                     .Concat(suffix.GetProperty("messages").EnumerateArray()),
             }
         );
+        return WithSkills(prefix, combined);
     }
+
+    internal static JsonElement WithSkills(JsonElement source, JsonElement result) =>
+        source.TryGetProperty("skills", out JsonElement skills)
+            ? JsonSerializer.SerializeToElement(
+                new { messages = result.GetProperty("messages"), skills }
+            )
+            : result;
 
     private static JsonElement Encode(IEnumerable<ChatMessage> messages)
     {

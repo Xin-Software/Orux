@@ -31,6 +31,13 @@ public abstract partial class CustomModelActivity
             return;
         }
         FunctionCallContent call = calls[index];
+        if (ContextMessages.SkillResult(c, row, call) is { } result)
+        {
+            Append(c, [result]);
+            c.SetProperty("customToolIndex", index + 1);
+            await ExecuteNextTool(c);
+            return;
+        }
         Catalog catalog = c.GetRequiredService<Catalog>();
         var selected = (row.Tools ?? []).Select(
             binding => new
@@ -78,31 +85,8 @@ public abstract partial class CustomModelActivity
         var tool = functions.SingleOrDefault(t => t.Function.Name == call.Name)
             ?? throw ValueSchema.Error("tool", "The response selected an unassigned tool.");
         c.SetProperty("customToolBinding", tool.Binding);
-        ExecutionResources execution = c.GetRequiredService<Catalog>().Access.Execution;
-        IRegisteredTool? registered = execution.ResolveTool(
-            c.GetServices<IRegisteredTool>(),
-            tool.Binding
-        );
-        if (registered?.Descriptor.RequiresApproval == true)
+        if (CustomTools.StageApproval(c, row, call, tool.Binding, index))
         {
-            JsonElement arguments = JsonSerializer.SerializeToElement(call.Arguments);
-            registered.ValidateInput(arguments);
-            string approvalKey =
-                c.Id + "/" + c.GetProperty<int>("customRound") + "/" + index + "/" + call.CallId;
-            string id = Convert.ToHexStringLower(
-                System.Security.Cryptography.SHA256.HashData(
-                    System.Text.Encoding.UTF8.GetBytes(approvalKey)
-                )
-            );
-            c.GetRequiredService<IToolOperations>().StageToolApproval(
-                c.ExecutionRunId(),
-                c.Id,
-                row.Id,
-                registered.Resource,
-                arguments,
-                id
-            );
-            c.SetProperty("customApproval", id);
             c.CreateBookmark(ResumeApproval);
             return;
         }

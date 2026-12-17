@@ -84,7 +84,64 @@ The provider and model belong to the activity. Dynamic settings can narrow assig
 
 Use **Create Context**, **Append Context** or **Select Context** to build or transform explicit model messages. A callable Context manager for a custom activity must return Context on the selected outcome before the model request proceeds. Custom activities take their instructions and prior messages from the supplied Context. Managed Agent history belongs to one workflow revision and activity in a session. Successful checkouts publish changes. Orux rejects model binding changes before dispatch. Managed Inference uses a single request. Leave the request ceiling blank to inherit deployment and model limits. See [managed conversation](capacity.md#managed-conversation).
 
-![Create Context accepts a literal message under Activity input.](images/context.png)
+### Load text and skills
+
+Use **Load Text** for instructions, prompt templates or documents.
+Use **Load Skill** for named guidance with a description and instructions.
+
+| Source | Load Text | Load Skill |
+|---|---|---|
+| Direct | Enter text or insert a binding. | Enter the name, description and instructions. |
+| From file | Enter a path such as `./AGENTS.md` or a pattern such as `notes/*.md`. | Enter a path or a pattern such as `./.agents/skills/**/SKILL.md`. |
+
+![Load Skill uses From file and a recursive pattern.](images/load-skill.png)
+
+Direct inputs work without an environment. For files, run the workflow in a [session with an environment](environments.md).
+Paths start in the session working directory. Use `*` within one directory or `**` across subdirectories.
+Orux rejects absolute paths and parent traversal. It skips symbolic links.
+An explicit pattern must match at least one file.
+
+Orux reads UTF-8 files in path order. **Load Text** joins them with two newlines by default.
+Change **Separator** to use different text. **Load Skill** returns an array, even for one skill.
+Use unique names. Each skill file starts with a header like this.
+
+```markdown
+---
+name: review
+description: Review a proposed change.
+---
+Check the change for errors and missing tests.
+```
+
+Use single lines for the name and description. Project skills accept quoted values and ignore extra header fields.
+Server registration requires the two fields in the order shown. The directory name must match the registered skill name.
+Each selection can contain up to 64 files. Each file must fit in one 32,000-byte page including JSON encoding.
+Large selections use multiple sandbox calls. The usual tool, value and context limits apply.
+
+#### Supply a custom activity
+
+1. Connect the loaders before **Create Context**.
+2. Set **Message** to the user input.
+3. Optionally bind **Instructions** to the **Load Text** output.
+4. Optionally bind **Skills** to the **Load Skill** output.
+5. Connect **Create Context** to **Custom Agent** or **Custom Inference**.
+
+![Create Context has separate message, instructions and skills inputs.](images/context.png)
+
+**Append Context** and **Select Context** preserve the skills. A replacement Context must supply any skills you want to keep.
+
+#### Choose when the model receives instructions
+
+Both agent activities default to **On demand**. The model sees names and descriptions.
+It can request full instructions by calling `read_skill`. Use a model with tool support.
+Select **Always include** for guidance that applies to every request.
+Both inference activities always include the full skill instructions. They have no loading selector.
+
+![Custom Agent offers a Skill loading selector.](images/skill-loading.png)
+
+Managed activities can use server skills under **Inference settings → Skills**.
+Managed Agent can also [inherit project guidance](environments.md#add-an-environment-in-the-web-client).
+A selected server skill takes precedence over an inherited skill with the same name.
 
 [Editable workflow examples](../examples/typed-workflows/README.md) · [Compatibility and development state](development.md#development-state)
 

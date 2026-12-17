@@ -13,7 +13,7 @@ internal sealed partial class WorkflowModel(
     Catalog catalog,
     Models models,
     ProviderConnections connections,
-    Skills skills,
+    ModelMessages composer,
     ISessionStore sessions,
     IResourceUse resources,
     IResourceAccounting accounting,
@@ -42,7 +42,7 @@ internal sealed partial class WorkflowModel(
     {
         string run = context.ExecutionRunId();
         using GuardedClient client = OpenClient(row, run, context);
-        List<ChatMessage> messages = Messages(row, prompt, run);
+        List<ChatMessage> messages = await Messages(row, prompt, context);
         string result;
         if (row.Kind == "Managed Inference")
         {
@@ -62,6 +62,7 @@ internal sealed partial class WorkflowModel(
             var tools = new List<AITool>();
             foreach (string grant in row.Tools ?? [])
                 tools.Add(Bind(grant, context));
+            ModelTools.AddSkills(tools, context);
             var agent = new ChatClientAgent(client, tools: tools);
             AgentSession session = await RestoreAgentSession(agent, row, context);
             result = (
@@ -159,22 +160,36 @@ internal sealed partial class WorkflowModel(
         return tool.Bind(context);
     }
 
-    internal List<ChatMessage> Messages(WorkflowRow row, string prompt, string run) =>
-        new ModelMessages(resources, skills).Messages(row, prompt, run);
+    internal Task<List<ChatMessage>> Messages(
+        WorkflowRow row,
+        string prompt,
+        ActivityExecutionContext context
+    ) => composer.Messages(row, prompt, context);
 
     internal void ValidateResult(WorkflowRow row, string result) =>
         ModelMessages.ValidateResult(catalog, row, result);
 }
 
-file sealed class ModelMessages(IResourceUse resources, Skills skills)
+internal sealed class ModelMessages(IResourceUse resources, Skills skills)
 {
-    internal List<ChatMessage> Messages(WorkflowRow row, string prompt, string run)
+    internal async Task<List<ChatMessage>> Messages(
+        WorkflowRow row,
+        string prompt,
+        ActivityExecutionContext context
+    )
     {
+        string run = context.ExecutionRunId();
+        Dictionary<string, string> files = row.Kind == "Managed Agent"
+            && context.GetServices<IEnvironmentFiles>().Any()
+            ? await LoadText.ReadFiles(context, null, row.SkillLoading != "alwaysInclude")
+            : [];
         if (row.Schema?.Count > 0)
             prompt +=
                 "\nReturn a JSON object with these field types: "
                 + JsonSerializer.Serialize(row.Schema);
         var messages = new List<ChatMessage>();
+        if (files.Remove("AGENTS.md", out string? guidance))
+            messages.Add(new(ChatRole.System, guidance));
         if (row.Instructions != null)
             messages.Add(new(ChatRole.System, row.Instructions));
         if (row.ResponseSchema is { } contract)
@@ -184,14 +199,21 @@ file sealed class ModelMessages(IResourceUse resources, Skills skills)
                 new(ChatRole.System, "Return a JSON value matching this schema: " + schema)
             );
         }
+        var assigned = new List<SkillDefinition>();
         foreach (string id in row.Skills ?? [])
         {
             resources.DemandResource(run, "skill", id);
             (Resource Resource, string Content) skill = skills.Read(id);
             resources.RecordResource(run, skill.Resource);
-            messages.Add(new(ChatRole.System, skill.Content));
+            assigned.Add(new(id, skill.Resource.Description, skill.Content));
         }
+        SkillLoading.Inherit(context, row, assigned, files);
         messages.Add(new(ChatRole.User, prompt));
+        SkillDefinition[] available = SkillLoading.Prepare(row, messages, assigned.ToArray());
+        context.SetProperty(
+            "availableSkills",
+            available.Length == 0 ? null : JsonSerializer.Serialize(available)
+        );
         return messages;
     }
 

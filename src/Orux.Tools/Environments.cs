@@ -28,6 +28,9 @@ public sealed record Sandbox(
     /// <summary>Allows outbound connections from processes in this environment.</summary>
     public bool AllowNetwork { get; init; }
 
+    /// <summary>Allows Managed Agent to use project instructions and skills.</summary>
+    public bool InheritGuidance { get; init; }
+
     internal string Network => AllowNetwork ? "outbound" : "none";
 }
 
