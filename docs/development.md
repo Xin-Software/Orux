@@ -125,23 +125,17 @@ Qualification from `clients/web`: run `go test ./...`, then `uv run --script tes
 
 ## Publish a release
 
-Pushes to `main` run qualification. Publication requires a separate request for a specific version.
+Only pull requests with the **Release** label start release builds when you merge them into `main`.
+Weekly and manual runs of **Framework qualification** run all checks without publishing.
 
 1. Set the numeric `Version` in `Directory.Build.props` to a version newer than every stable release tag.
 2. Add `docs/releases/vX.Y.Z.md` and update the [release index](releases/README.md).
-3. Land the changes on `main`.
-4. Run **Framework qualification** on `main` with the numeric version in the **release** field.
+3. Apply the **Release** label to the pull request.
+4. Merge the pull request into `main`.
 
-For example, the first Orux release used this command.
-
-```bash
-gh workflow run qualification.yml --ref main -f release=0.1.0
-```
-
-Leave the field empty to qualify without publishing.
 The workflow checks the version and notes before building.
-It verifies both installers and the six Linux archives after server, package, web and browser checks pass.
-GitHub creates the release and tag at the qualified commit.
+It verifies both installers and all six Linux archives after the server, package, web and browser checks pass.
+GitHub creates the release and tag at the merge commit.
 If an upload fails, inspect the release drafts before retrying. Never move a published tag.
 
 ## Development state
