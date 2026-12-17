@@ -1,5 +1,26 @@
 # Orux documentation
 
+## Quickstart
+
+### Linux
+
+Run these commands to install the latest Orux server and web client.
+
+```bash
+curl -fsSL https://github.com/Xin-Software/Orux/releases/latest/download/install.sh | bash
+curl -fsSL https://github.com/Xin-Software/Orux/releases/latest/download/install-web.sh | bash
+```
+
+### Windows
+
+Use **PowerShell 7** with a Linux distribution in **Windows Subsystem for Linux (WSL)**.
+These commands install the server and web client inside WSL.
+
+```powershell
+wsl.exe bash -c 'curl -fsSL https://github.com/Xin-Software/Orux/releases/latest/download/install.sh | bash'
+wsl.exe bash -c 'curl -fsSL https://github.com/Xin-Software/Orux/releases/latest/download/install-web.sh | bash'
+```
+
 ## Start here
 
 1. [Get started with Orux](getting-started.md) to set up or connect, then create and run a meeting agenda review without an AI account.
