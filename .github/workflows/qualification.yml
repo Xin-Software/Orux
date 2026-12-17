@@ -1,6 +1,6 @@
 name: Framework qualification
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
     branches: [main]
   schedule:
@@ -13,8 +13,9 @@ env:
 jobs:
   prepare:
     if: >-
-      github.event_name != 'pull_request_target' ||
+      github.event_name != 'pull_request' ||
       (github.event.pull_request.merged == true &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
        github.event.pull_request.merge_commit_sha != '' &&
        contains(github.event.pull_request.labels.*.name, 'Release'))
     runs-on: ubuntu-24.04
@@ -23,7 +24,7 @@ jobs:
         with:
           ref: ${{ env.QUALIFICATION_SHA }}
       - name: Validate the release version and notes
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
           git ls-remote --tags --refs origin 'refs/tags/v*' | python3 scripts/check-release.py
@@ -190,7 +191,7 @@ jobs:
           python clients/web/tests/browser.py "$web" tests/qualification/ModuleAuthoring/bin/Debug/net11.0/ModuleAuthoring --tls-gateway "$RUNNER_TEMP/tls-gateway" --tool-fixtures
           python clients/web/tests/browser.py "$web" tests/qualification/ModuleAuthoring/bin/Debug/net11.0/ModuleAuthoring --module
   release:
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request'
     needs: [qualification, packaged, web, web-browser]
     runs-on: ubuntu-24.04
     permissions:
