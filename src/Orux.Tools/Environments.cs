@@ -222,7 +222,7 @@ public sealed record EnvironmentRegistry(
             );
         }
         int maximum = Environments.Values.Max(e => e.TimeoutSeconds);
-        var provider = new MxcProvider(this);
+        var provider = new MxcProvider(this, state);
         var shell = new ShellTool(approval, maximum);
         yield return new ExecutableTool(provider, secrets ?? catalog.Secrets, maximum, shell);
         foreach (ExecutableDefinition definition in ExecutableDefinition.Read(state))

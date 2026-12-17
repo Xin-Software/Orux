@@ -30,8 +30,8 @@ with tempfile.TemporaryDirectory() as temp:
         "TEST_SECRET": "private",
     }
 
-    def admin(*args):
-        return subprocess.check_output([HOST, "--admin", *args], env=env, text=True)
+    def admin(*args, value=None):
+        return subprocess.check_output([HOST, "--admin", *args], env=env, text=True, input=value)
 
     admin("setup", "--non-interactive")
     config_path = root / "config/orux/config.toml"
@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory() as temp:
     programs.mkdir()
     program = programs / "calculate"
     program.write_text("""#!/usr/bin/python3 -I
-import json, sys
+import json, os, sys
 from pathlib import Path
 try:
     Path(__file__).with_name("forbidden").touch()
@@ -76,7 +76,7 @@ except OSError as error:
     assert error.errno == 30
 else:
     sys.exit(2)
-print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
+print(json.dumps({"count": len(sys.argv[2]), "padding": os.getenv("DEMO_TOKEN", "x" * 1500)}))
 """)
     program.chmod(0o700)
     with socket.socket() as sock:
@@ -172,12 +172,32 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
             "workflow/manage/tool-test-session", tool="shell", environmentId="live"
         )["sessionId"]
         assert run(session, command="echo ready")["stdout"].strip() == "ready"
+        admin("environment", "set", "live", "DEMO_URL", value="one & two")
+        assert run(session, command='printf %s "$DEMO_URL"')["stdout"] == "one & two"
+        admin("environment", "set", "live", "DEMO_URL", value="updated")
+        assert run(session, command='printf %s "$DEMO_URL"')["stdout"] == "updated"
+        admin("environment", "unset", "live", "DEMO_URL")
+        assert run(session, command='echo "${DEMO_URL-unset}"')["stdout"].strip() == "unset"
+        token = secrets.token_hex(20)
+        admin("environment", "set", "live", "DEMO_TOKEN", "--sensitive", value=token)
+        listing = admin("environment", "list")
+        assert token not in listing
+        assert json.loads(listing)["variables"]["live"] == {"DEMO_TOKEN": True}
+        result = run(session, command='echo "${#DEMO_TOKEN} $DEMO_TOKEN"; echo "$DEMO_TOKEN" >&2')
+        assert result["stdout"].strip() == "40 [redacted]" and token not in str(result)
+        for key in ("PATH", "ORUX_RUNTIME", "BASH_ENV", "bad-key"):
+            try:
+                admin("environment", "set", "live", key, value="override")
+            except subprocess.CalledProcessError:
+                continue
+            raise AssertionError(f"accepted invalid name {key}")
         network = root / "network"
         network.mkdir()
         admin("environment", "register", "online", str(network), "--grant-shell", "--allow-network")
         online = rpc(
             "workflow/manage/tool-test-session", tool="shell", environmentId="online"
         )["sessionId"]
+        assert run(online, command='echo "${DEMO_TOKEN-unset}"')["stdout"].strip() == "unset"
         check_network(session, online)
         check = """set -e
 test ! -e /run/docker.sock
@@ -349,6 +369,9 @@ cat /etc/resolv.conf"""
         receipt, = rpc("execution/tools", executionId=rid)["items"]
         assert receipt["settled"] and receipt["process"]["error"] == "executable_unavailable"
         assert run(tool("calculate"), text="test") == {"count": 4, "padding": "x" * 1500}
+        admin("environment", "set", "dev", "DEMO_TOKEN", "--sensitive", value='demo"token')
+        assert run(tool("calculate"), text="test") == {"count": 4, "padding": "[redacted]"}
+        admin("environment", "unset", "dev", "DEMO_TOKEN")
         kind = next(b["kind"] for b in rpc("workflow/manage/list")["blocks"]
                     if b["kind"].endswith("InvokeTool"))
         step = dict(id="work", title="Count", kind=kind, text="", configuration={"tool":"calculate"},

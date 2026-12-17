@@ -116,6 +116,45 @@ An explicit `access.grants` list takes precedence over the default policy.
 The form cannot change that list or grant project access.
 Remote connections cannot register directories.
 
+### Set environment variables
+
+Shell and registered executables receive the current variables when each command starts.
+Changes apply to existing sessions without a server restart.
+Running commands keep their original values.
+
+**Every workflow that can run commands in this environment can read these values.**
+Use a separate environment if workflows need different credentials.
+
+1. On the local workstation, open **Resources → Environments**.
+2. Expand **Environment variables** on the environment card.
+3. Enter a name and value.
+4. Select **Sensitive** for credentials.
+5. Select **Add or replace variable**.
+
+![The dev environment shows a sensitive RELYX_API_KEY and the form for adding RELYX_URL.](images/environment-variables.png)
+
+To replace a value, enter the same name and select the appropriate masking setting again.
+Select **Remove** beside a name to delete it.
+Orux shows the names and masking settings only.
+
+Names can contain uppercase letters, digits and underscores. The first character cannot be a digit.
+Orux reserves runtime settings such as `HOME`, `PATH`, `PYTHONPATH` and `ORUX_RUNTIME`.
+Each environment can store up to 16 KiB of variable data, including JSON formatting.
+
+The command line reads values from standard input. Use `printf` to avoid a trailing newline.
+
+```sh
+printf %s 'https://relyx.example.com' | orux environment set dev RELYX_URL
+printf %s "$RELYX_API_KEY" | orux environment set dev RELYX_API_KEY --sensitive
+orux environment list
+orux environment unset dev RELYX_API_KEY
+```
+
+Orux stores values in plaintext in private files under the server state directory.
+Protect these files and their backups.
+**Sensitive** masks exact matches in command output, including Shell previews.
+Commands can still copy, transform or transmit values. Keep credentials out of prompts and command text.
+
 ### Register an environment at the command line
 
 Run the commands as the service account.

@@ -28,7 +28,14 @@ The local administrator serializes environment registrations and replaces the re
 HTTP requests and WebSocket messages trigger a check for new entries.
 Orux publishes the environment resources and tool implementations together.
 The server retains its previous catalog if validation fails.
-Updates and removals still require an offline server.
+Changes to existing registrations and their removal still require an offline server.
+
+The local administrator can change [environment variables](../environments.md#set-environment-variables) while the server runs.
+Orux stores them separately from the registry and reads them at each executable launch.
+Changes do not alter the environment revision or invalidate pending approvals.
+The launcher supplies values only to Shell and registered executables, including delegated commands in that environment.
+The runtime snapshot excludes these values.
+Orux masks sensitive output per invocation before it records results or stores output artifacts.
 
 SQLite records the execution resource keys with each catalog change.
 After a restart, Orux reconstructs the previous policy fingerprint with the current resource revisions.

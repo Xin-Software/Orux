@@ -215,6 +215,7 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("POST /connections/{action}", a.connection)
 	mux.HandleFunc("GET /s/{server}/{area}", a.workspace)
 	mux.HandleFunc("POST /s/{server}/environments", a.saveEnvironment)
+	mux.HandleFunc("POST /s/{server}/environments/variables", a.saveVariable)
 	mux.HandleFunc("POST /s/{server}/providers", a.saveProvider)
 	mux.HandleFunc("POST /s/{server}/action/{action}", a.action)
 	mux.HandleFunc("POST /s/{server}/editor/{action}", a.editorRPC)

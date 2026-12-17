@@ -377,6 +377,30 @@
         <h3>{{ .id }}{{ if eq $.ResourceType "type" }} · revision {{ .revision }}{{ if .retired }} · retired{{ end }}{{ end }}</h3>
         <p>{{ .description }}</p>
         {{ if .capabilities }}<details><summary>Capability details</summary><pre>{{ pretty .capabilities }}</pre></details>{{ end }}
+        {{ if and (eq .type "environment") $.EnvironmentSetup.Local }}
+          {{ $id := .id }}
+          <details {{ if eq $id $.EnvironmentSetup.Editing }}open{{ end }}>
+            <summary>Environment variables</summary>
+            <small>Every command here can read these values. Select Sensitive to mask exact matches in command output.</small>
+            {{ range $key, $sensitive := index $.EnvironmentSetup.Variables $id }}
+              <form method="post" action="{{ $.Base }}/environments/variables" class="actions">
+                {{ template "csrf" $ }}
+                <input type="hidden" name="name" value="{{ $id }}" />
+                <input type="hidden" name="key" value="{{ $key }}" />
+                <code>{{ $key }}</code>{{ if $sensitive }} <small>Sensitive</small>{{ end }}
+                <button name="action" value="unset" aria-label="Remove {{ $key }}">Remove</button>
+              </form>
+            {{ end }}
+            <form method="post" action="{{ $.Base }}/environments/variables" autocomplete="off">
+              {{ template "csrf" $ }}
+              <input type="hidden" name="name" value="{{ $id }}" />
+              <label>Variable name<input required name="key" maxlength="128" pattern="[A-Z_][A-Z0-9_]*" placeholder="RELYX_API_KEY" /></label>
+              <label>Value<input required name="value" type="password" autocomplete="new-password" maxlength="16384" /></label>
+              <label><input type="checkbox" name="sensitive" value="yes" /> Sensitive</label>
+              <button name="action" value="set" class="primary">Add or replace variable</button>
+            </form>
+          </details>
+        {{ end }}
         {{ if .testBinding }}
           <a href="{{ $.Base }}/sessions?tool={{ .testBinding }}">Test tool</a>
         {{ end }}
