@@ -62,17 +62,20 @@ public sealed class ProtectedValues
             case JsonValueKind.False:
             case JsonValueKind.Null:
                 // A scalar cannot contain a partial mask without changing its JSON type.
-                return Values.Contains(value.GetRawText()) ? "[redacted]" : value;
+                return ContainsSecret(value.GetRawText()) ? "[redacted]" : value;
             case JsonValueKind.Undefined:
             default:
                 return value;
         }
     }
 
+    private bool ContainsSecret(string input) =>
+        Values.Any(secret => input.Contains(secret, StringComparison.Ordinal));
+
     /// <summary>Rejects input containing a registered protected string.</summary>
     public void Reject(string input)
     {
-        if (Values.Any(secret => input.Contains(secret, StringComparison.Ordinal)))
+        if (ContainsSecret(input))
             throw new ApiError(422, "credential_input_rejected");
     }
 }

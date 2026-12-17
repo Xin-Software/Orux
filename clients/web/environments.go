@@ -132,7 +132,8 @@ func (a *app) saveVariable(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	cmd := admin.command(ctx, args...)
 	if action == "set" {
-		cmd.Stdin = strings.NewReader(r.PostFormValue("value"))
+		// HTML forms send textarea line breaks as CRLF.
+		cmd.Stdin = strings.NewReader(strings.ReplaceAll(r.PostFormValue("value"), "\r\n", "\n"))
 	}
 	if err := cmd.Run(); err != nil {
 		http.Redirect(w, r, dest+"variable-error", http.StatusSeeOther)

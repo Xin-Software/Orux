@@ -127,7 +127,7 @@ Use a separate environment if workflows need different credentials.
 
 1. On the local workstation, open **Resources → Environments**.
 2. Expand **Environment variables** on the environment card.
-3. Enter a name and value.
+3. Enter a name and value. The editor accepts multiple lines. Select **Show value** to check the text.
 4. Select **Sensitive** for credentials.
 5. Select **Add or replace variable**.
 
@@ -153,6 +153,8 @@ orux environment unset dev RELYX_API_KEY
 Orux stores values in plaintext in private files under the server state directory.
 Protect these files and their backups.
 **Sensitive** masks exact matches in command output, including Shell previews.
+If a number or Boolean contains a sensitive value, Orux masks the whole field.
+The tool fails if the masked field violates its output contract.
 Commands can still copy, transform or transmit values. Keep credentials out of prompts and command text.
 
 ### Register an environment at the command line

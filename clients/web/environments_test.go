@@ -94,7 +94,7 @@ func TestSaveEnvironmentVariable(t *testing.T) {
 	a, server := localEnvironmentApp(t)
 	form := url.Values{
 		"csrf": {"csrf"}, "name": {"dev"}, "key": {"API_TOKEN"},
-		"value": {"private & value"}, "sensitive": {"yes"}, "action": {"set"},
+		"value": {"first line\r\nprivate & value\r\n"}, "sensitive": {"yes"}, "action": {"set"},
 	}
 	submit := func() int {
 		r := httptest.NewRequest("POST", "http://"+a.host+"/s/local/environments/variables", strings.NewReader(form.Encode()))
@@ -109,7 +109,7 @@ func TestSaveEnvironmentVariable(t *testing.T) {
 	}
 	args, _ := os.ReadFile(server + ".args")
 	input, _ := os.ReadFile(server + ".input")
-	if string(args) != "--admin\nenvironment\nset\ndev\nAPI_TOKEN\n--sensitive\n" || string(input) != form.Get("value") {
+	if string(args) != "--admin\nenvironment\nset\ndev\nAPI_TOKEN\n--sensitive\n" || string(input) != "first line\nprivate & value\n" {
 		t.Fatal("expected the environment variable value on standard input only")
 	}
 	a.store.Config.Connections["local"] = profile.Connection{Endpoint: "ws://127.0.0.1:7331/v1/ws"}
@@ -126,5 +126,8 @@ func TestEnvironmentVariables(t *testing.T) {
 	render(w, httptest.NewRequest("GET", "/", nil), p)
 	if !strings.Contains(w.Body.String(), `action="/s/local/environments/variables"`) {
 		t.Fatal("missing variable editor on local environment")
+	}
+	if !strings.Contains(w.Body.String(), `<textarea name="value"`) {
+		t.Fatal("variable editor must accept multiline values")
 	}
 }

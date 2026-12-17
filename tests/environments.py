@@ -389,9 +389,9 @@ cat /etc/resolv.conf"""
         rpc("workflow/manage/publish", id="measure", revision=rev)
         measure = rpc("session/start", workflow="measure", environmentId="dev")["sessionId"]
         assert run(measure, text="hello") == 5
-        for name, value in [("pin", "123456"), ("flag", "true")]:
+        for name, value in [("pin", "123456"), ("flag", "true"), ("pin", "2345")]:
             session = tool(name)
-            assert run(session) == json.loads(value)
+            assert run(session) == (123456 if name == "pin" else True)
             admin("environment", "set", "dev", "PRIVATE_VALUE", "--sensitive", value=value)
             rid = submit(session, {})
             settled(rid, "failed")

@@ -395,7 +395,8 @@
               {{ template "csrf" $ }}
               <input type="hidden" name="name" value="{{ $id }}" />
               <label>Variable name<input required name="key" maxlength="128" pattern="[A-Z_][A-Z0-9_]*" placeholder="RELYX_API_KEY" /></label>
-              <label>Value<input required name="value" type="password" autocomplete="new-password" maxlength="16384" /></label>
+              <label>Value<textarea name="value" required rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="16384"></textarea></label>
+              <label><input type="checkbox" class="show-variable" /> Show value</label>
               <label><input type="checkbox" name="sensitive" value="yes" /> Sensitive</label>
               <button name="action" value="set" class="primary">Add or replace variable</button>
             </form>

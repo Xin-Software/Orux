@@ -166,6 +166,10 @@ a.listrow:hover, a.listrow[aria-current] { background: var(--wash); }
 label { display: block; font-weight: 500; font-size: .875rem; margin: .65rem 0; }
 input, select, textarea { display: block; width: 100%; min-width: 0; color: var(--ink); background: var(--canvas); border: 1px solid var(--edge); border-radius: 0; padding: .45rem .55rem; margin-top: .25rem; }
 textarea { min-height: 4.5rem; resize: vertical; }
+form:has(.show-variable:not(:checked)) textarea { -webkit-text-security: disc; }
+@supports not (-webkit-text-security: disc) {
+  form:has(.show-variable:not(:checked)) textarea { color: transparent; caret-color: var(--ink); }
+}
 input[type="checkbox"] { display: inline; width: auto; accent-color: var(--accent); }
 button, .primary { display: inline-block; border: 1px solid var(--edge); background: var(--surface); color: var(--ink); padding: .4rem .7rem; cursor: pointer; border-radius: 0; font-size: .9rem; font-weight: 500; }
 button:hover { background: var(--wash); border-color: var(--accent); }
