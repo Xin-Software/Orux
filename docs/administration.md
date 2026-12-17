@@ -6,6 +6,23 @@ Use [Get started with Orux](getting-started.md#install-on-linux) for the first i
 
 Before upgrading a server with existing sessions, read the [database upgrade requirements](environments.md#upgrading). Earlier builds with different ledger owners require fresh state. Preserve the original state and workspaces.
 
+## Linux sandbox packages
+
+The installer checks for Bubblewrap, slirp4netns, util-linux, iproute, iptables, system CA certificates and Python 3.12 or later.
+Interactive installation offers to install missing packages through APT or DNF.
+Run the installer as your normal account. Only the package manager uses sudo.
+The distribution manages updates to these shared packages. Uninstalling Orux leaves them in place.
+
+For unattended installation, pass `--install-dependencies` with sudo access, or `--skip-dependencies` to manage packages yourself.
+Without either flag, unattended installations report missing packages and continue.
+Run `orux update --install-dependencies` to repeat setup, including on the current version.
+The `--check` option never installs packages.
+
+Use a distribution with a suitable system Python, such as Debian 13, Ubuntu 24.04 or Fedora 43.
+The kernel and host security policy must permit unprivileged user and network namespaces.
+The installer warns if the namespace check fails. It leaves AppArmor and kernel policies unchanged.
+Package installation alone cannot override administrator restrictions.
+
 ## Run Orux as a background service
 
 On Linux with a systemd user manager, the installer registers a user service. Stop any foreground copy with **Ctrl+C**, then run:

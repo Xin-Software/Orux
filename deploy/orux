@@ -48,7 +48,7 @@ orux provider list [--json] | show NAME [--json] | test NAME [--json] | remove N
 orux config validate | edit [--resume DRAFT] | migrate-env FILE' ;;
             auth) echo 'orux auth login NAME [--stdin] | logout NAME [--yes] | list | status | set REF [--stdin]' ;;
             models) echo 'orux models list|refresh [--provider CONNECTION] [--json]' ;;
-            update) echo 'orux update [--check] [--version vX.Y.Z]' ;;
+            update) echo 'orux update [--check] [--version vX.Y.Z] [--install-dependencies|--skip-dependencies]' ;;
             status) echo 'orux status [--json] · inspect the installation, service and workflow activity' ;;
             *) help ;;
         esac

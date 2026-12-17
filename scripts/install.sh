@@ -5,12 +5,15 @@ die() { echo "orux installer: $*" >&2; exit 1; }
 version=latest
 profile=
 check=false
+dependencies=ask
 while (($#)); do
     case "$1" in
+        --install-dependencies) dependencies=install; shift ;;
+        --skip-dependencies) dependencies=skip; shift ;;
         --check) check=true; shift ;;
         --version) version=${2:?Specify a version}; shift 2 ;;
         --profile) profile=${2:?Specify ai or core}; shift 2 ;;
-        --help) echo 'Usage: install.sh [--version vX.Y.Z] [--profile ai|core] [--check]'; exit 0 ;;
+        --help) echo 'Usage: install.sh [--version vX.Y.Z] [--profile ai|core] [--check] [--install-dependencies|--skip-dependencies]'; exit 0 ;;
         *) die "Unknown option $1" ;;
     esac
 done
@@ -72,10 +75,19 @@ fi
 version=v${version#v}
 [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'Expected a stable release vX.Y.Z.'
 echo "Selected release: $version ($profile)"
+prepare_sandbox() {
+    if ! $check && [[ $dependencies != skip && -f "$1/deploy/sandbox-dependencies.sh" ]]; then
+        bash "$1/deploy/sandbox-dependencies.sh" "$dependencies"
+    fi
+}
 if [[ -f "$library/current/VERSION" ]]; then
     prior=$(<"$library/current/VERSION")
     echo "Installed version: $prior"
-    if [[ $version == "$prior" && ! -f "$metadata/activation-pending" ]]; then echo "$version ($profile) is installed."; exit 0; fi
+    if [[ $version == "$prior" && ! -f "$metadata/activation-pending" ]]; then
+        prepare_sandbox "$library/current"
+        echo "$version ($profile) is installed."
+        exit 0
+    fi
     [[ $(printf '%s\n' "$prior" "$version" | sort -V | tail -1) == "$version" ]] || die 'Downgrade requires an explicit database restore.'
 fi
 if $check; then echo "Installation available. Run orux update to install."; exit 0; fi
@@ -129,6 +141,7 @@ if command -v systemctl >/dev/null && systemctl --user show-environment >/dev/nu
     systemd=true
     if systemctl --user is-active --quiet orux.service; then running=true; fi
 elif [[ -f "$unit" ]]; then die 'Cannot determine the running state of the registered user service.'; fi
+prepare_sandbox "$release"
 mkdir -p "$bindir" "$data" "$conf" "$data"/{skills,workflows,workspaces}
 target=$library/versions/$version-$profile
 # A failed activation can be retried using the same verified immutable release.
