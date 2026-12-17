@@ -125,7 +125,8 @@ Qualification from `clients/web`: run `go test ./...`, then `uv run --script tes
 
 ## Publish a release
 
-Only pull requests with the **Release** label start release builds when you merge them into `main`.
+Merge a pull request with the **Release** label into `main` to start a release build.
+Use a branch in this repository. GitHub gives fork pull requests a read-only token, so Orux skips those releases.
 Weekly and manual runs of **Framework qualification** run all checks without publishing.
 
 1. Set the numeric `Version` in `Directory.Build.props` to a version newer than every stable release tag.
