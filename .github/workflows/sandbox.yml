@@ -1,0 +1,28 @@
+name: Linux sandbox
+on:
+  pull_request:
+    paths:
+      - .github/workflows/sandbox.yml
+      - .github/scripts/qualify-*.sh
+      - Directory.Packages.props
+      - src/Orux.Tools/**
+      - src/Orux.Hosting/Admin/EnvironmentAdministration.cs
+      - tests/environments.py
+permissions:
+  contents: read
+jobs:
+  environments:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install websocket-client==1.9.0
+      - run: bash .github/scripts/qualify-sandbox.sh
+      - run: dotnet build src/Orux.AI
+      - run: bash .github/scripts/qualify-environments.sh
