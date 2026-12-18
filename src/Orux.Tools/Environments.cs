@@ -31,6 +31,9 @@ public sealed record Sandbox(
     /// <summary>Allows Managed Agent to use project instructions and skills.</summary>
     public bool InheritGuidance { get; init; }
 
+    /// <summary>Allows Shell to use the service account's GitHub CLI login.</summary>
+    public bool InheritGitHubAuth { get; init; }
+
     internal string Network => AllowNetwork ? "outbound" : "none";
 }
 
@@ -213,7 +216,9 @@ public sealed record EnvironmentRegistry(
                     env.Id,
                     1,
                     env.Revision,
-                    "Persistent Python and shell environment"
+                    env.InheritGitHubAuth
+                        ? "Shell inherits the server account’s GitHub CLI authentication."
+                        : "Persistent Python and shell environment"
                 )
                 {
                     Capabilities = policy,

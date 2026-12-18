@@ -198,13 +198,15 @@ internal static partial class Administration
         string[] flags = args.Skip(4 + options).ToArray();
         bool shell = flags.Contains("--grant-shell");
         bool network = flags.Contains("--allow-network");
-        if (network && !OperatingSystem.IsLinux())
-            throw new InvalidDataException("External networking requires Linux MXC.");
+        bool github = flags.Contains("--inherit-github-auth");
+        ValidateNetwork(network, github);
+        string[] switches =
+        [
+            "--grant-shell", "--grant-environment", "--allow-network",
+            "--inherit-guidance", "--inherit-github-auth",
+        ];
         int seconds = ParseEnvironmentOptions(
-            flags.Where(
-                flag => flag is not ("--grant-shell" or "--grant-environment"
-                    or "--allow-network" or "--inherit-guidance")
-            ),
+            flags.Where(flag => !switches.Contains(flag)),
             workspace,
             shared,
             programs
@@ -227,8 +229,17 @@ internal static partial class Administration
             GrantEnvironment = shell || flags.Contains("--grant-environment"),
             GrantShell = shell,
             AllowNetwork = network,
+            InheritGitHubAuth = github,
             InheritGuidance = flags.Contains("--inherit-guidance"),
         };
+    }
+
+    private static void ValidateNetwork(bool network, bool github)
+    {
+        if (github && !network)
+            throw new InvalidDataException("GitHub authentication requires --allow-network.");
+        if (network && !OperatingSystem.IsLinux())
+            throw new InvalidDataException("External networking requires Linux MXC.");
     }
 
     private static int ParseEnvironmentOptions(

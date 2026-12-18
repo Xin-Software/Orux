@@ -135,6 +135,14 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": os.getenv("DEMO_TOKEN", 
             time.sleep(0.025)
         raise RuntimeError("run timeout")
 
+    def settled(rid, expected):
+        for _ in range(300):
+            status = rpc("run/get", runId=rid)
+            if status["state"] == expected and not status["checkout"]["held"]:
+                return status
+            time.sleep(0.04)
+        raise AssertionError(status)
+
     def connect(session, address, port):
         command = f"""python -c 'import socket; socket.create_connection(("{address}", {port}), 2)'"""
         return run(session, command=command)["exitCode"] == 0
@@ -155,6 +163,16 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": os.getenv("DEMO_TOKEN", 
             connection.close()
             assert not connect(online, "127.0.0.1", port)
 
+    # Stand in for the service account's CLI without accessing the user's keyring.
+    gh = root / "gh"
+    credential = root / "credential"
+    gh.write_text("""#!/bin/sh
+test "$*" = "auth token --hostname github.com" || exit 1
+test -z "$GH_TOKEN$GITHUB_TOKEN" || exit 2
+cat "${0%/*}/credential"
+""")
+    gh.chmod(0o700)
+    env.update(PATH=str(root) + ":" + env["PATH"], GH_TOKEN="ambient", GITHUB_TOKEN="ambient")
     live = root / "live"
     live.mkdir()
     start()
@@ -193,10 +211,24 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": os.getenv("DEMO_TOKEN", 
             raise AssertionError(f"accepted invalid name {key}")
         network = root / "network"
         network.mkdir()
-        admin("environment", "register", "online", str(network), "--grant-shell", "--allow-network")
+        try:
+            admin("environment", "register", "online", str(network), "--inherit-github-auth")
+        except subprocess.CalledProcessError:
+            pass
+        else:
+            raise AssertionError("GitHub authentication implicitly enabled networking")
+        admin("environment", "register", "online", str(network), "--grant-shell",
+              "--allow-network", "--inherit-github-auth")
         online = rpc(
             "workflow/manage/tool-test-session", tool="shell", environmentId="online"
         )["sessionId"]
+        assert run(session, command='echo "${GH_TOKEN-unset}"')["stdout"].strip() == "unset"
+        for length in (20, 24):
+            secret = secrets.token_hex(length)
+            credential.write_text(secret + "\n")
+            result = run(online, command='echo "${#GH_TOKEN} $GH_TOKEN"; echo "$GH_TOKEN" >&2')
+            assert result["stdout"].strip() == f"{length * 2} [redacted]"
+            assert secret not in str(result) and secret not in admin("environment", "list")
         assert run(online, command='echo "${DEMO_TOKEN-unset}"')["stdout"].strip() == "unset"
         check_network(session, online)
         check = """set -e
@@ -221,12 +253,19 @@ cat /etc/resolv.conf"""
         snapshot = 'python -c "import orux; print(orux.runtime()[\'network\'])"'
         assert run(online, command=snapshot)["stdout"].strip() == "outbound"
         assert run(session, command=snapshot)["stdout"].strip() == "none"
+        credential.unlink()
+        rid = submit(online, {"command": "touch unexpected"})
+        settled(rid, "failed")
+        receipt, = rpc("execution/tools", executionId=rid)["items"]
+        assert receipt["process"]["error"] == "github_auth_unavailable", receipt
+        assert not (network / "unexpected").exists()
         admin("environment", "register", "hidden", str(home))
         assert "environment/hidden" not in rpc("workflow/manage/list")["resources"]
     finally:
         stop()
     admin("environment", "update", "online", str(network), "--grant-shell")
-    assert not json.loads(admin("environment", "list"))["environments"]["online"]["allowNetwork"]
+    updated = json.loads(admin("environment", "list"))["environments"]["online"]
+    assert not updated["allowNetwork"] and not updated["inheritGitHubAuth"]
     admin("environment", "retire", "online")
     admin("environment", "retire", "private")
     admin("environment", "retire", "hidden")
@@ -243,14 +282,9 @@ cat /etc/resolv.conf"""
     register("--programs=" + str(programs))
     isolated = root / "isolated"
     isolated.mkdir()
-    admin("environment", "register", "isolated", str(isolated))
-    def settled(rid, expected):
-        for _ in range(300):
-            status = rpc("run/get", runId=rid)
-            if status["state"] == expected and not status["checkout"]["held"]:
-                return status
-            time.sleep(0.04)
-        raise AssertionError(status)
+    # Registered programs must still run without a GitHub login.
+    admin("environment", "register", "isolated", str(isolated),
+          "--allow-network", "--inherit-github-auth")
 
     def requires_environment(name, arguments, expected):
         try:
@@ -368,6 +402,9 @@ cat /etc/resolv.conf"""
         assert "unassigned" not in names
         descriptor = next(d["capabilities"] for d in available if d["id"] == "calculate")
         assert descriptor["outputSchema"] == output, descriptor
+        isolated_print = rpc("workflow/manage/tool-test-session", tool="print_value",
+                             environmentId="isolated")["sessionId"]
+        assert run(isolated_print, text="hello", count=2)["stdout"] == "hello:2"
         unavailable = rpc("workflow/manage/tool-test-session", tool="calculate",
                           environmentId="isolated")["sessionId"]
         rid = submit(unavailable, {"text": "test"})

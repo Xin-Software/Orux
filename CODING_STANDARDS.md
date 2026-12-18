@@ -66,7 +66,9 @@ offer type-level tests. The current constraints need only project information an
 See [the architecture reference](docs/architecture.md) for the design.
 
 The Roslyn rule `ORUX007` checks resolved process calls, MXC access, receipt settlement and workflow entry points.
-Only offline storage inspection and the interactive configuration editor start host processes.
+Offline storage inspection and the interactive configuration editor can start host processes.
+The only other exception is `GitHubAuthentication.Read` for Shell environments that enable GitHub authentication.
+It can run only `gh auth token --hostname github.com` with fixed arguments.
 Only governed tool dispatch can submit process requests. Host routes admit root runs.
 Native containment tests inspect the backend directly. Ledger tests and Elsa probes exercise admission and scheduling directly.
 These checks cover repository C# code. Review reflection, native calls and third-party extensions separately.
