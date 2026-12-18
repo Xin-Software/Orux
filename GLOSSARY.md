@@ -1,6 +1,6 @@
 # Project context
 
-Describe this context and why it exists.
+Orux is a browser workspace for building and running workflows. Workflows combine automated tasks, AI assistance, and human review. See the [README](README.md) and [documentation](docs/README.md) for guides and references.
 
 ## Language
 
