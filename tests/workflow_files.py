@@ -2,12 +2,13 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 from workflow_invocation import ROOT, host, publish, finish, row, route, ret, ref, typed_graph
 
 
-def prepare(state):
+def prepare(state, binary):
     root = state.parent
     home = root/(state.name + '-home')
     home.mkdir(mode=0o700)
@@ -24,18 +25,17 @@ def prepare(state):
         (other/'SKILL.md').write_text(
             f'---\nname: extra-{index}\ndescription: Check Unicode\n---\n' + 'é'*6000)
     env = dict(os.environ, ORUX_STATE=str(state), XDG_CONFIG_HOME=str(root/'config'))
-    binary = ROOT/'src/Orux.AI/bin/Debug/net11.0/Orux.AI'
     for args in [('setup', '--non-interactive'), ('environment', 'register', 'lab', str(home),
                                                    '--grant-environment', '--inherit-guidance')]:
         subprocess.run([binary, '--admin', *args], env=env, check=True)
 
 
-def exercise():
+def exercise(binary):
     with tempfile.TemporaryDirectory() as tmp:
         state = Path(tmp)/'state'
         state.mkdir(mode=0o700)
-        prepare(state)
-        with host(state, True) as api:
+        prepare(state, binary)
+        with host(state, True, binary=binary) as api:
             load = dict(row('load', 'Load Text', '', [route('done', 'Done', 'ret')]),
                         value=ref('ports.entry.done'), fromFile=True, separator='|')
             publish(api, typed_graph('file-text', [load, ret('ret', 'ports.load.done')]))
@@ -67,5 +67,6 @@ def exercise():
 
 if __name__ == '__main__':
     from workflow_context import skill_requests
-    exercise()
-    skill_requests(prepare)
+    binary = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT/'src/Orux.AI/bin/Debug/net11.0/Orux.AI'
+    exercise(binary)
+    skill_requests(prepare, binary=binary)

@@ -280,7 +280,7 @@ def skill_context():
         assert finish(api, rid)['result'] == dict(context('Review'), skills=[skill])
 
 
-def skill_requests(prepare_environment=None):
+def skill_requests(prepare_environment=None, *, binary=None):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Thread
     from workflow_invocation import typed_graph
@@ -318,7 +318,7 @@ def skill_requests(prepare_environment=None):
         if inherit:
             state = state / "state"
             state.mkdir(mode=0o700)
-            prepare_environment(state)
+            prepare_environment(state, binary)
             cases = [("Managed Agent", None), ("Managed Agent", "alwaysInclude")]
         workflows = ['skill-test-' + str(i) for i in range(len(cases))]
         profiles.write_text(json.dumps([dict(Id='check', Provider='openai', Model='check',
@@ -327,7 +327,7 @@ def skill_requests(prepare_environment=None):
         directory.mkdir(parents=True)
         (directory/'SKILL.md').write_text('---\nname: review\ndescription: Review changes\n---\nSECRET-BODY')
         config = {'ORUX_MODEL_PROFILES': str(profiles), 'ORUX_SKILLS': str(directory.parent)}
-        with host(state, True, configuration=config) as api:
+        with host(state, True, binary=binary, configuration=config) as api:
             for name, (kind, loading) in zip(workflows, cases):
                 captured.clear()
                 value = 'Review this'
