@@ -31,6 +31,7 @@ Usage: orux COMMAND [OPTIONS]
   workspace register NAME PATH       Register an existing project directory
   environment register NAME HOME [WORKSPACE read|write]
     [--grant-environment | --grant-shell] [--allow-network]   Grant the environment alone or with Shell
+    [--inherit-github-auth]        Use the service account’s GitHub CLI login for Shell with --allow-network
     [--programs=/absolute/path]    Expose a read-only program directory (repeatable)
   environment set NAME KEY [--sensitive]   Read a variable value from standard input
   environment unset NAME KEY               Remove a variable

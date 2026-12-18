@@ -1,0 +1,89 @@
+ƒx@8bb2d5cc84d699454c73afab60602def4115665b7c6fde989c9067c5dd2c3e21x$b4f21bcc-9ba2-450b-814c-3c72065853b1x)concept:engineering/architecture/overviewgConcepty‡Orux is a local, single-host workflow runtime composed of shared hosting and transport, Elsa workflow execution, Orux SQLite application state, resource tooling and an optional AI module.
+
+## Responsibility boundaries
+
+- Elsa owns workflow definitions, native scheduling, bookmarks, run variables and native checkpoint state.
+- Orux SQLite owns execution records, sessions, admissions, invocation receipts, resource accounting and operational state.
+- The application host owns authentication, transport, configuration and module composition.
+- Module assemblies add typed activities and resources; they do not replace Elsa scheduling or the Orux application ledger.
+- The tools module validates and dispatches registered tools under a workspace and resource grant.
+- The AI module resolves providers and models, adapts provider protocols and owns Agent/Inference activity contracts.
+
+## Instance access
+
+Each instance accepts one API bearer token. All authenticated clients share the ledger owner `local`.
+Token replacement preserves that owner. Startup and upgrade preflight reject incompatible owners.
+Separate owners can reuse idempotency keys, so the host cannot safely combine their records.
+Event source credentials remain independent. The API token grants no event source authority.
+Instance resource grants, approval requirements and MXC containment apply independently of API authentication.
+An approval records a decision. It cannot prove an independent person made it.
+
+## Persistence invariant
+
+Elsa and Orux SQLite are separate stores. A single application transaction may update several Orux ledger rows, but it is not a shared transaction with Elsa's checkpoint. Correct recovery therefore distinguishes:
+
+1. admitted application work;
+2. persisted native Elsa state;
+3. committed execution evidence;
+4. confirmed side effects or external uncertainty.
+
+No component may infer that a native checkpoint proves an external effect, or that a missing optional evidence record proves missing execution.
+
+## Execution ownership
+
+A run pins its workflow revision at admission. A session can supply a default workflow. Only draft test sessions pin a revision. Schema 8 requires fresh state if a schema 7 database contains sessions.
+
+One invocation tree holds a session checkout at a time. Other sessions can use the same workspace concurrently. A child receives declared inputs and the intersection of applicable grants. Independent child sessions publish their own changes. Parent cancellation, child completion and uncertain effects remain separate states.
+
+Orux admits callable workflows through IWorkflowInvocations.BeginCalls. Elsa schedules the child instances.
+Never submit workflows through an execution environment. The runtime snapshot supplies descriptions only.
+
+MXC owns all workflow process execution. Failed isolation probes withhold dependent tools.
+GovernedTool validates inputs, grants, approvals and results. MxcProvider.Dispatch records intent and settlement.
+ExecutableTool sends Shell and registered Linux programs through the same MXC dispatch.
+Offline tools commands update executable-tools.json atomically. Registration grants neither files nor invocation rights.
+Environment registration or update can expose additional read-only program directories to every process in that environment.
+Pin the definition, output contract, resolved target, executable digest and runtime. Recheck the binary before durable intent.
+The isolated launcher checks the mounted target, digest and read-only access. Administrators keep code and dependencies stable.
+Omitting output selects process observations. Structured calls require zero exit and complete UTF-8 JSON.
+Settle confirmed process outcomes before interpreting or validating application results. Never replay failed output validation.
+Only enumerated inputs may precede a fixed -- or start with - or @.
+Review each program's argument grammar and dependencies. MXC remains the containment boundary.
+The local administrator can change environment variables while the server runs.
+Each Shell or registered executable invocation receives the current variables for its selected environment.
+All commands in that environment can read the values, including delegated commands.
+Sensitive output masking never restricts command access. The runtime snapshot excludes the values.
+Linux environments with outbound networking can opt into GitHub CLI authentication for Shell.
+Only GitHubAuthentication.Read may run the fixed host command gh auth token --hostname github.com.
+The service account supplies its active login before each Shell command. Lookup failure stops the command.
+The inherited sensitive GH_TOKEN overrides that variable for Shell only. Registered programs keep their configured variables.
+Every Shell command in this environment can use the token. Orux does not persist it as an environment variable.
+Project tools select trusted Python operations.
+The ledger and registered environment determine process authority. A specific tool grants no implicit Shell access.
+Keep host management credentials, sockets and forwarding services outside grants.
+Offline registration inspects storage on the host. Attachment writes require explicit read-write configuration and grant no process authority.
+ORUX007 checks repository call sites. It cannot sandbox third-party compiled code.
+
+Native bookmark resumes are serialized by Elsa's instance lock. Orux permits no distributed or multi-host database coordination. Recovery uses the exact pinned revision and independent evidence rather than replay of a native diagnostic history.
+
+## Extension boundaries
+
+Extension modules implement `IOruxModule`, register native activities and declare configuration and resource requirements. Public activity contracts remain schema-based and typed. Modules must not read or modify protected credentials or resource grants outside the host authority boundary.
+
+The Elsa 3.11 Dapper persistence provider is pinned. Any Elsa upgrade requires qualification of SQLite migrations, parent-workflow IDs, bookmark resume, native variables and strict join behavior.
+
+## Ledger commits and external resources
+
+The ledger writer commits revision changes before releasing its lock and signalling workers.
+Failed or delayed signals cannot change the commit result. Workers and recovery read persistent state.
+Callable input comes from the admission prompt and exact workflow revision.
+Terminal tree release clears mutation values but preserves receipt identity. Suspension retains replay data.
+
+SessionCheckouts owns session exclusion and workspace observations inside each caller transaction.
+Consumers coordinate external writes. Session reconciliation cannot reverse external effects.
+MXC settlement requires exit and stream closure. A cleanup deadline cannot establish termination.
+Keep unresolved intent and checkout until reconciliation. Never redispatch to infer the result.
+
+Run tests/persistence_amplification.py against both hosts to compare SQLite payload, allocation and logical page writes.
+tCurrent architecturex1Migrated from engineering/architecture/README.md.fStable
+x!2026-12-13T23:31:28.1289903+00:00x!2026-12-18T01:08:03.6239098+00:00x@2d10974f3c1cee04f410287ca610b426c48b7c1cd15f0b69771a7576c77a97dbhguidance…larchitecturedelsakpersistenceiexecutiongmodules˜ƒx*source:src/Orux.Hosting/HostApplication.csööƒx+source:src/Orux.Hosting/Orux.Hosting.csprojööƒx"source:src/Orux.Elsa/OruxModule.csööƒx.source:src/Orux.Persistence.Sqlite/Sessions.csööƒx9source:src/Orux.Persistence.Sqlite/WorkflowInvocations.csööƒxsource:docs/architecture.mdööƒx2source:docs/architecture/execution-environments.mdööƒx%source:src/Orux.Tools/Environments.csööƒx/source:src/Orux.Persistence.Sqlite/Checkouts.csööƒx6source:src/Orux.Persistence.Sqlite/SessionCheckouts.csööƒx8source:src/Orux.Persistence.Sqlite/SqliteWriteContext.csööƒx3source:src/Orux.Persistence.Sqlite/WorkflowBlock.csööƒx5source:src/Orux.Persistence.Sqlite/SessionContexts.csööƒx%source:src/Orux.Tools/MxcExecution.csööƒx)source:tests/persistence_amplification.pyööƒx$source:src/Orux.Tools/MxcProvider.csööƒx#source:src/Orux.Tools/MxcRuntime.csööƒx"source:src/Orux.Tools/ShellTool.csööƒx&source:lint/rules/ExecutionBoundary.csööƒx.source:src/Orux.Persistence.Sqlite/RunStore.csööƒrsource:docs/api.mdööƒx-source:src/Orux.Tools/ExecutableDefinition.csööƒx'source:src/Orux.Tools/ExecutableTool.csööƒx9source:src/Orux.Hosting/Admin/ExecutableAdministration.csööƒx'source:src/Orux.Tools/runtime/launch.pyööƒxsource:tests/environments.pyööƒx)source:src/Orux.Tools/CommandVariables.csööƒx:source:src/Orux.Hosting/Admin/EnvironmentAdministration.csööƒxsource:docs/environments.mdööƒx-source:src/Orux.Tools/GitHubAuthentication.csöö€€

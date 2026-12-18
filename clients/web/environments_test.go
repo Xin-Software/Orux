@@ -63,12 +63,16 @@ func localEnvironmentApp(t *testing.T) (*app, string) {
 
 func TestRegisterEnvironment(t *testing.T) {
 	a, server := localEnvironmentApp(t)
-	for _, grant := range []string{"", "yes", "network", "guidance"} {
+	for _, grant := range []string{"", "yes", "network", "guidance", "github"} {
 		form := url.Values{"csrf": {"csrf"}, "name": {"dev"}, "home": {"/srv/private home"}, "timeout": {"45"}}
 		want := "--admin\nenvironment\nregister\ndev\n/srv/private home\n--timeout=45\n--grant-environment\n"
 		if grant == "guidance" {
 			form.Set("inheritGuidance", "yes")
 			want += "--inherit-guidance\n"
+		} else if grant == "github" {
+			form.Set("inheritGitHubAuth", "yes")
+			form.Set("allowNetwork", "yes")
+			want += "--inherit-github-auth\n--allow-network\n"
 		} else if grant == "network" {
 			form.Set("allowNetwork", "yes")
 			want += "--allow-network\n"

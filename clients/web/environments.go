@@ -55,6 +55,8 @@ func (p *page) environmentStatus(q url.Values) {
 		setup.Notice = "Orux updated the variables. The next command will use the new settings."
 	case "variable-error":
 		setup.Problem = "Cannot update this variable. Check the environment, reserved names and size limit."
+	case "github-network":
+		setup.Problem = "GitHub CLI authentication requires outbound network access."
 	case "invalid":
 		setup.Problem = "Check the name, absolute home path, workspace access and timeout."
 	case "failed":
@@ -96,6 +98,13 @@ func (a *app) saveEnvironment(w http.ResponseWriter, r *http.Request) {
 	args = append(args, "--timeout="+strconv.Itoa(timeout), "--grant-environment")
 	if v("inheritGuidance") == "yes" {
 		args = append(args, "--inherit-guidance")
+	}
+	if v("inheritGitHubAuth") == "yes" {
+		if v("allowNetwork") != "yes" {
+			http.Redirect(w, r, dest+"github-network", http.StatusSeeOther)
+			return
+		}
+		args = append(args, "--inherit-github-auth")
 	}
 	if v("allowNetwork") == "yes" {
 		args = append(args, "--allow-network")

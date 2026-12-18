@@ -91,10 +91,16 @@ internal sealed class ExecutableTool : GovernedTool
         CancellationToken cancellation
     )
     {
-        using ShellPreview? preview = command is ShellTool
+        bool isShell = command is ShellTool;
+        using ShellPreview? preview = isShell
             ? new ShellPreview(ledger.Previews, protection, run, call, args)
             : null;
-        Executable program = command.Bind(args) with { Identity = identity, Preview = preview };
+        Executable program = command.Bind(args) with
+        {
+            Identity = identity,
+            Preview = preview,
+            IsShell = isShell,
+        };
         ProcessObservation observation = await provider.Dispatch(
             program,
             this,

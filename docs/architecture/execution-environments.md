@@ -37,6 +37,13 @@ The launcher supplies values only to Shell and registered executables, including
 The runtime snapshot excludes these values.
 Orux masks sensitive output per invocation before it records results or stores output artifacts.
 
+For [GitHub authentication](../environments.md#use-the-server-accounts-github-login), the host runs only `gh auth token --hostname github.com`.
+The service account must use a trusted search path for this lookup.
+After authorization, the reader has five seconds to retrieve a token before Shell starts.
+Failure stops dispatch. Orux discards diagnostics from the host CLI.
+Only Shell receives the inherited token through per-command sensitive variable handling.
+The sandbox receives no access to the host keyring.
+
 SQLite records the execution resource keys with each catalog change.
 After a restart, Orux reconstructs the previous policy fingerprint with the current resource revisions.
 Only matching policies can advance after an addition.
@@ -57,7 +64,8 @@ Linux uses the SDK Bubblewrap backend. Windows requests ProcessContainer.
 Failed discovery or a failed isolation probe withholds dependent tools.
 MXC starts the fixed library entry point with isolated Python startup.
 It checks mounted identities before dispatch. The launcher accepts structured input and constructs a minimal environment.
-It omits host credentials. The environment revision controls outbound network access for Shell and registered executables.
+It omits host credentials unless the administrator enables GitHub CLI authentication for Shell.
+The environment revision controls outbound network access for Shell and registered executables.
 Linux uses MXC egress with slirp4netns when the administrator enables access.
 MXC owns the online resolver file and its symlink chain. An explicit file grant disables loopback DNS forwarding.
 Online tools use the MXC baseline with additional masks for account and credential paths.

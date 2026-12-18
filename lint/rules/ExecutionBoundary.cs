@@ -76,7 +76,9 @@ public sealed class ExecutionBoundary : DiagnosticAnalyzer
             "Orux.Tools.MxcProvider.Dispatch" => GovernedDispatch(caller),
             "System.Diagnostics.Process.Start" =>
                 (owner, caller.Name) is ("Orux.Tools.StoragePaths", "Inspect")
-                    or ("Orux.Hosting.ConfigurationCommands", "Edit"),
+                    or ("Orux.Hosting.ConfigurationCommands", "Edit")
+                    || (assembly, owner, caller.Name) is
+                        ("Orux.Tools", "Orux.Tools.GitHubAuthentication", "Read"),
             "Orux.Core.IRunAdmission.Admit" or "Orux.Persistence.Sqlite.RunStore.Admit" =>
                 assembly == "Orux.Tests" || Admission.Contains(owner),
             _ => !Owners.TryGetValue(target, out string[]? allowed) || allowed.Contains(owner),

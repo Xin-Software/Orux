@@ -2,6 +2,7 @@
 
 # Orux releases
 
+- [Orux 0.1.5](v0.1.5.md) lets Shell use the server account’s GitHub CLI login in trusted Linux environments.
 - [Orux 0.1.4](v0.1.4.md) adds live environment variables for Shell and registered executables.
 - [Orux 0.1.3](v0.1.3.md) adds workflow text loaders, skills and optional environment guidance.
 - [Orux 0.1.2](v0.1.2.md) fixes Linux sandbox DNS and adds package setup.

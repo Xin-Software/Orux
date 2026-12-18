@@ -11,6 +11,7 @@ internal sealed record ProgramIdentity(string Target, string Digest);
 internal sealed record Executable(string Path, params string[] Arguments) : ProcessInvocation
 {
     internal CommandEnvironment Variables { get; } = new();
+    internal bool IsShell { get; init; }
     internal ShellPreview? Preview { get; init; }
     internal ProgramIdentity? Identity { get; init; }
 
@@ -115,7 +116,13 @@ internal sealed class MxcProvider(EnvironmentRegistry registry, string? state = 
         byte[] payload = JsonSerializer.SerializeToUtf8Bytes(
             new
             {
-                variables = program?.Variables.Load(state, access.Environment, program.Preview),
+                variables = program == null ? null : await program.Variables.Load(
+                    state,
+                    registry.Environments[access.Environment],
+                    program.IsShell,
+                    program.Preview,
+                    cancellation
+                ),
                 argv = program?.Argv,
                 identity = program?.Identity,
                 launchFailure,

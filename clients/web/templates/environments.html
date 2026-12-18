@@ -21,7 +21,9 @@
       <small>Managed Agent reads AGENTS.md and .agents/skills in the working directory. Enable this only for trusted projects.</small>
       <label><input type="checkbox" name="allowNetwork" value="yes" /> Allow outbound network access</label>
       <small>Commands can send data to the internet and local network. Linux requires slirp4netns.</small>
-      <small>Adding an environment grants access to it unless the server grant list restricts access.</small>
+      <label><input type="checkbox" name="inheritGitHubAuth" value="yes" /> Inherit GitHub CLI authentication</label>
+      <small>Every Shell command can read and use the server account’s GitHub token. Enable outbound network access first. Use only with trusted workflows.</small>
+      <p><small>Adding an environment grants access to it unless the server grant list restricts access.</small></p>
       <button class="primary">Add environment</button>
     </form>
   </details>

@@ -62,10 +62,12 @@ internal sealed class CommandEnvironment
 {
     private ProtectedValues? masking;
 
-    internal Dictionary<string, string> Load(
+    internal async Task<Dictionary<string, string>> Load(
         string? state,
-        string environment,
-        ShellPreview? preview
+        Sandbox environment,
+        bool shell,
+        ShellPreview? preview,
+        CancellationToken cancellation
     )
     {
         if (state == null)
@@ -73,7 +75,9 @@ internal sealed class CommandEnvironment
         try
         {
             Dictionary<string, CommandVariable> variables =
-                CommandVariables.Read(state, environment);
+                CommandVariables.Read(state, environment.Id);
+            if (shell && environment.InheritGitHubAuth)
+                variables["GH_TOKEN"] = new(await GitHubAuthentication.Read(cancellation), true);
             // Mask longer tokens before any prefixes they share with shorter ones.
             foreach (CommandVariable variable in variables.Values
                 .Where(v => v.Sensitive)

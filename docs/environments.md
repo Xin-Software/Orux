@@ -86,11 +86,12 @@ Windows uses native MXC ProcessContainer with PowerShell and an administrator-se
 6. Select a registered project and access level if necessary.
 7. For outbound connections, select **Allow outbound network access** on Linux.
 8. For trusted projects, optionally select **Inherit project instructions and skills**.
-9. Select **Add environment**.
+9. Optionally select **Inherit GitHub CLI authentication** for trusted Shell workflows.
+10. Select **Add environment**.
 
-![The expanded form shows the name, private home directory and command timeout.](images/environment.png)
+![The Add environment form shows optional access settings disabled by default.](images/environment.png)
 
-Automatic inheritance starts off. The command-line flag is `--inherit-guidance` for environment registration or update.
+Orux disables project guidance by default. The command-line flag is `--inherit-guidance` for environment registration or update.
 Managed Agent reads `AGENTS.md` and discovers `.agents/skills/**/SKILL.md` in the effective working directory.
 This directory is the project, the delegated subdirectory or the private home.
 Orux does not search above that directory.
@@ -115,6 +116,33 @@ The form leaves tool grants unchanged.
 An explicit `access.grants` list takes precedence over the default policy.
 The form cannot change that list or grant project access.
 Remote connections cannot register directories.
+
+### Use the server account’s GitHub login
+
+Orux disables this Linux option by default. Use it only when you trust every workflow with Shell access in this environment.
+**Every Shell command can read and transmit the token.** The token carries the permissions of the server account’s active GitHub login.
+Read-only project access does not restrict writes on GitHub.
+
+1. Install GitHub CLI on the server. The sandbox must have access to `/usr/bin/gh`.
+2. Run `gh auth login --hostname github.com` as the Orux service account.
+3. In [Add environment](#add-an-environment-in-the-web-client), select **Allow outbound network access** and **Inherit GitHub CLI authentication**.
+4. Assign [Shell](tools.md#add-the-tool-to-a-workflow) to the agent.
+5. Start a session in the new environment. Ask the agent to run `gh api user --jq .login` to verify the account.
+
+![The two checked options give Shell network access and the service account’s GitHub login.](images/environment-github.png)
+
+For command-line registration or updates, include both `--allow-network` and `--inherit-github-auth`.
+The setting grants no Shell access by itself.
+To disable inheritance, [update the environment](#register-an-environment-at-the-command-line) without `--inherit-github-auth`.
+
+Orux reads the current github.com login before each Shell command.
+Switching the active GitHub CLI account changes the identity for the next command.
+Orux supplies a sensitive `GH_TOKEN` to Shell. This overrides any environment variable with that name for Shell only.
+Registered executables keep their configured variables. Orux does not save the inherited token in its environment files.
+
+If you see `github_auth_unavailable`, Orux could not read the token and did not start the command.
+Check that the service account can run `gh auth status --hostname github.com` and access its keyring.
+Orux does not use `GH_TOKEN` or `GITHUB_TOKEN` from the server process for this lookup.
 
 ### Set environment variables
 
