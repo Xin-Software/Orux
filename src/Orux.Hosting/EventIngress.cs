@@ -10,6 +10,8 @@ namespace Orux.Hosting;
 /// <summary>Validates and receives external workflow events.</summary>
 public sealed class EventIngress(string source, string[] secrets, byte[]? apiToken)
 {
+    private const int MaxBodyBytes = 16384;
+
     /// <summary>Authenticates and routes a supported external event.</summary>
     public async Task<IResult> Receive(HttpContext context, RunStore store)
     {
@@ -26,11 +28,7 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
             Math.Abs((decimal)DateTimeOffset.UtcNow.ToUnixTimeSeconds() - seconds) > 300 ||
             !Guid.TryParseExact(id, "N", out _))
             throw new ApiError(401, "invalid_signature");
-        using var body = new MemoryStream();
-        await context.Request.Body.CopyToAsync(body, context.RequestAborted);
-        byte[] bytes = body.ToArray();
-        if (bytes.Length > 16384)
-            throw new ApiError(413, "event_too_large");
+        byte[] bytes = await ReadBodyAsync(context.Request, context.RequestAborted);
         Verify(headers, timestamp, id, signature, bytes);
         using JsonDocument doc = JsonDocument.Parse(bytes);
         JsonElement value = doc.RootElement;
@@ -55,6 +53,29 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
             Convert.ToHexString(SHA256.HashData(bytes))
         );
         return Results.Accepted(value: new { eventId = id, runId = run });
+    }
+
+    private static async Task<byte[]> ReadBodyAsync(
+        HttpRequest request,
+        CancellationToken cancellation
+    )
+    {
+        if (request.ContentLength > MaxBodyBytes)
+            throw new ApiError(413, "event_too_large");
+        using var body = new MemoryStream();
+        byte[] buffer = new byte[4096];
+        while (true)
+        {
+            int remaining = MaxBodyBytes + 1 - (int)body.Length;
+            int count = Math.Min(buffer.Length, remaining);
+            int read = await request.Body.ReadAsync(buffer.AsMemory(0, count), cancellation);
+            if (read == 0)
+                break;
+            body.Write(buffer, 0, read);
+            if (body.Length > MaxBodyBytes)
+                throw new ApiError(413, "event_too_large");
+        }
+        return body.ToArray();
     }
 
     private void Verify(
