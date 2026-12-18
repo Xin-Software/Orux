@@ -7,14 +7,18 @@ public sealed class ProtectedValues
 {
     private volatile string[] Values = [];
     private readonly Lock registration = new();
-    /// <summary>Adds a non-empty protected string to the redaction set.</summary>
+    /// <summary>Adds a non-empty protected string, longest first, to the redaction set.</summary>
     public void Register(string? value)
     {
         if (string.IsNullOrEmpty(value))
             return;
         lock (registration)
-            if (!Values.Contains(value))
-                Values = [.. Values, value];
+        {
+            if (Values.Contains(value))
+                return;
+            // Replace longer secrets before shorter ones they contain.
+            Values = [.. Values.Append(value).OrderByDescending(secret => secret.Length)];
+        }
     }
 
     internal string Redact(string value)
