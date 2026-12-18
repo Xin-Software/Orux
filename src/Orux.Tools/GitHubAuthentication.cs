@@ -7,6 +7,8 @@ internal static class GitHubAuthentication
 {
     internal static async Task<string> Read(CancellationToken cancellation)
     {
+        if (cancellation.IsCancellationRequested)
+            throw new SandboxFailure("cancelled");
         var start = new ProcessStartInfo("gh", "auth token --hostname github.com")
         {
             UseShellExecute = false,
@@ -42,9 +44,20 @@ internal static class GitHubAuthentication
             }
             finally
             {
-                if (!process.HasExited)
-                    process.Kill(entireProcessTree: true);
+                try
+                {
+                    if (!process.HasExited)
+                        process.Kill(entireProcessTree: true);
+                }
+                catch (Exception error) when (error is (InvalidOperationException
+                    or Win32Exception) && process.HasExited)
+                { /* The process exited between the check and Kill. */
+                }
             }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            throw new SandboxFailure("cancelled");
         }
         catch (Exception e) when (e is Win32Exception or IOException
             or InvalidOperationException or OperationCanceledException)
