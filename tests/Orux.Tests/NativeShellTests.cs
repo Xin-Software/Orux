@@ -91,6 +91,18 @@ public sealed class NativeShellTests
         Assert.Equal("cancelled", error.Message);
     }
 
+    /// <summary>Caller cancellation stops GitHub authentication before launch.</summary>
+    [Fact]
+    public async Task CancelledGitHubAuthentication()
+    {
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        SandboxFailure error = await Assert.ThrowsAsync<SandboxFailure>(
+            () => GitHubAuthentication.Read(cancelled.Token)
+        );
+        Assert.Equal("cancelled", error.Message);
+    }
+
     /// <summary>A kill request cannot establish exit or stream closure.</summary>
     [Fact]
     public async Task StalledCleanupRemainsUnconfirmed()
