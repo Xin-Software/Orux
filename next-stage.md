@@ -35,7 +35,8 @@ Measure idle memory, active memory and inference usage separately.
 | Brain | One designated workflow coordinates the agent's work. |
 | Runtime | Orux supplies persistent state, scheduling, execution, recovery and policy enforcement. |
 | Workflow | A reusable definition describes how to perform a task. |
-| Session | A session preserves context for related work across executions. |
+| Session | A session preserves workflow state for related executions. |
+| Working context | A bounded record preserves attention to an objective across activations. |
 | Execution | One execution runs a particular workflow revision with specific input and authority. |
 | Environment | An environment determines where commands run and which resources they can access. |
 | Skill | A skill explains how to use an existing capability. It grants no authority. |
@@ -88,7 +89,7 @@ Typical stimuli include a message, an integration event, a due reminder or a del
 1. Orux records the stimulus and its origin before acknowledging delivery.
 2. The brain retrieves relevant commitments, conversations and current task state.
 3. It decides whether to respond, delegate, update existing work, defer or ignore the stimulus.
-4. It records decisions, outstanding work and any promised follow-up.
+4. It records decisions, references to outstanding work and any promised follow-up.
 5. Orux records the disposition and makes the next stimulus eligible for processing.
 
 A deferred item needs a reason and a condition for reconsideration.
@@ -118,62 +119,270 @@ Prevent repeated failures from creating an unlimited cycle of notifications and 
 
 ## Memory and attention
 
-A permanent identity needs durable records beyond model conversation history.
-Orux already scopes [Managed Agent history](docs/capacity.md) to a session, workflow revision and activity.
-Changing the brain revision must preserve responsibilities even when the new activity cannot reuse the old history.
+Each brain activation reconstructs the information it needs from durable records.
+The agent can resume work after a restart or brain revision without a permanent coordination transcript.
+Orux currently scopes [Managed Agent history](docs/capacity.md) to a session, workflow revision and activity.
+The proposed working contexts have independent identities and lifetimes.
 
-| Information | Authoritative record |
+### What survives a change of focus
+
+| Information | Authority and lifetime |
 |---|---|
-| Identity, duties and limits | The operator maintains protected instructions and policy. |
-| Project requirements and decisions | The project maintains issues, documentation and acceptance evidence. |
-| Current responsibilities | The agent maintains a durable register of work, commitments and dependencies. |
-| Detailed reasoning and conversation | Sessions preserve task context, relevant messages and decision summaries. |
-| Execution facts | Orux records execution identifiers, revisions, outcomes and outstanding interactions. |
-| Reusable knowledge | Memory records findings with their source and scope. |
-| Repeatable behaviour | Versioned workflows and skills describe procedures. |
+| Identity, duties and limits | Operator instructions and runtime policy govern every activation. |
+| External facts | Refresh issues, branches, discussions and development environments at their source before consequential decisions. |
+| Execution facts | Inspect Orux runs, receipts and pending interactions. Reconcile these records after restart. |
+| Working memory | A bounded set of contexts preserves objectives, recent episodes and resumption cues. |
+| Episodic memory | An experience records what happened, when, under which conditions and with what evidence. |
+| Semantic memory | Revisable knowledge records beliefs, preferences, lessons and their supporting or conflicting evidence. |
+| Intentions | A promise survives until fulfilment, cancellation or an explicit decision to release it. |
+| Expectations | A prediction survives until evaluation, withdrawal or expiry with an unknown outcome. |
+| Procedural memory | Skills explain techniques. Versioned workflows perform repeatable operations. |
 
-The brain retrieves relevant records for each decision.
-It should answer “What am I working on?” without loading every transcript.
-Summaries should link to evidence so the agent can check stale or conflicting information.
+Answer “What am I working on?” from current executions, external assignments, pending interactions and open intentions.
+Keep stable references between these records. Avoid a second task tracker.
+A completed execution can still leave a promise outstanding.
 
-### Routing a conversation
+### Default brain workflow
 
-The brain owns routing decisions across projects.
-Known identifiers provide evidence for those decisions.
-An issue, pull request, branch and Chat thread can all refer to one feature.
-A conversation can also concern several features.
+The runtime supplies durable delivery, transactions, timers, resource limits and authority checks.
+Editable workflows decide what deserves attention, what to retrieve, what to remember and when to forget.
+The names below describe responsibilities. They do not require separate services or a model call for every step.
 
-For example, Products asks whether cloud expiry can interrupt a task.
-The brain checks recent discussions and the work register.
-It can associate the question with an existing recovery issue or ask which project Products means.
-It should preserve the original reply destination even when it consults another session.
-
-Use one persistent task session per issue or feature for the developer deployment.
-Keep secondary references to that session instead of creating duplicate tasks for each channel.
-Other deployments can choose different grouping rules.
-
-An illustrative work record follows.
-
-```yaml
-work: Xin-Software/Relyx#42
-session: relyx-42
-branch: agent/42-sandbox-recovery
-pull_request: Xin-Software/Relyx#48
-conversations:
-  - chat:products/recovery
-execution: implementation-123
-state: waiting_for_input
-next_action: Confirm the recovery requirement with Products.
-commitments:
-  - Report verification results to Products.
+```mermaid
+flowchart TD
+    A[Durable stimulus] --> B[Match references and due records]
+    B --> C{Direct attention}
+    C -->|Ignore or defer| D[Record disposition and any wake condition]
+    C -->|Attend| E[Select or reconstruct a context]
+    E --> F[Recall evidence and assemble input]
+    F --> G[Reason and decide]
+    G -->|Respond or plan| H[Record decisions and intentions]
+    G -->|Act or delegate| I[Record predictions and request the action]
+    I --> J[Observe result or receipt]
+    J --> H
+    H --> K[Update resumption cues and queue reflection if needed]
+    K --> D
+    L[Later result or due check] --> A
 ```
 
-Treat the register as an index. Refresh external facts before making consequential decisions.
-After restart, reconcile outstanding executions and pending interactions against their authoritative records.
+1. **Orient.** Match event, execution, resource and conversation identifiers against records visible to the caller.
+   Retrieve due items and a short list of candidate contexts.
+2. **Direct attention.** Handle unambiguous matches deterministically where appropriate.
+   Use judgement for ambiguous requests, competing priorities and unrelated interruptions.
+   Ask for clarification when an incorrect association could affect the outcome.
+3. **Select and recall.** Continue, resume or create a context. Consult another context without merging its history.
+   Retrieve relevant knowledge, experiences, skills and commitments within the inference budget.
+4. **Decide.** Give the reasoning activity the protected instructions, current stimulus, objective, selected history and evidence.
+   Allow bounded investigation. Delegate work that would occupy the coordinator for an extended period.
+5. **Observe.** Evaluate immediate outcomes against prior expectations. Reconsider the plan when an observation invalidates an assumption.
+   An admission receipt establishes acceptance only. Later outcomes return through the inbox.
+6. **Conclude.** Persist decisions, outstanding effects, promises, resumption cues and required follow-up before marking the stimulus handled.
+   Reuse logical identifiers during recovery. Stop when no eligible stimulus remains.
+
+The default catalogue includes attention, recall, context management, compaction, reflection, consolidation and review workflows.
+Operators can change their models, budgets and procedures independently within runtime limits.
+Review wakes for specific obligations, deadlines or unresolved effects. Idle time alone never triggers inference.
+
+### Routing and resumption
+
+A working context represents temporary attention to an objective.
+A session owns workflow state and follows existing execution ownership rules.
+A conversation identifies a communication thread. An episode groups related observations within a context.
+These relationships can overlap. Selecting a context neither acquires a session nor grants access to its resources.
+
+The developer deployment normally keeps one task session per issue or feature.
+A discussion with Products and a technical investigation can use separate contexts concerning the same session.
+An issue, branch, pull request and Chat thread can identify related work.
+Preserve the incoming reply destination even when consulting another context.
+
+Update resumption cues at meaningful decisions. A sudden interruption may prevent a final model call.
+An illustrative record follows.
+
+```yaml
+context: recovery-investigation
+objective: Verify recovery after sandbox expiry.
+references:
+  - github:Xin-Software/Relyx#42
+  - github:Xin-Software/Relyx#48
+  - session:relyx-42
+  - execution:verification-123
+last_observation: The remote branch contained the checkpoint before expiry.
+next_action: Compare the recovered commit with the verified checkpoint.
+unresolved:
+  - Did any local changes follow that checkpoint?
+```
+
+Before resuming, check current execution and repository facts. Treat the last observation as historical evidence.
+
+### Bounded contexts and progressive fading
+
+The focus of attention contains the input selected for one inference.
+Other contexts remain on disk. Switching focus alone requires no compaction.
+Apply configurable limits to the number of working contexts and their aggregate retained detail.
+Enforce the existing per-request capacity limits independently.
+
+| Representation | What remains available |
+|---|---|
+| Detailed | Recent complete turns, observations and relevant tool results support direct continuation. |
+| Reduced | Episode summaries replace older turns. Current work retains detail. |
+| Condensed | Decisions, unresolved questions, significant evidence and the next action support resumption. |
+| Retired | Remove the context from selection and capacity accounting. Future work reconstructs a new context. |
+
+Estimate accessibility on demand from elapsed time, intervening activity, frequency and spacing of use, relevance and objective completion.
+Repeated meaningful use across weeks should outweigh a burst of incidental lookups.
+A quiet weekend should cause less fading than hundreds of unrelated decisions.
+Nearby deadlines can raise priority. A distant promise need not keep a context alive.
+Recall frequency affects accessibility. Only new evidence can increase factual confidence.
+
+Under pressure, reduce detail in less useful contexts first.
+Protect the current turn, required tool call and result pairs, and unresolved effects.
+Before admitting another context, free sufficient capacity or defer admission with a retry condition.
+Never silently discard unprocessed evidence to satisfy a limit.
+
+Treat a decision, hypothesis rejection, investigation outcome or change of objective as a possible episode boundary.
+Preserve significant details even when the surrounding episode has low relevance.
+A context can regain priority after partial compaction. Retrieve original evidence when the summary lacks necessary detail.
+
+### Reflection, compaction and retirement
+
+1. Select a stable range of complete turns. Record its context revision and source identifiers.
+2. Reflect on previously unprocessed observations before removing detail. Compare candidates with existing memories.
+   Preserve useful corrections, surprises and decisions. A routine episode can produce no new memory.
+3. Produce a continuity summary for the next representation. Link conclusions to original observations and preserve uncertainty.
+4. Commit memory changes, the reflection checkpoint and the replacement representation consistently.
+   If work fails, retain the previous representation. Reject stale replacements when another activation changes the context.
+5. Retire the context when its remaining detail no longer justifies a slot.
+   Verify that outstanding promises, predictions, interactions and execution references remain independently discoverable.
+
+Use stable source references to prevent repeated reflection from counting the same observation as independent evidence.
+A previous summary can supply background. Repeated summaries cannot establish additional support.
+Transcript retention and deletion follow separate policy. Retirement must work even when the original transcript later expires.
+A renewed request uses surviving memories, resumption evidence where available and fresh operational facts.
+
+## Expectations, intentions and learning
+
+An intention records what the agent undertakes to do. An expectation records what it predicts will happen.
+Both can wake the brain independently of a working context.
+
+| Record | Example | What causes reconsideration |
+|---|---|---|
+| Intention | Report verification results to Products in the original thread. | Verification finishes or a review date arrives. |
+| Expectation | Verification will finish within 15 minutes with high confidence. | A result arrives or the deadline passes. |
+
+Store the objective, evidence references, trigger, review time and lifecycle state needed for each obligation.
+Preserve the recipient and reply destination for communication commitments.
+Match exact event identifiers and timers without inference. Use semantic cues to recall relevant promises during other conversations.
+Deduplicate concurrent triggers. Disable satisfied cues after confirming the intended effect.
+
+For consequential actions, record the prediction, confidence, scope and evaluation criteria before requesting the effect.
+Link the prediction to the logical action. A workflow can supply deterministic criteria without another inference call.
+Record observations and subsequent evaluations separately. Preserve the original prediction when revising an estimate.
+
+A missed deadline establishes lateness only when the evidence supports it.
+Check the current execution and external state. Missing evidence can leave the outcome unknown.
+Avoid treating unresolved predictions as failures when evaluating the agent's historical judgement.
+
+### Salience and consolidation
+
+Assess surprise against the prior prediction. Assess consequence independently.
+An unexpected success can disprove a presumed prerequisite. An expected loss of work can still demand immediate action.
+Consider novelty, relevance and evidence quality alongside surprise and consequence.
+
+| Situation | Default response |
+|---|---|
+| Routine confirmation | Continue with minimal bookkeeping. |
+| Useful observation | Preserve the source for reflection at an episode boundary or compaction. |
+| Observation invalidates the current plan | Reconsider before further dependent actions. Reflect immediately when necessary. |
+
+Local reflection extracts experiences from a specific episode.
+Consolidation compares distinct experiences across contexts when sufficient new evidence accumulates.
+It can revise knowledge, identify systematic estimation errors or propose changes to skills, workflows and document definitions.
+Preserve contrary evidence and superseded conclusions. A later fix can invalidate a lesson while the original incident remains accurate.
+Apply existing publication and approval rules to learned procedures.
+
+## Document storage and recall
+
+Use the existing Orux SQLite store for authoritative agent records.
+Keep Elsa's execution persistence under its existing ownership.
+Use JSON documents for cohesive records and indexed fields for operations that need deterministic lookup.
+Keep messages and other unbounded sequences separate from their parent documents.
+Do not maintain a second writable Markdown tree. Explicit imports and exports can support portability.
+
+| Logical collection | Contents |
+|---|---|
+| Working contexts | Objective, resumption cues, episode references, activation history and compaction checkpoints. |
+| Messages and episodes | Ordered turns, observations, source ranges and summaries. |
+| Memories | Experiences, beliefs, preferences, lessons and knowledge about the agent's own performance. |
+| Intentions and expectations | Durable triggers, predictions, commitments, observations and evaluations. |
+| Document definitions | Versioned JSON Schemas and permitted retrieval settings for specialised records. |
+
+These collections describe logical ownership. They do not prescribe a table per concept.
+Use the same document capability through authorised workflows and clients.
+Keep unrelated application documents outside automatic personal recall unless policy includes them.
+
+### Agent-defined structures
+
+Orux owns document identity, type, schema version, revision, provenance, timestamps and access controls.
+Keep recall counters separate from content revisions. Validate agent-defined payloads against their pinned schema.
+Protect runtime contracts for delivery, scheduling, authority, execution and recovery.
+
+An agent can start with generic experiences.
+When consolidation identifies a recurring pattern, the agent can define a specialised type and validate representative examples.
+The following example describes a possible definition.
+
+```json
+{
+  "name": "compatibility_issue",
+  "version": 1,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "technology": { "type": "string" },
+      "platform": { "type": "string" },
+      "symptoms": { "type": "array", "items": { "type": "string" } },
+      "resolution": { "type": "string" }
+    },
+    "required": ["technology", "symptoms"]
+  },
+  "index": {
+    "exact": ["technology", "platform"],
+    "semantic": ["symptoms", "resolution"]
+  }
+}
+```
+
+Provide searchable defaults. Validate optional index requests against the schema, permissions and resource limits.
+A new definition version leaves prior documents readable. Require explicit migration before changing their interpretation.
+Check expected revisions on edits. Preserve source references across revisions and record typed links such as supports, contradicts or supersedes.
+
+### Consistency and search
+
+Commit document changes, revision history, link updates, full-text changes and any embedding jobs in one SQLite transaction.
+Use SQLite FTS5 for lexical retrieval. Verify availability in the packaged runtime.
+Generate optional embeddings outside the write transaction.
+Publish and retrieve vectors only for matching document IDs, revisions, content hashes and embedding models.
+Reject late results after edits or deletion. Retry failed jobs within limits.
+Keep exact and lexical retrieval available during outages. Expose incomplete semantic coverage to callers.
+
+Combine exact references, lexical results, optional vector similarity and bounded relationship traversal.
+Apply access checks before returning content, following links or sending text to an embedding provider.
+Deduplicate evidence and fit selected results within the inference budget.
+Treat recalled text as evidence. It cannot change protected instructions or confer authority.
+
+### Example across a context lifetime
+
+1. Products requests a recovery check. The brain links the discussion to Relyx issue 42.
+2. It records an expected duration and a promise to report the result, then delegates verification.
+3. Another discussion takes focus. Verification continues in its own session.
+4. The deadline passes. The brain checks the execution and finds it waiting for input.
+5. The agent resolves the authorised question. Unrelated work eventually displaces the recovery context.
+6. Reflection preserves the verified checkpoint and the remaining uncertainty. The brain retires the context.
+7. A completion event matches the durable obligation. The brain reconstructs the investigation and verifies the recovered commit.
+8. It reports the result to the original thread and closes the promise after confirming delivery.
 
 ## Concurrency and supervision
 
-Use one primary coordination session by default.
+Use one primary coordination session by default. Each activation selects its own working context.
 Serial brain decisions reduce conflicting instructions and duplicate commitments.
 Independent tasks can continue while the brain handles another message.
 
@@ -427,8 +636,25 @@ These scenarios define expected behaviour for evaluating the design.
 | A sandbox disappears after a checkpoint. | A replacement resumes from the verified remote commit. |
 | An edited brain repeatedly fails. | The operator can restore a working revision independently. |
 
+### Memory and attention checks
+
+| Scenario | Expected observation |
+|---|---|
+| Two tasks alternate frequently. | Each resumes with the correct objective and tool history. Switching alone never triggers compaction. |
+| A quiet period and a busy period have the same duration. | Competing activity increases pressure on unused contexts. Idle time causes no inference. |
+| A new context would exceed capacity. | The brain reduces detail or retires eligible contexts before admission. It defers safely if neither succeeds. |
+| Reflection fails or a message arrives during compaction. | The original evidence survives. A retry preserves new turns and avoids duplicate learning. |
+| A promise outlives its context and a restart. | A matching event reconstructs the task. A duplicate event cannot cause a second confirmed reply. |
+| An overdue prediction lacks evidence. | The brain investigates and preserves uncertainty. It never infers failure from silence alone. |
+| A successful action contradicts a confident prediction. | Reflection can revise the belief while retaining the original prediction and observation. |
+| An agent publishes a revised document schema. | Existing documents retain their interpretation. Invalid new payloads fail validation. |
+| A document changes while its embedding job runs. | Lexical search sees the edit immediately. Semantic search excludes the obsolete vector. |
+| An embedding provider stops responding. | Exact and lexical queries remain available. Callers can detect incomplete semantic results. |
+
 ## Open design questions
 
+- Which context limits, fading weights and reflection thresholds work best on representative workloads?
+- What retrieval budget and ranking policy give useful recall on a Raspberry Pi?
 - Which stimulus fields and return values must every brain revision support?
 - How should Orux prioritise urgent messages while avoiding starvation and duplicate responses?
 - Which memory records need retention limits, deletion controls or explicit operator review?
