@@ -22,8 +22,11 @@ internal static class SkillLoading
             SkillDefinition skill = LoadSkill.Parse(content);
             if (row.Skills?.Contains(skill.Name) == true)
                 continue;
-            if (row.SkillLoading != "alwaysInclude")
-                paths.Add(skill.Name, path);
+            if (row.SkillLoading != "alwaysInclude" && !paths.TryAdd(skill.Name, path))
+                throw ValueSchema.Error(
+                    "skills",
+                    "Supply unique names and nonempty skill fields."
+                );
             assigned.Add(skill);
         }
         context.SetProperty("skillPaths", JsonSerializer.Serialize(paths));
@@ -87,7 +90,9 @@ internal static class SkillLoading
                     context,
                     JsonSerializer.Serialize(path)
                 );
-                SkillDefinition skill = LoadSkill.Parse(files[path]);
+                if (!files.TryGetValue(path, out string? content))
+                    throw ValueSchema.Error("name", "The requested skill changed.");
+                SkillDefinition skill = LoadSkill.Parse(content);
                 if (skill.Name != name)
                     throw ValueSchema.Error("name", "The requested skill changed.");
                 return skill.Instructions;
