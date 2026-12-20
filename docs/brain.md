@@ -30,6 +30,15 @@ Review the design before saving it with `workflow/manage/save`. Preserve any loc
 The installed default, active and previous revisions retain their previous recall behaviour.
 New designs choose their own retrieval steps.
 
+To adopt the new graph, read the current draft and published version with `workflow/manage/get`.
+Compare your draft with the result of `brain/template`.
+Keep local changes in the design you save.
+Pass the current draft revision, published version and `dataVersion: 2` to the [authoring operations](api.md).
+Check and publish the draft.
+Activate its exact version after review.
+Review [integration approvals](grants.md#approve-a-brain-for-beax) and [procedure grants](managed-publication.md) for that version.
+Orux never transfers those permissions to the new revision.
+
 ## Follow a decision
 
 An empty inbox requires no model request.
@@ -69,12 +78,14 @@ A delegated workflow has an independent lifetime and does not inherit this acces
 | `contexts` | Lists active objectives, cues, revisions, recent accesses, sizes and outstanding responsibilities. |
 | `catalogue` | Supplies a short comparison prompt or empty text when the default workflow can skip comparison. |
 | `context-history` | Reads original turns by `contextId`. Use `after` for pagination and `archive` for retired generations. |
+| `candidates` | Searches for ranked notes, documents and approved beliefs without selecting a context. |
 | `recall` | Accepts a selection object. Returns the stimulus with selected evidence and history. |
 | `search` | Searches personal documents by `query`. Optional fields are `name`, `semantic` and `follow`. |
 | `obligations` | Records an array of [intentions and expectations](commitments.md) before an action. |
 | `history` | Reads `reflect` from a decision. Returns the original pending turns, summary, memories and obligations, or empty text. |
 | `replace` | Commits a summary, reflection checkpoint and optional discoveries together. |
 | `save` | Stores an array of discoveries. Returns the saved documents. |
+| `checkpoint` | Tests proposed procedures and saves a handled decision before optional learning. It returns the decision for settlement. |
 | `learn` | Applies discoveries or an authorised [procedure revision](managed-publication.md) from a handled disposition. Returns the disposition for settlement. |
 
 For deterministic selection, replace the attention model with a literal selection or a callable that produces one.
@@ -92,6 +103,30 @@ The selection can also specify a document type in `name` or disable `semantic` o
 The default search uses exact references, full text, related documents and available [embeddings](documents.md).
 The result reports incomplete semantic coverage through `semanticComplete`.
 A workflow can use `search` independently of automatic recall.
+
+### Choose evidence
+
+Select **Select context and recall evidence** in the designer.
+Edit the **evidenceOrder** field.
+
+![The recall activity shows the editable evidence order in the workflow designer.](images/brain-evidence-order.png)
+
+The supplied value, `document,note,belief`, takes one item from each category in turn until the allowance runs out.
+Use `note` to retrieve only operator notes.
+Use `belief,document` to put approved beliefs first and exclude notes.
+An empty field preserves the original category order and fills each category before moving to the next.
+The selection object can override the field with `evidenceOrder`.
+
+The stimulus includes a `ranking` list in selection order.
+Each entry identifies the category, position within that category, source execution, revision and applicable document or belief ID.
+A note and a document from the same execution remain separate evidence.
+
+For a custom strategy, pass `{"query":"compiler"}` to `candidates`.
+The result contains `semanticComplete` and `items` with category, rank, source and content.
+Each category contributes up to the configured recall limit.
+The runtime limits the combined evidence size to one eighth of the smaller request and value budgets.
+An oversized candidate leaves space for later results.
+An integration cannot invoke this operation.
 
 ## Learn from experience
 
@@ -124,7 +159,20 @@ Use `id` and `expectedRevision` to revise an agent-authored record.
 Include the next definition version and a conforming payload to migrate it.
 Use [document links](documents.md) to preserve supporting or contrary evidence.
 A batch accepts up to eight discoveries within 16,384 characters.
-Replaying an identical batch for one activation returns the same documents.
+Orux records the receipt and all changes in one transaction.
+A retry of the same event returns the original surviving revisions.
+Forgetting a document removes its payload from replay results and preserves the receipt.
+A retry cannot restore forgotten content.
+An upgrade preserves receipts for earlier batches with surviving learned revisions.
+Orux cannot reconstruct receipts for earlier empty batches or previously forgotten batches.
+
+Use `{"operationId":"trial-1","learning":[]}` for a named `save` operation.
+A replacement or handled decision can also include `operationId`.
+Use a different name for each independent operation within an event.
+Orux rejects changed learning or replacement data under the same name.
+The original array form of `save` identifies the operation by its contents.
+An unnamed replacement uses the context and expected revision.
+An unnamed handled decision has one learning operation per event.
 Each learned revision exposes up to 64 distinct source identifiers in `evidenceEvents`.
 Earlier revisions preserve their own evidence.
 The agent can keep guidance, skills or proposed brain revisions in these documents.
@@ -136,6 +184,8 @@ An integration can only recall handled turns from its own granted conversation.
 
 ## Reflect before reducing detail
 
+The supplied graph checkpoints the decision before it requests reflection.
+The workflow can request reflection after a surprise, at an episode boundary or when a subject loses relevance.
 A handled decision can include `"reflect":"release"`.
 The default workflow reads the selected context's objective, revision, earlier cue and original unevaluated turns.
 The reflection activity can compare evidence, record discoveries and decide what to retain.
@@ -159,6 +209,23 @@ A stale revision or an invalid discovery rolls back the whole replacement.
 A summary cannot supply new independent evidence.
 Retirement leaves obligations and original evidence available.
 Reusing a retired identifier starts a fresh history.
+
+### Recover a decision
+
+An invalid summary or a concurrent edit can fail the reflection run.
+The inbox can still show a handled message and a valid reply.
+The saved decision preserves obligations. The failed replacement leaves the original observations pending.
+The next relevant activation can request another bounded page. Idle time causes no retry.
+A workflow can use `learn` and `replace` without a checkpoint when it requires both steps to succeed.
+
+Orux can recover a saved decision after interruption of an isolated inference request.
+The usage reservation and uncertain execution remain visible.
+Uncertain external actions still require [operator recovery](operations.md#change-or-recover-the-brain).
+
+If settlement needs more space after failed reflection, the inbox shows `deferred` with reason `attention_capacity`.
+Reduce retained detail or adjust the limits under **Working contexts**.
+Orux retries settlement when capacity changes. It reuses the decision without repeating actions.
+A conflicting obligation fails that decision and leaves unrelated messages available.
 
 Manual reduction and emergency reduction only change retained detail.
 Neither operation advances the reflection checkpoint.

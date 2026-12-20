@@ -16,6 +16,7 @@ internal sealed class DocumentRequests(RunStore db, DocumentEmbeddings embedding
         RespectRequiredConstructorParameters = true,
     };
 
+    private sealed record SaveRequest(string OperationId, Discovery[] Learning);
     private sealed record RecallRequest(string Query);
     private sealed record TypeRequest(string Name, int Version);
     private sealed record ReadRequest(string Id, long? Revision = null);
@@ -82,21 +83,31 @@ internal sealed class DocumentRequests(RunStore db, DocumentEmbeddings embedding
     internal StoredDocument[] CommitLearning(
         BrainReceipt item,
         JsonElement learning,
-        JsonElement? replacement
+        JsonElement? replacement,
+        string? operation = null
     )
     {
         if (learning.GetRawText().Length > 16384)
             throw new ApiError(422, "invalid_learning");
         CheckContent(learning);
-        Discovery[] changes = learning.Deserialize<Discovery[]>(Options)
-            ?? throw new ApiError(422, "invalid_learning");
+        Discovery[] changes;
+        if (learning.ValueKind == JsonValueKind.Object && replacement == null && operation == null)
+        {
+            SaveRequest request = learning.Deserialize<SaveRequest>(Options)!;
+            operation = "named:" + Fields.Key(request.OperationId);
+            changes = request.Learning;
+        }
+        else
+            changes = learning.Deserialize<Discovery[]>(Options)
+                ?? throw new ApiError(422, "invalid_learning");
         if (changes.Any(d => d == null))
             throw new ApiError(422, "invalid_learning");
         return db.CommitLearning(
             item,
             changes,
             replacement?.Deserialize<Replacement>(Options),
-            embeddings.Model
+            embeddings.Model,
+            operation
         );
     }
 

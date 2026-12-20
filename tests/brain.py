@@ -115,7 +115,11 @@ def provider(state, controls=None, respond=None):
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
-            self.wfile.write(payload)
+            try:
+                self.wfile.write(payload)
+            except (BrokenPipeError, ConnectionResetError):
+                # Recovery tests stop the host during an active model request.
+                pass
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
         Thread(target=server.serve_forever, daemon=True).start()

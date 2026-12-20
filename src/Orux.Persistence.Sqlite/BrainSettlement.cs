@@ -19,6 +19,31 @@ public sealed partial class RunStore
         );
     }
 
+    // Only a workflow that explicitly checkpoints a handled decision opts into fallback.
+    internal void CheckpointDecision(BrainReceipt item, string decision) => writer.Write(
+        () =>
+        {
+            Catalog.Secrets.Reject(decision);
+            if (Ambiguous(item.RunId!))
+                throw new ApiError(409, "unsettled_action");
+            writer.Exec(
+                """
+                INSERT OR IGNORE INTO brain_decisions
+                SELECT run,$2 FROM brain_inbox WHERE event=$0 AND run=$1 AND state='running'
+                """,
+                item.EventId,
+                item.RunId,
+                decision
+            );
+            if (Decision(item) != decision)
+                throw new ApiError(409, "decision_conflict");
+            return true;
+        }
+    );
+
+    private string? Decision(BrainReceipt item) =>
+        writer.Scalar("SELECT decision FROM brain_decisions WHERE run=$0", item.RunId) as string;
+
     private bool SettleBrain(BrainReceipt pending)
     {
         Run run = Get("local", pending.RunId!);
@@ -31,6 +56,8 @@ public sealed partial class RunStore
         }
         string? reply = run.TypedResult.ValueKind == JsonValueKind.String
             ? run.TypedResult.GetString() : null;
+        if (Decision(pending) is string saved && CanRecoverDecision(run))
+            return SettleDecision(pending, run, saved);
         if (run.State != "completed" || string.IsNullOrWhiteSpace(reply))
         {
             RejectBrainEvent(pending.EventId, run.State);
@@ -43,6 +70,65 @@ public sealed partial class RunStore
             CheckDeferral(pending.EventId);
         return CommitDisposition(pending, run, disposition);
     }
+
+    private bool CanRecoverDecision(Run run)
+    {
+        if (AmbiguousEffects(run.RunId))
+            return false;
+        if (run.State is "failed" or "interrupted")
+            return true;
+        if (run.State != "uncertain" || run.SessionId == null)
+            return false;
+        // Only an unfinished, tool-free inference after the checkpoint can be abandoned.
+        // Keep its reservation and uncertain run visible. Never repeat the provider request.
+        List<string?> blocks = writer.Rows(
+            "SELECT block FROM attempts WHERE run=$0 AND state!='settled'",
+            row => Text(row, 0),
+            run.RunId
+        );
+        if (blocks is not [string block] || Catalog.DesignFor(run.WorkflowVersion)?
+            .Rows.SingleOrDefault(r => r.Id == block)?.Kind != "Managed Inference")
+            return false;
+        if (BlockingRun("local", run.SessionId) == run.RunId)
+            ContinueSession("local", run.SessionId, run.RunId);
+        return true;
+    }
+
+    private bool SettleDecision(BrainReceipt item, Run run, string saved)
+    {
+        try
+        {
+            return CommitDisposition(item, run, BrainDisposition.Read(saved));
+        }
+        catch (ApiError error)
+        {
+            if (error.Message != "attention_capacity")
+            {
+                RejectBrainEvent(item.EventId, error.Message);
+                return true;
+            }
+            // Leave the decision intact. A change in capacity retries settlement only.
+            writer.Write(
+                () => writer.Exec(
+                    """
+                    UPDATE brain_inbox SET state='deferred',reason='attention_capacity'
+                    WHERE event=$0 AND run=$1
+                    """,
+                    item.EventId,
+                    run.RunId
+                )
+            );
+            return true;
+        }
+    }
+
+    private void CapacityChanged() =>
+        writer.Exec(
+            """
+            UPDATE brain_inbox SET reason='capacity_changed'
+            WHERE state='deferred' AND reason='attention_capacity' AND wake IS NULL
+            """
+        );
 
     private void CheckDeferral(string id)
     {
@@ -72,8 +158,9 @@ public sealed partial class RunStore
                 );
                 BrainConfig config = RequireBrain();
                 if (disposition.Reply is { } answer && RetainEpisode(pending, run, config))
-                    RecordEpisode(pending, answer);
+                    RecordEpisode(pending, answer, run.State == "completed");
                 SettlePromise(pending, disposition);
+                writer.Exec("DELETE FROM brain_decisions WHERE run=$0", run.RunId);
                 if (IsOperatorEvent(pending.EventId) && config.Active.SessionId == run.SessionId)
                     StoreBrain(config with { Failures = 0 });
                 return true;
@@ -114,12 +201,17 @@ public sealed partial class RunStore
                 if (id == null)
                     return 0;
                 bool uncertain = reason is "interrupted" or "uncertain";
-                if (!uncertain && RetryReview(id, reason))
+                bool checkpoint = writer.Scalar(
+                    "SELECT 1 FROM brain_decisions JOIN brain_inbox USING(run) WHERE event=$0",
+                    id
+                ) != null;
+                if (!uncertain && !checkpoint && RetryReview(id, reason))
                     return 1;
                 if (writer.Exec(
                     """
                     UPDATE brain_inbox SET state=$0,reason=$1 WHERE event=$2
-                    AND state IN ('running','queued')
+                    AND (state IN ('running','queued') OR
+                        (state='deferred' AND wake IS NULL AND reason='capacity_changed'))
                     """,
                     uncertain ? "uncertain" : "failed",
                     reason,

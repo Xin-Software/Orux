@@ -55,17 +55,23 @@ public sealed partial class RunStore : IWorkflowInvocations
     {
         if (!RunGrantCurrent(run))
             return false;
-        List<(string Binding, string Revision, string Owner)> bindings = writer.Rows(
-            "SELECT binding,contract,owner FROM run_lineage JOIN invocations ON " +
+        List<(string Binding, string Revision, string Owner, string Parent)> bindings =
+            writer.Rows(
+            "SELECT binding,contract,owner,parent FROM run_lineage JOIN invocations ON " +
             "invocations.child=ancestor JOIN runs ON runs.id=ancestor WHERE " +
             "run_lineage.child=$0",
-            r => (Binding: r.GetString(0), Revision: r.GetString(1), Owner: r.GetString(2)),
+            r => (
+                Binding: r.GetString(0),
+                Revision: r.GetString(1),
+                Owner: r.GetString(2),
+                Parent: r.GetString(3)
+            ),
             run
         );
         return bindings.All(
             b =>
             Catalog.TryCallable(b.Binding, out CallableWorkflow? target)
-            && Catalog.Available(target)
+            && CallableAvailable(b.Parent, target)
             && b.Revision == target.Revision
             && Catalog.Permits(b.Owner, "workflow/" + target.Name)
         );
@@ -518,7 +524,7 @@ public sealed partial class RunStore : IWorkflowInvocations
             string.IsNullOrEmpty(call.Key)
             || call.Key.Length > 256
             || !Catalog.TryCallable(call.Binding, out CallableWorkflow? target)
-            || !Catalog.Available(target)
+            || !CallableAvailable(parent, target)
         )
             throw new InvalidOperationException("callable_unavailable");
         DemandResource(parent, "workflow", target.Name);

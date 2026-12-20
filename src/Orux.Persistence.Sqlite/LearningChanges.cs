@@ -28,7 +28,8 @@ public sealed partial class RunStore
         BrainReceipt item,
         Discovery[] changes,
         Replacement? replacement,
-        string? model
+        string? model,
+        string? operation
     ) => writer.Write(
         () =>
         {
@@ -39,25 +40,61 @@ public sealed partial class RunStore
             string batch = Convert.ToHexString(
                 SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { changes, replacement }))
             );
-            List<StoredDocument> prior = writer.Rows(
-                """
-                SELECT id,revision FROM learned_documents
-                WHERE activation=$0 AND batch=$1 ORDER BY rowid
-                """,
-                r => ReadDocument("local", r.GetString(0), r.GetInt64(1)),
-                item.EventId,
-                batch
-            );
-            if (prior.Count != 0)
-                return prior.ToArray();
+            operation ??= replacement == null ? "save:" + batch :
+                $"replace:{replacement.ContextId}:{replacement.ExpectedRevision}";
+            if (ReplayLearning(item.EventId, operation, batch) is { } saved)
+                return saved;
             if (replacement != null)
                 ReplaceFocus(replacement, item.EventId);
             string[] events = replacement?.Events ?? [item.EventId];
             return changes.Select(
-                change => LearnDocument(item, change, events, batch, model)
+                change => LearnDocument(item, change, events, operation, model)
             ).ToArray();
         }
     );
+
+    // The receipt survives forgetting a document. Only surviving revisions carry payloads.
+    private StoredDocument[]? ReplayLearning(string activation, string operation, string digest)
+    {
+        string? prior = (string?)writer.Scalar(
+            "SELECT digest FROM learning_receipts WHERE activation=$0 AND operation=$1",
+            activation,
+            operation
+        );
+        if (prior != null && prior != digest)
+            throw new ApiError(409, "idempotency_conflict");
+        if (prior == null)
+        {
+            writer.Exec(
+                "INSERT INTO learning_receipts VALUES($0,$1,$2)",
+                activation,
+                operation,
+                digest
+            );
+            // Upgrade a pre-receipt batch on first replay without reapplying its changes.
+            if (operation.StartsWith("named:", StringComparison.Ordinal) || writer.Exec(
+                "DELETE FROM learning_receipts WHERE activation=$0 AND operation=$1",
+                activation,
+                digest
+            ) == 0)
+                return null;
+            writer.Exec(
+                "UPDATE learned_documents SET batch=$0 WHERE activation=$1 AND batch=$2",
+                operation,
+                activation,
+                digest
+            );
+        }
+        return writer.Rows(
+            """
+            SELECT id,revision FROM learned_documents
+            WHERE activation=$0 AND batch=$1 ORDER BY rowid
+            """,
+            r => ReadDocument("local", r.GetString(0), r.GetInt64(1)),
+            activation,
+            operation
+        ).ToArray();
+    }
 
     private StoredDocument LearnDocument(
         BrainReceipt item,

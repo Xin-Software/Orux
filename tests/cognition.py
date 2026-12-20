@@ -185,16 +185,21 @@ def rollback(state):
             return "{}"
         if turn.get("stage") == "reflection":
             page = turn["context"]
-            assert [t["eventId"] for t in page["turns"]] == ["original"]
+            events = [t["eventId"] for t in page["turns"]]
+            assert events == (["original", "bad"] if valid else ["original"])
             assert not page["cue"]
             definition = dict(name="driver", version=1, schema=dict(type="object",
                 properties={"fix": dict(type="string")}, required=["fix"]))
             return json.dumps(dict(contextId="test", expectedRevision=page["revision"],
-                events=["original"], summary="Update the driver", level="condensed", learning=[
+                events=events, summary="Update the driver", level="condensed", learning=[
                     dict(name="driver", version=1, definition=definition,
                          payload=dict(fix="driver update" if valid else 42))]))
         if turn["message"] == "Reconsider":
-            return json.dumps(dict(disposition="handled", reply="Checked", reflect="test"))
+            decision = dict(disposition="handled", reply="Checked", reflect="test")
+            if not valid:
+                decision["obligations"] = [dict(id="audit", kind="intention", objective="Review",
+                    criteria="Inspect logs", reviewAt="2099-01-01T00:00:00Z")]
+            return json.dumps(decision)
         return "Recorded"
 
     with provider(state, respond=respond) as (config, _):
@@ -202,10 +207,12 @@ def rollback(state):
             api("brain/setup", identity="Atlas", instructions="Evaluate.", model="check")
             send(api, "original", "test", "The driver upgrade fixed it.")
             api("brain/send", eventId="bad", conversationId="test", text="Reconsider")
-            wait(api, "test", "bad", "failed")
+            assert wait(api, "test", "bad")["reply"] == "Checked"
         valid = True
         with host(state, True, configuration=config) as api:
-            assert api("brain/contexts")[0]["pending"] == 1
+            assert api("brain/contexts")[0]["pending"] == 2
+            assert api("brain/promises", id="audit")[0]["state"] == "open"
+            assert not api("document/search", query="driver")["items"]
             send(api, "good", "test", "Reconsider")
             assert len(api("document/search", query="driver")["items"]) == 1
             assert api("brain/contexts")[0]["cue"] == "Update the driver"
@@ -275,3 +282,148 @@ def pressure(state):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         pressure(Path(folder))
+
+
+def optional_failure(state, conflict=False):
+    """Never rerun the decision when compaction requires operator assistance."""
+    from threading import Event
+    waiting, release = Event(), Event()
+    attempts = []
+
+    def respond(turn):
+        if turn.get("stage") == "attention":
+            return json.dumps(dict(contextId=turn["conversationId"]))
+        if turn.get("stage") == "reflection":
+            attempts.append(turn["context"]["revision"])
+            if len(attempts) == 2:
+                waiting.set()
+                assert release.wait(12)
+                return json.dumps(dict(contextId="old", expectedRevision=attempts[-1],
+                    level="condensed", events=["first"], summary="stale", learning=[]))
+            return "Malformed reflection"
+        if turn["message"] == "Begin":
+            return "Started"
+        action = dict(disposition="handled", reply="Decision", reflect="old")
+        if turn["eventId"] == "third":
+            action["obligations"] = [dict(id="report", kind="intention", objective="Check",
+                                         criteria="Ready", eventId="result")]
+        return json.dumps(action)
+
+    with provider(state, respond=respond) as (config, requests):
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", identity="Atlas", instructions="Test.", model="check")
+            send(api, "first", "old", "Begin")
+            assert send(api, "one", "other", "Review")["reply"] == "Decision"
+            api("brain/send", eventId="two", conversationId="other", text="Recheck")
+            try:
+                assert waiting.wait(12)
+                api("brain/compact", contextId="old", expectedRevision=attempts[-1])
+            finally:
+                release.set()
+            assert wait(api, "other", "two")["reply"] == "Decision"
+            api("brain/limits", contexts=2, detailBytes=8192)
+            api("brain/send", eventId="third", conversationId="new", text="Add subject")
+            held = wait(api, "new", "third", "deferred")
+            assert held["reason"] == "attention_capacity"
+            assert not api("brain/context-history", contextId="old")["turns"][0]["evaluated"]
+        count = len(requests)
+        with host(state, True, configuration=config) as api:
+            if conflict:
+                api("brain/promise", id="report", sourceEventId="first",
+                    promise=dict(objective="Reserve", criteria="Done", eventId="later"))
+            api("brain/limits", contexts=3, detailBytes=8192)
+            if conflict:
+                assert send(api, "unrelated", "other", "Begin")["reply"] == "Started"
+                failed = wait(api, "new", "third", "failed")
+                assert failed["reason"] == "idempotency_conflict"
+                return
+            for _ in range(100):
+                item, = api("brain/history", conversationId="new")
+                if item["state"] == "handled":
+                    break
+                time.sleep(.05)
+            assert item["reply"] == "Decision" and item["runId"] == held["runId"], item
+            assert api("brain/status")["enabled"]
+            time.sleep(.5)
+            assert len(attempts) == 3 and len(requests) == count
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        optional_failure(Path(folder))
+    with tempfile.TemporaryDirectory() as folder:
+        optional_failure(Path(folder), conflict=True)
+
+
+def interrupted_reflection(state):
+    from threading import Event
+    started, release = Event(), Event()
+
+    def respond(turn):
+        if turn.get("stage") == "attention":
+            return "{}"
+        if turn.get("stage") == "reflection":
+            started.set()
+            release.wait(20)
+            return "{}"
+        if turn["eventId"] == "reflect":
+            return json.dumps(dict(disposition="handled", reply="Agreed", reflect="work",
+                obligations=[dict(id="check", kind="intention", objective="Verify",
+                                  criteria="Complete", eventId="later")]))
+        return "Noted"
+
+    with provider(state, respond=respond) as (config, messages):
+        try:
+            with host(state, True, configuration=config) as api:
+                api("brain/setup", identity="Atlas", instructions="Test.", model="check")
+                send(api, "first", "work", "Initial detail")
+                api("brain/send", eventId="reflect", conversationId="work", text="Consider")
+                assert started.wait(12)
+                # Leaving host kills the service with the optional provider request in flight.
+        finally:
+            release.set()
+        count = len(messages)
+        with host(state, True, configuration=config) as api:
+            reply = wait(api, "work", "reflect")
+            assert reply["reply"] == "Agreed"
+            assert api("brain/promises", id="check")[0]["state"] == "open"
+            assert api("brain/contexts")[0]["pending"] == 2
+            assert len(messages) == count
+            assert send(api, "continue", "work", "Continue")["reply"] == "Noted"
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        interrupted_reflection(Path(folder))
+
+
+def adopt_template(state, previous):
+    """An operator can upgrade the graph without replacing the installed recovery revision."""
+    with host(state, True, binary=previous) as api:
+        original = api("brain/setup", identity="Atlas", instructions="Remember", model="default")
+        draft = api("workflow/manage/get", id="orux-brain")["draft"]
+        design = dict(draft["design"], title="Local coordinator")
+        edited = publish(api, design, draft["revision"])
+        api("brain/activate", workflow="orux-brain", version=edited["basis"])
+        send(api, "before", "initial", "retained data")
+    with host(state, True) as api:
+        assert api("brain/status")["version"] == edited["basis"]
+        assert "retained data" in send(api, "after", "initial", "describe")["reply"]
+        draft = api("workflow/manage/get", id="orux-brain")["draft"]
+        assert draft["design"]["title"] == "Local coordinator"
+        template = api("brain/template")
+        template["title"] = draft["design"]["title"]
+        new = publish(api, template, draft["revision"])
+        assert api("brain/status")["version"] == edited["basis"]
+        api("brain/activate", workflow="orux-brain", version=new["basis"])
+        assert "describe" in send(api, "switch", "initial", "persisted")["reply"]
+        assert api("brain/restore", target="default")["version"] == original["version"]
+        assert "persisted" in send(api, "back", "initial", "again")["reply"]
+
+
+if __name__ == "__main__":
+    import os
+
+    if binary := os.environ.get("ORUX_PREVIOUS_AI"):
+        with tempfile.TemporaryDirectory() as folder:
+            adopt_template(Path(folder), Path(binary).resolve())

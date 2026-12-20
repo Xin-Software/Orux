@@ -55,19 +55,17 @@ public sealed partial class RunStore
         lock (writer.Sync)
             return writer.Rows(
                 """
-                SELECT p.id,json_extract(proposal,'$.objective'),
+                SELECT id,json_extract(proposal,'$.objective'),
                     json_extract(proposal,'$.reviewAt'),
-                    coalesce(json_extract(proposal,'$.kind'),'intention'),p.thread,o.event,e.focus
-                FROM brain_promises p JOIN brain_origins o ON o.run=p.source
-                LEFT JOIN focus_episodes e ON e.event=o.event AND e.archived=0
-                WHERE ($0 IS NULL OR p.thread=$0) AND p.state IN ('open','queued')
-                ORDER BY json_extract(proposal,'$.reviewAt'),p.rowid LIMIT $1
+                    coalesce(json_extract(proposal,'$.kind'),'intention'),thread,event,focus
+                FROM pending_obligations WHERE $0 IS NULL OR thread=$0
+                ORDER BY json_extract(proposal,'$.reviewAt') NULLS LAST,seq LIMIT $1
                 """,
                 row => new
                 {
                     id = row.GetString(0),
                     objective = row.GetString(1),
-                    reviewAt = row.GetString(2),
+                    reviewAt = Text(row, 2),
                     kind = row.GetString(3),
                     conversationId = row.GetString(4),
                     sourceEventId = row.GetString(5),
@@ -92,26 +90,30 @@ public sealed partial class RunStore
         ),
     };
 
-    private string? BrainOrigin(string run) =>
-        writer.Scalar(
+    private sealed record Initiator(string EventId, string RunId);
+
+    private Initiator? FindInitiator(string run) =>
+        writer.Rows(
             """
-            SELECT event FROM brain_origins JOIN run_lineage ON ancestor=run WHERE child=$0
+            SELECT event,run FROM brain_origins JOIN run_lineage ON ancestor=run WHERE child=$0
             """,
+            row => new Initiator(row.GetString(0), row.GetString(1)),
             run
-        ) as string;
+        ).SingleOrDefault();
 
     private void SubscribeInitiator(string parent, string child)
     {
-        if (BrainOrigin(parent) is not string source)
+        if (FindInitiator(parent) is not { } source)
             return;
-        if (!IsOperatorEvent(source))
+        if (!IsOperatorEvent(source.EventId))
             throw new InvalidOperationException("operator_request_required");
+        CaptureSubject(WorkflowPrefix + child, source.RunId);
         writer.Exec(
             """
             INSERT INTO workflow_subscriptions SELECT $0,thread FROM brain_inbox WHERE event=$1
             """,
             child,
-            source
+            source.EventId
         );
     }
 
@@ -136,7 +138,7 @@ public sealed partial class RunStore
                     AND t.ancestor IN (SELECT run FROM subscribers)
             )
             INSERT OR IGNORE INTO brain_inbox(event,thread,message,remember,created)
-            SELECT ' workflow '||e.id||' '||s.thread,s.thread,
+            SELECT '{{WorkflowPrefix}}'||e.id||' '||s.thread,s.thread,
                 json_object('runId',e.run,'state',e.state,'interactionId',e.question),
                 0,$1 FROM events e JOIN subscribers s ON s.run=e.run
             """,

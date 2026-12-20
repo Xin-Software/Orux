@@ -673,10 +673,11 @@ public sealed record WorkflowDesign(
                 ["mergeMode"] = row.Kind == "Join" ? "Merge" : "Cascade",
             };
         foreach (ActivityField field in descriptor.Configuration ?? [])
-            node[field.Name] = Literal(
-                field.Type,
-                row.Configuration?.GetValueOrDefault(field.Name, field.Default) ?? field.Default
-            );
+            if (field.Included(row))
+                node[field.Name] = Literal(
+                    field.Type,
+                    row.Configuration?.GetValueOrDefault(field.Name, field.Default) ?? field.Default
+                );
         return node;
     }
 
@@ -864,6 +865,12 @@ internal static class NativeWorkflow
             throw new InvalidDataException("Activity type mismatch.");
         foreach (ActivityField field in descriptor.Configuration ?? [])
         {
+            if (!field.Included(row))
+            {
+                if (activity.TryGetProperty(field.Name, out _))
+                    throw new InvalidDataException("Unexpected activity configuration.");
+                continue;
+            }
             JsonElement value = row.Configuration?.GetValueOrDefault(
                 field.Name,
                 field.Default

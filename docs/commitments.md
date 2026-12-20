@@ -29,7 +29,6 @@ Send the following parameters to `brain/promise` before you request the predicte
     "kind": "expectation",
     "objective": "Check test results.",
     "criteria": "Check whether every test passed without the cache.",
-    "reviewAt": "2027-06-01T16:00:00Z",
     "eventId": "verification-42",
     "prediction": "Some tests will fail without the cache.",
     "confidence": 95
@@ -37,9 +36,11 @@ Send the following parameters to `brain/promise` before you request the predicte
 }
 ```
 
-Use a UTC timestamp with a final `Z`.
-Supply either the exact operator event ID or a local `runId`.
-Omit both for a timer alone.
+Supply an exact operator event ID, a local run ID or a review time.
+Omit `reviewAt` to wait for the specified event or execution without a deadline.
+For a timer alone, omit both identifiers.
+Use a UTC timestamp with a final `Z` for a deadline.
+When you specify both a deadline and an identifier, the first match triggers one review.
 Supply both prediction and confidence for an expectation.
 Use an integer percentage from 0 through 100.
 
@@ -92,6 +93,20 @@ The following example records two responsibilities for one activity.
 The editable brain workflow can include the same `promise` object in a handled disposition with a reply.
 It can supply `resolvePromise` with an open commitment ID for an early report in the same conversation.
 Only operator messages can cause these changes.
+
+## Follow the original subject
+
+Orux records the selected subject when it accepts a delegation or records a commitment.
+A new conversation route cannot redirect an existing review or delegated workflow notification.
+Requests for input, completion, failure and cancellation retain the same subject.
+Orux delivers each reply to the original conversation.
+
+The workflow receives `origin.eventId`, `origin.runId`, `origin.contextId`, `origin.objective` and `origin.archived`.
+A retired subject keeps its evidence references.
+Orux excludes both archived turns and any replacement context with the same identifier.
+Use the source event ID to identify original evidence during [deliberate retrieval](brain.md#compose-a-different-workflow).
+A workflow that retained no subject receives no automatic working history for that follow-up.
+Older records use surviving subject links when available.
 
 ## Inspect a review
 

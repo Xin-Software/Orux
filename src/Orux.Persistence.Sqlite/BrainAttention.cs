@@ -38,6 +38,12 @@ public sealed partial class RunStore
                 event TEXT PRIMARY KEY REFERENCES brain_inbox(event),focus TEXT,objective TEXT,
                 selected_run TEXT
             );
+            CREATE TABLE IF NOT EXISTS followup_subjects(
+                work TEXT PRIMARY KEY,source TEXT NOT NULL REFERENCES brain_origins(run),
+                focus TEXT,objective TEXT,archived INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS subject_active ON followup_subjects(focus)
+                WHERE archived=0;
             CREATE TABLE IF NOT EXISTS working_memory(
                 id TEXT PRIMARY KEY,objective TEXT,revision INTEGER,level TEXT,
                 visits INTEGER,last_use TEXT,activity INTEGER,cue TEXT
@@ -83,7 +89,19 @@ public sealed partial class RunStore
                     """
                 )
             );
-        writer.Exec("CREATE UNIQUE INDEX IF NOT EXISTS episode_order ON focus_episodes(seq)");
+        writer.Exec(
+            $$"""
+            CREATE UNIQUE INDEX IF NOT EXISTS episode_order ON focus_episodes(seq);
+            CREATE TEMP VIEW pending_obligations AS
+                SELECT p.rowid AS seq,p.id,p.thread,p.proposal,o.event,
+                    CASE WHEN s.work IS NULL THEN e.focus
+                        WHEN s.archived=0 THEN s.focus END AS focus
+                FROM brain_promises p JOIN brain_origins o ON o.run=p.source
+                LEFT JOIN followup_subjects s ON s.work='{{ReviewPrefix}}'||p.id
+                LEFT JOIN focus_episodes e ON e.event=o.event AND e.archived=0
+                WHERE p.state IN ('open','queued');
+            """
+        );
     }
 
     internal List<Focus> WorkingContexts()
@@ -125,10 +143,7 @@ public sealed partial class RunStore
 
     private List<string> Responsibilities(string id) => writer.Rows(
         """
-        SELECT p.id FROM brain_promises p JOIN brain_origins b ON b.run=p.source
-        JOIN focus_episodes e ON e.event=b.event
-        WHERE e.focus=$0 AND e.archived=0 AND p.state IN ('open','queued')
-        ORDER BY p.created LIMIT 16
+        SELECT id FROM pending_obligations WHERE focus=$0 ORDER BY seq LIMIT 16
         """,
         r => r.GetString(0),
         id
@@ -150,6 +165,7 @@ public sealed partial class RunStore
                 throw new ApiError(422, "invalid_attention_limit");
             writer.Exec("UPDATE attention_limits SET contexts=$0,bytes=$1", contexts, bytes);
             FitAttention(null);
+            CapacityChanged();
             return LimitsForAttention();
         }
     );
@@ -171,7 +187,13 @@ public sealed partial class RunStore
         );
     }
 
-    private void PinFocus(string eventId, string thread, string message) =>
+    private void PinFocus(string eventId, string thread, string message)
+    {
+        if (WorkKey(eventId, message) is string key)
+        {
+            PinFollowup(eventId, thread, key);
+            return;
+        }
         writer.Exec(
             """
             INSERT OR IGNORE INTO focus_pins(event,focus,objective)
@@ -182,6 +204,7 @@ public sealed partial class RunStore
             thread,
             Excerpt(message, 128)
         );
+    }
 
     internal void SelectFocus(BrainReceipt item, string id, string? objective)
     {
@@ -231,10 +254,10 @@ public sealed partial class RunStore
     private static string Excerpt(string text, int limit) =>
         text.Length <= limit ? text : string.Concat(text.EnumerateRunes().Take(limit)) + "…";
 
-    internal object Attention(BrainReceipt item, int limit)
+    internal object? Attention(BrainReceipt item, int limit)
     {
         lock (writer.Sync)
-            return ReadAttention(item, limit);
+            return HasSubject(item.EventId) ? ReadAttention(item, limit) : null;
     }
 
     private object ReadAttention(BrainReceipt item, int limit)
@@ -248,7 +271,7 @@ public sealed partial class RunStore
             """
             SELECT b.event,b.message,b.reply FROM focus_episodes e
             JOIN brain_inbox b ON b.event=e.event
-            WHERE e.focus=$0 AND e.detail>0 ORDER BY e.seq DESC LIMIT $1
+            WHERE e.focus=$0 AND e.detail>0 AND e.archived=0 ORDER BY e.seq DESC LIMIT $1
             """,
             r => new Episode(r.GetString(0), r.GetString(1), r.GetString(2)),
             id,
@@ -262,8 +285,10 @@ public sealed partial class RunStore
         return new { id, objective, cue, turns };
     }
 
-    private void RecordEpisode(BrainReceipt item, string reply)
+    private void RecordEpisode(BrainReceipt item, string reply, bool emergency)
     {
+        if (!HasSubject(item.EventId))
+            return;
         (string id, string objective) = RouteFocus(item);
         // Allocate in settlement order. Arrival order can differ after a deferral.
         writer.Exec(
@@ -285,10 +310,10 @@ public sealed partial class RunStore
             Now(),
             objective
         );
-        FitAttention(id);
+        FitAttention(id, emergency);
     }
 
-    private void FitAttention(string? current)
+    private void FitAttention(string? current, bool emergency = true)
     {
         AttentionLimit limits = LimitsForAttention();
         while (writer.Scalar(
@@ -300,11 +325,13 @@ public sealed partial class RunStore
             limits.DetailBytes
         ) != null)
         {
+            if (!emergency)
+                throw new ApiError(409, "attention_capacity");
             string? victim = writer.Scalar(
                 """
                 SELECT id FROM focus_usage WHERE level!='retired' AND id IS NOT $0
                 AND id NOT IN (SELECT focus FROM focus_pins JOIN brain_inbox USING(event)
-                    WHERE state='running')
+                    WHERE state='running' AND focus IS NOT NULL)
                 ORDER BY activity
                 LIMIT 1
                 """,
@@ -366,10 +393,12 @@ public sealed partial class RunStore
             level,
             summary
         );
+        CapacityChanged();
         if (level == "retired")
             writer.Exec(
                 """
                 UPDATE focus_episodes SET archived=1,detail=0 WHERE focus=$0;
+                UPDATE followup_subjects SET archived=1 WHERE focus=$0 AND archived=0;
                 DELETE FROM focus_routes WHERE focus=$0;
                 DELETE FROM focus_pins WHERE focus=$0 AND event IN
                     (SELECT event FROM brain_inbox WHERE state IN ('queued','deferred'));

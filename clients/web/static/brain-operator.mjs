@@ -132,7 +132,7 @@ export function brainOperator(brain, base, conversationId, call, signal) {
     card.append(
       el("h3", promise.objective),
       el("p", promise.criteria, { class: "literal" }),
-      el("p", `${state} · Review at ${promise.reviewAt}`, { class: "muted" }),
+      el("p", promise.reviewAt ? `${state} · Review at ${promise.reviewAt}` : state, { class: "muted" }),
     );
     if (promise.eventId) card.append(el("p", "Trigger event " + promise.eventId));
     if (promise.runId) links.append(execution(promise.runId, "Trigger execution"));

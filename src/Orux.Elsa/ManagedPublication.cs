@@ -6,12 +6,15 @@ namespace Orux.Workflows;
 
 public sealed partial class WorkflowLibrary
 {
-    private async Task<WorkflowDraft> Revise(
+    private async Task<object> ManagedAction(
+        string action,
         JsonElement p,
         string grant,
         string? brainRun
     )
     {
+        if (action != "revise" && (brainRun == null || action is not ("trial" or "tested")))
+            throw new ApiError(403, "forbidden");
         Fields.Object(
             p,
             "id",
@@ -20,34 +23,58 @@ public sealed partial class WorkflowLibrary
             "dataVersion",
             "design",
             "rationale",
-            "evidence"
+            "evidence",
+            "create",
+            "testedVersion"
         );
         string id = Id(p);
-        if (catalog.Builtins.ContainsKey(id) || id == "orux-brain"
-            || !catalog.Active.TryGetValue(id, out string? active)
-            || !ManagedPublication.Pure(catalog.DesignFor(active)))
+        bool create = p.TryGetProperty("create", out JsonElement flag) && flag.GetBoolean();
+        if (create && action == "revise")
             throw new ApiError(403, "forbidden");
-        WorkflowDraft? draft = store.Draft(id);
-        if (draft == null || draft.Basis != active || Fields.Text(p, "published", 100) != active
-            || Fields.Number(p, "revision", 0) != draft.Revision)
-            throw new ApiError(409, "workflow_changed");
-        if (!MatchesDraft(active, draft))
-            throw new ApiError(409, "unpublished_edits");
+        WorkflowDraft draft = PublicationBase(p, id, create);
         var publication = new ManagedPublication(
             grant,
             Reason(p, "rationale"),
             Reason(p, "evidence"),
-            brainRun
+            brainRun,
+            create
         );
-        WorkflowDesign graph = new DraftEditor(catalog, store).Read(p, id, draft, active);
+        WorkflowDesign graph = new DraftEditor(catalog, store).Read(p, id, draft, draft.Basis);
         if (!ManagedPublication.Pure(graph))
             throw new ApiError(403, "forbidden");
         using IDisposable? publicationLock = BeginPublication(catalog);
         string[] errors = graph.Check(catalog);
         if (errors.Length != 0)
             throw new ApiError(422, string.Join("\n", errors));
+        if (action == "trial")
+            return catalog.ContractForVersion(await StageDraft(graph))!;
+        if (action == "tested"
+            && Hash(graph.Native(catalog)) != Fields.Text(p, "testedVersion", 100))
+            throw new ApiError(409, "workflow_changed");
         JsonElement design = JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json);
-        return await Publish(id, active, draft with { Design = design }, graph, publication);
+        return await Publish(id, draft.Basis, draft with { Design = design }, graph, publication);
+    }
+
+    private WorkflowDraft PublicationBase(JsonElement p, string id, bool create)
+    {
+        if (catalog.Builtins.ContainsKey(id) || id == "orux-brain")
+            throw new ApiError(403, "forbidden");
+        WorkflowDraft? draft = store.Draft(id);
+        string? active = catalog.Active.GetValueOrDefault(id);
+        if (create)
+        {
+            if (active != null || draft != null || store.HistoryVersions(id).Count != 0)
+                throw new ApiError(409, "workflow_changed");
+            return new(id, 0, null, p.GetProperty("design"));
+        }
+        if (active == null || !ManagedPublication.Pure(catalog.DesignFor(active)))
+            throw new ApiError(403, "forbidden");
+        if (draft == null || draft.Basis != active || Fields.Text(p, "published", 100) != active
+            || Fields.Number(p, "revision", 0) != draft.Revision)
+            throw new ApiError(409, "workflow_changed");
+        if (!MatchesDraft(active, draft))
+            throw new ApiError(409, "unpublished_edits");
+        return draft;
     }
 
     private string Reason(JsonElement p, string name)

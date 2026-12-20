@@ -21,6 +21,12 @@ public sealed partial class WorkflowLibrary
         string? environment = null
     )
     {
+        string version = await StageDraft(model);
+        return sessions.CreateSession(owner, model.Id, version, workspace, environment);
+    }
+
+    private async Task<string> StageDraft(WorkflowDesign model)
+    {
         string body = model.Native(catalog);
         if (Encoding.UTF8.GetByteCount(body) > 32768)
             throw new ApiError(422, "definition_too_large");
@@ -31,7 +37,7 @@ public sealed partial class WorkflowLibrary
             false
         );
         Remember(version, prepared, imported: true);
-        return sessions.CreateSession(owner, model.Id, version, workspace, environment);
+        return version;
     }
 
     /// <summary>Performs a workflow library or authoring action for an owner.</summary>
@@ -60,9 +66,7 @@ public sealed partial class WorkflowLibrary
         {
             await Refresh();
             if (grant != null)
-                return action == "revise"
-                    ? await Revise(p, grant, brainRun)
-                    : throw new ApiError(403, "forbidden");
+                return await ManagedAction(action, p, grant, brainRun);
             var editor = new WorkflowEditor(catalog);
             return action switch
             {

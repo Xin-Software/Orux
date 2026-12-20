@@ -43,9 +43,7 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
             case "brain/send":
                 return Present(Send(data, grant), grant);
             case "brain/history":
-                Fields.Object(data, "conversationId");
-                string thread = Fields.Key(Required(data, "conversationId", 128));
-                return store.BrainHistory(Prefix(grant) + thread).Select(r => Present(r, grant));
+                return History(data, grant);
             default:
                 return Contexts(method, data);
         }
@@ -190,6 +188,21 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
     }
 
     // A space is outside Fields.Key, so external IDs cannot forge the internal namespace.
+    private IEnumerable<BrainReceipt> History(JsonElement data, string? grant)
+    {
+        Fields.Object(data, "conversationId", "grantId", "eventId");
+        if (data.TryGetProperty("grantId", out _))
+        {
+            if (grant != null)
+                throw new ApiError(403, "forbidden");
+            grant = Fields.Key(Required(data, "grantId", 64));
+        }
+        string thread = Fields.Key(Required(data, "conversationId", 128));
+        string? id = Fields.Text(data, "eventId", 128);
+        string? key = id == null ? null : Prefix(grant) + Fields.Key(id);
+        return store.BrainHistory(Prefix(grant) + thread, key).Select(r => Present(r, grant));
+    }
+
     private static string Prefix(string? grant) => grant == null ? "" : $"@{grant} ";
 
     private static BrainReceipt Present(BrainReceipt receipt, string? grant)

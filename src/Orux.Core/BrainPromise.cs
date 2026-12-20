@@ -6,7 +6,8 @@ namespace Orux.Core;
 internal sealed record BrainPromise(
     string Objective,
     string Criteria,
-    string ReviewAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? ReviewAt,
     string? EventId,
     string? RunId,
     string? Prediction,
@@ -29,10 +30,7 @@ internal sealed record BrainPromise(
             "kind",
         ];
         Fields.Object(data, identified ? [.. fields, "id"] : fields);
-        string? target = Fields.Text(data, "eventId", 128);
-        string? run = Fields.Text(data, "runId", 128);
-        if (target != null && run != null)
-            throw new ApiError(422, "invalid_promise_trigger");
+        (string? reviewAt, string? target, string? run) = Trigger(data);
         string? prediction = Fields.Text(data, "prediction", 512);
         long? confidence = data.TryGetProperty("confidence", out _)
             ? Fields.Number(data, "confidence", 0) : null;
@@ -46,19 +44,33 @@ internal sealed record BrainPromise(
         return new(
             Content(data, "objective"),
             Content(data, "criteria"),
-            ReviewTime(data),
-            target == null ? null : Fields.Key(target),
-            run == null ? null : Fields.Key(run),
+            reviewAt,
+            target,
+            run,
             prediction == null ? null : Content(data, "prediction"),
             confidence,
             kind
         );
     }
 
-    private static string ReviewTime(JsonElement data)
+    private static (string? Time, string? Event, string? Run) Trigger(JsonElement data)
     {
-        if (!data.TryGetProperty("reviewAt", out JsonElement time)
-            || time.ValueKind != JsonValueKind.String
+        string? target = Fields.Text(data, "eventId", 128);
+        string? run = Fields.Text(data, "runId", 128);
+        string? reviewAt = data.TryGetProperty("reviewAt", out JsonElement time)
+            ? ReviewTime(time) : null;
+        if ((target != null && run != null) || (target ?? run ?? reviewAt) == null)
+            throw new ApiError(422, "invalid_promise_trigger");
+        return (
+            reviewAt,
+            target == null ? null : Fields.Key(target),
+            run == null ? null : Fields.Key(run)
+        );
+    }
+
+    private static string ReviewTime(JsonElement time)
+    {
+        if (time.ValueKind != JsonValueKind.String
             || !time.GetString()!.EndsWith('Z')
             || !time.TryGetDateTimeOffset(out DateTimeOffset value))
             throw new ApiError(422, "invalid_review_time");

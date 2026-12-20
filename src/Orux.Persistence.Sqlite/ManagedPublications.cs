@@ -50,7 +50,7 @@ internal sealed partial class SqliteWorkflowDefinitions
             "INSERT OR REPLACE INTO pending_publications VALUES($0,$1,$2,$3,$4,$5,$6,$7,$8)",
             file.Id,
             file.Version,
-            draft.Basis,
+            draft.Basis ?? "",
             draft.Revision,
             draft.Design.GetRawText(),
             publication.Author,
@@ -97,10 +97,14 @@ public sealed partial class RunStore
 {
     private void CheckPublication(ManagedPublication publication, string id)
     {
-        CheckGrant(publication.Author, ReviseOperation, id);
+        bool create = publication.Create;
+        CheckGrant(publication.Author, create ? CreateOperation : ReviseOperation, id);
+        if (create && (publication.BrainRun == null || !Vacant(id)))
+            throw new ApiError(409, "workflow_changed");
         if (ProtectedWorkflow(id))
             throw new ApiError(403, "forbidden");
-        if (publication.BrainRun is { } run && ProcedureGrant(run, id) != publication.Author)
+        if (publication.BrainRun is { } run
+            && ProcedureGrant(run, id, create) != publication.Author)
             throw new ApiError(403, "forbidden");
     }
 
@@ -117,13 +121,13 @@ public sealed partial class RunStore
                 """,
                 row => new
                 {
-                    previous = row.GetString(0),
+                    previous = row.GetString(0) is "" ? null : row.GetString(0),
                     author = row.GetString(1),
                     rationale = row.GetString(2),
                     evidence = row.GetString(3),
                     created = row.GetString(4),
                     version,
-                    before = Catalog.DesignFor(row.GetString(0)),
+                    before = row.GetString(0) is "" ? null : Catalog.DesignFor(row.GetString(0)),
                     after = Catalog.DesignFor(version),
                 },
                 id,

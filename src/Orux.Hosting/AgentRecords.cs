@@ -13,11 +13,15 @@ namespace Orux.Hosting;
 
 /// <summary>Accesses durable records under the authority of the current activation.</summary>
 [Activity("Orux")]
-public sealed class AgentRecords : ModuleActivity<string, string>
+public sealed partial class AgentRecords : ModuleActivity<string, string>
 {
     /// <summary>Gets or sets the operation pinned by the workflow author.</summary>
     [Input]
     public Input<string> Method { get; set; } = default!;
+
+    /// <summary>Gets or sets the ordered categories for interleaved evidence selection.</summary>
+    [Input]
+    public Input<string> EvidenceOrder { get; set; } = default!;
 
     internal static BlockDescriptor Descriptor()
     {
@@ -29,13 +33,21 @@ public sealed class AgentRecords : ModuleActivity<string, string>
             1,
             48
         );
+        var order = new ActivityField(
+            "evidenceOrder",
+            "String",
+            JsonSerializer.SerializeToElement(""),
+            0,
+            32
+        )
+        { OmitWhenUnset = true };
         return new(
             "Agent records",
             [],
             ["done"],
             ["request"],
             ["result"],
-            Configuration: [method],
+            Configuration: [method, order],
             InputSchema: text,
             OutputSchema: text
         )
@@ -51,6 +63,7 @@ public sealed class AgentRecords : ModuleActivity<string, string>
         string result = await context.GetRequiredService<RecordOperations>().Execute(
             context.ExecutionRunId(),
             Method.Get(context)!,
+            EvidenceOrder?.Get(context) ?? "",
             input,
             OperationTokens.Token(context)
         );
@@ -70,6 +83,7 @@ internal sealed class RecordOperations(
     internal async Task<string> Execute(
         string run,
         string method,
+        string evidenceOrder,
         string input,
         CancellationToken cancellation
     )
@@ -86,11 +100,13 @@ internal sealed class RecordOperations(
             "save" => Encode(
                 documents.CommitLearning(item, JsonSerializer.Deserialize<JsonElement>(input), null)
             ),
-            "recall" => await Recall(item, settings, Object(input), cancellation),
+            "candidates" => await Candidates(Object(input), settings.RecallLimit, cancellation),
+            "recall" => await Recall(item, settings, Object(input), evidenceOrder, cancellation),
             "obligations" => Encode(
                 store.RecordObligations(item.RunId!, JsonSerializer.Deserialize<JsonElement>(input))
             ),
             "history" => await History(Object(input), settings, cancellation),
+            "checkpoint" => await Learn(item, input, false, true),
             "learn" or "replace" => await Learn(item, input, method == "replace"),
             _ => throw new ApiError(422, "invalid_record_method"),
         };
@@ -105,7 +121,7 @@ internal sealed class RecordOperations(
     {
         "catalogue" or "history" => "",
         "recall" => store.IntegrationStimulus(item, settings.HistoryLimit),
-        "learn" => input,
+        "learn" or "checkpoint" => input,
         _ => throw new ApiError(403, "forbidden"),
     };
 
@@ -176,10 +192,23 @@ internal sealed class RecordOperations(
         );
     }
 
+    private async Task<string> Candidates(
+        JsonObject request,
+        int limit,
+        CancellationToken cancellation
+    )
+    {
+        string query = Query((string?)request["query"] ?? throw new ApiError(422, "invalid_query"));
+        request["query"] = query;
+        DocumentMatches matches = limit == 0 ? new([], false) : await Search(request, cancellation);
+        return Encode(store.Candidates(query, matches, limit));
+    }
+
     private async Task<string> Recall(
         BrainReceipt item,
         BrainSettings settings,
         JsonObject request,
+        string evidenceOrder,
         CancellationToken cancellation
     )
     {
@@ -189,14 +218,15 @@ internal sealed class RecordOperations(
         request["query"] = query;
         DocumentMatches matches = settings.RecallLimit == 0 ? new([], false)
             : await Search(request, cancellation);
+        int turns = (int?)request["turns"] ?? settings.HistoryLimit;
         (string stimulus, _) = store.RecallStimulus(
             item,
             query,
             matches,
+            settings with { HistoryLimit = Math.Clamp(turns, 0, settings.HistoryLimit) },
             (string?)request["consult"],
-            Math.Clamp((int?)request["turns"] ?? settings.HistoryLimit, 0, settings.HistoryLimit),
-            settings.RecallLimit,
-            (bool?)request["retain"] ?? true
+            (bool?)request["retain"] ?? true,
+            (string?)request["evidenceOrder"] ?? evidenceOrder
         );
         JsonObject evidence = Object(stimulus);
         evidence["suggestedReflection"] = request["reflect"]?.DeepClone();
@@ -242,34 +272,42 @@ internal sealed class RecordOperations(
         );
     }
 
-    private async Task<string> Learn(BrainReceipt item, string input, bool replace)
+    private static string? OperationId(JsonObject request, bool replace)
+    {
+        if (request.Remove("operationId", out JsonNode? id))
+            return "named:" + Fields.Key((string?)id);
+        return replace ? null : "decision";
+    }
+
+    private async Task<string> Learn(
+        BrainReceipt item,
+        string input,
+        bool replace,
+        bool checkpoint = false
+    )
     {
         JsonObject request = Object(input);
         if (!replace && !request.ContainsKey("disposition"))
             return input;
-        JsonNode? learning = request["learning"];
-        request.Remove("learning");
-        request.Remove("reflect");
-        JsonNode? procedure = request["procedure"];
-        request.Remove("procedure");
+        string? operation = OperationId(request, replace);
+        request.Remove("learning", out JsonNode? learning);
+        bool reflect = request.Remove("reflect");
+        request.Remove("procedure", out JsonNode? procedure);
         string result = request.ToJsonString();
         BrainDisposition? decision = replace ? null : BrainDisposition.Read(result);
         if (decision != null && decision.State != "handled")
             return result;
         if (procedure != null)
-        {
-            if (decision == null)
-                throw new ApiError(403, "forbidden");
-            // A conflicting prediction must stop publication before the first effect.
-            store.RecordPlan(item, decision);
-            await procedures.Revise(item, JsonSerializer.SerializeToElement(procedure));
-        }
+            await procedures.Revise(item, decision, JsonSerializer.SerializeToElement(procedure));
+        if (checkpoint && (learning != null || reflect))
+            store.CheckpointDecision(item, result);
         if (replace || learning != null)
         {
             StoredDocument[] saved = documents.CommitLearning(
                 item,
                 JsonSerializer.SerializeToElement(learning ?? new JsonArray()),
-                replace ? JsonSerializer.SerializeToElement(request) : null
+                replace ? JsonSerializer.SerializeToElement(request) : null,
+                operation
             );
             if (replace)
                 return Encode(saved);

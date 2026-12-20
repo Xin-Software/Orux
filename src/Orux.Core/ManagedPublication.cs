@@ -4,7 +4,8 @@ internal sealed record ManagedPublication(
     string Author,
     string Rationale,
     string Evidence,
-    string? BrainRun
+    string? BrainRun,
+    bool Create = false
 )
 {
     internal static bool Pure(WorkflowDesign? graph) =>

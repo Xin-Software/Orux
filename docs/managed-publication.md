@@ -4,7 +4,7 @@ Use these WebSocket operations with [scoped management tokens](grants.md).
 
 ## Approve one workflow
 
-The operator first publishes a callable workflow through the designer.
+For an existing procedure, the operator first publishes a callable workflow through the designer.
 The operator designates it for agent management by granting `workflow/manage/revise` for its exact workflow ID.
 This permission lasts until expiry or revocation.
 Revoke the grant before you repurpose the workflow or reuse its ID.
@@ -24,9 +24,9 @@ Use `brain/authority` with the `version` from `brain/status` and the `grantId` f
 Use the identifier from `grant.id`. Keep the bearer token private.
 
 The default brain receives a bounded list of authorised procedures when it processes an operator message.
-Each entry includes the published design, workflow ID, draft revision, published version and data version.
+An existing procedure includes the published design, workflow ID, draft revision, published version and data version.
 The brain can return a handled disposition with one `procedure` request.
-The request uses the same fields as `workflow/manage/revise`.
+For revisions the request adds representative `tests` to the fields from `workflow/manage/revise`.
 For example, the brain can add a formatting step to an existing report workflow.
 Orux records any accompanying predictions and intentions before publication.
 A conflicting prediction stops the change. A rejected publication leaves the original prediction available.
@@ -37,7 +37,54 @@ Call `brain/authority` with only the active `version` to remove the binding.
 Removing the binding leaves the original grant active for its other callers.
 Use `token/revoke` to revoke the grant for all callers.
 
-## Publish a revision
+## Create and test a procedure
+
+Issue a `workflow/manage/create` scope for an unused workflow ID.
+Bind the grant through `brain/authority` as described above.
+For example, these scopes allow creation and subsequent revision of one report formatter.
+
+```json
+[
+  {"operation": "workflow/manage/create", "resource": "heading"},
+  {"operation": "workflow/manage/revise", "resource": "heading"}
+]
+```
+
+Creation alone grants no revision authority. Revision alone grants no creation authority.
+Orux protects existing drafts, published histories, built-ins and brain workflows.
+The creation scope only works through an authorised brain. It grants no direct management request.
+
+The workflow receives an available ID with `create: true` and `dataVersion: 2`.
+It returns those fields under `procedure` with a complete designer graph in `design`, rationale, evidence and tests.
+For example, the formatter can supply these tests.
+
+```json
+[
+  {"input": "One", "expected": "Report: One"},
+  {"input": "Two", "expected": "Report: Two"}
+]
+```
+
+The **Checkpoint decision** activity requires one to eight examples within the configured child execution limits.
+Orux stages an unpublished revision without overwriting the operator draft.
+It runs each input through a pinned child workflow and compares the typed output with `expected`.
+All examples must pass. Orux checks the tested version, draft and authority again before publication.
+A failed example leaves the working version available.
+Revocation can interrupt an active trial. Inspect any uncertain execution before restoring the coordinator.
+Example coverage depends on workflow judgement.
+
+The published version appears in the ordinary designer and callable catalogue.
+Select the pinned revision through **Call workflow** to use it in a later brain design.
+The operator still approves activation of that design.
+The comparison evidence includes the supporting reason and child run IDs.
+Keep the combined evidence within 1024 characters.
+For a first publication the previous version and design are empty.
+To withdraw it, revoke authority and unpublish the procedure.
+
+## Revise directly
+
+The existing `learn` operation and direct management interface still support a grant for revision without tests.
+Use `checkpoint` for tested changes.
 
 The operator calls `workflow/manage/get` with the workflow ID in `id`.
 Give the agent the current design, published version and draft revision.

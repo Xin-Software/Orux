@@ -42,6 +42,9 @@ public sealed partial class RunStore
                 reply TEXT,reason TEXT,attempts INTEGER NOT NULL DEFAULT 0,
                 sources TEXT NOT NULL DEFAULT '[]',wake TEXT
             );
+            CREATE TABLE IF NOT EXISTS brain_decisions(
+                run TEXT PRIMARY KEY REFERENCES runs(id),decision TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS brain_origins(
                 run TEXT PRIMARY KEY REFERENCES runs(id),
                 event TEXT NOT NULL REFERENCES brain_inbox(event)
@@ -66,7 +69,7 @@ public sealed partial class RunStore
     bool IBrainGuidance.AllowsDelegation(string run)
     {
         lock (writer.Sync)
-            return BrainOrigin(run) is not string source || IsOperatorEvent(source);
+            return FindInitiator(run) is not { } source || IsOperatorEvent(source.EventId);
     }
 
     string? IBrainGuidance.InstructionsFor(string run)
@@ -182,10 +185,36 @@ public sealed partial class RunStore
         schema is { ValueKind: JsonValueKind.Object } value
             && value.TryGetProperty("type", out JsonElement type) && type.GetString() == "string";
 
-    private bool CoordinatorAllowed(WorkflowDesign design, HashSet<string> visited) =>
-        design.Rows.All(
-            row => Isolated(row) && Bindings(row).All(key => PermittedCall(row, key, visited))
+    private bool CoordinatorAllowed(
+        WorkflowDesign design,
+        HashSet<string> visited,
+        bool integration = false
+    )
+    {
+        if (integration && (design.Callable is not { Grants.Length: 0 }
+            || design.Data?.Variables.Any(v => v.Scope == "session") == true))
+            return false;
+        return design.Rows.All(
+            row => Isolated(row) && (!integration || IntegrationAllowed(row))
+                && Bindings(row).All(key => PermittedCall(row, key, visited, integration))
         );
+    }
+
+    private static readonly HashSet<string> IntegrationMethods =
+        ["catalogue", "recall", "history", "replace", "learn", "checkpoint"];
+
+    private static bool IntegrationAllowed(WorkflowRow row)
+    {
+        if (row.Kind == "Delegate workflow")
+            return false;
+        if (row.Kind != "Agent records")
+            return true;
+        // The supplied graph includes a dormant replacement branch. Integration history
+        // never requests reflection. RecordOperations rejects a direct replacement.
+        if (row.Configuration?.TryGetValue("method", out JsonElement method) != true)
+            return false;
+        return method.GetString() is { } name && IntegrationMethods.Contains(name);
+    }
 
     private static IEnumerable<string> Bindings(WorkflowRow row) =>
         row.ContextWorkflow is { } manager
@@ -196,18 +225,23 @@ public sealed partial class RunStore
         row is { History: false, ToolContract: null, FromFile: false }
             && Catalog.Activities[row.Kind] is { SupportsIsolation: true, GrantType: null };
 
-    private bool PermittedCall(WorkflowRow row, string key, HashSet<string> visited)
+    private bool PermittedCall(
+        WorkflowRow row,
+        string key,
+        HashSet<string> visited,
+        bool integration
+    )
     {
         if (!Catalog.TryCallable(key, out CallableWorkflow? target))
             return false;
         if (row.ChildSessions?.GetValueOrDefault(key)?.Delegate == true
             || row.Kind == "Delegate workflow")
-            return true;
+            return !integration;
         if (row.ChildSessions?.ContainsKey(key) == true)
             return false;
         return !visited.Add(target.Version)
             || (Catalog.DesignFor(target.Version) is { } child
-                && CoordinatorAllowed(child, visited));
+                && CoordinatorAllowed(child, visited, integration));
     }
 
     internal void ConfigureBrain(BrainSettings settings, string workflow, string version) =>

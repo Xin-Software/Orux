@@ -62,6 +62,12 @@ public sealed record ActivityField(
     string? ResourceType = null
 )
 {
+    // New optional settings must not change the native encoding of existing revisions.
+    internal bool OmitWhenUnset { get; init; }
+
+    internal bool Included(WorkflowRow row) =>
+        !OmitWhenUnset || row.Configuration?.ContainsKey(Name) == true;
+
     /// <summary>Checks whether a JSON value matches the field type and its limits.</summary>
     public bool Accepts(JsonElement value) => Type switch
     {

@@ -83,6 +83,7 @@ public sealed partial class RunStore
             source.EventId
         ) == null)
             throw new ApiError(409, "idempotency_conflict");
+        CaptureSubject(ReviewPrefix + id, source.RunId!);
     }
 
     internal void RecordPlan(BrainReceipt item, BrainDisposition disposition) =>

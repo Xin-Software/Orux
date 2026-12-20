@@ -1,0 +1,75 @@
+using System.Text.Json;
+using Orux.Core;
+
+namespace Orux.Persistence.Sqlite;
+
+public sealed partial class RunStore
+{
+    private sealed record Candidate(
+        string Category,
+        int Rank,
+        BrainEvidence Source,
+        object Content
+    );
+
+    internal object Candidates(string query, DocumentMatches matches, int limit)
+    {
+        lock (writer.Sync)
+            return new
+            {
+                matches.SemanticComplete,
+                Items = FitEvidence(RankedEvidence(query, matches, limit), limit * 3),
+            };
+    }
+
+    private Candidate[] RankedEvidence(string query, DocumentMatches matches, int limit)
+    {
+        if (limit == 0)
+            return [];
+        IEnumerable<Candidate> notes = Recall(query, limit).Select(
+            (m, i) => new Candidate("note", i + 1, new(m.RunId, m.Revision), m)
+        );
+        IEnumerable<Candidate> documents = matches.Items
+            .DistinctBy(d => (d.Id, d.Revision))
+            .Where(d => CurrentDocument(new("local", true), d.Id) == d.Revision)
+            .Take(limit)
+            .Select(
+                (d, i) => new Candidate("document", i + 1, new(d.RunId, d.Revision, d.Id), d)
+            );
+        IEnumerable<Candidate> beliefs = RecallBeliefs(query, limit).Select(
+            (b, i) => new Candidate("belief", i + 1, new(b.Run, 1, BeliefId: b.Id), b)
+        );
+        return notes.Concat(documents).Concat(beliefs).ToArray();
+    }
+
+    private static Candidate[] SelectEvidence(Candidate[] candidates, int limit, string order)
+    {
+        if (order.Length == 0)
+            return FitEvidence(candidates, limit);
+        string[] categories = order.Split(',', StringSplitOptions.TrimEntries);
+        if (categories.Any(c => c is not ("document" or "note" or "belief"))
+            || categories.Distinct().Count() != categories.Length)
+            throw new ApiError(422, "invalid_evidence_order");
+        IEnumerable<Candidate> selection = candidates
+            .Where(c => categories.Contains(c.Category))
+            .OrderBy(c => c.Rank).ThenBy(c => Array.IndexOf(categories, c.Category));
+        return FitEvidence(selection, limit);
+    }
+
+    private static Candidate[] FitEvidence(IEnumerable<Candidate> candidates, int limit)
+    {
+        int remaining = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes) / 8;
+        List<Candidate> result = [];
+        foreach (Candidate candidate in candidates)
+        {
+            if (result.Count == limit)
+                break;
+            int bytes = JsonSerializer.SerializeToUtf8Bytes(candidate).Length + 1;
+            if (bytes > remaining)
+                continue;
+            remaining -= bytes;
+            result.Add(candidate);
+        }
+        return result.ToArray();
+    }
+}

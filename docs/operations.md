@@ -83,7 +83,8 @@ The server can reduce or retire eligible contexts to fit.
 
 ### Review promises
 
-Open **Promises** on the **Brain** tab to inspect the objective, criteria, trigger, and review time.
+Open **Promises** on the **Brain** tab to inspect the objective, criteria and triggers.
+An event or execution trigger can have an optional deadline.
 Use **Original conversation**, **Source execution**, and **Review execution** to trace the commitment when these links are available.
 The panel also shows delivery receipts and recorded observations when available.
 

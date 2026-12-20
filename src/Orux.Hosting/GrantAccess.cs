@@ -103,7 +103,16 @@ internal static class GrantAccess
 
     private static Grant Parse(JsonElement p, string? caller)
     {
-        Fields.Object(p, "expiresAt", "scopes", "canIssue", "brainVersion", "maxInputs", "command");
+        Fields.Object(
+            p,
+            "expiresAt",
+            "scopes",
+            "canIssue",
+            "brainVersion",
+            "maxInputs",
+            "command",
+            "approveCustomBrain"
+        );
         if (!p.TryGetProperty("scopes", out JsonElement scopes)
             || scopes.ValueKind != JsonValueKind.Array || scopes.GetArrayLength() is < 1 or > 32)
             throw new ApiError(422, "invalid_scopes");
@@ -125,6 +134,12 @@ internal static class GrantAccess
             false,
             0
         );
+        if (p.TryGetProperty("approveCustomBrain", out JsonElement approval))
+        {
+            if (approval.ValueKind != JsonValueKind.True || version == null || caller != null)
+                throw new ApiError(403, "forbidden");
+            grant = grant with { ApproveCustomBrain = true };
+        }
         return p.TryGetProperty("command", out JsonElement command)
             ? BindCommand(grant, caller, command) : grant;
     }
@@ -149,6 +164,7 @@ internal static class GrantAccess
         ["memory/search"] = "runId",
         ["environment/get"] = "environmentId",
         ["brain/subscriptions"] = "conversationId",
+        ["workflow/manage/create"] = "id",
         ["workflow/manage/revise"] = "id",
         ["brain/reconcile"] = "runId",
         ["run/get"] = "runId",

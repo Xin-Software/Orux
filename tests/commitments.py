@@ -172,6 +172,8 @@ def independent(state):
         dict(task, id="review", kind="intention", eventId="approval"),
     ]
 
+    del obligations[0]["reviewAt"]
+
     def respond(turn):
         if turn.get("stage") == "attention":
             return "{}"
@@ -197,7 +199,15 @@ def independent(state):
             source = send(api, "build", "Check release")
             assert api("brain/release", id="review")["state"] == "released"
         with host(state, True, configuration=config) as api:
-            send(api, "test-result", "All tests passed", "ci")
+            count = len(requests)
+            pending, = api("brain/promises", id="tests")
+            assert "reviewAt" not in pending["promise"]
+            rejected("invalid_promise_trigger", api, "brain/promise", id="empty",
+                     sourceEventId="build", promise=dict(objective="Verify", criteria="OK"))
+            time.sleep(.5)
+            assert len(requests) == count
+            for _ in range(2):
+                send(api, "test-result", "All tests passed", "ci")
             assert delivered(api, "report")["sourceRunId"] == source["runId"]
             for _ in range(200):
                 records = {item["id"]: item for item in api("brain/promises")}
@@ -225,6 +235,8 @@ def independent(state):
                     break
                 time.sleep(.05)
             experiences = next(t["experiences"] for t in history if t["source"] == "consolidation")
+            reviews = [t for t in history if t.get("obligation") and t["obligation"]["id"] == "tests"]
+            assert len(reviews) == 1
             assert len(experiences) == 2
             expected = {e["id"]: e for e in experiences[0]["expectations"]}
             assert expected["tests"]["evaluation"] == "contradicted"
@@ -277,3 +289,140 @@ def before_action(state):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         before_action(Path(folder))
+
+
+def delayed_subject(state, retire, previous=None):
+    from workflow_invocation import typed_graph, ret, ref, waiting, finish
+
+    garden = json.dumps(dict(contextId="garden", objective="Water the seedlings"))
+
+    def respond(turn):
+        if turn.get("stage") == "attention":
+            return garden if turn["eventId"] == "water" else "{}"
+        return "Recorded"
+
+    with provider(state, respond=respond) as (config, requests):
+        with host(state, True, configuration=config, binary=previous) as api:
+            api("brain/setup", identity="Atlas", instructions="Review", model="check")
+            ask = dict(row("ask", "Confirmation", "", [
+                route("approve", "Approve", "yes"), route("reject", "Reject", "no"),
+                route("operational", "Propagate", "op")]), value=ref("ports.entry.done"))
+            child = typed_graph("watering", [ask, ret("yes", "ports.entry.done"),
+                                            ret("no", "ports.entry.done"), ret("op")])
+            binding = "workflow:watering@" + publish(api, child)["basis"]
+            draft = api("workflow/manage/get", id="orux-brain")["draft"]
+            design = draft["design"]
+            recall = next(r for r in design["rows"] if r["id"] == "recall")
+            target = recall["routes"][0]["to"]
+            recall["routes"][0]["to"] = "check"
+            design["rows"].extend([
+                dict(row("check", "Condition", "", [route("true", "True", "launch"),
+                     route("false", "False", "continue")]), op="equals",
+                     value=ref("vars.selection"), right=dict(kind="literal", value=garden)),
+                dict(row("launch", "Delegate workflow", "", [route("done", "Done", "continue")]),
+                     tools=[binding], value=ref("ports.entry.done")),
+                row("continue", "Merge", "", [route("done", "Done", target)]),
+            ])
+            version = publish(api, design, draft["revision"])["basis"]
+            api("brain/activate", workflow="orux-brain", version=version)
+            send(api, "release", "Private release detail")
+            source = send(api, "water", "Use the green can")
+            delegated, = api("brain/subscriptions", conversationId="original")
+            run = delegated["runId"]
+            question = waiting(api, run)
+            task = dict(objective="Report watering", criteria="Watered")
+            if retire:
+                if previous:
+                    task["reviewAt"] = "2099-01-01T00:00:00Z"
+                api("brain/promise", id="watering", sourceEventId="water",
+                    promise=dict(task, runId=run))
+            for _ in range(200):
+                if len(api("brain/history", conversationId="original")) == 3:
+                    break
+                time.sleep(.05)
+            item = api("brain/history", conversationId="original")[-1]
+            wait(api, "original", item["eventId"])
+            api("brain/focus", conversationId="original", contextId="release", objective="Release")
+            send(api, "continue", "More release work")
+            if retire:
+                for _ in range(3):
+                    context = next(c for c in api("brain/contexts") if c["id"] == "garden")
+                    api("brain/compact", contextId="garden", expectedRevision=context["revision"])
+                send(api, "reuse", "Unrelated replacement", "garden")
+            api("brain/disable")
+            if not retire:
+                api("brain/promise", id="watering", sourceEventId="water",
+                    promise=dict(task, reviewAt="2020-01-01T00:00:00Z"))
+        with host(state, True, configuration=config) as api:
+            api("brain/restore", target="default")
+            assert send(api, "water", "Use the green can")["runId"] == source["runId"]
+            api("interaction/respond", interactionId=question["interactionId"],
+                expectedRevision=1, response="approve", idempotencyKey="approve")
+            finish(api, run)
+            delivered(api, "watering")
+            for _ in range(2):
+                api("brain/subscribe", runId=run, conversationId="original")
+            for _ in range(200):
+                history = api("brain/history", conversationId="original")
+                if len(history) == 6 and all(item["state"] == "handled" for item in history):
+                    break
+                time.sleep(.05)
+            assert len(history) == 6 and all(item["state"] == "handled" for item in history), history
+            turns = [json.loads(r[-1]["content"]) for r in requests]
+            delayed = [t for t in turns if t["source"] in ("internal", "review")]
+            assert len(delayed) == 3, delayed
+            for index, turn in enumerate(delayed):
+                # A previous binary handled the input request before the upgrade.
+                if previous and not index:
+                    continue
+                assert turn["replyTo"] == "original"
+                assert "release" not in str(turn["history"]).lower(), turn
+                assert turn["origin"]["eventId"] == "water"
+                assert turn["origin"]["runId"] == source["runId"]
+                assert turn["origin"]["objective"] == "Water the seedlings"
+                if retire and index:
+                    assert turn["origin"]["archived"] and not turn["history"]
+                else:
+                    assert "Use the green can" in str(turn["history"])
+
+
+if __name__ == "__main__":
+    for retired in (False, True):
+        with tempfile.TemporaryDirectory() as folder:
+            delayed_subject(Path(folder), retired)
+
+
+def without_context(state):
+    from workflow_invocation import typed_graph, ret
+
+    with provider(state) as (config, requests), host(state, True, configuration=config) as api:
+        api("brain/setup", identity="Atlas", instructions="Report", model="check")
+        send(api, "before", "Unrelated evidence")
+        reply = dict(row("answer", "Format text", "", [route("done", "Done", "end")]),
+                     value=dict(kind="template", value="Received {{ports.entry.done}}"))
+        draft = publish(api, typed_graph("plain", [reply, ret("end", "ports.answer.done")]))
+        api("brain/activate", workflow="plain", version=draft["basis"])
+        source = send(api, "stateless", "Check progress")
+        api("brain/restore", target="default")
+        task = dict(objective="Report progress", criteria="Did the run finish?", runId=source["runId"])
+        api("brain/promise", id="stateless", promise=task)
+        assert delivered(api, "stateless")["observation"]["state"] == "completed"
+        review = json.loads(requests[-1][-1]["content"])
+        assert review["origin"]["eventId"] == "stateless"
+        assert not review["history"] and "Unrelated evidence" not in str(review)
+        assert [c["visits"] for c in api("brain/contexts")] == [1]
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        without_context(Path(folder))
+
+
+# Optional upgrade check. Supply a baseline AI executable from a separate build.
+if __name__ == "__main__":
+    import os
+
+    if previous := os.environ.get("ORUX_PREVIOUS_AI"):
+        for retired in (False, True):
+            with tempfile.TemporaryDirectory() as folder:
+                delayed_subject(Path(folder), retired, Path(previous).resolve())

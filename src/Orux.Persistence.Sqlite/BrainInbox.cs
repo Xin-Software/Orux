@@ -46,13 +46,9 @@ public sealed partial class RunStore
                     throw new ApiError(409, "brain_disabled");
                 if (grant != null)
                 {
-                    if (message.Remember || config.Active.Version != config.Default.Version)
+                    if (message.Remember)
                         throw new ApiError(403, "forbidden");
-                    ReserveGrantInput(
-                        grant,
-                        message.ConversationId[(grant.Length + 2)..],
-                        config.Active.Version
-                    );
+                    CheckBrainGrant(grant, message.ConversationId, config, reserve: true);
                 }
                 writer.Exec(
                     """
@@ -89,13 +85,16 @@ public sealed partial class RunStore
         writer.Scalar("SELECT remember FROM brain_inbox WHERE event=$0", id)
     );
 
-    internal BrainReceipt[] BrainHistory(string thread)
+    internal BrainReceipt[] BrainHistory(string thread, string? eventId = null)
     {
         lock (writer.Sync)
             return writer.Rows(
-                InboxColumns + "WHERE thread=$0 ORDER BY seq DESC LIMIT 32",
+                InboxColumns + """
+                WHERE thread=$0 AND ($1 IS NULL OR event=$1) ORDER BY seq DESC LIMIT 32
+                """,
                 Receipt,
-                thread
+                thread,
+                eventId
             ).AsEnumerable().Reverse().ToArray();
     }
 
@@ -111,7 +110,11 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             BrainReceipt? pending = writer.Rows(
-                InboxColumns + "WHERE state='running' LIMIT 1",
+                InboxColumns + """
+                WHERE state='running' OR (state='deferred' AND reason='capacity_changed'
+                    AND wake IS NULL AND run IN (SELECT run FROM brain_decisions))
+                ORDER BY state DESC,seq LIMIT 1
+                """,
                 Receipt
             ).SingleOrDefault();
             if (pending != null && !SettleBrain(pending))
@@ -126,10 +129,11 @@ public sealed partial class RunStore
             ).SingleOrDefault();
             if (next == null)
                 return null;
-            if (EventGrant(next.EventId) == null && writer.Scalar(
-                "SELECT 1 FROM focus_pins WHERE event=$0",
-                next.EventId
-            ) == null)
+            if (EventGrant(next.EventId) == null && (!IsOperatorEvent(next.EventId)
+                || writer.Scalar(
+                    "SELECT 1 FROM focus_pins WHERE event=$0",
+                    next.EventId
+                ) == null))
                 writer.Write(
                     () =>
                     {
@@ -145,13 +149,13 @@ public sealed partial class RunStore
     {
         BrainRevision active = config.Active;
         string? grant = EventGrant(next.EventId);
-        if (grant != null && ActiveGrant(grant).BrainVersion != active.Version)
-            throw new ApiError(403, "forbidden");
+        if (grant != null)
+            CheckBrainGrant(grant, next.ConversationId, config, reserve: false);
         // Existing installations keep their original stimulus until the operator upgrades.
         bool legacy = config.RequiresRecall(active.Version);
         (string stimulus, BrainEvidence[] evidence) = legacy
             ? LegacyStimulus(next, config.Settings, grant)
-            : (Stimulus(next, null, [], [], []), []);
+            : (Stimulus(next, null, []), []);
         JsonElement request = JsonSerializer.SerializeToElement(
             new
             {
@@ -182,27 +186,19 @@ public sealed partial class RunStore
             RecallPersonal("local", item.Text, settings.RecallLimit),
             false
         );
-        return RecallStimulus(
-            item,
-            item.Text,
-            matches,
-            null,
-            settings.HistoryLimit,
-            settings.RecallLimit
-        );
+        return RecallStimulus(item, item.Text, matches, settings);
     }
 
     private string Stimulus(
         BrainReceipt next,
         object? history,
-        OperatorMemory[] memories,
-        StoredDocument[] documents,
-        Belief[] beliefs,
+        Candidate[] selection,
         object? consultation = null,
         bool semanticComplete = false
     )
     {
         string? grant = EventGrant(next.EventId);
+        IEnumerable<object> evidence = selection.Select(c => c.Content);
         return JsonSerializer.Serialize(
             new
             {
@@ -215,10 +211,14 @@ public sealed partial class RunStore
                     null => "internal",
                     _ => "integration",
                 },
+                origin = JsonSerializer.SerializeToElement(
+                    Origin(WorkKey(next.EventId, next.Text), next.ConversationId),
+                    JsonSerializerOptions.Web
+                ),
                 obligation = ReviewDetails(next.EventId),
                 outstanding = IsOperatorEvent(next.EventId)
                     ? OutstandingWork(next.ConversationId) : null,
-                beliefs = beliefs.Select(
+                beliefs = evidence.OfType<Belief>().Select(
                     b => new
                     {
                         topic = b.Topic,
@@ -236,8 +236,14 @@ public sealed partial class RunStore
                 history,
                 consultation,
                 semanticComplete,
-                memories = memories.Select(m => new { source = m.RunId, evidence = m.Text }),
-                documents = documents.Select(
+                ranking = JsonSerializer.SerializeToElement(
+                    selection.Select(c => new { c.Category, c.Rank, c.Source }),
+                    JsonSerializerOptions.Web
+                ),
+                memories = evidence.OfType<OperatorMemory>().Select(
+                    m => new { source = m.RunId, evidence = m.Text }
+                ),
+                documents = evidence.OfType<StoredDocument>().Select(
                     d => new
                     {
                         source = d.RunId,
@@ -285,7 +291,7 @@ public sealed partial class RunStore
                 limit
             );
             history.Reverse();
-            return Stimulus(item, history, [], [], []);
+            return Stimulus(item, history, []);
         }
     }
 
@@ -293,34 +299,25 @@ public sealed partial class RunStore
         BrainReceipt item,
         string query,
         DocumentMatches matches,
-        string? consult,
-        int historyLimit,
-        int limit,
-        bool retain = true
+        BrainSettings settings,
+        string? consult = null,
+        bool retain = true,
+        string evidenceOrder = ""
     )
     {
         lock (writer.Sync)
         {
-            OperatorMemory[] memories = Recall(query, limit);
-            int remaining = Capacity.Current.RequestBytes / 8;
-            StoredDocument[] documents = matches.Items
-                .Where(d => !memories.Any(note => note.RunId == d.RunId))
-                .Where(
-                    d => (remaining -= JsonSerializer.SerializeToUtf8Bytes(d.Payload).Length) >= 0
-                )
-                .Take(limit - memories.Length).ToArray();
-            Belief[] beliefs = RecallBeliefs(query, limit - memories.Length - documents.Length);
-            BrainEvidence[] sources = memories.Select(m => new BrainEvidence(m.RunId, m.Revision))
-                .Concat(documents.Select(d => new BrainEvidence(d.RunId, d.Revision, d.Id)))
-                .Concat(beliefs.Select(b => new BrainEvidence(b.Run, 1, BeliefId: b.Id)))
-                .ToArray();
+            Candidate[] selected = SelectEvidence(
+                RankedEvidence(query, matches, settings.RecallLimit),
+                settings.RecallLimit,
+                evidenceOrder
+            );
+            BrainEvidence[] sources = selected.Select(c => c.Source).ToArray();
             object? other = consult == null ? null : ContextHistory(consult);
             string stimulus = Stimulus(
                 item,
-                Attention(item, historyLimit),
-                memories,
-                documents,
-                beliefs,
+                Attention(item, settings.HistoryLimit),
+                selected,
                 other,
                 matches.SemanticComplete
             );
@@ -373,6 +370,20 @@ public sealed partial class RunStore
                 input.BrainEvent
             ) != 1)
             throw new ApiError(409, "brain_changed");
+        if (input.GrantId is { } grant)
+        {
+            string thread = (string)writer.Scalar(
+                "SELECT thread FROM brain_inbox WHERE event=$0",
+                input.BrainEvent
+            )!;
+            CheckBrainGrant(grant, thread, config, reserve: false);
+        }
+        if (config.RequiresRecall(config.Active.Version))
+            writer.Exec(
+                "UPDATE focus_pins SET selected_run=$0 WHERE event=$1",
+                run,
+                input.BrainEvent
+            );
         // Deferral replaces the inbox run. Accepted work retains its original event.
         writer.Exec("INSERT INTO brain_origins VALUES($0,$1)", run, input.BrainEvent);
     }

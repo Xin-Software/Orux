@@ -6,6 +6,7 @@ namespace Orux.Persistence.Sqlite;
 public sealed partial class RunStore
 {
     private sealed record ProcedureBinding(string Version, string GrantId);
+    private const string CreateOperation = "workflow/manage/create";
     private const string ReviseOperation = "workflow/manage/revise";
 
     internal object BindProcedures(string version, string? grantId) => writer.Write(
@@ -15,7 +16,7 @@ public sealed partial class RunStore
             if (version != config.Active.Version)
                 throw new ApiError(409, "brain_changed");
             if (grantId != null && !ActiveGrant(grantId).Scopes.Any(
-                scope => scope.Operation == ReviseOperation
+                scope => scope.Operation is ReviseOperation or CreateOperation
             ))
                 throw new ApiError(403, "forbidden");
             StoreBrain(
@@ -47,16 +48,53 @@ public sealed partial class RunStore
         return ActiveGrant(binding.GrantId);
     }
 
-    internal string ProcedureGrant(string run, string id)
+    internal string ProcedureGrant(string run, string id, bool create = false)
     {
         lock (writer.Sync)
         {
-            Grant? grant = ProcedureAuthority(run);
-            if (grant == null || !grant.Scopes.Contains(new(ReviseOperation, id))
-                || ProtectedWorkflow(id))
-                throw new ApiError(403, "forbidden");
-            return grant.Id;
+            return ApprovedGrant(run, id, create) ?? throw new ApiError(403, "forbidden");
         }
+    }
+
+    private string? ApprovedGrant(string run, string id, bool create)
+    {
+        Grant? grant = ProcedureAuthority(run);
+        string operation = create ? CreateOperation : ReviseOperation;
+        if (grant == null || !grant.Scopes.Contains(new(operation, id)) || ProtectedWorkflow(id))
+            return null;
+        return grant.Id;
+    }
+
+    internal void PermitTrial(string parent, CallableWorkflow target, string grant, bool create) =>
+        writer.Write(
+            () =>
+            {
+                if (ProcedureGrant(parent, target.Workflow, create) != grant
+                    || !ManagedPublication.Pure(Catalog.DesignFor(target.Version)))
+                    throw new ApiError(403, "forbidden");
+                return writer.Exec(
+                    "INSERT OR IGNORE INTO procedure_trials VALUES($0,$1,$2,$3)",
+                    parent,
+                    target.Binding,
+                    grant,
+                    create
+                );
+            }
+        );
+
+    private bool CallableAvailable(string parent, CallableWorkflow target)
+    {
+        if (Catalog.Available(target))
+            return true;
+        // The unpublished binding is visible only to this activation while its grant is current.
+        return writer.Rows(
+            "SELECT grant_id,creation FROM procedure_trials WHERE parent=$0 AND binding=$1",
+            r => (Grant: r.GetString(0), Create: r.GetBoolean(1)),
+            parent,
+            target.Binding
+        ).Any(
+            trial => ApprovedGrant(parent, target.Workflow, trial.Create) == trial.Grant
+        );
     }
 
     private bool ProtectedWorkflow(string id) =>
@@ -68,6 +106,14 @@ public sealed partial class RunStore
             id
         ) != null;
 
+    private bool Vacant(string id)
+    {
+        if (!WorkflowDesign.Identifier(id) || ProtectedWorkflow(id))
+            return false;
+        return !Catalog.Active.ContainsKey(id) && Definitions.Draft(id) == null
+            && Definitions.HistoryVersions(id).Count == 0;
+    }
+
     internal object AvailableProcedures(string run)
     {
         lock (writer.Sync)
@@ -78,25 +124,8 @@ public sealed partial class RunStore
             List<object> choices = [];
             foreach (GrantScope scope in grant.Scopes)
             {
-                if (scope.Operation != ReviseOperation)
+                if (Offer(scope) is not { } option)
                     continue;
-                string id = scope.Resource;
-                if (ProtectedWorkflow(id) || !Catalog.Active.TryGetValue(id, out string? version))
-                    continue;
-                WorkflowDesign? graph = Catalog.DesignFor(version);
-                if (!ManagedPublication.Pure(graph) || Definitions.Draft(id) is not { } draft
-                    || draft.Basis != version)
-                    continue;
-                // A draft can contain unpublished operator edits. Expose published content only.
-                JsonElement design = JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json);
-                var option = new
-                {
-                    id,
-                    published = version,
-                    revision = draft.Revision,
-                    dataVersion = 2,
-                    design,
-                };
                 int bytes = JsonSerializer.SerializeToUtf8Bytes(option).Length;
                 if (bytes > remaining)
                     continue;
@@ -105,5 +134,28 @@ public sealed partial class RunStore
             }
             return choices;
         }
+    }
+
+    private object? Offer(GrantScope scope)
+    {
+        string id = scope.Resource;
+        if (scope.Operation == CreateOperation && Vacant(id))
+            return new { id, create = true, dataVersion = 2 };
+        if (scope.Operation != ReviseOperation || ProtectedWorkflow(id)
+            || !Catalog.Active.TryGetValue(id, out string? version))
+            return null;
+        WorkflowDesign? graph = Catalog.DesignFor(version);
+        if (!ManagedPublication.Pure(graph) || Definitions.Draft(id) is not { } draft
+            || draft.Basis != version)
+            return null;
+        // A draft can contain unpublished operator edits. Expose published content only.
+        return new
+        {
+            id,
+            published = version,
+            revision = draft.Revision,
+            dataVersion = 2,
+            design = JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json),
+        };
     }
 }

@@ -157,6 +157,9 @@ def revoke_waiting(api, started, resume):
     resume.set()
     api("brain/send", eventId="after", conversationId="local", text="after revoke")
     wait(api, "local", "after")
+    failed, = api("brain/history", conversationId="external", grantId=child["grant"]["id"])
+    assert failed["state"] == "failed" and failed["reason"] == "unauthorized"
+    assert not failed["runId"]
     assert api("brain/status")["enabled"]
 
 
@@ -165,3 +168,89 @@ if __name__ == "__main__":
         exercise(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
         provider_checks(Path(folder), revoke_waiting)
+
+
+def custom_brains(state):
+    from brain import provider
+    from threading import Event
+    from workflow_invocation import caller, row, route
+
+    started, resume = Event(), Event()
+    with provider(state, (started, resume)) as (config, requests), host(
+            state, True, configuration=config) as api:
+        api("brain/setup", identity="Atlas", instructions="Review.", model="check")
+
+        def activate(title):
+            draft = api("workflow/manage/get", id="orux-brain")["draft"]
+            design = dict(draft["design"], title=title)
+            version = publish(api, design, draft["revision"])["basis"]
+            api("brain/activate", workflow="orux-brain", version=version)
+            return version
+
+        rules = dict(expiresAt=int(time.time()) + 300, maxInputs=3,
+                     scopes=[scope("brain/send", "thread"), scope("brain/history", "thread")])
+        first = activate("Review messages")
+        rejected("forbidden", api, "token/create", brainVersion=first, **rules)
+        parent = api("token/create", brainVersion=first, approveCustomBrain=True,
+                     canIssue=True, **rules)
+        with client(api, parent["token"]) as issuer:
+            rejected("forbidden", issuer, "token/create", brainVersion=first,
+                     approveCustomBrain=True, **rules)
+            grant = issuer("token/create", brainVersion=first, **rules)
+        message = dict(eventId="one", conversationId="thread", text="build completed")
+        with client(api, grant["token"]) as sender:
+            rejected("forbidden", sender, "brain/send", **dict(message, conversationId="other"))
+            api("brain/send", **dict(message, text="private build"), remember=True)
+            wait(api, "thread", "one")
+            sender("brain/send", **message)
+            assert wait(sender, "thread", "one")["reply"] == message["text"]
+            sender("brain/send", **dict(message, eventId="two"))
+            wait(sender, "thread", "two")
+            evidence = json.loads(requests[-1][-1]["content"])
+            assert evidence["history"] == [dict(message=message["text"], reply=message["text"])]
+            assert "private build" not in str(requests[-1])
+            assert not evidence["memories"]
+            api("brain/send", eventId="hold", conversationId="local", text="hold admission")
+            try:
+                assert started.wait(15)
+                queued = dict(message, eventId="three", text="do not dispatch")
+                assert sender("brain/send", **queued)["state"] == "queued"
+                second = activate("Review deployments")
+            finally:
+                resume.set()
+            failed = wait(sender, "thread", "three", "failed")
+            assert failed["reason"] == "forbidden" and not failed["runId"]
+            assert sender("brain/send", **queued) == failed
+            assert api("token/inspect", id=parent["grant"]["id"])["remainingInputs"] == 0
+            rejected("forbidden", sender, "brain/send", **dict(message, eventId="four"))
+        fresh = api("token/create", brainVersion=second, approveCustomBrain=True, **rules)
+        with client(api, fresh["token"]) as sender:
+            sender("brain/send", **message)
+            wait(sender, "thread", "one")
+            assert not json.loads(requests[-1][-1]["content"])["history"]
+            rejected("forbidden", sender, "brain/history", conversationId="thread",
+                     grantId=grant["grant"]["id"])
+            api("token/revoke", id=fresh["grant"]["id"])
+            rejected("unauthorized", sender, "brain/send", **message)
+        receipt, = api("brain/history", grantId=fresh["grant"]["id"],
+                       conversationId="thread", eventId="one")
+        assert receipt["reply"] == message["text"]
+        assert "do not dispatch" not in str(requests)
+
+        search = dict(row("lookup", "Agent records", "", [route("done", "Done", "result")]),
+                      configuration=dict(method="search"),
+                      value=dict(kind="literal", value='{"query":"private"}'))
+        worker = typed_graph("lookup", [search, ret("result", "ports.lookup.done")])
+        binding = "workflow:lookup@" + publish(api, worker)["basis"]
+        for kind in ("Call workflow", "Managed Agent"):
+            call, returns = caller(api, "lookup", kind, binding)
+            name = "nested-" + kind.split()[0].lower()
+            revision = publish(api, typed_graph(name, [call, *returns]))["basis"]
+            api("brain/activate", workflow=name, version=revision)
+            rejected("incompatible_integration", api, "token/create",
+                     brainVersion=revision, approveCustomBrain=True, **rules)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        custom_brains(Path(folder))

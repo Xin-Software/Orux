@@ -57,15 +57,17 @@ public sealed partial class RunStore
     public bool Ambiguous(string run)
     {
         lock (writer.Sync)
-            return PendingDelegation(run) ||
-                HasOpenAttempt(run) || LocalUncertain(run) ||
-                writer.Scalar(
-                    "SELECT 1 FROM run_tree JOIN runs ON id=child " +
-                    "WHERE ancestor=$0 AND child!=$0 " +
-                    "AND state IN ('uncertain','interrupted')",
-                    run
-                ) != null;
+            return HasOpenAttempt(run) || AmbiguousEffects(run);
     }
+
+    private bool AmbiguousEffects(string run) =>
+        PendingDelegation(run) || LocalUncertain(run) ||
+        writer.Scalar(
+            "SELECT 1 FROM run_tree JOIN runs ON id=child " +
+            "WHERE ancestor=$0 AND child!=$0 " +
+            "AND state IN ('uncertain','interrupted')",
+            run
+        ) != null;
 
     private bool PendingDelegation(string run) =>
         HasExternalIntent(run) && !HasDelegatedResult(run);

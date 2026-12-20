@@ -39,6 +39,7 @@ Specify up to 32 exact operation and resource pairs. Wildcards have no special m
 | `brain/send` | Conversation ID | None |
 | `brain/reconcile` | Delegated run ID | None |
 | `brain/history` | Conversation ID | None |
+| `workflow/manage/create` | Unused workflow ID for a [brain proposal](managed-publication.md). This scope grants no direct RPC. | None |
 | `workflow/manage/revise` | Workflow ID | None |
 
 A run response can include the result. Cancellation also returns a run response.
@@ -58,10 +59,46 @@ For `run/submit`, specify the workflow and exact workflowVersion in every reques
 Only sessionless callable workflows with no grants and only Workflow Input and Return activities qualify.
 Scoped submissions cannot invoke other workflows, run tools or change environments.
 
-For `brain/send`, set `brainVersion` to the approved default version from `brain/status`.
+## Approve a brain for Beax
+
+Review the active workflow and its model settings before issuing a token.
+Each accepted message can incur inference costs.
+Copy the active `version` from `brain/status` into `brainVersion`.
+Use the exact conversation ID for both permissions.
+For a custom revision, the operator must also set `approveCustomBrain` to true.
+Omit that field for the installed default.
+
+Call `token/create` with parameters like these. Replace the version and expiry before use.
+
+```json
+{
+  "expiresAt": 1800000000,
+  "brainVersion": "local-replace-with-active-version",
+  "approveCustomBrain": true,
+  "maxInputs": 20,
+  "scopes": [
+    {"operation": "brain/send", "resource": "builds"},
+    {"operation": "brain/history", "resource": "builds"}
+  ]
+}
+```
+
+Orux checks synchronous workflows and model tools recursively.
+Integration workflows cannot delegate, share session variables, access personal records, learn or publish.
+The standard recall step returns only handled turns from that grant and conversation.
+The standard reflection branch remains inactive. Orux rejects a direct replacement.
+Review any literal information in the design before granting access.
+
 Each grant has a separate event and conversation namespace.
-Scoped messages cannot request memory changes or recall operator memories.
-The default brain still uses its configured provider. Each accepted message can incur inference costs.
+Orux reserves the input allowance on acceptance and checks authority again before dispatch.
+A revision change, expiry or revocation before dispatch leaves a failed receipt.
+Orux retains the original charge. An identical retry returns that receipt while the grant remains valid.
+Approve a new grant separately for each new revision. Previous grants never acquire that approval.
+Children can inherit approval for the same revision within the parent scope.
+
+Call `brain/history` with `conversationId` and optional `eventId` to inspect a specific receipt.
+An operator can also supply the original `grantId` after expiry or revocation.
+The integration cannot specify another grant.
 
 ## Inspect or revoke a grant
 

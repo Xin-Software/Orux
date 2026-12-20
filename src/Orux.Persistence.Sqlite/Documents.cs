@@ -31,6 +31,13 @@ public sealed partial class RunStore
             FOREIGN KEY(id,revision) REFERENCES document_versions(id,revision) ON DELETE CASCADE
         );
         CREATE INDEX IF NOT EXISTS learned_batches ON learned_documents(activation,batch);
+        CREATE TABLE IF NOT EXISTS learning_receipts(
+            activation TEXT REFERENCES brain_inbox(event), operation TEXT NOT NULL,
+            digest TEXT NOT NULL,PRIMARY KEY(activation,operation)
+        );
+        INSERT OR IGNORE INTO learning_receipts
+            SELECT activation,batch,batch FROM learned_documents
+            WHERE length(batch)=64 AND instr(batch,':')=0;
         CREATE TABLE IF NOT EXISTS learned_types(
             name TEXT PRIMARY KEY,origin TEXT REFERENCES brain_inbox(event)
         );

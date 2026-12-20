@@ -61,7 +61,7 @@ def check_evaluation(page, api):
     wait(api, "inspection", "request")
     api("brain/promise", id="request", promise=dict(
         objective="Inspect the backup", criteria="The backup restores",
-        reviewAt="2099-01-01T00:00:00Z", eventId="result",
+        eventId="result",
         prediction="The restore fails.", confidence=60,
     ))
     api("brain/send", conversationId="results", eventId="result", text="The restore succeeded.")
@@ -70,6 +70,8 @@ def check_evaluation(page, api):
     summary.click()
     summary.click()
     card = page.locator("#brain-promises").get_by_role("article").filter(has_text="Inspect the backup")
+    expect(card).to_contain_text("Trigger event result")
+    expect(card).not_to_contain_text("Review at")
     expect(card).to_contain_text("The restore succeeded.")
     card.get_by_role("button", name="Contradict prediction").click()
     expect(card).to_contain_text("Evaluation · contradicted")
@@ -124,6 +126,12 @@ def check_strategies(page, api, requests, screenshots):
     expect(binding).to_have_value("input")
     method.fill("catalogue")
     binding.select_option("ports.entry.done")
+    select("Select context and recall evidence")
+    order = page.get_by_label("evidenceOrder", exact=True)
+    expect(order).to_have_value("document,note,belief")
+    if screenshots:
+        page.screenshot(path=screenshots / "brain-evidence-order.png")
+    order.fill("belief,document,note")
 
     model = page.get_by_label("Model identifier", exact=True)
     instructions = page.get_by_label("Instructions", exact=True)
@@ -137,6 +145,8 @@ def check_strategies(page, api, requests, screenshots):
     expect(page.locator("#feedback")).to_contain_text("Published")
     page.reload()
     mode.select_option("default")
+    select("Select context and recall evidence")
+    expect(order).to_have_value("belief,document,note")
     select("Reflect and consolidate")
     expect(model).to_have_value("reflection")
     assert instructions.input_value().startswith("Preserve every correction.")

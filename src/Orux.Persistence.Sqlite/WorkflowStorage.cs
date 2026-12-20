@@ -18,6 +18,10 @@ public sealed partial class RunStore
             TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS workflow_revisions(version TEXT PRIMARY KEY,id TEXT NOT
             NULL,body TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS procedure_trials(
+                parent TEXT REFERENCES runs(id),binding TEXT,grant_id TEXT,creation INTEGER,
+                PRIMARY KEY(parent,binding)
+            );
             CREATE TABLE IF NOT EXISTS pending_publications(
                 id TEXT PRIMARY KEY,version TEXT,previous TEXT,revision INTEGER,design TEXT,
                 author TEXT,rationale TEXT,evidence TEXT,created TEXT);

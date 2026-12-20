@@ -38,6 +38,14 @@ python -m pip install websocket-client==1.9.0 uv==0.13.1
 ```
 
 CI runs the same script. It restores centrally pinned packages, builds Debug and Release, runs the .NET tests, qualifies Elsa persistence across three processes and exercises Microsoft Agent Framework with an offline provider. It then exercises both service profiles, workflow invocation and authoring, independent module activities and provider sessions, checks formatting and assembles the archives. Set `ORUX_NATIVE_SHELL_TEST=1` to require MXC execution on Linux. Run `bash .github/scripts/qualify-environments.sh` for isolation and recovery checks.
+
+To test delayed work across an upgrade, build revision `9713b1e` in a separate directory.
+Set `ORUX_PREVIOUS_AI` to the absolute path of that build's `Orux.AI` executable.
+Build the current Debug host.
+Run `python3 tests/cognition.py` to check template adoption and restoration.
+Run `python3 tests/commitments.py` to check delayed work.
+The check uses temporary databases for active and retired subjects.
+
 The ModuleAuthoring qualification host supplies compiled test tools when `ORUX_TEST_TOOLS=1`.
 Use its binary for `scripts/measure-types.py`. Production hosts do not include these fixtures.
 
@@ -217,3 +225,19 @@ The queue probe reads Linux process counters. Write calls and allocated pages ca
 Keep elapsed times for investigation. Shared runners cannot provide stable latency thresholds.
 Inspect the architecture-specific CI artifact or `artifacts/operational/` for logs and JSON samples.
 Compare equivalent cases on the same runner image before changing a limit.
+
+## Evaluate model judgement
+
+Start an authorised local OpenAI-compatible model server.
+Use a model you already installed.
+Run the following command with its model name and loopback port.
+
+```sh
+python3 tests/brain_evaluation.py --model qwen2.5-coder:7b --port 11434
+```
+
+This optional check uses temporary state and synthetic messages.
+It checks subject separation, cross-conversation recall, competing evidence and recognition of unexpected success.
+The command reports each result and exits unsuccessfully when a judgement misses its target.
+Review the replies and the selected contexts. Different models and repeated runs can give different answers.
+The standard qualification command uses scripted providers for repeatable checks.

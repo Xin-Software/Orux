@@ -23,6 +23,7 @@ internal sealed record Grant(
 )
 {
     public CommandBinding? Command { get; init; }
+    public bool ApproveCustomBrain { get; init; }
     public bool Active => !Revoked && ExpiresAt > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 }
 
@@ -37,6 +38,9 @@ public sealed partial class RunStore
               version TEXT, remaining INTEGER NOT NULL, revoked INTEGER NOT NULL, depth INTEGER
             );
             CREATE INDEX IF NOT EXISTS grants_parent ON bearer_grants(parent);
+            CREATE TABLE IF NOT EXISTS custom_brain_grants(
+              approved TEXT PRIMARY KEY REFERENCES bearer_grants(id)
+            );
             CREATE TABLE IF NOT EXISTS command_grants(
               grant_id TEXT PRIMARY KEY REFERENCES bearer_grants(id), workflow TEXT NOT NULL,
               environment TEXT NOT NULL, revision TEXT NOT NULL
@@ -59,7 +63,8 @@ public sealed partial class RunStore
         """;
 
     private const string GrantColumns = """
-        SELECT id,parent,expires,issue,scopes,version,remaining,revoked,depth,workflow,environment
+        SELECT id,parent,expires,issue,scopes,version,remaining,revoked,depth,
+               workflow,environment,id IN (SELECT approved FROM custom_brain_grants)
         FROM bearer_grants LEFT JOIN command_grants ON grant_id=id
         """ + " ";
 
@@ -76,6 +81,7 @@ public sealed partial class RunStore
             r.GetInt32(8)
         )
         {
+            ApproveCustomBrain = r.GetBoolean(11),
             Command = r.IsDBNull(9) ? null : new(r.GetString(9), r.GetString(10)),
         };
 
@@ -131,21 +137,46 @@ public sealed partial class RunStore
         }
     }
 
-    // Invoke after deduplication in the inbox admission transaction. A child cannot reset
-    // its parent's budget by creating another token.
-    internal void ReserveGrantInput(string? id, string conversationId, string version)
+    // Charge the full chain exactly once at admission. A zero balance after reserving
+    // the final input still entitles that event to dispatch.
+    private void CheckBrainGrant(string id, string thread, BrainConfig config, bool reserve)
     {
-        if (id == null)
-            return;
         Grant grant = ActiveGrant(id);
-        if (grant.BrainVersion != version ||
-            !grant.Scopes.Contains(new("brain/send", conversationId)))
+        GrantScope scope = new("brain/send", thread[(id.Length + 2)..]);
+        for (Grant? current = grant; current != null; current = ParentGrant(current))
+        {
+            if (!current.Scopes.Contains(scope) || current.RemainingInputs < 0)
+                throw new ApiError(403, "forbidden");
+            CheckBrainRevision(current, config);
+        }
+        if (reserve)
+            ChargeGrant(grant);
+    }
+
+    private Grant? ParentGrant(Grant grant) =>
+        grant.ParentId is { } parent ? ActiveGrant(parent) : null;
+
+    private void CheckBrainRevision(Grant grant, BrainConfig config)
+    {
+        if (grant.BrainVersion != config.Active.Version)
             throw new ApiError(403, "forbidden");
-        ChargeGrant(grant);
+        if (grant.BrainVersion == config.Default.Version)
+            return;
+        if (!grant.ApproveCustomBrain)
+            throw new ApiError(403, "forbidden");
+        if (Catalog.DesignFor(grant.BrainVersion) is not { } design ||
+            !CoordinatorAllowed(design, [], integration: true))
+            throw new ApiError(422, "incompatible_integration");
     }
 
     private bool RunGrantCurrent(string run) => GrantCurrent(
-        writer.Scalar("SELECT grant_id FROM grant_runs WHERE run=$0", run) as string
+        writer.Scalar(
+            """
+            SELECT grant_id FROM grant_runs
+            WHERE run=coalesce((SELECT root FROM invocations WHERE child=$0),$0)
+            """,
+            run
+        ) as string
     );
 
     private void BindGrant(Submission input, string run)
@@ -186,26 +217,35 @@ public sealed partial class RunStore
         {
             if (requested.ExpiresAt <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                 throw new ApiError(422, "invalid_expiry");
-            int depth = 1;
-            if (caller != null)
-            {
-                Grant parent = ActiveGrant(caller);
-                if (!parent.CanIssue || parent.Depth >= 8 || requested.ExpiresAt > parent.ExpiresAt
-                    || requested.Scopes.Except(parent.Scopes).Any())
-                    throw new ApiError(403, "forbidden");
-                if (requested.RemainingInputs > parent.RemainingInputs
-                    || (requested.BrainVersion != null
-                        && requested.BrainVersion != parent.BrainVersion))
-                    throw new ApiError(403, "forbidden");
-                depth += parent.Depth;
-            }
-            Grant grant = requested with { Depth = depth, ParentId = caller };
+            Grant grant = caller == null
+                ? requested with { Depth = 1 }
+                : InheritGrant(requested, ActiveGrant(caller));
+            if (grant.BrainVersion != null)
+                CheckBrainRevision(grant, RequireBrain());
             string? token = StoreGrant(grant);
+            if (grant.ApproveCustomBrain)
+                writer.Exec("INSERT INTO custom_brain_grants VALUES($0)", grant.Id);
             if (grant.Command != null)
                 BindCommand(grant.Id, grant.Command);
             return new { token, grant };
         }
     );
+
+    private static Grant InheritGrant(Grant requested, Grant parent)
+    {
+        if (!parent.CanIssue || parent.Depth >= 8 || requested.ExpiresAt > parent.ExpiresAt
+            || requested.Scopes.Except(parent.Scopes).Any())
+            throw new ApiError(403, "forbidden");
+        if (requested.RemainingInputs > parent.RemainingInputs
+            || (requested.BrainVersion != null && requested.BrainVersion != parent.BrainVersion))
+            throw new ApiError(403, "forbidden");
+        return requested with
+        {
+            Depth = parent.Depth + 1,
+            ParentId = parent.Id,
+            ApproveCustomBrain = requested.BrainVersion != null && parent.ApproveCustomBrain,
+        };
+    }
 
     private string? StoreGrant(Grant grant)
     {
