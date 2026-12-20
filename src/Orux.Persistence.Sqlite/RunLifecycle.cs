@@ -521,6 +521,9 @@ public sealed partial class RunStore
             "SELECT revision FROM session_environments WHERE session=$0",
             session
         ) as string;
+        if (environment is ":host" or ":sandbox"
+            && RequireProfile(environment[1..]).Revision == revision)
+            return;
         if (!Catalog.Discover(owner).Any(
             r => r.Type == "environment" && r.Id == environment && r.Revision == revision
         ))

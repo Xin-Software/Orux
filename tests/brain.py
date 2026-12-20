@@ -78,7 +78,7 @@ if __name__ == "__main__":
 
 
 @contextmanager
-def provider(state, controls=None, respond=None):
+def provider(state, controls=None, respond=None, *, chat=None):
     import json
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Event, Thread
@@ -101,8 +101,10 @@ def provider(state, controls=None, respond=None):
         def do_POST(self):
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             messages.append(request["messages"])
-            turn = json.loads(messages[-1][-1]["content"])
-            if respond:
+            turn = {} if chat else json.loads(messages[-1][-1]["content"])
+            if chat:
+                content = chat(request)
+            elif respond:
                 content = respond(turn)
             elif turn.get("stage") == "attention":
                 content = "{}"
@@ -113,9 +115,10 @@ def provider(state, controls=None, respond=None):
             if content == "hold admission":
                 started.set()
                 assert resume.wait(20)
+            answer = content if chat else dict(role="assistant", content=content)
             payload = json.dumps(dict(id="turn", object="chat.completion", created=1,
-                model="check", choices=[dict(index=0, message=dict(role="assistant", content=content),
-                                             finish_reason="stop")],
+                model="check", choices=[dict(index=0, message=answer,
+                    finish_reason="tool_calls" if answer.get("tool_calls") else "stop")],
                 usage=dict(prompt_tokens=10, completion_tokens=6, total_tokens=16))).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")

@@ -115,7 +115,10 @@ internal static class ModelTools
     {
         var targets = new Dictionary<string, CallableWorkflow>(StringComparer.Ordinal);
         var tools = new List<AITool>();
-        foreach (string grant in row.Tools!)
+        if (row is { BrainShell: true, Kind: "Managed Agent" }
+            && resources is IBrainGuidance guidance && guidance.ShellFor(run) is { } shell)
+            tools.Add(new RegisteredFunction(shell, c));
+        foreach (string grant in row.Tools ?? [])
         {
             if (catalog.TryCallable(grant, out CallableWorkflow? target))
             {

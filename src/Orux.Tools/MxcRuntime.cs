@@ -38,6 +38,7 @@ internal static class MxcRuntime
         foreach (
             string file in Directory
                 .GetFiles(Path.GetDirectoryName(Script)!, "*.py", SearchOption.AllDirectories)
+                .Append(Path.Combine(Library, "cli", "orux"))
                 .Order(StringComparer.Ordinal)
         )
         {
@@ -113,9 +114,11 @@ internal static class MxcRuntime
             fs.DeniedPaths.Add(path);
     }
 
-    internal static ContainerRequest Request(LaunchPaths? paths)
+    internal static ContainerRequest Request(LaunchPaths? paths, bool brain = false)
     {
         string script = paths == null ? Path.Combine(Library, "probe.py") : Script;
+        if (brain)
+            script = Path.Combine(Library, "brain_host.py");
         var fs = new FilesystemPolicy();
         fs.ReadonlyPaths.Add(Library);
         if (paths != null)

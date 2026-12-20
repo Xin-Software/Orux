@@ -31,11 +31,17 @@ You can continue to use existing sessions independently.
 3. Enter an identity and instructions.
 4. Enter your provider ID and model name.
 5. Set the maximum number of recent turns and recalled memories for each message.
-6. Select **Set up brain**.
+6. Select an [execution profile](environments.md#brain-execution-profiles).
+7. Check the account, directory, tools and network access.
+8. Select **Set up brain**.
 
 ![An operator configures Atlas with a test provider, six recent turns and three memories.](images/brain-setup.png)
 
-Setup publishes the **orux-brain** workflow without tools or Shell access.
+Setup publishes the **orux-brain** workflow.
+For new brains the web client selects **Host** when policy and prerequisites allow it.
+Otherwise it selects **No environment**.
+To change the selection, open **Workflow and recovery**.
+Select another profile and then **Apply profile**.
 [Edit the brain](brain.md) to change how it selects subjects, recalls evidence and learns.
 The model can receive messages, instructions and matching operator memories, including notes from other conversations.
 Set **Memories per message** to zero during setup to stop automatic recall.

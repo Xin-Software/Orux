@@ -65,7 +65,7 @@ internal static class MxcExecution
 
     private const int PipeLimit = 32768;
 
-    private static async Task<ReadOnlyMemory<byte>> ReadPipe(
+    internal static async Task<ReadOnlyMemory<byte>> ReadPipe(
         Stream stream,
         Action interrupt,
         ShellPreview? preview,
@@ -132,16 +132,33 @@ internal static class MxcExecution
         }
         WaitResult result = await process.WaitAsync();
         await Task.WhenAll(stdout, stderr);
+        return Observe(
+            result.ExitCode,
+            await stdout,
+            await stderr,
+            timer,
+            result.TimedOut || stop.IsCancellationRequested,
+            cancellation
+        );
+    }
+
+    internal static ProcessObservation Observe(
+        int exitCode,
+        ReadOnlyMemory<byte> output,
+        ReadOnlyMemory<byte> errors,
+        Stopwatch timer,
+        bool timedOut,
+        CancellationToken cancellation
+    )
+    {
         if (cancellation.IsCancellationRequested)
             throw new SandboxFailure("cancelled");
-        ReadOnlyMemory<byte> output = await stdout;
-        ReadOnlyMemory<byte> errors = await stderr;
         if (output.Length > PipeLimit || errors.Length > PipeLimit)
             throw new SandboxFailure("output_limit");
-        if (result.TimedOut || stop.IsCancellationRequested)
+        if (timedOut)
             throw new SandboxFailure("timeout");
         return ProcessObservation.Decode(
-            result.ExitCode,
+            exitCode,
             output,
             errors,
             timer.ElapsedMilliseconds

@@ -16,6 +16,21 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
     public IReadOnlyDictionary<string, ModuleSetting> Settings { get; } =
         new Dictionary<string, ModuleSetting>
         {
+            ["brain_sandbox_programs"] = new(
+                "Brain:SandboxPrograms",
+                "string",
+                "Environment supplying read-only program directories to the brain Sandbox"
+            ),
+            ["brain_host_account"] = new(
+                "Brain:HostAccount",
+                "string",
+                "Allow brain Host commands as this non-root Linux account"
+            ),
+            ["brain_host_directory"] = new(
+                "Brain:HostDirectory",
+                "string",
+                "Absolute Host working directory (defaults to the execution account home)"
+            ),
             ["shell_approval"] = new(
                 "Sandbox:ShellApproval",
                 "boolean",
@@ -66,6 +81,7 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
                 catalog.Register("local", "orux-local-v2");
         }
         services.AddSingleton<IEnvironmentFiles>(new EnvironmentFiles(live, catalog));
+        catalog.Access.BrainCommands = new BrainCommands(stateDirectory, config, catalog);
         live.Install();
     }
 

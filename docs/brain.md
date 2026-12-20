@@ -39,6 +39,23 @@ Activate its exact version after review.
 Review [integration approvals](grants.md#approve-a-brain-for-beax) and [procedure grants](managed-publication.md) for that version.
 Orux never transfers those permissions to the new revision.
 
+## Control command access
+
+An upgrade keeps existing brains on **No environment**.
+The revised template enables **Brain Shell** on **Reason and act**.
+You can also select that checkbox on a Managed Agent in your own draft.
+Review, publish and activate the revision before you [select a command profile](operations.md#set-up-the-brain).
+Leave **Conversation history** off.
+The workflow selects retained evidence explicitly.
+Keep attention, validation and reflection free of commands.
+
+![Reason and act has Brain Shell enabled in the workflow designer.](images/brain-shell.png)
+
+An authorised operator turn can use Shell when both the workflow and the profile allow it.
+Integration messages cannot use this access.
+A command cannot change its own profile or approve another workflow.
+[Approve delegation separately](environments.md#delegate-from-shell).
+
 ## Follow a decision
 
 An empty inbox requires no model request.
@@ -278,5 +295,6 @@ If the workflow leaves insufficient space, Orux reduces the oldest eligible cont
 An emergency retirement can leave unevaluated evidence in the archive.
 Use `context-history` with `archive` for deliberate investigation.
 The runtime enforces maximum storage, request budgets and execution permissions across strategies.
-Shared coordination excludes interactive waits, inherited session history and direct environment access.
+Shared coordination excludes interactive waits and inherited session history.
+Only authorised operator turns can use [Brain Shell](#control-command-access).
 Use authorised delegation for independent work.

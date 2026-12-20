@@ -24,6 +24,7 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	p.Connected = true
 	p.Brain = slices.Contains(s.Caps.Features, "brain-v1")
+	p.BrainProfiles = slices.Contains(s.Caps.Features, "brain-profiles")
 	p.ContextStructure = s.Caps.ContextStructure
 	p.Author = slices.Contains(s.Caps.Features, "workflow-authoring")
 	call := func(method string, params, out any) {
@@ -85,6 +86,9 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 		p.Heading = id
 		p.OperatorMemory = slices.Contains(s.Caps.Features, "operator-memory")
 		call("brain/status", M{}, &p.Detail)
+		if p.BrainProfiles {
+			call("brain/profiles", M{}, &p.Environments)
+		}
 	case "sessions":
 		p.OperatorMemory = slices.Contains(s.Caps.Features, "operator-memory")
 		p.SharedSessions = slices.Contains(s.Caps.Features, "shared-sessions")

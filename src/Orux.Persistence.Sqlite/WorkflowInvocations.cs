@@ -98,6 +98,15 @@ public sealed partial class RunStore : IWorkflowInvocations
         string bookmark,
         IReadOnlyList<WorkflowCall> calls,
         bool tools = false
+    ) => AdmitCalls(parent, visit, bookmark, calls, tools, null);
+
+    private IReadOnlyList<Invocation> AdmitCalls(
+        string parent,
+        string visit,
+        string bookmark,
+        IReadOnlyList<WorkflowCall> calls,
+        bool tools,
+        TaskPermit? permit
     ) =>
         writer.Write(
             () =>
@@ -177,7 +186,7 @@ public sealed partial class RunStore : IWorkflowInvocations
                     "",
                     inherited.Aggregate(target.Grants.AsEnumerable(), (a, b) => a.Intersect(b))
                 );
-                AssignChildContext(owner, parent, child, root, call, tools, block);
+                AssignChildContext(owner, parent, child, root, call, tools, block, permit);
                 WriteResolution(
                     parent,
                     new("workflow", target.Name, 1, target.Revision, target.Description)
@@ -582,9 +591,15 @@ public sealed partial class RunStore : IWorkflowInvocations
         string root,
         WorkflowCall call,
         bool tools,
-        (string Run, string Block, string Visit)? block
+        (string Run, string Block, string Visit)? block,
+        TaskPermit? permit
     )
     {
+        if (permit != null)
+        {
+            StartTask(parent, child.RunId, permit);
+            return;
+        }
         WorkflowRow? row =
             block?.Run == parent
                 ? Catalog

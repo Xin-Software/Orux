@@ -59,9 +59,7 @@ internal sealed partial class WorkflowModel(
         }
         else
         {
-            var tools = new List<AITool>();
-            foreach (string grant in row.Tools ?? [])
-                tools.Add(Bind(grant, context));
+            List<AITool> tools = ModelTools.Bind(row, context, catalog, resources, this, run);
             ModelTools.AddSkills(tools, context);
             var agent = new ChatClientAgent(client, tools: tools);
             AgentSession session = await RestoreAgentSession(agent, row, context);

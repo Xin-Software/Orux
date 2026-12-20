@@ -219,6 +219,7 @@ public sealed record ChildSession(
 /// <param name="ChildSessions">Child session assignments by callable binding.</param>
 /// <param name="SkillLoading">How an agent receives skill instructions.</param>
 /// <param name="FromFile">Read paths relative to the session directory.</param>
+/// <param name="BrainShell">Offer Shell when the activation permits commands.</param>
 /// <param name="Separator">Text inserted between matching files.</param>
 public sealed record WorkflowRow(
     string Id,
@@ -301,7 +302,9 @@ public sealed record WorkflowRow(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         bool FromFile = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        string? Separator = null
+        string? Separator = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        bool BrainShell = false
 )
 {
     internal bool SingleCallable => Kind is "Call workflow" or "Delegate workflow" or "Loop";

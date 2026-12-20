@@ -39,6 +39,20 @@ export function brain(root, base, signal) {
     };
   }
 
+  const profile = panel.querySelector("select[name=profile]");
+  if (profile) {
+    profile.onchange = () => {
+      for (const detail of panel.querySelectorAll("[data-profile]"))
+        detail.hidden = detail.dataset.profile !== profile.value;
+    };
+    profile.onchange();
+    submit("profile", async (data) => {
+      if (!confirm(`Use ${data.profile} for new activations? Existing tasks keep their environments.`)) return;
+      await call("profile", data);
+      return location.href;
+    });
+  }
+
   submit("setup", async (settings) => {
     settings.historyLimit = Number(settings.historyLimit);
     settings.recallLimit = Number(settings.recallLimit);

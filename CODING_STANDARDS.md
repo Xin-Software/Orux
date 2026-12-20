@@ -67,7 +67,9 @@ See [the architecture reference](docs/architecture.md) for the design.
 
 The Roslyn rule `ORUX007` checks resolved process calls, MXC access, receipt settlement and workflow entry points.
 Offline storage inspection and the interactive configuration editor can start host processes.
-The only other exception is `GitHubAuthentication.Read` for Shell environments that enable GitHub authentication.
+BrainHost.Execute may start the fixed Linux brain launcher under the designated non-root account.
+MxcProvider alone can submit commands to BrainDispatch. BrainCommands can request the fixed prerequisite probe.
+Another exception is `GitHubAuthentication.Read` for Shell environments that enable GitHub authentication.
 It can run only `gh auth token --hostname github.com` with fixed arguments.
 Only governed tool dispatch can submit process requests. Host routes admit root runs.
 Native containment tests inspect the backend directly. Ledger tests and Elsa probes exercise admission and scheduling directly.

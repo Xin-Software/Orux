@@ -35,6 +35,11 @@ public sealed partial class RunStore
             CREATE TABLE IF NOT EXISTS brain_sessions(
                 session TEXT PRIMARY KEY REFERENCES sessions(id)
             );
+            CREATE TABLE IF NOT EXISTS brain_permits(
+                brain TEXT,workflow TEXT,version TEXT,environment TEXT,
+                revision TEXT,expires INTEGER,
+                PRIMARY KEY(brain,workflow,version)
+            );
             CREATE TABLE IF NOT EXISTS brain_inbox(
                 seq INTEGER PRIMARY KEY,event TEXT UNIQUE NOT NULL,thread TEXT NOT NULL,
                 message TEXT NOT NULL,remember INTEGER NOT NULL,created TEXT NOT NULL,
@@ -140,6 +145,7 @@ public sealed partial class RunStore
             return new
             {
                 configured = true,
+                profile = SessionProfile(config.Active),
                 config.Enabled,
                 config.Settings.Identity,
                 config.Settings.Instructions,
@@ -165,7 +171,7 @@ public sealed partial class RunStore
         }
     }
 
-    private BrainRevision PinBrain(string workflow, string version)
+    private BrainRevision PinBrain(string workflow, string version, string profile)
     {
         if (!Catalog.IsPublished(workflow, version)
             || Catalog.DesignFor(version) is not { } design
@@ -177,6 +183,7 @@ public sealed partial class RunStore
             || !CoordinatorAllowed(design, []))
             throw new ApiError(422, "incompatible_brain");
         RunSession session = NewSession("local", workflow, version, null, null);
+        PinProfile(session.SessionId, profile);
         writer.Exec("INSERT INTO brain_sessions VALUES($0)", session.SessionId);
         return new(workflow, version, session.SessionId);
     }
@@ -244,13 +251,18 @@ public sealed partial class RunStore
                 && CoordinatorAllowed(child, visited, integration));
     }
 
-    internal void ConfigureBrain(BrainSettings settings, string workflow, string version) =>
+    internal void ConfigureBrain(
+        BrainSettings settings,
+        string workflow,
+        string version,
+        string profile
+    ) =>
         writer.Write(
             () =>
             {
                 if (Config() != null)
                     throw new ApiError(409, "brain_already_configured");
-                BrainRevision original = PinBrain(workflow, version);
+                BrainRevision original = PinBrain(workflow, version, profile);
                 writer.Exec("DELETE FROM brain_install");
                 return StoreBrain(new(settings, original, original, ImplicitRecallVersions: []));
             }
@@ -272,7 +284,7 @@ public sealed partial class RunStore
             () =>
             {
                 BrainConfig config = RequireBrain();
-                BrainRevision active = PinBrain(workflow, version);
+                BrainRevision active = PinBrain(workflow, version, CurrentProfile(config.Active));
                 return StoreBrain(
                     config with
                     {
@@ -302,6 +314,9 @@ public sealed partial class RunStore
                 };
                 if (!Catalog.Known(revision.Version))
                     throw new ApiError(409, "brain_unavailable");
+                string name = CurrentProfile(config.Active);
+                if (SessionProfile(revision) != name)
+                    revision = PinBrain(revision.Workflow, revision.Version, name);
                 return StoreBrain(
                     config with { Active = revision, Enabled = true, Failures = 0 }
                 );

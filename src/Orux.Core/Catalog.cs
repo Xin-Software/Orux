@@ -349,6 +349,7 @@ internal sealed class CatalogResources
 {
     private volatile Dictionary<(string Type, string Id), Resource> entries = [];
     internal IProviderLifecycle? Providers { get; set; }
+    internal IBrainCommands? BrainCommands { get; set; }
     internal volatile ExecutionResources Execution = new([], [], []);
     internal Action<Action<ExecutionResources>>? RefreshEnvironments { get; set; }
     internal IEnumerable<Resource> StaticResources => entries.Values;

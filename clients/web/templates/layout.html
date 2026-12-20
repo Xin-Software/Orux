@@ -306,7 +306,7 @@
 {{ end }}
 {{ define "workflows" }}
   {{ if .Editor }}
-    <div id="author" data-id="{{ .Heading }}">
+    <div id="author" data-id="{{ .Heading }}" {{ if .BrainProfiles }}data-brain-profiles{{ end }}>
       <p role="status" id="feedback">Loading registered activities…</p>
       <div id="toolbar"></div>
       <div class="studio">

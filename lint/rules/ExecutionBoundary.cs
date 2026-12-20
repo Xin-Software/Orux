@@ -74,16 +74,19 @@ public sealed class ExecutionBoundary : DiagnosticAnalyzer
         return target switch
         {
             "Orux.Tools.MxcProvider.Dispatch" => GovernedDispatch(caller),
-            "System.Diagnostics.Process.Start" =>
-                (owner, caller.Name) is ("Orux.Tools.StoragePaths", "Inspect")
-                    or ("Orux.Hosting.ConfigurationCommands", "Edit")
-                    || (assembly, owner, caller.Name) is
-                        ("Orux.Tools", "Orux.Tools.GitHubAuthentication", "Read"),
+            "System.Diagnostics.Process.Start" => ProcessOwner(assembly, owner, caller.Name),
             "Orux.Core.IRunAdmission.Admit" or "Orux.Persistence.Sqlite.RunStore.Admit" =>
                 assembly == "Orux.Tests" || Admission.Contains(owner),
             _ => !Owners.TryGetValue(target, out string[]? allowed) || allowed.Contains(owner),
         };
     }
+
+    private static bool ProcessOwner(string assembly, string owner, string method) =>
+        (assembly, owner, method) is
+            ("Orux.Tools", "Orux.Tools.StoragePaths", "Inspect")
+            or ("Orux.Hosting", "Orux.Hosting.ConfigurationCommands", "Edit")
+            or ("Orux.Tools", "Orux.Tools.GitHubAuthentication", "Read")
+            or ("Orux.Tools", "Orux.Tools.BrainHost", "Execute");
 
     private static bool GovernedDispatch(ISymbol caller)
     {
@@ -102,7 +105,11 @@ public sealed class ExecutionBoundary : DiagnosticAnalyzer
             ["Orux.Tools.EnvironmentRegistry", "Orux.Tests.NativeShellTests",
                 "Orux.Tests.ExecutableToolTests"],
         ["Orux.Tools.EnvironmentRegistry.Inspect"] = ["Orux.Hosting.Administration"],
-        ["Orux.Tools.MxcExecution.Run"] = ["Orux.Tools.MxcProvider", "Orux.Tools.MxcRuntime"],
+        ["Orux.Tools.BrainHost.Run"] = ["Orux.Tools.BrainDispatch"],
+        ["Orux.Tools.BrainDispatch.Command"] = ["Orux.Tools.MxcProvider"],
+        ["Orux.Tools.BrainDispatch.Probe"] = ["Orux.Tools.BrainCommands"],
+        ["Orux.Tools.MxcExecution.Run"] =
+            ["Orux.Tools.MxcProvider", "Orux.Tools.MxcRuntime", "Orux.Tools.BrainDispatch"],
         ["Orux.Tools.MxcProvider.Execute"] =
             ["Orux.Tools.MxcProvider", "Orux.Tests.NativeShellTests"],
         ["Orux.Core.IToolOperations.SettleProcess"] = ["Orux.Tools.MxcProvider"],

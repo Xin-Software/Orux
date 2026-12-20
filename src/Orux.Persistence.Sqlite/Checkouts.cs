@@ -201,6 +201,8 @@ public sealed partial class RunStore
 
     private static string AccessMode(EnvironmentAccess access)
     {
+        if (access.Environment is ":host" or ":sandbox")
+            return "write";
         if (access.Workspace == null)
             return "none";
         return access.Write ? "write" : "read";
@@ -221,6 +223,8 @@ public sealed partial class RunStore
                 .SingleOrDefault();
             if (row.Id == null || checkouts.Status(root) is not { Held: true } status)
                 throw new InvalidOperationException("environment_checkout_required");
+            if (row.Id is ":host" or ":sandbox")
+                return ProfileAccess(run, row, status, record);
             Resource? resource = Catalog.Resources.SingleOrDefault(
                 r =>
                 r.Type == "environment" && r.Id == row.Id

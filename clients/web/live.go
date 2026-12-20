@@ -22,7 +22,7 @@ func (a *app) editorRPC(w http.ResponseWriter, r *http.Request) {
 	op := r.PathValue("action")
 	m := "workflow/manage/" + op
 	switch op {
-	case "brain-setup", "brain-send", "brain-history", "brain-activate", "brain-disable", "brain-restore",
+	case "brain-profile", "brain-setup", "brain-send", "brain-history", "brain-activate", "brain-disable", "brain-restore",
 		"brain-contexts", "brain-limits", "brain-focus", "brain-compact",
 		"brain-promises", "brain-evaluate", "brain-release",
 		"brain-beliefs", "brain-consolidate", "brain-review-belief":

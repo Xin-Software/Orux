@@ -19,7 +19,11 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | workflow/manage/revise, workflow/manage/compare | [Managed workflow parameters](managed-publication.md) | Approved revision or comparison with authorship and evidence |
 | workflow/manage/{action} | Management request, described below | Draft, catalog, validation or publication result |
 | brain/status, brain/disable | {} | Configuration and active revision, or the disabled state |
-| brain/setup | identity, instructions, model, optional provider, historyLimit, recallLimit | [Brain configuration](operations.md#set-up-the-brain) |
+| brain/profiles | {} | [Execution profiles](environments.md#brain-execution-profiles) with availability, account, directory, network, tools and diagnostics |
+| brain/profile | profile (`host`, `sandbox` or `none`) | Change the profile for future activations. |
+| brain/permits | Optional offset | Up to eight permits with workflow, version, environment, revision and expiresAt |
+| brain/permit | workflow, version, enabled, optional environment and expiresAt | Grant or revoke [delegation](environments.md#delegate-from-shell). Returns brain, workflow, version, environment, expiresAt and enabled. |
+| brain/setup | identity, instructions, model, optional provider, historyLimit, recallLimit, profile (defaults to `none`) | [Brain configuration](operations.md#set-up-the-brain) |
 | brain/template | {} | Current [default workflow design](brain.md) with the installed model settings |
 | brain/authority | version, optional grantId | [Bind or clear publication authority](managed-publication.md#let-the-brain-improve-a-procedure) for the active brain version. |
 | brain/activate | workflow, version | Active revision and recovery targets |

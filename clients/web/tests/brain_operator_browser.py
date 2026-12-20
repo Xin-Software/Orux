@@ -111,6 +111,13 @@ def check_strategies(page, api, requests, screenshots):
 
     mode = page.get_by_label("Editor mode", exact=True)
     mode.select_option("advanced")
+    select("Reason and act")
+    shell = page.get_by_label("Brain Shell", exact=True)
+    expect(shell).to_be_checked()
+    shell.evaluate("input => input.scrollIntoView({block: 'center'})")
+    if screenshots:
+        page.screenshot(path=screenshots / "brain-shell.png")
+    shell.uncheck()
     select("Inspect working contexts")
     method = page.get_by_label("method", exact=True)
     binding = page.get_by_label("Activity input binding", exact=True)
@@ -121,6 +128,9 @@ def check_strategies(page, api, requests, screenshots):
     page.get_by_role("button", name="Save draft", exact=True).click()
     expect(page.locator("#feedback")).to_contain_text("Draft saved")
     page.reload()
+    select("Reason and act")
+    expect(shell).not_to_be_checked()
+    shell.check()
     select("Inspect working contexts")
     expect(method).to_have_value("history")
     expect(binding).to_have_value("input")
@@ -203,23 +213,22 @@ def main():
     parser.add_argument("server", type=Path)
     parser.add_argument("--screenshots", type=Path)
     parser.add_argument("--learning", action="store_true")
+    parser.add_argument("--host-profile", action="store_true")
     args = parser.parse_args()
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         configuration, requests = stack.enter_context(provider(root, respond=respond))
+        if args.host_profile:
+            import pwd
+            project = root / "project"
+            project.mkdir()
+            configuration.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
+                                 Brain__HostDirectory=str(project))
         profiles = Path(configuration["ORUX_MODEL_PROFILES"])
         original, = json.loads(profiles.read_text())
         profiles.write_text(json.dumps([original, dict(original, Id="attention"),
                                         dict(original, Id="reflection")]))
         api = stack.enter_context(host(root, True, binary=args.server.resolve(), configuration=configuration))
-        api("brain/setup", identity="Atlas", instructions="Coordinate incident reviews.", model="check")
-        api("brain/send", conversationId="review", eventId="migration", text="Verify database migration")
-        wait(api, "review", "migration")
-        api("brain/promise", id="migration", promise=dict(
-            objective="Report migration results", criteria="Backup verification passes",
-            reviewAt="2099-01-01T00:00:00Z", eventId="backup",
-            prediction="The backup passes on the first attempt.", confidence=85,
-        ))
         web = launch(stack, [str(args.web.resolve()), "--no-browser", "--port", "0"],
                      env=dict(os.environ, XDG_CONFIG_HOME=str(root)), stdout=subprocess.PIPE, text=True)
         entry = next(line.strip() for line in web.stdout if line.startswith("http://"))
@@ -233,6 +242,39 @@ def main():
         page.get_by_role("button", name="Save and connect").click()
         page.on("dialog", lambda dialog: dialog.accept())
         page.get_by_role("link", name="Brain", exact=True).click()
+        page.get_by_label("Identity", exact=True).fill("Atlas")
+        page.get_by_label("Instructions", exact=True).fill("Coordinate incident reviews.")
+        page.get_by_label("Model", exact=True).fill("check")
+        profile = page.get_by_label("Execution profile", exact=True)
+        available = [p["profile"] for p in api("brain/profiles") if p["available"]]
+        expect(profile).to_have_value("host" if "host" in available else "none")
+        if args.host_profile:
+            expect(profile).to_have_value("host")
+            details = page.locator("#brain-profile-details")
+            expect(details).to_contain_text(str(project))
+            expect(details).to_contain_text(configuration["Brain__HostAccount"])
+        profile.select_option("none")
+        expect(page.locator("#brain-profile-details")).to_contain_text("No Shell")
+        if args.screenshots:
+            page.locator("#brain-setup").screenshot(path=args.screenshots / "brain-setup.png")
+        with page.expect_navigation():
+            page.get_by_role("button", name="Set up brain").click()
+        version = api("brain/status")["version"]
+        for target in [p for p in available if p != "none"] + ["none"]:
+            page.get_by_text("Workflow and recovery", exact=False).click()
+            profile.select_option(target)
+            with page.expect_navigation():
+                page.get_by_role("button", name="Apply profile").click()
+            status = api("brain/status")
+            assert status["profile"] == target and status["version"] == version
+        api("brain/send", conversationId="review", eventId="migration", text="Verify database migration")
+        wait(api, "review", "migration")
+        api("brain/promise", id="migration", promise=dict(
+            objective="Report migration results", criteria="Backup verification passes",
+            reviewAt="2099-01-01T00:00:00Z", eventId="backup",
+            prediction="The backup passes on the first attempt.", confidence=85,
+        ))
+        page.reload()
         check_contexts(page, args.screenshots)
         check_promises(page, api, args.screenshots)
         check_evaluation(page, api)

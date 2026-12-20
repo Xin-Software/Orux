@@ -70,7 +70,10 @@ public static class Protocol
                 "value-schemas-v1",
                 "per-tool-workflow-bindings",
             }
-                .Concat(catalog.Activities.ContainsKey("Managed Agent") ? new[] { "brain-v1" } : [])
+                .Concat(
+                    catalog.Activities.ContainsKey("Managed Agent")
+                        ? new[] { "brain-v1", "brain-profiles" } : []
+                )
                 .Concat(
                     catalog.Resources.Any(r => r.Type == "environment")
                         ? new[] { "execution-environments" }

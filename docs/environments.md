@@ -4,6 +4,156 @@ A session preserves interaction state across runs. Create it with **New Session*
 
 ![The first step of New Session selects an environment before any workflow.](images/choose-environment.png)
 
+## Brain execution profiles
+
+The brain has one [editable workflow](brain.md#control-command-access) and a separate execution profile.
+The operator chooses the profile in [setup](operations.md#set-up-the-brain).
+The server runs model and embedding requests independently of Shell.
+
+| Profile | Commands | File and network access |
+| --- | --- | --- |
+| Host | Bash runs as the configured Linux account. | Account permissions and operating system policy apply. |
+| Sandbox | MXC runs Bash with a private home and workspace. | No general network access. Files persist across commands and restarts. |
+| No environment | The model receives no Shell tool. | No direct file or command network access. |
+
+All profiles support reasoning, recall, review and authorised workflow activities.
+Host and Sandbox currently require Linux for the command transport.
+On other platforms, use **No environment**.
+If you restrict local resource grants, include `tool/shell` for command profiles.
+An interactive Shell approval policy also prevents brain commands.
+The coordinator cannot wait for interactive approval.
+The profile controls the coordinator. Each independent task has its own session.
+A profile change affects new activations, including queued messages and future reviews.
+Existing runs and accepted tasks keep their environment.
+Changing the active session prevents its predecessor from making further management requests.
+Orux does not copy files or credentials between profiles.
+Restoring another brain revision keeps the current profile.
+Check that revision's command settings before activation.
+
+### Enable Host
+
+Use a dedicated non-root execution account from `/etc/passwd`.
+Give it access to the project and installed tools.
+Keep the service database, configuration, token, executables and runtime library outside its control.
+A shared account can read credentials and change service files even when Orux filters the command environment.
+Only share an account if you accept that risk.
+
+Set the account in the [server configuration](administration.md).
+The working directory defaults to that account's home.
+
+```toml
+[modules.local_tools]
+brain_host_account = "developer"
+brain_host_directory = "/srv/projects"
+```
+
+For separate accounts, allow the service to run only the installed launcher as the execution account.
+For example, adapt the absolute path in this sudoers rule to your installation.
+Protect the launcher and all parent directories against modification by either account.
+
+```text
+orux-service ALL=(developer) NOPASSWD: /usr/bin/python3 -ISB /opt/orux/runtime/brain_host.py
+```
+
+Restart the server after changing the policy.
+Check the reported account and directory before activation.
+An unavailable account does not permit execution as the service account.
+
+### Prepare Sandbox
+
+Install the [Linux sandbox prerequisites](administration.md#linux-sandbox-packages).
+Check the available programs in setup.
+To add tools, [register an environment](#prepare-a-computational-environment) with approved read-only program directories.
+For example, add `brain_sandbox_programs = "dev"` under `[modules.local_tools]`.
+Grant `environment/dev` when you restrict resources.
+Restart the server.
+The sandbox uses only the program directories from that registration.
+Network settings, credentials, variables and workspace permissions do not transfer.
+Use Python's standard library for JSON and archives if optional programs are absent.
+Keep scripts and data in the private home or workspace.
+The server stores them under `brain-sandbox/home` and `brain-sandbox/workspace` in its state directory.
+Use `/tmp` only for the current command.
+MXC discards temporary files when the container exits.
+The service account owns the persistent directories.
+Set filesystem quotas or monitor disk usage. A command deadline does not limit persistent storage.
+The brain never substitutes native Host commands when MXC fails.
+
+### Delegate from Shell
+
+Run these operator commands from the repository root with the [management client](api.md#json-rpc).
+Keep the operator token outside the command environment.
+The command client uses a temporary Unix socket for one Shell invocation.
+Orux checks the peer account and binds requests to the running activation.
+MXC exposes that socket without enabling network access.
+Treat all Host processes sharing the execution account as trusted.
+A process with the same identity may access resources of another process.
+Replace `VERSION` with the exact published revision of an approved callable workflow.
+Review its inputs, resources and effects before granting access.
+If the child uses ordinary Shell, register an environment with `--grant-shell` to expose that tool during authoring.
+Grant the child workflow `tool/shell`.
+The permit selects the child's execution environment separately.
+
+```sh
+python3 clients/orux.py brain/profiles
+python3 clients/orux.py brain/profile '{"profile":"sandbox"}'
+python3 clients/orux.py brain/permit '{"workflow":"review","version":"VERSION","enabled":true}'
+python3 clients/orux.py brain/permits
+```
+
+Omit `environment` for a child without commands.
+Use a registered environment ID, `:sandbox` or `:host` for an approved command environment.
+Use `:inherit` to allow inheritance of the current command profile.
+Orux pins that profile revision at approval. A different profile requires new approval for inheritance.
+Optionally set `expiresAt` to the last permitted time in Unix seconds.
+Expiry and revocation block new requests. They do not cancel previously accepted runs.
+Only approve a Host workflow with constrained inputs.
+A workflow that forwards arbitrary input to Host Shell gives its caller Host access.
+Set `enabled` to false to revoke the permit.
+Orux binds each permit to the active brain revision and the exact callable revision.
+A new brain revision requires new permits.
+This permission does not grant authoring or publication rights.
+
+Inside an authorised brain Shell command, use the local client.
+For example, inspect current work, discover approved inputs and request a review.
+
+```sh
+orux work
+orux interactions
+orux promises
+orux search '{"query":"release"}'
+orux workflows
+orux delegate '{"workflow":"review","version":"VERSION","key":"task1","input":{"value":"Review data"}}'
+```
+
+Use `orux document '{"id":"ID"}'` to inspect a personal document from the search results.
+Use `orux work '{"offset":8}'` to inspect another page of tasks.
+Work and workflow results have up to eight entries per page.
+The work list covers independent tasks that originate from operator messages across conversations.
+Each result includes up to 1,024 characters of the outcome.
+The interactions list shows up to four pending requests from those tasks.
+The command channel cannot answer approvals.
+Search results have up to four items per category. Use the same offset for each category.
+Use `orux promises '{"offset":4}'` for the next four obligations.
+Each channel accepts up to 32 requests. Each request permits 16 KiB of input and 32 KiB of output.
+The Shell output limit still applies to the combined command output on each stream.
+
+Use the same operations from Python.
+
+```python
+import orux
+
+print(orux.request("work", offset=0))
+print(orux.request("workflows"))
+print(orux.request("search", query="release"))
+```
+
+The delegation receipt confirms acceptance. Use its run ID to check progress with `orux work`.
+Within one activation, reuse the same key and input to recover the same receipt.
+Check existing work before submitting another request from a later activation.
+Orux routes task events to the original conversation.
+An interrupted command can leave an uncertain effect.
+Inspect the execution and any accepted tasks before [manual recovery](troubleshooting.md#continue-a-session-after-an-uncertain-execution).
+
 ## Sharing state
 
 Declare a session variable with the same name and schema in each participating workflow. Initial values apply only to missing variables. An explicit null remains a value. Run variables and previously evaluated outputs remain private to their invocation.
@@ -295,6 +445,10 @@ Use trusted development deployments. Arbitrary Shell commands can change any wri
 Different sessions can edit the same files concurrently. Coordinate changes yourself. Environment files persist across commands, sessions and restarts. Never put secrets there. Inspect `run/get` for `checkout.held`, `waiting`, generations and `potentiallyModified`. Generations indicate possible intervening use by Orux. They cannot detect every host edit. Interrupted operations with uncertain effects are never automatically replayed.
 
 ## Upgrading
+
+The command client changes the Shell runtime revision.
+Review and republish affected computational tool bindings before you resume command workflows.
+Existing brains keep their [edited workflows and permissions](brain.md#control-command-access).
 
 A server with a single API token cannot merge state from earlier builds with multiple owners.
 Different owners can reuse the same submission key. The host rejects a ledger with another owner before dispatch.

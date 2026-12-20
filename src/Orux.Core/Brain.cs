@@ -48,5 +48,29 @@ public sealed record BrainReceipt(
 internal interface IBrainGuidance
 {
     string? InstructionsFor(string run);
+    IRegisteredTool? ShellFor(string run);
     bool AllowsDelegation(string run);
+}
+
+internal sealed record BrainProfile(
+    string Profile,
+    bool Available,
+    string Account,
+    string Directory,
+    string Network,
+    string[] Tools,
+    string Reason,
+    string Revision
+);
+
+internal interface IBrainCommands
+{
+    BrainProfile Describe(string profile);
+    IRegisteredTool Shell(string profile);
+}
+
+internal interface ICommandRequests
+{
+    bool CanConnect(string run);
+    object Request(string run, string call, System.Text.Json.JsonElement request);
 }

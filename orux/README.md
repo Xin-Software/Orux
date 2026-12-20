@@ -22,6 +22,13 @@ to inspect the initial directory. The launch snapshot grants no authority.
 Use assigned callables for workflows. The operating system enforces access.
 Coordinate concurrent writes yourself. Atomic replacement cannot prevent lost updates.
 
+## Brain commands
+
+During an authorised brain command, call `orux.request("work", offset=0)` for current task status.
+Use `orux.request("workflows")` to discover approved revisions and input contracts.
+The [brain command examples](../docs/environments.md#delegate-from-shell) show equivalent CLI commands.
+A delegation receipt confirms acceptance. Check task status separately.
+
 ## Development
 
 Install uv 0.13.1 and Node.js for Pyright.

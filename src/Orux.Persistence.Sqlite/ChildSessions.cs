@@ -41,7 +41,8 @@ public sealed partial class RunStore
         string parent,
         string child,
         string root,
-        ChildSession selection
+        ChildSession selection,
+        string? profile = null
     )
     {
         string parentSession =
@@ -69,6 +70,8 @@ public sealed partial class RunStore
                 parentSession,
                 selection.Name
             ) as string;
+        if (session != null && profile != null)
+            throw new InvalidOperationException("child_environment_mismatch");
         if (session == null)
         {
             session = NewSession(owner, "", null, null, environment).SessionId;
@@ -93,6 +96,8 @@ public sealed partial class RunStore
         )
             throw new InvalidOperationException("child_session_busy");
         writer.Exec("UPDATE runs SET session=$1 WHERE id=$0", child, session);
+        if (profile != null)
+            PinProfile(session, profile);
         checkouts.Request(root, session);
         if (child == root)
             return;

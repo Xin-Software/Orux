@@ -38,7 +38,7 @@ public sealed record Sandbox(
 }
 
 /// <summary>Stores registered project and environment definitions.</summary>
-public sealed record EnvironmentRegistry(
+public sealed partial record EnvironmentRegistry(
     Dictionary<string, Mount> Projects,
     Dictionary<string, Sandbox> Environments
 )
@@ -227,7 +227,7 @@ public sealed record EnvironmentRegistry(
             );
         }
         int maximum = Environments.Values.Max(e => e.TimeoutSeconds);
-        var provider = new MxcProvider(this, state);
+        var provider = new MxcProvider(this, state, catalog.Access.BrainCommands as BrainCommands);
         var shell = new ShellTool(approval, maximum);
         yield return new ExecutableTool(provider, secrets ?? catalog.Secrets, maximum, shell);
         foreach (ExecutableDefinition definition in ExecutableDefinition.Read(state))

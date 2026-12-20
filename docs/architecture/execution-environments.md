@@ -24,6 +24,15 @@ The runtime snapshot describes available callable contracts. It provides no subm
 `ShellTool` selects Bash or PowerShell and builds an argument vector.
 Only Shell interprets caller input as command text.
 `ExecutableDefinition` binds one typed input per dynamic argument. `ExecutableTool` sends both command forms through the same MXC dispatch.
+
+[Brain profiles](../environments.md#brain-execution-profiles) use a separate command binding.
+The session pins the execution profile and its revision.
+A missing environment grants no command access.
+Only a trusted operator activation can obtain the command bridge.
+The command client uses a per-command Unix socket instead of an operator credential.
+MXC handles Sandbox sessions. The Host backend starts a fixed launcher under the configured Linux account.
+Both paths retain the governed Shell operation and process receipt.
+
 The local administrator serializes environment registrations and replaces the registry file atomically.
 HTTP requests and WebSocket messages trigger a check for new entries.
 Orux publishes the environment resources and tool implementations together.

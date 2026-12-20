@@ -4,7 +4,7 @@
   {{ if not .Detail.configured }}
   <form id="brain-setup" class="panelbox" method="post">
     <h2>Set up your agent</h2>
-    <p>All operators share one identity. Setup publishes the editable orux-brain workflow without tools or Shell access.</p>
+    <p>All operators share one identity. Setup publishes the editable orux-brain workflow.</p>
     <label>Identity<input name="identity" required maxlength="96" placeholder="Atlas"></label>
     <label>Instructions<textarea name="instructions" required maxlength="2048" placeholder="Coordinate incident reviews."></textarea></label>
     <div class="columns2">
@@ -14,6 +14,7 @@
       <label>Memories per message<input name="recallLimit" required type="number" min="0" max="8" value="3"></label>
     </div>
     <p class="muted">The model can receive matching operator memories from other conversations. Set memories to zero to stop recall.</p>
+    {{ template "brain-profile" . }}
     <button class="primary" disabled>Set up brain</button>
   </form>
   {{ else }}
@@ -39,6 +40,12 @@
         <p class="literal">{{ .Detail.instructions }}</p>
         <p>Setup · {{ or .Detail.provider "Server default" }} / {{ .Detail.model }} · {{ .Detail.historyLimit }} recent turns · {{ .Detail.recallLimit }} memories</p>
         <p>Active version · <code>{{ .Detail.version }}</code></p>
+        {{ if .Environments }}
+        <form id="brain-profile" method="post">
+          {{ template "brain-profile" . }}
+          <button disabled>Apply profile</button>
+        </form>
+        {{ end }}
         <p>Failures · {{ .Detail.failures }}</p>
         <div class="tools">
           {{ if .Detail.enabled }}<button data-action="disable">Disable brain</button>
@@ -69,6 +76,46 @@
   </div>
   {{ end }}
 </section>
+{{ end }}
+
+{{ define "brain-profile" }}
+{{ if .Environments }}
+  {{ $selected := or .Detail.profile "none" }}
+  {{ if not .Detail.configured }}
+    {{ range .Environments }}
+      {{ if and (eq .profile "host") .available }}{{ $selected = "host" }}{{ end }}
+    {{ end }}
+  {{ end }}
+  <label for="profile">Execution profile</label>
+  <select id="profile" name="profile" required aria-describedby="brain-profile-details">
+    {{ range .Environments }}
+    <option value="{{ .profile }}" {{ if eq .profile $selected }}selected{{ end }} {{ if not .available }}disabled{{ end }}>
+      {{ if eq .profile "none" }}No environment{{ else if eq .profile "host" }}Host{{ else }}Sandbox{{ end }}
+    </option>
+    {{ end }}
+  </select>
+  <div id="brain-profile-details" aria-live="polite">
+    {{ range .Environments }}
+      {{ if not .available }}<p class="muted">{{ if eq .profile "host" }}Host{{ else }}Sandbox{{ end }} unavailable · {{ .reason }}</p>
+      {{ else }}
+      <div data-profile="{{ .profile }}" {{ if ne .profile $selected }}hidden{{ end }}>
+        {{ if eq .profile "none" }}
+          <p>No Shell or direct file access. Reasoning, memory and authorised workflows remain available.</p>
+        {{ else }}
+          {{ if eq .profile "host" }}
+            <p>Commands have the account’s full access. A shared account can expose service data and credentials.</p>
+          {{ else }}
+            <p>MXC isolates a persistent private home and workspace.</p>
+          {{ end }}
+          <p>Account · {{ .account }}<br>Directory · <code>{{ .directory }}</code><br>Network · {{ .network }}</p>
+          <p>Tools · {{ range .tools }}<code>{{ . }}</code> {{ end }}</p>
+          {{ if .reason }}<p>{{ .reason }}</p>{{ end }}
+        {{ end }}
+      </div>
+      {{ end }}
+    {{ end }}
+  </div>
+{{ end }}
 {{ end }}
 
 {{ define "brain-operator" }}

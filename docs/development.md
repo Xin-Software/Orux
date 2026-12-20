@@ -226,6 +226,30 @@ Keep elapsed times for investigation. Shared runners cannot provide stable laten
 Inspect the architecture-specific CI artifact or `artifacts/operational/` for logs and JSON samples.
 Compare equivalent cases on the same runner image before changing a limit.
 
+## Verify brain execution profiles
+
+Use a disposable Linux development account with Bash, Python 3 and the [MXC prerequisites](administration.md#linux-sandbox-packages).
+Build the Debug solution first.
+Run the scripted scenario with both command backends.
+Supply the absolute path to an earlier AI executable for the upgrade check.
+
+```sh
+python3 tests/brain_profiles.py --require-sandbox
+python3 tests/brain_profile_upgrade.py /path/to/previous/Orux.AI
+```
+
+The first test runs native commands and network-disabled MXC commands with temporary data.
+It interrupts a real command and checks its receipt after restart.
+The upgrade test edits a disposable brain before opening it with the new runtime.
+It then adopts the template and verifies recall and rollback.
+
+For a separate live evaluation, supply an authorised `ORUX_TESTING_OPENAI_KEY` through the process environment.
+Run `python3 tests/brain_profile_evaluation.py`.
+This sends synthetic messages to OpenAI and permits only the exact command `python3 total.py`.
+The harness uses GPT-6-Luna with low reasoning, a 768-token output cap and the provider's default temperature.
+It uses the Responses API for tool turns because Chat Completions rejects this combination.
+Each profile gets three trials. The report separates command execution, settlement and exact answer matching.
+
 ## Evaluate model judgement
 
 Run the scripted checks first. They use the running service, synthetic messages and a local fixture for embeddings.

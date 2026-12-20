@@ -13,6 +13,19 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
             throw new ApiError(409, "brain_requires_ai");
         switch (method)
         {
+            case "brain/profiles":
+                Fields.Object(data);
+                return store.Profiles();
+            case "brain/profile":
+                Fields.Object(data, "profile");
+                store.ChangeProfile(Required(data, "profile", 16));
+                break;
+            case "brain/permit":
+                Fields.Object(data, "workflow", "version", "environment", "enabled", "expiresAt");
+                return store.PermitTask(data);
+            case "brain/permits":
+                Fields.Object(data, "offset");
+                return store.PermittedTasks(Fields.Number(data, "offset", 0));
             case "brain/status":
                 Fields.Object(data);
                 break;
@@ -261,8 +274,11 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
             "model",
             "provider",
             "historyLimit",
-            "recallLimit"
+            "recallLimit",
+            "profile"
         );
+        string profile = Fields.Text(data, "profile", 16) ?? "none";
+        store.RequireProfile(profile);
         long history = Fields.Number(data, "historyLimit", 6);
         long recall = Fields.Number(data, "recallLimit", 3);
         if (history > 16 || recall > 8)
@@ -294,7 +310,7 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
         ) ?? (WorkflowDraft)await library.Manage("save", request, Protocol.Owner);
         if (draft.Basis is { } version)
         {
-            store.ConfigureBrain(settings, id, version);
+            store.ConfigureBrain(settings, id, version, profile);
             return;
         }
         JsonElement publish = JsonSerializer.SerializeToElement(
@@ -310,7 +326,7 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
             await library.Manage("discard", publish, Protocol.Owner);
             throw;
         }
-        store.ConfigureBrain(settings, id, published.Basis!);
+        store.ConfigureBrain(settings, id, published.Basis!, profile);
     }
 
     private static JsonElement DefaultDesign(string id, BrainSettings settings)
