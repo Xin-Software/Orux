@@ -61,6 +61,9 @@ public abstract partial class CallableModelActivity
                 Capacity.Current.ContextBytes
             );
         }
+        if (c.GetRequiredService<IResourceUse>() is IBrainGuidance access
+            && access.RestrictedIntegration(run))
+            throw new InvalidDataException("integration_tool_forbidden");
         WorkflowCall[] batch = pending.Select(call => calls.Bind(call, round)).ToArray();
         string bookmark = WorkflowCall.WaitId(run, c.Id, round);
         c.GetRequiredService<IWorkflowInvocations>().BeginCalls(run, c.Id, bookmark, batch, true);

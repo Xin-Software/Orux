@@ -22,7 +22,7 @@ def prediction(state, outputs, expected, reflect=False, timer=False):
         return "Plain reply"
 
     with provider(state, respond=respond) as (config, messages), host(state, True, configuration=config) as api:
-        api("brain/setup", identity="Atlas", instructions="Review tests.", model="check")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Review tests.", model="check")
         api("brain/send", eventId="start", conversationId="work", text="Test without cache.")
         assert wait(api, "work", "start")["reply"] == "Plain reply"
         trigger = dict(reviewAt="2020-01-01T00:00:00Z") if timer else dict(eventId="result")
@@ -67,7 +67,7 @@ def attention(state, outputs, valid):
         return "Answer"
 
     with provider(state, respond=respond) as (config, requests), host(state, True, configuration=config) as api:
-        api("brain/setup", identity="Atlas", instructions="Route.", model="check")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Route.", model="check")
         api("brain/send", eventId="first", conversationId="a", text="Start")
         wait(api, "a", "first")
         api("brain/send", eventId="next", conversationId="a", text="Continue")

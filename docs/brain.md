@@ -7,37 +7,75 @@ Two conversations can share a context. One conversation can cover several subjec
 
 ## Edit the strategies
 
+Choose **Callable workflows** in [brain setup](operations.md#set-up-the-brain).
+Setup publishes the coordinator and its [library](../src/Orux.Hosting/Cognition).
+Use a model that supports function calls.
+An alias with workflow restrictions must allow `orux-brain`, `evaluate`, `reflect` and `consolidate`.
+Each inference workflow receives the configured provider grant and any required model alias grant.
+
+![The setup form separates the workflow template from the command profile.](images/brain-setup.png)
+
+**Orient** reads trusted records. **Reason and act** can request tools repeatedly or reply immediately.
+**Settle** checks the response. The inbox commits the result to the original conversation.
+Changing the execution profile leaves these steps intact.
+For ordinary operator messages, supply `contextId` to **Attend** unless an explicit route selects the subject.
+Use `consult` to inspect another subject without retaining the current turn there.
+
+![The designer shows the coordinator with its callable workflows.](images/brain-callable.png)
+
+### Replace reflection
+
+1. Open **Workflows**.
+2. Open `reflect`.
+3. Select its **Reflect** inference activity.
+4. Edit its instructions, model or output limit.
+5. Check the callable grants if you change providers or model aliases.
+6. Publish the workflow.
+7. Open the active brain in the designer.
+8. Select **Reason and act**.
+9. Under **Tools and callable revisions**, replace only the old `workflow:reflect@` binding.
+10. Publish the coordinator.
+11. [Review and activate the revision](operations.md#change-or-recover-the-brain).
+
+![Reflection has its own model and instructions.](images/brain-callable-reflect.png)
+
+Publishing a child leaves existing callers on their pinned version.
+The new coordinator can keep the same instructions and every other binding.
+A synchronous call shares the activation's authority and execution limits.
+An independent comparison needs [a separate authorised workflow](learning.md) and a bounded evidence snapshot.
+The child cannot access personal records through its parent's activation.
+
+### Upgrade or roll back
+
+An upgrade preserves the installed coordinator, drafts, sessions, documents, obligations and grants.
+The earlier [sequential workflow](../src/Orux.Hosting/SequentialBrain.json) remains available during setup.
+
 1. Open **Brain**.
 2. Expand **Workflow and recovery**.
-3. Select **Open workflow designer**.
-4. Select **Direct attention**.
-5. Edit its instructions or model.
-6. Select **Reflect and consolidate**.
-7. Configure the model that evaluates earlier observations.
-8. Publish the workflow.
-9. [Review and activate the revision](operations.md#change-or-recover-the-brain).
+3. Choose an unused workflow ID.
+4. Select **Create callable brain draft**.
+5. Inspect the installed dependencies and their grants.
+6. Copy the local policies that you want to keep into the new draft.
+7. Check and publish the draft.
+8. Review and activate its exact version.
 
-![The editor shows the attention strategy and its model separately from reasoning and reflection.](images/brain-strategies.png)
+![The recovery panel can prepare a separate coordinator draft.](images/brain-adopt.png)
 
-The published revision stays inactive until an operator selects it.
-Changing the brain preserves documents, working contexts, commitments and predictions.
-The operator can still restore the previous working revision or the original default.
+The management equivalent is `brain/template` with `{"install":true}`.
+It publishes missing dependencies and returns the bound coordinator design.
+With empty parameters it only resolves installed dependencies.
+Save the design with a new ID and `dataVersion: 2` through [workflow authoring](api.md).
+A restricted model alias must also permit the new ID.
 
-An upgrade preserves the installed workflow.
-The operator API returns the current template through `brain/template` with empty parameters.
-The template uses the model and provider from setup.
-Review the design before saving it with `workflow/manage/save`. Preserve any local edits.
-The installed default, active and previous revisions retain their previous recall behaviour.
-New designs choose their own retrieval steps.
-
-To adopt the new graph, read the current draft and published version with `workflow/manage/get`.
-Compare your draft with the result of `brain/template`.
-Keep local changes in the design you save.
-Pass the current draft revision, published version and `dataVersion: 2` to the [authoring operations](api.md).
-Check and publish the draft.
-Activate its exact version after review.
-Review [integration approvals](grants.md#approve-a-brain-for-beax) and [procedure grants](managed-publication.md) for that version.
-Orux never transfers those permissions to the new revision.
+Installation publishes one ordinary workflow at a time.
+A failure can leave published dependencies or an unpublished draft.
+Resolve any name conflict before retrying. Preserve operator edits.
+A new installation rejects a conflicting published design.
+Adoption checks callable input, outcomes and grants. Review the behaviour of existing compatible revisions before activation.
+A changed provider grant may require manual rebinding in the designer.
+Orux never copies [integration approvals](grants.md#approve-a-brain-for-beax) or [procedure grants](managed-publication.md) to another revision.
+The operator can restore the previous working revision or the installed default.
+Restoration preserves the approved command profile.
 
 ## Control command access
 
@@ -46,7 +84,7 @@ Brains without an environment remain on **No environment**.
 The updated command client changes the runtime fingerprint.
 Review the effective account, tools and directory before applying a changed profile again.
 See [profile restoration](environments.md#brain-execution-profiles) before rolling back a workflow.
-Compare **Reason and act** and **Reflect and consolidate** with your current instructions.
+Compare **Reason and act** and the **Reflect** workflow with your current instructions.
 Adopt the new instructions explicitly to request pre-action forecasts and cross-subject comparisons.
 Approve delegated revisions separately for each newly activated brain.
 The revised template enables **Brain Shell** on **Reason and act**.
@@ -70,56 +108,53 @@ The runtime admits one stimulus with its source, message, event ID, conversation
 Orux supplies protected instructions to the reasoning activities.
 The workflow decides which personal evidence to request.
 
-The supplied workflow compares subjects when it has candidates.
-An empty catalogue or an explicit operator route skips that comparison.
-The catalogue reports the reply destination in `conversationId`.
-The `previous` field identifies the latest retained operator exchange in that conversation by settlement order.
-It excludes archived exchanges and can be empty.
-A matching identifier alone does not establish continuity.
-The catalogue compares terms across all active objectives and cues.
-It supplies up to 32 candidates with recent access observations.
-The attention model can recommend a new objective, a search or another context to consult.
-The reasoning model receives the selected history and evidence.
-It can request reflection on a different context before the current activation concludes.
+Orientation includes the original destination, stage, explicit route, previous retained subject and recent context cues when available.
+It shows up to twelve subjects and four pending discoveries.
+A due review includes the original forecast and any recorded observation.
+A workflow notification identifies the originating work independently of the current conversation route.
+An integration receives only its own conversation history and no cognitive tools or Shell.
 
-For example, a release discussion can switch to a gardening question.
-The workflow can select a new gardening context for the same conversation.
-A later build notification in another conversation can resume the release context.
-The agent answers in the conversation that supplied each message.
+A routine acknowledgement can finish after one inference.
+For an ambiguous question the agent can consult two subjects, refine a search and ask for clarification.
+Consultation leaves both histories unchanged.
+For a correction the agent can save a discovery before requesting a comparison.
+The discovery stays searchable if comparison fails.
+An empty inbox never starts consolidation.
 
 ## Change the decision policy
 
-**Route by stimulus** uses the authenticated activation to select an output.
-A message that quotes another source cannot change its route.
-Each output connects to an editable activity.
+Edit **Reason and act** to change cognitive guidance.
+Keep identity, duties and personality in the setup instructions.
+The following tools accept typed objects and return the selected workflow outcome and a text value.
+Read the [published input contracts](../src/Orux.Hosting/Cognition) for optional fields.
+The agent can use all twelve tools with **No environment**.
 
-| Output | Activity | Decision |
+| Workflow | Request | Result |
 | --- | --- | --- |
-| `operator` | Reason and act | Answer the message, record obligations or request further work. |
-| `followup` | Report current work | Compare the original subject with the latest status and any pending input. |
-| `prediction` | Evaluate prediction | Compare the original prediction with the observation and explain the judgement. |
-| `consolidation` | Compare evidence | Identify a belief and cite contrary events. |
-| `integration` | Answer integration | Respond within the authorised conversation. |
+| `attend` | `contextId`, optional objective or `retain:false` | Recent subject history and selection for settlement. Use `consult` alone for inspection. |
+| `recall` | `query`, optional evidence order or type | Ranked evidence with provenance and semantic coverage. |
+| `investigate` | Optional event and call identifiers | A [bounded index or excerpt](#reflect-before-reducing-detail). |
+| `predict` | Forecast and trigger | A durable [receipt](commitments.md) before a separate action. |
+| `evaluate` | Empty object during a prediction review | A proposed judgement about the supplied observation. |
+| `reflect` | Subject ID in `reflect`, optional comparison topic | Suggested discoveries and continuity summary. |
+| `remember` | Finding, scope and uncertainty | A searchable [discovery](learning.md) with original sources. |
+| `consolidate` | Topic in `compare` | An interpretation of related documents and incidents. |
+| `encode` | New knowledge or an ID and expected revision with revised content | A versioned document or conflict. |
+| `define` | Name, version and schema | A personal document definition. |
+| `compact` | Subject, revision, summary and ordered prior events | Reduced detail and an updated checkpoint. |
+| `retire` | Same fields as compact | An archived subject with independent responsibilities. |
 
-For example, select **Evaluate prediction** in the designer.
-Ask it to compare contradictory observations before accepting a result.
-Update **Correct judgement** if the same policy should apply during correction.
-Publish the workflow and activate the reviewed version.
+Call `attend` to retain the current exchange. The inbox records delivery even without retention.
+An explicit route takes precedence over a proposed subject.
+Calling `recall` alone never selects a subject.
+Each managed call consumes the existing tool and execution budgets.
+A model must wait for a forecast receipt before requesting the corresponding action.
+Orux cannot apply a forecast retroactively to another call in the same response.
 
-![The designer shows the editable prediction instructions and model.](images/brain-judgement.png)
-
-**Validate selection** accepts a JSON object with a `contextId` or an empty object for the initial route.
-**Validate judgement** accepts the [prediction result](commitments.md#inspect-a-review).
-Both activities accept one JSON object inside a Markdown code fence.
-Each activity has a `valid` and an `invalid` output.
-An invalid result triggers one more inference with the original evidence.
-The second invalid result ends the activation with `invalid_attention_output` or `invalid_prediction_output`.
-The graph never repeats the original action to correct a response.
-
-**Reason and act** can return `DESIGN_PROCEDURE` to request a [tested procedure](managed-publication.md).
-Only **Design a tested procedure** receives the detailed proposal instructions.
-The graph checks the resulting decision through **Checkpoint decision**.
-Ordinary messages can still receive plain text.
+The coordinator validates prediction judgements independently of ordinary replies.
+It rejects malformed judgements with `invalid_prediction_output`.
+A deadline alone permits only `unknown`.
+The sequential template retains its validation and correction branches and its tested procedure design activity.
 
 ## Compose a different workflow
 
@@ -140,6 +175,10 @@ A delegated workflow has an independent lifetime and does not inherit this acces
 
 | Method | Request and result |
 | --- | --- |
+| `orient`, `settle` | Assemble an authenticated view and validate a final reply respectively. |
+| `attend`, `retrieve` | Select a subject or search evidence independently. |
+| `forecast`, `compare` | Read the current review or compare topic evidence for inference. |
+| `investigate`, `predict`, `remember`, `define`, `encode`, `compact`, `retire` | Implement the corresponding callable contracts above. |
 | `contexts` | Lists active objectives, cues, revisions, recent accesses, sizes and outstanding responsibilities. |
 | `catalogue` | Supplies a short comparison prompt or empty text when the default workflow can skip comparison. |
 | `context-history` | Reads original turns by `contextId`. Use `after` for pagination and `archive` for retired generations. |
@@ -171,7 +210,8 @@ A workflow can use `search` independently of automatic recall.
 
 ### Choose evidence
 
-Select **Select context and recall evidence** in the designer.
+Open the **Recall** workflow and select **Recall**.
+In the sequential template select **Select context and recall evidence**.
 Edit the **evidenceOrder** field.
 
 ![The recall activity shows the editable evidence order in the workflow designer.](images/brain-evidence-order.png)
@@ -250,17 +290,21 @@ An integration can only recall handled turns from its own granted conversation.
 
 ## Reflect before reducing detail
 
-The supplied graph checkpoints the decision before it requests reflection.
+The callable coordinator can reflect before it proposes a reply.
+The sequential graph checkpoints the decision before it requests reflection.
 The workflow can request reflection after a surprise, at an episode boundary or when a subject loses relevance.
-A handled decision can include `"reflect":"release"`.
+In the sequential graph a handled decision can include `"reflect":"release"`.
 The default workflow reads the selected context's objective, revision, earlier cue and original unevaluated turns.
 The reflection activity can compare evidence, record discoveries and decide what to retain.
 
-The last page can include `current` for the selected subject, even during its first turn.
-It contains the message, event ID, run ID, selected subject, sources and proposed decision.
+The selected subject can include `current` even on its first turn or behind a backlog.
+It contains the message, event ID, run ID, selected subject, sources and any proposed decision.
 A proposed reply cannot establish delivery or action success.
 Use the revision from the page, including zero for a new subject.
-Append `current.eventId` after earlier unevaluated IDs to include this experience in the checkpoint.
+Use `remember` to record a discovery about the current event without advancing the checkpoint.
+Only append `current.eventId` to a replacement when `current.checkpointEligible` is true.
+Calls before a decision can process only earlier turns.
+Use `reduced` for partial compaction.
 A checkpoint accepts up to 32 IDs. A full page leaves the current event for later reflection.
 Reflection on another subject omits the current message. So does an explicit non-retention decision.
 Orux records the actual reply only during settlement.
@@ -279,7 +323,21 @@ The evidence budget permits at most 16 KiB. Check `more` for omitted records.
 A missing excerpt can indicate disabled capture, expiration or unavailable evidence.
 Shell artefact previews require a live artefact and enabled evidence capture.
 
-The reflection activity can return the following replacement.
+Use `investigate` with an `eventId` to inspect a retained operator exchange, including after retirement.
+Omit `eventId` for the current activation.
+Use `nextCursor` as `cursor` for tool calls.
+Use `nextChildCursor` as `childCursor` for child references.
+Each list ends when its cursor becomes null.
+An oversized result can leave only the call index and status.
+Use that call's `callId` with the same event ID to read a redacted excerpt.
+Set `artifact` to true for the Shell artefact.
+Supply `nextOffset` as `offset` to continue reading.
+Check `availability` before interpreting a missing excerpt.
+The reported subcommand exit code comes from the script.
+The process exit code describes the whole invocation.
+
+The sequential reflection activity can return the following replacement.
+The callable tools use separate operations for discoveries and context changes.
 
 ```json
 {
@@ -305,6 +363,9 @@ The new subject never receives that archived episode automatically.
 
 ### Recover a decision
 
+A failed callable can return a diagnostic to the decision loop.
+A discovery already saved survives a later failure.
+The following recovery rules apply to graphs that checkpoint a decision before optional learning.
 An invalid summary or a concurrent edit can fail the reflection run.
 The inbox can still show a handled message and a valid reply.
 The saved decision preserves obligations. The failed replacement leaves the original observations pending.

@@ -1,15 +1,33 @@
 """Open a disposable edited installation from the previous Orux.AI executable."""
+import json
 from pathlib import Path
 import sys
 import tempfile
 
-from brain import wait
+from brain import provider, wait
+from callable_brain import call
+from operator_memory import rejected
 from workflow_invocation import host, publish
 
 
 def upgrade(state, previous):
-    with host(state, True, binary=previous) as api:
-        api("brain/setup", identity="Maintainer", model="default", instructions="Coordinate")
+    def chat(request):
+        last = request["messages"][-1]
+        if last["role"] == "tool":
+            assert "Use UTC for reports" in last["content"]
+            return dict(role="assistant", content="UTC")
+        turn = json.loads(last["content"])
+        if turn["eventId"] == "after":
+            return call("recall", query="UTC")
+        return dict(role="assistant", content="Saved")
+
+    with provider(state, chat=chat) as (config, _):
+        exercise(state, previous, config)
+
+
+def exercise(state, previous, config):
+    with host(state, True, binary=previous, configuration=config) as api:
+        api("brain/setup", identity="Maintainer", model="check", instructions="Coordinate")
         draft = api("workflow/manage/get", id="orux-brain")["draft"]
         design = dict(draft["design"], title="Operator edits")
         reason = next(row for row in design["rows"] if row["id"] == "reason")
@@ -21,7 +39,7 @@ def upgrade(state, previous):
             text="Use UTC for reports", remember=True)
         first = wait(api, "before", "before")
 
-    with host(state, True) as api:
+    with host(state, True, configuration=config) as api:
         status = api("brain/status")
         assert status["profile"] == "none" and status["version"] == version
         draft = api("workflow/manage/get", id="orux-brain")["draft"]
@@ -29,10 +47,14 @@ def upgrade(state, previous):
         assert not any(r.get("brainShell") for r in draft["design"]["rows"])
         old = next(row for row in draft["design"]["rows"] if row["id"] == "reason")
         assert old["instructions"] == "Respond in short sentences."
-        template = api("brain/template")
+        rejected("missing_or_incompatible_callable: attend", api, "brain/template")
+        template = api("brain/template", install=True)
+        assert template == api("brain/template", install=True)
+        assert api("brain/status")["version"] == version
+        assert api("workflow/manage/get", id="orux-brain")["draft"] == draft
         template["title"] = draft["design"]["title"]
         assert any(r.get("brainShell") for r in template["rows"])
-        assert any("orux predict" in row.get("instructions", "") for row in template["rows"])
+        assert any(t.startswith("workflow:predict@") for row in template["rows"] for t in (row.get("tools") or []))
         current = publish(api, template, draft["revision"])["basis"]
         assert api("brain/activate", workflow="orux-brain", version=current)["profile"] == "none"
         assert api("brain/profile", profile="sandbox")["version"] == current

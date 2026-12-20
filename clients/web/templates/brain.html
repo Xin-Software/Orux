@@ -5,6 +5,15 @@
   <form id="brain-setup" class="panelbox" method="post">
     <h2>Set up your agent</h2>
     <p>All operators share one identity. Setup publishes the editable orux-brain workflow.</p>
+    {{ if .BrainCallables }}
+    <label>Brain template
+      <select name="template">
+        <option value="callable">Callable workflows</option>
+        <option value="sequential">Sequential workflow</option>
+      </select>
+    </label>
+    <p class="muted">Callable workflows let the agent choose when to recall, investigate and learn. The sequential workflow follows the earlier fixed stages.</p>
+    {{ end }}
     <label>Identity<input name="identity" required maxlength="96" placeholder="Atlas"></label>
     <label>Instructions<textarea name="instructions" required maxlength="2048" placeholder="Coordinate incident reviews."></textarea></label>
     <div class="columns2">
@@ -55,6 +64,13 @@
         </div>
         {{ if .Author }}
         <a href="{{ .Base }}/workflows?id={{ .Detail.workflow }}">Open workflow designer</a>
+        {{ if .BrainCallables }}
+        <form id="brain-template" method="post">
+          <p>Install missing cognitive workflows and preview the coordinator in a separate draft. The active brain keeps its current version.</p>
+          <label>New workflow ID<input name="id" required maxlength="64" value="my-brain"></label>
+          <button disabled>Create callable brain draft</button>
+        </form>
+        {{ end }}
         <form id="brain-activate" method="post">
           <label>Published workflow ID<input name="workflow" required maxlength="64" value="{{ .Detail.workflow }}"></label>
           <button disabled>Review published version</button>

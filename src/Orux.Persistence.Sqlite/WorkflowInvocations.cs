@@ -612,6 +612,7 @@ public sealed partial class RunStore : IWorkflowInvocations
         if (permit != null)
         {
             StartTask(parent, child.RunId, permit);
+            BindForecast(parent, call.Key, child.RunId, permit.CommandCall);
             return;
         }
         WorkflowRow? row =
@@ -624,6 +625,7 @@ public sealed partial class RunStore : IWorkflowInvocations
         bool independent = row?.Kind == "Delegate workflow" || selection?.Delegate == true;
         if (independent)
         {
+            BindForecast(parent, null, child.RunId);
             SubscribeInitiator(parent, child.RunId);
             root = child.RunId;
             writer.Exec("UPDATE invocations SET root=child,armed=1 WHERE child=$0", root);

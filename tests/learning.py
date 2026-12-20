@@ -36,7 +36,7 @@ def exercise(state):
         return "Recorded"
 
     with provider(state, respond=respond) as (config, messages), host(state, True, configuration=config) as api:
-        api("brain/setup", identity="Atlas", instructions="Compare builds.", model="check")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Compare builds.", model="check")
         api("brain/limits", contexts=1, detailBytes=8192)
         for event in ("warm", "cold"):
             api("brain/send", eventId=event, conversationId=event, text="build " + event + ("x" * 2200 if event == "warm" else ""))

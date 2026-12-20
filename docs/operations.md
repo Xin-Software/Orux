@@ -28,7 +28,7 @@ You can continue to use existing sessions independently.
 
 1. [Connect a model provider](first-ai-conversation.md#connect-a-model-provider).
 2. Open **Brain**.
-3. Enter an identity and instructions.
+3. Choose **Callable workflows** and enter an identity and instructions.
 4. Enter your provider ID and model name.
 5. Set the maximum number of recent turns and recalled memories for each message.
 6. Select an [execution profile](environments.md#brain-execution-profiles).
@@ -38,6 +38,7 @@ You can continue to use existing sessions independently.
 ![An operator configures Atlas with a test provider, six recent turns and three memories.](images/brain-setup.png)
 
 Setup publishes the **orux-brain** workflow.
+The callable template also publishes the [cognitive library](brain.md#edit-the-strategies).
 For new brains the web client selects **Host** when policy and prerequisites allow it.
 Otherwise it selects **No environment**.
 To change the selection, open **Workflow and recovery**.
@@ -47,6 +48,8 @@ The model can receive messages, instructions and matching operator memories, inc
 Set **Memories per message** to zero during setup to stop automatic recall.
 
 ### Check recall across conversations
+
+The callable coordinator decides whether to search. Inspect the Recall execution to verify its choice.
 
 1. Enter “Use UTC for incident reports.” in **Message**.
 2. Select **Remember this message across conversations**.

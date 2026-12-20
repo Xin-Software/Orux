@@ -64,7 +64,7 @@ def exercise(state):
     with provider(state, respond=respond) as (configuration, messages), host(
             state, True, configuration=configuration) as api:
         initial = publish(api, typed_graph("report", [ret("result", "ports.entry.done")]))
-        status = api("brain/setup", identity="Atlas", instructions="Review", model="check")
+        status = api("brain/setup", template="sequential", identity="Atlas", instructions="Review", model="check")
         version = status["version"]
         grant = api("token/create", expiresAt=int(time.time()) + 300,
                     scopes=[scope("workflow/manage/revise", "report"),
@@ -163,7 +163,7 @@ def creation(state):
 
     with provider(state, respond=respond) as (configuration, _), host(
             state, True, configuration=configuration) as api:
-        version = api("brain/setup", identity="Atlas", instructions="Review", model="check")["version"]
+        version = api("brain/setup", template="sequential", identity="Atlas", instructions="Review", model="check")["version"]
         grant = api("token/create", expiresAt=int(time.time()) + 300,
                     scopes=[scope("workflow/manage/create", "heading"),
                             scope("workflow/manage/revise", "heading")])
@@ -248,7 +248,7 @@ def recover_publication(state):
             with host(state, True, configuration=config) as api:
                 graph = typed_graph("report", [ret("result", "ports.entry.done")])
                 initial = publish(api, graph)
-                version = api("brain/setup", identity="Atlas", instructions="Review",
+                version = api("brain/setup", template="sequential", identity="Atlas", instructions="Review",
                               model="check")["version"]
                 grant = api("token/create", expiresAt=int(time.time()) + 300,
                             scopes=[scope("workflow/manage/revise", "report")])
@@ -314,7 +314,7 @@ def journal_recovery(state):
     with provider(state, respond=respond) as (config, messages):
         with host(state, True, configuration=config) as api:
             initial = publish(api, typed_graph("report", [ret("result", "ports.entry.done")]))
-            version = api("brain/setup", identity="Atlas", instructions="Review",
+            version = api("brain/setup", template="sequential", identity="Atlas", instructions="Review",
                           model="check")["version"]
             grant = api("token/create", expiresAt=int(time.time()) + 300,
                         scopes=[scope("workflow/manage/revise", "report")])

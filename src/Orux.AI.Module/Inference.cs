@@ -592,6 +592,11 @@ internal sealed class FixtureClient : IChatClient
         Dictionary<string, object?> arguments = text
             ? new Dictionary<string, object?> { ["input"] = last.Text }
             : JsonSerializer.Deserialize<Dictionary<string, object?>>(last.Text!)!;
+        // An orientation is a stimulus, not an argument list for the first available tool.
+        if (arguments.ContainsKey("stage") && arguments.ContainsKey("eventId")
+            && arguments.TryGetValue("message", out object? message)
+            && !fields.TryGetProperty("eventId", out _))
+            return new(ChatRole.Assistant, "fixture: " + message);
         return new(
             ChatRole.Assistant,
             [new FunctionCallContent("fixture-workflow", callable.Name, arguments)]

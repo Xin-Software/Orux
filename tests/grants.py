@@ -48,7 +48,7 @@ def scope(operation, resource):
 def exercise(state):
     expiry = int(time.time()) + 300
     with host(state, True) as api:
-        status = api("brain/setup", identity="Atlas", instructions="Review incidents.", model="default")
+        status = api("brain/setup", template="sequential", identity="Atlas", instructions="Review incidents.", model="default")
         message = dict(eventId="same", conversationId="thread", text="Incident report")
         api("brain/send", **message, remember=True)
         operator = wait(api, "thread", "same")
@@ -178,7 +178,7 @@ def custom_brains(state):
     started, resume = Event(), Event()
     with provider(state, (started, resume)) as (config, requests), host(
             state, True, configuration=config) as api:
-        api("brain/setup", identity="Atlas", instructions="Review.", model="check")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Review.", model="check")
 
         def activate(title):
             draft = api("workflow/manage/get", id="orux-brain")["draft"]

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
@@ -14,15 +15,12 @@ public sealed partial class RunStore
                 .Reverse().Select(t => (t.EventId, t.RunId));
             if (current != null)
                 sources = sources.Prepend((current.EventId, current.RunId!));
-            int budget = Math.Min(
-                16384,
-                Math.Min(Capacity.Current.ValueBytes, Capacity.Current.RequestBytes) / 4
-            );
+            int budget = EvidenceBudget - 64;
             var items = new List<object>();
             foreach ((string eventId, string run) in sources)
             {
-                object evidence = RunEvidence(eventId, run);
-                budget -= JsonSerializer.SerializeToUtf8Bytes(evidence).Length;
+                object evidence = RunEvidence(eventId, run, budget);
+                budget -= Capacity.SerializedSize(evidence) + 1;
                 if (budget < 0 || items.Count >= 8)
                     return new { items, more = true };
                 items.Add(evidence);
@@ -31,16 +29,111 @@ public sealed partial class RunStore
         }
     }
 
-    private object RunEvidence(string eventId, string run)
+    private static int EvidenceBudget => Math.Min(
+        16384,
+        Math.Min(Capacity.Current.ValueBytes, Capacity.Current.RequestBytes) / 4
+    );
+
+    internal object Investigate(BrainReceipt item, JsonObject request)
     {
-        RecordPage<ToolInvocationRecord> calls = ToolInvocations("local", run, limit: 8);
-        RecordPage<Invocation> children = ChildInvocations("local", run, limit: 4);
+        lock (writer.Sync)
+        {
+            if (Activation(item.RunId!).External)
+                throw new ApiError(403, "forbidden");
+            string id = (string?)request["eventId"] ?? item.EventId;
+            string run = id == item.EventId ? item.RunId! : RetainedRun(id);
+            object result = request["callId"] is { } key
+                ? ObservationPage(run, key.GetValue<string>(), request)
+                : RunEvidence(
+                    id,
+                    run,
+                    EvidenceBudget,
+                    (string?)request["cursor"],
+                    (string?)request["childCursor"]
+                );
+            if (Capacity.SerializedSize(result) > EvidenceBudget)
+                throw new ApiError(413, "evidence_page_too_large");
+            return result;
+        }
+    }
+
+    private string RetainedRun(string id) =>
+        writer.Scalar(
+            """
+            SELECT b.run FROM focus_episodes JOIN brain_inbox b USING(event)
+            WHERE event=$0 AND instr(event,' ')=0 AND b.state='handled'
+            """,
+            id
+        ) as string ?? throw new ApiError(404, "unknown_experience");
+
+    private object ObservationPage(string run, string call, JsonObject request)
+    {
+        ToolValueEvidence result = ToolEvidence("local", run, call);
+        int offset = (int?)request["offset"] ?? 0;
+        if (offset is < 0 or > 131072)
+            throw new ApiError(422, "invalid_evidence_offset");
+        bool artifact = (bool?)request["artifact"] ?? false;
+        string availability = result.Availability;
+        string? value = null;
+        if (artifact && captureEvidence && availability == "available")
+        {
+            value = ArtifactText(run, call);
+            if (value == null)
+                availability = "missing_or_expired";
+        }
+        else if (!artifact)
+            value = ResultText(result);
+        else if (!captureEvidence)
+            availability = "unavailable";
+        int size = Math.Clamp((EvidenceBudget - 512) / 12, 1, 1024);
+        string? excerpt = value == null ? null :
+            string.Concat(value.EnumerateRunes().Skip(offset).Take(size));
+        bool more = value?.EnumerateRunes().Skip(offset + size).Any() == true;
         return new
+        {
+            runId = run,
+            callId = call,
+            artifact,
+            availability,
+            offset,
+            excerpt,
+            truncated = more || availability == "truncated",
+            nextOffset = more ? offset + size : (int?)null,
+        };
+    }
+
+    // Reserve room for the index before adding excerpts. Prefer recent observations
+    // when a large early result would otherwise hide a later corrective action.
+    private object RunEvidence(
+        string eventId,
+        string run,
+        int budget,
+        string? cursor = null,
+        string? childCursor = null
+    )
+    {
+        RecordPage<ToolInvocationRecord> calls = ToolInvocations("local", run, cursor, 8);
+        RecordPage<Invocation> children = ChildInvocations("local", run, childCursor, 4);
+        ToolInvocationRecord[] registered = calls.Items
+            .Where(c => c.Kind == "registered").ToArray();
+        object[] tools = registered.Select(
+            c => (object)new
+            {
+                c.Id,
+                c.Tool,
+                c.Status,
+                c.Process?.ExitCode,
+                availability = c.ResultEvidence,
+                truncated = true,
+            }
+        ).ToArray();
+        bool omitted = false;
+        object Page() => new
         {
             eventId,
             runId = run,
             state = Get("local", run).State,
-            tools = calls.Items.Where(c => c.Kind == "registered").Select(CallEvidence).ToArray(),
+            tools,
             children = children.Items.Select(
                 c => new
                 {
@@ -51,15 +144,34 @@ public sealed partial class RunStore
                     truncated = c.Output?.Length > 256,
                 }
             ).ToArray(),
-            more = calls.NextCursor != null || children.NextCursor != null,
+            nextCursor = calls.NextCursor,
+            nextChildCursor = children.NextCursor,
+            more = omitted || calls.NextCursor != null || children.NextCursor != null,
         };
+        int remaining = budget - Capacity.SerializedSize(Page());
+        for (int i = tools.Length - 1; i >= 0; i--)
+        {
+            object detail = CallEvidence(registered[i]);
+            int extra = Capacity.SerializedSize(detail) - Capacity.SerializedSize(tools[i]);
+            if (extra > remaining)
+            {
+                omitted = true;
+                continue;
+            }
+            tools[i] = detail;
+            remaining -= extra;
+        }
+        return Page();
     }
+
+    private string? ResultText(ToolValueEvidence result) =>
+        result.Value is JsonElement body
+            ? JsonSerializer.Serialize(Catalog.Secrets.Redact(body)) : null;
 
     private object CallEvidence(ToolInvocationRecord call)
     {
         ToolValueEvidence result = ToolEvidence("local", call.ExecutionId, call.Id);
-        string? value = result.Value is JsonElement body
-            ? JsonSerializer.Serialize(Catalog.Secrets.Redact(body)) : null;
+        string? value = ResultText(result);
         return new
         {
             call.Id,
@@ -78,11 +190,11 @@ public sealed partial class RunStore
     private List<object> CallForecasts(string run, string call) =>
         writer.Rows<object>(
             """
-            SELECT id,created,json_extract(proposal,'$.prediction'),
+            SELECT p.id,created,json_extract(proposal,'$.prediction'),
                 json_extract(proposal,'$.confidence'),json_extract(proposal,'$.criteria'),
-                json_extract(proposal,'$.action.key'),evaluation
-            FROM brain_promises WHERE source=$0 AND json_extract(proposal,'$.action.callId')=$1
-            ORDER BY rowid LIMIT 4
+                json_extract(proposal,'$.action.key'),evaluation,f.reported
+            FROM brain_promises p JOIN forecast_links f ON f.id=p.id
+            WHERE p.source=$0 AND f.call=$1 ORDER BY p.rowid LIMIT 4
             """,
             row => new
             {
@@ -93,26 +205,21 @@ public sealed partial class RunStore
                 criteria = Catalog.Secrets.Redact(row.GetString(4)),
                 key = Text(row, 5),
                 evaluation = Text(row, 6),
+                reported = Integer(row, 7),
             },
             run,
             call
         );
 
     private object? ArtifactExcerpt(string run, string call) =>
+        ArtifactText(run, call) is string text
+            ? new { id = call, excerpt = Excerpt(text, 384), truncated = text.Length > 384 }
+            : null;
+
+    private string? ArtifactText(string run, string call) =>
         writer.Rows(
-            """
-            SELECT body FROM tool_artifacts WHERE run=$0 AND id=$1 AND expires>$2
-            """,
-            r =>
-            {
-                string text = Catalog.Secrets.Redact(r.GetString(0));
-                return new
-                {
-                    id = call,
-                    excerpt = Excerpt(text, 384),
-                    truncated = text.Length > 384,
-                };
-            },
+            "SELECT body FROM tool_artifacts WHERE run=$0 AND id=$1 AND expires>$2",
+            r => Catalog.Secrets.Redact(r.GetString(0)),
             run,
             call,
             DateTimeOffset.UtcNow.ToUnixTimeSeconds()

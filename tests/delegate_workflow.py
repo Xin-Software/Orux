@@ -22,7 +22,7 @@ def notifications(api, thread, count, initial_event=None):
 
 def exercise(state):
     with host(state, True) as api:
-        api("brain/setup", identity="Atlas", instructions="Handle requests.", model="default")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Handle requests.", model="default")
         approval = dict(row("ask", "Confirmation", "", [
             route("approve", "Approve", "yes"), route("reject", "Reject", "no"),
             route("operational", "Propagate", "op")]), value=ref("ports.entry.done"))

@@ -29,6 +29,7 @@ Brain commands use an activation-scoped local channel. Examples:
     orux interactions
     orux promises
     orux predict '{"id":"job1","objective":"Build","criteria":"Exit 0","prediction":"Success","confidence":80}' && make
+    Use target "effect" to report one subcommand with orux observe '{"id":"job1","exitCode":7}'.
     Include key in the prediction for a delegation in this command.
     orux search '{"query":"deployment"}'
     orux document '{"id":"..."}'
@@ -37,7 +38,7 @@ Brain commands use an activation-scoped local channel. Examples:
 Use the same key and input for retries. Acceptance does not indicate completion.""",
 )
 parser.add_argument("method", nargs="?", choices=[
-    "work", "interactions", "workflows", "delegate", "predict", "promises", "search", "document"
+    "work", "interactions", "workflows", "delegate", "predict", "observe", "promises", "search", "document"
 ])
 parser.add_argument("params", nargs="?", default="{}")
 args = parser.parse_args()

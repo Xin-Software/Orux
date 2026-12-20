@@ -38,6 +38,10 @@ public sealed partial class RunStore
         INSERT OR IGNORE INTO learning_receipts
             SELECT activation,batch,batch FROM learned_documents
             WHERE length(batch)=64 AND instr(batch,':')=0;
+        CREATE TABLE IF NOT EXISTS learning_reads(
+            run TEXT REFERENCES runs(id),id TEXT,revision INTEGER,PRIMARY KEY(run,id,revision),
+            FOREIGN KEY(id,revision) REFERENCES document_versions(id,revision) ON DELETE CASCADE
+        );
         CREATE TABLE IF NOT EXISTS learned_types(
             name TEXT PRIMARY KEY,origin TEXT REFERENCES brain_inbox(event)
         );

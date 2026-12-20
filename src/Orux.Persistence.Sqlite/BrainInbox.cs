@@ -233,6 +233,37 @@ public sealed partial class RunStore
         ).SingleOrDefault();
     }
 
+    internal string ActivationView(BrainReceipt item)
+    {
+        lock (writer.Sync)
+            return Stimulus(item, null, []);
+    }
+
+    internal object? Attend(
+        BrainReceipt item,
+        int limit,
+        bool retain,
+        string? contextId,
+        string? objective
+    ) => writer.Write(
+        () =>
+        {
+            if (IsOperatorEvent(item.EventId) && !HasExplicitRoute(item.EventId))
+                PinSelection(
+                    item,
+                    contextId ?? throw new ApiError(422, "context_required"),
+                    objective
+                );
+            if (writer.Exec(
+                "UPDATE focus_pins SET selected_run=$0 WHERE event=$1 AND archived=0",
+                retain ? item.RunId : null,
+                item.EventId
+            ) == 0)
+                throw new ApiError(409, "context_changed");
+            return Attention(item, limit);
+        }
+    );
+
     private string Stimulus(
         BrainReceipt next,
         object? history,
@@ -347,7 +378,8 @@ public sealed partial class RunStore
         BrainSettings settings,
         string? consult = null,
         bool retain = true,
-        string evidenceOrder = ""
+        string evidenceOrder = "",
+        bool retrieve = false
     )
     {
         lock (writer.Sync)
@@ -361,7 +393,7 @@ public sealed partial class RunStore
             object? other = consult == null ? null : ContextHistory(consult);
             string stimulus = Stimulus(
                 item,
-                Attention(item, settings.HistoryLimit),
+                retrieve ? null : Attention(item, settings.HistoryLimit),
                 selected,
                 other,
                 matches.SemanticComplete
@@ -371,14 +403,16 @@ public sealed partial class RunStore
                     () => writer.Exec(
                         """
                         UPDATE brain_inbox SET sources=$0 WHERE run=$1 AND state='running';
-                        UPDATE focus_pins SET selected_run=$2 WHERE event=$3
+                        UPDATE focus_pins SET selected_run=$2 WHERE event=$3 AND $4=0
                         """,
                         JsonSerializer.Serialize(sources),
                         item.RunId,
                         retain ? item.RunId : null,
-                        item.EventId
+                        item.EventId,
+                        retrieve
                     )
                 );
+            RecordLearningReads(item, selected.Select(c => c.Content).OfType<StoredDocument>());
             return (stimulus, sources);
         }
     }

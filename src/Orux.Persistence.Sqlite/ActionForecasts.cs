@@ -5,11 +5,25 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
+    internal object Predict(string runId, JsonElement data)
+    {
+        if (data.TryGetProperty("target", out _))
+            return Forecast(runId, null, data);
+        Dictionary<string, JsonElement> proposal =
+            JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(data)
+            ?? throw new ApiError(422, "invalid_prediction");
+        proposal["kind"] = JsonSerializer.SerializeToElement("expectation");
+        return RecordObligations(runId, JsonSerializer.SerializeToElement(new[] { proposal }))[0];
+    }
+
     // The bridge replies only after this transaction commits. The shell can then
     // proceed to the predicted effect, or stop when registration fails.
-    private object Forecast(string run, string call, JsonElement data) => writer.Write(
+    private object Forecast(string run, string? call, JsonElement data) => writer.Write(
         () =>
         {
+            BrainReceipt source = Activation(run).Item;
+            if (!IsOperatorEvent(source.EventId))
+                throw Denied();
             string id = Fields.Key(Fields.Text(data, "id", 128));
             string? key = Fields.Text(data, "key", 128);
             if (key != null)
@@ -25,32 +39,117 @@ public sealed partial class RunStore
                 ) != null)
                     throw new ApiError(409, "already_admitted");
             }
-            BrainReceipt source = Activation(run).Item;
             InsertPromise(source, id, BrainPromise.Forecast(data, call, key));
+            writer.Exec(
+                "INSERT OR IGNORE INTO forecast_links(id,call) VALUES($0,$1)",
+                id,
+                call
+            );
             return new { id, callId = call, key };
         }
     );
 
-    // A task key belongs to the parent run. Only the invocation receipt can
-    // supply the child run. Missing admission does not establish a failed task.
+    private object ObserveEffect(string run, string call, JsonElement data) => writer.Write(
+        () =>
+        {
+            Fields.Object(data, "id", "exitCode");
+            string id = Fields.Key(Argument(data, "id"));
+            long code = Fields.Number(data, "exitCode", 256);
+            if (code > 255 || writer.Exec(
+                """
+                UPDATE forecast_links SET reported=$3 WHERE id=$0 AND call=$1
+                  AND (reported IS NULL OR reported=$3)
+                  AND id IN (SELECT id FROM brain_promises WHERE source=$2 AND state!='released'
+                    AND json_extract(proposal,'$.action.target')='effect')
+                """,
+                id,
+                call,
+                run,
+                code
+            ) != 1)
+                throw new ApiError(409, "invalid_effect_report");
+            return new { id, callId = call, exitCode = code };
+        }
+    );
+
+    private void SelectForecastCall(string run, string call) => writer.Exec(
+        """
+        UPDATE forecast_links SET call=$1 WHERE call IS NULL AND id IN (
+            SELECT id FROM brain_promises WHERE source=$0 AND state='open'
+            AND json_extract(proposal,'$.action.target') IN ('shell','effect')
+        )
+        """,
+        run,
+        call
+    );
+
+    // Admission runs under the command channel lock. A rejected attempt closes
+    // only its own forecasts before a retry can reuse the logical key.
+    private object AttemptTask(string run, string call, string brain, JsonElement data)
+    {
+        string key = Fields.Key(Argument(data, "key"));
+        try
+        {
+            return RequestTask(run, call, brain, data);
+        }
+        catch (Exception error) when (error is ApiError or InvalidOperationException)
+        {
+            writer.Write(() => BindForecast(run, key, null, call));
+            throw;
+        }
+    }
+
+    private int BindForecast(string run, string? key, string? child, string? call = null) =>
+        writer.Exec(
+            """
+            UPDATE forecast_links SET child=$2,call=$3,rejected=$2 IS NULL
+            WHERE child IS NULL AND rejected=0 AND (call IS NULL OR call=$3)
+            AND id IN (SELECT id FROM brain_promises WHERE source=$0 AND state='open'
+                AND json_extract(proposal,'$.action.target')='delegate'
+                AND json_extract(proposal,'$.action.key') IS $1)
+            """,
+            run,
+            key,
+            child,
+            call
+        );
+
+    // Only older installations used a live join by key. Freeze that association
+    // once during upgrade. New links bind at admission in the child's transaction.
     private const string ForecastView = """
+        CREATE TABLE IF NOT EXISTS forecast_links(
+            id TEXT PRIMARY KEY REFERENCES brain_promises(id),call TEXT,child TEXT,
+            rejected INTEGER NOT NULL DEFAULT 0,reported INTEGER
+        );
+        INSERT OR IGNORE INTO forecast_links(id,call,child)
+        SELECT p.id,json_extract(p.proposal,'$.action.callId'),i.child FROM brain_promises p
+        LEFT JOIN invocations i ON i.parent=p.source AND i.visit='command'
+            AND i.call_key=json_extract(p.proposal,'$.action.key')
+        WHERE json_extract(p.proposal,'$.action.callId') IS NOT NULL
+            AND json_extract(p.proposal,'$.action.target') IS NULL;
+
         CREATE TEMP VIEW action_observations AS
-        SELECT p.id, c.id AS call, json_extract(p.proposal,'$.action.key') AS task_key,
-            i.child AS child, x.exit_code, x.error,
+        SELECT p.id,c.id AS call,json_extract(p.proposal,'$.action.key') AS task_key,
+            f.child,coalesce(f.reported,x.exit_code) AS exit_code,f.reported,x.error,
             CASE
-                WHEN i.child IS NOT NULL THEN r.state
-                WHEN x.call IS NULL THEN CASE WHEN a.state='uncertain' THEN 'uncertain'
-                    ELSE c.status END
+                WHEN f.child IS NOT NULL THEN r.state
+                WHEN f.rejected THEN 'not_admitted'
+                WHEN f.reported IS NOT NULL THEN 'completed'
+                WHEN a.state='uncertain' AND x.call IS NULL THEN 'uncertain'
+                WHEN f.call IS NULL THEN CASE
+                    WHEN a.state IN ('completed','failed','cancelled') THEN 'not_admitted'
+                    ELSE 'pending' END
+                WHEN json_extract(p.proposal,'$.action.target')='effect' THEN 'unreported'
+                WHEN x.call IS NULL THEN c.status
                 WHEN json_extract(p.proposal,'$.action.key') IS NOT NULL THEN 'not_admitted'
                 WHEN x.exit_code IS NULL THEN 'uncertain'
                 ELSE 'completed'
             END AS state
         FROM brain_promises p
-        JOIN local_calls c ON c.id=json_extract(p.proposal,'$.action.callId') AND c.run=p.source
+        JOIN forecast_links f ON f.id=p.id
         JOIN runs a ON a.id=p.source
+        LEFT JOIN local_calls c ON c.id=f.call AND c.run=p.source
         LEFT JOIN process_results x ON x.call=c.id
-        LEFT JOIN invocations i ON i.parent=p.source AND i.visit='command'
-            AND i.call_key=json_extract(p.proposal,'$.action.key')
-        LEFT JOIN runs r ON r.id=i.child;
+        LEFT JOIN runs r ON r.id=f.child;
         """;
 }

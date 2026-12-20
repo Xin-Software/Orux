@@ -72,7 +72,7 @@ public static class Protocol
             }
                 .Concat(
                     catalog.Activities.ContainsKey("Managed Agent")
-                        ? new[] { "brain-v1", "brain-profiles" } : []
+                        ? new[] { "brain-v1", "brain-profiles", "brain-callables" } : []
                 )
                 .Concat(
                     catalog.Resources.Any(r => r.Type == "environment")

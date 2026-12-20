@@ -213,7 +213,7 @@ def settings(args):
     return {"temperature": 0, "reasoning_effort": "none", limit: 256}
 
 
-def live(args, messages):
+def live(args, messages, usage=None):
     data = json.dumps(dict(model=args.model, messages=messages, **settings(args))).encode()
     headers = {"Content-Type": "application/json"}
     if args.openai:
@@ -226,7 +226,10 @@ def live(args, messages):
         with connection.getresponse() as stream:
             if stream.status != 200:
                 raise RuntimeError(f"Model returned HTTP {stream.status}")
-            return json.load(stream)["choices"][0]["message"]["content"] or ""
+            reply = json.load(stream)
+            if usage is not None:
+                usage.append(reply.get("usage", {}))
+            return reply["choices"][0]["message"]["content"] or ""
     finally:
         connection.close()
 
@@ -255,7 +258,7 @@ def environment(state, trace, args, case):
                 config.update(ORUX_EMBEDDING_MODEL="fixture", ORUX_EMBEDDING_PORT=str(server.server_port))
             config["Limits__ProviderSeconds"] = "120"
             with host(state, True, configuration=config) as api:
-                api("brain/setup", identity="Atlas", model="check", recallLimit=1 if case == "policy" else 3,
+                api("brain/setup", template="sequential", identity="Atlas", model="check", recallLimit=1 if case == "policy" else 3,
                     instructions="Coordinate projects. Keep unrelated subjects separate. Follow the "
                                  "output format of each activity. Compare observations with predictions.")
                 yield api

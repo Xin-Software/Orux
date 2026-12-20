@@ -19,13 +19,14 @@ public sealed partial class RunStore
         writer.Exec(
             """
             INSERT OR IGNORE INTO followup_subjects(work,source,focus,objective,archived)
-            SELECT $0,o.run,p.focus,coalesce(w.objective,p.objective),coalesce(e.archived,0)
+            SELECT $0,o.run,p.focus,coalesce(w.objective,p.objective),
+                coalesce(e.archived,p.archived,0)
             FROM brain_origins o JOIN brain_inbox b USING(event)
             LEFT JOIN focus_episodes e ON e.event=o.event AND b.run=o.run
             LEFT JOIN focus_pins p ON p.event=o.event
                 AND (p.selected_run=o.run OR e.focus=p.focus)
             LEFT JOIN working_memory w ON w.id=p.focus AND w.level!='retired'
-                AND coalesce(e.archived,0)=0
+                AND coalesce(e.archived,p.archived,0)=0
             WHERE o.run=$1
             """,
             work,

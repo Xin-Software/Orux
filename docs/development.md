@@ -259,10 +259,11 @@ python3 tests/brain_recovery.py
 python3 tests/forecast_reviews.py
 python3 tests/experience.py
 python3 tests/learning_loop.py
+python3 tests/autonomous.py
 ```
 
-The last test runs native Host and offline Sandbox commands.
-It chooses a random local profile for a synthetic package installer.
+The last two tests run native Host and offline Sandbox commands.
+Each test chooses a random local profile for a synthetic package installer.
 A wrong choice fails and the process output identifies the required setting.
 The test checks timestamps, source IDs, document revisions and the first action after retirement and restart.
 A clean installation receives the same job.
@@ -274,12 +275,24 @@ The image build requires package downloads.
 The test disables networking before it checks separate service and execution accounts.
 
 For live judgement, supply `ORUX_TESTING_OPENAI_KEY` as above.
-Run `python3 tests/learning_loop.py --live` for three trials per profile.
+Run `python3 tests/autonomous.py --live` to test the supplied coordinator with three trials per profile.
+The agent receives a package job and the permitted command syntax.
+The test supplies no preferred cognitive sequence.
+Check each stage separately. A successful retry does not demonstrate learning.
+The test retires remaining contexts before restart.
+It checks the first action after a second restart with the revised requirement.
+The clean installation provides a control for the original requirement.
+The output includes synthetic document payloads, receipt IDs, model usage and tool counts.
+Keep these results private. Use only a disposable installation.
+The CLI returns failure for incomplete trials, including provider errors.
+
+Run `python3 tests/learning_loop.py --live` for the earlier sequential workflow with an explicit forecast requirement.
 Add `--explicit-command` to name the executable in the task without specifying the correct setting.
 Both use the same Luna settings as the command evaluation.
 The harness rejects commands outside its restricted fixture syntax.
 Review rejected commands, forecast timing, corrections, learned sources and control results separately.
-A recall miss indicates that the model received documents and did not complete the first attempt successfully.
+Check whether the relevant fact reached the agent before its first command.
+A failed command after successful retrieval indicates an application failure.
 A failed check returns a nonzero exit code.
 
 ## Evaluate model judgement

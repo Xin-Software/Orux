@@ -9,7 +9,7 @@ from workflow_invocation import host
 
 
 def exercise(api):
-    api("brain/setup", identity="Atlas", instructions="Review", model="default")
+    api("brain/setup", template="sequential", identity="Atlas", instructions="Review", model="default")
     api("brain/limits", contexts=2, detailBytes=8192)
     def send(thread, event):
         api("brain/send", conversationId=thread, text=event, eventId=event)
@@ -43,7 +43,7 @@ if __name__ == "__main__":
 
 
 def personal(api):
-    api("brain/setup", identity="Atlas", instructions="Review", model="default")
+    api("brain/setup", template="sequential", identity="Atlas", instructions="Review", model="default")
     api("brain/send", conversationId="source", eventId="source", text="source")
     source = wait(api, "source", "source")
     schema = dict(type="object", properties={"body": dict(type="string")}, required=["body"])
@@ -85,7 +85,7 @@ if __name__ == "__main__":
 
 
 def retirement(api):
-    api("brain/setup", identity="Atlas", instructions="Review", model="default")
+    api("brain/setup", template="sequential", identity="Atlas", instructions="Review", model="default")
 
     def send(event):
         api("brain/send", conversationId="topic", eventId=event, text=event)
@@ -139,7 +139,7 @@ def deferred_history(state, split=False):
 
     with provider(state, respond=respond) as (configuration, requests):
         with host(state, True, configuration=configuration) as api:
-            api("brain/setup", identity="Atlas", instructions="Review", model="check",
+            api("brain/setup", template="sequential", identity="Atlas", instructions="Review", model="check",
                 historyLimit=1)
             def send(event):
                 api("brain/send", conversationId="topic", eventId=event, text=event)
@@ -172,7 +172,7 @@ if __name__ == "__main__":
 
 def checkpoint(state):
     with host(state, True) as api:
-        api("brain/setup", identity="Atlas", instructions="Review", model="default")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Review", model="default")
         text = "x" * 200 + " key correction " + "y" * 200
         api("brain/send", conversationId="topic", eventId="fact", text=text)
         wait(api, "topic", "fact")
@@ -226,7 +226,7 @@ def previous_subject(state, previous=None):
 
     with provider(state, (started, resume), respond=respond) as (config, _):
         with host(state, True, configuration=config, binary=previous) as api:
-            api("brain/setup", identity="Atlas", instructions="Coordinate.", model="check")
+            api("brain/setup", template="sequential", identity="Atlas", instructions="Coordinate.", model="check")
             send(api, "seed-context", "other", "Initial task")
             send(api, "deploy", "A", "Deploy Project Flare at 21:00 UTC")
             send(api, "seeds", "A", "Plant tomato seeds")
@@ -286,7 +286,7 @@ def deferred_retirement(state):
 
     with provider(state, respond=respond) as (config, requests):
         with host(state, True, configuration=config) as api:
-            api("brain/setup", identity="Atlas", instructions="Test.", model="check")
+            api("brain/setup", template="sequential", identity="Atlas", instructions="Test.", model="check")
             api("brain/limits", contexts=2, detailBytes=4096)
             send(api, "seeds", "garden", "Plant tomatoes")
             api("brain/send", eventId="water", conversationId="A", text="Water?" + "." * 4100)

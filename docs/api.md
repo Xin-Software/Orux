@@ -23,8 +23,8 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | brain/profile | profile (`host`, `sandbox` or `none`) | Change the profile for future activations. |
 | brain/permits | Optional offset | Up to eight permits with workflow, version, environment, revision and expiresAt |
 | brain/permit | workflow, version, enabled, optional environment and expiresAt | Grant or revoke [delegation](environments.md#delegate-from-shell). Returns brain, workflow, version, environment, expiresAt and enabled. |
-| brain/setup | identity, instructions, model, optional provider, historyLimit, recallLimit, profile (defaults to `none`) | [Brain configuration](operations.md#set-up-the-brain) |
-| brain/template | {} | Current [default workflow design](brain.md) with the installed model settings |
+| brain/setup | identity, instructions, model, optional provider, historyLimit, recallLimit, profile (defaults to `none`), template (`callable` by default or `sequential`) | [Brain configuration](operations.md#set-up-the-brain) |
+| brain/template | optional install (boolean, defaults to false) | [Coordinator design](brain.md#upgrade-or-roll-back) with pinned library revisions. Set install to true to publish missing dependencies. |
 | brain/authority | version, optional grantId | [Bind or clear publication authority](managed-publication.md#let-the-brain-improve-a-procedure) for the active brain version. |
 | brain/activate | workflow, version | Active revision and recovery targets |
 | brain/restore | target (default, previous or current) | Enabled configuration. Restore retains the effective execution profile and checks its revision. |

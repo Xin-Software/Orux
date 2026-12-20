@@ -1,0 +1,117 @@
+using System.Text.Json;
+using Orux.Core;
+
+namespace Orux.Hosting;
+
+internal sealed partial class BrainApi
+{
+    private static bool InstallRequested(JsonElement data)
+    {
+        Fields.Object(data, "install");
+        if (!data.TryGetProperty("install", out JsonElement flag))
+            return false;
+        if (flag.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new ApiError(422, "invalid_install");
+        return flag.GetBoolean();
+    }
+
+    private static WorkflowDesign ReadDesign(string path, BrainSettings settings)
+    {
+        using Stream template = typeof(BrainApi).Assembly.GetManifestResourceStream(
+            $"Orux.Hosting.{path}.json"
+        ) ?? throw new ApiError(422, "missing_brain_template: " + path);
+        WorkflowDesign graph = JsonSerializer.Deserialize<WorkflowDesign>(
+            template,
+            WorkflowDesign.Json
+        )!;
+        WorkflowRow[] rows = graph.Rows.Select(
+            row => row.IsAi
+                ? row with { Model = settings.Model, Provider = settings.Provider } : row
+        ).ToArray();
+        return graph with { Rows = rows };
+    }
+
+    private async Task<JsonElement> Template(BrainSettings settings, bool install)
+    {
+        WorkflowDesign graph = ReadDesign("DefaultBrain", settings);
+        bool fresh = !store.BrainInstalled();
+        var bindings = new Dictionary<string, string>();
+        foreach (string name in graph.Rows.SelectMany(row => row.Tools ?? []).Distinct())
+        {
+            WorkflowDesign target = ReadDesign("Cognition." + name, settings);
+            if (target.Rows.Any(r => r.IsAi))
+                target = WithInference(target, settings);
+            string? version = store.Catalog.Active.GetValueOrDefault(name);
+            if (fresh && version != null && store.Catalog.DesignFor(version) is { } existing
+                && !SameDesign(target, existing))
+                throw new ApiError(409, "brain_library_name_in_use: " + name);
+            if (version == null && install)
+                version = await InstallCallable(target);
+            if (version == null || store.Catalog.DesignFor(version) is not { } published
+                || !Compatible(target, published))
+                throw new ApiError(422, "missing_or_incompatible_callable: " + name);
+            bindings.Add(name, $"workflow:{name}@{version}");
+        }
+        WorkflowRow[] rows = graph.Rows.Select(
+            row => row with { Tools = row.Tools?.Select(name => bindings[name]).ToArray() }
+        ).ToArray();
+        return JsonSerializer.SerializeToElement(graph with { Rows = rows }, WorkflowDesign.Json);
+    }
+
+    private bool SameDesign(WorkflowDesign template, WorkflowDesign existing) =>
+        JsonElement.DeepEquals(
+            JsonSerializer.SerializeToElement(
+                template.PinTypes(store.Catalog),
+                WorkflowDesign.Json
+            ),
+            JsonSerializer.SerializeToElement(existing, WorkflowDesign.Json)
+        );
+
+    private WorkflowDesign WithInference(WorkflowDesign target, BrainSettings settings)
+    {
+        string[] grants = settings.Provider is { } connection
+            ? ["provider/" + connection]
+            : [
+                "model/" + settings.Model,
+                "provider/" + (store.Catalog.Models.FirstOrDefault(
+                    m => m.Id == settings.Model
+                )?.Provider ?? throw new ApiError(422, "unknown_brain_model")),
+            ];
+        return target with { Callable = target.Callable! with { Grants = grants } };
+    }
+
+    private static bool Compatible(WorkflowDesign expected, WorkflowDesign actual)
+    {
+        if (actual.Callable is not { } contract
+            || !contract.Grants.SequenceEqual(expected.Callable!.Grants))
+            return false;
+        return JsonElement.DeepEquals(
+            JsonSerializer.SerializeToElement(expected.Callable!.Input.Schema()),
+            JsonSerializer.SerializeToElement(contract.Input.Schema())
+        ) && JsonElement.DeepEquals(
+            JsonSerializer.SerializeToElement(expected.Callable.Outcomes),
+            JsonSerializer.SerializeToElement(contract.Outcomes)
+        );
+    }
+
+    private async Task<string> InstallCallable(WorkflowDesign graph)
+    {
+        string id = graph.Id;
+        string[] errors = graph.Check(store.Catalog);
+        if (errors.Length > 0)
+            throw new ApiError(422, id + ": " + errors[0]);
+        JsonElement design = JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json);
+        WorkflowDraft? draft = store.LibraryDraft(id);
+        if (draft != null && !JsonElement.DeepEquals(design, draft.Design))
+            throw new ApiError(409, "existing_brain_library_draft: " + id);
+        JsonElement request = JsonSerializer.SerializeToElement(
+            new { id, dataVersion = 2, design }
+        );
+        draft ??= (WorkflowDraft)await library.Manage("save", request, Protocol.Owner);
+        JsonElement publish = JsonSerializer.SerializeToElement(
+            new { id, revision = draft.Revision }
+        );
+        var result = (WorkflowDraft)await library.Manage("publish", publish, Protocol.Owner);
+        return result.Basis!;
+    }
+}

@@ -31,7 +31,7 @@ def unavailable_backends(root):
         for name in ("host", "sandbox"):
             assert not choices[name]["available"] and choices[name]["reason"]
             try:
-                api("brain/setup", **SETUP, profile=name)
+                api("brain/setup", template="sequential", **SETUP, profile=name)
             except ValueError as error:
                 assert "profile_unavailable" in str(error)
             else:
@@ -46,12 +46,12 @@ def no_environment(state):
         assert profiles["none"]["available"]
         assert not profiles["host"]["available"] and profiles["host"]["reason"]
         try:
-            api("brain/setup", profile="host", **SETUP)
+            api("brain/setup", template="sequential", profile="host", **SETUP)
         except ValueError:
             assert not api("brain/status")["configured"]
         else:
             raise AssertionError("Host must require an execution account")
-        assert api("brain/setup", **SETUP)["profile"] == "none"
+        assert api("brain/setup", template="sequential", **SETUP)["profile"] == "none"
         api("brain/send", conversationId="test", eventId="first", text="Report incident times in UTC.", remember=True)
         first = wait(api, "test", "first")
         assert first["reply"] == "Report incident times in UTC."
@@ -271,14 +271,14 @@ def exercise(root, profile):
             selected = profiles[profile]
             if profile == "sandbox" and not selected["available"] and "--require-sandbox" not in sys.argv:
                 try:
-                    api("brain/setup", profile=profile, **SETUP)
+                    api("brain/setup", template="sequential", profile=profile, **SETUP)
                     raise AssertionError("Sandbox cannot use a fallback backend")
                 except ValueError:
                     assert not api("brain/status")["configured"]
                 print("Skipping Sandbox:", selected["reason"])
                 return
             assert selected["available"], selected
-            status = api("brain/setup", profile=profile, **SETUP)
+            status = api("brain/setup", template="sequential", profile=profile, **SETUP)
             assert status["profile"] == profile
             workspace = Path(selected["directory"])
             (workspace / "data.txt").write_text("12\n30\n")

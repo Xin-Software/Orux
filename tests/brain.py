@@ -23,7 +23,7 @@ def exercise(state):
     first = dict(eventId="one", conversationId="a", text="Use UTC for incident reports.", remember=True)
     with host(state, True) as api:
         assert not api("brain/status")["configured"]
-        status = api("brain/setup", identity="Atlas", instructions="Coordinate incident reviews.", model="default")
+        status = api("brain/setup", template="sequential", identity="Atlas", instructions="Coordinate incident reviews.", model="default")
         assert status["enabled"] and status["workflow"] == "orux-brain"
         assert api("workflow/manage/get", id=status["workflow"])["published"] == status["version"]
         api("brain/send", **first)
@@ -40,7 +40,7 @@ def exercise(state):
         assert "UTC" in result["reply"] and "PRIVATE-MARKER" not in result["reply"], result
         assert len(api("brain/history", conversationId="a")) == 2
         previous = api("brain/status")
-        rejected("brain_already_configured", api, "brain/setup",
+        rejected("brain_already_configured", api, "brain/setup", template="sequential",
                  identity="Other", instructions="Other", model="default")
         rejected("protected_brain_session", api, "run/submit",
                  sessionId=api("run/get", runId=saved["runId"])["sessionId"],
@@ -134,7 +134,7 @@ def provider(state, controls=None, respond=None, *, chat=None):
         Thread(target=server.serve_forever, daemon=True).start()
         models = state / "models.json"
         models.write_text(json.dumps([dict(Id="check", Provider="openai", Model="check",
-            Workflows=["orux-brain"], SimulatorPort=server.server_port)]))
+            Workflows=["orux-brain", "reflect", "evaluate", "consolidate"], SimulatorPort=server.server_port)]))
         try:
             yield {"ORUX_MODEL_PROFILES": str(models)}, messages
         finally:
@@ -148,7 +148,7 @@ def provider_checks(state, queue_probe=None):
 
     with provider(state, (started, resume)) as (configuration, messages):
         with host(state, True, configuration=configuration) as api:
-            api("brain/setup", identity="Atlas", instructions="Coordinate reviews.", model="check")
+            api("brain/setup", template="sequential", identity="Atlas", instructions="Coordinate reviews.", model="check")
             if queue_probe:
                 try:
                     queue_probe(api, started, resume)
@@ -189,7 +189,7 @@ def recovery(state):
             print(next(line for line in status.read_text().splitlines() if line.startswith("VmRSS")))
     event = dict(conversationId="safety", text="Use UTC for reports.", remember=True, eventId="receipt")
     with host(state, True) as api:
-        api("brain/setup", identity="Atlas", instructions="Answer directly", model="default")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Answer directly", model="default")
         rss(api)
         api("brain/send", **event)
     with host(state, True) as api:
@@ -218,17 +218,17 @@ def installation_recovery(state):
 
     settings = dict(identity="Atlas", instructions="Review", model="default")
     with host(state, True) as api:
-        original = api("brain/setup", **settings)
+        original = api("brain/setup", template="sequential", **settings)
     # Recreate the boundary between publication and the configuration commit.
     with sqlite3.connect(state_directory(state) / "orux.db") as db:
         db.execute("DELETE FROM brain_config")
     with host(state, True) as api:
-        rejected("brain_workflow_exists", api, "brain/setup", **settings)
+        rejected("brain_workflow_exists", api, "brain/setup", template="sequential", **settings)
     with sqlite3.connect(state_directory(state) / "orux.db") as db:
         db.execute("INSERT INTO brain_install(id) VALUES(1)")
     with host(state, True) as api:
-        rejected("brain_workflow_exists", api, "brain/setup", **dict(settings, model="other"))
-        assert api("brain/setup", **settings)["version"] == original["version"]
+        rejected("brain_workflow_exists", api, "brain/setup", template="sequential", **dict(settings, model="other"))
+        assert api("brain/setup", template="sequential", **settings)["version"] == original["version"]
 
 
 if __name__ == "__main__":

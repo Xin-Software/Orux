@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
@@ -98,7 +99,6 @@ public sealed partial class RunStore
         writer.Scalar(
             """
             SELECT 1 FROM focus_pins JOIN brain_inbox USING(event)
-            JOIN brain_decisions USING(run)
             WHERE event=$0 AND focus=$1 AND selected_run=run AND run=$2 AND state='running'
                 AND archived=0 AND evaluated=0
             """,
@@ -111,20 +111,37 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            if (page.More || page.Turns.Length >= 32 || !SelectedSubject(item, page.Id))
+            if (!SelectedSubject(item, page.Id))
                 return null;
-            BrainDisposition decision = BrainDisposition.Read(Decision(item)!);
+            BrainDisposition? decision = Decision(item) is string saved
+                ? BrainDisposition.Read(saved) : null;
             return new
             {
                 item.EventId,
                 item.RunId,
                 contextId = page.Id,
                 message = item.Text,
-                proposedReply = decision.Reply,
+                checkpointEligible = decision != null && !page.More && page.Turns.Length < 32,
+                proposedReply = decision?.Reply,
                 decision,
                 item.Sources,
             };
         }
+    }
+
+    internal object ManageFocus(BrainReceipt item, JsonObject request, bool retire)
+    {
+        string id = Fields.Key((string?)request["contextId"]);
+        long expected = (long?)request["expectedRevision"]
+            ?? throw new ApiError(422, "missing_revision");
+        string level = retire ? "retired" : (string?)request["level"] ?? "condensed";
+        if (!retire && level is not ("reduced" or "condensed"))
+            throw new ApiError(422, "invalid_representation");
+        string[] events = request["events"]?.Deserialize<string[]>() ?? [];
+        string summary = (string?)request["summary"] ?? "";
+        var replacement = new Replacement(id, expected, level, summary, events);
+        CommitLearning(item, [], replacement, null, null);
+        return new { contextId = id, revision = expected + 1, level };
     }
 
     internal object ReviewFocus(Replacement replacement) => writer.Write(
@@ -142,6 +159,8 @@ public sealed partial class RunStore
         bool includesCurrent = active != null && events.LastOrDefault() == active.EventId;
         if (includesCurrent)
             CheckpointExperience(active!, id);
+        else if (active != null && SelectedSubject(active, id))
+            EnsureSubject(active, id);
         VerifyReplacement(id, expected, active?.EventId);
         ValidateRepresentation(level, summary);
         List<string> pending = writer.Rows(
@@ -186,7 +205,7 @@ public sealed partial class RunStore
     // Carry the checkpoint across recovery without recording a proposal as a settled reply.
     private void CheckpointExperience(BrainReceipt item, string id)
     {
-        if (!SelectedSubject(item, id))
+        if (!SelectedSubject(item, id) || Decision(item) == null)
             throw new ApiError(409, "invalid_checkpoint");
         if (!ProcedureCommitted(item.RunId!))
         {
@@ -194,19 +213,21 @@ public sealed partial class RunStore
             ApplyCommitments(item, BrainDisposition.Read(Decision(item)!));
             writer.Exec("ROLLBACK TO check_disposition; RELEASE check_disposition");
         }
+        writer.Exec("UPDATE focus_pins SET evaluated=1 WHERE event=$0", item.EventId);
+        EnsureSubject(item, id);
+    }
+
+    private void EnsureSubject(BrainReceipt item, string id) =>
         writer.Exec(
             """
-            UPDATE focus_pins SET evaluated=1 WHERE event=$0;
-            INSERT INTO working_memory VALUES($1,$2,0,'detailed',0,$3,0,'')
-            ON CONFLICT(id) DO UPDATE SET objective=$2,level='detailed',cue='',visits=0
+            INSERT INTO working_memory VALUES($0,$1,0,'detailed',0,$2,0,'')
+            ON CONFLICT(id) DO UPDATE SET objective=$1,level='detailed',cue='',visits=0
                 WHERE level='retired'
             """,
-            item.EventId,
             id,
             RouteFocus(item).Objective,
             Now()
         );
-    }
 
     private void VerifyDetailLimit()
     {

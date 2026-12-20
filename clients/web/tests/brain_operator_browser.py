@@ -218,6 +218,77 @@ def check_strategies(page, api, requests, screenshots):
     planning = next(c for c in api("brain/contexts") if c["id"] == "planning")
     assert planning["cue"] == "Deploy at 21:00."
 
+    # Explicit adoption creates a separate draft, preserving the edited sequential brain.
+    original = api("brain/status")["version"]
+    design = api("workflow/manage/get", id="orux-brain")["draft"]["design"]
+    page.get_by_text("Workflow and recovery", exact=False).click()
+    if screenshots:
+        page.locator("#brain-template").screenshot(path=screenshots / "brain-adopt.png")
+    page.get_by_role("button", name="Create callable brain draft").click()
+    expect(page.locator(".drawflow-node").filter(has_text="Orient")).to_be_visible(timeout=15000)
+    assert api("brain/status")["version"] == original
+    assert api("workflow/manage/get", id="orux-brain")["draft"]["design"] == design
+    candidate = api("workflow/manage/get", id="my-brain")
+    assert not candidate.get("published")
+    assert any("workflow:reflect@" in key for row in candidate["draft"]["design"]["rows"]
+               for key in (row.get("tools") or []))
+
+
+def check_library(page, api, screenshots):
+    page.get_by_text("Workflow and recovery", exact=False).click()
+    page.get_by_role("link", name="Open workflow designer").click()
+    page.set_viewport_size({"width": 1440, "height": 1080})
+    coordinator = page.url
+    original = api("brain/status")["version"]
+
+    def select(title):
+        page.locator(".drawflow-node").filter(has=page.get_by_text(title, exact=True)).click()
+
+    def publish():
+        page.get_by_role("button", name="Publish", exact=True).click()
+        expect(page.locator("#feedback")).to_contain_text("Published", timeout=15000)
+
+    def pins():
+        design = api("workflow/manage/get", id="orux-brain")["draft"]["design"]
+        return next(row["tools"] for row in design["rows"] if row["kind"] == "Managed Agent")
+
+    before = pins()
+    select("Reason and act")
+    instructions = page.get_by_label("Instructions", exact=True)
+    policy = instructions.input_value()
+    if screenshots:
+        page.screenshot(path=screenshots / "brain-callable.png")
+    page.goto(coordinator.split("?")[0] + "?id=reflect")
+    select("Reflect")
+    page.get_by_label("Model identifier", exact=True).fill("reflection")
+    instructions.fill("Investigate conflicting receipts. " + instructions.input_value())
+    publish()
+    page.reload()
+    select("Reflect")
+    expect(page.get_by_label("Model identifier", exact=True)).to_have_value("reflection")
+    assert instructions.input_value().startswith("Investigate conflicting receipts.")
+    if screenshots:
+        instructions.evaluate("field => field.scrollIntoView({block: 'center'})")
+        page.screenshot(path=screenshots / "brain-callable-reflect.png")
+    assert pins() == before
+    page.goto(coordinator)
+    select("Reason and act")
+    tools = page.get_by_label("Tools and callable revisions", exact=True)
+    revision = api("workflow/manage/get", id="reflect")["published"]
+    updated = [("workflow:reflect@" + revision if key.startswith("workflow:reflect@") else key)
+               for key in before]
+    assert updated != before
+    tools.select_option(updated)
+    assert instructions.input_value() == policy
+    publish()
+    assert sorted(pins()) == sorted(updated)
+    assert api("brain/status")["version"] == original
+    page.get_by_role("link", name="Brain", exact=True).click()
+    page.get_by_text("Workflow and recovery", exact=False).click()
+    with page.expect_navigation():
+        page.get_by_role("button", name="Review published version").click()
+    assert api("brain/status")["version"] == api("workflow/manage/get", id="orux-brain")["published"]
+
 
 def respond(turn):
     if turn.get("stage") == "prediction":
@@ -244,6 +315,7 @@ def main():
     parser.add_argument("--screenshots", type=Path)
     parser.add_argument("--learning", action="store_true")
     parser.add_argument("--host-profile", action="store_true")
+    parser.add_argument("--callable", action="store_true")
     args = parser.parse_args()
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
@@ -287,8 +359,15 @@ def main():
         expect(page.locator("#brain-profile-details")).to_contain_text("No Shell")
         if args.screenshots:
             page.locator("#brain-setup").screenshot(path=args.screenshots / "brain-setup.png")
+        template = page.get_by_label("Brain template")
+        expect(template).to_have_value("callable")
+        if not args.callable:
+            template.select_option("sequential")
         with page.expect_navigation():
             page.get_by_role("button", name="Set up brain").click()
+        if args.callable:
+            check_library(page, api, args.screenshots)
+            return
         version = api("brain/status")["version"]
         for target in [p for p in available if p != "none"] + ["none"]:
             page.get_by_text("Workflow and recovery", exact=False).click()

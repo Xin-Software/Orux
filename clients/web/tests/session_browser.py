@@ -62,6 +62,7 @@ def check_brain(page):
     page.get_by_role("link", name="Brain", exact=True).click()
     page.get_by_label("Identity", exact=True).fill("Atlas")
     page.get_by_label("Instructions", exact=True).fill("Coordinate incident reviews.")
+    page.get_by_label("Brain template").select_option("sequential")
     page.get_by_role("button", name="Set up brain").click()
     message = page.get_by_label("Message", exact=True)
     history = page.get_by_role("log")

@@ -91,7 +91,7 @@ def exercise(state, port):
                    for i in range(130)]
         result = semantic(api, "synonym")
         assert result["items"] == [current] and not result["semanticComplete"], result
-        api("brain/setup", identity="Atlas", instructions="Answer", model="default")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Answer", model="default")
         api("brain/send", conversationId="new", eventId="recall", text="synonym")
         reply = wait(api, "new", "recall")
         assert reply["sources"] == [dict(runId=run, revision=2, documentId=current["id"])], reply

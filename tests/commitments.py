@@ -31,7 +31,7 @@ def exercise(state, config, requests):
                     reviewAt=future, eventId="finished",
                     prediction="Tests fail without cache", confidence=95)
     with host(state, True, configuration=config) as api:
-        api("brain/setup", identity="Atlas", instructions="Report results.",
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Report results.",
             model="check", historyLimit=0)
         api("brain/limits", contexts=1, detailBytes=8192)
         source = send(api, "start", json.dumps(dict(disposition="handled",
@@ -103,7 +103,7 @@ def exercise(state, config, requests):
 def backlog(state, config, requests):
     # Simulate a recovered backlog. Five messages precede eight overdue reviews.
     with host(state, True, configuration=config) as api:
-        api("brain/setup", identity="Atlas", instructions="Report results.",
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Report results.",
             model="check", historyLimit=0)
         for i in range(8):
             send(api, f"source{i}", "Request")
@@ -147,7 +147,7 @@ def retry_review(state):
         return "Recorded"
 
     with provider(state, respond=respond) as (config, _), host(state, True, configuration=config) as api:
-        api("brain/setup", identity="Atlas", instructions="Report", model="check")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Report", model="check")
         send(api, "recover", "Check deployment")
         api("brain/promise", id="recover", promise=dict(
             objective="Review", criteria="Deployment finished", reviewAt="2020-01-01T00:00:00Z"))
@@ -201,7 +201,7 @@ def independent(state):
 
     with provider(state, respond=respond) as (config, requests):
         with host(state, True, configuration=config) as api:
-            api("brain/setup", identity="Atlas", instructions="Report results.", model="check")
+            api("brain/setup", template="sequential", identity="Atlas", instructions="Report results.", model="check")
             source = send(api, "build", "Check release")
             assert api("brain/release", id="review")["state"] == "released"
         with host(state, True, configuration=config) as api:
@@ -264,7 +264,7 @@ def before_action(state):
     started, resume = Event(), Event()
     with provider(state, (started, resume)) as (config, _), host(
             state, True, configuration=config) as api:
-        api("brain/setup", identity="Atlas", instructions="Verify", model="check")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Verify", model="check")
         draft = api("workflow/manage/get", id="orux-brain")["draft"]
         design = draft["design"]
         prediction = dict(id="estimate", kind="expectation", prediction="Tests will pass",
@@ -309,7 +309,7 @@ def delayed_subject(state, retire, previous=None):
 
     with provider(state, respond=respond) as (config, requests):
         with host(state, True, configuration=config, binary=previous) as api:
-            api("brain/setup", identity="Atlas", instructions="Review", model="check")
+            api("brain/setup", template="sequential", identity="Atlas", instructions="Review", model="check")
             ask = dict(row("ask", "Confirmation", "", [
                 route("approve", "Approve", "yes"), route("reject", "Reject", "no"),
                 route("operational", "Propagate", "op")]), value=ref("ports.entry.done"))
@@ -408,7 +408,7 @@ def without_context(state):
     from workflow_invocation import typed_graph, ret
 
     with provider(state) as (config, requests), host(state, True, configuration=config) as api:
-        api("brain/setup", identity="Atlas", instructions="Report", model="check")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Report", model="check")
         send(api, "before", "Unrelated evidence")
         reply = dict(row("answer", "Format text", "", [route("done", "Done", "end")]),
                      value=dict(kind="template", value="Received {{ports.entry.done}}"))

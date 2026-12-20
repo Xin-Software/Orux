@@ -125,6 +125,44 @@ public sealed partial class RunStore
         );
     }
 
+    // Orientation needs a few cues. Avoid per-subject access and obligation queries here.
+    internal object AttentionCues(string? previous)
+    {
+        lock (writer.Sync)
+        {
+            var cues = writer.Rows(
+                """
+                SELECT id,objective,revision,substr(cue,1,128),
+                    (SELECT count(*) FROM focus_episodes
+                        WHERE focus=id AND processed=0 AND archived=0),
+                    count(*) OVER (),sum(size) OVER ()
+                FROM focus_usage WHERE level!='retired'
+                ORDER BY id IS $0 DESC,activity DESC,id LIMIT 12
+                """,
+                r => new
+                {
+                    id = r.GetString(0),
+                    objective = r.GetString(1),
+                    revision = r.GetInt64(2),
+                    cue = r.GetString(3),
+                    pending = r.GetInt64(4),
+                    count = r.GetInt64(5),
+                    bytes = r.GetInt64(6),
+                },
+                previous
+            );
+            return new
+            {
+                limits = LimitsForAttention(),
+                count = cues.FirstOrDefault()?.count ?? 0,
+                bytes = cues.FirstOrDefault()?.bytes ?? 0,
+                contexts = cues.Select(
+                    c => new { c.id, c.objective, c.revision, c.pending, c.cue }
+                ),
+            };
+        }
+    }
+
     internal List<Focus> WorkingContexts()
     {
         lock (writer.Sync)
@@ -252,6 +290,11 @@ public sealed partial class RunStore
 
     internal void SelectFocus(BrainReceipt item, string id, string? objective)
     {
+        writer.Write(() => PinSelection(item, id, objective));
+    }
+
+    private bool PinSelection(BrainReceipt item, string id, string? objective)
+    {
         Fields.Key(id);
         Catalog.Secrets.Reject(id);
         if (objective != null)
@@ -261,24 +304,19 @@ public sealed partial class RunStore
                 throw new ApiError(422, "invalid_objective");
             Catalog.Secrets.Reject(objective);
         }
-        writer.Write(
-            () =>
-            {
-                if (writer.Exec(
-                    """
-                    UPDATE focus_pins SET focus=$1,objective=$2 WHERE event=$0
-                    AND EXISTS(SELECT 1 FROM brain_inbox
-                        WHERE event=$0 AND state='running' AND run=$3)
-                    """,
-                    item.EventId,
-                    id,
-                    objective ?? Excerpt(item.Text, 128),
-                    item.RunId
-                ) == 0)
-                    throw new ApiError(409, "context_changed");
-                return true;
-            }
-        );
+        if (writer.Exec(
+            """
+            UPDATE focus_pins SET focus=$1,objective=$2 WHERE event=$0 AND archived=0
+            AND EXISTS(SELECT 1 FROM brain_inbox
+                WHERE event=$0 AND state='running' AND run=$3)
+            """,
+            item.EventId,
+            id,
+            objective ?? Excerpt(item.Text, 128),
+            item.RunId
+        ) == 0)
+            throw new ApiError(409, "context_changed");
+        return true;
     }
 
     internal (string Id, string Objective) RouteFocus(BrainReceipt item)
@@ -446,8 +484,10 @@ public sealed partial class RunStore
                 UPDATE focus_pins SET archived=1,
                     objective=(SELECT objective FROM working_memory WHERE id=$0)
                 WHERE focus=$0 AND archived=0 AND event IN (
-                    SELECT event FROM brain_inbox JOIN brain_decisions USING(run)
-                    WHERE state IN ('deferred','running') AND selected_run=run
+                    SELECT event FROM brain_inbox LEFT JOIN brain_decisions USING(run)
+                    WHERE (state='running' OR
+                        (state='deferred' AND brain_decisions.run IS NOT NULL))
+                        AND selected_run=run
                 );
                 DELETE FROM focus_pins WHERE focus=$0 AND archived=0 AND event IN
                     (SELECT event FROM brain_inbox WHERE state IN ('queued','deferred'));

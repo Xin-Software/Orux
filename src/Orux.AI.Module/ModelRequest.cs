@@ -104,6 +104,10 @@ internal static class ModelTools
             );
     }
 
+    private static string Description(CallableWorkflow target, bool independent) =>
+        independent ? "Delegate and return an acceptance receipt. " + target.Description
+            : target.Description;
+
     internal static List<AITool> Bind(
         WorkflowRow row,
         ActivityExecutionContext c,
@@ -113,27 +117,25 @@ internal static class ModelTools
         string run
     )
     {
-        var targets = new Dictionary<string, CallableWorkflow>(StringComparer.Ordinal);
+        var access = resources as IBrainGuidance;
         var tools = new List<AITool>();
+        if (access?.RestrictedIntegration(run) == true)
+            return tools;
         if (row is { BrainShell: true, Kind: "Managed Agent" }
-            && resources is IBrainGuidance guidance && guidance.ShellFor(run) is { } shell)
+            && access?.ShellFor(run) is { } shell)
             tools.Add(new RegisteredFunction(shell, c));
         foreach (string grant in row.Tools ?? [])
         {
             if (catalog.TryCallable(grant, out CallableWorkflow? target))
             {
                 bool independent = row.ChildSessions?.GetValueOrDefault(grant)?.Delegate == true;
-                if (independent && resources is IBrainGuidance brain
-                    && !brain.AllowsDelegation(run))
+                if (independent && access?.AllowsDelegation(run) == false)
                     continue;
                 resources.DemandResource(run, "workflow", target.Name);
-                targets.Add(target.Name, target);
                 tools.Add(
                     AIFunctionFactory.CreateDeclaration(
                         target.Name,
-                        independent
-                            ? "Delegate and return an acceptance receipt. " + target.Description
-                            : target.Description,
+                        Description(target, independent),
                         row.CallableParameters(grant, target.Input),
                         null
                     )

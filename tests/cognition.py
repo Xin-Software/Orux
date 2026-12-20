@@ -26,7 +26,7 @@ def subjects(state):
 
     with provider(state, respond=respond) as (config, requests), host(
             state, True, configuration=config) as api:
-        api("brain/setup", identity="Atlas", instructions="Coordinate.", model="check")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Coordinate.", model="check")
         send(api, "first", "release", "compiler regression on ARM")
         send(api, "second", "release", "plant seeds")
         send(api, "third", "other", "verify the compiler patch")
@@ -66,7 +66,7 @@ def consolidation(state):
         return "Checked"
 
     with provider(state, respond=respond) as (config, _), host(state, True, configuration=config) as api:
-        api("brain/setup", identity="Atlas", instructions="Review test results.", model="check")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Review test results.", model="check")
         send(api, "observation", "build", "Expected failure. " + "x" * 600 + key + "x" * 600)
         send(api, "reflect", "build", "Compare results")
         result = send(api, "query", "other", "Check compatibility")
@@ -100,7 +100,7 @@ def backlog(state):
 
     with provider(state, respond=respond) as (configuration, _), host(
             state, True, configuration=configuration) as api:
-        status = api("brain/setup", identity="Atlas", instructions="Read.", model="check")
+        status = api("brain/setup", template="sequential", identity="Atlas", instructions="Read.", model="check")
         grant = api("token/create", scopes=[scope("brain/send", "feed"), scope("brain/history", "feed")],
                     expiresAt=int(time.time()) + 300, maxInputs=40, brainVersion=status["version"])
         with client(api, grant["token"]) as sender:
@@ -127,7 +127,7 @@ def alternative(state):
     from operator_memory import rejected
 
     with host(state, True) as api:
-        api("brain/setup", identity="Atlas", instructions="Review.", model="default")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Review.", model="default")
         send(api, "before", "core", "The baseline is Q17")
         request = json.dumps(dict(contextId="core", query="baseline"))
         select = dict(row("choose", "Agent records", "", [route("done", "Done", "result")]),
@@ -158,7 +158,7 @@ def stateless(state):
     from workflow_invocation import typed_graph, ret, row, route
 
     with host(state, True) as api:
-        api("brain/setup", identity="Atlas", instructions="Review.", model="default")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Review.", model="default")
         send(api, "before", "a", "A private fact")
         reply = dict(row("answer", "Format text", "", [route("done", "Done", "end")]),
                      value=dict(kind="template", value="Received {{ports.entry.done}}"))
@@ -204,7 +204,7 @@ def rollback(state):
 
     with provider(state, respond=respond) as (config, _):
         with host(state, True, configuration=config) as api:
-            api("brain/setup", identity="Atlas", instructions="Evaluate.", model="check")
+            api("brain/setup", template="sequential", identity="Atlas", instructions="Evaluate.", model="check")
             send(api, "original", "test", "The driver upgrade fixed it.")
             api("brain/send", eventId="bad", conversationId="test", text="Reconsider")
             assert wait(api, "test", "bad")["reply"] == "Checked"
@@ -226,7 +226,7 @@ if __name__ == "__main__":
 def replay(state):
     from workflow_invocation import typed_graph, ret, row, route
     with host(state, True) as api:
-        api("brain/setup", identity="Atlas", instructions="Review.", model="default")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Review.", model="default")
         definition = dict(name="incident", version=1, schema=dict(type="object",
             properties={"signal": dict(type="string")}, required=["signal"]))
         edit = dict(name="incident", version=1, definition=definition,
@@ -271,7 +271,7 @@ def pressure(state):
         return "Done"
 
     with provider(state, respond=respond) as (config, _), host(state, True, configuration=config) as api:
-        api("brain/setup", identity="Atlas", instructions="Protect critical work.", model="check")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Protect critical work.", model="check")
         api("brain/limits", contexts=2, detailBytes=32768)
         send(api, "first", "important", "Key project")
         send(api, "second", "temporary", "All complete")
@@ -313,7 +313,7 @@ def optional_failure(state, conflict=False):
 
     with provider(state, respond=respond) as (config, requests):
         with host(state, True, configuration=config) as api:
-            api("brain/setup", identity="Atlas", instructions="Test.", model="check")
+            api("brain/setup", template="sequential", identity="Atlas", instructions="Test.", model="check")
             send(api, "first", "old", "Begin")
             assert send(api, "one", "other", "Review")["reply"] == "Decision"
             api("brain/send", eventId="two", conversationId="other", text="Recheck")
@@ -377,7 +377,7 @@ def interrupted_reflection(state):
     with provider(state, respond=respond) as (config, messages):
         try:
             with host(state, True, configuration=config) as api:
-                api("brain/setup", identity="Atlas", instructions="Test.", model="check")
+                api("brain/setup", template="sequential", identity="Atlas", instructions="Test.", model="check")
                 send(api, "first", "work", "Initial detail")
                 api("brain/send", eventId="reflect", conversationId="work", text="Consider")
                 assert started.wait(12)
@@ -401,19 +401,36 @@ if __name__ == "__main__":
 
 def adopt_template(state, previous):
     """An operator can upgrade the graph without replacing the installed recovery revision."""
-    with host(state, True, binary=previous) as api:
-        original = api("brain/setup", identity="Atlas", instructions="Remember", model="default")
+    def chat(request):
+        last = request["messages"][-1]
+        if last["role"] == "tool":
+            return dict(role="assistant", content=last["content"])
+        turn = json.loads(last["content"])
+        if turn.get("stage") == "attention":
+            return dict(role="assistant", content="{}")
+        if turn["eventId"] == "switch":
+            from callable_brain import call
+            return call("attend", contextId="initial")
+        return dict(role="assistant", content="observed " + str(turn.get("history")))
+
+    with provider(state, chat=chat) as (config, _):
+        upgrade_coordinator(state, previous, config)
+
+
+def upgrade_coordinator(state, previous, config):
+    with host(state, True, binary=previous, configuration=config) as api:
+        original = api("brain/setup", identity="Atlas", instructions="Remember", model="check")
         draft = api("workflow/manage/get", id="orux-brain")["draft"]
         design = dict(draft["design"], title="Local coordinator")
         edited = publish(api, design, draft["revision"])
         api("brain/activate", workflow="orux-brain", version=edited["basis"])
         send(api, "before", "initial", "retained data")
-    with host(state, True) as api:
+    with host(state, True, configuration=config) as api:
         assert api("brain/status")["version"] == edited["basis"]
         assert "retained data" in send(api, "after", "initial", "describe")["reply"]
         draft = api("workflow/manage/get", id="orux-brain")["draft"]
         assert draft["design"]["title"] == "Local coordinator"
-        template = api("brain/template")
+        template = api("brain/template", install=True)
         template["title"] = draft["design"]["title"]
         new = publish(api, template, draft["revision"])
         assert api("brain/status")["version"] == edited["basis"]
@@ -463,7 +480,7 @@ def reflect_current(state):
 
     with provider(state, respond=respond) as (config, _):
         with host(state, True, configuration=config) as api:
-            api("brain/setup", identity="Atlas", instructions="Coordinate.", model="check")
+            api("brain/setup", template="sequential", identity="Atlas", instructions="Coordinate.", model="check")
             send(api, "first", "deployment", "Deploy Friday")
             assert reflections and reflections[0]["current"]["proposedReply"] == "Agreed"
             assert reflections[0]["context"]["revision"] == 0
@@ -494,13 +511,16 @@ if __name__ == "__main__":
         reflect_current(Path(folder))
 
 
-def operational_evidence(state):
+def operational_evidence(state, oversized=False):
     import pwd
     import os
 
     reflections = []
     attempts = ["echo wrong-format; exit 1", "echo wrong-region; exit 2",
                 "echo corrected-region-north; printf '%03000d' 1"]
+
+    if oversized:
+        attempts = ["python3 -c 'print(chr(9731)*1500)'"] * 3 + ["echo repaired"]
 
     def chat(request):
         messages = request["messages"]
@@ -527,12 +547,32 @@ def operational_evidence(state):
     with provider(state, chat=chat) as (config, _):
         config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
                       Brain__HostDirectory=str(state))
+        if oversized:
+            config['ORUX_REQUEST_BYTES'] = '32768'
         with host(state, True, configuration=config) as api:
-            api("brain/setup", identity="Atlas", instructions="Coordinate.", model="check", profile="host")
+            api("brain/setup", template="sequential", identity="Atlas", instructions="Coordinate.", model="check", profile="host")
             private = send(api, "private", "private", "unrelated discussion")
             result = send(api, "attempts", "job", "Test location")
             assert result["reply"] == "Passed"
             assert private["runId"] not in json.dumps(reflections)
+            if oversized:
+                evidence = reflections[0]["observations"]
+                assert evidence["items"], evidence
+                run, = evidence["items"]
+                receipts = api("execution/tools", executionId=result["runId"])["items"]
+                assert [c["id"] for c in run["tools"]] == [c["id"] for c in receipts]
+                assert run["more"] and "repaired" in run["tools"][-1]["excerpt"]
+                from personal_learning import apply
+                observation = dict(eventId="attempts", callId=receipts[0]["id"], artifact=True)
+                page = apply(api, "inspectfirst", "investigate", observation)
+                assert page["truncated"] and "☃" in page["excerpt"], page
+                next_page = apply(api, "inspectnext", "investigate",
+                                  dict(observation, offset=page["nextOffset"]))
+                assert next_page["offset"] == page["nextOffset"] and "☃" in next_page["excerpt"]
+                api("execution/expire-evidence", executionId=result["runId"])
+                expired = apply(api, "expired", "investigate", observation)
+                assert expired["availability"] == "expired" and not expired["excerpt"]
+                return
             run, = reflections[0]["observations"]["items"]
             assert run["runId"] == result["runId"]
             calls = run["tools"]
@@ -557,3 +597,5 @@ if __name__ == "__main__":
     if sys.platform == "linux" and os.getuid() != 0:
         with tempfile.TemporaryDirectory() as folder:
             operational_evidence(Path(folder))
+        with tempfile.TemporaryDirectory() as folder:
+            operational_evidence(Path(folder), True)

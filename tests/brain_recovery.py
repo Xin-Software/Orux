@@ -15,7 +15,7 @@ from operator_memory import rejected
 
 def pages(root, config, scenario):
     with host(root, True, configuration=config) as api:
-        api("brain/setup", profile="host", **SETUP)
+        api("brain/setup", template="sequential", profile="host", **SETUP)
         permits = []
         for i in range(30):
             workflow = f"review{i:02}"
@@ -50,7 +50,7 @@ def pages(root, config, scenario):
 
 def reapply(root, config, scenario):
     with host(root, True, configuration=config) as api:
-        api("brain/setup", profile="host", **SETUP)
+        api("brain/setup", template="sequential", profile="host", **SETUP)
         work = Path(config["Brain__HostDirectory"])
         scenario.commands["hold"] = "touch active; while ! test -f proceed; do sleep .1; done; orux work"
         api("brain/send", conversationId="data", eventId="hold", text="Check work")
@@ -70,7 +70,7 @@ def reapply(root, config, scenario):
 
 def restore(root, config, scenario):
     with host(root, True, configuration=config) as api:
-        original = api("brain/setup", profile="host", **SETUP)["version"]
+        original = api("brain/setup", template="sequential", profile="host", **SETUP)["version"]
         scenario.execute(api, "before", "pwd")
     directory = root.parent / "revision2"
     directory.mkdir()
@@ -91,7 +91,7 @@ def restore(root, config, scenario):
 
 def receipts(root, config, scenario):
     with host(root, True, configuration=config) as api:
-        api("brain/setup", profile="host", **SETUP)
+        api("brain/setup", template="sequential", profile="host", **SETUP)
         version = publish(api, typed_graph("review", [ret("end", "ports.entry.done")]))["basis"]
         permit = dict(workflow="review", version=version)
         api("brain/permit", **permit, enabled=True)

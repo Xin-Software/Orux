@@ -23,10 +23,10 @@ An operator can bind an existing publication grant to the active brain revision.
 Use `brain/authority` with the `version` from `brain/status` and the `grantId` from `token/create`.
 Use the identifier from `grant.id`. Keep the bearer token private.
 
-The default brain receives a bounded list of authorised procedures when it processes an operator message.
+The sequential brain receives a bounded list of authorised procedures when it processes an operator message.
 The conversation receives the workflow ID, draft revision, published version and data version.
 The procedure design activity also receives the published graph.
-The supplied workflow calls **Design a tested procedure** when **Reason and act** returns `DESIGN_PROCEDURE`.
+The sequential workflow calls **Design a tested procedure** when **Reason and act** returns `DESIGN_PROCEDURE`.
 The brain can return a handled disposition with one `procedure` request.
 For revisions the request adds representative `tests` to the fields from `workflow/manage/revise`.
 For example, the brain can add a formatting step to an existing report workflow.

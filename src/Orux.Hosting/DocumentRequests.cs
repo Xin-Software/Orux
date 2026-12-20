@@ -5,7 +5,7 @@ using Orux.Persistence.Sqlite;
 
 namespace Orux.Hosting;
 
-internal sealed class DocumentRequests(RunStore db, DocumentEmbeddings embeddings)
+internal sealed partial class DocumentRequests(RunStore db, DocumentEmbeddings embeddings)
 {
     private static readonly JsonSerializerOptions Options = new()
     {

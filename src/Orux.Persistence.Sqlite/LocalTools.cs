@@ -106,6 +106,8 @@ public sealed partial class RunStore
             toolName,
             Now()
         );
+        if (toolName == BuiltInTools.Shell)
+            SelectForecastCall(run, call);
         writer.Changed(run);
         return call;
     }

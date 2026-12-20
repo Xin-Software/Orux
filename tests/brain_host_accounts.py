@@ -19,7 +19,7 @@ def exercise(state, case):
             assert account["available"] == enabled, account
             if not enabled:
                 try:
-                    api("brain/setup", profile="host", **SETUP)
+                    api("brain/setup", template="sequential", profile="host", **SETUP)
                 except ValueError as error:
                     assert "profile_unavailable" in str(error)
                 else:
@@ -27,7 +27,7 @@ def exercise(state, case):
                 assert not api("brain/status")["configured"]
                 print("Rejected unavailable Host:", case)
                 return
-            api("brain/setup", profile="host", **SETUP)
+            api("brain/setup", template="sequential", profile="host", **SETUP)
             command = f"""set -e
 test "$(id -un)" = developer
 test "$PWD" = /home/developer

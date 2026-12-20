@@ -71,13 +71,13 @@ public sealed partial class AgentRecords : ModuleActivity<string, string>
     }
 }
 
-internal sealed class RecordOperations(
+internal sealed partial class RecordOperations(
     RunStore store,
     DocumentRequests documents,
     ProcedureChanges procedures
 )
 {
-    private static string Encode(object value) =>
+    private static string Encode(object? value) =>
         JsonSerializer.Serialize(value, JsonSerializerOptions.Web);
 
     internal async Task<string> Execute(
@@ -106,9 +106,9 @@ internal sealed class RecordOperations(
                 store.RecordObligations(item.RunId!, JsonSerializer.Deserialize<JsonElement>(input))
             ),
             "history" => await History(item, Object(input), settings, cancellation),
-            "checkpoint" => await Learn(item, input, false, true),
-            "learn" or "replace" => await Learn(item, input, method == "replace"),
-            _ => throw new ApiError(422, "invalid_record_method"),
+            "checkpoint" or "learn" or "replace" =>
+                await Learn(item, input, method == "replace", method == "checkpoint"),
+            _ => await Capability(run, item, settings, method, input, evidenceOrder, cancellation),
         };
     }
 
@@ -120,8 +120,8 @@ internal sealed class RecordOperations(
     ) => method switch
     {
         "catalogue" or "history" => "",
-        "recall" => store.IntegrationStimulus(item, settings.HistoryLimit),
-        "learn" or "checkpoint" => input,
+        "orient" or "recall" => store.IntegrationStimulus(item, settings.HistoryLimit),
+        "settle" or "learn" or "checkpoint" => input,
         _ => throw new ApiError(403, "forbidden"),
     };
 
@@ -211,10 +211,11 @@ internal sealed class RecordOperations(
         BrainSettings settings,
         JsonObject request,
         string evidenceOrder,
-        CancellationToken cancellation
+        CancellationToken cancellation,
+        bool retrieve = false
     )
     {
-        if (request["contextId"] is { } id)
+        if (!retrieve && request["contextId"] is { } id)
             store.SelectFocus(item, id.GetValue<string>(), (string?)request["objective"]);
         string query = Query((string?)request["query"] ?? item.Text);
         request["query"] = query;
@@ -229,9 +230,28 @@ internal sealed class RecordOperations(
             settings with { HistoryLimit = Math.Clamp(turns, 0, settings.HistoryLimit) },
             (string?)request["consult"],
             (bool?)request["retain"] ?? true,
-            order
+            order,
+            retrieve
         );
         JsonObject evidence = Object(stimulus);
+        OrderEvidence(evidence, order);
+        evidence["suggestedReflection"] = request["reflect"]?.DeepClone();
+        if (retrieve)
+        {
+            string[] keep = ["memories", "beliefs", "documents", "ranking", "semanticComplete"];
+            foreach (string key in evidence.Select(p => p.Key).Except(keep).ToArray())
+                evidence.Remove(key);
+        }
+        else if (store.IsOperatorEvent(item.EventId))
+            evidence["procedures"] = JsonSerializer.SerializeToNode(
+                procedures.Available(item),
+                WorkflowDesign.Json
+            );
+        return evidence.ToJsonString();
+    }
+
+    private static void OrderEvidence(JsonObject evidence, string order)
+    {
         // Keep the category arrays and expose them to the model in the requested order.
         foreach (string category in order.Split(',', StringSplitOptions.TrimEntries))
         {
@@ -245,13 +265,6 @@ internal sealed class RecordOperations(
             if (evidence.Remove(field, out JsonNode? records))
                 evidence.Add(field, records);
         }
-        evidence["suggestedReflection"] = request["reflect"]?.DeepClone();
-        if (store.IsOperatorEvent(item.EventId))
-            evidence["procedures"] = JsonSerializer.SerializeToNode(
-                procedures.Available(item),
-                WorkflowDesign.Json
-            );
-        return evidence.ToJsonString();
     }
 
     private static string Preview(string cue) =>

@@ -25,6 +25,7 @@ public sealed partial class RunStore
                 .Distinct().Select(id => ReadDocument("local", id))
                 .Where(d => d.EvidenceEvents != null);
             StoredDocument[] documents = FitEvidence(candidates, limit, 8192);
+            RecordLearningReads(item, documents);
             string[] events = documents.SelectMany(d => d.EvidenceEvents!)
                 .Distinct().Take(64).ToArray();
             return new { topic, documents, experiences = RelatedEpisodes(topic, events, limit) };
@@ -37,8 +38,7 @@ public sealed partial class RunStore
             WITH recent AS (
                 SELECT event FROM focus_episodes ORDER BY rowid DESC LIMIT 128
             ), matches AS (
-                SELECT e.event,e.focus,b.run,b.message,b.reply,e.seq,
-                    row_number() OVER (PARTITION BY b.message ORDER BY e.seq) AS occurrence
+                SELECT e.event,e.focus,b.run,b.message,b.reply,e.seq
                 FROM focus_episodes e JOIN brain_inbox b USING(event)
                 WHERE b.state='handled' AND instr(b.event,' ')=0 AND
                     (e.event IN (SELECT value FROM json_each($0)) OR
@@ -46,7 +46,7 @@ public sealed partial class RunStore
             )
             SELECT event,focus,run,substr(message,1,384),substr(reply,1,256),
                 length(message)>384 OR length(reply)>256 FROM matches
-            WHERE occurrence=1 ORDER BY seq DESC LIMIT $2
+            ORDER BY seq DESC LIMIT $2
             """,
             row => new
             {
@@ -62,11 +62,15 @@ public sealed partial class RunStore
             limit
         );
 
-    private string[] DiscoverySources(Discovery change, string[] events)
+    private string[] DiscoverySources(
+        Discovery change,
+        string[] events,
+        bool requireCurrent = true
+    )
     {
         if (change.Sources is not { } selection)
             return events;
-        if (selection.Length is 0 or > 32 || !selection.Intersect(events).Any())
+        if (selection.Length is 0 or > 32 || (requireCurrent && !selection.Intersect(events).Any()))
             throw new ApiError(422, "invalid_evidence");
         string[] prior = selection.Except(events).ToArray();
         if (writer.Scalar(

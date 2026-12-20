@@ -16,14 +16,32 @@ internal sealed record BrainPromise(
     string? Kind
 )
 {
-    internal sealed record ActionReference(string CallId, string? Key);
+    internal sealed record ActionReference(string? CallId, string? Key, string Target);
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ActionReference? Action { get; init; }
 
-    internal static BrainPromise Forecast(JsonElement data, string call, string? key)
+    internal static BrainPromise Forecast(JsonElement data, string? call, string? key)
     {
-        Fields.Object(data, "id", "key", "objective", "criteria", "prediction", "confidence");
+        Fields.Object(
+            data,
+            "id",
+            "key",
+            "objective",
+            "criteria",
+            "prediction",
+            "confidence",
+            "target"
+        );
+        string target = Fields.Text(data, "target", 16) ?? (key == null ? "shell" : "delegate");
+        bool valid = target switch
+        {
+            "delegate" => key != null || call == null,
+            "shell" or "effect" => key == null,
+            _ => false,
+        };
+        if (!valid)
+            throw new ApiError(422, "invalid_forecast_target");
         long confidence = Fields.Number(data, "confidence", 101);
         if (confidence > 100)
             throw new ApiError(422, "invalid_prediction");
@@ -38,7 +56,7 @@ internal sealed record BrainPromise(
             "expectation"
         )
         {
-            Action = new(call, key),
+            Action = new(call, key, target),
         };
     }
 

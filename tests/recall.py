@@ -22,7 +22,7 @@ def activate(api, name, rows):
 
 def recovery(state, discover=False, conflict=False):
     with host(state, True) as api:
-        api("brain/setup", identity="Atlas", instructions="Observe", model="default")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Observe", model="default")
         events = ["a", "b", "c", "d"]
         for event in events:
             send(api, event, "core", "Observation " + event)
@@ -82,7 +82,7 @@ def strategy(state):
     with provider(state, respond=respond) as (config, _):
         config.update(ORUX_EMBEDDING_MODEL="offline", ORUX_EMBEDDING_PORT="1")
         with host(state, True, configuration=config) as api:
-            api("brain/setup", identity="Atlas", instructions="Compare", model="check", recallLimit=2)
+            api("brain/setup", template="sequential", identity="Atlas", instructions="Compare", model="check", recallLimit=2)
             for event in ("source", "note", "extra"):
                 api("brain/send", eventId=event, conversationId="seed", text="compiler " + event,
                     remember=True)
@@ -135,7 +135,7 @@ if __name__ == "__main__":
 
 def independent_saves(state):
     with host(state, True) as api:
-        api("brain/setup", identity="Atlas", instructions="Observe", model="default")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Observe", model="default")
         definition = dict(name="trial", version=1, schema=dict(type="object",
             properties={"result": dict(type="string")}, required=["result"]))
         edit = dict(name="trial", version=1, payload=dict(result="baseline"))
@@ -172,7 +172,7 @@ def interrupted_write(state):
     from workflow_invocation import state_directory
 
     with host(state, True) as api:
-        api("brain/setup", identity="Atlas", instructions="Observe", model="default")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Observe", model="default")
         send(api, "a", "core", "Look into problem")
         before, = api("brain/contexts")
         definition = dict(name="fault", version=1, schema=dict(type="object",

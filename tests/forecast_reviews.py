@@ -22,6 +22,42 @@ def settled(api, key, expected):
     raise AssertionError(item)
 
 
+def callable_prediction(root):
+    from callable_brain import call
+    review = []
+
+    def chat(request):
+        messages = request["messages"]
+        assert all(t["function"]["name"] != "shell" for t in request.get("tools", []))
+        if messages[-1]["role"] == "tool":
+            receipt = json.loads(messages[-1]["content"])
+            assert receipt["outcome"] == "done"
+            assert json.loads(receipt["value"])["id"] == "planned"
+            return dict(role="assistant", content="Waiting")
+        turn = json.loads(messages[-1]["content"])
+        if turn.get("stage") == "prediction":
+            review.append(turn["obligation"])
+            result = dict(evaluation="contradicted", explanation="Build failed")
+            return dict(role="assistant", content=json.dumps(result))
+        if turn["eventId"] == "start":
+            return call("predict", id="planned", eventId="result", objective="Build",
+                        prediction="Build succeeds", criteria="Green tests", confidence=80)
+        return dict(role="assistant", content="Received")
+
+    with provider(root, chat=chat) as (config, _):
+        with host(root, True, configuration=config) as api:
+            api("brain/setup", profile="none", **SETUP)
+            assert send(api, "start", "Plan")["reply"] == "Waiting"
+            first, = api("brain/promises", id="planned")
+            assert first["state"] == "open"
+        with host(root, True, configuration=config) as api:
+            for _ in range(2):
+                send(api, "result", "Build failed", "another")
+            final = settled(api, "planned", "contradicted")
+            assert final["promise"] == first["promise"] and not final["delivery"]
+            assert len(review) == 1 and review[0]["observation"]["eventId"] == "result"
+
+
 def late(root):
     seen = []
     started, resume = Event(), Event()
@@ -44,7 +80,8 @@ def late(root):
 
     with provider(root, respond=respond) as (config, _):
         with host(root, True, configuration=config) as api:
-            api("brain/setup", **SETUP)
+            api("brain/setup", template="sequential", **SETUP)
+            api("brain/focus", conversationId="original", contextId="builds", objective="Build")
             send(api, "deadline", "Predict success")
             proposal = dict(objective="Check build", criteria="Tests passed",
                             prediction="Success", confidence=90, eventId="build",
@@ -52,6 +89,10 @@ def late(root):
             api("brain/promise", id="deadline", promise=proposal)
             original = delivered(api, "deadline")
             assert not original.get("evaluation") and seen == [None]
+            for _ in range(3):
+                ctx = next(c for c in api("brain/contexts") if c["id"] == "builds")
+                api("brain/compact", contextId="builds", expectedRevision=ctx["revision"])
+            assert not api("brain/contexts")
         with host(root, True, configuration=config) as api:
             for _ in range(2):
                 send(api, "build", "Failed", "other")
@@ -123,7 +164,7 @@ def actions(root, profile):
         config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
                       Brain__HostDirectory=str(root))
         with host(root, True, configuration=config) as api:
-            api("brain/setup", profile=profile, **SETUP)
+            api("brain/setup", template="sequential", profile=profile, **SETUP)
             proposal = dict(id="expect", objective="Build", criteria="Exit zero",
                             prediction="Success", confidence=95)
             def predict(**changes):
@@ -154,6 +195,14 @@ def actions(root, profile):
             send(api, "error", "Fail", "data")
             assert settled(api, "bad", "contradicted")["observation"]["exitCode"] == 7
 
+            # The Shell result belongs to diagnostics. The build failed earlier.
+            build = predict(id="build", target="effect") + (
+                "{ (exit 7); code=$?; "
+                """orux observe '{"id":"build","exitCode":'"$code"'}' >/dev/null && echo checked; }""")
+            assert scenario.execute(api, "inspect", build) == "checked"
+            result = settled(api, "build", "contradicted")
+            assert result["observation"]["exitCode"] == 7
+            assert result["observation"]["reported"] is True
             graph = typed_graph("proof", [ret("end", "ports.entry.done")])
             version = publish(api, graph)["basis"]
             task = dict(workflow="proof", version=version)
@@ -164,6 +213,18 @@ def actions(root, profile):
             result = settled(api, "review", "confirmed")
             assert result["observation"]["runId"] == receipt["runId"] == result["action"]["runId"]
             assert result["promise"]["action"]["key"] == "review"
+            # An admission rejection remains a distinct attempt, even with the same key.
+            retry = dict(params, key="repeat")
+            reject = "orux delegate '" + json.dumps(dict(retry, workflow="missing")) + "'"
+            accept = "orux delegate '" + json.dumps(retry) + "'"
+            attempts = predict(id="attempt1", key="repeat") + reject + " || "
+            attempts += predict(id="attempt2", key="repeat") + accept
+            child = json.loads(scenario.execute(api, "repeat", attempts))["runId"]
+            first, = api("brain/promises", id="attempt1")
+            assert first["action"]["state"] == "not_admitted", first
+            assert not first["action"].get("runId")
+            second = settled(api, "attempt2", "confirmed")
+            assert second["action"]["runId"] == child
             api("brain/permit", **task, enabled=False)
             scenario.commands["reject"] = command.replace('"id": "review"', '"id": "deny"')
             send(api, "reject", "Denied", "data")
@@ -178,7 +239,7 @@ def interruption(root, admitted):
         config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
                       Brain__HostDirectory=str(root))
         with host(root, True, configuration=config) as api:
-            api("brain/setup", profile="host", **SETUP)
+            api("brain/setup", template="sequential", profile="host", **SETUP)
             version = publish(api, typed_graph("job", [ret("end", "ports.entry.done")]))["basis"]
             permit = dict(workflow="job", version=version)
             api("brain/permit", **permit, enabled=True)
@@ -214,6 +275,8 @@ def interruption(root, admitted):
 
 
 if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        callable_prediction(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
         late(Path(folder))
     if sys.platform == "linux" and os.getuid():

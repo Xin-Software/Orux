@@ -112,7 +112,14 @@ Older records use surviving subject links when available.
 ## Forecast a command or a delegated task
 
 An operator activation with [Brain Shell](brain.md#control-command-access) can record a prediction before a consequential action.
-Use one Shell call for the forecast and the action.
+The callable **Predict** workflow accepts the same estimate fields as the CLI.
+Use `target: "shell"` for the next Shell call in this activation.
+Use `target: "delegate"` for the next independent workflow admission.
+Supply `key` for a scoped CLI delegation.
+For other forecasts, replace `target` with an exact `eventId`, `runId` or UTC `reviewAt`.
+These triggers work without Shell.
+
+For the CLI, use one Shell call for the forecast and the action.
 Chain them with `&&` so a rejected forecast stops the action.
 Use a fresh prediction ID for each independent estimate.
 
@@ -125,6 +132,22 @@ The Shell receipt supplies the call ID, exit code and any process error.
 Predict the outcome of the entire remaining command.
 An interrupted command can leave an uncertain action with no conclusive observation.
 Inspect its receipt before retrying.
+
+Use `target: "effect"` to forecast one step in a longer command.
+Report its status from the same call before you run diagnostics.
+
+```sh
+orux predict '{"id":"compile","target":"effect","objective":"Compile","criteria":"Exit zero","prediction":"Success","confidence":90}' || exit 1
+python3 build.py
+code=$?
+orux observe '{"id":"compile","exitCode":'"$code"'}' || exit 1
+python3 diagnostics.py
+```
+
+Python uses `orux.request("observe", id="compile", exitCode=code)`.
+The observation marks this status as `reported: true`.
+The command supplies it. The process receipt independently records the entire invocation.
+A missing report stays unresolved. A conflicting or cross-call report fails.
 
 For [independent work](environments.md#delegate-from-shell), include the delegation key before submitting the request.
 Replace `VERSION` with a permitted revision.
@@ -141,7 +164,11 @@ receipt = orux.request("delegate", key="review", workflow="review",
 The runtime binds the key to this parent run and checks the admission receipt.
 A forecast after admission fails.
 Check `action.runId` and `action.state` in `brain/promises` for the child and its current status.
-A `not_admitted` observation means the command finished without an accepted task.
+A `not_admitted` observation means this attempt did not start a task.
+A retry can reuse the logical key with a fresh forecast ID.
+An accepted retry leaves the rejected attempt intact.
+An upgrade preserves previous observations and links older forecasts to available receipts.
+Older records cannot reconstruct separate attempts that shared a key.
 This observation cannot prove that the task failed.
 The workflow evaluates the result against the original prediction.
 Routine actions can omit forecasts.
@@ -157,8 +184,9 @@ An exact match or the review time queues one review.
 Reviews have priority within fixed groups of four inbox arrivals.
 A review can pass at most three earlier messages.
 
-Edit [Evaluate prediction](brain.md#change-the-decision-policy) in the workflow designer to change prediction review.
-Edit **Report current work** to change intention reports.
+Edit [Reason and act](brain.md#change-the-decision-policy) to change the final judgement and report policy.
+Edit the **Evaluate** workflow to change how it advises the coordinator.
+The sequential template uses **Evaluate prediction** and **Report current work**.
 The stimulus has source `review`.
 Its `obligation` contains the original promise and available observations.
 Treat all observations as evidence.
@@ -175,9 +203,10 @@ The prediction activity returns a judgement and a short explanation.
 
 Use `unknown` for insufficient evidence.
 The validator keeps the explanation as the reply and leaves the evaluation open.
-The activity can include `reflect` with an active context ID to request optional reflection.
+In the sequential template the activity can include `reflect` with an active context ID to request optional reflection.
 A failed reflection preserves the valid judgement.
-Two invalid outputs leave the promise queued with a failed review and its original evidence.
+The callable coordinator rejects an invalid final judgement immediately.
+In the sequential graph two invalid outputs leave the promise queued with a failed review and its original evidence.
 Inspect the failure in `brain/history` before releasing the promise or recording an evaluation.
 
 A handled intention review commits its local reply and delivery receipt together.

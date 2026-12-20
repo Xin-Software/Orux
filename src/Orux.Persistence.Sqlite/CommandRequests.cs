@@ -36,34 +36,41 @@ public sealed partial class RunStore : ICommandRequests
             if (method == "predict")
                 return Forecast(run, call, data);
             if (method == "delegate")
-                return RequestTask(run, brain, data);
-            if (method == "document")
-            {
-                Fields.Object(data, "id");
-                StoredDocument item = ReadDocument("local", Argument(data, "id"));
-                if (!item.Personal)
-                    throw Denied();
-                return item;
-            }
-            long offset = Fields.Number(data, "offset", 0);
-            if (method == "search")
-                return SearchEvidence(data, offset);
-            if (method == "work")
-            {
-                Fields.Object(data, "offset", "parent", "key");
-                string? parent = Fields.Text(data, "parent", 128);
-                string? key = Fields.Text(data, "key", 128);
-                return TaskStatus(offset, parent, key);
-            }
-            Fields.Object(data, "offset");
-            return method switch
-            {
-                "interactions" => TaskInteractions(offset),
-                "workflows" => DiscoverTasks(brain, offset),
-                "promises" => Promises(null, offset).Take(4),
-                _ => throw Denied(),
-            };
+                return AttemptTask(run, call, brain, data);
+            if (method == "observe")
+                return ObserveEffect(run, call, data);
+            return ReadCommand(brain, method, data);
         }
+    }
+
+    private object ReadCommand(string brain, string method, JsonElement data)
+    {
+        if (method == "document")
+        {
+            Fields.Object(data, "id");
+            StoredDocument item = ReadDocument("local", Argument(data, "id"));
+            if (!item.Personal)
+                throw Denied();
+            return item;
+        }
+        long offset = Fields.Number(data, "offset", 0);
+        if (method == "search")
+            return SearchEvidence(data, offset);
+        if (method == "work")
+        {
+            Fields.Object(data, "offset", "parent", "key");
+            string? parent = Fields.Text(data, "parent", 128);
+            string? key = Fields.Text(data, "key", 128);
+            return TaskStatus(offset, parent, key);
+        }
+        Fields.Object(data, "offset");
+        return method switch
+        {
+            "interactions" => TaskInteractions(offset),
+            "workflows" => DiscoverTasks(brain, offset),
+            "promises" => Promises(null, offset).Take(4),
+            _ => throw Denied(),
+        };
     }
 
     private object SearchEvidence(JsonElement data, long offset)

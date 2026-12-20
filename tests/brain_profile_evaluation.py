@@ -16,10 +16,10 @@ MODEL = SimpleNamespace(openai=True, model="gpt-6-luna", effort="low")
 COMMAND = "python3 total.py"
 
 
-def decide(request):
+def decide(request, usage=None):
     # Chat Completions rejects Luna function tools with low reasoning.
     if not request.get("tools"):
-        return dict(content=live(MODEL, request["messages"]))
+        return dict(content=live(MODEL, request["messages"], usage))
     inputs = []
     for message in request["messages"]:
         if message.get("tool_calls"):
@@ -31,7 +31,9 @@ def decide(request):
                                output=message["content"]))
         else:
             inputs.append(dict(role=message["role"], content=message["content"]))
-    tools = [dict(type="function", **tool["function"]) for tool in request["tools"]]
+    # Responses otherwise normalises optional properties into required ones.
+    tools = [dict(type="function", **{"strict": False, **tool["function"]})
+             for tool in request["tools"]]
     body = dict(model=MODEL.model, input=inputs, tools=tools, store=False,
                 reasoning={"effort": MODEL.effort}, max_output_tokens=768)
     connection = HTTPSConnection("api.openai.com", timeout=115)
@@ -42,7 +44,10 @@ def decide(request):
         with connection.getresponse() as stream:
             if stream.status != 200:
                 raise RuntimeError(f"Model returned HTTP {stream.status}")
-            output = json.load(stream)["output"]
+            response = json.load(stream)
+            if usage is not None:
+                usage.append(response.get("usage", {}))
+            output = response["output"]
     finally:
         connection.close()
     calls = [dict(id=c["call_id"], type="function", function=dict(name=c["name"], arguments=c["arguments"]))
@@ -85,7 +90,7 @@ def evaluate(root, profile, number):
             selected, = [p for p in api("brain/profiles") if p["profile"] == profile]
             if not selected["available"]:
                 return dict(scores, failure="unavailable")
-            scores["version"] = api("brain/setup", profile=profile, **SETUP)["version"]
+            scores["version"] = api("brain/setup", template="sequential", profile=profile, **SETUP)["version"]
             directory = Path(selected["directory"])
             (directory / "data.txt").write_text(f"31\n{number}\n")
             (directory / "total.py").write_text(SCRIPT)

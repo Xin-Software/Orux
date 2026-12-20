@@ -33,7 +33,7 @@
         "action": {
           "type": ["object", "null"],
           "properties": {
-            "callId": {"type": "string"},
+            "callId": {"type": ["string", "null"]},
             "key": {"type": ["string", "null"]},
             "runId": {"type": ["string", "null"]},
             "state": {"type": "string"}
@@ -42,17 +42,31 @@
         }
       }
     },
+    "EffectReport": {
+      "description": "The originating Shell reports one subcommand status through observe.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "pattern": "^[!-~]{1,128}$"},
+        "exitCode": {"type": "integer", "minimum": 0, "maximum": 255}
+      },
+      "required": ["id", "exitCode"],
+      "additionalProperties": false
+    },
     "CommandPrediction": {
       "description": "Parameters for predict through the scoped Shell transport only.",
       "type": "object",
       "properties": {
         "id": {"type": "string", "pattern": "^[!-~]{1,128}$"},
         "key": {"type": "string", "pattern": "^[!-~]{1,128}$"},
+        "target": {"enum": ["effect", "shell", "delegate"]},
         "objective": {"type": "string", "minLength": 1, "maxLength": 512},
         "criteria": {"type": "string", "minLength": 1, "maxLength": 512},
         "prediction": {"type": "string", "minLength": 1, "maxLength": 512},
         "confidence": {"type": "integer", "minimum": 0, "maximum": 100}
       },
+      "if": {"required": ["key"]},
+      "then": {"properties": {"target": {"const": "delegate"}}},
+      "else": {"properties": {"target": {"enum": ["effect", "shell"]}}},
       "required": ["id", "objective", "criteria", "prediction", "confidence"],
       "additionalProperties": false
     },
@@ -201,14 +215,14 @@
         {"if": {"properties": {"method": {"const": "brain/permit"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"workflow": {"type": "string"}, "version": {"type": "string"}, "enabled": {"type": "boolean"}, "environment": {"type": "string"}, "expiresAt": {"type": "integer", "minimum": 1}}, "additionalProperties": false, "required": ["workflow", "version", "enabled"]}}, "required": ["params"]}},
         {"if": {"properties": {"method": {"const": "brain/status"}}}, "then": {"properties": {"params": {"type": "object", "properties": {}, "additionalProperties": false}}}},
         {"if": {"properties": {"method": {"const": "brain/disable"}}}, "then": {"properties": {"params": {"type": "object", "properties": {}, "additionalProperties": false}}}},
-        {"if": {"properties": {"method": {"const": "brain/template"}}}, "then": {"properties": {"params": {"type": "object", "properties": {}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "brain/template"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"install": {"type": "boolean"}}, "additionalProperties": false}}}},
         {"if": {"properties": {"method": {"const": "brain/authority"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"version": {"type": "string"}, "grantId": {"type": "string"}}, "additionalProperties": false, "required": ["version"]}}, "required": ["params"]}},
         {"if": {"properties": {"method": {"const": "brain/context-history"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"contextId": {"type": "string"}, "after": {"type": "integer"}, "archive": {"type": "boolean"}}, "additionalProperties": false, "required": ["contextId"]}}, "required": ["params"]}},
         {"if": {"properties": {"method": {"const": "brain/replace"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"contextId": {"type": "string"}, "expectedRevision": {"type": "integer"}, "level": {"enum": ["reduced", "condensed", "retired"]}, "summary": {"type": "string"}, "events": {"type": "array", "maxItems": 32, "items": {"type": "string"}}}, "additionalProperties": false, "required": ["contextId", "expectedRevision", "level", "summary", "events"]}}, "required": ["params"]}},
         {"if": {"properties": {"method": {"const": "brain/contexts"}}}, "then": {"properties": {"params": {"type": "object", "properties": {}, "additionalProperties": false}}}},
         {"if": {"properties": {"method": {"const": "token/current"}}}, "then": {"properties": {"params": {"type": "object", "properties": {}, "additionalProperties": false}}}},
         {"if": {"properties": {"method": {"const": "token/list"}}}, "then": {"properties": {"params": {"type": "object", "properties": {}, "additionalProperties": false}}}},
-        {"if": {"properties": {"method": {"const": "brain/setup"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"profile": {"enum": ["host", "sandbox", "none"]}, "identity": {"type": "string"}, "instructions": {"type": "string"}, "model": {"type": "string"}, "provider": {"type": "string"}, "historyLimit": {"type": "integer"}, "recallLimit": {"type": "integer"}}, "additionalProperties": false, "required": ["identity", "instructions", "model"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/setup"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"template": {"enum": ["callable", "sequential"]}, "profile": {"enum": ["host", "sandbox", "none"]}, "identity": {"type": "string"}, "instructions": {"type": "string"}, "model": {"type": "string"}, "provider": {"type": "string"}, "historyLimit": {"type": "integer"}, "recallLimit": {"type": "integer"}}, "additionalProperties": false, "required": ["identity", "instructions", "model"]}}, "required": ["params"]}},
         {"if": {"properties": {"method": {"const": "brain/send"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"eventId": {"type": "string"}, "conversationId": {"type": "string"}, "text": {"type": "string"}, "remember": {"type": "boolean"}}, "additionalProperties": false, "required": ["eventId", "conversationId", "text"]}}, "required": ["params"]}},
         {"if": {"properties": {"method": {"const": "brain/history"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"conversationId": {"type": "string"}, "grantId": {"type": "string"}, "eventId": {"type": "string"}}, "additionalProperties": false, "required": ["conversationId"]}}, "required": ["params"]}},
         {"if": {"properties": {"method": {"const": "brain/subscriptions"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"conversationId": {"type": "string"}}, "additionalProperties": false, "required": ["conversationId"]}}, "required": ["params"]}},

@@ -72,6 +72,15 @@ export function brain(root, base, signal) {
     return base + "/brain?id=" + encodeURIComponent(pending.conversationId);
   });
 
+  submit("template", async ({ id }) => {
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id)) throw Error("Invalid workflow ID.");
+    if (!confirm("Publish missing cognitive workflows and prepare a separate coordinator draft?")) return;
+    const design = await call("template", { install: true });
+    design.id = id;
+    await rpc(base, "save", { id, revision: 0, published: null, dataVersion: 2, design });
+    return base + "/workflows?id=" + encodeURIComponent(id);
+  });
+
   submit("activate", async ({ workflow }) => {
     const { published } = await rpc(base, "get", { id: workflow });
     if (!published) throw Error("Publish this workflow before activation.");

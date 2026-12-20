@@ -5,7 +5,7 @@ using Orux.Workflows;
 
 namespace Orux.Hosting;
 
-internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
+internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
 {
     internal async Task<object> Request(string method, JsonElement data, string? grant)
     {
@@ -33,8 +33,7 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
                 await Setup(data);
                 break;
             case "brain/template":
-                Fields.Object(data);
-                return DefaultDesign("orux-brain", store.InstalledSettings());
+                return await Template(store.InstalledSettings(), InstallRequested(data));
             case "brain/authority":
                 Fields.Object(data, "version", "grantId");
                 return store.BindProcedures(
@@ -275,7 +274,8 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
             "provider",
             "historyLimit",
             "recallLimit",
-            "profile"
+            "profile",
+            "template"
         );
         string profile = Fields.Text(data, "profile", 16) ?? "none";
         store.RequireProfile(profile);
@@ -299,15 +299,22 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
         })
             if (field != null)
                 store.Catalog.Secrets.Reject(field);
+        if (store.BrainInstalled())
+            throw new ApiError(409, "brain_already_configured");
+        JsonElement design = Fields.Text(data, "template", 16) switch
+        {
+            null or "callable" => await Template(settings, true),
+            "sequential" => JsonSerializer.SerializeToElement(
+                ReadDesign("SequentialBrain", settings),
+                WorkflowDesign.Json
+            ),
+            _ => throw new ApiError(422, "invalid_template"),
+        };
         JsonElement request = JsonSerializer.SerializeToElement(
-            new { id, dataVersion = 2, design = DefaultDesign(id, settings) }
+            new { id, dataVersion = 2, design }
         );
-        WorkflowDesign graph = request.GetProperty("design")
-            .Deserialize<WorkflowDesign>(WorkflowDesign.Json)!;
-        WorkflowDraft draft = store.ReserveBrainSetup(
-            id,
-            JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json)
-        ) ?? (WorkflowDraft)await library.Manage("save", request, Protocol.Owner);
+        WorkflowDraft draft = store.ReserveBrainSetup(id, design)
+            ?? (WorkflowDraft)await library.Manage("save", request, Protocol.Owner);
         if (draft.Basis is { } version)
         {
             store.ConfigureBrain(settings, id, version, profile);
@@ -327,24 +334,5 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
             throw;
         }
         store.ConfigureBrain(settings, id, published.Basis!, profile);
-    }
-
-    private static JsonElement DefaultDesign(string id, BrainSettings settings)
-    {
-        using Stream template = typeof(BrainApi).Assembly.GetManifestResourceStream(
-            "Orux.Hosting.DefaultBrain.json"
-        )!;
-        WorkflowDesign graph = JsonSerializer.Deserialize<WorkflowDesign>(
-            template,
-            WorkflowDesign.Json
-        )!;
-        WorkflowRow[] rows = graph.Rows.Select(
-            row => row.IsAi
-                ? row with { Model = settings.Model, Provider = settings.Provider } : row
-        ).ToArray();
-        return JsonSerializer.SerializeToElement(
-            graph with { Id = id, Rows = rows },
-            WorkflowDesign.Json
-        );
     }
 }

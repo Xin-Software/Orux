@@ -182,9 +182,9 @@ public sealed partial class RunStore
                     sourceEventId = Text(row, 14),
                     reconsiderationState = Text(row, 15),
                     reconsiderationRunId = Text(row, 16),
-                    action = row.IsDBNull(17) ? null : new
+                    action = row.IsDBNull(20) ? null : new
                     {
-                        callId = row.GetString(17),
+                        callId = Text(row, 17),
                         key = Text(row, 18),
                         runId = Text(row, 19),
                         state = row.GetString(20),

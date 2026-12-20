@@ -13,6 +13,8 @@ public sealed partial class RunStore
         long? ExpiresAt
     )
     {
+        internal string? CommandCall { get; init; }
+
         internal bool Expired => ExpiresAt <= DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     }
 
@@ -155,7 +157,7 @@ public sealed partial class RunStore
         }
     }
 
-    private object RequestTask(string run, string brain, JsonElement data)
+    private object RequestTask(string run, string call, string brain, JsonElement data)
     {
         Fields.Object(data, "workflow", "version", "key", "input");
         string workflow = Argument(data, "workflow");
@@ -168,6 +170,7 @@ public sealed partial class RunStore
         Fields.Object(input, "value");
         string value = target.Input.Encode(input.GetProperty("value"));
         var request = new WorkflowCall(key, target.Binding, value);
+        permit = permit with { CommandCall = call };
         Invocation receipt = AdmitCalls(run, "command", key, [request], true, permit).Single();
         return JsonSerializer.Deserialize<JsonElement>(AdmissionReceipt(receipt).Output!);
     }

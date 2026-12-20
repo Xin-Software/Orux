@@ -71,6 +71,12 @@ public sealed partial class RunStore
         }
     }
 
+    bool IBrainGuidance.RestrictedIntegration(string run)
+    {
+        lock (writer.Sync)
+            return FindInitiator(run) is { } source && EventGrant(source.EventId) != null;
+    }
+
     bool IBrainGuidance.AllowsDelegation(string run)
     {
         lock (writer.Sync)
@@ -129,6 +135,18 @@ public sealed partial class RunStore
         "INSERT OR REPLACE INTO brain_config(id,document) VALUES(1,$0)",
         JsonSerializer.Serialize(config)
     );
+
+    internal bool BrainInstalled()
+    {
+        lock (writer.Sync)
+            return Config() != null;
+    }
+
+    internal WorkflowDraft? LibraryDraft(string id)
+    {
+        lock (writer.Sync)
+            return Definitions.Draft(id);
+    }
 
     internal BrainSettings InstalledSettings()
     {
@@ -208,7 +226,7 @@ public sealed partial class RunStore
     }
 
     private static readonly HashSet<string> IntegrationMethods =
-        ["catalogue", "recall", "history", "replace", "learn", "checkpoint"];
+        ["orient", "settle", "catalogue", "recall", "history", "replace", "learn", "checkpoint"];
 
     private static bool IntegrationAllowed(WorkflowRow row)
     {
@@ -239,7 +257,7 @@ public sealed partial class RunStore
         bool integration
     )
     {
-        if (!Catalog.TryCallable(key, out CallableWorkflow? target))
+        if (!Catalog.TryCallable(key, out CallableWorkflow? target) || !Catalog.Available(target))
             return false;
         if (row.ChildSessions?.GetValueOrDefault(key)?.Delegate == true
             || row.Kind == "Delegate workflow")

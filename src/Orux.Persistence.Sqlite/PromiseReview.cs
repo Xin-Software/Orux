@@ -10,8 +10,9 @@ public sealed partial class RunStore
             CASE WHEN e.event IS NOT NULL THEN json_object(
                 'eventId',e.event,'runId',e.run,'state',e.state,'message',e.message)
             WHEN r.id IS NOT NULL THEN json_object('runId',r.id,'state',r.state)
-            WHEN f.call IS NOT NULL THEN json_object('callId',f.call,'runId',f.child,
+            WHEN f.id IS NOT NULL THEN json_object('callId',f.call,'runId',f.child,
                 'state',f.state,'exitCode',CASE WHEN f.task_key IS NULL THEN f.exit_code END,
+                'reported',json(CASE WHEN f.reported IS NOT NULL THEN 'true' ELSE 'false' END),
                 'error',f.error) END,
             p.state IN ('delivered','reviewed') AND p.evaluation IS NULL
                 AND json_extract(p.proposal,'$.prediction') IS NOT NULL
@@ -27,7 +28,7 @@ public sealed partial class RunStore
             SELECT 1 FROM brain_inbox WHERE event=$1||p.id AND attempts=0
         ))
         AND ((p.state='open' AND json_extract(p.proposal,'$.reviewAt')<=$0)
-            OR e.event IS NOT NULL OR r.id IS NOT NULL OR f.call IS NOT NULL)
+            OR e.event IS NOT NULL OR r.id IS NOT NULL OR f.id IS NOT NULL)
         ORDER BY p.rowid LIMIT 32
         """;
 

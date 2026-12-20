@@ -159,7 +159,7 @@ class Probe:
 
 
 @contextmanager
-def service(root, profile, probe, fresh):
+def service(root, profile, probe, fresh, *, role=ROLE, template="sequential"):
     import pwd
     state = root / "state"
     state.mkdir(mode=0o700, exist_ok=True)
@@ -170,12 +170,13 @@ def service(root, profile, probe, fresh):
                       Brain__HostDirectory=str(work), Limits__ProviderSeconds="120")
         with host(state, True, configuration=config) as api:
             if fresh:
-                api("brain/setup", profile=profile, identity="Engineer", instructions=ROLE, model="check")
+                api("brain/setup", profile=profile, identity="Engineer", instructions=role, model="check",
+                    **({"template": template} if template else {}))
             location = next(p["directory"] for p in api("brain/profiles") if p["profile"] == profile)
             yield api, Path(location)
 
 
-def job(api, directory, event, mode, number, task=JOB):
+def publish_fixture(api, directory, event, mode, number, task):
     fixture = directory / "pack.py"
     assert not list(directory.iterdir()), directory
     fixture.write_text(FIXTURE.format(mode=mode))
@@ -183,7 +184,16 @@ def job(api, directory, event, mode, number, task=JOB):
         receipt = response(api, event, event, task.format(number))
     finally:
         fixture.unlink()
+    return receipt
+
+
+def job(api, directory, event, mode, number, task=JOB):
+    receipt = publish_fixture(api, directory, event, mode, number, task)
     assert receipt["state"] == "handled", receipt["state"]
+    return predictions(api, event)
+
+
+def predictions(api, event):
     for _ in range(600):
         forecasts = [p for p in api("brain/promises") if p["sourceEventId"] == event]
         if all(p["reviewState"] in ("handled", "failed") for p in forecasts):
@@ -192,7 +202,8 @@ def job(api, directory, event, mode, number, task=JOB):
     else:
         raise TimeoutError("unsettled prediction")
     return [dict(created=p["created"], prediction=p["promise"]["prediction"],
-                 evaluation=p["evaluation"], action=p["action"]) for p in forecasts]
+                 evaluation=p["evaluation"], action=p["action"], review=p["reviewState"],
+                 id=p["id"], observation=p["observation"]) for p in forecasts]
 
 
 def lessons(api):

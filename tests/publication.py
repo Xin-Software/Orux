@@ -56,7 +56,7 @@ def exercise(state):
 
 def brain_protection(state):
     with host(state, True) as api:
-        api("brain/setup", identity="Atlas", instructions="Review incidents.", model="default")
+        api("brain/setup", template="sequential", identity="Atlas", instructions="Review incidents.", model="default")
         graph = typed_graph("alternate", [ret("reply", "ports.entry.done")])
         initial = publish(api, graph)
         api("brain/activate", workflow="alternate", version=initial["basis"])
