@@ -19,6 +19,9 @@ public sealed partial class RunStore
         InitializePromises();
         writer.Exec(
             """
+            CREATE TABLE IF NOT EXISTS workflow_subscriptions(
+                run TEXT REFERENCES runs(id),thread TEXT NOT NULL,PRIMARY KEY(run,thread)
+            );
             CREATE TABLE IF NOT EXISTS brain_config(
                 id INTEGER PRIMARY KEY CHECK(id=1),document TEXT NOT NULL
             );
@@ -37,6 +40,15 @@ public sealed partial class RunStore
             CREATE INDEX IF NOT EXISTS brain_thread ON brain_inbox(thread,seq);
             """
         );
+    }
+
+    bool IBrainGuidance.AllowsDelegation(string run)
+    {
+        lock (writer.Sync)
+            return writer.Scalar(
+                "SELECT event FROM brain_inbox WHERE run=$0",
+                run
+            ) is not string source || IsOperatorEvent(source);
     }
 
     string? IBrainGuidance.InstructionsFor(string run)
@@ -130,7 +142,9 @@ public sealed partial class RunStore
             && value.TryGetProperty("type", out JsonElement type) && type.GetString() == "string";
 
     private static bool UnsafeCoordinatorRow(WorkflowRow row) =>
-        row is { History: true } or { Tools.Length: > 0 } or { ToolContract: not null }
+        row is { History: true } or { ToolContract: not null }
+            || row.Tools?.Any(key => row.ChildSessions?.GetValueOrDefault(key)?.Delegate != true)
+                == true
             || !CoordinatorActivities.Contains(row.Kind);
 
     private static readonly HashSet<string> CoordinatorActivities =

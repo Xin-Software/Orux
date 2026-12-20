@@ -69,6 +69,17 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
     {
         switch (method)
         {
+            case "brain/subscribe":
+                Fields.Object(data, "runId", "conversationId");
+                return store.SubscribeWorkflow(
+                    Fields.Key(Required(data, "runId", 128)),
+                    Fields.Key(Required(data, "conversationId", 128))
+                );
+            case "brain/subscriptions":
+                Fields.Object(data, "conversationId");
+                return store.WorkflowSubscriptions(
+                    Fields.Key(Required(data, "conversationId", 128))
+                );
             case "brain/promises":
                 Fields.Object(data, "id", "offset");
                 return store.Promises(

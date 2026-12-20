@@ -32,6 +32,18 @@ public static class WorkflowActivities
                 ["result"]
             )
         );
+        module.AddWorkflowActivity<DelegateWorkflow>(
+            new(
+                "Delegate workflow",
+                ["text", "tools"],
+                ["done"],
+                ["input"],
+                ["result"],
+                OutputSchema: System.Text.Json.JsonSerializer.SerializeToElement(
+                    new { type = "string" }
+                )
+            )
+        );
         module.AddWorkflowActivity<TextInput>(
             new(
                 "Text input",

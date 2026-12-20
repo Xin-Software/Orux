@@ -49,7 +49,8 @@ public sealed partial class RunStore
             ?? throw new InvalidOperationException("parent_session_required");
         selection = ResolveSelection(parent, selection);
         string? directory = selection.Directory;
-        string? environment = selection.Environment;
+        string? environment = selection.InheritEnvironment
+            ? SelectedEnvironment(parent).Environment : selection.Environment;
         bool readOnly = selection.ReadOnly;
         if (WorkspaceDirectory(parent) is { } inherited)
         {
@@ -93,6 +94,8 @@ public sealed partial class RunStore
             throw new InvalidOperationException("child_session_busy");
         writer.Exec("UPDATE runs SET session=$1 WHERE id=$0", child, session);
         checkouts.Request(root, session);
+        if (child == root)
+            return;
         Acquire(root, dispatch: false);
         AcquireContext(child);
     }

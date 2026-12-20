@@ -281,7 +281,7 @@ internal sealed class WorkflowRowValidation(
             Error("Live responses require a named provider on an Agent or Inference activity.");
         CheckChildSessions();
         if (
-            row.Kind is "Call workflow" or "Loop"
+            row.SingleCallable
             && (row.Tools?.Length != 1 || !catalog.TryCallable(row.Tools[0], out _))
         )
             Error("Select exactly one callable workflow.");

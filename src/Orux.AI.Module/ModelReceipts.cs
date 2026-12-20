@@ -99,6 +99,11 @@ public abstract partial class CallableModelActivity
     private static AIContent Result(ActivityExecutionContext c, Invocation receipt)
     {
         string id = ProviderCallId(receipt);
+        if (receipt.Child == receipt.Root)
+            return new FunctionResultContent(
+                id,
+                JsonSerializer.Deserialize<JsonElement>(receipt.Output!)
+            );
         if (receipt.Operational is { } operation)
             return new FunctionResultContent(id, ModelOperation(operation));
         if (!c.GetRequiredService<Catalog>().TryCallable(

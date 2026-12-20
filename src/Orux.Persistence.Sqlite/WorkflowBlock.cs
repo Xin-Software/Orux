@@ -18,7 +18,7 @@ public sealed partial class RunStore
             writer.DescendantProjectionChanged(run);
         foreach ((string Id, string State) child in writer.Rows(
             "SELECT child,state FROM invocations JOIN runs ON id=child " +
-            "WHERE parent=$0 AND visit=$1 " +
+            "WHERE parent=$0 AND visit=$1 AND child<>root " +
             "AND state IN ('queued','running','resuming','suspended')",
             r => (Id: r.GetString(0), State: r.GetString(1)),
             run,

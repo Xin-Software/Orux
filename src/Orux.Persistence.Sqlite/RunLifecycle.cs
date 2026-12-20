@@ -254,7 +254,12 @@ public sealed partial class RunStore
     );
 
     /// <summary>Claims the next dispatchable run and returns its prompt.</summary>
-    public (Run Run, string Prompt)? Next() => writer.Write<(Run, string)?>(
+    public (Run Run, string Prompt)? Next() => Claim(false);
+
+    /// <inheritdoc/>
+    public (Run Run, string Prompt)? NextForeground() => Claim(true);
+
+    private (Run Run, string Prompt)? Claim(bool foreground) => writer.Write<(Run, string)?>(
         () =>
     {
         foreach ((string Id, string State) run in writer.Rows(
@@ -288,14 +293,18 @@ public sealed partial class RunStore
                     + "id NOT IN (SELECT child FROM invocations WHERE armed=0)) AND "
                     + "(state!='cancelling' OR NOT orux_active_operation(id)) AND "
                     + "(state!='cancelling' OR NOT EXISTS(SELECT 1 FROM invocations i JOIN "
-                    + "runs c ON c.id=i.child WHERE i.parent=runs.id AND c.state IN "
+                    + "runs c ON c.id=i.child WHERE i.parent=runs.id AND i.child<>i.root "
+                    + "AND c.state IN "
                     + "('running','resuming','queued','cancelling','suspended'))) AND id "
                     + "NOT IN (SELECT run FROM dispatching) AND NOT EXISTS(SELECT 1 FROM "
                     + "checkout_requests q JOIN checkouts c USING(resource) WHERE "
                     + "q.root=coalesce((SELECT root FROM invocations WHERE "
                     + "child=runs.id),runs.id) AND c.holder IS NOT NULL AND "
-                    + "c.holder<>q.root) ORDER BY created LIMIT 1",
-        r => (Run: ReadRun(r), Prompt: r.GetString(r.GetOrdinal("prompt")))
+                    + "c.holder<>q.root) AND (NOT $0 OR id NOT IN (SELECT i.child "
+                    + "FROM invocations i JOIN invocations d ON d.child=i.root "
+                    + "WHERE d.root=d.child)) ORDER BY created LIMIT 1",
+        r => (Run: ReadRun(r), Prompt: r.GetString(r.GetOrdinal("prompt"))),
+        foreground
     ).SingleOrDefault();
         if (next.Run == null)
             return null;
@@ -426,8 +435,24 @@ public sealed partial class RunStore
         {
             CancelChildren(id);
         }
-        if (IsTerminal(state) &&
-            writer.Scalar("SELECT parent FROM invocations WHERE child=$0", id) is string parent)
+        if (IsTerminal(state))
+            NotifyCaller(id, state);
+        if (state is "resuming" or "cancelling" or "suspended")
+            writer.AfterCommit(Wake);
+        Observability.Transitions.Add(1, new KeyValuePair<string, object?>("state", state));
+        writer.ChildProjectionChanged(id);
+        if (state == "suspended" || IsTerminal(state))
+            NotifySubscribers(id);
+        if (state == "uncertain")
+            writer.SessionQueueChanged(id);
+    }
+
+    private void NotifyCaller(string id, string state)
+    {
+        if (writer.Scalar(
+                "SELECT parent FROM invocations WHERE child=$0 AND child<>root",
+                id
+            ) is string parent)
         {
             string? parentState =
                 writer.Scalar("SELECT state FROM runs WHERE id=$0", parent) as string;
@@ -436,12 +461,6 @@ public sealed partial class RunStore
             else if (parentState == "suspended")
                 Change(parent, "resuming");
         }
-        if (state is "resuming" or "cancelling" or "suspended")
-            writer.AfterCommit(Wake);
-        Observability.Transitions.Add(1, new KeyValuePair<string, object?>("state", state));
-        writer.ChildProjectionChanged(id);
-        if (state == "uncertain")
-            writer.SessionQueueChanged(id);
     }
 
     private static Run ReadRun(SqliteDataReader r)
@@ -593,7 +612,8 @@ public sealed partial class RunStore
     private void CancelChildren(string id)
     {
         foreach ((string Id, string State) child in writer.Rows(
-            "SELECT child,state FROM invocations JOIN runs ON child=id WHERE parent=$0 AND "
+            "SELECT child,state FROM invocations JOIN runs ON child=id WHERE parent=$0 "
+                + "AND child<>root AND "
                 + "state IN ('running','queued','resuming','suspended')",
             r => (Id: r.GetString(0), State: r.GetString(1)),
             id

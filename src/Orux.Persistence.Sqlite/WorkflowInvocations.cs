@@ -21,7 +21,7 @@ public sealed partial class RunStore : IWorkflowInvocations
             CREATE INDEX IF NOT EXISTS invocation_root ON invocations(root);
             CREATE TEMP VIEW run_tree AS WITH RECURSIVE tree(ancestor,child) AS (
                 SELECT id,id FROM runs UNION ALL SELECT ancestor,i.child FROM tree JOIN invocations
-                i ON i.parent=tree.child
+                i ON i.parent=tree.child AND i.root<>i.child
             ) SELECT ancestor,child FROM tree;
             """
         );
@@ -149,6 +149,11 @@ public sealed partial class RunStore : IWorkflowInvocations
                     System.Diagnostics.Activity.Current?.SpanId.ToString()
                 );
                 (string Run, string Block, string Visit)? block = Catalog.CurrentBlock.Value;
+                writer.Exec(
+                    "INSERT INTO grant_runs SELECT $0,grant_id FROM grant_runs WHERE run=$1",
+                    child.RunId,
+                    parent
+                );
                 IEnumerable<string[]> inherited = new[]
                 {
                     Scope(parent, ""),
@@ -331,7 +336,7 @@ public sealed partial class RunStore : IWorkflowInvocations
             return Waiting(parent, visit)
                 && writer.Scalar(
                     "SELECT 1 FROM invocations JOIN runs ON id=child WHERE parent=$0 AND " +
-                    $"visit=$1 AND consumed=0 AND state NOT IN ({Terminal})",
+                    $"visit=$1 AND child<>root AND consumed=0 AND state NOT IN ({Terminal})",
                     parent,
                     visit
                 ) == null;
@@ -362,9 +367,48 @@ public sealed partial class RunStore : IWorkflowInvocations
                 parent,
                 visit
             );
-            return ReconcileCalls(parent, visit, receipts);
+            List<Invocation> settled = ReconcileCalls(
+                parent,
+                visit,
+                receipts.Where(r => r.Child != r.Root).ToList()
+            );
+            return receipts.Select(
+                r => r.Child == r.Root ? AdmissionReceipt(r)
+                    : settled.Single(s => s.Child == r.Child)
+            ).ToList();
         }
         );
+
+    private Invocation AdmissionReceipt(Invocation receipt)
+    {
+        string output = writer.Rows(
+            """
+            SELECT c.session,p.session,c.version FROM runs c JOIN runs p ON p.id=$1 WHERE c.id=$0
+            """,
+            r => JsonSerializer.Serialize(
+                new
+                {
+                    status = "accepted",
+                    runId = receipt.Child,
+                    sessionId = r.GetString(0),
+                    parent = receipt.Parent,
+                    parentSessionId = Text(r, 1),
+                    version = r.GetString(2),
+                    correlationId = receipt.Child,
+                }
+            ),
+            receipt.Child,
+            receipt.Parent
+        ).Single();
+        return receipt with
+        {
+            State = "completed",
+            Output = output,
+            Outcome = null,
+            Operational = null,
+            InvalidOutput = false,
+        };
+    }
 
     private void ArmCalls(string run, IEnumerable<string> visits)
     {
@@ -394,7 +438,8 @@ public sealed partial class RunStore : IWorkflowInvocations
             return writer.Scalar(
                 "SELECT 1 FROM invocations origin JOIN run_tree tree ON " +
                 "tree.ancestor=origin.child JOIN runs ON runs.id=tree.child WHERE " +
-                $"origin.parent=$0 AND origin.visit=$1 AND (runs.state NOT IN ({Terminal}) OR " +
+                $"origin.root<>origin.child AND origin.parent=$0 AND origin.visit=$1 " +
+                $"AND (runs.state NOT IN ({Terminal}) OR " +
                 "runs.state IN ('uncertain','interrupted'))",
                 parent,
                 visit
@@ -429,12 +474,17 @@ public sealed partial class RunStore : IWorkflowInvocations
         if (
             depth > Catalog.CallLimits.Depth
             || Convert.ToInt32(
-                writer.Scalar("SELECT count(*) FROM invocations WHERE root=$0", root)
+                writer.Scalar(
+                    "SELECT count(*) FROM invocations WHERE parent IN " +
+                    "(SELECT child FROM run_tree WHERE ancestor=$0)",
+                    root
+                )
             ) >= Catalog.CallLimits.Total
             || Convert.ToInt32(
                 writer.Scalar(
                     "SELECT count(*) FROM invocations JOIN runs ON child=id WHERE " +
-                    $"root=$0 AND state NOT IN ({Terminal})",
+                    $"parent IN (SELECT child FROM run_tree WHERE ancestor=$0) " +
+                    $"AND state NOT IN ({Terminal})",
                     root
                 )
             ) >= Catalog.CallLimits.Outstanding
@@ -525,24 +575,22 @@ public sealed partial class RunStore : IWorkflowInvocations
         (string Run, string Block, string Visit)? block
     )
     {
-        ChildSession? selection =
+        WorkflowRow? row =
             block?.Run == parent
                 ? Catalog
                     .DesignFor(BlockVersion(parent))
                     ?.Rows.Single(r => r.Id == block.Value.Block)
-                    .ChildSessions?.GetValueOrDefault(call.Binding)
                 : null;
-        if (call.Delegation is { } metadata)
+        ChildSession? selection = row?.ChildSessions?.GetValueOrDefault(call.Binding);
+        bool independent = row?.Kind == "Delegate workflow" || selection?.Delegate == true;
+        if (independent)
         {
-            if (!tools || selection == null)
-                throw new InvalidDataException("unexpected_delegation");
-            Catalog.Secrets.Reject(metadata.GetRawText());
-            writer.Exec(
-                "INSERT INTO block_values VALUES($0,'call.delegation',$1)",
-                child.RunId,
-                metadata.GetRawText()
-            );
+            SubscribeInitiator(parent, child.RunId);
+            root = child.RunId;
+            writer.Exec("UPDATE invocations SET root=child,armed=1 WHERE child=$0", root);
+            writer.AfterCommit(Wake);
         }
+        SaveSelection(child.RunId, call, tools && selection != null);
         if (selection != null)
             DelegateSession(
                 owner,
@@ -551,10 +599,31 @@ public sealed partial class RunStore : IWorkflowInvocations
                 root,
                 selection.Resolve(call.Delegation)
             );
+        else if (independent)
+        {
+            string session = NewSession(owner, "", null, null, null).SessionId;
+            writer.Exec("UPDATE runs SET session=$1 WHERE id=$0", root, session);
+            checkouts.Request(root, session);
+        }
         else if (writer.Scalar("SELECT 1 FROM contexts WHERE id=$0", parent) != null)
         {
             Derive(child.RunId, ContextId(parent));
             Declare(child.RunId);
+        }
+    }
+
+    private void SaveSelection(string child, WorkflowCall call, bool expected)
+    {
+        if (call.Delegation is { } metadata)
+        {
+            if (!expected)
+                throw new InvalidDataException("unexpected_delegation");
+            Catalog.Secrets.Reject(metadata.GetRawText());
+            writer.Exec(
+                "INSERT INTO block_values VALUES($0,'call.delegation',$1)",
+                child,
+                metadata.GetRawText()
+            );
         }
     }
 

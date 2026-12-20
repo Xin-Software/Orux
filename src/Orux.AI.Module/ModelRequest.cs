@@ -119,12 +119,18 @@ internal static class ModelTools
         {
             if (catalog.TryCallable(grant, out CallableWorkflow? target))
             {
+                bool independent = row.ChildSessions?.GetValueOrDefault(grant)?.Delegate == true;
+                if (independent && resources is IBrainGuidance brain
+                    && !brain.AllowsDelegation(run))
+                    continue;
                 resources.DemandResource(run, "workflow", target.Name);
                 targets.Add(target.Name, target);
                 tools.Add(
                     AIFunctionFactory.CreateDeclaration(
                         target.Name,
-                        target.Description,
+                        independent
+                            ? "Delegate and return an acceptance receipt. " + target.Description
+                            : target.Description,
                         row.CallableParameters(grant, target.Input),
                         null
                     )

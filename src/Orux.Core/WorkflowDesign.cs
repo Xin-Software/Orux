@@ -64,7 +64,11 @@ public sealed record ChildSession(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         string? EnvironmentVariable = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        string? ReadOnlyVariable = null
+        string? ReadOnlyVariable = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        bool Delegate = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        bool InheritEnvironment = false
 )
 {
     internal bool Valid(WorkflowRow row, WorkflowData? data, Catalog catalog)
@@ -90,6 +94,8 @@ public sealed record ChildSession(
 
     private bool ValidSelection(WorkflowRow row)
     {
+        if (Delegate && row.Kind is not ("Managed Agent" or "Custom Agent"))
+            return false;
         if (Select == null)
             return true;
         if (row.Kind is not ("Managed Agent" or "Custom Agent" or "Intelligent Dispatch"))
@@ -117,6 +123,9 @@ public sealed record ChildSession(
         bool Available(string id) =>
             catalog.Resources.Any(r => r.Type == "environment" && r.Id == id);
 
+        if (InheritEnvironment)
+            return !Selected("environment") && EnvironmentVariable == null
+                && Environment == null && Environments == null;
         if (Selected("environment") || EnvironmentVariable != null)
         {
             if (ConflictingSource("environment", Environment != null, EnvironmentVariable))
@@ -127,6 +136,11 @@ public sealed record ChildSession(
             return false;
         if (Environment != null)
             return Available(Environment);
+        return ValidWithoutEnvironment();
+    }
+
+    private bool ValidWithoutEnvironment()
+    {
         bool directory = Selected("directory") || Directory != null || DirectoryVariable != null;
         return !directory && !Selected("readOnly") && ReadOnlyVariable == null;
     }
@@ -290,6 +304,8 @@ public sealed record WorkflowRow(
         string? Separator = null
 )
 {
+    internal bool SingleCallable => Kind is "Call workflow" or "Delegate workflow" or "Loop";
+
     /// <summary>Gets whether the activity invokes a model.</summary>
     [JsonIgnore]
     public bool IsAi =>

@@ -1023,7 +1023,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
             return null;
         if (catalog.SelectedTool(row) is { } tool)
             return ValueSchema.Compile(tool.InputSchema);
-        if (row.Kind is "Call workflow" or "Loop" && row.Tools is [var key] && catalog.TryCallable(
+        if (row.SingleCallable
+            && row.Tools is [var key] && catalog.TryCallable(
             key,
             out CallableWorkflow? target
         ))
