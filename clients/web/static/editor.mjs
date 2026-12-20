@@ -289,7 +289,7 @@ export function canvas(
     );
     if (r.provider && r.model)
       card.append(el("small", r.provider + " / " + r.model));
-    else if (r.kind === "Call workflow" && r.tools?.length)
+    else if (["Call workflow", "Delegate workflow"].includes(r.kind) && r.tools?.length)
       card.append(el("small", r.tools[0].split("@")[0]));
     if (states[r.id])
       card.append(el("span", states[r.id], { class: "node-type" }));
@@ -1025,7 +1025,7 @@ export async function editor(root, base) {
     }
     if (typed && fields.includes("model") && !d.inputSchema)
       typedEditor().binding(panel,"Prompt",{type:"string"},r.value,v=>set("value",v),r,inspect);
-    if (typed && ["Call workflow","Loop"].includes(r.kind) && r.tools?.length) {
+    if (typed && ["Call workflow","Delegate workflow","Loop"].includes(r.kind) && r.tools?.length) {
       const input=catalog.callables[r.tools[0]]?.input;
       if (input) typedEditor().binding(panel,"Workflow input",input.contract || input,r.value,v=>set("value",v),r,inspect);
     }
@@ -1160,7 +1160,7 @@ export async function editor(root, base) {
         { type: "checkbox" },
       );
     if (fields.includes("tools")) {
-      const callable = ["Call workflow", "Intelligent Dispatch", "Loop"].includes(r.kind);
+      const callable = ["Call workflow", "Delegate workflow", "Intelligent Dispatch", "Loop"].includes(r.kind);
       field(
         panel,
         "Tools and callable revisions",
@@ -1192,13 +1192,20 @@ export async function editor(root, base) {
         if (c) {
           const summary = group(panel, c.name + " · " + c.version.slice(0, 8));
           const child = r.childSessions?.[key];
-          field(summary, "Independent child session", !!child, enabled => {
+          field(summary, r.kind === "Delegate workflow" ? "Named session" : "Independent child session", !!child, enabled => {
             if (enabled) (r.childSessions ||= {})[key] = { name: r.id };
             else delete r.childSessions[key];
             changed();
             inspect();
           }, {type: "checkbox"});
           if (child) {
+            if (["Managed Agent", "Custom Agent"].includes(r.kind))
+              field(summary, "Delegate workflow and return receipt", !!child.delegate, enabled => {
+                child.delegate = enabled; changed();
+              }, {type:"checkbox"});
+            field(summary, "Inherit environment", !!child.inheritEnvironment, enabled => {
+              child.inheritEnvironment = enabled; changed();
+            }, {type:"checkbox"});
             if (["Managed Agent", "Custom Agent", "Intelligent Dispatch"].includes(r.kind)) {
               for (const key of ["name", "directory", "readOnly", "environment"]) {
                 field(summary, "Agent selects " + key, child.select?.includes(key) || false, enabled => {

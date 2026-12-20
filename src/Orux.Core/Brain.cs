@@ -36,4 +36,5 @@ public sealed record BrainReceipt(
 internal interface IBrainGuidance
 {
     string? InstructionsFor(string run);
+    bool AllowsDelegation(string run);
 }

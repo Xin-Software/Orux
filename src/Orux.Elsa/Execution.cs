@@ -51,7 +51,8 @@ public sealed partial class Execution(
                 foreach (IExecutionMaintenance task in maintenance) await task.PollAsync(
                     stoppingToken
                 );
-            (Run Run, string Prompt)? work = store.Next();
+            (Run Run, string Prompt)? work = pollExternal && concurrency.Slots > 1
+                ? store.NextForeground() : store.Next();
             if (work == null)
             {
                 await store.WaitForWork(stoppingToken);

@@ -137,7 +137,7 @@ internal sealed class SqliteAccounting(
             COALESCE(sum(CASE WHEN state<>'settled' THEN 1 ELSE 0 END),0),
             COALESCE(sum(cached),0),COALESCE(sum(reasoning),0)
         FROM attempts LEFT JOIN usage_detail ON usage_detail.attempt=attempts.id
-        WHERE run=$0 OR ($1 AND run IN (SELECT child FROM run_tree WHERE ancestor=$0))
+        WHERE run=$0 OR ($1 AND run IN (SELECT child FROM run_lineage WHERE ancestor=$0))
         """,
         r => new Usage(
             r.GetInt64(0),
@@ -296,10 +296,7 @@ internal sealed class SqliteAccounting(
         bool allowReduction
     )
     {
-        string root = writer.Scalar(
-            "SELECT root FROM invocations WHERE child=$0",
-            run
-        ) as string ?? run;
+        string root = writer.BudgetRoot(run);
         if (!policyCurrent(run))
             throw new InvalidOperationException("invocation_authority_changed");
         Usage used = UsageForRun(root, true);
@@ -320,7 +317,7 @@ internal sealed class SqliteAccounting(
                                       WHEN $1 THEN input ELSE max(input,input_cap) END),0),
                 coalesce(sum(CASE WHEN state='settled' AND $1 THEN output ELSE
                            output_cap END),0)
-                FROM attempts WHERE run=$0 OR run IN (SELECT child FROM run_tree WHERE ancestor=$0)
+                FROM attempts WHERE run IN (SELECT child FROM run_lineage WHERE ancestor=$0)
                 """,
                 r => (r.GetInt64(0), r.GetInt64(1)),
                 root,
@@ -349,7 +346,7 @@ internal sealed class SqliteAccounting(
                 || !OperationScope.OtherActive(run, a.Visit)
         ) || writer.Scalar(
             "SELECT 1 FROM attempts WHERE state='uncertain' "
-                    + "AND (run=$0 OR run IN (SELECT child FROM run_tree WHERE ancestor=$0))",
+                    + "AND (run=$0 OR run IN (SELECT child FROM run_lineage WHERE ancestor=$0))",
             root
         ) != null)
             throw new InvalidOperationException("usage_uncertain");

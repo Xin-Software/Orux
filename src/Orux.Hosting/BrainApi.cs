@@ -60,12 +60,12 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
                 string thread = Fields.Key(Required(data, "conversationId", 128));
                 return store.BrainHistory(Prefix(grant) + thread).Select(r => Present(r, grant));
             default:
-                return Commitment(method, data);
+                return Coordination(method, data);
         }
         return store.BrainStatus();
     }
 
-    private object Commitment(string method, JsonElement data)
+    private object Coordination(string method, JsonElement data)
     {
         switch (method)
         {
@@ -82,6 +82,20 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
             case "brain/beliefs":
                 Fields.Object(data, "topic", "offset");
                 return store.Beliefs(BeliefTopic(data), Fields.Number(data, "offset", 0));
+            case "brain/reconcile":
+                Fields.Object(data, "runId");
+                return store.SubscribeWorkflow(Fields.Key(Required(data, "runId", 128)), null);
+            case "brain/subscribe":
+                Fields.Object(data, "runId", "conversationId");
+                return store.SubscribeWorkflow(
+                    Fields.Key(Required(data, "runId", 128)),
+                    Fields.Key(Required(data, "conversationId", 128))
+                );
+            case "brain/subscriptions":
+                Fields.Object(data, "conversationId");
+                return store.WorkflowSubscriptions(
+                    Fields.Key(Required(data, "conversationId", 128))
+                );
             case "brain/promises":
                 Fields.Object(data, "id", "offset");
                 return store.Promises(

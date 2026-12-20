@@ -34,6 +34,7 @@ Specify up to 32 exact operation and resource pairs. Wildcards have no special m
 | `session/get` | Session ID | GET /v1/sessions/{id} |
 | `run/submit` | Published workflow version | POST /v1/runs |
 | `brain/send` | Conversation ID | None |
+| `brain/reconcile` | Delegated run ID | None |
 | `brain/history` | Conversation ID | None |
 
 A run response can include the result. Cancellation also returns a run response.

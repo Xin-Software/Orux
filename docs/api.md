@@ -23,6 +23,9 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | brain/restore | target (default, previous or current) | Enabled configuration |
 | brain/send | conversationId, eventId, text, optional remember | Durable receipt. Reuse the same event ID and payload on retry. |
 | brain/history | conversationId | Recent receipts, replies, run IDs and evidence |
+| brain/reconcile | runId | Recheck current workflow events for existing subscribers. |
+| brain/subscribe | runId, conversationId | Subscribe an operator conversation to a [delegated workflow](workflow-invocation.md#delegate-a-workflow). Repeat to reconcile current events. |
+| brain/subscriptions | conversationId | Latest 256 delegated executions with status, parent, session and workflow revision |
 | brain/contexts | {} | Working contexts with objectives, revisions, sizes and excerpts |
 | brain/focus | conversationId, contextId, objective | Association for future messages. Replies stay in the original conversation. |
 | brain/limits | contexts, detailBytes | Count and aggregate storage limits |

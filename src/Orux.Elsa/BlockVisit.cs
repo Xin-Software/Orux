@@ -400,7 +400,8 @@ file sealed class VisitInput(
 
     private string Encode(JsonElement input)
     {
-        if (row.Kind == "Call workflow" && c.GetRequiredService<Catalog>().TryCallable(
+        if (row.Kind is "Call workflow" or "Delegate workflow"
+            && c.GetRequiredService<Catalog>().TryCallable(
             row.Tools![0],
             out CallableWorkflow? callable
         ))

@@ -146,6 +146,8 @@ public abstract partial class CustomModelActivity
 
     private static object ToolResult(ActivityExecutionContext c, Invocation receipt)
     {
+        if (receipt.Child == receipt.Root)
+            return JsonSerializer.Deserialize<JsonElement>(receipt.Output!);
         if (receipt.Operational is { } operation)
             return CallableModelActivity.ModelOperation(operation);
         if (receipt.State == "completed" && c.GetRequiredService<Catalog>()

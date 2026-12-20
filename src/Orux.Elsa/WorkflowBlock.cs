@@ -344,6 +344,7 @@ public partial class WorkflowBlock : Activity
                 .Output?.Value.GetRawText()
                 ?? throw new InvalidDataException("Missing Choice output value."),
             "Text input"
+            or "Delegate workflow"
             or "Managed Agent"
             or "Managed Inference" when row.ResponseSchema == null => JsonSerializer.Serialize(
                 output

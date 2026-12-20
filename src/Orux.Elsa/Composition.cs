@@ -83,3 +83,28 @@ public sealed class CallWorkflow : WorkflowBlock
             await Fail(context, Row(context), "child_" + receipt.State);
     }
 }
+
+/// <summary>Continues with an acceptance receipt for an independent workflow.</summary>
+[Activity("Orux")]
+public sealed class DelegateWorkflow : WorkflowBlock
+{
+    /// <inheritdoc/>
+    protected override async ValueTask<bool> Defer(
+        ActivityExecutionContext context,
+        WorkflowRow row,
+        string input
+    )
+    {
+        IWorkflowInvocations calls = context.GetRequiredService<IWorkflowInvocations>();
+        string run = context.ExecutionRunId();
+        calls.BeginCalls(
+            run,
+            context.Id,
+            WorkflowCall.WaitId(run, context.Id),
+            [new("direct", row.Tools!.Single(), input)]
+        );
+        Invocation receipt = calls.Consume(run, context.Id).Single();
+        await Follow(context, row, receipt.Output!, ["done"]);
+        return true;
+    }
+}

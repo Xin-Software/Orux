@@ -24,7 +24,7 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
     {
         Changed(run);
         foreach (string ancestor in Rows(
-            "SELECT ancestor FROM run_tree WHERE child=$0",
+            "SELECT ancestor FROM run_lineage WHERE child=$0",
             r => r.GetString(0),
             run
         ))
@@ -42,14 +42,25 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
             Changed(waiting);
     }
 
+    internal string BudgetRoot(string run) =>
+        Scalar(
+            """
+            WITH RECURSIVE chain(id) AS (
+                SELECT $0 UNION ALL SELECT parent FROM invocations JOIN chain ON child=id
+            )
+            SELECT id FROM chain WHERE NOT EXISTS(SELECT 1 FROM invocations WHERE child=id)
+            """,
+            run
+        ) as string ?? run;
+
     internal void SharedCallBudgetChanged(string run)
     {
         // execution/metrics exposes root-budget remaining calls even on sibling executions.
-        string root = Scalar("SELECT root FROM invocations WHERE child=$0", run) as string ?? run;
+        string root = BudgetRoot(run);
         Changed(root);
         Changed(run);
         foreach (string member in Rows(
-            "SELECT child FROM run_tree WHERE ancestor=$0",
+            "SELECT child FROM run_lineage WHERE ancestor=$0",
             r => r.GetString(0),
             root
         ))

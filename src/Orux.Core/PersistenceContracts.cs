@@ -216,6 +216,8 @@ public interface IRunDispatch
 
     /// <summary>Claims the next runnable run and its prompt, when available.</summary>
     (Run Run, string Prompt)? Next();
+    /// <summary>Reserves one worker for work outside delegated execution trees.</summary>
+    (Run Run, string Prompt)? NextForeground() => Next();
 
     /// <summary>Waits until the dispatcher is signalled that work is available.</summary>
     Task WaitForWork(CancellationToken token);
