@@ -1,11 +1,14 @@
 import { el, rpc } from "./editor.mjs";
+import { brainOperator } from "./brain-operator.mjs";
 
 export function brain(root, base, signal) {
   const panel = root.querySelector("#brain");
   const alert = panel.querySelector("[role=alert]");
   const history = panel.querySelector("#brain-history");
   const thread = panel.dataset.conversation;
+  const conversation = thread || crypto.randomUUID();
   const call = (action, data) => rpc(base, "brain-" + action, data);
+  if (history) brainOperator(panel, base, conversation, call, signal);
   function report(error) {
     alert.textContent = error.message;
     alert.hidden = false;
@@ -50,7 +53,7 @@ export function brain(root, base, signal) {
     if (remember && text.length > 2048)
       throw Error("Shorten the message to 2048 characters or clear Remember.");
     if (pending?.text !== text || pending.remember !== !!remember)
-      pending = { conversationId: thread || crypto.randomUUID(), eventId: crypto.randomUUID(), text, remember: !!remember };
+      pending = { conversationId: conversation, eventId: crypto.randomUUID(), text, remember: !!remember };
     await call("send", pending);
     return base + "/brain?id=" + encodeURIComponent(pending.conversationId);
   });
