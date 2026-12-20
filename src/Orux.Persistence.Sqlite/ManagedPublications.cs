@@ -45,7 +45,7 @@ internal sealed partial class SqliteWorkflowDefinitions
         ManagedPublication publication
     )
     {
-        checkPublication(publication.Author, file.Id);
+        checkPublication(publication, file.Id);
         return writer.Exec(
             "INSERT OR REPLACE INTO pending_publications VALUES($0,$1,$2,$3,$4,$5,$6,$7,$8)",
             file.Id,
@@ -95,16 +95,12 @@ internal sealed partial class SqliteWorkflowDefinitions
 
 public sealed partial class RunStore
 {
-    private void CheckPublication(string grant, string id)
+    private void CheckPublication(ManagedPublication publication, string id)
     {
-        CheckGrant(grant, "workflow/manage/revise", id);
-        if (writer.Scalar(
-            """
-            SELECT 1 FROM brain_sessions b JOIN sessions s ON s.id=b.session
-            WHERE s.workflow=$0 LIMIT 1
-            """,
-            id
-        ) != null)
+        CheckGrant(publication.Author, ReviseOperation, id);
+        if (ProtectedWorkflow(id))
+            throw new ApiError(403, "forbidden");
+        if (publication.BrainRun is { } run && ProcedureGrant(run, id) != publication.Author)
             throw new ApiError(403, "forbidden");
     }
 

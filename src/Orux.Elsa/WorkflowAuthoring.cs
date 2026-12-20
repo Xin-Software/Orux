@@ -39,11 +39,20 @@ public sealed partial class WorkflowLibrary
         Manage(action, p, owner, null);
 
     /// <summary>Checks delegated publication against the authenticated grant.</summary>
-    public async Task<object> Manage(
+    public Task<object> Manage(
         string action,
         JsonElement p,
         string owner,
         string? grant
+    ) => Manage(action, p, owner, grant, null);
+
+    /// <summary>Rechecks the originating activation when a brain revises a procedure.</summary>
+    public async Task<object> Manage(
+        string action,
+        JsonElement p,
+        string owner,
+        string? grant,
+        string? brainRun
     )
     {
         await changes.WaitAsync();
@@ -52,7 +61,7 @@ public sealed partial class WorkflowLibrary
             await Refresh();
             if (grant != null)
                 return action == "revise"
-                    ? await Revise(p, grant)
+                    ? await Revise(p, grant, brainRun)
                     : throw new ApiError(403, "forbidden");
             var editor = new WorkflowEditor(catalog);
             return action switch

@@ -11,7 +11,8 @@ public sealed partial class RunStore
         BrainRevision Default,
         BrainRevision? Previous = null,
         bool Enabled = true,
-        int Failures = 0
+        int Failures = 0,
+        ProcedureBinding? Procedures = null
     );
 
     private void InitializeBrain()

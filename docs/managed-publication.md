@@ -9,10 +9,31 @@ The operator designates it for agent management by granting `workflow/manage/rev
 This permission lasts until expiry or revocation.
 Revoke the grant before you repurpose the workflow or reuse its ID.
 
-Both revisions must use only Workflow Input and Return activities.
+Both revisions must be callable and use only data transformations.
+Allowed activities include Workflow Input, Return, Format text, Convert, Construct Array, Construct Object, Fallback and Condition.
+Variables must have run scope.
 Neither callable contract can request grants.
+The service rejects tools, file access and context workflows.
 The service protects built-in workflows and every workflow that has served as a brain.
 Only the operator can activate a brain.
+
+## Let the brain improve a procedure
+
+An operator can bind an existing publication grant to the active brain revision.
+Use `brain/authority` with the `version` from `brain/status` and the `grantId` from `token/create`.
+Use the identifier from `grant.id`. Keep the bearer token private.
+
+The default brain receives a bounded list of authorised procedures when it processes an operator message.
+Each entry includes the published design, workflow ID, draft revision, published version and data version.
+The brain can return a handled disposition with one `procedure` request.
+The request uses the same fields as `workflow/manage/revise`.
+For example, the brain can add a formatting step to an existing report workflow.
+The runtime checks the active brain, grant and workflow again before publication.
+The approval excludes integrations, internal events and other brain versions.
+
+Call `brain/authority` with only the active `version` to remove the binding.
+Removing the binding leaves the original grant active for its other callers.
+Use `token/revoke` to revoke the grant for all callers.
 
 ## Publish a revision
 

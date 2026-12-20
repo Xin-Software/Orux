@@ -20,6 +20,7 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | workflow/manage/{action} | Management request, described below | Draft, catalog, validation or publication result |
 | brain/status, brain/disable | {} | Configuration and active revision, or the disabled state |
 | brain/setup | identity, instructions, model, optional provider, historyLimit, recallLimit | [Brain configuration](operations.md#set-up-the-brain) |
+| brain/authority | version, optional grantId | [Bind or clear publication authority](managed-publication.md#let-the-brain-improve-a-procedure) for the active brain version. |
 | brain/activate | workflow, version | Active revision and recovery targets |
 | brain/restore | target (default, previous or current) | Enabled configuration |
 | brain/send | conversationId, eventId, text, optional remember | Durable receipt. Reuse the same event ID and payload on retry. |

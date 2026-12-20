@@ -6,7 +6,11 @@ namespace Orux.Workflows;
 
 public sealed partial class WorkflowLibrary
 {
-    private async Task<WorkflowDraft> Revise(JsonElement p, string grant)
+    private async Task<WorkflowDraft> Revise(
+        JsonElement p,
+        string grant,
+        string? brainRun
+    )
     {
         Fields.Object(
             p,
@@ -21,7 +25,7 @@ public sealed partial class WorkflowLibrary
         string id = Id(p);
         if (catalog.Builtins.ContainsKey(id) || id == "orux-brain"
             || !catalog.Active.TryGetValue(id, out string? active)
-            || !Pure(catalog.DesignFor(active)))
+            || !ManagedPublication.Pure(catalog.DesignFor(active)))
             throw new ApiError(403, "forbidden");
         WorkflowDraft? draft = store.Draft(id);
         if (draft == null || draft.Basis != active || Fields.Text(p, "published", 100) != active
@@ -32,10 +36,11 @@ public sealed partial class WorkflowLibrary
         var publication = new ManagedPublication(
             grant,
             Reason(p, "rationale"),
-            Reason(p, "evidence")
+            Reason(p, "evidence"),
+            brainRun
         );
         WorkflowDesign graph = new DraftEditor(catalog, store).Read(p, id, draft, active);
-        if (!Pure(graph))
+        if (!ManagedPublication.Pure(graph))
             throw new ApiError(403, "forbidden");
         using IDisposable? publicationLock = BeginPublication(catalog);
         string[] errors = graph.Check(catalog);
@@ -53,8 +58,4 @@ public sealed partial class WorkflowLibrary
         catalog.Secrets.Reject(value);
         return value;
     }
-
-    private static bool Pure(WorkflowDesign? graph) =>
-        graph is { Callable.Grants.Length: 0 }
-        && graph.Rows.All(row => row.Kind is "Workflow Input" or "Return");
 }
