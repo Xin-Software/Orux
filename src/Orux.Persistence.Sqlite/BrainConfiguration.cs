@@ -22,6 +22,7 @@ public sealed partial class RunStore
             CREATE TABLE IF NOT EXISTS workflow_subscriptions(
                 run TEXT REFERENCES runs(id),thread TEXT NOT NULL,PRIMARY KEY(run,thread)
             );
+            CREATE TABLE IF NOT EXISTS brain_install(id INTEGER PRIMARY KEY CHECK(id=1));
             CREATE TABLE IF NOT EXISTS brain_config(
                 id INTEGER PRIMARY KEY CHECK(id=1),document TEXT NOT NULL
             );
@@ -64,16 +65,27 @@ public sealed partial class RunStore
         }
     }
 
-    internal void CheckBrainSetup(string id)
-    {
-        lock (writer.Sync)
-        {
-            if (Config() != null)
-                throw new ApiError(409, "brain_already_configured");
-            if (Catalog.Active.ContainsKey(id) || Definitions.Draft(id) != null)
-                throw new ApiError(409, "brain_workflow_exists");
-        }
-    }
+    internal WorkflowDraft? ReserveBrainSetup(string id, JsonElement design) =>
+        writer.Write(
+            () =>
+            {
+                if (Config() != null)
+                    throw new ApiError(409, "brain_already_configured");
+                WorkflowDraft? draft = Definitions.Draft(id);
+                string? active = Catalog.Active.GetValueOrDefault(id);
+                if (draft == null && active == null)
+                {
+                    writer.Exec("INSERT OR IGNORE INTO brain_install VALUES(1)");
+                    return null;
+                }
+                if (draft == null || draft.Basis != active
+                    || writer.Scalar("SELECT id FROM brain_install") == null)
+                    throw new ApiError(409, "brain_workflow_exists");
+                if (!JsonElement.DeepEquals(draft.Design, design))
+                    throw new ApiError(409, "brain_workflow_exists");
+                return draft;
+            }
+        );
 
     private BrainConfig? Config() =>
         writer.Scalar("SELECT document FROM brain_config") is string json
@@ -157,6 +169,7 @@ public sealed partial class RunStore
                 if (Config() != null)
                     throw new ApiError(409, "brain_already_configured");
                 BrainRevision original = PinBrain(workflow, version);
+                writer.Exec("DELETE FROM brain_install");
                 return StoreBrain(new(settings, original, original));
             }
         );

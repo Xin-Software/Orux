@@ -59,6 +59,13 @@ def exercise(state):
         assert "locally" in current["reply"] and "UTC" not in current["reply"]
         assert api("run/get", runId=current["runId"])["workflowVersion"] == version
         assert api("brain/restore", target="previous")["version"] == previous["version"]
+        for title in ("Untried", "Another untried revision"):
+            draft = api("workflow/manage/get", id="orux-brain")["draft"]
+            design["title"] = title
+            publish(api, design, draft["revision"])
+            untried = api("workflow/manage/get", id="orux-brain")["published"]
+            api("brain/activate", workflow="orux-brain", version=untried)
+        assert api("brain/restore", target="previous")["version"] == previous["version"]
         rejected("incompatible_brain", api, "brain/activate", workflow="wrong", version=version)
         api("brain/disable")
         rejected("brain_disabled", api, "brain/send", conversationId="a", eventId="four", text="hello")
@@ -133,7 +140,6 @@ def provider_checks(state, queue_probe=None):
                     assert len(messages) == 2
                 finally:
                     resume.set()
-                    server.shutdown()
                 return
             api("brain/send", eventId="start", conversationId="first", text="hello")
             wait(api, "first", "start")
@@ -185,3 +191,27 @@ def recovery(state):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         recovery(Path(folder))
+
+
+def installation_recovery(state):
+    import sqlite3
+    from workflow_invocation import state_directory
+
+    settings = dict(identity="Atlas", instructions="Review", model="default")
+    with host(state, True) as api:
+        original = api("brain/setup", **settings)
+    # Recreate the boundary between publication and the configuration commit.
+    with sqlite3.connect(state_directory(state) / "orux.db") as db:
+        db.execute("DELETE FROM brain_config")
+    with host(state, True) as api:
+        rejected("brain_workflow_exists", api, "brain/setup", **settings)
+    with sqlite3.connect(state_directory(state) / "orux.db") as db:
+        db.execute("INSERT INTO brain_install(id) VALUES(1)")
+    with host(state, True) as api:
+        rejected("brain_workflow_exists", api, "brain/setup", **dict(settings, model="other"))
+        assert api("brain/setup", **settings)["version"] == original["version"]
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        installation_recovery(Path(folder))

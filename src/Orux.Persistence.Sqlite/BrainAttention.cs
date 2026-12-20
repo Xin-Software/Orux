@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using Orux.Core;
 
@@ -34,6 +33,9 @@ public sealed partial class RunStore
         CREATE TABLE IF NOT EXISTS focus_episodes(
             event TEXT PRIMARY KEY REFERENCES brain_inbox(event),focus TEXT,seq INTEGER,
             detail INTEGER,processed INTEGER DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS focus_reflections(
+            event TEXT PRIMARY KEY REFERENCES focus_episodes(event),excerpt TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS episode_focus ON focus_episodes(focus,seq);
         CREATE VIEW IF NOT EXISTS focus_usage AS
@@ -95,28 +97,25 @@ public sealed partial class RunStore
         );
     }
 
-    private (string Id, string Objective) RouteFocus(BrainReceipt item)
-    {
-        const string lookup = "SELECT focus,objective FROM focus_pins WHERE event=$0";
-        if (writer.Scalar(lookup, item.EventId) == null)
-            writer.Write(
-                () => writer.Exec(
-                    """
-                    INSERT INTO focus_pins
-                    SELECT $0,coalesce(focus,$1),coalesce(objective,$2)
-                    FROM (SELECT 1) LEFT JOIN focus_routes ON thread=$1
-                    """,
-                    item.EventId,
-                    item.ConversationId,
-                    Excerpt(item.Text, 128)
-                )
-            );
-        return writer.Rows(
-            lookup,
+    private void PinFocus(string eventId, string thread, string message) =>
+        writer.Exec(
+            """
+            INSERT OR IGNORE INTO focus_pins
+            SELECT $0,coalesce(focus,$1),coalesce(r.objective,w.objective,$2)
+            FROM (SELECT 1) LEFT JOIN focus_routes r ON thread=$1
+            LEFT JOIN working_memory w ON w.id=coalesce(focus,$1)
+            """,
+            eventId,
+            thread,
+            Excerpt(message, 128)
+        );
+
+    private (string Id, string Objective) RouteFocus(BrainReceipt item) =>
+        writer.Rows(
+            "SELECT focus,objective FROM focus_pins WHERE event=$0",
             r => (r.GetString(0), r.GetString(1)),
             item.EventId
         ).Single();
-    }
 
     private static string Excerpt(string text, int limit) =>
         text.Length <= limit ? text : string.Concat(text.EnumerateRunes().Take(limit)) + "…";
@@ -124,7 +123,7 @@ public sealed partial class RunStore
     private object Attention(BrainReceipt item, int limit)
     {
         (string id, string objective) = RouteFocus(item);
-        string cue = writer.Scalar(
+        string cue = limit == 0 ? "" : writer.Scalar(
             "SELECT cue FROM working_memory WHERE id=$0 AND level!='retired'",
             id
         ) as string ?? "";
@@ -232,25 +231,7 @@ public sealed partial class RunStore
         };
         if (next == null)
             return false;
-        Episode? last = writer.Rows(
-            """
-            SELECT b.event,b.message,b.reply FROM focus_episodes e JOIN brain_inbox b
-            ON b.event=e.event WHERE focus=$0 ORDER BY e.seq DESC LIMIT 1
-            """,
-            r => new Episode(r.GetString(0), r.GetString(1), r.GetString(2)),
-            id
-        ).SingleOrDefault();
-        if (last == null)
-            throw new ApiError(409, "missing_episode");
-        string cue = next == "retired" ? "" :
-            Excerpt(last.Message, 128) + " → " + Excerpt(last.Reply, 256);
-        writer.Exec(
-            """
-            UPDATE focus_episodes SET detail=0,processed=1 WHERE focus=$0 AND event IS NOT $1
-            """,
-            id,
-            next == "reduced" ? last.EventId : null
-        );
+        string cue = ReflectEpisodes(id, next);
         writer.Exec(
             "UPDATE working_memory SET level=$1,cue=$2,revision=revision+1 WHERE id=$0",
             id,
@@ -258,5 +239,41 @@ public sealed partial class RunStore
             cue
         );
         return true;
+    }
+
+    // Keep each source once. A second reduction reads the original excerpts, never a summary.
+    private string ReflectEpisodes(string id, string level)
+    {
+        writer.Exec(
+            """
+            INSERT OR IGNORE INTO focus_reflections
+            SELECT e.event,substr(b.message,1,48)||' → '||substr(b.reply,1,96)
+            FROM focus_episodes e JOIN brain_inbox b ON b.event=e.event
+            WHERE e.focus=$0 AND e.processed=0
+            """,
+            id
+        );
+        writer.Exec(
+            """
+            UPDATE focus_episodes SET detail=0,processed=1 WHERE focus=$0
+                AND event IN (SELECT event FROM focus_reflections)
+                AND ($1!='reduced' OR seq<(SELECT max(seq) FROM focus_episodes WHERE focus=$0))
+            """,
+            id,
+            level
+        );
+        if (level == "retired")
+            return "";
+        List<string> excerpts = writer.Rows(
+            """
+            SELECT excerpt FROM focus_episodes e JOIN focus_reflections USING(event)
+            WHERE focus=$0 AND processed=1 ORDER BY seq DESC LIMIT $1
+            """,
+            row => row.GetString(0),
+            id,
+            level == "reduced" ? 4 : 2
+        );
+        excerpts.Reverse();
+        return string.Join("\n", excerpts);
     }
 }

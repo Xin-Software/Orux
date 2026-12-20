@@ -40,12 +40,7 @@ public sealed partial class RunStore
                     message.EventId
                 ).SingleOrDefault();
                 if (prior != null)
-                {
-                    if (prior.Text != message.Text || prior.ConversationId != message.ConversationId
-                        || Remember(prior.EventId) != message.Remember)
-                        throw new ApiError(409, "idempotency_conflict");
-                    return prior;
-                }
+                    return CheckRetry(message, prior);
                 BrainConfig config = RequireBrain();
                 if (!config.Enabled)
                     throw new ApiError(409, "brain_disabled");
@@ -70,6 +65,8 @@ public sealed partial class RunStore
                     message.Remember,
                     Now()
                 );
+                if (grant == null)
+                    PinFocus(message.EventId, message.ConversationId, message.Text);
                 writer.AfterCommit(Wake);
                 return writer.Rows(
                     InboxColumns + "WHERE event=$0",
@@ -78,6 +75,14 @@ public sealed partial class RunStore
                 ).Single();
             }
         );
+    }
+
+    private BrainReceipt CheckRetry(BrainMessage message, BrainReceipt prior)
+    {
+        if (prior.Text != message.Text || prior.ConversationId != message.ConversationId
+            || Remember(prior.EventId) != message.Remember)
+            throw new ApiError(409, "idempotency_conflict");
+        return prior;
     }
 
     private bool Remember(string id) => Convert.ToBoolean(
@@ -121,6 +126,17 @@ public sealed partial class RunStore
             ).SingleOrDefault();
             if (next == null)
                 return null;
+            if (EventGrant(next.EventId) == null && writer.Scalar(
+                "SELECT 1 FROM focus_pins WHERE event=$0",
+                next.EventId
+            ) == null)
+                writer.Write(
+                    () =>
+                    {
+                        PinFocus(next.EventId, next.ConversationId, next.Text);
+                        return true;
+                    }
+                );
             return PrepareActivation(config, next);
         }
     }

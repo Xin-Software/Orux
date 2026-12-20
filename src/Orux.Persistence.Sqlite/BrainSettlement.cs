@@ -43,7 +43,11 @@ public sealed partial class RunStore
             writer.Scalar("SELECT attempts FROM brain_inbox WHERE event=$0", pending.EventId)
         ) >= 3)
             throw new ApiError(409, "deferral_limit");
-        return writer.Write(
+        return CommitDisposition(pending, run, disposition);
+    }
+
+    private bool CommitDisposition(BrainReceipt pending, Run run, BrainDisposition disposition) =>
+        writer.Write(
             () =>
             {
                 if (disposition.State == "handled" && Remember(pending.EventId))
@@ -67,7 +71,6 @@ public sealed partial class RunStore
                 return true;
             }
         );
-    }
 
     internal void RejectBrainEvent(string? id, string reason) =>
         writer.Write(

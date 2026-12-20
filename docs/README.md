@@ -9,6 +9,9 @@
 
 ## Use the workspace
 
+- [Set up the brain](operations.md#set-up-the-brain) to recall preferences across conversations.
+- [Track commitments](commitments.md) to review predictions and deliver follow-ups.
+
 - [Work with sessions and requests](operations.md) to find previous work, answer a request or see what happened in an execution.
 - [Build and edit workflows](workflows.md) to connect activities, test a draft and publish a revision.
 - [Check which activity supplies a result](workflows.md#check-which-value-a-workflow-returns) in Default and Advanced modes.
@@ -18,6 +21,9 @@
 - [Configure execution capacity](capacity.md).
 
 ## Manage or integrate Orux
+
+- [Limit integration access](grants.md) with expiring tokens.
+- [Store and retrieve documents](documents.md) with versioned schemas.
 
 - [Administer a Linux installation](administration.md) for shared servers, provider credentials, updates, backups and recovery.
 - [Troubleshoot Orux](troubleshooting.md) when you cannot connect, publish or complete an execution.

@@ -28,6 +28,8 @@ def exercise(api):
     assert set(contexts) == {"a", "c"}, contexts
     assert api("brain/history", conversationId="b")[0]["text"] == "second"
     api("brain/compact", contextId="a", expectedRevision=contexts["a"]["revision"])
+    cue = next(c["cue"] for c in api("brain/contexts") if c["id"] == "a")
+    assert "first" in cue and "third" in cue, cue
     api("brain/focus", conversationId="other", contextId="a", objective="Review related work")
     reply = send("other", "sixth")
     assert "fourth" in reply and "fifth" not in reply, reply
@@ -58,3 +60,23 @@ def personal(api):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder, host(Path(folder), True) as api:
         personal(api)
+
+
+def switch_during_request(api, started, resume):
+    api("brain/focus", conversationId="thread", contextId="original", objective="Initial")
+    api("brain/send", conversationId="thread", eventId="hold", text="hold admission")
+    assert started.wait(10)
+    api("brain/focus", conversationId="thread", contextId="later", objective="Changed")
+    resume.set()
+    wait(api, "thread", "hold")
+    assert [item["id"] for item in api("brain/contexts")] == ["original"]
+    api("brain/send", conversationId="thread", eventId="next", text="next")
+    wait(api, "thread", "next")
+    assert [item["id"] for item in api("brain/contexts")] == ["later", "original"]
+
+
+if __name__ == "__main__":
+    from brain import provider_checks
+
+    with tempfile.TemporaryDirectory() as folder:
+        provider_checks(Path(folder), switch_during_request)
