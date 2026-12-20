@@ -94,6 +94,7 @@ export function brain(root, base, signal) {
     const status = el("small", message.state);
     if (message.runId) status.prepend(execution(message.runId, "Execution"));
     article.append(status);
+    article.append(el("small", "Event " + message.eventId, { class: "brain-event muted" }));
     if (message.reason) article.append(el("p", message.reason));
     if (message.state === "uncertain") article.append(el("p", "Investigate the execution before sending another message."));
     for (const source of message.sources)

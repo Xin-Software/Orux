@@ -3,6 +3,7 @@ import { el } from "./editor.mjs";
 export function brainOperator(brain, base, conversationId, call, signal) {
   const contexts = brain.querySelector("#brain-contexts");
   const promises = brain.querySelector("#brain-promises");
+  const beliefs = brain.querySelector("#brain-beliefs");
 
   const busy = new Set();
 
@@ -13,7 +14,7 @@ export function brainOperator(brain, base, conversationId, call, signal) {
       busy.add(section);
       const status = section.querySelector("[role=status]");
       try {
-        const message = await operation();
+        const message = await operation(event);
         if (!signal.aborted) status.textContent = message ?? "";
       } catch (error) {
         if (!signal.aborted) status.textContent = error.message;
@@ -170,4 +171,62 @@ export function brainOperator(brain, base, conversationId, call, signal) {
   if (promises.open) promises.ontoggle();
   previousPage.onclick = action(promises, () => showPromises(offset - pageSize));
   nextPage.onclick = action(promises, () => showPromises(offset + pageSize));
+
+  const beliefForm = beliefs.querySelector("form");
+  const newer = beliefs.querySelector("[data-newer]");
+  const older = beliefs.querySelector("[data-older]");
+  const beliefList = beliefs.querySelector("[data-belief-list]");
+  const beliefPageSize = 32;
+  let beliefTopic;
+  let beliefOffset;
+
+  async function showBeliefs(topic, start = 0) {
+    const items = await call("beliefs", { topic, offset: start });
+    if (signal.aborted) return;
+    beliefTopic = topic;
+    beliefOffset = start;
+    beliefList.replaceChildren(...items.map((item) => beliefCard(topic, item)));
+    if (!items.length) beliefList.append(el("p", "No beliefs on this page."));
+    newer.hidden = start === 0;
+    older.hidden = items.length < beliefPageSize;
+  }
+
+  function beliefCard(topic, { id, run, events, belief, opposed, state }) {
+    const card = el("article", null, { class: "item" });
+    card.append(
+      el("h3", belief ?? "Comparison"),
+      el("p", topic + " · " + state),
+      el("p", "Evidence · " + events.join(", ")),
+    );
+    if (opposed.length) card.append(el("p", "Contrary evidence · " + opposed.join(", ")));
+    if (run) card.append(execution(run, "Comparison execution"));
+    if (state === "candidate") {
+      const controls = el("div", null, { class: "tools" });
+      for (const [decision, label] of [["approve", "Approve belief"], ["reject", "Reject belief"]]) {
+        controls.append(button(beliefs, label, confirmChange(label + "?", async () => {
+          await call("review-belief", { topic, id, decision });
+          await showBeliefs(topic, beliefOffset);
+        })));
+      }
+      card.append(controls);
+    }
+    return card;
+  }
+
+  for (const control of beliefForm.querySelectorAll("button")) control.disabled = false;
+  beliefForm.onsubmit = action(beliefs, async (event) => {
+    const { topic, events } = Object.fromEntries(new FormData(beliefForm));
+    const compare = event.submitter?.value === "compare";
+    if (compare) {
+      const ids = events.trim().split(/\s+/).filter(Boolean);
+      if (ids.length < 2 || ids.length > 8 || new Set(ids).size !== ids.length) {
+        throw Error("Enter two to eight distinct event IDs.");
+      }
+      await call("consolidate", { topic, events: ids });
+    }
+    await showBeliefs(topic);
+    if (compare) return "Comparison requested. Select Find beliefs to check its progress.";
+  });
+  newer.onclick = action(beliefs, () => showBeliefs(beliefTopic, beliefOffset - beliefPageSize));
+  older.onclick = action(beliefs, () => showBeliefs(beliefTopic, beliefOffset + beliefPageSize));
 }

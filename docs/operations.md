@@ -94,6 +94,24 @@ A prediction without an observation stays unresolved.
 
 ![The migration promise shows a review time, a trigger, and a prediction that has no observation.](images/brain-promises.png)
 
+### Compare evidence and review beliefs
+
+Open **Beliefs** on the **Brain** tab.
+Enter a topic without spaces.
+Copy the event IDs for two to eight distinct experiences from conversation history.
+Enter these IDs separated by spaces in **Evidence event IDs**.
+Select **Compare evidence**.
+
+Select **Find beliefs** to check the comparison and see earlier decisions for that topic.
+Open **Comparison execution** to inspect the sources.
+Check the selected events and contrary evidence before you decide.
+
+Select **Approve belief** to make the belief available for recall.
+Select **Reject belief** to retain the review record without approving the conclusion.
+See [Review proposed beliefs](learning.md) for evidence and recall requirements.
+
+![A migration belief cites two events and identifies contrary evidence before operator review.](images/brain-beliefs.png)
+
 ### Change or recover the brain
 
 Open **Workflow and recovery** on the **Brain** tab.
