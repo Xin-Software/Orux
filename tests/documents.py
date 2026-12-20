@@ -7,6 +7,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from brain import wait
 from operator_memory import rejected
 from workflow_invocation import finish, host, publish, ret, typed_graph
 
@@ -90,6 +91,11 @@ def exercise(state, port):
                    for i in range(130)]
         result = semantic(api, "synonym")
         assert result["items"] == [current] and not result["semanticComplete"], result
+        api("brain/setup", identity="Atlas", instructions="Answer", model="default")
+        api("brain/send", conversationId="new", eventId="recall", text="synonym")
+        reply = wait(api, "new", "recall")
+        assert reply["sources"] == [dict(runId=run, revision=2, documentId=current["id"])], reply
+        assert "current" in reply["reply"], reply
         for item in backlog:
             api("document/forget", id=item["id"], expectedRevision=1)
         Provider.outage = True
