@@ -36,10 +36,12 @@ Specify up to 32 exact operation and resource pairs. Wildcards have no special m
 | `brain/send` | Conversation ID | None |
 | `brain/reconcile` | Delegated run ID | None |
 | `brain/history` | Conversation ID | None |
+| `workflow/manage/revise` | Workflow ID | None |
 
 A run response can include the result. Cancellation also returns a run response.
 Usage includes descendant costs by default. Session details can contain conversation data.
-The host denies other resource operations, including subscriptions, publication and human approvals.
+The host denies other resource operations, including subscriptions and human approvals.
+See [managed publication](managed-publication.md) for workflow revision permissions.
 
 For submission grants, supply `maxInputs` from 1 through 1000.
 Each new accepted submission consumes one input from the grant and each ancestor.
