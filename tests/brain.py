@@ -78,7 +78,7 @@ if __name__ == "__main__":
 
 
 @contextmanager
-def provider(state, controls=None):
+def provider(state, controls=None, respond=None):
     import json
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Event, Thread
@@ -102,6 +102,8 @@ def provider(state, controls=None):
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             messages.append(request["messages"])
             content = json.loads(messages[-1][-1]["content"])["message"]
+            if respond:
+                content = respond(json.loads(messages[-1][-1]["content"]))
             if content == "hold admission":
                 started.set()
                 assert resume.wait(20)

@@ -36,14 +36,22 @@ public sealed partial class RunStore
             RejectBrainEvent(pending.EventId, run.State);
             return true;
         }
+        if (IsLearning(pending.EventId))
+            return SaveCandidate(pending.EventId, reply);
         BrainDisposition disposition = BrainDisposition.Read(reply);
-        if (disposition.State == "deferred" && EventGrant(pending.EventId) != null)
+        if (disposition.State == "deferred")
+            CheckDeferral(pending.EventId);
+        return CommitDisposition(pending, run, disposition);
+    }
+
+    private void CheckDeferral(string id)
+    {
+        if (EventGrant(id) != null)
             throw new ApiError(403, "grant_deferral_forbidden");
-        if (disposition.State == "deferred" && Convert.ToInt32(
-            writer.Scalar("SELECT attempts FROM brain_inbox WHERE event=$0", pending.EventId)
+        if (Convert.ToInt32(
+            writer.Scalar("SELECT attempts FROM brain_inbox WHERE event=$0", id)
         ) >= 3)
             throw new ApiError(409, "deferral_limit");
-        return CommitDisposition(pending, run, disposition);
     }
 
     private bool CommitDisposition(BrainReceipt pending, Run run, BrainDisposition disposition) =>
