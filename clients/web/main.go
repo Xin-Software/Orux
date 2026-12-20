@@ -159,7 +159,7 @@ type page struct {
 	Area, Heading, ID, Name, Base, CSRF, Error, Local                                                             string
 	Connected, Author, Archived                                                                                   bool
 	Profiles                                                                                                      map[string]profile.Connection
-	SharedSessions                                                                                                bool
+	SharedSessions, OperatorMemory                                                                                bool
 	Items, Workflows, Workspaces, Environments, Artifacts, Pending, Turns, Visits, Children, ValueEvidence, Tools []M
 	Detail, Session, Usage, Artifact, TestTool, ToolEvidence                                                      M
 	ModelCalls                                                                                                    []M

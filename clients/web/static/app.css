@@ -332,8 +332,8 @@ main:has(.session-history) > .heading h1 { font-size: clamp(1.25rem, 2vw, 1.625r
   .session-controls form, .session-controls select { flex: 1; max-width: none; }
   .session-controls label span { position: absolute; clip-path: inset(50%); }
 }
-#new-session, #session-settings, #session-drawer, #execution-drawer { position: fixed; background: var(--surface); color: var(--ink); padding: 1.5rem; border: 1px solid var(--line); width: min(30rem, 95vw); margin: auto; }
-#new-session::backdrop, #session-settings::backdrop, #session-drawer::backdrop, #execution-drawer::backdrop { background: rgb(10 8 20 / 40%); }
+#memory, #new-session, #session-settings, #session-drawer, #execution-drawer { position: fixed; background: var(--surface); color: var(--ink); padding: 1.5rem; border: 1px solid var(--line); width: min(30rem, 95vw); margin: auto; }
+#memory::backdrop, #new-session::backdrop, #session-settings::backdrop, #session-drawer::backdrop, #execution-drawer::backdrop { background: rgb(10 8 20 / 40%); }
 #session-settings form + form { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 #new-session [data-step][hidden] { display: none; }
 #new-session h2 { margin-top: .5rem; }
@@ -370,3 +370,11 @@ main:has(.session-history) > .heading h1 { font-size: clamp(1.25rem, 2vw, 1.625r
 .drawflow .combined .main-path:not(.selected) { stroke: var(--accent); }
 .drawflow .data-only { position: absolute; overflow: visible; pointer-events: none; }
 .drawflow .data-only path { stroke: var(--ok); stroke-width: 2.5; stroke-dasharray: 7 4; fill: none; }
+
+.session-prompt .remember { float: right; padding: .15rem .35rem; border: 0; background: transparent; }
+.remember svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.7; }
+#memory { width: min(36rem, 95vw); }
+#memory [data-search] { display: flex; gap: .5rem; align-items: end; margin: 1rem 0; }
+#memory [data-search] label { flex: 1; margin: 0; }
+#memory [data-results] article { margin-top: .75rem; overflow-wrap: anywhere; }
+#memory [data-results] button { margin: .5rem .5rem 0 0; }

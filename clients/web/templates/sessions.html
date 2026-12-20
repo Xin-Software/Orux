@@ -132,3 +132,24 @@
     {{ end }}
   </dialog>
 {{ end }}
+
+{{ define "memory" }}
+  <dialog id="memory" aria-labelledby="memory-title">
+    <header class="session-bar">
+      <h2 id="memory-title">Operator memory</h2>
+      <button data-close-session>Close</button>
+    </header>
+    <p>All connected operators can see these notes. Workflows only receive text you send.</p>
+    <p role="alert"></p>
+    <form data-edit hidden>
+      <label>Memory text<textarea required maxlength="2048" rows="4"></textarea></label>
+      <button class="primary">Save memory</button>
+      <button type="button" data-cancel>Cancel</button>
+    </form>
+    <form data-search>
+      <label>Search memories<input type="search" maxlength="256" placeholder="Enter a phrase"></label>
+      <button>Search</button>
+    </form>
+    <div data-results></div>
+  </dialog>
+{{ end }}

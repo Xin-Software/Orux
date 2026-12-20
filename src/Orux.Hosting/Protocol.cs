@@ -51,6 +51,7 @@ public static class Protocol
             features = new[]
             {
                 "shared-sessions",
+                "operator-memory",
                 "workflow-authoring",
                 "durable-admission",
                 "sessions",
@@ -350,6 +351,7 @@ file sealed class RpcSession(
             Fields.Object(p, allowed);
         return method.Split('/', 2)[0] switch
         {
+            "memory" => MemoryRequest(method, p),
             "execution" => ExecutionRequest(method, p),
             "session" => await SessionRequest(method, p),
             "run" => RunRequest(method, p),
@@ -538,6 +540,29 @@ file sealed class RpcSession(
                 throw new RpcError(-32601, "method_not_found");
         }
     }
+
+    private object MemoryRequest(string method, JsonElement p) =>
+        method switch
+        {
+            "memory/search" => db.SearchMemories(
+                Owner,
+                Fields.Text(p, "query", 256) ?? "",
+                Fields.Text(p, "runId", 64),
+                Fields.Number(p, "offset", 0)
+            ),
+            "memory/forget" => db.ForgetMemory(
+                Owner,
+                Id(p, "runId"),
+                Fields.Number(p, "expectedRevision", -1)
+            ),
+            "memory/save" => db.SaveMemory(
+                Owner,
+                Id(p, "runId"),
+                Fields.Text(p, "text", 2048) ?? throw new ApiError(422, "missing_text"),
+                Fields.Number(p, "expectedRevision", -1)
+            ),
+            _ => throw new RpcError(-32601, "method_not_found"),
+        };
 
     private async Task<object?> SessionRequest(string method, JsonElement p)
     {
@@ -736,6 +761,9 @@ file static class RpcWire
         ["resource/list"] = [],
         ["workflow/list"] = [],
         ["run/list"] = [],
+        ["memory/search"] = ["query", "runId", "offset"],
+        ["memory/forget"] = ["runId", "expectedRevision"],
+        ["memory/save"] = ["runId", "text", "expectedRevision"],
         ["session/list"] = ["archived"],
         ["session/rename"] = ["sessionId", "title"],
         ["session/archive"] = ["sessionId", "archived"],

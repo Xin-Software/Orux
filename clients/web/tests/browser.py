@@ -17,7 +17,7 @@ import subprocess
 import tempfile
 import time
 from urllib.request import urlopen
-from session_browser import create_session
+from session_browser import check_memory, create_session
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -1260,6 +1260,16 @@ def main():
         expect(page.locator(".turn").last).to_contain_text("cancelled")
         expect(page.locator(".turn").first).to_contain_text("uncertain")
         expect(proceed).to_have_count(0)
+        if not (args.without_topology or args.without_model_prompts):
+            check_memory(page, "chat-test")
+            page.get_by_role("button", name="Start workflow", exact=True).click()
+            expect(page.locator(".turn").last).to_contain_text("completed", timeout=15000)
+            page.get_by_role("link", name="Execution details").last.click()
+            page.get_by_role("link", name="Inspect messages").last.click()
+            prompt = page.locator("#model-prompt")
+            expect(prompt).to_contain_text("Use local time for incident reports.")
+            expect(prompt).not_to_contain_text("Use UTC")
+            expect(prompt).not_to_contain_text("Cancel this message")
         assert not errors, errors
         assert api_token not in page.content() and local_token not in page.content()
         print("Author, validate, publish, submit, approve and inspect passed")

@@ -77,6 +77,7 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 			workflow["hasMoreExecutions"] = recent.NextCursor != ""
 		}
 	case "sessions":
+		p.OperatorMemory = slices.Contains(s.Caps.Features, "operator-memory")
 		p.SharedSessions = slices.Contains(s.Caps.Features, "shared-sessions")
 		if id == "" && q.Get("tool") == "" {
 			p.Archived = q.Get("archived") == "true"

@@ -266,6 +266,7 @@ public sealed partial class RunStore
                         FROM local_calls WHERE run=t.id AND tool=$2 ORDER BY rowid DESC LIMIT 32
                     ) ORDER BY position
                 )), (SELECT reason FROM reasons WHERE run=t.id)
+                ,(SELECT revision FROM operator_memories WHERE run=t.id)
                 FROM (SELECT rowid AS position,id,prompt,result,state,version FROM runs
                     WHERE session=$0 AND owner=$1 ORDER BY rowid DESC LIMIT 16) t ORDER BY position
                 """,
@@ -276,6 +277,7 @@ public sealed partial class RunStore
                     return new
                     {
                         runId = r.GetString(0),
+                        memoryRevision = r.IsDBNull(9) ? 0 : r.GetInt64(9),
                         prompt = r.GetString(1),
                         hasTypedResult = typed,
                         result = typed ? (object)JsonSerializer.Deserialize<JsonElement>(result!)

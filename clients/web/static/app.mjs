@@ -1,3 +1,4 @@
+import { memoryDialog } from "./memory.mjs";
 import { Graph } from "./graph.mjs";
 import { editor, canvas, rpc, typeAdministration, responseFields } from "./editor.mjs";
 let workspace;
@@ -349,6 +350,7 @@ document.addEventListener("click", (e) => {
       syncWorkspace(dialog.querySelector("[name=environmentId]"));
     }
     dialog.showModal();
+    if (dialog.id === "memory") memoryDialog(dialog, opener);
   }
   if (e.target.matches("[data-close-session]")) e.target.closest("dialog").close();
   if (e.target.matches("[data-next-step]"))

@@ -63,6 +63,28 @@ If the server disables or expires evidence, the session cannot show the saved co
 
 ![The expanded pwd command shows the working directory and exit code.](images/shell.png)
 
+## Reuse a note across sessions
+
+All authenticated clients on this server can read and edit operator memory.
+Keep credentials and private information out of notes.
+
+1. Select the bookmark beside your message.
+2. Edit **Memory text** to keep only the information you need.
+3. Select **Save memory**.
+4. Open another session with a text input.
+5. Select **Operator memory** beside **Switch session**.
+6. Enter a phrase in **Search memories**.
+7. Select **Search**.
+8. Select **Insert into message**.
+9. Review the message before you send it.
+
+![Operator memory shows the source execution and controls to edit, insert or forget a note.](images/operator-memory.png)
+
+Orux keeps one note per execution. **Source execution** opens the original run.
+**Edit** changes the saved note. **Forget** removes the note and its revisions.
+The original transcript, execution records, backups and messages that already contain the text remain.
+Workflows receive a note only when you include it in their input.
+
 ## Find or organise your sessions
 
 **Sessions** shows the 10 newest sessions first. Each row shows the latest run’s workflow, start time and state.

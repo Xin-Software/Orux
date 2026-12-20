@@ -133,6 +133,25 @@ Disabled or expired evidence leaves the command and output unavailable.
 
 session/attach accepts sessionId, name and text for a workspace-agent session. Attachments are bounded to 32 files and 8 KiB per file; identical content can be submitted again. All authenticated clients can access session data.
 
+### Operator memory
+
+The `operator-memory` capability enables these JSON-RPC methods.
+Every authenticated management client can read and change these notes.
+Each execution can have one note. The execution ID identifies the source.
+
+| Method | Parameters | Result |
+|---|---|---|
+| `memory/save` | `runId`, `expectedRevision`, nonblank `text` up to 2048 UTF-16 units | The server returns `runId` and the new `revision`. |
+| `memory/search` | Optional `runId`, literal phrase `query` up to 256 UTF-16 units and nonnegative `offset` | The server returns up to 25 `items` and a `nextOffset` when more results exist. |
+| `memory/forget` | `runId` and `expectedRevision` | The server removes all note revisions and returns `runId` and the new `revision`. |
+
+Each item includes `runId`, `sessionId`, `revision`, `text` and the UTC revision timestamp `created`.
+SQLite FTS5 matches sequences of words. Empty queries list recent revisions first.
+Use the current `memoryRevision` from `session/transcript` when saving a note.
+The first save expects zero. Forgetting advances the revision to prevent stale writes.
+A stale edit returns `memory_conflict`. Refresh the source before editing again.
+Forgetting leaves transcripts, execution records and existing backups intact.
+
 ### Workflow management
 
 Call `workflow/manage/{action}` over JSON-RPC or POST the same JSON parameters to `/v1/workflows/manage/{action}`. The workflow catalog contains published definitions. Drafts, test sessions and revision history belong to the service.
