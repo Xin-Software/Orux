@@ -57,9 +57,52 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
             case "brain/history":
                 return History(data, grant);
             default:
-                return Contexts(method, data);
+                return await DiscoveryManagement(method, data);
         }
         return store.BrainStatus();
+    }
+
+    private async Task<object> DiscoveryManagement(string method, JsonElement data)
+    {
+        switch (method)
+        {
+            case "brain/sources":
+                Fields.Object(data);
+                return store.References();
+            case "brain/source":
+                Fields.Object(data, "id", "revision", "enabled");
+                if (!data.TryGetProperty("enabled", out JsonElement enabled)
+                    || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    throw new ApiError(422, "invalid_reference");
+                return store.ApproveReference(
+                    Fields.Key(Required(data, "id", 128)),
+                    Fields.Number(data, "revision", 0),
+                    enabled.GetBoolean()
+                );
+            case "brain/discovery":
+                Fields.Object(data, "offset");
+                return store.DiscoveryStatus(Fields.Number(data, "offset", 0));
+            case "brain/discovery-install":
+                return await InstallDiscovery(data);
+            case "brain/discovery-activate":
+                Fields.Object(data, "workflow", "version", "hourly");
+                return store.InstallDiscovery(
+                    Required(data, "workflow", 64),
+                    Required(data, "version", 100),
+                    Fields.Number(data, "hourly", 24)
+                );
+            case "brain/discovery-control":
+                Fields.Object(data, "action", "id", "hourly");
+                return store.ControlDiscovery(
+                    Required(data, "action", 16),
+                    Fields.Text(data, "id", 64),
+                    Fields.Number(data, "hourly", -1)
+                );
+            case "brain/resources":
+                return store.BrainResources(data);
+            default:
+                return Contexts(method, data);
+        }
     }
 
     private object Contexts(string method, JsonElement data)

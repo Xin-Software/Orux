@@ -22,9 +22,10 @@ def settled(api, key, expected):
     raise AssertionError(item)
 
 
-def callable_prediction(root):
+def callable_prediction(root, invalid=False):
     from callable_brain import call
     review = []
+    repairs = []
 
     def chat(request):
         messages = request["messages"]
@@ -35,8 +36,15 @@ def callable_prediction(root):
             assert json.loads(receipt["value"])["id"] == "planned"
             return dict(role="assistant", content="Waiting")
         turn = json.loads(messages[-1]["content"])
-        if turn.get("stage") == "prediction":
-            review.append(turn["obligation"])
+        if turn.get("stage") in ("prediction", "correction"):
+            if turn["stage"] == "prediction":
+                review.append(turn["obligation"])
+                if invalid:
+                    return dict(role="assistant", content="Maybe")
+            else:
+                assert not request.get("tools")
+                repairs.append(turn["reason"])
+                assert turn["obligation"] == review[0]
             result = dict(evaluation="contradicted", explanation="Build failed")
             return dict(role="assistant", content=json.dumps(result))
         if turn["eventId"] == "start":
@@ -56,6 +64,7 @@ def callable_prediction(root):
             final = settled(api, "planned", "contradicted")
             assert final["promise"] == first["promise"] and not final["delivery"]
             assert len(review) == 1 and review[0]["observation"]["eventId"] == "result"
+            assert repairs == (["invalid_prediction_output"] if invalid else [])
 
 
 def late(root):
@@ -81,6 +90,7 @@ def late(root):
     with provider(root, respond=respond) as (config, _):
         with host(root, True, configuration=config) as api:
             api("brain/setup", template="sequential", **SETUP)
+            assert api("brain/discovery-install")["paused"]
             api("brain/focus", conversationId="original", contextId="builds", objective="Build")
             send(api, "deadline", "Predict success")
             proposal = dict(objective="Check build", criteria="Tests passed",
@@ -102,6 +112,9 @@ def late(root):
             assert result["reconsiderationRunId"] != original["reviewRunId"]
             assert len(api("brain/history", conversationId="original")) == 2
             assert len(seen) == 2 and seen[1]["eventId"] == "build", seen
+            late_item, = [q for q in api("brain/discovery")["items"] if q["reason"] == "observation"]
+            assert late_item["origin"] == "deadline" and late_item["subject"] == "builds"
+            assert late_item["state"] == "pending"
             for name in ("Passed", "Withdrawn", "Invalid"):
                 api("brain/promise", id=name, sourceEventId="deadline",
                     promise=dict(proposal, eventId=name + "-result"))
@@ -274,12 +287,43 @@ def interruption(root, admitted):
             assert (root / "ready").read_text() == "once\n"
 
 
+def final_command(root):
+    """A local Shell result returns inside the same agent turn, without a workflow resume."""
+    from callable_brain import call
+    from learning_loop import service
+
+    class Probe:
+        requests = []
+
+        def chat(self, request):
+            self.requests.append(request)
+            if len(self.requests) <= 7:
+                return call("recall", query="unrelated")
+            if len(self.requests) == 8:
+                return call("shell", command="printf observed")
+            return dict(role="assistant", content="Complete")
+
+    probe = Probe()
+    with service(root, "host", probe, True, template=None) as (api, _):
+        receipt = send(api, "last", "Inspect")
+        assert receipt["reply"] == "Complete"
+        assert len(probe.requests) == 9
+        final = probe.requests[-1]
+        assert "observed" in final["messages"][-1]["content"]
+        assert not final.get("tools")
+        assert len(api("execution/tools", executionId=receipt["runId"])["items"]) == 8
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         callable_prediction(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
+        callable_prediction(Path(folder), True)
+    with tempfile.TemporaryDirectory() as folder:
         late(Path(folder))
     if sys.platform == "linux" and os.getuid():
+        with tempfile.TemporaryDirectory() as folder:
+            final_command(Path(folder))
         with tempfile.TemporaryDirectory() as folder:
             actions(Path(folder), "host")
         for accepted in (False, True):

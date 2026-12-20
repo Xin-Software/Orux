@@ -19,6 +19,7 @@ internal sealed class GuardedClient(
     Action<ChatOptions>? configure = null
 ) : DelegatingChatClient(client)
 {
+    internal IBrainGuidance? Brain { get; set; }
     internal ExecutionPreviews? Previews { get; set; }
     internal JsonElement? ResponseSchema { get; set; }
     internal bool CompactHistory { get; set; }
@@ -64,14 +65,15 @@ internal sealed class GuardedClient(
         catch (Exception ex)
         {
             string reason = ProviderFailure.Reason(ex, cancellationToken);
+            double elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             if (reason == "provider_access_denied")
             {
                 // The provider rejected authentication before model work could start.
-                store.Settle(run, attempt, 0, 0, finish: reason);
+                store.Settle(run, attempt, 0, 0, elapsedMs: elapsed, finish: reason);
                 store.SetReason(run, reason);
                 throw new InvalidOperationException(reason);
             }
-            store.Settle(run, attempt, null, null);
+            store.Settle(run, attempt, null, null, elapsedMs: elapsed, finish: reason);
             store.SetReason(run, reason);
             throw new InvalidOperationException("provider_outcome_uncertain");
         }
@@ -91,6 +93,13 @@ internal sealed class GuardedClient(
 
     private void ConfigureLimits(ChatOptions options)
     {
+        // A registered tool can return inside one agent turn without resuming the workflow.
+        // Check each provider request. Tool admission independently enforces the tree limit.
+        if (options.Tools is { Count: > 0 } && Brain?.ToolBudgetSpent(run) == true)
+        {
+            options.Tools = null;
+            options.ToolMode = null;
+        }
         if (temperature.HasValue)
             options.Temperature = temperature;
         if (disableReasoningWithTools
@@ -342,6 +351,7 @@ internal sealed class RequestAdmission(
             store.SetReason(
                 run,
                 ex.Message is "provider_call_limit" or "usage_uncertain"
+                    or "discovery_request_limit"
                     ? ex.Message
                     : "budget_exhausted"
             );

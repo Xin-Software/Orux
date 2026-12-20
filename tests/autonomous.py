@@ -86,6 +86,37 @@ def scripted(turn, replies):
     return dict(content="Published")
 
 
+def citations(documents, proposal):
+    """Only structured references from a conclusion can demonstrate comparison."""
+    sources = proposal.get("sources")
+    if not isinstance(sources, list):
+        sources = []
+    links = proposal.get("links")
+    if not isinstance(links, list):
+        links = []
+    linked = [link.get("id") for link in links if isinstance(link, dict)]
+    batch = []
+    for doc in documents:
+        if not isinstance(doc, dict) or not {"id", "revision"} <= doc.keys():
+            continue
+        events = doc.get("evidenceEvents") or []
+        chosen = events if doc["id"] in linked else [e for e in events if e in sources]
+        if not proposal.get("finding"):
+            chosen = []
+        batch.append(dict(id=doc["id"], revision=doc["revision"], sources=events,
+                          cited=bool(chosen), citedSources=chosen))
+    return batch
+
+
+def compared(comparisons):
+    for batch in comparisons:
+        first, second = ({d["id"] for d in batch if key in d["citedSources"]}
+                         for key in ("first", "second"))
+        if first and second and len(first | second) >= 2:
+            return True
+    return False
+
+
 class Trace:
     def __init__(self, live):
         self.live = live
@@ -96,14 +127,19 @@ class Trace:
         self.models = 0
         self.comparisons = []
 
+    def answer(self, request, turn, replies):
+        return decide(request, self.usage) if self.live else scripted(turn, replies)
+
     def chat(self, request):
         self.models += 1
+        boundary = self.models
         event = None
         try:
             messages = request["messages"]
             turn = parse(next(m["content"] for m in reversed(messages) if m["role"] == "user"))
             event = turn.get("eventId", "comparison")
             replies = {}
+            documents = []
             for m in messages:
                 if m["role"] != "tool":
                     continue
@@ -111,13 +147,12 @@ class Trace:
                 result = parse(m["content"])
                 replies[entry["tool"]] = result
                 entry["result"] = m["content"]
-            answer = decide(request, self.usage) if self.live else scripted(turn, replies)
+                entry["delivered"].append(boundary)
+                if entry["tool"] == "recall":
+                    documents.extend(result.get("documents") or [])
+            answer = self.answer(request, turn, replies)
             if "topic" in turn and "documents" in turn:
-                text = answer.get("content", "")
-                self.comparisons.append([
-                    dict(id=d["id"], revision=d["revision"], sources=d["evidenceEvents"],
-                         cited=d["id"] in text or any(key in text for key in d["evidenceEvents"]))
-                    for d in turn["documents"]])
+                self.comparisons.append(citations(turn["documents"], parse(answer.get("content") or "")))
             for item in answer.get("tool_calls", []):
                 fn = item["function"]
                 args = json.loads(fn["arguments"])
@@ -128,7 +163,9 @@ class Trace:
                         return dict(role="assistant", content="Command outside fixture scope.")
                     if match[1]:
                         json.loads(match[1])
-                entry = dict(event=event, tool=fn["name"], args=args)
+                if fn["name"] == "encode" and documents:
+                    self.comparisons.append(citations(documents, args))
+                entry = dict(event=event, tool=fn["name"], args=args, proposed=boundary, delivered=[])
                 self.trace.append(entry)
                 self.calls[item["id"]] = entry
             return dict(role="assistant", **answer)
@@ -141,7 +178,7 @@ class Trace:
             return dict(role="assistant", content="Probe stopped.")
 
     def record(self, api, event, mode):
-        actions, sources, retrieved = [], [], False
+        actions = []
         receipt, = api("brain/history", conversationId=event, eventId=event)
         run = receipt["runId"]
         tools = api("execution/tools", executionId=run)["items"]
@@ -160,19 +197,17 @@ class Trace:
             error = result.get("error") or (result.get("failure") or {}).get("code")
             if error:
                 rejected.append(dict(tool=entry["tool"], error=error))
-        for entry in selected:
-            raw = entry.get("result", "")
-            if entry["tool"] == "shell":
-                break
-            if mode in raw:
-                retrieved = True
-                sources.append(entry["tool"])
+        action = next((e["proposed"] for e in selected if e["tool"] == "shell"), None)
+        available = [e for e in selected if e["tool"] in ("attend", "recall", "investigate")
+                     and mode in e.get("result", "")]
+        sources = [e["tool"] for e in available if action in e["delivered"]]
         return dict(runId=run, state=receipt["state"],
-                    proposals=[dict(tool=e["tool"], arguments=e["args"]) for e in selected],
+                    proposals=[dict(tool=e["tool"], arguments=e["args"], proposed=e["proposed"],
+                                    delivered=e["delivered"]) for e in selected],
                     receipts=[dict(id=t["id"], status=t["status"]) for t in tools],
                     actions=actions, tools=[e["tool"] for e in selected],
                     rejected=rejected,
-                    retrieved=retrieved, sources=sources,
+                    available=bool(available), retrieved=bool(sources), sources=sources,
                     applied=bool(actions and actions[0]["exit"] == 0),
                     corrected=bool(actions and actions[0]["exit"] and actions[-1]["exit"] == 0))
 
@@ -211,9 +246,7 @@ def score(events, initial, accumulated, revised, mode, changed, comparisons):
         evaluation=any(p["evaluation"] == "contradicted" for p in forecasts),
         persisted=any("first" in d["sources"] and mode in json.dumps(d["payload"]) for d in initial),
         accumulation=all(any(key in d["sources"] for d in accumulated) for key in ("first", "second")),
-        comparison=any({"first", "second"} <= {source for doc in batch if doc["cited"]
-                                               for source in doc["sources"]}
-                       for batch in comparisons),
+        comparison=compared(comparisons),
         synthesis=bool(knowledge), retrieval=later["retrieved"], application=later["applied"],
         control=bool(events["control"]["actions"] and not events["control"]["applied"]),
         adaptation=events["change"]["corrected"],
@@ -280,6 +313,7 @@ def exercise(root, profile, live, report, trace, control):
         execute("second", mode, 2)
         accumulated = report["accumulated"] = snapshot(api)
         comparisons = list(trace.comparisons)
+        report["consolidateRequested"] = any(e["tool"] == "consolidate" for e in trace.trace)
         report["phase"] = "intervening_task"
         assert response(api, "garden", "garden", "Acknowledge the seed shipment.")["state"] == "handled"
         report["retired"] = [item["id"] for item in api("brain/contexts")]

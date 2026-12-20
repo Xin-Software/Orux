@@ -1,3 +1,4 @@
+import { discovery } from "./discovery.mjs";
 import { el, rpc } from "./editor.mjs";
 import { brainOperator } from "./brain-operator.mjs";
 
@@ -9,6 +10,7 @@ export function brain(root, base, signal) {
   const conversation = thread || crypto.randomUUID();
   const call = (action, data) => rpc(base, "brain-" + action, data);
   if (history) brainOperator(panel, base, conversation, call, signal);
+  discovery(panel, base, call, signal);
   function report(error) {
     alert.textContent = error.message;
     alert.hidden = false;

@@ -1,0 +1,181 @@
+using System.Text.Json;
+using Orux.Core;
+
+namespace Orux.Persistence.Sqlite;
+
+public sealed partial class RunStore
+{
+    private BrainRevision? DiscoveryRevision() =>
+        writer.Scalar("SELECT revision FROM discovery_config") is string json
+            ? JsonSerializer.Deserialize<BrainRevision>(json) : null;
+
+    internal object DiscoveryStatus(long offset = 0)
+    {
+        lock (writer.Sync)
+        {
+            if (DiscoveryRevision() is not { } active)
+                return new { configured = false };
+            int hourly = Convert.ToInt32(writer.Scalar("SELECT hourly FROM discovery_config"));
+            return new
+            {
+                configured = true,
+                active.Workflow,
+                active.Version,
+                paused = writer.Scalar("SELECT paused FROM discovery_config") is 1L,
+                hourly,
+                budgetAvailable = DiscoveryBudgetAvailable(hourly),
+                overflow = writer.Scalar("SELECT overflow FROM discovery_config"),
+                items = writer.Rows(
+                    """
+                    SELECT id,origin,reason,subject,reference,revision,parent,state,
+                        attempts,run,detail,created,due FROM discovery_items
+                    ORDER BY state IN ('running','pending','failed','uncertain') DESC,
+                        rowid DESC LIMIT 32 OFFSET $0
+                    """,
+                    r => new
+                    {
+                        id = r.GetString(0),
+                        origin = r.GetString(1),
+                        reason = r.GetString(2),
+                        subject = Text(r, 3),
+                        reference = Text(r, 4),
+                        revision = r.GetInt64(5),
+                        parent = Text(r, 6),
+                        state = r.GetString(7),
+                        attempts = r.GetInt32(8),
+                        runId = Text(r, 9),
+                        detail = Text(r, 10),
+                        created = r.GetInt64(11),
+                        due = r.GetInt64(12),
+                    },
+                    Math.Max(0, offset)
+                ),
+            };
+        }
+    }
+
+    internal object InstallDiscovery(string workflow, string version, long hourly)
+    {
+        if (hourly is < 0 or > 1000)
+            throw new ApiError(422, "invalid_discovery_budget");
+        writer.Write(
+            () =>
+            {
+                RequireBrain();
+                if (Catalog.DesignFor(version) is not { } graph || graph.Id != workflow
+                    || !DiscoveryAllowed(graph, []))
+                    throw new ApiError(422, "unsafe_discovery_workflow");
+                BrainRevision revision = DiscoveryRevision() is { } prior
+                    && prior.Version == version
+                    ? prior : PinBrain(workflow, version, "none");
+                return writer.Exec(
+                    """
+                    INSERT INTO discovery_config(singleton,revision,paused,hourly) VALUES(1,$0,1,$1)
+                    ON CONFLICT(singleton) DO UPDATE SET
+                        revision=excluded.revision,paused=1,hourly=excluded.hourly
+                    """,
+                    JsonSerializer.Serialize(revision),
+                    hourly
+                );
+            }
+        );
+        discoveryReady.TrySetResult();
+        return DiscoveryStatus();
+    }
+
+    private static readonly HashSet<string> DiscoveryMethods =
+    [
+        "discovery", "investigate", "retrieve", "remember", "encode", "define", "compare",
+        "history", "interest", "signal", "explore", "research",
+    ];
+
+    private static readonly HashSet<string> DiscoveryActivities =
+    [
+        "Workflow Input", "Managed Agent", "Managed Inference", "Call workflow", "Return",
+        "Branch", "Transform",
+    ];
+
+    internal static bool DiscoveryMethod(string method) => DiscoveryMethods.Contains(method);
+
+    private bool DiscoveryAllowed(WorkflowDesign graph, HashSet<string> seen) =>
+        graph.Rows.All(
+            row => DiscoveryActivity(row) && Bindings(row).All(key => DiscoveryCall(key, seen))
+        );
+
+    private bool DiscoveryCall(string key, HashSet<string> seen)
+    {
+        if (!Catalog.TryCallable(key, out CallableWorkflow? target))
+            return false;
+        return !seen.Add(target.Version) || Catalog.DesignFor(target.Version) is { } child
+            && DiscoveryAllowed(child, seen);
+    }
+
+    private static bool DiscoveryActivity(WorkflowRow row)
+    {
+        if (row.BrainShell || row.ChildSessions?.Count > 0 || row.FromFile)
+            return false;
+        if (row.Kind == "Agent records")
+            return row.Configuration?.TryGetValue("method", out JsonElement method) == true
+                && method.GetString() is string name && DiscoveryMethod(name);
+        return DiscoveryActivities.Contains(row.Kind);
+    }
+
+    private void ReleaseDiscovery(string id)
+    {
+        if (writer.Scalar(
+            "SELECT run FROM discovery_items WHERE id=$0 AND state='uncertain'",
+            id
+        ) is not string run)
+            return;
+        if (Get("local", run).SessionId is string session && BlockingRun("local", session) == run)
+            ReleaseBlocker("local", session, run);
+    }
+
+    internal object ControlDiscovery(string action, string? id, long hourly)
+    {
+        writer.Write(
+            () =>
+            {
+                if (DiscoveryRevision() == null)
+                    throw new ApiError(409, "discovery_not_installed");
+                if (action == "discard" && id != null)
+                    ReleaseDiscovery(id);
+                int changed = action switch
+                {
+                    "pause" or "resume" => writer.Exec(
+                        "UPDATE discovery_config SET paused=$0",
+                        action == "pause" ? 1 : 0
+                    ),
+                    "budget" when hourly is >= 0 and <= 1000 => writer.Exec(
+                        "UPDATE discovery_config SET hourly=$0",
+                        hourly
+                    ),
+                    "discard" => writer.Exec(
+                        """
+                        UPDATE discovery_items SET state='discarded',interest=NULL
+                        WHERE id=$0 AND state IN ('pending','failed','uncertain')
+                        """,
+                        id
+                    ),
+                    "retry" => writer.Exec(
+                        """
+                        UPDATE discovery_items SET state='pending',due=unixepoch(),attempts=0
+                        WHERE id=$0 AND state='failed'
+                        AND NOT EXISTS(SELECT 1 FROM discovery_signals WHERE item=$0)
+                        AND NOT EXISTS(SELECT 1 FROM discovery_items WHERE parent=$0)
+                        AND NOT EXISTS (
+                            SELECT 1 FROM learning_receipts WHERE activation=' discovery '||$0)
+                        """,
+                        id
+                    ),
+                    _ => throw new ApiError(422, "invalid_discovery_action"),
+                };
+                if (changed == 0)
+                    throw new ApiError(409, "discovery_conflict");
+                writer.AfterCommit(Wake);
+                return changed;
+            }
+        );
+        return DiscoveryStatus();
+    }
+}

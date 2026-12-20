@@ -987,13 +987,18 @@ file sealed class BrainWorker(RunStore store, ILogger<BrainWorker> log) : IExecu
         try
         {
             if (store.Catalog.Activities.ContainsKey("Managed Agent"))
-                input = store.NextBrainActivation();
+                input = store.NextBrainActivation() ?? store.NextDiscovery();
             if (input != null)
                 ExecutionRoutes.DispatchBrain(store, input);
         }
         catch (ApiError error)
         {
-            if (error.Message is not ("brain_changed" or "capacity"))
+            if (input?.BrainEvent is string id && RunStore.IsDiscovery(id))
+            {
+                if (error.Message is not ("brain_changed" or "capacity"))
+                    store.FailDiscovery(id, error.Message);
+            }
+            else if (error.Message is not ("brain_changed" or "capacity"))
                 store.RejectBrainEvent(input?.BrainEvent, error.Message);
         }
         catch (Exception error)

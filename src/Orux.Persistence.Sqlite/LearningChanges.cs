@@ -144,6 +144,7 @@ public sealed partial class RunStore
             JsonSerializer.Serialize(sources),
             batch
         );
+        OfferFinding(item, document);
         return document with { EvidenceEvents = sources };
     }
 

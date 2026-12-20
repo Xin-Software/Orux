@@ -146,19 +146,21 @@ public sealed partial class RunStore
 
     /// <summary>Releases an uncertain execution without replaying or settling it.</summary>
     public Run ContinueSession(string owner, string session, string run) => writer.Write(
-        () =>
-        {
-            if (BlockingRun(owner, session) != run)
-                throw new ApiError(409, "session_blocker_changed");
-            if (CheckoutTree(run).Any(
-                member => member.Busy || !IsTerminal(member.State) || Active.HasOperation(member.Id)
-            ))
-                throw new ApiError(409, "execution_still_active");
-            ReleaseCheckout(run);
-            RetireContexts(run);
-            return Get(owner, run);
-        }
+        () => ReleaseBlocker(owner, session, run)
     );
+
+    private Run ReleaseBlocker(string owner, string session, string run)
+    {
+        if (BlockingRun(owner, session) != run)
+            throw new ApiError(409, "session_blocker_changed");
+        if (CheckoutTree(run).Any(
+            member => member.Busy || !IsTerminal(member.State) || Active.HasOperation(member.Id)
+        ))
+            throw new ApiError(409, "execution_still_active");
+        ReleaseCheckout(run);
+        RetireContexts(run);
+        return Get(owner, run);
+    }
 
     /// <summary>Updates the title or archived status of a session.</summary>
     public RunSession LabelSession(

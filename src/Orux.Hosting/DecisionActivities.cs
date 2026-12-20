@@ -29,6 +29,9 @@ internal static class DecisionActivities
         elsa.AddWorkflowActivity<ValidateJudgement>(
             Descriptor("Validate judgement", "valid", "invalid")
         );
+        elsa.AddWorkflowActivity<ValidateSettlement>(
+            Descriptor("Validate settlement", "valid", "invalid")
+        );
         elsa.Services.AddSingleton<RecordOperations>();
         elsa.Services.AddSingleton<ProcedureChanges>();
     }

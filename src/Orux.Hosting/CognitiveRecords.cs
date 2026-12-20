@@ -25,6 +25,10 @@ internal sealed partial class RecordOperations
                 );
             }
             view["discoveries"] = JsonSerializer.SerializeToNode(store.PendingDiscoveries(item));
+            view["attentionSignals"] = JsonSerializer.SerializeToNode(
+                store.DiscoverySignals(item),
+                JsonSerializerOptions.Web
+            );
         }
         foreach (string key in view.Where(
             pair => pair.Value is null or JsonArray { Count: 0 }
@@ -56,18 +60,16 @@ internal sealed partial class RecordOperations
         );
     }
 
-    private async Task<string> Settle(BrainReceipt item, string input)
+    private async Task<string> Settle(BrainReceipt item, string input, string kind)
     {
-        if (store.StimulusKind(item) == "prediction")
+        try
         {
-            (string decision, string status) = await DecisionContracts.Judgement(
-                input,
-                store.HasObservation(item)
-            );
-            return status == "valid" ? decision
-                : """{"disposition":"failed","reason":"invalid_prediction_output"}""";
+            return await ValidateSettlement.Check(store, item, input, kind);
         }
-        return await Learn(item, input, false, true);
+        catch (ApiError error)
+        {
+            return Encode(new { disposition = "failed", reason = error.Message });
+        }
     }
 
     private async Task<string> Capability(
@@ -80,34 +82,43 @@ internal sealed partial class RecordOperations
         CancellationToken cancellation
     )
     {
-        if (method == "orient")
-            return Orient(item, settings);
-        if (method == "settle")
-            return await Settle(item, input);
         try
         {
+            if (method == "research")
+                return Encode(store.Research(run, item, input));
+            if (method is "remember" or "encode" or "define")
+                return Encode(documents.PersonalChange(item, run, method, input));
             JsonObject request = Object(input);
-            return method switch
-            {
-                "attend" => Attend(item, settings, request),
-                "investigate" => Encode(store.Investigate(item, request)),
-                "remember" or "encode" or "define" =>
-                    Encode(documents.PersonalChange(item, run, method, input)),
-                "compact" or "retire" =>
-                    Encode(store.ManageFocus(item, request, method == "retire")),
-                "compare" => Encode(store.RelatedExperiences(item, request)),
-                "forecast" => DecisionContracts.Evidence(store.ActivationView(item), true),
-                "predict" => Encode(
-                    store.Predict(item.RunId!, JsonSerializer.SerializeToElement(request))
-                ),
-                "retrieve" =>
-                    await Recall(item, settings, request, evidenceOrder, cancellation, true),
-                _ => throw new ApiError(422, "invalid_record_method"),
-            };
+            if (method == "retrieve")
+                return await Recall(item, settings, request, evidenceOrder, cancellation, true);
+            return InvokeRecordTool(run, item, settings, method, request);
         }
         catch (ApiError e) when (e.Message != "invalid_record_method")
         {
             return Encode(new { error = e.Message });
         }
     }
+
+    private string InvokeRecordTool(
+        string run,
+        BrainReceipt item,
+        BrainSettings settings,
+        string method,
+        JsonObject request
+    ) => method switch
+    {
+        "interest" => Encode(store.RequestInterest(item, request)),
+        "signal" => Encode(store.Signal(item, request)),
+        "explore" => Encode(store.Explore(run, item, request)),
+        "attend" => Attend(item, settings, request),
+        "investigate" => Encode(store.Investigate(item, request)),
+        "compact" or "retire" =>
+            Encode(store.ManageFocus(item, request, method == "retire")),
+        "compare" => Encode(store.RelatedExperiences(item, request)),
+        "forecast" => DecisionContracts.Evidence(store.ActivationView(item), true),
+        "predict" => Encode(
+            store.Predict(item.RunId!, JsonSerializer.SerializeToElement(request))
+        ),
+        _ => throw new ApiError(422, "invalid_record_method"),
+    };
 }

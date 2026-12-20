@@ -474,6 +474,7 @@ public sealed partial class RunStore
             level,
             summary
         );
+        OfferReduction(id);
         CapacityChanged();
         if (level == "retired")
             writer.Exec(

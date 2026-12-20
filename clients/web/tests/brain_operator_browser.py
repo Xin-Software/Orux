@@ -308,6 +308,80 @@ def respond(turn):
     return turn["message"]
 
 
+def check_discovery(page, api, screenshots):
+    from discovery import until
+    from explore import collection
+
+    panel = page.locator("#brain-discovery")
+    def click(label):
+        panel.get_by_role("button", name=label, exact=True).click()
+
+    def capture(name):
+        if screenshots:
+            panel.screenshot(path=screenshots / ("discovery-" + name + ".png"))
+
+    panel.locator(":scope > summary").click()
+    expect(panel.locator("[data-install]")).to_be_visible()
+    capture("install")
+    click("Install Discovery")
+    expect(panel.locator("[data-state]")).to_contain_text("Paused")
+    version = api("brain/discovery")["version"]
+    panel.get_by_text("Workflow and limits").click()
+    panel.get_by_label("Requests per hour").fill("0")
+    click("Apply limit")
+    expect(panel.locator("[data-state]")).to_contain_text("0 requests")
+    click("Resume Discovery")
+    expect(panel.locator("[data-state]")).to_contain_text("Waiting for budget")
+    click("Review Discovery revision")
+    expect(panel.locator("[data-state]")).to_contain_text("Paused")
+    assert api("brain/discovery")["version"] == version
+    panel.get_by_label("Requests per hour").fill("12")
+    click("Apply limit")
+    expect(panel.locator("[data-state]")).to_contain_text("12 requests")
+    capture("limits")
+    panel.get_by_text("Workflow and limits").click()
+    for key in ("release", "seed"):
+        api("brain/send", conversationId="a", eventId=key, text="Review the packaging history.")
+        origin = wait(api, "a", key)
+    click("Refresh")
+    expect(panel.locator("[data-items]")).to_contain_text("release")
+    assert all(i["state"] == "pending" for i in api("brain/discovery")["items"])
+    panel.locator("article").filter(has_text="seed").get_by_text("Discard").click()
+    expect(panel.locator("[data-items]")).to_contain_text("discarded")
+    panel.get_by_text("Explore sources", exact=True).click()
+    reference = api("document/save", **collection(api, origin["runId"]), payload={"body": "Local handbook"})
+    panel.get_by_label("Document ID").fill(reference["id"])
+    panel.get_by_label("Revision", exact=True).fill("1")
+    click("Allow source")
+    expect(panel.locator("[data-sources]")).to_contain_text(reference["id"])
+    capture("sources")
+    click("Revoke")
+    expect(panel.locator("[data-sources]")).to_contain_text("No approved sources.")
+    panel.get_by_text("Explore sources", exact=True).click()
+    click("Resume Discovery")
+    until(lambda: any(i["state"] == "done" for i in api("brain/discovery")["items"]))
+    click("Pause Discovery")
+    expect(panel.locator("[data-state]")).to_contain_text("Paused")
+    panel.get_by_text("Item resource use").click()
+    expect(panel.locator("[data-items]")).to_contain_text("Reported tokens")
+    capture("queue")
+    panel.get_by_text("Resource use", exact=True).click()
+    expect(panel.locator("[data-runs]")).to_contain_text("orux-discovery")
+    panel.get_by_label("Layer").select_option("foreground")
+    expect(panel.locator("[data-runs]")).to_contain_text("orux-brain")
+    expect(panel.locator("[role=status]")).to_have_text("")
+
+
+def discovery_chat(request):
+    from callable_brain import call
+    message = request["messages"][-1]
+    if message["role"] != "tool":
+        turn = json.loads(message["content"])
+        if turn["stage"] == "operator":
+            return call("attend", contextId=turn["eventId"])
+    return dict(role="assistant", content="Done")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("web", type=Path)
@@ -316,10 +390,12 @@ def main():
     parser.add_argument("--learning", action="store_true")
     parser.add_argument("--host-profile", action="store_true")
     parser.add_argument("--callable", action="store_true")
+    parser.add_argument("--discovery", action="store_true")
     args = parser.parse_args()
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        configuration, requests = stack.enter_context(provider(root, respond=respond))
+        configuration, requests = stack.enter_context(provider(
+            root, respond=respond, chat=discovery_chat if args.discovery else None))
         if args.host_profile:
             import pwd
             project = root / "project"
@@ -361,10 +437,13 @@ def main():
             page.locator("#brain-setup").screenshot(path=args.screenshots / "brain-setup.png")
         template = page.get_by_label("Brain template")
         expect(template).to_have_value("callable")
-        if not args.callable:
+        if not args.callable and not args.discovery:
             template.select_option("sequential")
         with page.expect_navigation():
             page.get_by_role("button", name="Set up brain").click()
+        if args.discovery:
+            check_discovery(page, api, args.screenshots)
+            return
         if args.callable:
             check_library(page, api, args.screenshots)
             return

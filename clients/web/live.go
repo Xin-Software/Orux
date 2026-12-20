@@ -22,6 +22,13 @@ func (a *app) editorRPC(w http.ResponseWriter, r *http.Request) {
 	op := r.PathValue("action")
 	m := "workflow/manage/" + op
 	switch op {
+	case "brain-discovery", "brain-discovery-install", "brain-discovery-activate", "brain-discovery-control",
+		"brain-resources", "brain-source", "brain-sources":
+		if !slices.Contains(s.Caps.Features, "brain-discovery") {
+			http.Error(w, "Discovery is unavailable.", 409)
+			return
+		}
+		m = strings.Replace(op, "-", "/", 1)
 	case "brain-template", "brain-profile", "brain-setup", "brain-send", "brain-history", "brain-activate", "brain-disable", "brain-restore",
 		"brain-contexts", "brain-limits", "brain-focus", "brain-compact",
 		"brain-promises", "brain-evaluate", "brain-release",

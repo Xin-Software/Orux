@@ -35,8 +35,23 @@ internal sealed partial class WorkflowModel
                 throw new InvalidDataException("model_profile_unavailable");
             resources.DemandResource(run, "model", alias);
         }
-        GuardedClient profile =
-            models.Resolve(alias).Open(run, resources, accounting, row);
+        Model model = models.Resolve(alias);
+        GuardedClient profile = model.Open(run, resources, accounting, row);
+        ModelChoice choice = catalog.Models.Single(candidate => candidate.Id == alias);
+        db.BlockEvent(
+            run,
+            row.Id,
+            context.Id,
+            "inference.bound",
+            new
+            {
+                choice.Provider,
+                choice.Model,
+                choice.Revision,
+                maxOutputTokens = model.OutputLimit(row),
+                contextBytes = model.ContextLimit(row),
+            }
+        );
         profile.CompactHistory = row.History;
         return profile;
     }

@@ -18,7 +18,7 @@ COMMAND = "python3 total.py"
 
 def decide(request, usage=None):
     # Chat Completions rejects Luna function tools with low reasoning.
-    if not request.get("tools"):
+    if not request.get("tools") and not any(m.get("tool_calls") for m in request["messages"]):
         return dict(content=live(MODEL, request["messages"], usage))
     inputs = []
     for message in request["messages"]:
@@ -33,7 +33,7 @@ def decide(request, usage=None):
             inputs.append(dict(role=message["role"], content=message["content"]))
     # Responses otherwise normalises optional properties into required ones.
     tools = [dict(type="function", **{"strict": False, **tool["function"]})
-             for tool in request["tools"]]
+             for tool in request.get("tools", [])]
     body = dict(model=MODEL.model, input=inputs, tools=tools, store=False,
                 reasoning={"effort": MODEL.effort}, max_output_tokens=768)
     connection = HTTPSConnection("api.openai.com", timeout=115)

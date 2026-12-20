@@ -1,0 +1,58 @@
+{{ define "discovery" }}
+<details id="brain-discovery">
+  <summary>Discovery</summary>
+  <p role="status"></p>
+  <div class="tools">
+    <strong data-state>Loading…</strong>
+    <button type="button" data-refresh>Refresh</button>
+  </div>
+  <div data-setup hidden>
+    <p>Discovery can review retained work and update personal knowledge in the background. It has no Shell or direct messaging access.</p>
+    <p>Install the workflow and its dependencies in a paused state. Review the workflow before you resume it.</p>
+    <button type="button" data-install>Install Discovery</button>
+  </div>
+  <div data-configured hidden>
+    <div class="tools">
+      <a data-designer>Open Discovery workflow</a>
+      <button type="button" data-toggle></button>
+    </div>
+    <details>
+      <summary>Workflow and limits</summary>
+      <p>Active revision · <code data-revision></code></p>
+      <form data-budget method="post" class="tools">
+        <label>Requests per hour<input name="hourly" type="number" min="0" max="1000" required></label>
+        <button>Apply limit</button>
+      </form>
+      <p class="muted">Zero stops new background requests. A pause leaves current work running.</p>
+      {{ if .Author }}
+      <form data-activate method="post">
+        <label>Discovery workflow ID<input name="workflow" required maxlength="64"></label>
+        <label>Exact version<input name="version" maxlength="100" placeholder="Current published revision"></label>
+        <button>Review Discovery revision</button>
+      </form>
+      {{ end }}
+    </details>
+    <details data-collection>
+      <summary>Explore sources</summary>
+      <p>Allow read-only access to a specific non-personal document revision. A new revision requires separate approval.</p>
+      <form method="post" class="tools">
+        <label>Document ID<input name="id" required maxlength="128"></label>
+        <label>Revision<input name="revision" type="number" min="1" required></label>
+        <button>Allow source</button>
+      </form>
+      <div data-sources></div>
+    </details>
+    <div class="tools">
+      <h3>Work queue</h3>
+      <button type="button" data-previous>Previous</button>
+      <button type="button" data-next>Next</button>
+    </div>
+    <div data-items></div>
+  </div>
+  <details data-resources>
+    <summary>Resource use</summary>
+    <label>Layer<select><option value="discovery">Discovery</option><option value="foreground">Foreground</option></select></label>
+    <div data-runs></div>
+  </details>
+</details>
+{{ end }}

@@ -89,8 +89,34 @@ internal sealed partial class RecordOperations(
     )
     {
         (BrainReceipt item, BrainSettings settings, bool external) = store.Activation(run);
+        if (external && method == "settle")
+            return await Settle(item, input, "integration");
         if (external)
             return Integration(method, input, item, settings);
+        if (RunStore.IsDiscovery(item.EventId))
+        {
+            if (!RunStore.DiscoveryMethod(method))
+                throw new ApiError(403, "discovery_forbidden");
+            if (method is "discovery" or "history")
+                return Encode(store.DiscoveryView(item));
+        }
+        if (method == "orient")
+            return Orient(item, settings);
+        if (method == "settle")
+            return await Settle(item, input, store.StimulusKind(item));
+        return await ExecuteLocal(run, item, settings, method, input, evidenceOrder, cancellation);
+    }
+
+    private async Task<string> ExecuteLocal(
+        string run,
+        BrainReceipt item,
+        BrainSettings settings,
+        string method,
+        string input,
+        string evidenceOrder,
+        CancellationToken cancellation
+    )
+    {
         return method switch
         {
             "catalogue" => Catalogue(item, settings),
@@ -121,7 +147,7 @@ internal sealed partial class RecordOperations(
     {
         "catalogue" or "history" => "",
         "orient" or "recall" => store.IntegrationStimulus(item, settings.HistoryLimit),
-        "settle" or "learn" or "checkpoint" => input,
+        "learn" or "checkpoint" => input,
         _ => throw new ApiError(403, "forbidden"),
     };
 
@@ -223,7 +249,7 @@ internal sealed partial class RecordOperations(
             : await Search(request, cancellation);
         int turns = (int?)request["turns"] ?? settings.HistoryLimit;
         string order = (string?)request["evidenceOrder"] ?? evidenceOrder;
-        (string stimulus, _) = store.RecallStimulus(
+        (string stimulus, BrainEvidence[] sources) = store.RecallStimulus(
             item,
             query,
             matches,
@@ -247,7 +273,9 @@ internal sealed partial class RecordOperations(
                 procedures.Available(item),
                 WorkflowDesign.Json
             );
-        return evidence.ToJsonString();
+        string result = evidence.ToJsonString();
+        store.RecordRecall(item, result, sources);
+        return result;
     }
 
     private static void OrderEvidence(JsonObject evidence, string order)

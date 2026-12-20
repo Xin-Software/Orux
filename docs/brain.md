@@ -103,7 +103,9 @@ A command cannot change its own profile or approve another workflow.
 
 ## Follow a decision
 
-An empty inbox requires no model request.
+Use [Discovery controls](discovery-ui.md) to review background work and manage approved sources.
+
+An empty foreground inbox requires no foreground model request.
 The runtime admits one stimulus with its source, message, event ID, conversation, time and relevant operational records.
 Orux supplies protected instructions to the reasoning activities.
 The workflow decides which personal evidence to request.
@@ -119,7 +121,7 @@ For an ambiguous question the agent can consult two subjects, refine a search an
 Consultation leaves both histories unchanged.
 For a correction the agent can save a discovery before requesting a comparison.
 The discovery stays searchable if comparison fails.
-An empty inbox never starts consolidation.
+A pending [Discovery opportunity](discovery.md) can start background comparison when the foreground becomes idle.
 
 ## Change the decision policy
 
@@ -127,10 +129,11 @@ Edit **Reason and act** to change cognitive guidance.
 Keep identity, duties and personality in the setup instructions.
 The following tools accept typed objects and return the selected workflow outcome and a text value.
 Read the [published input contracts](../src/Orux.Hosting/Cognition) for optional fields.
-The agent can use all twelve tools with **No environment**.
+The agent can use these cognitive tools with **No environment**.
 
 | Workflow | Request | Result |
 | --- | --- | --- |
+| `interest` | Topic, motivation and optional questions | A durable [Discovery](discovery.md) queue ID when installed. |
 | `attend` | `contextId`, optional objective or `retain:false` | Recent subject history and selection for settlement. Use `consult` alone for inspection. |
 | `recall` | `query`, optional evidence order or type | Ranked evidence with provenance and semantic coverage. |
 | `investigate` | Optional event and call identifiers | A [bounded index or excerpt](#reflect-before-reducing-detail). |
@@ -150,6 +153,26 @@ Calling `recall` alone never selects a subject.
 Each managed call consumes the existing tool and execution budgets.
 A model must wait for a forecast receipt before requesting the corresponding action.
 Orux cannot apply a forecast retroactively to another call in the same response.
+
+### Validate the final decision
+
+The callable coordinator accepts ordinary text or a disposition.
+A handled disposition requires a reply and can include [obligations](commitments.md).
+Use managed calls to save discoveries, change knowledge or request authorised work.
+The callable settlement contract rejects inline learning and procedure changes.
+The sequential workflow retains its earlier contract.
+
+**Validate settlement** checks the answer against the authenticated stimulus.
+Invalid answers take one **Correct disposition** inference without tools.
+The correction receives the validation reason and a bounded excerpt of the proposal.
+For a prediction it also receives the original prediction and available observation.
+The workflow never repeats the action to correct the answer.
+Inspect the validation output in execution details to diagnose a rejection.
+A second invalid answer fails the decision.
+
+Once the activation spends its tool allowance, the next Managed Agent request omits tools.
+It can finish with an answer if inference capacity remains.
+Orux still checks the allowance at admission.
 
 The coordinator validates prediction judgements independently of ordinary replies.
 It rejects malformed judgements with `invalid_prediction_output`.

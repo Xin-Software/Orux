@@ -1,0 +1,78 @@
+# Account for brain work
+
+[Discovery controls](discovery-ui.md) show operator diagnostics for both layers.
+The model receives no usage log in its ordinary prompt.
+Use the operator connection for this [JSON-RPC](api.md) request.
+
+```json
+{"jsonrpc":"2.0","id":"cost","method":"brain/resources","params":{"eventId":"publish-42"}}
+```
+
+All filters are optional. Combine them to narrow the result.
+
+| Parameter | Scope |
+| --- | --- |
+| `eventId` | The original stimulus and Discovery items that include it, even after grouping. |
+| `layer` | Either `foreground` or `discovery`. |
+| `itemId` | All attempts for one Discovery item, including child executions. |
+| `runId` | One execution only. |
+| `cursor` | Copy the previous response cursor. Keep the same filters. |
+
+The result includes the agent identity, `hourlyRequests`, `items` and `cursor`.
+Each page contains at most four executions, newest admissions first.
+A null cursor ends the listing. Refresh the first page to see new admissions.
+An active execution can change while you read the next page.
+Recheck its final state before reconciling the totals.
+
+## Read the ledger
+
+Each item contains `execution` and `usage`.
+The execution identifies its origin, layer, queue item, root run, parent and workflow revision.
+It also reports the state, timestamps, environment and pinned environment revision.
+The interval from creation to the last update includes waits.
+Intervals overlap across parent and child runs.
+
+The usage covers only this execution.
+Sum each distinct run once for the objective or investigation you select.
+A callable workflow counts as a tool invocation on the parent.
+Its inference counts against the child execution.
+A direct workflow call without a model tool has its own execution but adds no tool call.
+Several observations can contribute to one conclusion without multiplying its resource charges.
+
+- `totals.calls` counts admitted requests, including failed and interrupted attempts.
+  Each new reservation adds a request. Replaying settlement changes no totals.
+- `totals.reportedInput` and `totals.reportedOutput` sum known token counts.
+  `unsettled` flags incomplete or inconsistent accounting. A missing count can leave a partial total.
+- `attempts` identifies the activity, occurrence, provider, model, attempt, status and finish reason.
+  The server measures `durationMs`. Providers report token counts. Offline fixtures supply synthetic counts.
+  Reservations can use estimated input or fixed limits. They do not measure consumption.
+  A null measurement means unavailable. Older installations can lack model bindings and elapsed times.
+- `toolCalls` counts registered tool records and admitted callable tools.
+  Inspect [execution records](api.md) for individual receipts and uncertain effects.
+- `cost` and `currency` are null. Current inference adapters supply no monetary amounts.
+  A lost acknowledgement can leave billing unknown.
+- `recalls` lists each explicit search, including an empty result.
+  Each receipt identifies the activity visit, source IDs and revisions.
+  Its `requests` list identifies model attempts whose admitted prompt contained the exact result.
+  Compare these IDs with `attempts[].id` across the execution tree.
+  A command proposed alongside recall cannot use its result in that request.
+
+Orux records source references and a digest independently of optional transcript capture.
+Changed or summarised material cannot establish an exact match.
+A match establishes prompt inclusion. It cannot establish that the agent applied a lesson.
+Previous installations cannot recover omitted attribution from before this upgrade.
+
+## Bound background work
+
+Discovery defaults to 24 model requests in a rolling hour.
+The operator can set the limit from zero to 1,000.
+Zero prevents further background requests. Existing requests can finish.
+The limit applies to nested calls and retries. It survives restart.
+Orux checks capacity before admission and again when reserving each model request.
+The normal execution limits also apply. A rejected reservation consumes no request.
+Pending work can resume when earlier charges leave the window or the operator raises the limit.
+
+Orux reserves the polling worker for foreground execution on multi-worker deployments.
+With one configured worker, installing Discovery enables one additional worker restricted to Discovery runs.
+Ordinary workflows retain their existing concurrency. The layers share host and provider resources.
+A provider with a single connection or a shared rate limit can still delay requests.

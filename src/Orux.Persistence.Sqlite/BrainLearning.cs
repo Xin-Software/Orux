@@ -203,7 +203,7 @@ public sealed partial class RunStore
         eventId
     );
 
-    private bool SaveCandidate(string id, string reply)
+    internal string CheckCandidate(string id, string reply)
     {
         JsonElement result;
         try
@@ -220,15 +220,21 @@ public sealed partial class RunStore
             throw new ApiError(422, "invalid_belief");
         Catalog.Secrets.Reject(belief);
         string[] opposed = EvidenceIds(result, "opposed");
+        lock (writer.Sync)
+            if (opposed.Except(ExperienceIds(id)).Any())
+                throw new ApiError(422, "invalid_evidence");
+        return JsonSerializer.Serialize(new { belief, opposed });
+    }
+
+    private bool SaveCandidate(string id, string reply)
+    {
         return writer.Write(
             () =>
             {
-                if (opposed.Except(ExperienceIds(id)).Any())
-                    throw new ApiError(422, "invalid_evidence");
                 writer.Exec(
                     "UPDATE brain_inbox SET state='handled',reply=$1 WHERE event=$0",
                     id,
-                    JsonSerializer.Serialize(new { belief, opposed })
+                    CheckCandidate(id, reply)
                 );
                 return true;
             }

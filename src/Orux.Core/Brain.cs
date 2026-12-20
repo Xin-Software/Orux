@@ -49,6 +49,7 @@ internal interface IBrainGuidance
 {
     string? InstructionsFor(string run);
     IRegisteredTool? ShellFor(string run);
+    bool ToolBudgetSpent(string run);
     bool RestrictedIntegration(string run);
     bool AllowsDelegation(string run);
 }

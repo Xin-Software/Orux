@@ -134,7 +134,7 @@ def provider(state, controls=None, respond=None, *, chat=None):
         Thread(target=server.serve_forever, daemon=True).start()
         models = state / "models.json"
         models.write_text(json.dumps([dict(Id="check", Provider="openai", Model="check",
-            Workflows=["orux-brain", "reflect", "evaluate", "consolidate"], SimulatorPort=server.server_port)]))
+            Workflows=["orux-brain", "reflect", "evaluate", "consolidate", "orux-discovery", "explore"], SimulatorPort=server.server_port)]))
         try:
             yield {"ORUX_MODEL_PROFILES": str(models)}, messages
         finally:

@@ -404,3 +404,11 @@ public interface IToolOperations : IResourceUse
     /// <summary>Gets the name of the service handling the run.</summary>
     string ServiceName(string run);
 }
+
+// A single ordinary worker still owns maintenance and foreground dispatch.
+// Only the independent Discovery tree may use the additional read-only worker.
+internal interface IDiscoveryDispatch
+{
+    Task WaitForDiscovery(CancellationToken token);
+    (Run Run, string Prompt)? NextDiscoveryRun(bool discovery);
+}

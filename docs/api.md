@@ -19,8 +19,15 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | workflow/manage/revise, workflow/manage/compare | [Managed workflow parameters](managed-publication.md) | Approved revision or comparison with authorship and evidence |
 | workflow/manage/{action} | Management request, described below | Draft, catalog, validation or publication result |
 | brain/status, brain/disable | {} | Configuration and active revision, or the disabled state |
+| brain/sources | {} | Current [Explore approvals](explore.md). Operators only. |
+| brain/source | id, revision, enabled | Approve or revoke an exact nonpersonal document revision. Returns the current approval list. |
 | brain/profiles | {} | [Execution profiles](environments.md#brain-execution-profiles) with availability, account, directory, network, tools and diagnostics |
 | brain/profile | profile (`host`, `sandbox` or `none`) | Change the profile for future activations. |
+| brain/discovery | Optional offset | [Discovery](discovery.md) configuration, budget availability and up to 32 items. Times use Unix seconds. |
+| brain/discovery-install | Optional hourly (0–1000) | Publish and pin the supplied workflow. Leave processing paused. |
+| brain/discovery-activate | workflow, version, optional hourly | Pin a reviewed compatible revision. Leave processing paused. |
+| brain/discovery-control | action, optional id or hourly | Use pause, resume, budget with hourly, or retry or discard with the item ID. |
+| brain/resources | Optional eventId, itemId, runId, layer and cursor | [Direct execution usage and recall attribution](resources.md) |
 | brain/permits | Optional offset | Up to eight permits with workflow, version, environment, revision and expiresAt |
 | brain/permit | workflow, version, enabled, optional environment and expiresAt | Grant or revoke [delegation](environments.md#delegate-from-shell). Returns brain, workflow, version, environment, expiresAt and enabled. |
 | brain/setup | identity, instructions, model, optional provider, historyLimit, recallLimit, profile (defaults to `none`), template (`callable` by default or `sequential`) | [Brain configuration](operations.md#set-up-the-brain) |

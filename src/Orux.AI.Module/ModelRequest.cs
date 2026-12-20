@@ -22,6 +22,8 @@ public abstract partial class CallableModelActivity
         using GuardedClient client = model.OpenClient(row, run, c);
         List<AITool> tools = ModelTools.Bind(row, c, catalog, resources, model, run);
         ModelTools.AddSkills(tools, c);
+        if (row.Kind == "Managed Agent")
+            client.Brain = resources as IBrainGuidance;
         IReadOnlyList<ChatMessage> response;
         string? checkpoint = null;
         if (row.Kind == "Intelligent Dispatch")

@@ -53,7 +53,7 @@ internal static class DecisionContracts
         }
     }
 
-    private static string Unwrap(string text)
+    internal static string Unwrap(string text)
     {
         if (!text.EndsWith("```", StringComparison.Ordinal))
             return text;

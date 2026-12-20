@@ -56,6 +56,15 @@ internal sealed record DocumentEdit(
     bool Personal = false
 );
 
+internal sealed record SourceReference(
+    string Reference,
+    string Id,
+    long Revision,
+    int Version,
+    string RetrievedAt,
+    string Kind
+);
+
 internal sealed record StoredDocument(
     string Id,
     string RunId,
@@ -66,5 +75,9 @@ internal sealed record StoredDocument(
     DocumentLink[] Links,
     string Created,
     bool Personal,
-    string[]? EvidenceEvents = null
+    string[]? EvidenceEvents = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+    )]
+    SourceReference[]? References = null
 );

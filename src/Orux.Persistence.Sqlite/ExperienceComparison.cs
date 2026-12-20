@@ -10,7 +10,8 @@ public sealed partial class RunStore
     // but only retained operator episodes and personal discoveries are eligible.
     internal object? RelatedExperiences(BrainReceipt item, JsonObject request)
     {
-        if (request["compare"] is not { } token || !IsOperatorEvent(item.EventId))
+        if (request["compare"] is not { } token
+            || !(IsOperatorEvent(item.EventId) || IsDiscovery(item.EventId)))
             return null;
         string topic = token.GetValue<string>().Trim();
         if (topic.Length is 0 or > 128)

@@ -22,9 +22,10 @@ public sealed partial class RunStore
             return writer.Rows(
                 """
                 SELECT d.run,d.name,d.personal,v.revision,v.version,v.payload,v.links,
-                    v.created,l.evidence
+                    v.created,l.evidence,c.citations
                 FROM documents d JOIN document_versions v ON d.id=v.id
                 LEFT JOIN learned_documents l ON l.id=v.id AND l.revision=v.revision
+                LEFT JOIN reference_citations c ON c.id=v.id AND c.revision=v.revision
                 WHERE d.owner=$0 AND d.id=$1 AND v.revision=COALESCE($2,d.revision)
                 """,
                 r => new StoredDocument(
@@ -37,7 +38,10 @@ public sealed partial class RunStore
                     JsonSerializer.Deserialize<DocumentLink[]>(r.GetString(6))!,
                     r.GetString(7),
                     r.GetBoolean(2),
-                    r.IsDBNull(8) ? null : JsonSerializer.Deserialize<string[]>(r.GetString(8))
+                    r.IsDBNull(8) ? null : JsonSerializer.Deserialize<string[]>(r.GetString(8)),
+                    r.IsDBNull(9) ? null : JsonSerializer.Deserialize<SourceReference[]>(
+                        r.GetString(9)
+                    )
                 ),
                 owner,
                 id,

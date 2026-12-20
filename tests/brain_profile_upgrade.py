@@ -47,7 +47,11 @@ def exercise(state, previous, config):
         assert not any(r.get("brainShell") for r in draft["design"]["rows"])
         old = next(row for row in draft["design"]["rows"] if row["id"] == "reason")
         assert old["instructions"] == "Respond in short sentences."
-        rejected("missing_or_incompatible_callable: attend", api, "brain/template")
+        assert not api("brain/discovery")["configured"]
+        if any(row.get("tools") for row in draft["design"]["rows"]):
+            rejected("missing_or_incompatible_callable: interest", api, "brain/template")
+        else:
+            rejected("missing_or_incompatible_callable: attend", api, "brain/template")
         template = api("brain/template", install=True)
         assert template == api("brain/template", install=True)
         assert api("brain/status")["version"] == version
@@ -62,6 +66,9 @@ def exercise(state, previous, config):
         assert wait(api, "after", "after")["sources"][0]["runId"] == first["runId"]
         assert api("brain/profile", profile="none")["version"] == current
         restored = api("brain/restore", target="previous")
+        assert not api("brain/discovery")["configured"]
+        installed = api("brain/discovery-install")
+        assert installed["paused"] and not installed["items"]
         assert restored["profile"] == "none" and restored["version"] == version
 
 

@@ -175,6 +175,7 @@ public sealed partial class RunStore
                     RecordEpisode(pending, answer, run.State == "completed");
                 if (!ProcedureCommitted(run.RunId))
                     ApplyCommitments(pending, disposition);
+                OfferExperience(pending, disposition);
                 writer.Exec("DELETE FROM brain_decisions WHERE run=$0", run.RunId);
                 if (IsOperatorEvent(pending.EventId) && config.Active.SessionId == run.SessionId)
                     StoreBrain(config with { Failures = 0 });

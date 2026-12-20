@@ -36,14 +36,36 @@ public sealed partial class Execution(
         }
         int slots = concurrency.Slots;
         Ready = true;
+        if (slots == 1 && store is IDiscoveryDispatch dispatch)
+        {
+            await Task.WhenAll(
+                Work(true, () => dispatch.NextDiscoveryRun(false), stoppingToken),
+                Discovery(dispatch, stoppingToken)
+            );
+            return;
+        }
         await Task.WhenAll(
             Enumerable.Range(0, slots).Select(
-            slot => Work(slot == 0, stoppingToken)
-        )
+                slot => Work(
+                    slot == 0,
+                    slot == 0 && slots > 1 ? store.NextForeground : store.Next,
+                    stoppingToken
+                )
+            )
         );
     }
 
-    private async Task Work(bool pollExternal, CancellationToken stoppingToken)
+    private async Task Discovery(IDiscoveryDispatch dispatch, CancellationToken token)
+    {
+        await dispatch.WaitForDiscovery(token);
+        await Work(false, () => dispatch.NextDiscoveryRun(true), token);
+    }
+
+    private async Task Work(
+        bool pollExternal,
+        Func<(Run Run, string Prompt)?> claim,
+        CancellationToken stoppingToken
+    )
     {
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -51,8 +73,7 @@ public sealed partial class Execution(
                 foreach (IExecutionMaintenance task in maintenance) await task.PollAsync(
                     stoppingToken
                 );
-            (Run Run, string Prompt)? work = pollExternal && concurrency.Slots > 1
-                ? store.NextForeground() : store.Next();
+            (Run Run, string Prompt)? work = claim();
             if (work == null)
             {
                 await store.WaitForWork(stoppingToken);

@@ -2,7 +2,7 @@ using System.Text.Json;
 using Orux.Core;
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteAccounting(
+internal sealed partial class SqliteAccounting(
     SqliteWriteContext writer,
     ExecutionLimits limits,
     Func<string, bool> policyCurrent,
@@ -104,6 +104,16 @@ internal sealed class SqliteAccounting(
             attempt TEXT NOT NULL REFERENCES attempts(id),direction TEXT NOT NULL,
             availability TEXT NOT NULL,parts TEXT,PRIMARY KEY(attempt,direction));
         CREATE INDEX IF NOT EXISTS run_attempts ON attempts(run);
+        CREATE INDEX IF NOT EXISTS recent_attempts ON attempts(started);
+        CREATE TABLE IF NOT EXISTS recall_receipts(
+            id INTEGER PRIMARY KEY,root TEXT NOT NULL REFERENCES runs(id),
+            run TEXT NOT NULL REFERENCES runs(id),visit TEXT NOT NULL,digest TEXT NOT NULL,
+            sources TEXT NOT NULL,UNIQUE(run,visit,digest));
+        CREATE INDEX IF NOT EXISTS recall_root ON recall_receipts(root,digest);
+        CREATE TABLE IF NOT EXISTS recall_deliveries(
+            attempt TEXT REFERENCES attempts(id),receipt INTEGER REFERENCES recall_receipts(id),
+            PRIMARY KEY(attempt,receipt)) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS delivered_receipts ON recall_deliveries(receipt);
         """
     )
     );
@@ -207,6 +217,7 @@ internal sealed class SqliteAccounting(
             Setting("model")
         );
         CaptureModelEvidence(id, "request", prompt);
+        TraceRecall(run, id, prompt);
         writer.SharedCallBudgetChanged(run);
         writer.Exec("INSERT INTO output_limits VALUES($0,$1)", id, effective.Source);
         return new ModelReservation(id, effective);
@@ -306,6 +317,7 @@ internal sealed class SqliteAccounting(
         ) || inputCap < 1 || output.Tokens < 1)
             throw new InvalidOperationException("provider_budget_unavailable");
         CheckUnsettledAttempts(run, root);
+        CheckDiscoveryBudget(root);
         if (used.Calls >= Limits.Calls)
             throw new InvalidOperationException("provider_call_limit");
         if (Limits.CumulativeInput == null && Limits.CumulativeOutput == null)

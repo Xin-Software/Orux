@@ -18,6 +18,14 @@ internal sealed record Model(
     Func<CancellationToken, Task<InferenceCapabilities>> Discover
 )
 {
+    internal int? OutputLimit(WorkflowRow row) =>
+        OutputCap.HasValue && row.MaxOutputTokens.HasValue
+            ? Math.Min(OutputCap.Value, row.MaxOutputTokens.Value)
+            : OutputCap ?? row.MaxOutputTokens;
+
+    internal int ContextLimit(WorkflowRow row) =>
+        Math.Min(ContextBytes, row.ContextBytes ?? ContextBytes);
+
     internal GuardedClient Open(
         string run,
         IResourceUse resources,
@@ -33,11 +41,9 @@ internal sealed record Model(
             new(
                 accounting,
                 run,
-                OutputCap.HasValue && row.MaxOutputTokens.HasValue
-                    ? Math.Min(OutputCap.Value, row.MaxOutputTokens.Value)
-                    : OutputCap ?? row.MaxOutputTokens,
+                OutputLimit(row),
                 InputCap,
-                Math.Min(ContextBytes, row.ContextBytes ?? ContextBytes),
+                ContextLimit(row),
                 Discover
             )
         );

@@ -41,6 +41,14 @@ public sealed partial class RunStore
             if (Activation(item.RunId!).External)
                 throw new ApiError(403, "forbidden");
             string id = (string?)request["eventId"] ?? item.EventId;
+            if (IsDiscovery(item.EventId))
+            {
+                string? origin = DiscoveryOrigin(item.EventId);
+                if (id == item.EventId)
+                    id = origin ?? throw new ApiError(403, "outside_discovery_scope");
+                if (id != origin && !DiscoveryMember(item.Text, id))
+                    throw new ApiError(403, "outside_discovery_scope");
+            }
             string run = id == item.EventId ? item.RunId! : RetainedRun(id);
             object result = request["callId"] is { } key
                 ? ObservationPage(run, key.GetValue<string>(), request)

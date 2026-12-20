@@ -5,6 +5,19 @@ namespace Orux.Hosting;
 
 internal sealed partial class BrainApi
 {
+    private async Task<object> InstallDiscovery(JsonElement data)
+    {
+        Fields.Object(data, "hourly");
+        BrainSettings settings = store.InstalledSettings();
+        JsonElement definition = await Template(settings, true, "Discovery");
+        WorkflowDesign design = definition.Deserialize<WorkflowDesign>(WorkflowDesign.Json)!;
+        string version = store.Catalog.Active.GetValueOrDefault(design.Id)
+            ?? await InstallCallable(design);
+        if (store.Catalog.DesignFor(version) is not { } current || !SameDesign(design, current))
+            throw new ApiError(409, "review_existing_discovery_revision");
+        return store.InstallDiscovery(design.Id, version, Fields.Number(data, "hourly", 24));
+    }
+
     private static bool InstallRequested(JsonElement data)
     {
         Fields.Object(data, "install");
@@ -31,9 +44,13 @@ internal sealed partial class BrainApi
         return graph with { Rows = rows };
     }
 
-    private async Task<JsonElement> Template(BrainSettings settings, bool install)
+    private async Task<JsonElement> Template(
+        BrainSettings settings,
+        bool install,
+        string template = "DefaultBrain"
+    )
     {
-        WorkflowDesign graph = ReadDesign("DefaultBrain", settings);
+        WorkflowDesign graph = ReadDesign(template, settings);
         bool fresh = !store.BrainInstalled();
         var bindings = new Dictionary<string, string>();
         foreach (string name in graph.Rows.SelectMany(row => row.Tools ?? []).Distinct())

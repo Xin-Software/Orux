@@ -328,6 +328,10 @@ public sealed partial class RunStore
                         version = d.Version,
                         links = d.Links,
                         evidenceEvents = d.EvidenceEvents,
+                        references = JsonSerializer.SerializeToElement(
+                            d.References,
+                            JsonSerializerOptions.Web
+                        ),
                         revision = d.Revision,
                         evidence = d.Payload,
                     }
@@ -344,7 +348,7 @@ public sealed partial class RunStore
             BrainReceipt item = writer.Rows(
                 InboxColumns + """
                 WHERE run=coalesce((SELECT root FROM invocations WHERE child=$0),$0)
-                AND state='running'
+                AND state IN ('running','discovering')
                 """,
                 Receipt,
                 run
@@ -398,18 +402,12 @@ public sealed partial class RunStore
                 other,
                 matches.SemanticComplete
             );
-            if (item.RunId != null)
+            if (item.RunId != null && !retrieve)
                 writer.Write(
                     () => writer.Exec(
-                        """
-                        UPDATE brain_inbox SET sources=$0 WHERE run=$1 AND state='running';
-                        UPDATE focus_pins SET selected_run=$2 WHERE event=$3 AND $4=0
-                        """,
-                        JsonSerializer.Serialize(sources),
-                        item.RunId,
+                        "UPDATE focus_pins SET selected_run=$0 WHERE event=$1",
                         retain ? item.RunId : null,
-                        item.EventId,
-                        retrieve
+                        item.EventId
                     )
                 );
             RecordLearningReads(item, selected.Select(c => c.Content).OfType<StoredDocument>());
@@ -437,6 +435,11 @@ public sealed partial class RunStore
 
     private void AttachActivation(Submission input, string run)
     {
+        if (input.BrainEvent is string id && IsDiscovery(id))
+        {
+            ClaimDiscovery(input, run);
+            return;
+        }
         BrainConfig config = RequireBrain();
         if (!config.Enabled || config.Active.SessionId != input.SessionId
             || writer.Exec(

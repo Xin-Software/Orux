@@ -18,16 +18,16 @@ public sealed partial class RunStore
                 throw new ApiError(403, "forbidden");
             return writer.Rows(
                 """
-                WITH recent AS MATERIALIZED (
+                WITH current AS (
                     SELECT d.rowid AS seq,d.id,d.name,d.revision,v.payload,v.links
-                    FROM (SELECT rowid,* FROM documents ORDER BY rowid DESC LIMIT 128) d
+                    FROM documents d
                     JOIN document_versions v USING(id,revision)
                     JOIN learned_documents USING(id,revision)
                     WHERE d.owner='local' AND d.personal=1
                 )
                 SELECT id,revision,substr(json_extract(payload,'$.scope'),1,80)
-                FROM recent WHERE name=$0 AND id NOT IN (
-                    SELECT json_extract(link.value,'$.Id') FROM recent k,json_each(k.links) link
+                FROM current WHERE name=$0 AND id NOT IN (
+                    SELECT json_extract(link.value,'$.Id') FROM current k,json_each(k.links) link
                     WHERE k.name!=$0
                 )
                 ORDER BY seq DESC LIMIT $1
@@ -76,12 +76,14 @@ public sealed partial class RunStore
                 ? CheckLearningRevision(item, id, change.ExpectedRevision) : null;
             if (change.Name is FindingType or KnowledgeType)
                 EnsureFindingType(item, change);
-            string[] events = PersonalSources(item, change);
+            List<SourceReference> citations = [];
+            change = SelectCitations(item, change, citations);
+            string[] events = PersonalSources(item, change, citations);
             if (change.Links == null && prior != null)
                 change = change with { Links = SurvivingLinks(prior) };
             StoredDocument result = LearnDocument(item, change, events, operation, model);
             RecordLearningReads(item, [result]);
-            return result;
+            return Cite(result, prior, citations);
         }
     );
 
@@ -122,7 +124,11 @@ public sealed partial class RunStore
         }
     }
 
-    private string[] PersonalSources(BrainReceipt item, Discovery change)
+    private string[] PersonalSources(
+        BrainReceipt item,
+        Discovery change,
+        List<SourceReference> citations
+    )
     {
         List<string> events = [];
         foreach (DocumentLink link in change.Links ?? [])
@@ -133,11 +139,20 @@ public sealed partial class RunStore
             if (!ReadRevision(item, source))
                 throw new ApiError(409, "evidence_conflict");
             events.AddRange(source.EvidenceEvents!);
+            citations.AddRange(source.References ?? []);
         }
+        string? origin = IsDiscovery(item.EventId)
+            ? DiscoveryOrigin(item.EventId) : item.EventId;
+        if (origin != null && (change.Sources != null || events.Count == 0))
+            events.Add(origin);
         if (change.Sources != null)
-            return DiscoverySources(change, [.. events, item.EventId], requireCurrent: false);
-        if (events.Count == 0)
-            events.Add(item.EventId);
+        {
+            if (IsDiscovery(item.EventId) && change.Sources.Except(events).Any(
+                id => !DiscoveryMember(item.Text, id)
+            ))
+                throw new ApiError(403, "evidence_unavailable");
+            return DiscoverySources(change, events.ToArray(), requireCurrent: false);
+        }
         return events.Distinct().TakeLast(64).ToArray();
     }
 

@@ -283,6 +283,13 @@ The test retires remaining contexts before restart.
 It checks the first action after a second restart with the revised requirement.
 The clean installation provides a control for the original requirement.
 The output includes synthetic document payloads, receipt IDs, model usage and tool counts.
+Each proposal records its inference request number and later requests that received its result.
+A search proposed alongside a command cannot inform that command.
+Check `available` and `retrieved` separately.
+The latter requires delivery to the request that proposed the first command.
+The comparison check requires structured citations from two documents and both incidents.
+An Encode proposal can cite retrieved evidence directly.
+The `consolidateRequested` flag separately records whether the agent asked for a comparison.
 Keep these results private. Use only a disposable installation.
 The CLI returns failure for incomplete trials, including provider errors.
 
@@ -338,3 +345,24 @@ Use `--case subjects` to isolate continuity or `--case unexpected_success` to ch
 Add `--diagnostics` to inspect synthetic evidence, source identifiers, rankings, public completions, parsed results and stored outcomes.
 The trace excludes system instructions, authentication headers and provider metadata.
 Use synthetic data only. Keep diagnostic traces private.
+
+## Check delayed learning
+
+Run these checks as a non-root Linux user with MXC available for Sandbox.
+Each check creates temporary installations and uses real commands.
+
+```sh
+python3 tests/discovery.py
+python3 tests/explore.py
+python3 tests/brain_resources.py
+python3 tests/delayed_learning.py --profile host
+python3 tests/delayed_learning.py --profile sandbox
+```
+
+For authorised paid trials, set `ORUX_TESTING_OPENAI_KEY` through a protected environment.
+Append `--live --repetition 1` to each profile command. Repeat with 2 and 3.
+Both layers use gpt-6-luna with low effort, 768 completion tokens and provider-default temperature.
+Keep the synthetic JSON traces private. They include public tool arguments.
+Check the first failed stage before interpreting a result.
+A foreground write prevents isolation of delayed learning. A successful retry does not establish first-attempt use.
+The harness attributes serial model requests to execution receipts. Ambiguous requests remain unattributed.

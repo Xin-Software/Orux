@@ -257,9 +257,27 @@ public sealed partial class RunStore
     public (Run Run, string Prompt)? Next() => Claim(false);
 
     /// <inheritdoc/>
-    public (Run Run, string Prompt)? NextForeground() => Claim(true);
+    public (Run Run, string Prompt)? NextForeground() => Claim(true, false);
 
-    private (Run Run, string Prompt)? Claim(bool foreground) => writer.Write<(Run, string)?>(
+    private readonly TaskCompletionSource discoveryReady = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
+
+    Task IDiscoveryDispatch.WaitForDiscovery(CancellationToken token)
+    {
+        lock (writer.Sync)
+            if (DiscoveryRevision() != null)
+                discoveryReady.TrySetResult();
+        return discoveryReady.Task.WaitAsync(token);
+    }
+
+    (Run Run, string Prompt)? IDiscoveryDispatch.NextDiscoveryRun(bool discovery) =>
+        Claim(false, discovery);
+
+    private (Run Run, string Prompt)? Claim(
+        bool foreground,
+        bool? discovery = null
+    ) => writer.Write<(Run, string)?>(
         () =>
     {
         foreach ((string Id, string State) run in writer.Rows(
@@ -302,9 +320,13 @@ public sealed partial class RunStore
                     + "child=runs.id),runs.id) AND c.holder IS NOT NULL AND "
                     + "c.holder<>q.root) AND (NOT $0 OR id NOT IN (SELECT i.child "
                     + "FROM invocations i JOIN invocations d ON d.child=i.root "
-                    + "WHERE d.root=d.child)) ORDER BY created LIMIT 1",
+                    + "WHERE d.root=d.child)) AND ($1 IS NULL OR $1=EXISTS("
+                    + "SELECT 1 FROM discovery_runs WHERE run=coalesce("
+                    + "(SELECT root FROM invocations WHERE child=runs.id),runs.id))) "
+                    + "ORDER BY created LIMIT 1",
         r => (Run: ReadRun(r), Prompt: r.GetString(r.GetOrdinal("prompt"))),
-        foreground
+        foreground,
+        discovery
     ).SingleOrDefault();
         if (next.Run == null)
             return null;

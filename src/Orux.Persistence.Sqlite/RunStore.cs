@@ -11,6 +11,7 @@ public sealed partial class RunStore
         IExecutionRecords,
         IHumanInteractions,
         IRunDispatch,
+        IDiscoveryDispatch,
         IBlockState,
         IResourceUse,
         IToolOperations
@@ -69,6 +70,10 @@ public sealed partial class RunStore
         checkouts = new(writer);
         accounting = new(writer, Limits, InvocationPolicyCurrent, Catalog, captureEvidence);
         Definitions = new SqliteWorkflowDefinitions(writer, CheckPublication, CommitProcedure);
+        // Every SQLite index needs a root page. Leave room for data in a new minimum-size
+        // ledger. Existing ledgers retain their page size and never require an implicit VACUUM.
+        if (databaseMiB == 1 && writer.Scalar("PRAGMA page_count") is 0L)
+            writer.Exec("PRAGMA page_size=1024");
         long pages = databaseMiB * 1048576L / Convert.ToInt64(writer.Scalar("PRAGMA page_size"));
         if (Convert.ToInt64(writer.Scalar($"PRAGMA max_page_count={pages}")) > pages)
             throw new InvalidDataException("Application database already exceeds configured limit");
@@ -227,6 +232,7 @@ public sealed partial class RunStore
         InitializeAttention();
         InitializeLearning();
         InitializeDocuments();
+        InitializeReferences();
         InitializeWorkflows();
         accounting.InitializeUsage();
         InitializeCheckouts();

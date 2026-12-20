@@ -4,6 +4,7 @@
 
 An experience records an observation or an execution outcome.
 A discovery records an interpretation, its scope and its uncertainty.
+The [Discovery workflow](discovery.md) can form that interpretation later, after the foreground settles.
 Knowledge expresses the agent's current understanding.
 A procedure applies that understanding.
 
@@ -35,7 +36,7 @@ A retry of the same managed invocation cannot recreate a forgotten document.
 Contrary interpretations can coexist.
 
 Orientation can show up to four discovery IDs, revisions and scopes.
-It checks the latest 128 documents for discoveries without links from learned conclusions.
+It checks current links from learned conclusions before limiting the list of unresolved discoveries.
 The recall limit also applies.
 Use recall to search older discoveries.
 

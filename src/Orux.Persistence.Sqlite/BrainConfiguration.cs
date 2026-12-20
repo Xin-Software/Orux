@@ -23,6 +23,7 @@ public sealed partial class RunStore
     private void InitializeBrain()
     {
         InitializePromises();
+        InitializeDiscovery();
         writer.Exec(
             """
             CREATE TABLE IF NOT EXISTS workflow_subscriptions(
@@ -69,6 +70,12 @@ public sealed partial class RunStore
                 .OfType<BrainRevision>().Select(r => r.Version).Distinct().ToArray();
             writer.Write(() => StoreBrain(installed with { ImplicitRecallVersions = versions }));
         }
+    }
+
+    bool IBrainGuidance.ToolBudgetSpent(string run)
+    {
+        lock (writer.Sync)
+            return FindInitiator(run) != null && TreeToolAdmissions(run) >= Limits.Tools;
     }
 
     bool IBrainGuidance.RestrictedIntegration(string run)
