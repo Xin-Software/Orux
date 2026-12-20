@@ -40,12 +40,7 @@ public sealed partial class RunStore
                     message.EventId
                 ).SingleOrDefault();
                 if (prior != null)
-                {
-                    if (prior.Text != message.Text || prior.ConversationId != message.ConversationId
-                        || Remember(prior.EventId) != message.Remember)
-                        throw new ApiError(409, "idempotency_conflict");
-                    return prior;
-                }
+                    return CheckRetry(message, prior);
                 BrainConfig config = RequireBrain();
                 if (!config.Enabled)
                     throw new ApiError(409, "brain_disabled");
@@ -80,6 +75,14 @@ public sealed partial class RunStore
                 ).Single();
             }
         );
+    }
+
+    private BrainReceipt CheckRetry(BrainMessage message, BrainReceipt prior)
+    {
+        if (prior.Text != message.Text || prior.ConversationId != message.ConversationId
+            || Remember(prior.EventId) != message.Remember)
+            throw new ApiError(409, "idempotency_conflict");
+        return prior;
     }
 
     private bool Remember(string id) => Convert.ToBoolean(

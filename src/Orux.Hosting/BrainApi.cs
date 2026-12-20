@@ -135,7 +135,23 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
         );
     }
 
+    private int installing;
+
     private async Task Setup(JsonElement data)
+    {
+        if (Interlocked.Exchange(ref installing, 1) != 0)
+            throw new ApiError(409, "brain_setup_in_progress");
+        try
+        {
+            await Install(data);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref installing, 0);
+        }
+    }
+
+    private async Task Install(JsonElement data)
     {
         Fields.Object(
             data,
@@ -160,11 +176,26 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
         );
         store.Catalog.Secrets.Reject(data.GetRawText());
         const string id = "orux-brain";
-        store.CheckBrainSetup(id);
+        foreach (string? field in new[]
+        {
+            settings.Identity, settings.Instructions, settings.Model, settings.Provider,
+        })
+            if (field != null)
+                store.Catalog.Secrets.Reject(field);
         JsonElement request = JsonSerializer.SerializeToElement(
             new { id, dataVersion = 2, design = DefaultDesign(id, settings) }
         );
-        var draft = (WorkflowDraft)await library.Manage("save", request, Protocol.Owner);
+        WorkflowDesign graph = request.GetProperty("design")
+            .Deserialize<WorkflowDesign>(WorkflowDesign.Json)!;
+        WorkflowDraft draft = store.ReserveBrainSetup(
+            id,
+            JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json)
+        ) ?? (WorkflowDraft)await library.Manage("save", request, Protocol.Owner);
+        if (draft.Basis is { } version)
+        {
+            store.ConfigureBrain(settings, id, version);
+            return;
+        }
         JsonElement publish = JsonSerializer.SerializeToElement(
             new { id, revision = draft.Revision }
         );

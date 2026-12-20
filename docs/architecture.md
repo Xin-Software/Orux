@@ -20,7 +20,7 @@ The base and AI executables each compose one local service. Both use the same HT
 | Orux.AI.Module | Agent and inference activities, provider registration, model resolution and Agent Framework tool adapters. |
 | Orux.Service and Orux.AI | The original deployment entry points. The base executable has no AI SDK dependency. |
 
-The host authenticates one API token for the instance. All authenticated clients have equal authority.
+The operator token controls the instance. The host checks [scoped grants](grants.md) for each integration request.
 The stable ledger owner `local` survives token replacement.
 The instance grants apply independently of the token. A route may narrow the resources available downstream. The application ledger persists that scope and enforces it when an activity uses a resource. The service owns credentials, published files, SQLite state and workflow drafts.
 

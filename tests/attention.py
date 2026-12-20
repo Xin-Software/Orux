@@ -60,3 +60,23 @@ def personal(api):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder, host(Path(folder), True) as api:
         personal(api)
+
+
+def switch_during_request(api, started, resume):
+    api("brain/focus", conversationId="thread", contextId="original", objective="Initial")
+    api("brain/send", conversationId="thread", eventId="hold", text="hold admission")
+    assert started.wait(10)
+    api("brain/focus", conversationId="thread", contextId="later", objective="Changed")
+    resume.set()
+    wait(api, "thread", "hold")
+    assert [item["id"] for item in api("brain/contexts")] == ["original"]
+    api("brain/send", conversationId="thread", eventId="next", text="next")
+    wait(api, "thread", "next")
+    assert [item["id"] for item in api("brain/contexts")] == ["later", "original"]
+
+
+if __name__ == "__main__":
+    from brain import provider_checks
+
+    with tempfile.TemporaryDirectory() as folder:
+        provider_checks(Path(folder), switch_during_request)

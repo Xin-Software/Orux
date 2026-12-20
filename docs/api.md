@@ -4,7 +4,7 @@
 
 Use `Authorization: Bearer TOKEN` for REST, SSE and the WebSocket upgrade.
 The Python CLI reads `ORUX_TOKEN`. Use HTTPS or WSS for remote connections.
-A missing or invalid token returns HTTP 401. All authenticated clients share the same sessions, records and permissions.
+A missing or invalid token returns HTTP 401. The operator token gives full management access. [Scoped tokens](grants.md) limit each integration to approved operations and resources.
 The live and ready health checks are public. Event ingress independently authenticates the configured source.
 
 The [OpenAPI](openapi.json) and [JSON-RPC envelope](rpc.schema.json) schemas describe the supported requests. See [server administration](administration.md) for setup.
@@ -17,6 +17,21 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 |---|---|---|
 | initialize | {} | Version, feature and capacity information |
 | workflow/manage/{action} | Management request, described below | Draft, catalog, validation or publication result |
+| brain/status, brain/disable | {} | Configuration and active revision, or the disabled state |
+| brain/setup | identity, instructions, model, optional provider, historyLimit, recallLimit | [Brain configuration](operations.md#set-up-the-brain) |
+| brain/activate | workflow, version | Active revision and recovery targets |
+| brain/restore | target (default, previous or current) | Enabled configuration |
+| brain/send | conversationId, eventId, text, optional remember | Durable receipt. Reuse the same event ID and payload on retry. |
+| brain/history | conversationId | Recent receipts, replies, run IDs and evidence |
+| brain/contexts | {} | Working contexts with objectives, revisions, sizes and excerpts |
+| brain/focus | conversationId, contextId, objective | Association for future messages. Replies stay in the original conversation. |
+| brain/limits | contexts, detailBytes | Count and aggregate storage limits |
+| brain/compact | contextId, expectedRevision | Remaining contexts after one reduction step |
+| brain/promise, brain/promises, brain/release, brain/evaluate | [Commitment parameters](commitments.md) | Follow-up records and prediction outcomes |
+| document/define, document/type | [Document definitions](documents.md) | Versioned document schema and index settings |
+| document/save, document/migrate, document/read, document/forget | [Document operations](documents.md) | Document revision or removal receipt |
+| document/search, document/recall | query, optional semantic and follow for search | Matching evidence |
+| token/create, token/list, token/current, token/inspect, token/revoke | [Grant parameters](grants.md) | Grant metadata. Only creation returns a new credential. |
 | execution/list | Optional after, limit, workflow, status | Execution page, newest first |
 | execution/detail | executionId | Execution, pinned revision, terminal application outcome, operational case and checkpoint observation |
 | execution/occurrences | executionId, optional after, limit | Occurrence page, oldest first |
@@ -131,7 +146,7 @@ Captured shell evidence includes the command and bounded process output or a fai
 Older calls can lack the command.
 Disabled or expired evidence leaves the command and output unavailable.
 
-session/attach accepts sessionId, name and text for a workspace-agent session. Attachments are bounded to 32 files and 8 KiB per file; identical content can be submitted again. All authenticated clients can access session data.
+session/attach accepts sessionId, name and text for a workspace-agent session. Attachments are bounded to 32 files and 8 KiB per file; identical content can be submitted again. The operator can access all session data.
 
 ### Operator memory
 
