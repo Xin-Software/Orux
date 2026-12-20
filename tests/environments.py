@@ -4,6 +4,7 @@ import ipaddress
 import json
 import os
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -12,9 +13,10 @@ import time
 from pathlib import Path
 
 import websocket
+from brain_management import git
 from grants import http
 from registered_tools import HOST, open_service, request
-from workflow_invocation import caller, finish, publish, ref, ret, route, row, typed_graph
+from workflow_invocation import ROOT, caller, finish, publish, ref, ret, route, row, typed_graph
 
 home, project = map(Path, sys.argv[1:3])
 if len(sys.argv) == 4:
@@ -144,6 +146,51 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": os.getenv("DEMO_TOKEN", 
             time.sleep(0.04)
         raise AssertionError(status)
 
+    def check_sandbox_replacement():
+        remote = root / "origin.git"
+        git(root, "init", "--quiet", "--bare", "--initial-branch=task", remote)
+
+        def sandbox(name):
+            directory = root / name
+            directory.mkdir()
+            git(root, "clone", "--quiet", "--no-local", remote, directory / "work")
+            admin("environment", "register", name, str(directory), "--grant-shell")
+            session_id = rpc("workflow/manage/tool-test-session", tool="shell",
+                             environmentId=name)["sessionId"]
+            return directory, session_id
+
+        def checkpoint(directory, method, **params):
+            output = subprocess.check_output([
+                sys.executable, ROOT / "clients/orux.py", "--url", f"ws://127.0.0.1:{port}/v1/ws",
+                method, json.dumps(params),
+            ], cwd=directory / "work", env=env, text=True)
+            return json.loads(output)
+
+        original, first = sandbox("original")
+        result = run(first, command='echo checkpoint > "$HOME/work/source"')
+        assert result["exitCode"] == 0
+        work = original / "work"
+        git(work, "add", "source")
+        git(work, "commit", "-qm", "Verified checkpoint")
+        git(work, "push", "--quiet", "origin", "task")
+        commit = git(work, "rev-parse", "HEAD")
+        rid = submit(first, {"command": 'echo unpublished >> "$HOME/work/source"'})
+        assert settled(rid, "completed")["result"]["exitCode"] == 0
+        saved = checkpoint(original, "checkpoint/save", runId=rid, branch="task")
+        assert saved["payload"]["commit"] == commit and saved["payload"]["gap"]
+        stop()
+        admin("environment", "retire", "original")
+        shutil.rmtree(original)
+        start()
+
+        replacement, second = sandbox("replacement")
+        assert second != first
+        recovery = checkpoint(replacement, "checkpoint/check", id=saved["id"])
+        assert recovery["matches"] and recovery["verifiedCommit"] == commit
+        assert recovery["gap"] and not recovery["dirty"]
+        result = run(second, command='cd "$HOME/work" && echo resumed >> source && cat source')
+        assert result["exitCode"] == 0 and result["stdout"] == "checkpoint\nresumed\n"
+
     def connect(session, address, port):
         command = f"""python -c 'import socket; socket.create_connection(("{address}", {port}), 2)'"""
         return run(session, command=command)["exitCode"] == 0
@@ -235,6 +282,7 @@ echo "$ORUX_TOKEN" >&2
             http(rpc, bearer, "runs/" + probe, 401)
             assert rpc("token/inspect", id=child["id"])["revoked"]
         assert run(session, command='test -z "${ORUX_TOKEN+present}"')["exitCode"] == 0
+        check_sandbox_replacement()
         admin("environment", "set", "live", "DEMO_URL", value="one & two")
         assert run(session, command='printf %s "$DEMO_URL"')["stdout"] == "one & two"
         admin("environment", "set", "live", "DEMO_URL", value="updated")
@@ -315,6 +363,7 @@ cat /etc/resolv.conf"""
     admin("environment", "retire", "private")
     admin("environment", "retire", "hidden")
     admin("environment", "retire", "live")
+    admin("environment", "retire", "replacement")
 
     (programs / "alias").symlink_to(program)
     private = root / "hidden"
