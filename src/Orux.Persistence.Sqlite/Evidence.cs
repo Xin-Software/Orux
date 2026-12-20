@@ -11,7 +11,7 @@ public sealed partial class RunStore
         {
             Usage usage = accounting.UsageForRun(run, true);
             Usage rootUsage = IsChild(run)
-                ? accounting.UsageForRun(TraceParent(run).Root, true)
+                ? accounting.UsageForRun(writer.BudgetRoot(run), true)
                 : usage;
             long revision = Convert.ToInt64(
                 writer.Scalar("SELECT record_revision FROM runs WHERE id=$0", run)

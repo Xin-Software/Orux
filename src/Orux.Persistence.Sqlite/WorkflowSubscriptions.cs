@@ -4,7 +4,7 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-    internal object SubscribeWorkflow(string run, string thread)
+    internal object SubscribeWorkflow(string run, string? thread)
     {
         return writer.Write(
             () =>
@@ -16,11 +16,12 @@ public sealed partial class RunStore
                     run
                 ) == null)
                     throw new ApiError(422, "not_delegated");
-                writer.Exec(
-                    "INSERT OR IGNORE INTO workflow_subscriptions VALUES($0,$1)",
-                    run,
-                    thread
-                );
+                if (thread != null)
+                    writer.Exec(
+                        "INSERT OR IGNORE INTO workflow_subscriptions VALUES($0,$1)",
+                        run,
+                        thread
+                    );
                 NotifySubscribers(run);
                 return new { runId = run, conversationId = thread };
             }

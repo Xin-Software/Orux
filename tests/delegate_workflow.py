@@ -49,8 +49,13 @@ def exercise(state):
         assert wait(api, "other", "new")["reply"]
         response = dict(interactionId=question["interactionId"], expectedRevision=1,
                         response="approve", idempotencyKey="approve")
-        token = api("token/create", scopes=[scope("run/get", run)], expiresAt=int(time.time())+300)
+        token = api("token/create", scopes=[scope("brain/reconcile", run)],
+                    expiresAt=int(time.time())+300)
         with client(api, token["token"]) as caller:
+            for _ in range(2):
+                caller("brain/reconcile", runId=run)
+            rejected("forbidden", caller, "brain/reconcile", runId=parent)
+            rejected("forbidden", caller, "brain/subscribe", runId=run, conversationId="other")
             rejected("forbidden", caller, "interaction/respond", **response)
         assert waiting(api, run)["interactionId"] == question["interactionId"]
 
@@ -81,7 +86,6 @@ def exercise(state):
         finish(api, task, "cancelled")
         assert notifications(api, "cancel", 2)[1]["state"] == "cancelled"
 
-
         graph = api("workflow/manage/get", id="orux-brain")["draft"]
         design = graph["design"]
         agent = next(r for r in design["rows"] if r["kind"] == "Managed Agent")
@@ -92,6 +96,8 @@ def exercise(state):
         accepted = json.loads(wait(api, "issue", "issue")["reply"])
         assert accepted["status"] == "accepted"
         waiting(api, accepted["runId"])
+        parent_budget = api("execution/metrics", runId=accepted["parent"])["remainingCalls"]
+        assert api("execution/metrics", runId=accepted["runId"])["remainingCalls"] == parent_budget
         assert api("brain/subscriptions", conversationId="issue")[0]["runId"] == accepted["runId"]
         api("run/cancel", runId=accepted["runId"])
         finish(api, accepted["runId"], "cancelled")

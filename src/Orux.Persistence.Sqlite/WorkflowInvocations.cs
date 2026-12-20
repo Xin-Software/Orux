@@ -19,6 +19,11 @@ public sealed partial class RunStore : IWorkflowInvocations
                 consumed INTEGER NOT NULL DEFAULT 0,model_attempt TEXT REFERENCES attempts(id),
                 UNIQUE(parent,visit,call_key));
             CREATE INDEX IF NOT EXISTS invocation_root ON invocations(root);
+            -- Delegation starts a lifetime tree but retains the original spending limits.
+            CREATE TEMP VIEW run_lineage AS WITH RECURSIVE tree(ancestor,child) AS (
+                SELECT id,id FROM runs UNION ALL SELECT ancestor,i.child FROM tree JOIN invocations
+                i ON i.parent=tree.child
+            ) SELECT ancestor,child FROM tree;
             CREATE TEMP VIEW run_tree AS WITH RECURSIVE tree(ancestor,child) AS (
                 SELECT id,id FROM runs UNION ALL SELECT ancestor,i.child FROM tree JOIN invocations
                 i ON i.parent=tree.child AND i.root<>i.child
@@ -51,8 +56,9 @@ public sealed partial class RunStore : IWorkflowInvocations
         if (!RunGrantCurrent(run))
             return false;
         List<(string Binding, string Revision, string Owner)> bindings = writer.Rows(
-            "SELECT binding,contract,owner FROM run_tree JOIN invocations ON " +
-            "invocations.child=ancestor JOIN runs ON runs.id=ancestor WHERE run_tree.child=$0",
+            "SELECT binding,contract,owner FROM run_lineage JOIN invocations ON " +
+            "invocations.child=ancestor JOIN runs ON runs.id=ancestor WHERE " +
+            "run_lineage.child=$0",
             r => (Binding: r.GetString(0), Revision: r.GetString(1), Owner: r.GetString(2)),
             run
         );
@@ -118,7 +124,7 @@ public sealed partial class RunStore : IWorkflowInvocations
                 CallableWorkflow target = ValidateCall(parent, call);
                 if (ExistingCall(parent, visit, bookmark, call, target))
                     continue;
-                CheckCallLimits(parent, root, depth, tools);
+                CheckCallLimits(parent, writer.BudgetRoot(parent), depth, tools);
                 Run child = InsertRun(
                     owner,
                     new(
@@ -186,10 +192,9 @@ public sealed partial class RunStore : IWorkflowInvocations
         writer.Scalar(
         """
         SELECT COALESCE(sum(activations),0) FROM activity_charges WHERE run IN
-        (SELECT child FROM run_tree WHERE ancestor=COALESCE((SELECT root FROM invocations WHERE
-        child=$0),$0))
+        (SELECT child FROM run_lineage WHERE ancestor=$0)
         """,
-        run
+        writer.BudgetRoot(run)
     )
     );
 
@@ -198,12 +203,11 @@ public sealed partial class RunStore : IWorkflowInvocations
     private long TreeToolAdmissions(string run) => Convert.ToInt64(
         writer.Scalar(
         """
-        WITH tree AS (SELECT child FROM run_tree WHERE ancestor=COALESCE((SELECT root FROM
-        invocations WHERE child=$0),$0))
+        WITH tree AS (SELECT child FROM run_lineage WHERE ancestor=$0)
         SELECT (SELECT count(*) FROM local_calls WHERE run IN tree) +
                (SELECT count(*) FROM invocations WHERE tool=1 AND parent IN tree)
         """,
-        run
+        writer.BudgetRoot(run)
     )
     );
 
@@ -476,14 +480,14 @@ public sealed partial class RunStore : IWorkflowInvocations
             || Convert.ToInt32(
                 writer.Scalar(
                     "SELECT count(*) FROM invocations WHERE parent IN " +
-                    "(SELECT child FROM run_tree WHERE ancestor=$0)",
+                    "(SELECT child FROM run_lineage WHERE ancestor=$0)",
                     root
                 )
             ) >= Catalog.CallLimits.Total
             || Convert.ToInt32(
                 writer.Scalar(
                     "SELECT count(*) FROM invocations JOIN runs ON child=id WHERE " +
-                    $"parent IN (SELECT child FROM run_tree WHERE ancestor=$0) " +
+                    $"parent IN (SELECT child FROM run_lineage WHERE ancestor=$0) " +
                     $"AND state NOT IN ({Terminal})",
                     root
                 )
