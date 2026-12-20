@@ -627,6 +627,11 @@ internal static class HostStorage
             bool.Parse(config["ORUX_CAPTURE_EVIDENCE"] ?? "true")
         )
         );
+        builder.Services.AddSingleton<DocumentRequests>();
+        builder.Services.AddSingleton(
+            sp => new DocumentEmbeddings(sp.GetRequiredService<RunStore>(), config)
+        );
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<DocumentEmbeddings>());
         builder.Services.AddSingleton<IRunAdmission>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<ISessionStore>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<IResourceAccounting>(

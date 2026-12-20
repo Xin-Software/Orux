@@ -75,6 +75,8 @@ internal static class ServerConfiguration
             "credential",
             "Event submission credential"
         ),
+        ["embeddings.port"] = new("ORUX_EMBEDDING_PORT", "integer", "Local embeddings port"),
+        ["embeddings.model"] = new("ORUX_EMBEDDING_MODEL", "string", "Local embeddings model"),
         ["server.port"] = new("ORUX_PORT", "integer", "Loopback listener"),
         ["capacity.context_bytes"] = new(
             "ORUX_CONTEXT_BYTES",
