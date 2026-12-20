@@ -6,7 +6,9 @@ internal sealed record BrainDisposition(
     string State,
     string? Reply = null,
     string? Reason = null,
-    string? Wake = null
+    string? Wake = null,
+    BrainPromise? Promise = null,
+    string? ResolvePromise = null
 )
 {
     internal static BrainDisposition Read(string value)
@@ -26,20 +28,37 @@ internal sealed record BrainDisposition(
         }
         if (!body.TryGetProperty("disposition", out _))
             return new("handled", value);
-        Fields.Object(body, "disposition", "reason", "reply", "wake");
+        string? state = Fields.Text(body, "disposition", 16);
+        if (state == "handled")
+            return Handled(body);
+        Fields.Object(body, "disposition", "reason", "wake");
         string? reason = Fields.Text(body, "reason", 512);
-        string? reply = Fields.Text(body, "reply", 32768);
         string? wake = Fields.Text(body, "wake", 64);
-        return Fields.Text(body, "disposition", 16) switch
+        return state switch
         {
-            "handled" when !string.IsNullOrWhiteSpace(reply) && wake == null =>
-                new("handled", reply, reason),
-            "ignored" when !string.IsNullOrWhiteSpace(reason) && reply == null && wake == null =>
+            "ignored" when !string.IsNullOrWhiteSpace(reason) && wake == null =>
                 new("ignored", Reason: reason),
-            "deferred" when !string.IsNullOrWhiteSpace(reason) && reply == null =>
+            "deferred" when !string.IsNullOrWhiteSpace(reason) =>
                 new("deferred", Reason: reason, Wake: Deadline(wake)),
             _ => throw new ApiError(422, "invalid_brain_disposition"),
         };
+    }
+
+    private static BrainDisposition Handled(JsonElement body)
+    {
+        Fields.Object(body, "disposition", "reason", "reply", "promise", "resolvePromise");
+        string? reply = Fields.Text(body, "reply", 32768);
+        if (string.IsNullOrWhiteSpace(reply))
+            throw new ApiError(422, "invalid_brain_disposition");
+        string? resolve = Fields.Text(body, "resolvePromise", 128);
+        return new(
+            "handled",
+            reply,
+            Fields.Text(body, "reason", 512),
+            Promise: body.TryGetProperty("promise", out JsonElement promise)
+                ? BrainPromise.Read(promise) : null,
+            ResolvePromise: resolve == null ? null : Fields.Key(resolve)
+        );
     }
 
     private static string Deadline(string? value)

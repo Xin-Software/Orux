@@ -1,4 +1,5 @@
 """Exercise the editable brain through the running AI service."""
+from contextlib import contextmanager
 import tempfile
 import time
 from pathlib import Path
@@ -69,13 +70,14 @@ if __name__ == "__main__":
         exercise(Path(folder))
 
 
-def provider_checks(state, queue_probe=None):
+@contextmanager
+def provider(state, controls=None):
     import json
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Event, Thread
 
     messages = []
-    started, resume = Event(), Event()
+    started, resume = controls or (Event(), Event())
 
     class Provider(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -111,7 +113,19 @@ def provider_checks(state, queue_probe=None):
         models = state / "models.json"
         models.write_text(json.dumps([dict(Id="check", Provider="openai", Model="check",
             Workflows=["orux-brain"], SimulatorPort=server.server_port)]))
-        with host(state, True, configuration={"ORUX_MODEL_PROFILES": str(models)}) as api:
+        try:
+            yield {"ORUX_MODEL_PROFILES": str(models)}, messages
+        finally:
+            server.shutdown()
+
+
+def provider_checks(state, queue_probe=None):
+    from threading import Event
+    started, resume = Event(), Event()
+    import json
+
+    with provider(state, (started, resume)) as (configuration, messages):
+        with host(state, True, configuration=configuration) as api:
             api("brain/setup", identity="Atlas", instructions="Coordinate reviews.", model="check")
             if queue_probe:
                 try:
@@ -136,7 +150,6 @@ def provider_checks(state, queue_probe=None):
             assert api("brain/restore", target="default")["enabled"]
             time.sleep(1.2)
             assert len(messages) == 5
-        server.shutdown()
 
 
 if __name__ == "__main__":

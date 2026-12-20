@@ -16,6 +16,7 @@ public sealed partial class RunStore
 
     private void InitializeBrain()
     {
+        InitializePromises();
         writer.Exec(
             """
             CREATE TABLE IF NOT EXISTS brain_config(
