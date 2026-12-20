@@ -51,6 +51,8 @@ public sealed partial class RunStore
                     disposition.Wake,
                     pending.EventId
                 );
+                if (disposition.Reply is { } answer)
+                    RecordEpisode(pending, answer);
                 BrainConfig config = RequireBrain();
                 if (config.Active.SessionId == run.SessionId)
                     StoreBrain(config with { Failures = 0 });

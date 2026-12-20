@@ -104,10 +104,7 @@ public sealed partial class RunStore
     {
         BrainRevision active = config.Active;
         OperatorMemory[] memories = Recall(next.Text, config.Settings.RecallLimit);
-        var history = BrainHistory(next.ConversationId)
-            .Where(item => item.State == "handled")
-            .TakeLast(config.Settings.HistoryLimit)
-            .Select(item => new { message = item.Text, reply = item.Reply });
+        object history = Attention(next, config.Settings.HistoryLimit);
         string stimulus = JsonSerializer.Serialize(
             new
             {

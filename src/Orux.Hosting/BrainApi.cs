@@ -31,6 +31,28 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
                 Fields.Object(data, "target");
                 store.RestoreBrain(Required(data, "target", 16));
                 break;
+            case "brain/contexts":
+                Fields.Object(data);
+                return store.WorkingContexts();
+            case "brain/limits":
+                Fields.Object(data, "contexts", "detailBytes");
+                return store.LimitAttention(
+                    Fields.Number(data, "contexts", -1),
+                    Fields.Number(data, "detailBytes", -1)
+                );
+            case "brain/focus":
+                Fields.Object(data, "conversationId", "contextId", "objective");
+                return store.FocusConversation(
+                    Fields.Key(Required(data, "conversationId", 128)),
+                    Fields.Key(Required(data, "contextId", 128)),
+                    Required(data, "objective", 256)
+                );
+            case "brain/compact":
+                Fields.Object(data, "contextId", "expectedRevision");
+                return store.CompactFocus(
+                    Fields.Key(Required(data, "contextId", 128)),
+                    Fields.Number(data, "expectedRevision", -1)
+                );
             case "brain/send":
                 return Send(data);
             case "brain/history":
@@ -100,7 +122,9 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
             new { id, dataVersion = 2, design = DefaultDesign(id, settings) }
         );
         var draft = (WorkflowDraft)await library.Manage("save", request, Protocol.Owner);
-        JsonElement publish = JsonSerializer.SerializeToElement(new { id, revision = draft.Revision });
+        JsonElement publish = JsonSerializer.SerializeToElement(
+            new { id, revision = draft.Revision }
+        );
         WorkflowDraft published;
         try
         {
