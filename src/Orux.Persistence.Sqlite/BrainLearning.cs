@@ -17,6 +17,11 @@ public sealed partial class RunStore
             events TEXT NOT NULL,decision TEXT
         );
         CREATE INDEX IF NOT EXISTS belief_topic ON brain_beliefs(topic);
+        UPDATE brain_beliefs SET topic=lower(topic) WHERE topic!=lower(topic);
+        UPDATE brain_beliefs SET decision='superseded'
+        WHERE decision='approved' AND rowid NOT IN (
+            SELECT max(rowid) FROM brain_beliefs WHERE decision='approved' GROUP BY topic
+        );
         """
     );
 
@@ -149,10 +154,11 @@ public sealed partial class RunStore
     private object[] Experiences(string id) => !IsLearning(id) ? [] : writer.Rows<object>(
         """
         SELECT e.event,e.focus,i.run,i.created,
-            CASE WHEN length(i.message)+length(i.reply)<=2048
-                THEN i.message||' → '||i.reply
-                ELSE substr(i.message,1,512)||'…'||substr(i.message,-512)
-                    ||' → '||substr(i.reply,1,512)||'…'||substr(i.reply,-512) END,
+            CASE WHEN length(i.message)<=1024 THEN i.message
+                ELSE substr(i.message,1,512)||'…'||substr(i.message,-512) END
+            ||' → '||
+            CASE WHEN length(i.reply)<=1024 THEN i.reply
+                ELSE substr(i.reply,1,512)||'…'||substr(i.reply,-512) END,
             json_extract(p.proposal,'$.prediction'),p.evaluation,
             substr(p.observation,1,256),json_extract(p.proposal,'$.confidence')
         FROM focus_episodes e JOIN brain_inbox i USING(event)

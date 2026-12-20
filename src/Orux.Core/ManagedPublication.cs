@@ -4,6 +4,8 @@ internal sealed record ManagedPublication(string Author, string Rationale, strin
 
 internal interface IManagedPublications
 {
+    void DiscardUnpublished();
+
     WorkflowDraft Publish(
         DefinitionFile file,
         WorkflowDraft draft,

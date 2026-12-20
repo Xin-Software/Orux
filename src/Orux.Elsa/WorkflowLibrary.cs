@@ -83,6 +83,9 @@ public sealed partial class WorkflowLibrary(
             else if (catalog.Known(file.Version))
                 catalog.Active[file.Id] = file.Version;
         await Refresh();
+        // Refresh reconciles files already moved. Discard intents that never reached disk.
+        if (store is IManagedPublications managed && diagnostics.Count == 0)
+            managed.DiscardUnpublished();
 
         initialized = true;
     }

@@ -720,6 +720,12 @@ file sealed class RpcSession(
             case "models/list":
                 Fields.Object(p, "provider");
                 return await DiscoverModels(ctx, db.Catalog, Id(p, "provider"), false);
+            case "environment/get":
+                Fields.Object(p, "environmentId");
+                string environment = Id(p, "environmentId");
+                return db.Catalog.Discover(Owner)
+                    .SingleOrDefault(r => r.Type == "environment" && r.Id == environment)
+                    ?? throw new ApiError(404, "unknown_environment");
             case "resource/list":
                 return db.Catalog.Discover(Owner);
             case "tool/list":

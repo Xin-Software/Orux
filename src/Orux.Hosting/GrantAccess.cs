@@ -139,6 +139,9 @@ internal static class GrantAccess
 
     private static readonly Dictionary<string, string> Targets = new()
     {
+        ["memory/search"] = "runId",
+        ["environment/get"] = "environmentId",
+        ["brain/subscriptions"] = "conversationId",
         ["workflow/manage/revise"] = "id",
         ["brain/reconcile"] = "runId",
         ["run/get"] = "runId",

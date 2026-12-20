@@ -53,6 +53,17 @@ def exercise(state):
         api("brain/send", **message, remember=True)
         operator = wait(api, "thread", "same")
         run = operator["runId"]
+        exact = api("token/create", expiresAt=expiry, scopes=[
+            scope("memory/search", run), scope("brain/subscriptions", "thread"),
+            scope("environment/get", "absent")])
+        with client(api, exact["token"]) as agent:
+            assert agent("memory/search", runId=run)["items"][0]["text"] == message["text"]
+            rejected("forbidden", agent, "memory/search")
+            rejected("forbidden", agent, "memory/search", runId="other")
+            assert agent("brain/subscriptions", conversationId="thread") == []
+            rejected("forbidden", agent, "brain/subscriptions", conversationId="other")
+            rejected("unknown_environment", agent, "environment/get", environmentId="absent")
+            rejected("forbidden", agent, "environment/get", environmentId="other")
         read = scope("run/get", run)
         binding = dict(workflowVersion=status["version"], environmentId="dev")
         rejected("invalid_command_grant", api, "token/create", command=binding,

@@ -35,7 +35,7 @@ def exercise(state):
         api("brain/setup", identity="Atlas", instructions="Compare builds.", model="check")
         api("brain/limits", contexts=1, detailBytes=8192)
         for event in ("warm", "cold"):
-            api("brain/send", eventId=event, conversationId=event, text="build " + event)
+            api("brain/send", eventId=event, conversationId=event, text="build " + event + ("x" * 2200 if event == "warm" else ""))
             wait(api, event, event)
         rejected("invalid_evidence", api, "brain/consolidate", topic="build", events=["warm", "warm"])
         api("brain/consolidate", topic="build", events=["warm", "cold"])
@@ -44,6 +44,7 @@ def exercise(state):
         assert row["belief"] == "Build needs a cache"
         turn = json.loads(messages[-1][-1]["content"])
         assert {e["event"] for e in turn["experiences"]} == {"warm", "cold"}
+        assert turn["experiences"][0]["excerpt"].count("Recorded") == 1
         assert all("build warm" not in m["content"] for m in messages[-1] if m["role"] == "system")
 
         def recall(event):
@@ -88,6 +89,17 @@ def exercise(state):
         assert retry["state"] == "candidate"
         api("brain/review-belief", topic="retry", id=retry["id"], decision="reject")
         assert proposal(api, "retry")["state"] == "rejected"
+
+
+    import sqlite3
+    from workflow_invocation import state_directory
+
+    with sqlite3.connect(state_directory(state) / "orux.db") as db:
+        db.execute("UPDATE brain_beliefs SET topic='Build',decision='approved' "
+                   "WHERE topic='build' AND decision='superseded'")
+    with host(state, True) as api:
+        latest, older = api("brain/beliefs", topic="BUILD")
+        assert latest["state"] == "approved" and older["state"] == "superseded"
 
 
 if __name__ == "__main__":

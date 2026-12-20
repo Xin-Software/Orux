@@ -115,6 +115,15 @@ def interrupted_publication(state):
         comparison = api("workflow/manage/compare", id="audit", version=recovered["published"])
         assert comparison["author"] == grant["grant"]["id"]
         assert comparison["evidence"] == "Check 7"
+    # The opposite crash boundary leaves an intent but never moves the replacement file.
+    with sqlite3.connect(ledger) as db:
+        db.execute("""INSERT INTO pending_publications
+                      SELECT id,'never-written',basis,revision,design,'old-grant','reason','proof','time'
+                      FROM workflow_drafts WHERE id='audit'""")
+    with host(state, False) as api:
+        assert api("workflow/manage/get", id="audit")["published"] == recovered["published"]
+    with sqlite3.connect(ledger) as db:
+        assert db.execute("SELECT count(*) FROM pending_publications").fetchone() == (0,)
 
 
 if __name__ == "__main__":

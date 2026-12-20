@@ -5,6 +5,9 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed partial class SqliteWorkflowDefinitions
 {
+    public void DiscardUnpublished() =>
+        writer.Write(() => writer.Exec("DELETE FROM pending_publications"));
+
     public WorkflowDraft Publish(
         DefinitionFile file,
         WorkflowDraft draft,

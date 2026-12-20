@@ -28,6 +28,9 @@ Specify up to 32 exact operation and resource pairs. Wildcards have no special m
 
 | Operation | Resource | REST equivalent |
 | --- | --- | --- |
+| `environment/get` | Environment ID | None |
+| `memory/search` | Source run ID | None |
+| `brain/subscriptions` | Operator conversation ID | None |
 | `run/get` | Run ID | GET /v1/runs/{id} |
 | `run/cancel` | Run ID | POST /v1/runs/{id}/cancel |
 | `usage/get` | Run ID | GET /v1/runs/{id}/usage |
@@ -40,7 +43,10 @@ Specify up to 32 exact operation and resource pairs. Wildcards have no special m
 
 A run response can include the result. Cancellation also returns a run response.
 Usage includes descendant costs by default. Session details can contain conversation data.
-The host denies other resource operations, including subscriptions and human approvals.
+Use `memory/search` only when the integration needs the note for that exact run.
+An approved subscription query exposes the delegated execution IDs and states for one operator conversation.
+It cannot add recipients or read messages.
+The host denies other operations, including live event subscriptions and human approvals.
 See [managed publication](managed-publication.md) for workflow revision permissions.
 
 For submission grants, supply `maxInputs` from 1 through 1000.

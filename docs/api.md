@@ -48,6 +48,7 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | execution/expire-evidence | executionId | Expire optional evidence for a settled execution; rejects active/uncertain state |
 | workflow/list, run/list | {} | Bounded collection |
 | workflow/default | workflow or {} to clear | Saved preference |
+| environment/get | environmentId | Environment metadata and access policy |
 | session/start | Optional preferred workflow, environmentId and workspaceId | New independent session |
 | session/list | optional archived boolean (default false) | Up to 100 sessions in the selected archive view, newest first. Sessions with executions include latestRun (workflow, state, created). |
 | session/rename | sessionId, title | Set the session’s display title (up to 96 characters) |
@@ -156,7 +157,8 @@ session/attach accepts sessionId, name and text for a workspace-agent session. A
 ### Operator memory
 
 The `operator-memory` capability enables these JSON-RPC methods.
-Only clients with the operator token can read and change these notes.
+The operator can read and change notes.
+A scoped token can read a note only with an explicit `memory/search` grant for its source run.
 Each execution can have one note. The execution ID identifies the source.
 
 | Method | Parameters | Result |

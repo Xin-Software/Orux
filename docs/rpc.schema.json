@@ -37,6 +37,7 @@
             "initialize",
             "workflow/list",
             "workflow/default",
+            "environment/get",
             "session/start",
             "session/get",
             "session/continue",
@@ -147,6 +148,7 @@
       ],
       "additionalProperties": false,
       "allOf": [
+        {"if": {"properties": {"method": {"const": "environment/get"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"environmentId": {"type": "string"}}, "additionalProperties": false, "required": ["environmentId"]}}, "required": ["params"]}},
         {"if": {"properties": {"method": {"const": "workflow/manage/revise"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}, "published": {"type": "string"}, "revision": {"type": "integer"}, "dataVersion": {"type": "integer"}, "design": {"type": "object"}, "rationale": {"type": "string"}, "evidence": {"type": "string"}}, "required": ["id", "published", "revision", "dataVersion", "design", "rationale", "evidence"], "additionalProperties": false}}, "required": ["params"]}},
         {"if": {"properties": {"method": {"const": "workflow/manage/compare"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}, "version": {"type": "string"}}, "required": ["id", "version"], "additionalProperties": false}}, "required": ["params"]}},
         {"if": {"properties": {"method": {"const": "brain/status"}}}, "then": {"properties": {"params": {"type": "object", "properties": {}, "additionalProperties": false}}}},

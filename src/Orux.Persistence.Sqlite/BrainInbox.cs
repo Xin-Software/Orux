@@ -174,13 +174,15 @@ public sealed partial class RunStore
                     _ => "integration",
                 },
                 obligation = ReviewDetails(next.EventId),
-                beliefs = beliefs.Select(b => new
-                {
-                    topic = b.Topic,
-                    run = b.Run,
-                    belief = b.Text,
-                    id = b.Id,
-                }),
+                beliefs = beliefs.Select(
+                    b => new
+                    {
+                        topic = b.Topic,
+                        run = b.Run,
+                        belief = b.Text,
+                        id = b.Id,
+                    }
+                ),
                 experiences = Experiences(next.EventId),
                 principal = grant ?? "local",
                 eventId = next.EventId,
@@ -189,13 +191,15 @@ public sealed partial class RunStore
                 time = Now(),
                 history,
                 memories = memories.Select(m => new { source = m.RunId, evidence = m.Text }),
-                documents = documents.Select(d => new
-                {
-                    source = d.RunId,
-                    id = d.Id,
-                    revision = d.Revision,
-                    evidence = d.Payload,
-                }),
+                documents = documents.Select(
+                    d => new
+                    {
+                        source = d.RunId,
+                        id = d.Id,
+                        revision = d.Revision,
+                        evidence = d.Payload,
+                    }
+                ),
                 message = next.Text,
             }
         );

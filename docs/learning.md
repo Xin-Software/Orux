@@ -13,6 +13,7 @@ Send this request body to `brain/consolidate`.
 ```
 
 Use a topic with 1 to 64 printable ASCII characters without spaces.
+Orux treats topic names as case-insensitive.
 Include two to eight distinct event IDs from completed operator conversations.
 Choose independent observations. Two reports about one incident can have different event IDs.
 
