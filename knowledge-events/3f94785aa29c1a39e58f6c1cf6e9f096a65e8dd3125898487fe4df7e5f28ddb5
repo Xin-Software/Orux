@@ -1,0 +1,32 @@
+ƒx@53b95f010e4892141c061e30debeb4ac4708761646933dc86c3112695fb2020ax$51be6ffc-3313-4e2c-881d-d597c449b53fx,concept:engineering/architecture/brain-inboxgConcepty]One operator configures the brain and activates its published workflow. The coordination session rejects external submissions.
+Store each stimulus before acknowledgement. Deduplicate event IDs before charging grants. Bind the authenticated origin to the execution.
+A suspended coordinator can await a callable. Reconcile the execution before processing another stimulus. Preserve uncertainty about external effects.
+Keep the reply destination independent of the selected working context.
+
+The editable workflow selects subjects, retrieves evidence, decides what to learn and requests reflection.
+The runtime supplies protected instructions, validates authority and enforces storage and inference limits.
+Only isolated activities and approved workflow calls can participate in coordination.
+Ordinary submissions cannot claim activation authority by copying stimulus data. Delegation starts an independent lifetime.
+Integration messages use a separate namespace. They cannot request personal evidence or create obligations.
+
+Commit local replies, operator notes and selected episodes together. Order working history by processing sequence.
+Only completed episodes enter reflection. Commit learned documents, context replacement and the checkpoint together after checking the revision.
+Mechanical reduction never marks evidence evaluated. Retirement separates subsequent turns from historical evidence.
+Intentions and predictions can outlive their context. Store predictions before consequential actions when available.
+The brain can learn personal documents independently. Operators review proposed beliefs and control activation of protected revisions.
+
+Preserve the subject and source execution when accepting a delegation or recording an obligation.
+A retired subject supplies provenance without automatically contributing history from any generation.
+A run or event can trigger review without a deadline. A timer establishes no outcome.
+Bind custom integration approval to a specific revision. Recheck the entire grant chain at dispatch.
+Reject shared history, delegation and private operations throughout the integration graph.
+
+The workflow can rank notes, documents and approved beliefs independently.
+Use stable operation identities within an event for learning. Commit the receipt even when reflection finds no discoveries.
+Forgetting information must not erase a receipt or restore a payload on replay.
+The supplied graph checkpoints handled decisions before optional learning.
+A capacity change can retry settlement without rerunning an action. Preserve uncertainty about external effects.
+
+Bind each procedure creation grant to one unused ID. Revision requires a separate grant.
+Stage pure proposals as unpublished revisions. Run examples through native child calls with the original spending limits.
+Compare typed results and recheck the tested version and authority immediately before publication.xBrain inbox and evidencexJDelivery, recovery and evidence boundaries for the persistent coordinator.eDraftx!2026-12-20T00:56:39.8753680+00:00x!2026-12-20T12:32:50.7878759+00:00x@fbd5e761ce57532d4317a9b3d08959888b2ea67a18b9c88b5e5838c80111b317hguidanceƒlarchitecturekpersistencefmemory˜ƒx0source:src/Orux.Persistence.Sqlite/BrainInbox.csööƒx5source:src/Orux.Persistence.Sqlite/BrainSettlement.csööƒx8source:src/Orux.Persistence.Sqlite/BrainConfiguration.csööƒx4source:src/Orux.Persistence.Sqlite/BrainAttention.csööƒx3source:src/Orux.Persistence.Sqlite/BrainPromises.csööƒx3source:src/Orux.Persistence.Sqlite/BrainLearning.csööƒusource:tests/brain.pyööƒxsource:tests/commitments.pyööƒxsource:tests/learning.pyööƒx)source:src/Orux.Hosting/DefaultBrain.jsonööƒx'source:src/Orux.Hosting/AgentRecords.csööƒx4source:src/Orux.Persistence.Sqlite/ContextHistory.csööƒx5source:src/Orux.Persistence.Sqlite/LearningChanges.csööƒxsource:tests/cognition.pyööƒtsource:docs/brain.mdööƒx6source:src/Orux.Persistence.Sqlite/FollowupSubjects.csööƒx6source:src/Orux.Persistence.Sqlite/RecallCandidates.csööƒx,source:src/Orux.Persistence.Sqlite/Grants.csööƒx8source:src/Orux.Persistence.Sqlite/ProcedureAuthority.csööƒx+source:src/Orux.Hosting/ProcedureChanges.csööƒx*source:src/Orux.Hosting/ProcedureTrials.csööƒvsource:tests/grants.pyööƒxsource:tests/procedures.pyööƒvsource:tests/recall.pyöö€x$68aa19d9-9d89-431f-8fee-ea9aed9914c6x,concept:engineering/architecture/brain-inboxx0concept:engineering/architecture/operator-memoryhsupportsqAuthoredAssertionx,concept:engineering/architecture/brain-inboxöx7Explicit relationship supplied during concept creation.ööõx!2026-12-20T00:56:39.8753680+00:00

@@ -37,7 +37,18 @@ A suspended parent remains active until its children settle.
 An empty inbox requires no inference.
 
 Agent records derives authority from the running activation. The workflow cannot supply a different principal.
+Orux binds each [integration grant](grants.md#approve-a-brain-for-beax) to a specific version and conversation scope.
+Orux checks that scope when it accepts and dispatches the event.
+Follow-ups retain the originating event, execution and subject independently of later conversation routing.
+
+The workflow can checkpoint a decision before optional reflection.
+A decision checkpoint permits settlement without repeating external actions.
+A reflection checkpoint covers only evaluated evidence.
+Learning receipts survive document deletion and prevent a retry from recreating forgotten content.
+
 The operator can grant separate, revision-specific [procedure authority](managed-publication.md).
+The trial path stages a draft as a pinned revision and invokes it through the ordinary child execution mechanism.
+Orux compares typed results and checks the exact tested revision before publication.
 Activation of a protected brain always requires an operator.
 
 ## Writing a module
