@@ -1,0 +1,111 @@
+"""Exercise the editable brain through the running AI service."""
+import tempfile
+import time
+from pathlib import Path
+
+from operator_memory import rejected
+from workflow_invocation import host
+
+
+def wait(api, thread, event, state="handled"):
+    for _ in range(200):
+        history = api("brain/history", conversationId=thread)
+        item = next(item for item in history if item["eventId"] == event)
+        if item["state"] not in ("queued", "running"):
+            assert item["state"] == state, item
+            return item
+        time.sleep(.05)
+    raise AssertionError(history)
+
+
+def exercise(state):
+    first = dict(eventId="one", conversationId="a", text="Use UTC for incident reports.", remember=True)
+    with host(state, True) as api:
+        assert not api("brain/status")["configured"]
+        status = api("brain/setup", identity="Atlas", instructions="Coordinate incident reviews.", model="default")
+        assert status["enabled"] and status["workflow"] == "orux-brain"
+        assert api("workflow/manage/get", id=status["workflow"])["published"] == status["version"]
+        api("brain/send", **first)
+        assert api("brain/send", **first)["eventId"] == "one"
+        rejected("idempotency_conflict", api, "brain/send", **{**first, "text": "changed"})
+        saved = wait(api, "a", "one")
+        api("brain/send", conversationId="a", eventId="two", text="PRIVATE-MARKER")
+        wait(api, "a", "two")
+    with host(state, True) as api:
+        assert api("brain/send", **first)["runId"] == saved["runId"]
+        api("brain/send", conversationId="b", eventId="three", text="Write an incident report")
+        result = wait(api, "b", "three")
+        assert result["sources"] == [dict(runId=saved["runId"], revision=1)], result
+        assert "UTC" in result["reply"] and "PRIVATE-MARKER" not in result["reply"], result
+        assert len(api("brain/history", conversationId="a")) == 2
+        api("brain/disable")
+        rejected("brain_disabled", api, "brain/send", conversationId="a", eventId="four", text="hello")
+        assert api("brain/restore", target="default")["enabled"]
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        exercise(Path(folder))
+
+
+def provider_checks(state):
+    import json
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    messages = []
+
+    class Provider(BaseHTTPRequestHandler):
+        def do_GET(self):
+            data = b'{"data":[{"id":"check","context_length":8192}]}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            messages.append(request["messages"])
+            content = json.loads(messages[-1][-1]["content"])["message"]
+            payload = json.dumps(dict(id="turn", object="chat.completion", created=1,
+                model="check", choices=[dict(index=0, message=dict(role="assistant", content=content),
+                                             finish_reason="stop")],
+                usage=dict(prompt_tokens=10, completion_tokens=6, total_tokens=16))).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        models = state / "models.json"
+        models.write_text(json.dumps([dict(Id="check", Provider="openai", Model="check",
+            Workflows=["orux-brain"], SimulatorPort=server.server_port)]))
+        with host(state, True, configuration={"ORUX_MODEL_PROFILES": str(models)}) as api:
+            api("brain/setup", identity="Atlas", instructions="Coordinate reviews.", model="check")
+            api("brain/send", eventId="start", conversationId="first", text="hello")
+            wait(api, "first", "start")
+            assert any("Atlas" in m["content"] and "Coordinate reviews." in m["content"]
+                       for m in messages[0] if m["role"] == "system"), messages
+            api("brain/send", eventId="skip", conversationId="first",
+                text=json.dumps(dict(disposition="ignored", reason="duplicate")))
+            assert wait(api, "first", "skip", "ignored")["reason"] == "duplicate"
+            for i in range(3):
+                api("brain/send", eventId=str(i), conversationId="first",
+                    text=json.dumps(dict(disposition="deferred")))
+                wait(api, "first", str(i), "failed")
+            assert not api("brain/status")["enabled"]
+            assert api("brain/restore", target="default")["enabled"]
+            time.sleep(1.2)
+            assert len(messages) == 5
+        server.shutdown()
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        provider_checks(Path(folder))

@@ -412,6 +412,7 @@ file static class HostPolicy
             )
         );
         builder.Services.AddSingleton<WorkflowLibrary>();
+        builder.Services.AddSingleton<BrainApi>();
         return config["ORUX_DEFAULT_WORKFLOW"];
     }
 }
@@ -645,6 +646,7 @@ internal static class HostStorage
         builder.Services.AddSingleton<Execution>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Execution>());
         builder.Services.AddHostedService(sp => sp.GetRequiredService<WorkflowLibrary>());
+        builder.Services.AddSingleton<IExecutionMaintenance, BrainWorker>();
     }
 }
 
@@ -838,6 +840,9 @@ file static class ServiceRoutes
 
 file static class ExecutionRoutes
 {
+    internal static void DispatchBrain(RunStore store, Submission input) =>
+        store.Admit(Protocol.Owner, input);
+
     internal static void MapRecords(WebApplication app)
     {
         app.MapGet(
@@ -964,5 +969,30 @@ file static class ExecutionRoutes
             }
         );
         app.MapGet("/v1/ws", (HttpContext ctx, RunStore db) => Protocol.Socket(ctx, db, fallback));
+    }
+}
+
+file sealed class BrainWorker(RunStore store, ILogger<BrainWorker> log) : IExecutionMaintenance
+{
+    public Task PollAsync(CancellationToken cancellationToken)
+    {
+        Submission? input = null;
+        try
+        {
+            if (store.Catalog.Activities.ContainsKey("Managed Agent"))
+                input = store.NextBrainActivation();
+            if (input != null)
+                ExecutionRoutes.DispatchBrain(store, input);
+        }
+        catch (ApiError error)
+        {
+            if (error.Message is not ("brain_changed" or "capacity"))
+                store.RejectBrainEvent(input?.BrainEvent, error.Message);
+        }
+        catch (Exception error)
+        {
+            log.LogError("Brain delivery failed with {Type}", error.GetType().Name);
+        }
+        return Task.CompletedTask;
     }
 }

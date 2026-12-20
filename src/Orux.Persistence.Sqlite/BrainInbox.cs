@@ -1,0 +1,173 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
+using Orux.Core;
+
+namespace Orux.Persistence.Sqlite;
+
+public sealed partial class RunStore
+{
+    private const string InboxColumns =
+        "SELECT event,thread,message,state,run,reply,reason,sources FROM brain_inbox ";
+
+    private static BrainReceipt Receipt(SqliteDataReader row) =>
+        new(
+            row.GetString(0),
+            row.GetString(1),
+            row.GetString(2),
+            row.GetString(3),
+            Text(row, 4),
+            Text(row, 5),
+            Text(row, 6),
+            JsonSerializer.Deserialize<MemoryRevision[]>(row.GetString(7))!
+        );
+
+    internal BrainReceipt ReceiveBrainMessage(BrainMessage message)
+    {
+        Catalog.Secrets.Reject(message.Text);
+        return writer.Write(
+            () =>
+            {
+                BrainReceipt? prior = writer.Rows(
+                    InboxColumns + "WHERE event=$0",
+                    Receipt,
+                    message.EventId
+                ).SingleOrDefault();
+                if (prior != null)
+                {
+                    if (prior.Text != message.Text || prior.ConversationId != message.ConversationId
+                        || Remember(prior.EventId) != message.Remember)
+                        throw new ApiError(409, "idempotency_conflict");
+                    return prior;
+                }
+                if (!RequireBrain().Enabled)
+                    throw new ApiError(409, "brain_disabled");
+                writer.Exec(
+                    """
+                    INSERT INTO brain_inbox(event,thread,message,remember,created)
+                    VALUES($0,$1,$2,$3,$4)
+                    """,
+                    message.EventId,
+                    message.ConversationId,
+                    message.Text,
+                    message.Remember,
+                    Now()
+                );
+                writer.AfterCommit(Wake);
+                return writer.Rows(
+                    InboxColumns + "WHERE event=$0",
+                    Receipt,
+                    message.EventId
+                ).Single();
+            }
+        );
+    }
+
+    private bool Remember(string id) => Convert.ToBoolean(
+        writer.Scalar("SELECT remember FROM brain_inbox WHERE event=$0", id)
+    );
+
+    internal BrainReceipt[] BrainHistory(string thread)
+    {
+        lock (writer.Sync)
+            return writer.Rows(
+                InboxColumns + "WHERE thread=$0 ORDER BY seq DESC LIMIT 32",
+                Receipt,
+                thread
+            ).AsEnumerable().Reverse().ToArray();
+    }
+
+    internal Submission? NextBrainActivation()
+    {
+        lock (writer.Sync)
+        {
+            BrainReceipt? pending = writer.Rows(
+                InboxColumns + "WHERE state='running' LIMIT 1",
+                Receipt
+            ).SingleOrDefault();
+            if (pending != null && !SettleBrain(pending))
+                return null;
+            if (Config() is not { Enabled: true } config)
+                return null;
+            WakeDeferred();
+            BrainReceipt? next = writer.Rows(
+                InboxColumns + "WHERE state='queued' ORDER BY seq LIMIT 1",
+                Receipt
+            ).SingleOrDefault();
+            if (next == null)
+                return null;
+            return PrepareActivation(config, next);
+        }
+    }
+
+    private Submission PrepareActivation(BrainConfig config, BrainReceipt next)
+    {
+        BrainRevision active = config.Active;
+        OperatorMemory[] memories = Recall(next.Text, config.Settings.RecallLimit);
+        var history = BrainHistory(next.ConversationId)
+            .Where(item => item.State == "handled")
+            .TakeLast(config.Settings.HistoryLimit)
+            .Select(item => new { message = item.Text, reply = item.Reply });
+        string stimulus = JsonSerializer.Serialize(
+            new
+            {
+                version = 1,
+                source = "operator",
+                principal = "local",
+                eventId = next.EventId,
+                conversationId = next.ConversationId,
+                replyTo = next.ConversationId,
+                time = Now(),
+                history,
+                memories = memories.Select(m => new { source = m.RunId, evidence = m.Text }),
+                message = next.Text,
+            }
+        );
+        var request = JsonSerializer.SerializeToElement(
+            new
+            {
+                sessionId = active.SessionId,
+                workflow = active.Workflow,
+                workflowVersion = active.Version,
+                idempotencyKey = Guid.NewGuid().ToString("N"),
+                input = new { value = stimulus },
+            }
+        );
+        return Submission.Parse(request, null, null, this, "local") with
+        {
+            BrainEvent = next.EventId,
+            Evidence = memories.Select(m => new MemoryRevision(m.RunId, m.Revision)).ToArray(),
+        };
+    }
+
+    private OperatorMemory[] Recall(string text, int limit)
+    {
+        if (limit == 0)
+            return [];
+        string[] terms = Regex.Matches(text, @"[\p{L}\p{N}]+")
+            .Select(match => match.Value.ToLowerInvariant())
+            .Where(term => term.Length is >= 3 and <= 64)
+            .Distinct().Take(12).ToArray();
+        return terms.SelectMany(term => SearchMemories("local", term, null, 0).Items)
+            .GroupBy(item => item.RunId)
+            .OrderByDescending(group => group.Count())
+            .Select(group => group.First())
+            .Take(limit).ToArray();
+    }
+
+    private void AttachActivation(Submission input, string run)
+    {
+        BrainConfig config = RequireBrain();
+        if (!config.Enabled || config.Active.SessionId != input.SessionId
+            || writer.Exec(
+                """
+                UPDATE brain_inbox SET state='running',run=$0,sources=$1,attempts=attempts+1
+                WHERE event=$2 AND state='queued'
+                """,
+                run,
+                JsonSerializer.Serialize(input.Evidence),
+                input.BrainEvent
+            ) != 1)
+            throw new ApiError(409, "brain_changed");
+    }
+}

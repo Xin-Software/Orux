@@ -1,0 +1,89 @@
+using System.Text.Json;
+using Orux.Core;
+
+namespace Orux.Persistence.Sqlite;
+
+public sealed partial class RunStore
+{
+    private void WakeDeferred()
+    {
+        const string due = "state='deferred' AND wake<=$0";
+        string now = Now();
+        if (writer.Scalar("SELECT 1 FROM brain_inbox WHERE " + due + " LIMIT 1", now) == null)
+            return;
+        writer.Write(
+            () => writer.Exec(
+                "UPDATE brain_inbox SET state='queued',run=NULL,wake=NULL WHERE " + due,
+                now
+            )
+        );
+    }
+
+    private bool SettleBrain(BrainReceipt pending)
+    {
+        Run run = Get("local", pending.RunId!);
+        if (run.State is "queued" or "running" or "suspended" or "resuming" or "cancelling")
+            return false;
+        string? reply = run.TypedResult.ValueKind == JsonValueKind.String
+            ? run.TypedResult.GetString() : null;
+        if (run.State != "completed" || string.IsNullOrWhiteSpace(reply))
+        {
+            RejectBrainEvent(pending.EventId, run.State);
+            return true;
+        }
+        BrainDisposition disposition = BrainDisposition.Read(reply);
+        if (disposition.State == "deferred" && Convert.ToInt32(
+            writer.Scalar("SELECT attempts FROM brain_inbox WHERE event=$0", pending.EventId)
+        ) >= 3)
+            throw new ApiError(409, "deferral_limit");
+        return writer.Write(
+            () =>
+            {
+                if (disposition.State == "handled" && Remember(pending.EventId))
+                    WriteMemory("local", run.RunId, pending.Text, 0);
+                writer.Exec(
+                    """
+                    UPDATE brain_inbox SET state=$0,reply=$1,reason=$2,wake=$3 WHERE event=$4
+                    """,
+                    disposition.State,
+                    disposition.Reply,
+                    disposition.Reason,
+                    disposition.Wake,
+                    pending.EventId
+                );
+                BrainConfig config = RequireBrain();
+                if (config.Active.SessionId == run.SessionId)
+                    StoreBrain(config with { Failures = 0 });
+                return true;
+            }
+        );
+    }
+
+    internal void RejectBrainEvent(string? id, string reason) =>
+        writer.Write(
+            () =>
+            {
+                bool uncertain = reason is "interrupted" or "uncertain";
+                if (writer.Exec(
+                    """
+                    UPDATE brain_inbox SET state=$0,reason=$1 WHERE event=coalesce($2,
+                    (SELECT event FROM brain_inbox WHERE state IN ('running','queued')
+                    ORDER BY state DESC,seq LIMIT 1)) AND state IN ('running','queued')
+                    """,
+                    uncertain ? "uncertain" : "failed",
+                    reason,
+                    id
+                ) == 0)
+                    return 0;
+                BrainConfig config = RequireBrain();
+                int failures = config.Failures + 1;
+                return StoreBrain(
+                    config with
+                    {
+                        Failures = failures,
+                        Enabled = config.Enabled && failures < 3 && !uncertain,
+                    }
+                );
+            }
+        );
+}

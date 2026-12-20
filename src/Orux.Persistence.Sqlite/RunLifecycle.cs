@@ -94,6 +94,8 @@ public sealed partial class RunStore
             Now(),
             input.SessionId
         );
+        if (input.BrainEvent != null)
+            AttachActivation(input, id);
         if (input.SessionId != null)
             checkouts.Request(id, input.SessionId);
         if (Catalog.DesignFor(input.Version) is { Data: { } data } graph)
@@ -513,6 +515,11 @@ public sealed partial class RunStore
                 != null
             )
                 throw new ApiError(409, "delegated_session_requires_parent");
+            if (input.BrainEvent == null && writer.Scalar(
+                "SELECT 1 FROM brain_sessions WHERE session=$0",
+                input.SessionId
+            ) != null)
+                throw new ApiError(403, "protected_brain_session");
             RunSession session = Session(owner, input.SessionId);
             if (session.EnvironmentId is { } environment)
                 CheckEnvironmentRevision(owner, environment, session.SessionId);

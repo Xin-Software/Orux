@@ -36,39 +36,39 @@ public sealed partial class RunStore
         if (string.IsNullOrWhiteSpace(text) || text.Length > 2048 || text.Contains('\0'))
             throw new ApiError(422, "invalid_memory");
         Catalog.Secrets.Reject(text);
-        return writer.Write(
-            () =>
-            {
-                const string source = "SELECT 1 FROM runs WHERE owner=$0 AND id=$1";
-                if (writer.Scalar(source, owner, run) == null)
-                    throw new ApiError(404, "unknown_run");
-                writer.Exec(
-                    "INSERT OR IGNORE INTO operator_memories(run,revision) VALUES($0,0)",
-                    run
-                );
-                if (writer.Exec(
-                    "UPDATE operator_memories SET revision=revision+1 WHERE run=$0 AND revision=$1",
-                    run,
-                    expectedRevision
-                ) != 1)
-                    throw new ApiError(409, "memory_conflict");
-                long revision = expectedRevision + 1;
-                object id = writer.Scalar("SELECT id FROM operator_memories WHERE run=$0", run)!;
-                writer.Exec(
-                    "INSERT INTO memory_revisions(memory,revision,document) "
-                        + "VALUES($0,$1,json_object('text',$2))",
-                    id,
-                    revision,
-                    text
-                );
-                writer.Exec(
-                    "INSERT OR REPLACE INTO memory_search(rowid,content) VALUES($0,$1)",
-                    id,
-                    text
-                );
-                return new MemoryRevision(run, revision);
-            }
+        return writer.Write(() => WriteMemory(owner, run, text, expectedRevision));
+    }
+
+    private MemoryRevision WriteMemory(string owner, string run, string text, long expectedRevision)
+    {
+        const string source = "SELECT 1 FROM runs WHERE owner=$0 AND id=$1";
+        if (writer.Scalar(source, owner, run) == null)
+            throw new ApiError(404, "unknown_run");
+        writer.Exec(
+            "INSERT OR IGNORE INTO operator_memories(run,revision) VALUES($0,0)",
+            run
         );
+        if (writer.Exec(
+            "UPDATE operator_memories SET revision=revision+1 WHERE run=$0 AND revision=$1",
+            run,
+            expectedRevision
+        ) != 1)
+            throw new ApiError(409, "memory_conflict");
+        long revision = expectedRevision + 1;
+        object id = writer.Scalar("SELECT id FROM operator_memories WHERE run=$0", run)!;
+        writer.Exec(
+            "INSERT INTO memory_revisions(memory,revision,document) "
+                + "VALUES($0,$1,json_object('text',$2))",
+            id,
+            revision,
+            text
+        );
+        writer.Exec(
+            "INSERT OR REPLACE INTO memory_search(rowid,content) VALUES($0,$1)",
+            id,
+            text
+        );
+        return new MemoryRevision(run, revision);
     }
 
     /// <summary>Removes the saved text and its revisions without changing the source run.</summary>

@@ -19,6 +19,9 @@ public sealed record Submission(
     string Fingerprint
 )
 {
+    internal string? BrainEvent { get; init; }
+    internal MemoryRevision[] Evidence { get; init; } = [];
+
     /// <summary>Validates the request and resolves its workflow and revision.</summary>
     public static Submission Parse(
         JsonElement data,

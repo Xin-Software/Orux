@@ -6,6 +6,7 @@ namespace Orux.Persistence.Sqlite;
 public sealed partial class RunStore
     : IDisposable,
         IRunAdmission,
+        IBrainGuidance,
         ISessionStore,
         IExecutionRecords,
         IHumanInteractions,
@@ -221,6 +222,7 @@ public sealed partial class RunStore
         );
         InitializeInvocations();
         InitializeMemories();
+        InitializeBrain();
         InitializeWorkflows();
         accounting.InitializeUsage();
         InitializeCheckouts();

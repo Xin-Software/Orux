@@ -99,6 +99,7 @@ public sealed partial class RunStore
                     ORDER BY rowid DESC LIMIT 1
                 )
                 WHERE s.owner=$0 AND s.id NOT IN (SELECT session FROM child_sessions)
+                    AND s.id NOT IN (SELECT session FROM brain_sessions)
                     AND coalesce(l.archived,0)=$1
                 ORDER BY s.rowid DESC LIMIT 100
                 """,

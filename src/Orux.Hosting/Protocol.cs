@@ -69,6 +69,7 @@ public static class Protocol
                 "value-schemas-v1",
                 "per-tool-workflow-bindings",
             }
+                .Concat(catalog.Activities.ContainsKey("Managed Agent") ? new[] { "brain-v1" } : [])
                 .Concat(
                     catalog.Resources.Any(r => r.Type == "environment")
                         ? new[] { "execution-environments" }
@@ -341,6 +342,8 @@ file sealed class RpcSession(
 
     private async Task<object?> Dispatch(string method, JsonElement p)
     {
+        if (method.StartsWith("brain/", StringComparison.Ordinal))
+            return await ctx.RequestServices.GetRequiredService<BrainApi>().Request(method, p);
         if (method.StartsWith("workflow/manage/", StringComparison.Ordinal))
         {
             return await ctx
