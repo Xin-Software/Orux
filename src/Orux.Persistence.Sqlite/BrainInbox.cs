@@ -125,6 +125,8 @@ public sealed partial class RunStore
             throw new ApiError(403, "forbidden");
         OperatorMemory[] memories = grant == null ? Recall(next.Text, config.Settings.RecallLimit)
             : [];
+        StoredDocument[] documents = grant == null
+            ? RecallDocuments(next.Text, memories, config.Settings.RecallLimit) : [];
         object history = grant == null
             ? Attention(next, config.Settings.HistoryLimit)
             : BrainHistory(next.ConversationId)
@@ -148,6 +150,7 @@ public sealed partial class RunStore
                 time = Now(),
                 history,
                 memories = memories.Select(m => new { source = m.RunId, evidence = m.Text }),
+                documents = documents.Select(d => new { source = d.RunId, evidence = d.Payload }),
                 message = next.Text,
             }
         );
@@ -165,8 +168,20 @@ public sealed partial class RunStore
         {
             GrantId = grant,
             BrainEvent = next.EventId,
-            Evidence = memories.Select(m => new MemoryRevision(m.RunId, m.Revision)).ToArray(),
+            Evidence = memories.Select(m => new MemoryRevision(m.RunId, m.Revision))
+                .Concat(documents.Select(d => new MemoryRevision(d.RunId, d.Revision))).ToArray(),
         };
+    }
+
+    private StoredDocument[] RecallDocuments(string text, OperatorMemory[] notes, int limit)
+    {
+        if (notes.Length >= limit)
+            return [];
+        int remaining = Capacity.Current.RequestBytes / 8;
+        return RecallPersonal("local", text, limit)
+            .Where(d => !notes.Any(m => m.RunId == d.RunId))
+            .Where(d => (remaining -= JsonSerializer.SerializeToUtf8Bytes(d.Payload).Length) >= 0)
+            .Take(limit - notes.Length).ToArray();
     }
 
     private OperatorMemory[] Recall(string text, int limit)
@@ -177,11 +192,14 @@ public sealed partial class RunStore
             .Select(match => match.Value.ToLowerInvariant())
             .Where(term => term.Length is >= 3 and <= 64)
             .Distinct().Take(12).ToArray();
-        return terms.SelectMany(term => SearchMemories("local", term, null, 0).Items)
+        IEnumerable<OperatorMemory> exact = terms.Where(term => term.Length == 32)
+            .SelectMany(term => SearchMemories("local", "", term, 0).Items);
+        IEnumerable<OperatorMemory> matches = terms
+            .SelectMany(term => SearchMemories("local", term, null, 0).Items)
             .GroupBy(item => item.RunId)
             .OrderByDescending(group => group.Count())
-            .Select(group => group.First())
-            .Take(limit).ToArray();
+            .Select(group => group.First());
+        return exact.Concat(matches).DistinctBy(item => item.RunId).Take(limit).ToArray();
     }
 
     private void AttachActivation(Submission input, string run)

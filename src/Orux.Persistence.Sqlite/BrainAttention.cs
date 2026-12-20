@@ -24,6 +24,9 @@ public sealed partial class RunStore
         );
         INSERT OR IGNORE INTO attention_limits VALUES(1,32,1048576);
         CREATE TABLE IF NOT EXISTS focus_routes(thread TEXT PRIMARY KEY,focus TEXT,objective TEXT);
+        CREATE TABLE IF NOT EXISTS focus_pins(
+            event TEXT PRIMARY KEY REFERENCES brain_inbox(event),focus TEXT,objective TEXT
+        );
         CREATE TABLE IF NOT EXISTS working_memory(
             id TEXT PRIMARY KEY,objective TEXT,revision INTEGER,level TEXT,
             visits INTEGER,last_use TEXT,activity INTEGER,cue TEXT
@@ -94,11 +97,25 @@ public sealed partial class RunStore
 
     private (string Id, string Objective) RouteFocus(BrainReceipt item)
     {
+        const string lookup = "SELECT focus,objective FROM focus_pins WHERE event=$0";
+        if (writer.Scalar(lookup, item.EventId) == null)
+            writer.Write(
+                () => writer.Exec(
+                    """
+                    INSERT INTO focus_pins
+                    SELECT $0,coalesce(focus,$1),coalesce(objective,$2)
+                    FROM (SELECT 1) LEFT JOIN focus_routes ON thread=$1
+                    """,
+                    item.EventId,
+                    item.ConversationId,
+                    Excerpt(item.Text, 128)
+                )
+            );
         return writer.Rows(
-            "SELECT focus,objective FROM focus_routes WHERE thread=$0",
+            lookup,
             r => (r.GetString(0), r.GetString(1)),
-            item.ConversationId
-        ).SingleOrDefault((item.ConversationId, Excerpt(item.Text, 128)));
+            item.EventId
+        ).Single();
     }
 
     private static string Excerpt(string text, int limit) =>

@@ -37,6 +37,8 @@ public sealed partial class RunStore
             return true;
         }
         BrainDisposition disposition = BrainDisposition.Read(reply);
+        if (disposition.State == "deferred" && EventGrant(pending.EventId) != null)
+            throw new ApiError(403, "grant_deferral_forbidden");
         if (disposition.State == "deferred" && Convert.ToInt32(
             writer.Scalar("SELECT attempts FROM brain_inbox WHERE event=$0", pending.EventId)
         ) >= 3)

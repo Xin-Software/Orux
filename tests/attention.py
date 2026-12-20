@@ -38,3 +38,23 @@ def exercise(api):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder, host(Path(folder), True) as api:
         exercise(api)
+
+
+def personal(api):
+    api("brain/setup", identity="Atlas", instructions="Review", model="default")
+    api("brain/send", conversationId="source", eventId="source", text="source")
+    source = wait(api, "source", "source")
+    schema = dict(type="object", properties={"body": dict(type="string")}, required=["body"])
+    api("document/define", name="note", version=1, schema=schema)
+    for keep, marker in [(True, "approved"), (False, "unrelated")]:
+        api("document/save", name="note", version=1, runId=source["runId"],
+            expectedRevision=0, personal=keep, payload=dict(body="inspection " + marker))
+    api("brain/send", conversationId="other", eventId="query", text="inspection")
+    reply = wait(api, "other", "query")
+    assert "approved" in reply["reply"] and "unrelated" not in reply["reply"], reply
+    assert reply["sources"] == [dict(runId=source["runId"], revision=1)]
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder, host(Path(folder), True) as api:
+        personal(api)

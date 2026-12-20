@@ -146,6 +146,17 @@ public sealed partial class RunStore
             }
         );
 
+    private BrainRevision LastWorking(BrainConfig config)
+    {
+        const string handled = """
+            SELECT 1 FROM brain_inbox b JOIN runs r ON r.id=b.run
+            WHERE r.session=$0 AND b.state='handled' AND instr(b.event,' ')=0 LIMIT 1
+            """;
+        if (writer.Scalar(handled, config.Active.SessionId) != null)
+            return config.Active;
+        return config.Previous ?? config.Default;
+    }
+
     internal void ActivateBrain(string workflow, string version) =>
         writer.Write(
             () =>
@@ -156,7 +167,7 @@ public sealed partial class RunStore
                     config with
                     {
                         Active = active,
-                        Previous = config.Failures == 0 ? config.Active : config.Previous,
+                        Previous = LastWorking(config),
                         Enabled = true,
                         Failures = 0,
                     }

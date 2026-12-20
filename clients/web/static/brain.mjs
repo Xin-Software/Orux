@@ -107,6 +107,8 @@ export function brain(root, base, signal) {
       if (follow) history.scrollTop = history.scrollHeight;
       if (panel.querySelector("#brain-send") && messages.some(({ state }) => state === "queued" || state === "running"))
         timer = setTimeout(refresh, 1000);
+      else if (panel.querySelector("#brain-send"))
+        timer = setTimeout(refresh, 10000);
     } catch (error) {
       report(error);
     }
