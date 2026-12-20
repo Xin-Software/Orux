@@ -1,0 +1,16 @@
+ƒx@de55b0a62d331d8ef85c9d81d44656eb22d9bb4177ef6c39b21c6dd5fac58731x$51be6ffc-3313-4e2c-881d-d597c449b53fx,concept:engineering/architecture/brain-inboxgConceptysOne operator configures the brain and activates its published workflow. The coordination session rejects external submissions.
+Store each stimulus before acknowledgement. Deduplicate event IDs before charging grants. Bind the authenticated origin to the execution.
+A suspended coordinator can await a callable. Reconcile the execution before processing another stimulus. Preserve uncertainty about external effects.
+Keep the reply destination independent of the selected working context.
+
+The editable workflow selects subjects, retrieves evidence, decides what to learn and requests reflection.
+The runtime supplies protected instructions, validates authority and enforces storage and inference limits.
+Only isolated activities and approved workflow calls can participate in coordination.
+Ordinary submissions cannot claim activation authority by copying stimulus data. Delegation starts an independent lifetime.
+Integration messages use a separate namespace. They cannot request personal evidence or create obligations.
+
+Commit local replies, operator notes and selected episodes together. Order working history by processing sequence.
+Only completed episodes enter reflection. Commit learned documents, context replacement and the checkpoint together after checking the revision.
+Mechanical reduction never marks evidence evaluated. Retirement separates subsequent turns from historical evidence.
+Intentions and predictions can outlive their context. Store predictions before consequential actions when available.
+The brain can learn personal documents independently. Operators review proposed beliefs and control activation of protected revisions.xBrain inbox and evidencexJDelivery, recovery and evidence boundaries for the persistent coordinator.eDraftx!2026-12-20T00:56:39.8753680+00:00x!2026-12-20T02:01:04.7053359+00:00x@b70b1c64b22e56390877d6576617ba5a0dd3ad100f63c88346bbd377dd159b82hguidanceƒlarchitecturekpersistencefmemoryƒx0source:src/Orux.Persistence.Sqlite/BrainInbox.csööƒx5source:src/Orux.Persistence.Sqlite/BrainSettlement.csööƒx8source:src/Orux.Persistence.Sqlite/BrainConfiguration.csööƒx4source:src/Orux.Persistence.Sqlite/BrainAttention.csööƒx3source:src/Orux.Persistence.Sqlite/BrainPromises.csööƒx3source:src/Orux.Persistence.Sqlite/BrainLearning.csööƒusource:tests/brain.pyööƒxsource:tests/commitments.pyööƒxsource:tests/learning.pyööƒx)source:src/Orux.Hosting/DefaultBrain.jsonööƒx'source:src/Orux.Hosting/AgentRecords.csööƒx4source:src/Orux.Persistence.Sqlite/ContextHistory.csööƒx5source:src/Orux.Persistence.Sqlite/LearningChanges.csööƒxsource:tests/cognition.pyööƒtsource:docs/brain.mdöö€x$68aa19d9-9d89-431f-8fee-ea9aed9914c6x,concept:engineering/architecture/brain-inboxx0concept:engineering/architecture/operator-memoryhsupportsqAuthoredAssertionx,concept:engineering/architecture/brain-inboxöx7Explicit relationship supplied during concept creation.ööõx!2026-12-20T00:56:39.8753680+00:00

@@ -82,30 +82,18 @@ public sealed partial class RunStore
         }
     }
 
-    internal object ReviewFocus(
-        string id,
-        long expected,
-        string level,
-        string summary,
-        string[] events
-    ) => writer.Write(
+    internal object ReviewFocus(Replacement replacement) => writer.Write(
         () =>
         {
-            ReplaceFocus(id, expected, level, summary, events);
+            ReplaceFocus(replacement);
             return WorkingContexts();
         }
     );
 
     // The caller commits learning and replacement in the same write transaction.
-    internal void ReplaceFocus(
-        string id,
-        long expected,
-        string level,
-        string summary,
-        string[] events,
-        string? activeEvent = null
-    )
+    private void ReplaceFocus(Replacement replacement, string? activeEvent = null)
     {
+        (string id, long expected, string level, string summary, string[] events) = replacement;
         VerifyReplacement(id, expected, activeEvent);
         if (level is not ("reduced" or "condensed" or "retired"))
             throw new ApiError(422, "invalid_representation");

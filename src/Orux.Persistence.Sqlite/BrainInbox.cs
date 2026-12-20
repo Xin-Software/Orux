@@ -148,7 +148,7 @@ public sealed partial class RunStore
         if (grant != null && ActiveGrant(grant).BrainVersion != active.Version)
             throw new ApiError(403, "forbidden");
         // Existing installations keep their original stimulus until the operator upgrades.
-        bool legacy = !config.ExplicitRecall && active.Version == config.Default.Version;
+        bool legacy = config.RequiresRecall(active.Version);
         (string stimulus, BrainEvidence[] evidence) = legacy
             ? LegacyStimulus(next, config.Settings, grant)
             : (Stimulus(next, null, [], [], []), []);
@@ -303,9 +303,12 @@ public sealed partial class RunStore
         {
             OperatorMemory[] memories = Recall(query, limit);
             int remaining = Capacity.Current.RequestBytes / 8;
-            StoredDocument[] documents = matches.Items.Where(
-                d => (remaining -= JsonSerializer.SerializeToUtf8Bytes(d.Payload).Length) >= 0
-            ).Take(limit - memories.Length).ToArray();
+            StoredDocument[] documents = matches.Items
+                .Where(d => !memories.Any(note => note.RunId == d.RunId))
+                .Where(
+                    d => (remaining -= JsonSerializer.SerializeToUtf8Bytes(d.Payload).Length) >= 0
+                )
+                .Take(limit - memories.Length).ToArray();
             Belief[] beliefs = RecallBeliefs(query, limit - memories.Length - documents.Length);
             BrainEvidence[] sources = memories.Select(m => new BrainEvidence(m.RunId, m.Revision))
                 .Concat(documents.Select(d => new BrainEvidence(d.RunId, d.Revision, d.Id)))

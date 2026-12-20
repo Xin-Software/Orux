@@ -33,6 +33,11 @@ def exercise(state):
         if turn["message"] == "Check again":
             design["title"] = "Change after revocation"
         request.update(rationale="Mark verified results", evidence=turn["eventId"], design=design)
+        if turn["message"] == "Invalid prediction":
+            return json.dumps(dict(disposition="handled", reply="Updated", procedure=request,
+                                   obligations=[dict(id="existing", kind="expectation",
+                                       objective="Verify", criteria="Pass", prediction="Pass",
+                                       confidence=90, reviewAt="2099-01-01T00:00:00Z")]))
         return json.dumps(dict(disposition="handled", reply="Updated", procedure=request))
 
     with provider(state, respond=respond) as (configuration, messages), host(
@@ -68,6 +73,11 @@ def exercise(state):
         wait(api, "mail", "alternative")
         assert not seen[-1] and report("alternative") == "passed"
         api("brain/restore", target="default")
+        api("brain/promise", id="existing", sourceEventId="first", promise=dict(
+            objective="Original", criteria="Check", reviewAt="2099-01-01T00:00:00Z"))
+        send("invalid", "Invalid prediction")
+        wait(api, "mail", "invalid", "failed")
+        assert report("unchanged") == "passed"
         send("revise", "Clarify the reports")
         wait(api, "mail", "revise")
         assert report("after") == "Verified: passed"

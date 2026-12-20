@@ -1,6 +1,7 @@
 using Elsa.Extensions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Elsa.Workflows;
 using Elsa.Workflows.Attributes;
 using Elsa.Workflows.Models;
@@ -132,10 +133,32 @@ internal sealed class RecordOperations(
     {
         if (!store.IsOperatorEvent(item.EventId) || settings.HistoryLimit == 0)
             return "";
-        (string id, string objective) = store.RouteFocus(item);
+        (string id, _) = store.RouteFocus(item);
         List<RunStore.Focus> contexts = store.WorkingContexts();
         if (contexts.Count == 0 || id != item.ConversationId)
             return "";
+        string[] terms = Regex.Matches(item.Text, @"[\p{L}\p{N}]{3,64}")
+            .Select(m => m.Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToArray();
+        var candidates = contexts.Select(
+            c => new
+            {
+                c.Id,
+                c.Objective,
+                matches = terms.Where(
+                    t => c.Objective.Contains(t, StringComparison.OrdinalIgnoreCase)
+                        || c.Cue.Contains(t, StringComparison.OrdinalIgnoreCase)
+                ).ToArray(),
+                cue = Preview(c.Cue),
+                c.Level,
+                c.Visits,
+                c.LastUse,
+                c.Intervening,
+                c.Pending,
+                c.DetailBytes,
+                c.Responsibilities,
+                c.Accesses,
+            }
+        ).OrderByDescending(c => c.matches.Length).ThenByDescending(c => c.Id == id);
         return Encode(
             new
             {
@@ -144,11 +167,10 @@ internal sealed class RecordOperations(
                 source = "operator",
                 message = item.Text,
                 item.ConversationId,
-                suggested = new { id, objective },
+                previous = contexts.Find(c => c.Id == id)?.Id,
                 limits = store.LimitsForAttention(),
                 obligations = store.OutstandingObligations(),
-                contexts = contexts.OrderByDescending(c => c.Id == id)
-                    .Take(32).Select(c => c with { Cue = Preview(c.Cue) }),
+                contexts = candidates.Take(32),
                 count = contexts.Count,
             }
         );
@@ -231,12 +253,15 @@ internal sealed class RecordOperations(
         JsonNode? procedure = request["procedure"];
         request.Remove("procedure");
         string result = request.ToJsonString();
-        if (!replace && BrainDisposition.Read(result).State != "handled")
+        BrainDisposition? decision = replace ? null : BrainDisposition.Read(result);
+        if (decision != null && decision.State != "handled")
             return result;
         if (procedure != null)
         {
-            if (replace || !store.IsOperatorEvent(item.EventId))
+            if (decision == null)
                 throw new ApiError(403, "forbidden");
+            // A conflicting prediction must stop publication before the first effect.
+            store.RecordPlan(item, decision);
             await procedures.Revise(item, JsonSerializer.SerializeToElement(procedure));
         }
         if (replace || learning != null)

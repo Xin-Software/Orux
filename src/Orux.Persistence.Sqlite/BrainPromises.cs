@@ -85,17 +85,32 @@ public sealed partial class RunStore
             throw new ApiError(409, "idempotency_conflict");
     }
 
+    internal void RecordPlan(BrainReceipt item, BrainDisposition disposition) =>
+        writer.Write(
+            () =>
+            {
+                BrainReceipt pending = Activation(item.RunId!).Item;
+                SavePlan(pending, disposition);
+                return true;
+            }
+        );
+
+    private void SavePlan(BrainReceipt pending, BrainDisposition disposition)
+    {
+        if (!IsOperatorEvent(pending.EventId))
+            throw new ApiError(403, "forbidden");
+        if (disposition.Promise != null)
+            InsertPromise(pending, pending.EventId, disposition.Promise);
+        foreach (Obligation record in disposition.Obligations ?? [])
+            InsertPromise(pending, record.Id, record.Proposal);
+    }
+
     private void SettlePromise(BrainReceipt pending, BrainDisposition disposition)
     {
         if (disposition.Promise != null || disposition.ResolvePromise != null
             || disposition.Obligations is { Length: > 0 })
         {
-            if (!IsOperatorEvent(pending.EventId))
-                throw new ApiError(403, "forbidden");
-            if (disposition.Promise != null)
-                InsertPromise(pending, pending.EventId, disposition.Promise);
-            foreach (Obligation record in disposition.Obligations ?? [])
-                InsertPromise(pending, record.Id, record.Proposal);
+            SavePlan(pending, disposition);
             if (disposition.ResolvePromise is { } id)
                 ConfirmDelivery(id, pending, "open");
         }

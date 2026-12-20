@@ -37,12 +37,12 @@ public sealed partial class RunStore
             return null;
         if (writer.Scalar(
             """
-            SELECT 1 FROM brain_inbox b JOIN runs r ON r.id=b.run
-            WHERE b.run=$0 AND r.session=$1 AND b.state='running' AND instr(b.event,' ')=0
+            SELECT b.event FROM brain_inbox b JOIN runs r ON r.id=b.run
+            WHERE b.run=$0 AND r.session=$1 AND b.state='running'
             """,
             run,
             config.Active.SessionId
-        ) == null)
+        ) is not string source || !IsOperatorEvent(source))
             return null;
         return ActiveGrant(binding.GrantId);
     }

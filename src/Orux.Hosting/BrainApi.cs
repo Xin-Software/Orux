@@ -109,11 +109,13 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
             || events.EnumerateArray().Any(e => e.ValueKind != JsonValueKind.String))
             throw new ApiError(422, "invalid_checkpoint");
         return store.ReviewFocus(
-            Fields.Key(Required(data, "contextId", 128)),
-            Fields.Number(data, "expectedRevision", -1),
-            Required(data, "level", 16),
-            Fields.Text(data, "summary", 4096) ?? throw new ApiError(422, "invalid_summary"),
-            events.EnumerateArray().Select(e => e.GetString()!).ToArray()
+            new(
+                Fields.Key(Required(data, "contextId", 128)),
+                Fields.Number(data, "expectedRevision", -1),
+                Required(data, "level", 16),
+                Fields.Text(data, "summary", 4096) ?? throw new ApiError(422, "invalid_summary"),
+                events.EnumerateArray().Select(e => e.GetString()!).ToArray()
+            )
         );
     }
 

@@ -51,14 +51,7 @@ public sealed partial class RunStore
             if (prior.Count != 0)
                 return prior.ToArray();
             if (replacement != null)
-                ReplaceFocus(
-                    replacement.ContextId,
-                    replacement.ExpectedRevision,
-                    replacement.Level,
-                    replacement.Summary,
-                    replacement.Events,
-                    item.EventId
-                );
+                ReplaceFocus(replacement, item.EventId);
             string[] events = replacement?.Events ?? [item.EventId];
             return changes.Select(
                 change => LearnDocument(item, change, events, batch, model)

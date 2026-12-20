@@ -27,7 +27,8 @@ An upgrade preserves the installed workflow.
 The operator API returns the current template through `brain/template` with empty parameters.
 The template uses the model and provider from setup.
 Review the design before saving it with `workflow/manage/save`. Preserve any local edits.
-The original installed default retains its original recall behaviour until you activate a new design.
+The installed default, active and previous revisions retain their previous recall behaviour.
+New designs choose their own retrieval steps.
 
 ## Follow a decision
 
@@ -38,6 +39,8 @@ The workflow decides which personal evidence to request.
 
 The supplied workflow compares subjects when it has candidates.
 A first message or an explicit route to another context can skip that comparison.
+The catalogue compares terms across all active objectives and cues.
+It supplies up to 32 candidates with recent access observations.
 The attention model can recommend a new objective, a search or another context to consult.
 The reasoning model receives the selected history and evidence.
 It can request reflection on a different context before the current activation concludes.
@@ -121,6 +124,9 @@ Use `id` and `expectedRevision` to revise an agent-authored record.
 Include the next definition version and a conforming payload to migrate it.
 Use [document links](documents.md) to preserve supporting or contrary evidence.
 A batch accepts up to eight discoveries within 16,384 characters.
+Replaying an identical batch for one activation returns the same documents.
+Each learned revision exposes up to 64 distinct source identifiers in `evidenceEvents`.
+Earlier revisions preserve their own evidence.
 The agent can keep guidance, skills or proposed brain revisions in these documents.
 Saving guidance cannot grant permissions or activate a brain revision.
 
@@ -156,6 +162,9 @@ Reusing a retired identifier starts a fresh history.
 
 Manual reduction and emergency reduction only change retained detail.
 Neither operation advances the reflection checkpoint.
+If the workflow leaves insufficient space, Orux reduces the oldest eligible context first.
+An emergency retirement can leave unevaluated evidence in the archive.
+Use `context-history` with `archive` for deliberate investigation.
 The runtime enforces maximum storage, request budgets and execution permissions across strategies.
 Shared coordination excludes interactive waits, inherited session history and direct environment access.
 Use authorised delegation for independent work.

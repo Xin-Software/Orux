@@ -28,6 +28,8 @@ Each entry includes the published design, workflow ID, draft revision, published
 The brain can return a handled disposition with one `procedure` request.
 The request uses the same fields as `workflow/manage/revise`.
 For example, the brain can add a formatting step to an existing report workflow.
+Orux records any accompanying predictions and intentions before publication.
+A conflicting prediction stops the change. A rejected publication leaves the original prediction available.
 The runtime checks the active brain, grant and workflow again before publication.
 The approval excludes integrations, internal events and other brain versions.
 

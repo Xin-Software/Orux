@@ -24,6 +24,22 @@ The operator token controls the instance. The host checks [scoped grants](grants
 The stable ledger owner `local` survives token replacement.
 The instance grants apply independently of the token. A route may narrow the resources available downstream. The application ledger persists that scope and enforces it when an activity uses a resource. The service owns credentials, published files, SQLite state and workflow drafts.
 
+## Agent activation
+
+The [brain workflow](brain.md) controls subject selection, recall, reasoning and reflection.
+The host installs [the template](../src/Orux.Hosting/DefaultBrain.json) as an ordinary published design.
+Elsa executes its branches and pinned workflow calls. SQLite stores evidence, obligations and replacement checkpoints.
+
+The host validates isolation across the synchronous call graph before activation.
+The engine keeps the same admission, model accounting and invocation rules for every revision.
+A normal call retains the current activation. Delegation starts another lifetime with the original spending limits.
+A suspended parent remains active until its children settle.
+An empty inbox requires no inference.
+
+Agent records derives authority from the running activation. The workflow cannot supply a different principal.
+The operator can grant separate, revision-specific [procedure authority](managed-publication.md).
+Activation of a protected brain always requires an operator.
+
 ## Writing a module
 
 The executable supplies compiled `IOruxModule` instances. Each registers resources and dependencies in `Configure` and native activities in `RegisterActivities`. Install local tools before the AI module that adapts them. Provider integrations supply their own factories. All inference goes through the resource-accounting client. External dispatch uses a configured HTTP contract with no Orux Runtime implementation dependency.

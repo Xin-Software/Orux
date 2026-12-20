@@ -84,7 +84,7 @@ public sealed partial class RunStore
     {
         if (EventGrant(item.EventId) != null)
             return false;
-        if (!config.ExplicitRecall && run.SessionId == config.Default.SessionId)
+        if (config.RequiresRecall(run.WorkflowVersion))
             return true;
         return writer.Scalar(
             "SELECT 1 FROM focus_pins WHERE event=$0 AND selected_run=$1",

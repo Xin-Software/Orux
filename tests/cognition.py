@@ -241,3 +241,37 @@ def replay(state):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         replay(Path(folder))
+
+
+def pressure(state):
+    def respond(turn):
+        if turn.get("stage") == "attention":
+            choice = dict(contextId=turn["conversationId"])
+            if turn["count"] == turn["limits"]["contexts"]:
+                assert any(c["id"] == "temporary" and c["pending"] == 1 for c in turn["contexts"])
+                choice["reflect"] = "temporary"
+            return json.dumps(choice)
+        if turn.get("stage") == "reflection":
+            page = turn["context"]
+            assert page["id"] == "temporary" and page["turns"][0]["message"] == "All complete"
+            return json.dumps(dict(contextId=page["id"], expectedRevision=page["revision"],
+                level="retired", events=["second"], summary="Completed", learning=[]))
+        if turn.get("suggestedReflection"):
+            return json.dumps(dict(disposition="handled", reply="Move on",
+                                   reflect=turn["suggestedReflection"]))
+        return "Done"
+
+    with provider(state, respond=respond) as (config, _), host(state, True, configuration=config) as api:
+        api("brain/setup", identity="Atlas", instructions="Protect critical work.", model="check")
+        api("brain/limits", contexts=2, detailBytes=32768)
+        send(api, "first", "important", "Key project")
+        send(api, "second", "temporary", "All complete")
+        send(api, "third", "new", "Start next project")
+        assert [c["id"] for c in api("brain/contexts")] == ["new", "important"]
+        archived, = api("brain/context-history", contextId="temporary", archive=True)["turns"]
+        assert archived["archived"] and archived["evaluated"]
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        pressure(Path(folder))

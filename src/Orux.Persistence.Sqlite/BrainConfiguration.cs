@@ -13,8 +13,12 @@ public sealed partial class RunStore
         bool Enabled = true,
         int Failures = 0,
         ProcedureBinding? Procedures = null,
-        bool ExplicitRecall = false
-    );
+        string[]? ImplicitRecallVersions = null
+    )
+    {
+        internal bool RequiresRecall(string version) =>
+            ImplicitRecallVersions?.Contains(version) == true;
+    }
 
     private void InitializeBrain()
     {
@@ -50,6 +54,13 @@ public sealed partial class RunStore
             CREATE INDEX IF NOT EXISTS brain_thread ON brain_inbox(thread,seq);
             """
         );
+        if (Config() is { ImplicitRecallVersions: null } installed)
+        {
+            // Existing revisions were authored against a stimulus that already contained history.
+            string[] versions = new[] { installed.Default, installed.Previous, installed.Active }
+                .OfType<BrainRevision>().Select(r => r.Version).Distinct().ToArray();
+            writer.Write(() => StoreBrain(installed with { ImplicitRecallVersions = versions }));
+        }
     }
 
     bool IBrainGuidance.AllowsDelegation(string run)
@@ -207,7 +218,7 @@ public sealed partial class RunStore
                     throw new ApiError(409, "brain_already_configured");
                 BrainRevision original = PinBrain(workflow, version);
                 writer.Exec("DELETE FROM brain_install");
-                return StoreBrain(new(settings, original, original, ExplicitRecall: true));
+                return StoreBrain(new(settings, original, original, ImplicitRecallVersions: []));
             }
         );
 
