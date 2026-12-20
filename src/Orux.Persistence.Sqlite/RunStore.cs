@@ -221,6 +221,7 @@ public sealed partial class RunStore
         );
         InitializeInvocations();
         InitializeMemories();
+        InitializeDocuments();
         InitializeWorkflows();
         accounting.InitializeUsage();
         InitializeCheckouts();

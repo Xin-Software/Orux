@@ -52,6 +52,7 @@ public static class Protocol
             {
                 "shared-sessions",
                 "operator-memory",
+                "documents",
                 "workflow-authoring",
                 "durable-admission",
                 "sessions",
@@ -351,6 +352,8 @@ file sealed class RpcSession(
             Fields.Object(p, allowed);
         return method.Split('/', 2)[0] switch
         {
+            "document" => await ctx.RequestServices.GetRequiredService<DocumentRequests>()
+                .Dispatch(Owner, method, p, lifetime.Token),
             "memory" => MemoryRequest(method, p),
             "execution" => ExecutionRequest(method, p),
             "session" => await SessionRequest(method, p),
