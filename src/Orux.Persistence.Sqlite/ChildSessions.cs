@@ -128,10 +128,10 @@ public sealed partial class RunStore
                     ?? throw new ApiError(404, "unknown_child_session");
                 if (
                     writer.Scalar(
-                        """
+                        $$"""
                         SELECT 1 FROM child_sessions WHERE parent=$0 AND closed=0
                         UNION ALL SELECT 1 FROM runs JOIN invocations ON child=id WHERE
-                            session=$0 AND consumed=0
+                            session=$0 AND (consumed=0 OR (child=root AND {{Unfinished}}))
                         UNION ALL SELECT 1 FROM checkouts WHERE holder IS NOT NULL AND
                             resource IN ('session/'||$0,'session/'||$1)
                         """,
