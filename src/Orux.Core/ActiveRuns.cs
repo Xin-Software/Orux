@@ -37,6 +37,7 @@ public sealed class ActiveRunRegistry
         private readonly CancellationTokenSource source;
         private readonly bool interruptible;
         private readonly (string Run, string Occurrence) id;
+        private int disposed;
         public CancellationToken Token => source.Token;
         public Lease(
             ActiveRunRegistry registry,
@@ -56,7 +57,10 @@ public sealed class ActiveRunRegistry
             this.interruptible = interruptible;
             id = (run, occurrence);
             if (!registry.registrations.TryAdd(id, this))
+            {
+                source.Dispose();
                 throw new InvalidOperationException("Duplicate active run");
+            }
         }
 
         internal void Cancel()
@@ -76,7 +80,11 @@ public sealed class ActiveRunRegistry
 
         public void Dispose()
         {
-            registry.registrations.TryRemove(id, out _);
+            if (Interlocked.Exchange(ref disposed, 1) != 0)
+                return;
+            registry.registrations.TryRemove(
+                new KeyValuePair<(string, string), Lease>(id, this)
+            );
             if (id.Occurrence != "dispatch" && source.IsCancellationRequested)
                 registry.CancellationSettled?.Invoke();
             source.Dispose();
