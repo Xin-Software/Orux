@@ -11,6 +11,7 @@
 
 - [Set up the brain](operations.md#set-up-the-brain) to recall preferences across conversations.
 - [Track commitments](commitments.md) to review predictions and deliver follow-ups.
+- [Review proposed beliefs](learning.md) from related experiences.
 
 - [Work with sessions and requests](operations.md) to find previous work, answer a request or see what happened in an execution.
 - [Build and edit workflows](workflows.md) to connect activities, test a draft and publish a revision.

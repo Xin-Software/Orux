@@ -163,12 +163,18 @@ public sealed partial class RunStore
                 version = 1,
                 source = grant switch
                 {
+                    null when IsLearning(next.EventId) => "consolidation",
                     null when IsReview(next.EventId) => "review",
                     null when IsOperatorEvent(next.EventId) => "operator",
                     null => "internal",
                     _ => "integration",
                 },
                 obligation = ReviewDetails(next.EventId),
+                beliefs = grant == null ? RecallBeliefs(
+                    next.Text,
+                    config.Settings.RecallLimit - memories.Length - documents.Length
+                ) : [],
+                experiences = Experiences(next.EventId),
                 principal = grant ?? "local",
                 eventId = next.EventId,
                 conversationId = next.ConversationId,

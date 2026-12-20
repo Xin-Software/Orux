@@ -27,6 +27,7 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | brain/focus | conversationId, contextId, objective | Association for future messages. Replies stay in the original conversation. |
 | brain/limits | contexts, detailBytes | Count and aggregate storage limits |
 | brain/compact | contextId, expectedRevision | Remaining contexts after one reduction step |
+| brain/consolidate, brain/beliefs, brain/review-belief | [Learning parameters](learning.md) | Evidence, proposed beliefs and review decisions |
 | brain/promise, brain/promises, brain/release, brain/evaluate | [Commitment parameters](commitments.md) | Follow-up records and prediction outcomes |
 | document/define, document/type | [Document definitions](documents.md) | Versioned document schema and index settings |
 | document/save, document/migrate, document/read, document/forget | [Document operations](documents.md) | Document revision or removal receipt |
