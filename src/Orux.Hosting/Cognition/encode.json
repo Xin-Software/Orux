@@ -29,7 +29,7 @@
               "type": "string"
             },
             "maxItems": 32,
-            "description": "Omit for this event. Otherwise supply original retained event IDs. Never supply tool call IDs or document IDs here."
+            "description": "Use retained event IDs or, in Discovery, exact ref/ID/revision values from Explore. Combine both for mixed evidence. Omit to inherit linked evidence or the current experience."
           },
           "links": {
             "type": "array",

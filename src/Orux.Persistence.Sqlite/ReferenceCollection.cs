@@ -96,22 +96,31 @@ public sealed partial class RunStore
                 throw new ApiError(422, "invalid_topic");
             // Only topic tokens enter this local lookup. Never forward a context to a source.
             string terms = string.Join(" OR ", words.Select(word => $"\"{word}\""));
+            int offset = (int?)request["offset"] ?? 0;
+            if (offset is < 0 or >= 64)
+                throw new ApiError(422, "invalid_offset");
             string now = Now();
             var claims = writer.Rows(
-                "SELECT d.id,d.revision,v.version,substr(v.payload,1,768),length(v.payload)>768 "
-                    + Collection +
                 """
-                 AND EXISTS(SELECT 1 FROM document_search
-                    WHERE rowid=d.rowid AND document_search MATCH $0)
-                ORDER BY d.id LIMIT 4
-                """,
+                SELECT d.id,d.revision,v.version,
+                    CASE WHEN length(v.payload)<=768 THEN v.payload
+                        ELSE substr(content,max(1,instr(highlight(document_search,0,$2,''),$2)-240),
+                                    768) END,
+                    length(v.payload)>768
+                """ + " " + ApprovedReferences +
+                """
+                 JOIN document_search ON document_search.rowid=d.rowid
+                """ + AvailableReferences +
+                " AND document_search MATCH $0 ORDER BY rank,d.id LIMIT 4 OFFSET $1",
                 r => new
                 {
                     reference = Citation(r.GetString(0), r.GetInt64(1), r.GetInt32(2), now),
                     excerpt = r.GetString(3),
                     truncated = r.GetBoolean(4),
                 },
-                terms
+                terms,
+                offset,
+                Guid.NewGuid().ToString("N")
             );
             foreach (var claim in claims)
                 RegisterRead(run, item.RunId!, claim.reference);
@@ -162,6 +171,7 @@ public sealed partial class RunStore
                 {
                     status = "found",
                     sources,
+                    fullPage = sources.Length == 4,
                     kind = "inference",
                     interpretation = Excerpt(interpretation, 1200),
                     truncated = interpretation.Length > 1200,
@@ -219,11 +229,9 @@ public sealed partial class RunStore
 
     private StoredDocument Cite(
         StoredDocument result,
-        StoredDocument? prior,
         List<SourceReference> citations
     )
     {
-        citations.AddRange(prior?.References ?? []);
         if (citations.Count == 0)
             return result;
         SourceReference[] references = citations.DistinctBy(c => c.Reference).ToArray();

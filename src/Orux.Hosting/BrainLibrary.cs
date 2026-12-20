@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Orux.Core;
 
 namespace Orux.Hosting;
@@ -102,13 +103,28 @@ internal sealed partial class BrainApi
         if (actual.Callable is not { } contract
             || !contract.Grants.SequenceEqual(expected.Callable!.Grants))
             return false;
-        return JsonElement.DeepEquals(
-            JsonSerializer.SerializeToElement(expected.Callable!.Input.Schema()),
-            JsonSerializer.SerializeToElement(contract.Input.Schema())
-        ) && JsonElement.DeepEquals(
+        JsonNode? target = JsonSerializer.SerializeToNode(expected.Callable!.Input.Schema());
+        JsonNode? installed = JsonSerializer.SerializeToNode(contract.Input.Schema());
+        // These tools accept model-supplied arguments. Existing pins retain their own
+        // descriptions and expose pagination only when the installed schema supports it.
+        if (expected.Id is "remember" or "encode")
+        {
+            RemoveSourceHelp(target);
+            RemoveSourceHelp(installed);
+        }
+        if (expected.Id == "explore" && installed?["properties"] is JsonObject fields
+            && !fields.ContainsKey("offset"))
+            target?["properties"]?.AsObject().Remove("offset");
+        return JsonNode.DeepEquals(target, installed) && JsonElement.DeepEquals(
             JsonSerializer.SerializeToElement(expected.Callable.Outcomes),
             JsonSerializer.SerializeToElement(contract.Outcomes)
         );
+    }
+
+    private static void RemoveSourceHelp(JsonNode? schema)
+    {
+        if (schema?["properties"]?["sources"] is JsonObject sources)
+            sources.Remove("description");
     }
 
     private async Task<string> InstallCallable(WorkflowDesign graph)

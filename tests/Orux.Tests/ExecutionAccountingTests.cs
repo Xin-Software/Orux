@@ -19,6 +19,50 @@ public sealed class ExecutionAccountingTests : IDisposable
         store.Next();
         return run.RunId;
     }
+    /// <summary>Checks retained tool identity after prompt reduction.</summary>
+    [Fact]
+    public void IdenticalSearchesRequireIndependentDelivery()
+    {
+        using var store = new RunStore(Path);
+        string run = Admit(store);
+        string child = store.Admit(
+            "owner",
+            new("echo", "orux-echo-v1", "other", "next", null, "next")
+        ).RunId;
+        using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
+        db.Open();
+        using SqliteCommand command = db.CreateCommand();
+        command.CommandText = """
+            INSERT INTO recall_receipts(root,run,visit,digest,sources)
+            VALUES($root,$root,'first',$digest,'[]'),($root,$other,'second',$digest,'[]')
+            """;
+        command.Parameters.AddWithValue("$root", run);
+        command.Parameters.AddWithValue("$other", child);
+        command.Parameters.AddWithValue("$digest", SqliteAccounting.RecallDigest("{}"));
+        command.ExecuteNonQuery();
+        JsonElement retained = JsonSerializer.SerializeToElement(
+            new { InvocationRun = child, Result = new { value = "{}" } }
+        );
+        string attempt = store.Accounting.Reserve(
+            run,
+            20,
+            10,
+            prompt: [new("tool", "Tool result", retained)]
+        );
+        store.Accounting.Settle(run, attempt, 10, 6);
+        command.CommandText = "SELECT count(*) FROM recall_deliveries";
+        Assert.Equal(1L, command.ExecuteScalar());
+        command.CommandText = """
+            SELECT visit FROM recall_deliveries JOIN recall_receipts ON receipt=id
+            """;
+        Assert.Equal("second", command.ExecuteScalar());
+        store.Accounting.Reserve(run, 20, 10, prompt: [new("user", "{}")]);
+        command.CommandText = "SELECT count(*) FROM recall_deliveries";
+        Assert.Equal(1L, command.ExecuteScalar());
+        command.CommandText = "SELECT count(*) FROM recall_ambiguities";
+        Assert.Equal(2L, command.ExecuteScalar());
+    }
+
     private void DeleteEvidence()
     {
         using var db = new SqliteConnection($"Data Source={Path};Pooling=False");

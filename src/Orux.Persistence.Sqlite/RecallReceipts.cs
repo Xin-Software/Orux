@@ -68,16 +68,37 @@ internal sealed partial class SqliteAccounting
             };
             if (value == null)
                 continue;
-            writer.Exec(
-                """
-                INSERT OR IGNORE INTO recall_deliveries
-                SELECT $0,id FROM recall_receipts WHERE root=$1 AND digest=$2
-                """,
-                attempt,
-                root,
-                RecallDigest(value)
-            );
+            string? origin = InvocationRun(part);
+            if (origin == null)
+                writer.Exec(
+                    """
+                    INSERT OR IGNORE INTO recall_ambiguities
+                    SELECT $0,id FROM recall_receipts WHERE root=$1 AND digest=$2
+                    """,
+                    attempt,
+                    root,
+                    RecallDigest(value)
+                );
+            else
+                writer.Exec(
+                    """
+                    INSERT OR IGNORE INTO recall_deliveries
+                    SELECT $0,id FROM recall_receipts WHERE root=$1 AND digest=$2 AND run=$3
+                    """,
+                    attempt,
+                    root,
+                    RecallDigest(value),
+                    origin
+                );
         }
+    }
+
+    private static string? InvocationRun(PromptPart part)
+    {
+        if (part.Role != "tool" || part.Data is not { } data)
+            return null;
+        return data.TryGetProperty("InvocationRun", out JsonElement id)
+            && id.ValueKind == JsonValueKind.String ? id.GetString() : null;
     }
 
     private static string? ToolValue(JsonElement data)

@@ -8,12 +8,17 @@
     "variables": []
   },
   "callable": {
-    "description": "Look up an unfamiliar topic in approved technical documents. Supply a short search topic and motivation. Optional questions and evidence IDs describe the investigation. Returns an untrusted interpretation and current references, or an unavailable or empty status. Cite exact source reference strings in Remember or Encode sources.",
+    "description": "Look up an unfamiliar topic in approved technical documents. Supply a short search topic and motivation. Optional questions and evidence IDs describe the investigation. Returns an untrusted interpretation and current references, or an unavailable or empty status. Cite exact source reference strings in Remember or Encode sources. If fullPage is true, add 4 to offset for more matches. Stop before 64.",
     "input": {
       "type": "schema",
       "contract": {
         "type": "object",
         "properties": {
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 63
+          },
           "topic": {
             "type": "string"
           },

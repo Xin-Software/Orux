@@ -76,16 +76,35 @@ public sealed partial class RunStore
                 ? CheckLearningRevision(item, id, change.ExpectedRevision) : null;
             if (change.Name is FindingType or KnowledgeType)
                 EnsureFindingType(item, change);
-            List<SourceReference> citations = [];
-            change = SelectCitations(item, change, citations);
-            string[] events = PersonalSources(item, change, citations);
-            if (change.Links == null && prior != null)
-                change = change with { Links = SurvivingLinks(prior) };
-            StoredDocument result = LearnDocument(item, change, events, operation, model);
+            (Discovery resolved, string[] events, List<SourceReference> citations) =
+                ResolveEvidence(item, change, prior);
+            StoredDocument result = LearnDocument(
+                item,
+                resolved,
+                events,
+                operation,
+                model
+            );
             RecordLearningReads(item, [result]);
-            return Cite(result, prior, citations);
+            return Cite(result, citations);
         }
     );
+
+    private (Discovery Change, string[] Events, List<SourceReference> Citations) ResolveEvidence(
+        BrainReceipt item,
+        Discovery change,
+        StoredDocument? prior
+    )
+    {
+        List<SourceReference> citations = [];
+        change = SelectCitations(item, change, citations);
+        bool externalOnly = change.Sources == null && citations.Count > 0;
+        citations.AddRange(prior?.References ?? []);
+        string[] events = PersonalSources(item, change, citations);
+        if (change.Links == null && prior != null)
+            change = change with { Links = SurvivingLinks(prior) };
+        return (change, externalOnly ? [] : events, citations);
+    }
 
     // Retaining existing relationships adds no evidence. An explicit empty array clears them.
     private DocumentLink[] SurvivingLinks(StoredDocument prior) => prior.Links.Where(
@@ -143,7 +162,9 @@ public sealed partial class RunStore
         }
         string? origin = IsDiscovery(item.EventId)
             ? DiscoveryOrigin(item.EventId) : item.EventId;
-        if (origin != null && (change.Sources != null || events.Count == 0))
+        // A research trigger identifies the work. Only selected sources support the claim.
+        if (origin != null
+            && (change.Sources != null || (events.Count == 0 && citations.Count == 0)))
             events.Add(origin);
         if (change.Sources != null)
         {

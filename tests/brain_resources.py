@@ -27,8 +27,8 @@ def exercise(root):
         messages = request["messages"]
         if "ProbeAttribution" in str(messages):
             count = sum(m["role"] == "tool" for m in messages)
-            if count < 3:
-                return call("recall", query=["Quasar", "Falcon", "Nonexistent"][count])
+            if count < 4:
+                return call("recall", query=["Quasar", "Falcon", "Nonexistent", "Nonexistent"][count])
         return dict(role="assistant", content="Done")
 
     with provider(root, chat=chat) as (config, messages):
@@ -39,7 +39,9 @@ def exercise(root):
                 api("brain/send", eventId=key, conversationId="other", text=key, remember=True)
                 notes.append(wait(api, "other", key)["runId"])
             receipt = send(api, "query", "work", "ProbeAttribution")
-            assert len(messages) == 6, len(messages)
+            assert len(messages) == 7, len(messages)
+            same = [m["content"] for m in messages[6] if m["role"] == "tool"]
+            assert same[-1] == same[-2]
             assert "Quasar" in str(messages[3]) and "Falcon" in str(messages[4])
             assert [s["runId"] for s in receipt["sources"]] == notes, receipt
             token = api("token/create", expiresAt=int(time.time()) + 60,
@@ -47,23 +49,24 @@ def exercise(root):
             with client(api, token["token"]) as restricted:
                 rejected("forbidden", restricted, "brain/resources", eventId="query")
             before = resources(api, eventId="query")
-            assert len(resources(api, layer="foreground")) == 6
-            assert len(before) == 4
+            assert len(resources(api, layer="foreground")) == 7
+            assert len(before) == 5
             coordinator = before[-1]
             assert coordinator["execution"]["runId"] == receipt["runId"]
-            assert coordinator["usage"]["toolCalls"] == 3
+            assert coordinator["usage"]["toolCalls"] == 4
             attempts = coordinator["usage"]["attempts"]
-            assert len(attempts) == 4
+            assert len(attempts) == 5
             assert all(a["model"] == "check" and a["activityId"] == "reason" for a in attempts)
             assert sum(row["usage"]["totals"]["calls"] for row in before) == len(attempts)
-            assert sum(row["usage"]["totals"]["reportedInput"] for row in before) == 40
-            assert sum(row["usage"]["totals"]["reportedOutput"] for row in before) == 24
+            assert sum(row["usage"]["totals"]["reportedInput"] for row in before) == 50
+            assert sum(row["usage"]["totals"]["reportedOutput"] for row in before) == 30
             for index, child in enumerate(reversed(before[:-1])):
                 assert child["execution"]["parent"] == receipt["runId"]
                 recall, = child["usage"]["recalls"]
                 assert [s["runId"] for s in recall["sources"]] == notes[index:index + 1]
                 expected = {a["id"] for a in attempts[index + 1:]}
                 assert set(recall["requests"]) == expected, recall
+                assert not recall["ambiguousRequests"]
         with host(root, True, configuration=config) as api:
             assert resources(api, eventId="query") == before
 
@@ -86,6 +89,9 @@ def overlap(root, slots):
 
     with provider(root, chat=chat) as (config, messages):
         config["ORUX_EXECUTION_SLOTS"] = str(slots)
+        if slots == 2:
+            from weekly import configure
+            config = configure(root, config, 100000)
         with host(root, True, configuration=config) as api:
             api("brain/setup", model="check", identity="Atlas", instructions="Answer.")
             api("brain/discovery-install")
@@ -98,7 +104,15 @@ def overlap(root, slots):
             api("brain/discovery-control", action="budget", hourly=2)
             try:
                 assert blocked.wait(15), api("brain/discovery")
+                if slots == 2:
+                    active = api("brain/budget")
+                    assert active["reservedTokens"] > 0 and active["reservedGbp"] > 0, active
+                    assert active["usedTokens"] == 64
                 assert send(api, "urgent", "other", "Urgent")["reply"] == "Ready"
+                if slots == 2:
+                    current = api("brain/budget")
+                    assert current["reservedTokens"] == active["reservedTokens"]
+                    assert current["remainingTokens"] == active["remainingTokens"] - 16
                 assert api("brain/discovery")["items"][0]["state"] == "running"
             finally:
                 release.set()
@@ -113,6 +127,14 @@ def overlap(root, slots):
         with host(root, True, configuration=config) as api:
             assert api("brain/resources")["hourlyRequests"] == 2
             assert resources(api, itemId=item["id"]) == direct
+            if slots == 2:
+                settled = api("brain/budget")
+                assert settled["reservedTokens"] == settled["reservedGbp"] == 0
+                totals = [r["usage"]["totals"] for r in resources(api)]
+                actual = sum(t["reportedInput"] + t["reportedOutput"] for t in totals)
+                assert settled["usedTokens"] == actual == len(messages) * 16
+                assert settled["remainingTokens"] == 100000 - actual
+                assert settled["calculatedGbp"] == 0.000408
 
 
 def exhausted(root):

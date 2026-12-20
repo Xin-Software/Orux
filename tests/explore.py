@@ -163,7 +163,71 @@ def exploration(state):
             assert secret_fact in send(api, "fresh", "c", "Check Zephyr")["reply"]
 
 
+def retained(state, ranked=False):
+    observed = []
+    saved = []
+    token = secrets.token_hex(6)
+
+    def chat(request):
+        messages = request["messages"]
+        turn = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
+        results = [json.loads(json.loads(m["content"])["value"]) for m in messages if m["role"] == "tool"]
+        if "claims" in turn:
+            observed.append(turn["claims"])
+            return dict(role="assistant", content="Unverified")
+        if turn["stage"] != "discovery":
+            if turn["eventId"] == "research" and not results:
+                return call("attend", contextId="garden")
+            return dict(role="assistant", content="Done")
+        if not results:
+            return call("explore", topic="Zephyr irrigation", motivation="Check")
+        if ranked:
+            if len(results) == 1 and results[0].get("fullPage"):
+                return call("explore", topic="Zephyr irrigation", motivation="More",
+                            offset=4)
+        elif len(results) < 3:
+            ref = results[0]["sources"][0]["reference"]
+            sources = [ref] if len(results) == 1 else [ref, turn["origin"]]
+            return call("remember", finding="Check garden", scope="site", uncertainty="unknown",
+                        sources=sources)
+        elif len(results) == 3:
+            return call("encode", **results[1]["payload"], sources=[results[0]["sources"][0]["reference"]],
+                        links=[dict(kind="supports", id=results[2]["id"])])
+        elif len(results) == 4:
+            return call("encode", **dict(results[3]["payload"], uncertainty="unconfirmed"),
+                        id=results[3]["id"], expectedRevision=1)
+        else:
+            saved.extend(results[1:])
+        return dict(role="assistant", content="Done")
+
+    with provider(state, chat=chat) as (config, _), host(state, True, configuration=config) as api:
+        api("brain/setup", model="check", identity="Atlas", instructions="Check.")
+        run = send(api, "seed", "a", "Thanks")["runId"]
+        edit = collection(api, run)
+        ids = sorted(api("document/save", **edit, payload=dict(body="routine " * 400 + "Zephyr"))["id"]
+                     for _ in range(5 if ranked else 1))
+        api("document/save", **dict(edit, id=ids[-1], expectedRevision=1),
+            payload=dict(body="ordinary " * 300 + "Zephyr irrigation " + token))
+        for key in ids:
+            api("brain/source", id=key, revision=2 if key == ids[-1] else 1, enabled=True)
+        api("brain/discovery-install")
+        send(api, "research", "a", "Garden?")
+        api("brain/discovery-control", action="resume")
+        until(lambda: api("brain/discovery")["items"][0]["state"] == "done")
+        if ranked:
+            assert observed[0][0]["reference"]["id"] == ids[-1]
+            assert token in observed[0][0]["excerpt"] and observed[0][0]["truncated"]
+            assert [len(page) for page in observed] == [4, 1]
+            assert sorted(c["reference"]["id"] for page in observed for c in page) == ids
+        else:
+            assert not saved[0]["evidenceEvents"], saved[0]
+            assert saved[1]["evidenceEvents"] == ["research"]
+            assert all(doc["references"] == saved[0]["references"] for doc in saved)
+            assert not saved[2]["evidenceEvents"] and not saved[3]["evidenceEvents"]
+            assert saved[3]["revision"] == 2
+
+
 if __name__ == "__main__":
-    for test in (administration, exploration):
+    for test in (administration, exploration, retained, lambda p: retained(p, True)):
         with tempfile.TemporaryDirectory() as folder:
             test(Path(folder))

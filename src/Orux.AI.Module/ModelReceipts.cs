@@ -111,7 +111,10 @@ public abstract partial class CallableModelActivity
             out CallableWorkflow? target
         ))
             throw new InvalidDataException("callable_unavailable");
-        return new FunctionResultContent(id, target.ModelResult(receipt.Outcome, receipt.Output!));
+        return new FunctionResultContent(id, target.ModelResult(receipt.Outcome, receipt.Output!))
+        {
+            AdditionalProperties = new() { ["orux.invocation"] = receipt.Child },
+        };
     }
 
     internal static JsonElement ModelOperation(OperationalValue<JsonElement> operation) =>

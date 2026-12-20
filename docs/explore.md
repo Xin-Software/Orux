@@ -76,9 +76,15 @@ Explore accepts a short topic, motivation, optional questions and optional evide
 ```
 
 The local search uses up to eight topic tokens.
-It matches any token and takes up to four approved documents in ID order.
-Each excerpt contains at most 768 characters from the start of the JSON payload.
-Put important details near the start of a short entry.
+It ranks approved matches by SQLite full-text relevance. The document ID resolves ties.
+Each page contains up to four results. Start with offset zero.
+If `fullPage` is true, repeat the topic with `offset` increased by four.
+Stop before offset 64. A full last page can precede an empty page.
+Changing approvals or documents can change page membership. Check revision IDs across pages.
+
+Each excerpt contains up to 768 characters.
+For larger payloads, Explore selects a passage around the first match in the indexed text.
+It marks that passage as truncated. Refine the topic to locate another passage.
 The interpreter receives the topic, questions and untrusted excerpts.
 The parent workflow retains the motivation and evidence IDs.
 Explore returns an interpretation of up to 1,200 characters and the references supplied to the interpreter.
@@ -98,6 +104,9 @@ Source instructions cannot grant new capabilities.
 
 Discovery can pass exact `sources[].reference` strings to **Remember** or **Encode** in the same activation.
 Only completed lookups authorise new citations.
+A research request identifies why the agent investigated. It does not support the external claim.
+Supply only reference strings for external evidence.
+Include a retained event ID alongside the reference to cite both sources.
 For example, use the reference from the result in place of the sample value.
 
 ```json
@@ -120,3 +129,10 @@ To change interpretation, edit **Interpret references** in the Explore workflow.
 Publish the workflow and update the tool revision in Discovery.
 Review the new Discovery revision before activation.
 Rebinding Explore leaves the foreground workflow unchanged.
+
+## Upgrade a pinned library
+
+Existing workflows keep their callable revisions. Earlier Explore revisions still receive ranked passages.
+To enable paging, add an optional integer `offset` from 0 through 63 to the Explore input schema.
+Update the tool description to explain `fullPage`. Publish and rebind the revision in Discovery.
+Review the source descriptions in existing Remember and Encode revisions before rebinding them.
