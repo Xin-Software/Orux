@@ -23,13 +23,13 @@ public sealed partial class RunStore
                 active.Version,
                 paused = writer.Scalar("SELECT paused FROM discovery_config") is 1L,
                 hourly = hourly < 0 ? (int?)null : hourly,
-                budgetAvailable = DiscoveryBudgetAvailable(hourly),
+                budgetAvailable = DiscoveryBudgetAvailable(hourly) && WeeklyAvailable(),
                 overflow = writer.Scalar("SELECT overflow FROM discovery_config"),
                 items = writer.Rows(
                     """
                     SELECT id,origin,reason,subject,reference,revision,parent,state,
-                        attempts,run,detail,created,due FROM discovery_items
-                    ORDER BY state IN ('running','pending','failed','uncertain') DESC,
+                        attempts,run,detail,created,due,step,failures FROM discovery_items
+                    ORDER BY state NOT IN ('done','expired','discarded') DESC,
                         rowid DESC LIMIT 32 OFFSET $0
                     """,
                     r => new
@@ -47,6 +47,8 @@ public sealed partial class RunStore
                         detail = Text(r, 10),
                         created = r.GetInt64(11),
                         due = r.GetInt64(12),
+                        continuation = r.GetInt32(13),
+                        failures = r.GetInt32(14),
                     },
                     Math.Max(0, offset)
                 ),
@@ -87,7 +89,7 @@ public sealed partial class RunStore
     private static readonly HashSet<string> DiscoveryMethods =
     [
         "discovery", "investigate", "retrieve", "remember", "encode", "define", "compare",
-        "history", "interest", "signal", "explore", "research",
+        "history", "budget", "interest", "signal", "explore", "research",
     ];
 
     private static readonly HashSet<string> DiscoveryActivities =
@@ -156,18 +158,19 @@ public sealed partial class RunStore
                     "discard" => writer.Exec(
                         """
                         UPDATE discovery_items SET state='discarded',interest=NULL
-                        WHERE id=$0 AND state IN ('pending','failed','uncertain')
+                        WHERE id=$0 AND state IN ('pending','backlog','failed','uncertain')
                         """,
                         id
                     ),
                     "retry" => writer.Exec(
                         """
-                        UPDATE discovery_items SET state='pending',due=unixepoch(),attempts=0
+                        UPDATE discovery_items SET state='pending',due=unixepoch(),failures=0
                         WHERE id=$0 AND state='failed'
                         AND NOT EXISTS(SELECT 1 FROM discovery_signals WHERE item=$0)
                         AND NOT EXISTS(SELECT 1 FROM discovery_items WHERE parent=$0)
                         AND NOT EXISTS (
-                            SELECT 1 FROM learning_receipts WHERE activation=' discovery '||$0)
+                            SELECT 1 FROM learning_receipts l JOIN brain_origins o
+                            ON o.event=l.activation WHERE o.run=discovery_items.run)
                         """,
                         id
                     ),

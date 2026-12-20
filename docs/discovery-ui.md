@@ -19,6 +19,7 @@ Set a request limit under **Workflow and limits**.
 Select **Apply limit**. Select **Resume Discovery** when ready.
 
 The initial allowance is 24 requests per rolling hour.
+Select **Remove hourly limit** to disable this throttle. Other limits remain active.
 A zero limit stops new background requests.
 The runtime counts attempts across the workflow and its children.
 A paused queue can still receive opportunities.
@@ -62,7 +63,7 @@ Select **Inspect execution** to check the recorded outcome before recovery.
 - For failed work, correct the underlying problem before choosing **Retry**.
   Orux rejects a retry after recording learning, a signal or a follow-up.
 - For uncertain work, inspect previous effects. The interface offers no automatic replay.
-- Select **Discard** to stop consideration of a pending, failed or uncertain item.
+- Select **Discard** to stop consideration of a pending, backlogged, failed or uncertain item.
   Discarding an uncertain item also releases its blocked session.
   The original evidence and outstanding obligations remain independent of the queue.
 

@@ -69,7 +69,7 @@ export function discovery(brain, base, call, signal) {
     const card = el("article", null, { class: "item" });
     const actions = el("div", null, { class: "tools" });
     card.append(el("strong", [item.subject, item.reason, item.state].filter(Boolean).join(" · ")),
-      el("p", "Origin · " + item.origin + " · Attempts · " + item.attempts),
+      el("p", "Origin · " + item.origin + " · Attempts · " + item.attempts + " · Failures · " + item.failures),
       el("small", "Item · " + item.id, { class: "muted" }));
     if (item.reference) card.append(el("p", "Reference · " + item.reference +
       (item.revision ? " · Revision " + item.revision : "")));
@@ -85,7 +85,7 @@ export function discovery(brain, base, call, signal) {
     }
     if (item.state === "failed") actions.append(button("Retry", () =>
       confirm("Retry this item after checking the failure?") && control("retry", { id: item.id })));
-    if (["pending", "failed", "uncertain"].includes(item.state)) actions.append(button("Discard", () =>
+    if (["pending", "backlog", "failed", "uncertain"].includes(item.state)) actions.append(button("Discard", () =>
       confirm("Discard this opportunity? This keeps the original evidence and obligations.") &&
       control("discard", { id: item.id })));
     if (actions.childNodes.length) card.append(actions);

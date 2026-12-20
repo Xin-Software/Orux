@@ -9,7 +9,24 @@ public sealed partial class RunStore
     internal static bool IsDiscovery(string id) =>
         id.StartsWith(DiscoveryPrefix, StringComparison.Ordinal);
 
-    private void InitializeDiscovery() => writer.Exec(
+    private void InitializeDiscovery()
+    {
+        CreateDiscoveryTables();
+        if (writer.Scalar(
+            "SELECT 1 FROM pragma_table_info('discovery_items') WHERE name='step'"
+        ) == null)
+            writer.Exec(
+                """
+                ALTER TABLE discovery_items ADD COLUMN step INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE discovery_items ADD COLUMN failures INTEGER NOT NULL DEFAULT 0;
+                UPDATE discovery_items SET failures=attempts WHERE state='pending';
+                UPDATE discovery_items SET state='staged' WHERE state='pending' AND parent IN (
+                    SELECT id FROM discovery_items WHERE state!='done');
+                """
+            );
+    }
+
+    private void CreateDiscoveryTables() => writer.Exec(
         """
         CREATE TABLE IF NOT EXISTS discovery_config(
             singleton INTEGER PRIMARY KEY CHECK(singleton=1), revision TEXT NOT NULL,
@@ -23,6 +40,11 @@ public sealed partial class RunStore
             UNIQUE(origin,reason,reference,revision)
         );
         CREATE INDEX IF NOT EXISTS discovery_due ON discovery_items(state,due);
+        CREATE TRIGGER IF NOT EXISTS discovery_abandon AFTER UPDATE OF state ON discovery_items
+        WHEN NEW.state IN ('discarded','expired','failed','uncertain') BEGIN
+            UPDATE discovery_items SET state='discarded',interest=NULL
+            WHERE state='staged' AND parent=NEW.id;
+        END;
         CREATE TABLE IF NOT EXISTS discovery_members(
             event TEXT PRIMARY KEY REFERENCES focus_episodes(event),item TEXT NOT NULL
         );
@@ -57,22 +79,20 @@ public sealed partial class RunStore
     {
         if (writer.Scalar("SELECT 1 FROM discovery_config") == null)
             return null;
-        if (writer.Scalar(
+        // Store the original deduplication key even when all dispatch slots are occupied.
+        bool full = writer.Scalar(
             """
-            SELECT 1 FROM discovery_items WHERE state IN ('pending','running','failed','uncertain')
-            LIMIT 1 OFFSET 255
+            SELECT 1 FROM discovery_items WHERE state IN ('pending','running')
+            AND due<=unixepoch() LIMIT 1 OFFSET 255
             """
-        ) != null)
-        {
-            writer.Exec("UPDATE discovery_config SET overflow=overflow+1");
-            return null;
-        }
+        ) != null;
+        string state = full ? "backlog" : "pending";
         string id = Guid.NewGuid().ToString("N");
-        writer.Exec(
+        int added = writer.Exec(
             """
             INSERT OR IGNORE INTO discovery_items(
-                id,origin,reason,reference,revision,parent,interest,created,due,subject)
-            VALUES($0,$1,$2,$3,$4,$5,$6,$7,$7,(SELECT focus FROM focus_episodes WHERE event=$1))
+                id,origin,reason,reference,revision,parent,interest,created,due,state,subject)
+            VALUES($0,$1,$2,$3,$4,$5,$6,$7,$7,$8,(SELECT focus FROM focus_episodes WHERE event=$1))
             """,
             id,
             work.Origin,
@@ -81,8 +101,11 @@ public sealed partial class RunStore
             work.Revision,
             work.Parent,
             work.Interest,
-            DiscoveryTime
+            DiscoveryTime,
+            work.Parent == null ? state : "staged"
         );
+        if (added != 0 && full)
+            writer.Exec("UPDATE discovery_config SET overflow=overflow+1");
         return writer.Scalar(
             """
             SELECT id FROM discovery_items
@@ -136,7 +159,7 @@ public sealed partial class RunStore
             SELECT d.id FROM discovery_items d
             JOIN focus_episodes e ON e.event=d.origin AND e.archived=0
             JOIN focus_episodes n ON n.event=$0 AND n.focus=e.focus AND n.archived=0
-            WHERE d.state='pending' AND d.attempts=0 AND d.reason='experience'
+            WHERE d.state IN ('pending','backlog') AND d.attempts=0 AND d.reason='experience'
                 AND (SELECT count(*) FROM discovery_members WHERE item=d.id)<4
                 AND NOT EXISTS(SELECT 1 FROM local_calls c JOIN brain_inbox b ON b.run=c.run
                     WHERE b.event IN ($0,d.origin))
@@ -187,6 +210,6 @@ public sealed partial class RunStore
         SELECT origin FROM discovery_items d JOIN focus_episodes e ON e.event=d.origin
         WHERE d.id=$0 AND instr(origin,' ')=0
         """,
-        eventId[DiscoveryPrefix.Length..]
+        DiscoveryItem(eventId)
     ) as string;
 }

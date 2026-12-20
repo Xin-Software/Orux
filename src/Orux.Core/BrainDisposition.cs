@@ -13,7 +13,7 @@ internal sealed record BrainDisposition(
     string? Evaluation = null
 )
 {
-    internal static BrainDisposition Read(string value)
+    internal static BrainDisposition Read(string value, DateTimeOffset? at = null)
     {
         if (value.Length > 32768 || string.IsNullOrWhiteSpace(value))
             throw new ApiError(422, "invalid_brain_reply");
@@ -43,7 +43,7 @@ internal sealed record BrainDisposition(
             "failed" when !string.IsNullOrWhiteSpace(reason) && wake == null =>
                 new("failed", Reason: reason),
             "deferred" when !string.IsNullOrWhiteSpace(reason) =>
-                new("deferred", Reason: reason, Wake: Deadline(wake)),
+                new("deferred", Reason: reason, Wake: Deadline(wake, at ?? DateTimeOffset.UtcNow)),
             _ => throw new ApiError(422, "invalid_brain_disposition"),
         };
     }
@@ -77,10 +77,10 @@ internal sealed record BrainDisposition(
         );
     }
 
-    private static string Deadline(string? value)
+    private static string Deadline(string? value, DateTimeOffset at)
     {
         if (!DateTimeOffset.TryParse(value, out DateTimeOffset when)
-            || when <= DateTimeOffset.UtcNow)
+            || when <= at)
             throw new ApiError(422, "invalid_brain_deadline");
         return when.ToUniversalTime().ToString("O");
     }

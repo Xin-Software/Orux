@@ -42,6 +42,8 @@ public sealed partial class RunStore
             {
                 stage = "discovery",
                 itemId = source.Id,
+                activation = item.EventId,
+                progress = DiscoveryProgress(source.Id),
                 source.Origin,
                 source.Subject,
                 related = writer.Rows(
@@ -74,6 +76,22 @@ public sealed partial class RunStore
             };
         }
     }
+
+    private object DiscoveryProgress(string item) => new
+    {
+        documents = writer.Rows(
+            """
+            SELECT l.id,l.revision FROM brain_inbox b
+            JOIN learned_documents l ON l.activation=b.event
+            JOIN documents d USING(id,revision) WHERE b.thread=' discovery ' AND b.message=$0
+            ORDER BY l.rowid DESC LIMIT 8
+            """,
+            r => new { id = r.GetString(0), revision = r.GetInt64(1) },
+            item
+        ),
+        signal = writer.Scalar("SELECT document FROM discovery_signals WHERE item=$0", item),
+        followup = writer.Scalar("SELECT id FROM discovery_items WHERE parent=$0", item),
+    };
 
     private object? FindingCue(BrainReceipt item, string id, long revision)
     {
@@ -109,7 +127,7 @@ public sealed partial class RunStore
                 string? parent = null;
                 if (IsDiscovery(origin))
                 {
-                    parent = origin[DiscoveryPrefix.Length..];
+                    parent = item.Text;
                     origin = writer.Scalar(
                         "SELECT origin FROM discovery_items WHERE id=$0 AND parent IS NULL",
                         parent

@@ -105,20 +105,34 @@ Signals never send messages or start an inference on their own.
 ![Review the item, execution and direct resource charges.](images/discovery-queue.png)
 
 Orux admits one background item at a time when foreground work permits.
-The default [budget](resources.md) allows 24 model requests per rolling hour.
-Set the budget to zero to prevent further model requests.
+New installations start with a [throttle](resources.md) of 24 model requests per rolling hour.
+Removing the throttle leaves weekly spending and execution limits in force.
+Use `brain/discovery-control` with `{"action":"unthrottle"}` to remove only the hourly limit.
+The status then reports `hourly: null`. Reinstallation preserves the current setting unless you explicitly specify another limit.
+Set the hourly limit to zero to prevent further model requests.
 Pausing stops new claims. Current executions can finish.
-The queue holds 256 active or unresolved items. Check `overflow` for rejected opportunities.
-A full queue leaves the original experience intact. Clear failed items before requesting more work.
+When 256 items are ready, Orux records further opportunities as `backlog` under the database size limit.
+The scheduler checks one eligible item at a time, oldest due time first.
+The cumulative `overflow` count includes these opportunities. A previously dropped opportunity has no recoverable queue entry.
+Orux isolates uncertain executions in their original sessions. They do not block unrelated items.
 
 Return ordinary text to finish. The result stays internal.
 To defer, return `{"disposition":"deferred","reason":"Await the next edition","wake":"2030-01-01T10:00:00Z"}`.
 Use a future UTC timestamp.
-An item can make three automatic attempts. Delays start at 30 seconds and increase by 30 seconds per attempt.
-A later requested wake takes precedence.
+Use the reason for a short checkpoint, including what remains to do.
+A successful deferral releases any staged follow-up and starts a new continuation at the requested wake.
+The item retains its ID. Its `activation` changes. The workflow receives the checkpoint in `previous`.
+The `progress` field identifies up to eight current document revisions, a signal and a follow-up.
+Use these references to avoid repeating completed effects.
+Failed or uncertain runs discard speculative follow-ups.
+
+The `attempts` count includes all admissions. Only failures consume the three-attempt recovery allowance.
+A successful defer resets that allowance. Automatic retries wait 30 seconds, then 60 seconds.
+An hourly capacity wait keeps progress until capacity returns. A weekly rejection schedules the next weekly reset.
+The operator can inspect or discard waiting items without inference.
 Orux checks durable learning receipts, follow-ups and signals before repeating work.
 It leaves uncertain runs for investigation. Never retry an external action to repair learning.
 
 Use [Discovery controls](discovery-ui.md) to examine each execution before retrying or discarding an item.
-Discarding a blocked item allows later work to continue. It cannot undo an earlier write.
+Discarding a blocked item releases its original session. It cannot undo an earlier write.
 For an edited installation, retry installation only after resolving conflicting workflow names or incompatible contracts.

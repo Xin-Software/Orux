@@ -44,6 +44,9 @@ Several observations can contribute to one conclusion without multiplying its re
 - `totals.reportedInput` and `totals.reportedOutput` sum known token counts.
   `unsettled` flags incomplete or inconsistent accounting. A missing count can leave a partial total.
 - `attempts` identifies the activity, occurrence, provider, model, attempt, status and finish reason.
+  The first page includes up to 64 attempts. Read `totals.calls` for the full count.
+  Supply `usage.attemptCursor` as `after` to `execution/models` with the same `executionId`.
+  Continue with each `nextCursor` until null.
   The server measures `durationMs`. Providers report token counts. Offline fixtures supply synthetic counts.
   Reservations can use estimated input or fixed limits. They do not measure consumption.
   A null measurement means unavailable. Older installations can lack model bindings and elapsed times.
@@ -65,7 +68,7 @@ Previous installations cannot recover omitted attribution from before this upgra
 ## Bound background work
 
 Discovery defaults to 24 model requests in a rolling hour.
-The operator can set the limit from zero to 1,000.
+The operator can set the limit from zero to 1,000 or remove the hourly limit.
 Zero prevents further background requests. Existing requests can finish.
 The limit applies to nested calls and retries. It survives restart.
 Orux checks capacity before admission and again when reserving each model request.

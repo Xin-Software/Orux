@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Orux.Core;
 
@@ -27,12 +28,11 @@ public sealed partial class RunStore
             ) is not long limit || Config() is not { Enabled: true })
                 return null;
             string? id = EligibleOpportunity();
-            if (id == null || !DiscoveryBudgetAvailable((int)limit)
-                || BlockingRun("local", revision.SessionId) != null)
+            if (id == null || !DiscoveryBudgetAvailable((int)limit) || !WeeklyAvailable())
                 return null;
             try
             {
-                return PrepareDiscovery(revision, id);
+                return PrepareDiscovery(AvailableSession(revision), id);
             }
             catch (ApiError error)
             {
@@ -42,16 +42,35 @@ public sealed partial class RunStore
         }
     }
 
+    // Leave the blocked execution and its session intact for operator investigation.
+    private BrainRevision AvailableSession(BrainRevision current)
+    {
+        if (BlockingRun("local", current.SessionId) == null)
+            return current;
+        return writer.Write(
+            () =>
+            {
+                BrainRevision next = PinBrain(current.Workflow, current.Version, "none");
+                writer.Exec(
+                    "UPDATE discovery_config SET revision=$0",
+                    JsonSerializer.Serialize(next)
+                );
+                return next;
+            }
+        );
+    }
+
+    private static string DiscoveryItem(string activation) =>
+        activation[DiscoveryPrefix.Length..].Split('/')[0];
+
     private string? EligibleOpportunity()
     {
         string? id = writer.Scalar(
             """
             SELECT d.id FROM discovery_items d
             JOIN brain_inbox b ON b.event=d.origin
-            WHERE d.state='pending' AND d.due<=unixepoch()
+            WHERE d.state IN ('pending','backlog') AND d.due<=unixepoch()
                 AND b.state NOT IN ('queued','running','deferred')
-                AND (d.parent IS NULL OR EXISTS(
-                    SELECT 1 FROM discovery_items p WHERE p.id=d.parent AND p.state='done'))
             ORDER BY due,d.rowid LIMIT 1
             """
         ) as string;
@@ -88,20 +107,21 @@ public sealed partial class RunStore
                 input = new { value = id },
             }
         );
+        long step = (long)writer.Scalar("SELECT step FROM discovery_items WHERE id=$0", id)!;
         return Submission.Parse(request, null, null, this, "local") with
         {
-            BrainEvent = DiscoveryPrefix + id,
+            BrainEvent = DiscoveryPrefix + id + (step == 0 ? "" : "/" + step),
         };
     }
 
     private void ClaimDiscovery(Submission input, string run)
     {
-        string id = input.BrainEvent![DiscoveryPrefix.Length..];
+        string id = DiscoveryItem(input.BrainEvent!);
         if (!RequireBrain().Enabled || DiscoveryRevision()?.SessionId != input.SessionId
             || writer.Exec(
                 """
                 UPDATE discovery_items SET state='running',run=$0,attempts=attempts+1
-                WHERE id=$1 AND state='pending' AND due<=unixepoch()
+                WHERE id=$1 AND state IN ('pending','backlog') AND due<=unixepoch()
                     AND (SELECT paused FROM discovery_config)=0
                     AND NOT EXISTS(SELECT 1 FROM discovery_items WHERE state='running')
                     AND NOT EXISTS(SELECT 1 FROM brain_inbox WHERE state IN ('running','queued'))
@@ -136,7 +156,15 @@ public sealed partial class RunStore
         {
             try
             {
-                BrainDisposition decision = BrainDisposition.Read(run.TypedResult.GetString()!);
+                // Recovery may inspect a valid disposition after its wake time.
+                string completed = (string)writer.Scalar(
+                    "SELECT updated FROM runs WHERE id=$0",
+                    run.RunId
+                )!;
+                BrainDisposition decision = BrainDisposition.Read(
+                    run.TypedResult.GetString()!,
+                    DateTimeOffset.Parse(completed, CultureInfo.InvariantCulture)
+                );
                 state = decision.State switch
                 {
                     "handled" or "ignored" => "done",
@@ -151,33 +179,60 @@ public sealed partial class RunStore
                 detail = error.Message;
             }
         }
+        if (run.State == "failed" && CapacityWait(run.RunId) is string reason)
+        {
+            state = "capacity";
+            detail = reason;
+        }
         if (run.State is "uncertain" or "interrupted")
             state = "uncertain";
         writer.Write(() => CompleteDiscovery(run.RunId, state, detail, wake));
     }
 
+    private string? CapacityWait(string root) => writer.Scalar(
+        """
+        SELECT r.reason FROM run_lineage l JOIN reasons r ON r.run=l.child
+        WHERE l.ancestor=$0 AND r.reason IN ('discovery_request_limit','weekly_budget_exhausted')
+        ORDER BY r.reason DESC LIMIT 1
+        """,
+        root
+    ) as string;
+
     private int CompleteDiscovery(string run, string state, string? detail, string? wake)
     {
-        // Do not replay completed learning, signals or follow-ups after a provider failure.
-        return writer.Exec(
+        // Only a successful disposition releases a staged interest. Earlier releases stand.
+        writer.Exec(
             """
             UPDATE brain_inbox SET state='considered' WHERE run=$0;
-            UPDATE discovery_items SET state='discarded',interest=NULL
-                WHERE $1!='done' AND parent=(SELECT id FROM discovery_items WHERE run=$0);
+            UPDATE discovery_items SET state='pending'
+                WHERE $1 IN ('done','deferred') AND state='staged'
+                AND parent=(SELECT id FROM discovery_items WHERE run=$0);
+            """,
+            run,
+            state
+        );
+        return writer.Exec(
+            """
             UPDATE discovery_items SET state=CASE
-                WHEN $1='deferred' AND attempts>=3 THEN 'failed'
-                WHEN $1 IN ('failed','deferred') AND attempts<3
-                AND NOT EXISTS(SELECT 1 FROM learning_receipts WHERE activation=' discovery '||id)
+                WHEN $1 IN ('deferred','capacity') THEN 'pending'
+                WHEN $1='failed' AND failures<2
+                AND NOT EXISTS(SELECT 1 FROM learning_receipts l JOIN brain_origins o
+                    ON o.event=l.activation WHERE o.run=$0)
                 AND NOT EXISTS(SELECT 1 FROM discovery_signals WHERE item=discovery_items.id)
                 AND NOT EXISTS(SELECT 1 FROM discovery_items c WHERE c.parent=discovery_items.id)
-                THEN 'pending' WHEN $1='deferred' THEN 'failed' ELSE $1 END,detail=$2,
-                due=max(unixepoch()+attempts*30,coalesce(unixepoch($3),0))
+                THEN 'pending' ELSE $1 END,detail=$2,
+                step=step+($1 IN ('deferred','capacity')),
+                failures=CASE WHEN $1='deferred' THEN 0 ELSE failures+($1='failed') END,
+                due=CASE WHEN $1='deferred' THEN unixepoch($3)
+                    WHEN $1='capacity' THEN $4
+                    ELSE unixepoch()+(failures+1)*30 END
             WHERE run=$0
             """,
             run,
             state,
             detail,
-            wake
+            wake,
+            detail == "weekly_budget_exhausted" ? WeeklyReset() : DiscoveryTime
         );
     }
 
@@ -185,9 +240,9 @@ public sealed partial class RunStore
         () => writer.Exec(
             """
             UPDATE discovery_items SET state='failed',detail=$1
-            WHERE id=$0 AND state='pending'
+            WHERE id=$0 AND state IN ('pending','backlog')
             """,
-            eventId[DiscoveryPrefix.Length..],
+            DiscoveryItem(eventId),
             reason
         )
     );

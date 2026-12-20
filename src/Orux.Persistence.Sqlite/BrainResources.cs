@@ -8,7 +8,7 @@ public sealed partial class RunStore
     internal bool DiscoveryBudgetAvailable(int limit)
     {
         lock (writer.Sync)
-            return accounting.RecentDiscoveryRequests() < limit;
+            return limit < 0 || accounting.RecentDiscoveryRequests() < limit;
     }
 
     internal object BrainResources(JsonElement request)
@@ -77,10 +77,12 @@ public sealed partial class RunStore
 
     private object DirectUsage(string run)
     {
+        RecordPage<ModelInvocationRecord> page = ModelInvocations("local", run, limit: 64);
         var recalls = writer.Rows(
             """
             SELECT r.id,r.visit,r.sources,
-                (SELECT json_group_array(attempt) FROM recall_deliveries WHERE receipt=r.id)
+                (SELECT json_group_array(attempt) FROM recall_deliveries WHERE receipt=r.id),
+                (SELECT json_group_array(attempt) FROM recall_ambiguities WHERE receipt=r.id)
             FROM recall_receipts r WHERE r.run=$0 ORDER BY r.id
             """,
             r => new
@@ -89,13 +91,16 @@ public sealed partial class RunStore
                 visit = r.GetString(1),
                 sources = JsonSerializer.Deserialize<BrainEvidence[]>(r.GetString(2)),
                 requests = JsonSerializer.Deserialize<string[]>(r.GetString(3)),
+                ambiguousRequests = JsonSerializer.Deserialize<string[]>(r.GetString(4)),
             },
             run
         );
         return new
         {
-            totals = accounting.UsageForRun(run),
-            attempts = ModelInvocations("local", run, limit: 64).Items,
+            totals = accounting.UsageForRun(run, false),
+            attempts = page.Items,
+            attemptCursor = page.NextCursor,
+            pressure = ExecutionPressure(run),
             toolCalls = writer.Scalar(
                 """
                 SELECT (SELECT count(*) FROM local_calls WHERE run=$0) +
@@ -131,7 +136,7 @@ internal sealed partial class SqliteAccounting
             WHERE EXISTS(SELECT 1 FROM discovery_runs WHERE run=$0)
             """,
             root
-        ) is long limit && RecentDiscoveryRequests() >= limit)
+        ) is long limit and >= 0 && RecentDiscoveryRequests() >= limit)
             throw new InvalidOperationException("discovery_request_limit");
     }
 }

@@ -110,6 +110,8 @@ def interrupted(state, after_write):
         messages = request["messages"]
         turn = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
         if turn["stage"] == "discovery":
+            if turn["origin"] == "independent":
+                return dict(role="assistant", content="OK")
             if after_write and messages[-1]["role"] != "tool":
                 return call("remember", finding="New Zephyr release", scope="site", uncertainty="open")
             blocked.set()
@@ -137,6 +139,12 @@ def interrupted(state, after_write):
             assert recovered["state"] == "uncertain", recovered
             assert len(requests) == count
             rejected("discovery_conflict", api, "brain/discovery-control", action="retry", id=item["id"])
+            send(api, "independent", "b", "Separate")
+            until(lambda: any(i["state"] == "done" and i["origin"] == "independent"
+                              for i in api("brain/discovery")["items"]))
+            assert len(requests) == count + 3
+            assert any(i["state"] == "uncertain" for i in api("brain/discovery")["items"])
+            count = len(requests)
             api("brain/discovery-control", action="discard", id=item["id"])
             assert len(api("document/search", query="Zephyr")["items"]) == int(after_write)
             api("brain/discovery-control", action="pause")
@@ -175,6 +183,159 @@ def defer_interest(state):
         with host(state, True, configuration=config) as api:
             until(lambda: api("brain/discovery")["items"][0]["state"] == "expired")
             assert len(requests) == 3
+
+
+def continuation(state):
+    """Save progress, signal and request a follow-up before four independent deferrals."""
+    import sqlite3
+    from datetime import datetime, timezone, timedelta
+    from workflow_invocation import state_directory
+
+    steps, children = [], []
+
+    def chat(request):
+        messages = request["messages"]
+        turn = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
+        results = [json.loads(json.loads(m["content"])["value"])
+                   for m in messages if m["role"] == "tool"]
+        if turn["stage"] != "discovery":
+            if not results:
+                return call("attend", contextId="deployment")
+        elif turn.get("parent"):
+            children.append(turn["parent"])
+        elif len(steps) < 4:
+            if not steps:
+                if not results:
+                    return call("remember", finding="Zephyr changed", scope="site", uncertainty="possible")
+                if len(results) == 1:
+                    return call("signal", id=results[0]["id"], revision=1, relevance="Verify version")
+                if len(results) == 2:
+                    return call("interest", topic="Zephyr", motivation="Follow up")
+            steps.append(turn)
+            return dict(role="assistant", content=json.dumps(dict(
+                disposition="deferred", reason=f"checkpoint {len(steps)}",
+                wake=(datetime.now(timezone.utc) + timedelta(hours=1)).isoformat())))
+        else:
+            steps.append(turn)
+        return dict(role="assistant", content="Done")
+
+    with provider(state, chat=chat) as (config, _):
+        for index in range(5):
+            with host(state, True, configuration=config) as api:
+                if not index:
+                    api("brain/setup", model="check", identity="Atlas", instructions="Check.")
+                    api("brain/discovery-install")
+                    send(api, "source", "a", "Zephyr")
+                    api("brain/discovery-control", action="resume")
+                def current():
+                    return next(i for i in api("brain/discovery")["items"] if not i["parent"])
+                until(lambda: current()["attempts"] > index and current()["state"] != "running")
+                item = current()
+                if index == 4:
+                    assert item["state"] == "done", item
+                    assert len(api("document/search", query="Zephyr")["items"]) == 1
+                    break
+                assert item["state"] == "pending" and item["due"] > time.time() + 3500, item
+                until(lambda: any(i["parent"] and i["state"] == "done"
+                                  for i in api("brain/discovery")["items"]))
+                assert item["failures"] == 0
+            with sqlite3.connect(state_directory(state) / "orux.db") as db:
+                db.execute("UPDATE discovery_items SET due=0 WHERE id=?", (item["id"],))
+        assert children == [item["id"]]
+        assert len({s["activation"] for s in steps}) == 5
+        assert [s["previous"] for s in steps[1:]] == [f"checkpoint {i}" for i in range(1, 5)]
+
+
+def saturated(state):
+    import sqlite3
+    from workflow_invocation import state_directory
+
+    def chat(request):
+        messages = request["messages"]
+        turn = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
+        if turn["stage"] != "discovery" and messages[-1]["role"] != "tool":
+            return call("attend", contextId="deployment")
+        return dict(role="assistant", content="OK")
+
+    with provider(state, chat=chat) as (config, requests):
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", model="check", identity="Atlas", instructions="Check.")
+            api("brain/discovery-install", hourly=0)
+        with sqlite3.connect(state_directory(state) / "orux.db") as db:
+            db.executemany("INSERT INTO discovery_items(id,origin,reason,state,created,due,reference,revision) "
+                           "VALUES(?,?,'experience','pending',0,0,'',0)", [(str(i), str(i)) for i in range(256)])
+        with host(state, True, configuration=config) as api:
+            send(api, "new", "a", "Zephyr")
+            assert api("brain/discovery")["overflow"] == 1
+        with sqlite3.connect(state_directory(state) / "orux.db") as db:
+            db.execute("UPDATE discovery_items SET state='failed' WHERE origin!='new'")
+        with host(state, True, configuration=config) as api:
+            assert api("brain/discovery-install")["hourly"] == 0
+            api("brain/discovery-control", action="resume")
+            api("brain/discovery-control", action="unthrottle")
+            until(lambda: any(i["origin"] == "new" and i["state"] == "done"
+                              for i in api("brain/discovery", offset=256)["items"]))
+            assert len(requests) == 3
+
+
+def capacity_wait(state):
+    """A spent throttle suspends the investigation without repeating its saved finding."""
+    activations = []
+
+    def chat(request):
+        messages = request["messages"]
+        turn = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
+        if turn["stage"] == "discovery":
+            activations.append(turn)
+            if len(activations) == 1:
+                return call("remember", finding="Zephyr changed", scope="site", uncertainty="possible")
+        elif messages[-1]["role"] != "tool":
+            return call("attend", contextId="deployment")
+        return dict(role="assistant", content="Done")
+
+    with provider(state, chat=chat) as (config, _):
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", model="check", identity="Atlas", instructions="Check.")
+            api("brain/discovery-install", hourly=1)
+            send(api, "source", "a", "Zephyr")
+            api("brain/discovery-control", action="resume")
+            def stopped():
+                item, = api("brain/discovery")["items"]
+                return item if item["attempts"] and item["state"] != "running" else None
+            item = until(stopped)
+            assert item["state"] == "pending" and item["failures"] == 0, item
+            assert item["detail"] == "discovery_request_limit", item
+        with host(state, True, configuration=config) as api:
+            api("brain/discovery-control", action="budget", hourly=2)
+            until(lambda: api("brain/discovery")["items"][0]["state"] == "done")
+            saved, = api("document/search", query="Zephyr")["items"]
+            assert len(activations) == 2
+            assert activations[1]["activation"] != activations[0]["activation"]
+            doc, = activations[1]["progress"]["documents"]
+            assert doc["id"] == saved["id"] and doc["revision"] == 1
+
+
+def speculative(state):
+    def chat(request):
+        messages = request["messages"]
+        turn = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
+        if turn["stage"] == "discovery":
+            if messages[-1]["role"] != "tool":
+                return call("interest", topic="Zephyr", motivation="Investigate")
+            return dict(role="assistant", content='{"disposition":"failed","reason":"stop"}')
+        if messages[-1]["role"] != "tool":
+            return call("attend", contextId="deployment")
+        return dict(role="assistant", content="OK")
+
+    with provider(state, chat=chat) as (config, requests), host(state, True, configuration=config) as api:
+        api("brain/setup", model="check", identity="Atlas", instructions="Check.")
+        api("brain/discovery-install")
+        send(api, "source", "a", "Zephyr")
+        api("brain/discovery-control", action="resume")
+        until(lambda: any(i["state"] == "failed" for i in api("brain/discovery")["items"]))
+        item, child = api("brain/discovery")["items"]
+        assert child["parent"] == item["id"] and child["state"] == "discarded"
+        assert len(requests) == 4
 
 
 def forgotten(state):
@@ -230,7 +391,8 @@ def signals(state):
 
 
 if __name__ == "__main__":
-    for scenario in (exercise, signals, forgotten, coalesce, defer_interest, lambda p: interrupted(p, False),
+    for scenario in (exercise, continuation, saturated, speculative, capacity_wait, signals,
+                     forgotten, coalesce, defer_interest, lambda p: interrupted(p, False),
                      lambda p: interrupted(p, True)):
         with tempfile.TemporaryDirectory() as folder:
             scenario(Path(folder))
