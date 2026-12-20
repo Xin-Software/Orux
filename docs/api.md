@@ -155,7 +155,7 @@ session/attach accepts sessionId, name and text for a workspace-agent session. A
 ### Operator memory
 
 The `operator-memory` capability enables these JSON-RPC methods.
-Every authenticated management client can read and change these notes.
+Only clients with the operator token can read and change these notes.
 Each execution can have one note. The execution ID identifies the source.
 
 | Method | Parameters | Result |
@@ -224,3 +224,27 @@ Execution record refinement semantics:
 - Occurrence `provenance` uses explicit nullable fields: `origin`, `contributions`, `recovery`, `cancellationRequest`, `cancellationSettlement`, and `compaction`. Contributions contain stable input IDs, operational cases and evidence references. Cancellation request metadata may include a stable Race winner. `phases` contains nullable `dispatch`, `background`, and `delivery` observations (`status`, `observedAt`, `durationMs`). These are observations of one occurrence, not separately admitted operations. `modelBinding` exposes the observed effective configuration; only provider-specific options remain extensible structured data. Schemas are in OpenAPI and the RPC schema definitions.
 
 Model reservation also invalidates executions sharing the root call budget: `execution/metrics.remainingCalls` exposes that shared budget on descendants and siblings. Settlement invalidates ancestors for inclusive usage; optional model evidence remains local. This is projection-specific invalidation, not general ancestor or tree propagation.
+
+### Management skill and development checkpoints
+
+The built-in `orux` skill explains discovery, scoped access, supervision and safe retries.
+A configured skill named `orux` takes precedence.
+Assigning the skill gives guidance only. The workflow still needs its own permissions.
+
+The Python client supports two local commands in addition to the RPC methods above.
+Run them in a trusted Git checkout with a configured `origin`.
+The client reads Git state locally. It stores the evidence through the [document API](documents.md).
+Use the operator connection outside workflow environments.
+
+| Client command | JSON parameters | Result |
+|---|---|---|
+| `checkpoint/save` | `runId`, `branch` | A new document with the remote commit, local HEAD, dirty flag and known gap |
+| `checkpoint/check` | `id` from the document | The recorded commit, current checkout and remote state, match status and outstanding gap |
+
+Save a checkpoint after pushing the task branch.
+Keep the document ID with the task.
+Check the document from the replacement checkout after cloning the branch.
+A match requires a clean checkout and the same local, remote and recorded commit.
+The gap flag preserves evidence of unpushed or uncommitted work at save time.
+A checkpoint cannot detect later edits in a lost checkout.
+Orux trusts the reporting client. Verify delivery separately.

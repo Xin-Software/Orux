@@ -9,13 +9,14 @@ import sys
 import websocket
 
 
+from checkpoints import checkpoint
 from connections import open_service
 from orux_transport import request
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("method", help="RPC method, or follow to observe execution records")
+    parser.add_argument("method", help="RPC method, follow, checkpoint/save or checkpoint/check")
     parser.add_argument("params", nargs="?", default="{}", help="JSON object or - to read from standard input")
     parser.add_argument("--url", default=f"ws://127.0.0.1:{os.environ.get('ORUX_PORT', '7331')}/v1/ws")
     args = parser.parse_args()
@@ -25,6 +26,9 @@ def main():
         try:
             ws = open_service(args.url, token, timeout=15)
             try:
+                if args.method in ("checkpoint/save", "checkpoint/check"):
+                    print(json.dumps(checkpoint(ws, args.method, params), indent=2))
+                    return
                 if args.method != "follow":
                     print(json.dumps(request(ws, args.method, params), indent=2))
                     return

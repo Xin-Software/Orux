@@ -43,8 +43,9 @@ Expect **Ready**. Use `orux stop` to shut it down, `orux restart` to apply confi
 
 ## Protect and replace the API token
 
-Each instance has one trust domain. Anyone with its API token can change workflows, inspect sessions and approve requests.
+Anyone with the operator token can change workflows, inspect sessions and approve requests.
 Give it only to people and applications you trust with all these operations.
+Use [scoped grants](grants.md) for integrations. Revoke them separately when you rotate the operator token.
 An approval cannot prove that a different person reviewed the request.
 Keep tokens out of URLs, logs, workflow inputs and execution environments.
 Configure the TLS gateway to forward the Authorization header without logging it.

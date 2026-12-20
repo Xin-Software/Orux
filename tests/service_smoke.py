@@ -222,7 +222,7 @@ def exercise(binary, directory):
         http("/v1/runs", dict(submit, input={"value": "changed"}), status=409)
         author_gate = http("/v1/runs", dict(submit, workflow="approve-request", idempotencyKey="authored"), status=202)["runId"]
         wait(author_gate, "suspended")
-        skill = http("/v1/resources")[0]
+        skill = next(r for r in http("/v1/resources") if r["type"] == "skill" and r["id"] == "review")
         lookup = http("/v1/runs", dict(submit, workflow="read-instructions", input={"value": "review"}, idempotencyKey="skill"), status=202)["runId"]
         assert "boundary input" in wait(lookup, "completed")["result"]
         assert http("/v1/runs/" + lookup + "/resources")[0]["revision"] == skill["revision"]
