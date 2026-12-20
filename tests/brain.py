@@ -133,7 +133,6 @@ def provider_checks(state, queue_probe=None):
                     assert len(messages) == 2
                 finally:
                     resume.set()
-                    server.shutdown()
                 return
             api("brain/send", eventId="start", conversationId="first", text="hello")
             wait(api, "first", "start")

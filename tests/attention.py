@@ -28,6 +28,8 @@ def exercise(api):
     assert set(contexts) == {"a", "c"}, contexts
     assert api("brain/history", conversationId="b")[0]["text"] == "second"
     api("brain/compact", contextId="a", expectedRevision=contexts["a"]["revision"])
+    cue = next(c["cue"] for c in api("brain/contexts") if c["id"] == "a")
+    assert "first" in cue and "third" in cue, cue
     api("brain/focus", conversationId="other", contextId="a", objective="Review related work")
     reply = send("other", "sixth")
     assert "fourth" in reply and "fifth" not in reply, reply

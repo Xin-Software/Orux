@@ -70,6 +70,8 @@ public sealed partial class RunStore
                     message.Remember,
                     Now()
                 );
+                if (grant == null)
+                    PinFocus(message.EventId, message.ConversationId, message.Text);
                 writer.AfterCommit(Wake);
                 return writer.Rows(
                     InboxColumns + "WHERE event=$0",
@@ -121,6 +123,17 @@ public sealed partial class RunStore
             ).SingleOrDefault();
             if (next == null)
                 return null;
+            if (EventGrant(next.EventId) == null && writer.Scalar(
+                "SELECT 1 FROM focus_pins WHERE event=$0",
+                next.EventId
+            ) == null)
+                writer.Write(
+                    () =>
+                    {
+                        PinFocus(next.EventId, next.ConversationId, next.Text);
+                        return true;
+                    }
+                );
             return PrepareActivation(config, next);
         }
     }
