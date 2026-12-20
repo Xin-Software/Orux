@@ -51,6 +51,7 @@ public sealed partial class RunStore
                     disposition.Wake,
                     pending.EventId
                 );
+                SettlePromise(pending, disposition);
                 BrainConfig config = RequireBrain();
                 if (config.Active.SessionId == run.SessionId)
                     StoreBrain(config with { Failures = 0 });
@@ -63,12 +64,16 @@ public sealed partial class RunStore
         writer.Write(
             () =>
             {
+                id ??= writer.Scalar(
+                    "SELECT event FROM brain_inbox WHERE state='running' LIMIT 1"
+                ) as string ?? writer.Scalar(NextQueuedEvent) as string;
+                if (id == null)
+                    return 0;
                 bool uncertain = reason is "interrupted" or "uncertain";
                 if (writer.Exec(
                     """
-                    UPDATE brain_inbox SET state=$0,reason=$1 WHERE event=coalesce($2,
-                    (SELECT event FROM brain_inbox WHERE state IN ('running','queued')
-                    ORDER BY state DESC,seq LIMIT 1)) AND state IN ('running','queued')
+                    UPDATE brain_inbox SET state=$0,reason=$1 WHERE event=$2
+                    AND state IN ('running','queued')
                     """,
                     uncertain ? "uncertain" : "failed",
                     reason,

@@ -77,6 +77,13 @@ public sealed partial class RunStore
             ).AsEnumerable().Reverse().ToArray();
     }
 
+    // Fixed groups let a review pass at most three ordinary arrivals.
+    private const string NextQueuedEvent = """
+        SELECT event FROM (
+            SELECT seq,event FROM brain_inbox WHERE state='queued' ORDER BY seq LIMIT 4
+        ) ORDER BY (seq-1)/4, event LIKE ' review %' DESC, seq LIMIT 1
+        """;
+
     internal Submission? NextBrainActivation()
     {
         lock (writer.Sync)
@@ -90,8 +97,9 @@ public sealed partial class RunStore
             if (Config() is not { Enabled: true } config)
                 return null;
             WakeDeferred();
+            QueueReviews();
             BrainReceipt? next = writer.Rows(
-                InboxColumns + "WHERE state='queued' ORDER BY seq LIMIT 1",
+                InboxColumns + "WHERE event=(" + NextQueuedEvent + ")",
                 Receipt
             ).SingleOrDefault();
             if (next == null)
@@ -112,7 +120,8 @@ public sealed partial class RunStore
             new
             {
                 version = 1,
-                source = "operator",
+                source = IsReview(next.EventId) ? "review" : "operator",
+                obligation = ReviewDetails(next.EventId),
                 principal = "local",
                 eventId = next.EventId,
                 conversationId = next.ConversationId,
