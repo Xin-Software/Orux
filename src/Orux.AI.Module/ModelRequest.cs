@@ -22,8 +22,9 @@ public abstract partial class CallableModelActivity
         using GuardedClient client = model.OpenClient(row, run, c);
         List<AITool> tools = ModelTools.Bind(row, c, catalog, resources, model, run);
         ModelTools.AddSkills(tools, c);
-        if (row.Kind == "Managed Agent")
-            client.Brain = resources as IBrainGuidance;
+        if (row.Kind == "Managed Agent" && resources is IBrainGuidance brain)
+            client.PrepareTools = (options, history) =>
+                ToolPressure.Apply(brain, run, catalog.Limits, options, history);
         IReadOnlyList<ChatMessage> response;
         string? checkpoint = null;
         if (row.Kind == "Intelligent Dispatch")
@@ -55,6 +56,9 @@ public abstract partial class CallableModelActivity
 #pragma warning restore MAAI001
                 }
             );
+            if (catalog.Limits.Weekly != null && agent.ChatClient
+                .GetService<FunctionInvokingChatClient>() is { } functions)
+                functions.MaximumIterationsPerRequest = catalog.Limits.Calls + 1;
             string? prior = c.GetProperty<string>("agentSession")
                 ?? model.PriorAgentSession(row, c);
             using JsonDocument? doc = prior == null ? null : JsonDocument.Parse(prior);

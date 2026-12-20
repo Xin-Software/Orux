@@ -95,7 +95,8 @@ internal static class BrainDispatch
             MxcRuntime.Request(paths, brain: true),
             payload,
             cancellation,
-            shell?.Preview
+            shell?.Preview,
+            drain: true
         );
     }
 }

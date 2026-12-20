@@ -348,10 +348,11 @@ file static class HostPolicy
             config["ORUX_LIMITS"] != null
                 ? ExecutionLimits.Load(config["ORUX_LIMITS"])
                 : ExecutionLimits.Validate(
-                    config.GetSection("Limits").Get<ExecutionLimits>() ?? new()
+                    config.GetSection("Limits").Get<ExecutionLimits>() ?? new(),
+                    key => config["Limits:" + key] != null
                 );
         string policyDigest = Convert.ToHexStringLower(
-            SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(limits))
+            SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(limits with { Weekly = null }))
         );
         catalog.AddResource(
             new Resource(
@@ -362,12 +363,17 @@ file static class HostPolicy
                 "Run-level resource limits"
             )
         );
+        if (limits.Weekly != null && config["Invocation:Total"] == null)
+            catalog.CallLimits = catalog.CallLimits with { Total = 256 };
         if (config["ORUX_INVOCATION_LIMITS"] != null || config.GetSection("Invocation").Exists())
         {
             catalog.CallLimits = config["ORUX_INVOCATION_LIMITS"] is { } path
                 ? InvocationLimits.Load(path)
                 : InvocationLimits.Validate(
-                    config.GetSection("Invocation").Get<InvocationLimits>()!
+                    config.GetSection("Invocation").Get<InvocationLimits>()! with
+                    {
+                        Total = config.GetValue("Invocation:Total", catalog.CallLimits.Total),
+                    }
                 );
             catalog.AddResource(
                 new(

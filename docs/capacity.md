@@ -2,6 +2,8 @@
 
 A workflow can carry more conversation than a model can process in one call. For example, keep a 300 KiB Context in a session and use a callable workflow to select the messages needed for a 32 KiB request. Configure that workflow on Custom Inference or Custom Agent and set the activity's `contextBytes` to 32768. The manager runs once before each substantive request. Its chosen successful outcome replaces working Context. Keep call IDs and matching results together. An unsuccessful manager, an invalid replacement or a request still over budget prevents dispatch.
 
+See the [limits catalogue](limits.md) for weekly defaults and downstream constraints.
+
 ## Server settings
 
 Use `[capacity]` in config.toml. Validate with `orux config validate` and restart. Values are whole bytes. Direct development hosts use `ORUX_CONTEXT_BYTES`, `ORUX_VALUE_BYTES`, `ORUX_REQUEST_BYTES`, `ORUX_RESPONSE_BYTES` and `ORUX_TOOL_BYTES` respectively. RPC `initialize` and HTTP capabilities expose effective `capacity` and `capacityCeilings`.
@@ -40,7 +42,7 @@ Clear **Maximum output tokens** under **Inference settings** to use Automatic. O
 
 Orux applies the lowest applicable limit before each call. These limits include the activity maximum, profile maximum, available context, model maximum and remaining execution budget. A protocol that requires a limit needs a known ceiling. Orux rejects the request when no ceiling exists.
 
-Open **Model calls** on the execution page to see the effective limit. The API reports `outputLimitSource` for each new attempt. A provider default reserves zero output tokens. The reported output still includes the tokens the model used.
+Open **Model calls** on the execution page to see the effective limit. The API reports `outputLimitSource` for each new attempt. Without weekly policy, a provider default reserves zero output tokens. The reported output still includes the tokens the model used.
 
 ![Model calls reports Provider default for this execution.](images/model-calls.png)
 
@@ -93,7 +95,9 @@ Measure memory before increasing concurrency. Separate sessions, parallel activi
 
 ## Output, failures and upgrades
 
-Shell captures at most 32768 bytes per stream. Exceeding that stops the command. Above 1024 combined text units, a successful command result shows previews, `truncated: true` and an artifact ID. Assign `read_artifact` to read successive sections by ID and offset. Use workspace files for large data. A structured tool result is accepted intact or rejected. Optional evidence over 65536 bytes is marked truncated independently.
+Shell captures at most 32768 bytes per stream.
+Brain Host and Sandbox mark a shortened capture and drain excess bytes until the process exits.
+The command deadline and cancellation still apply. Ordinary environment commands stop on overflow. Above 1024 combined text units, a successful command result shows previews, `truncated: true` and an artifact ID. Assign `read_artifact` to read successive sections by ID and offset. Use workspace files for large data. A structured tool result is accepted intact or rejected. Optional evidence over 65536 bytes is marked truncated independently.
 
 Invalid submissions are rejected. Ordinary in-workflow capacity failures follow operational continuations. A provider body exceeding its limit after dispatch can leave usage uncertain. Do not retry an operation automatically on that basis. The built-in OpenAI and Ollama adapters reject compressed response encodings and do not retry. Custom activities never silently compact Context.
 

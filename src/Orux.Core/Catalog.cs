@@ -486,6 +486,8 @@ internal static class CatalogContracts
         var inputs = resources.OrderBy(r => r.Type)
             .ThenBy(r => r.Id)
             .Select(r => new { r.Type, r.Id, r.Revision });
+        // Rates and allowances apply at admission. Changing them must not invalidate sessions.
+        limits = limits with { Weekly = null };
         byte[] policy = JsonSerializer.SerializeToUtf8Bytes(new { inputs, endpoint, limits });
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(policy));
     }

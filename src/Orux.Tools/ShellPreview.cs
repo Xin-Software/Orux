@@ -38,6 +38,27 @@ internal sealed class ShellPreview : IDisposable
 
     internal void Protect(ProtectedValues masking) => variables = masking;
 
+    internal byte[] CapturedPrefix(ReadOnlySpan<byte> bytes)
+    {
+        // Keep partial UTF-8 sequences and split credentials out of persistent artifacts.
+        char[] prefix = new char[bytes.Length];
+        int length = Encoding.UTF8.GetDecoder().GetChars(bytes, prefix, false);
+        string text = new(prefix, 0, length);
+        string safe = secrets.Preview(variables?.Preview(text) ?? text);
+        ReadOnlySpan<byte> marker = "\n[stream capture limit reached]"u8;
+        byte[] captured = new byte[bytes.Length];
+        Encoding.UTF8.GetEncoder().Convert(
+            safe,
+            captured.AsSpan(0, bytes.Length - marker.Length),
+            false,
+            out _,
+            out int written,
+            out _
+        );
+        marker.CopyTo(captured.AsSpan(written));
+        return captured[..(written + marker.Length)];
+    }
+
     internal void Update(ReadOnlyMemory<byte> bytes, bool error)
     {
         lock (sync)

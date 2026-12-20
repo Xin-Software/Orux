@@ -78,7 +78,7 @@ if __name__ == "__main__":
 
 
 @contextmanager
-def provider(state, controls=None, respond=None, *, chat=None):
+def provider(state, controls=None, respond=None, *, chat=None, window=8192):
     import json
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Event, Thread
@@ -88,7 +88,7 @@ def provider(state, controls=None, respond=None, *, chat=None):
 
     class Provider(BaseHTTPRequestHandler):
         def do_GET(self):
-            data = b'{"data":[{"id":"check","context_length":8192}]}'
+            data = json.dumps(dict(data=[dict(id="check", context_length=window)])).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))

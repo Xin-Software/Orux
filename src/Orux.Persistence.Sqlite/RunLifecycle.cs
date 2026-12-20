@@ -97,7 +97,10 @@ public sealed partial class RunStore
         if (input.GrantId != null)
             BindGrant(input, id);
         if (input.BrainEvent != null)
+        {
+            PinExecutionLimits(id);
             AttachActivation(input, id);
+        }
         if (input.SessionId != null)
             checkouts.Request(id, input.SessionId);
         if (Catalog.DesignFor(input.Version) is { Data: { } data } graph)

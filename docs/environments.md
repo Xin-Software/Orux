@@ -462,7 +462,8 @@ The workspace search tool reports partial results with `truncated=true`.
 
 Use `orux.runtime()` for the effective platform, shell, workspace, home, access, advisory modification flag and assigned callable descriptions. The snapshot grants no authority. Invoke workflows through the model's assigned functions or native activities. Direct project tools use the same Python functions with a fixed isolated entry point. Shell can also use ordinary programs and Python's standard library.
 
-Each command gets a fresh process tree. Shell defaults to 30 seconds. Operators can set `--timeout=1` through `--timeout=600` in seconds at environment registration or update. The runtime snapshot includes `timeoutSeconds` and the effective `shared` locations. Workflow deadlines still apply. Output contains `exitCode`, `stdout`, `stderr`, `durationMs`, `truncated` and a nullable `artifact`. Nonzero command exits are data. Above 1,024 combined characters the artifact retains the full result. Exceeding 32 KiB on either stream stops the command. Treat artifacts and evidence as sensitive.
+Each command gets a fresh process tree. Shell defaults to 30 seconds. Operators can set `--timeout=1` through `--timeout=600` in seconds at environment registration or update. The runtime snapshot includes `timeoutSeconds` and the effective `shared` locations. Workflow deadlines still apply. Output contains `exitCode`, `stdout`, `stderr`, `durationMs`, `truncated` and a nullable `artifact`. Nonzero command exits are data. Above 1,024 combined characters the artifact retains the full result. Exceeding 32 KiB on either stream stops ordinary environment commands.
+The [brain profiles](limits.md) continue draining output and retain only a marked prefix. Treat artifacts and evidence as sensitive.
 
 ## Security and concurrency
 

@@ -66,6 +66,7 @@ public sealed partial class RunStore
             return new
             {
                 agent = RequireBrain().Settings.Identity,
+                weekly = WeeklyUsage(),
                 hourlyRequests = accounting.RecentDiscoveryRequests(),
                 items = rows.Take(4).Select(
                     execution => new { execution, usage = DirectUsage(execution.runId) }

@@ -64,13 +64,15 @@ internal static class BrainHost
             child.StandardOutput.BaseStream,
             interrupt,
             preview,
-            false
+            false,
+            drain: true
         );
         Task<ReadOnlyMemory<byte>> error = MxcExecution.ReadPipe(
             child.StandardError.BaseStream,
             interrupt,
             preview,
-            true
+            true,
+            drain: true
         );
         // EOF tells the launcher to kill its command group, including across sudo.
         using Stream input = child.StandardInput.BaseStream;

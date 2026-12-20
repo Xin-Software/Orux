@@ -9,9 +9,18 @@ internal static class MxcExecution
         ContainerRequest request,
         byte[] payload,
         CancellationToken cancellation,
-        ShellPreview? preview = null
+        ShellPreview? preview = null,
+        bool drain = false
     ) => Supervise(
-        (stop, interrupt) => Execute(request, payload, stop, interrupt, cancellation, preview),
+        (stop, interrupt) => Execute(
+            request,
+            payload,
+            stop,
+            interrupt,
+            cancellation,
+            preview,
+            drain
+        ),
         TimeSpan.FromMilliseconds((double)request.TimeoutMs!),
         cancellation,
         TimeSpan.FromSeconds(5)
@@ -69,7 +78,8 @@ internal static class MxcExecution
         Stream stream,
         Action interrupt,
         ShellPreview? preview,
-        bool error
+        bool error,
+        bool drain = false
     )
     {
         byte[] bytes = new byte[PipeLimit + 1];
@@ -82,6 +92,12 @@ internal static class MxcExecution
             count += read;
             preview?.Update(bytes.AsMemory(0, count), error);
         }
+        if (drain && preview != null)
+        {
+            // Continue draining so verbose commands can finish with their actual exit status.
+            await stream.CopyToAsync(Stream.Null);
+            return preview.CapturedPrefix(bytes.AsSpan(0, PipeLimit));
+        }
         interrupt();
         await stream.CopyToAsync(Stream.Null);
         return bytes;
@@ -93,7 +109,8 @@ internal static class MxcExecution
         CancellationToken stop,
         Action interrupt,
         CancellationToken cancellation,
-        ShellPreview? preview
+        ShellPreview? preview,
+        bool drain
     )
     {
         if (cancellation.IsCancellationRequested)
@@ -115,9 +132,9 @@ internal static class MxcExecution
         }
         );
         Task<ReadOnlyMemory<byte>> stdout =
-            ReadPipe(process.StandardOutput!, interrupt, preview, false);
+            ReadPipe(process.StandardOutput!, interrupt, preview, false, drain);
         Task<ReadOnlyMemory<byte>> stderr =
-            ReadPipe(process.StandardError!, interrupt, preview, true);
+            ReadPipe(process.StandardError!, interrupt, preview, true, drain);
         try
         {
             using Stream stdin = process.StandardInput!;
