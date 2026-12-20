@@ -99,4 +99,22 @@
     <button type="button" data-next hidden>Next page</button>
   </div>
 </details>
+<details id="brain-beliefs">
+  <summary>Beliefs</summary>
+  <p role="status"></p>
+  <form method="post">
+    <label>Topic<input name="topic" required maxlength="64" pattern="[!-~]+"></label>
+    <label>Evidence event IDs<input name="events" maxlength="1031" aria-describedby="brain-evidence-help"></label>
+    <p id="brain-evidence-help" class="muted">Enter two to eight distinct event IDs separated by spaces. Find event IDs in conversation history.</p>
+    <div class="tools">
+      <button name="action" value="find" disabled>Find beliefs</button>
+      <button name="action" value="compare" disabled>Compare evidence</button>
+    </div>
+  </form>
+  <div data-belief-list></div>
+  <div class="tools">
+    <button type="button" data-older hidden>Older beliefs</button>
+    <button type="button" data-newer hidden>Newer beliefs</button>
+  </div>
+</details>
 {{ end }}

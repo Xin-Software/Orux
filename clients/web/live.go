@@ -24,7 +24,8 @@ func (a *app) editorRPC(w http.ResponseWriter, r *http.Request) {
 	switch op {
 	case "brain-setup", "brain-send", "brain-history", "brain-activate", "brain-disable", "brain-restore",
 		"brain-contexts", "brain-limits", "brain-focus", "brain-compact",
-		"brain-promises", "brain-evaluate", "brain-release":
+		"brain-promises", "brain-evaluate", "brain-release",
+		"brain-beliefs", "brain-consolidate", "brain-review-belief":
 		if !slices.Contains(s.Caps.Features, "brain-v1") {
 			http.Error(w, "Brain is unavailable.", 409)
 			return

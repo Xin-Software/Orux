@@ -75,15 +75,46 @@ def check_evaluation(page, api):
     expect(card).to_contain_text("The restore fails.")
 
 
+def check_beliefs(page, api, screenshots):
+    page.get_by_text("Beliefs", exact=True).click()
+    panel = page.locator("#brain-beliefs")
+    panel.get_by_label("Topic").fill("migration")
+    panel.get_by_label("Evidence event IDs").fill("migration request")
+    panel.get_by_role("button", name="Compare evidence").click()
+    card = panel.get_by_role("article")
+    expect(card).to_be_visible()
+    delivered_belief = api("brain/beliefs", topic="migration")[0]
+    for _ in range(100):
+        if delivered_belief["state"] != "pending":
+            break
+        page.wait_for_timeout(50)
+        delivered_belief = api("brain/beliefs", topic="migration")[0]
+    panel.get_by_role("button", name="Find beliefs").click()
+    expect(card).to_contain_text("Keep a verified backup.")
+    expect(card).to_contain_text("Contrary evidence · request")
+    if screenshots:
+        panel.screenshot(path=screenshots / "brain-beliefs.png")
+    card.get_by_role("button", name="Approve belief").click()
+    expect(card).to_contain_text("approved")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("web", type=Path)
     parser.add_argument("server", type=Path)
     parser.add_argument("--screenshots", type=Path)
+    parser.add_argument("--learning", action="store_true")
     args = parser.parse_args()
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        configuration, _ = stack.enter_context(provider(root))
+        if args.learning:
+            options = {"respond": lambda stimulus: (
+                '{"belief":"Keep a verified backup.","opposed":["request"]}'
+                if stimulus["source"] == "consolidation" else stimulus["message"]
+            )}
+        else:
+            options = {}
+        configuration, _ = stack.enter_context(provider(root, **options))
         api = stack.enter_context(host(root, True, binary=args.server.resolve(), configuration=configuration))
         api("brain/setup", identity="Atlas", instructions="Coordinate incident reviews.", model="check")
         api("brain/send", conversationId="review", eventId="migration", text="Verify database migration")
@@ -109,6 +140,8 @@ def main():
         check_contexts(page, args.screenshots)
         check_promises(page, api, args.screenshots)
         check_evaluation(page, api)
+        if args.learning:
+            check_beliefs(page, api, args.screenshots)
 
 
 if __name__ == "__main__":
