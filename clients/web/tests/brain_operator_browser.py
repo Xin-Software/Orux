@@ -9,7 +9,7 @@ import tempfile
 
 from playwright.sync_api import expect, sync_playwright
 
-from brain import wait
+from brain import provider, wait
 from browser import launch
 from commitments import delivered
 from workflow_invocation import host
@@ -83,8 +83,9 @@ def main():
     args = parser.parse_args()
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        api = stack.enter_context(host(root, True, binary=args.server.resolve()))
-        api("brain/setup", identity="Atlas", instructions="Coordinate incident reviews.", model="default")
+        configuration, _ = stack.enter_context(provider(root))
+        api = stack.enter_context(host(root, True, binary=args.server.resolve(), configuration=configuration))
+        api("brain/setup", identity="Atlas", instructions="Coordinate incident reviews.", model="check")
         api("brain/send", conversationId="review", eventId="migration", text="Verify database migration")
         wait(api, "review", "migration")
         api("brain/promise", id="migration", promise=dict(

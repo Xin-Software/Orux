@@ -390,3 +390,4 @@ main:has(.session-history) > .heading h1 { font-size: clamp(1.25rem, 2vw, 1.625r
 #brain [data-context-list], #brain [data-promise-list] { max-height: 44dvh; overflow: auto; }
 #brain details .item { overflow-wrap: anywhere; }
 #brain [data-focus] select { max-width: 100%; }
+#brain details button[hidden] { display: none; }
