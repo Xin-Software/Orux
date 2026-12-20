@@ -25,6 +25,15 @@ public sealed partial class RunStore
             version INTEGER NOT NULL, payload TEXT NOT NULL, links TEXT NOT NULL,
             created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(id,revision)
         );
+        CREATE TABLE IF NOT EXISTS learned_documents(
+            id TEXT,revision INTEGER,activation TEXT REFERENCES brain_inbox(event),
+            evidence TEXT NOT NULL,batch TEXT NOT NULL,PRIMARY KEY(id,revision),
+            FOREIGN KEY(id,revision) REFERENCES document_versions(id,revision) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS learned_batches ON learned_documents(activation,batch);
+        CREATE TABLE IF NOT EXISTS learned_types(
+            name TEXT PRIMARY KEY,origin TEXT REFERENCES brain_inbox(event)
+        );
         CREATE VIRTUAL TABLE IF NOT EXISTS document_search USING fts5(content);
         CREATE TABLE IF NOT EXISTS document_exact(
             id TEXT REFERENCES documents(id) ON DELETE CASCADE, value TEXT, PRIMARY KEY(id,value)
@@ -38,32 +47,30 @@ public sealed partial class RunStore
         """
     );
 
-    internal DocumentDefinition DefineDocument(string owner, DocumentDefinition definition)
+    internal DocumentDefinition DefineDocument(string owner, DocumentDefinition definition) =>
+        writer.Write(() => AddType(owner, definition));
+
+    private DocumentDefinition AddType(string owner, DocumentDefinition definition)
     {
         definition.Compile();
-        return writer.Write(
-            () =>
-            {
-                long next = (long)writer.Scalar(
-                    """
-                    SELECT COALESCE(MAX(version),0)+1 FROM document_types
-                    WHERE owner=$0 AND name=$1
-                    """,
-                    owner,
-                    definition.Name
-                )!;
-                if (next != definition.Version)
-                    throw new ApiError(409, "definition_conflict");
-                writer.Exec(
-                    "INSERT INTO document_types VALUES($0,$1,$2,$3)",
-                    owner,
-                    definition.Name,
-                    next,
-                    JsonSerializer.Serialize(definition)
-                );
-                return definition;
-            }
+        long next = (long)writer.Scalar(
+            """
+            SELECT COALESCE(MAX(version),0)+1 FROM document_types
+            WHERE owner=$0 AND name=$1
+            """,
+            owner,
+            definition.Name
+        )!;
+        if (next != definition.Version)
+            throw new ApiError(409, "definition_conflict");
+        writer.Exec(
+            "INSERT INTO document_types VALUES($0,$1,$2,$3)",
+            owner,
+            definition.Name,
+            next,
+            JsonSerializer.Serialize(definition)
         );
+        return definition;
     }
 
     internal DocumentDefinition DocumentType(string owner, string name, long version)
@@ -87,40 +94,46 @@ public sealed partial class RunStore
         DocumentEdit edit,
         bool migrate,
         string? model
-    ) => writer.Write(
-        () =>
+    ) => writer.Write(() => WriteDocument(owner, edit, migrate, model));
+
+    private StoredDocument WriteDocument(
+        string owner,
+        DocumentEdit edit,
+        bool migrate,
+        string? model
+    )
+    {
+        DocumentDefinition type = DocumentType(owner, edit.Name, edit.Version);
+        type.Compile().Validate(edit.Payload);
+        string id = edit.Id ?? Guid.NewGuid().ToString("N");
+        DocumentLink[] links = edit.Links ?? [];
+        CheckLinks(owner, id, links);
+        string payload = edit.Payload.GetRawText();
+        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
+        long revision = edit.ExpectedRevision + 1;
+        if (edit.Id == null)
         {
-            DocumentDefinition type = DocumentType(owner, edit.Name, edit.Version);
-            type.Compile().Validate(edit.Payload);
-            string id = edit.Id ?? Guid.NewGuid().ToString("N");
-            DocumentLink[] links = edit.Links ?? [];
-            CheckLinks(owner, id, links);
-            string payload = edit.Payload.GetRawText();
-            string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
-            long revision = edit.ExpectedRevision + 1;
-            if (edit.Id == null)
-            {
-                if (migrate || edit.ExpectedRevision != 0)
-                    throw new ApiError(409, "document_conflict");
-                AddDocument(owner, id, edit, hash);
-            }
-            else
-                ReviseDocument(owner, edit, migrate, hash);
-            writer.Exec(
-                """
-                INSERT INTO document_versions(id,revision,version,payload,links)
-                VALUES($0,$1,$2,$3,$4)
-                """,
-                id,
-                revision,
-                edit.Version,
-                payload,
-                JsonSerializer.Serialize(links)
-            );
-            IndexDocument(id, type.Index, edit.Payload, model);
-            return ReadDocument(owner, id);
+            if (migrate || edit.ExpectedRevision != 0)
+                throw new ApiError(409, "document_conflict");
+            AddDocument(owner, id, edit, hash);
         }
-    );
+        else
+            ReviseDocument(owner, edit, migrate, hash);
+        writer.Exec(
+            """
+            INSERT INTO document_versions(id,revision,version,payload,links)
+            VALUES($0,$1,$2,$3,$4)
+            """,
+            id,
+            revision,
+            edit.Version,
+            payload,
+            JsonSerializer.Serialize(links)
+        );
+        IndexDocument(id, type.Index, edit.Payload, model);
+        return ReadDocument(owner, id);
+    }
+
 
     private void CheckLinks(string owner, string id, DocumentLink[] links)
     {

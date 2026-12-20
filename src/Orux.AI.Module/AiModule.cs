@@ -108,7 +108,7 @@ file static class AiActivities
 {
     internal static void Register(IModule module)
     {
-        module.AddWorkflowActivity<CustomInference>(
+        module.AddIsolatedActivity<CustomInference>(
             new(
                 "Custom Inference",
                 ["text", "model", "tools"],
@@ -119,7 +119,7 @@ file static class AiActivities
                 OutputSchema: ContextResults.Schema
             )
         );
-        module.AddWorkflowActivity<CustomAgent>(
+        module.AddIsolatedActivity<CustomAgent>(
             new(
                 "Custom Agent",
                 ["text", "model", "tools"],
@@ -131,7 +131,7 @@ file static class AiActivities
             )
         );
         JsonElement text = JsonSerializer.SerializeToElement(new { type = "string" });
-        module.AddWorkflowActivity<LoadText>(
+        module.AddIsolatedActivity<LoadText>(
             new(
                 "Load Text",
                 ["text"],
@@ -142,7 +142,7 @@ file static class AiActivities
                 OutputSchema: text
             )
         );
-        module.AddWorkflowActivity<LoadSkill>(
+        module.AddIsolatedActivity<LoadSkill>(
             new(
                 "Load Skill",
                 ["text"],
@@ -153,7 +153,7 @@ file static class AiActivities
                 OutputSchema: SkillDefinition.Collection
             )
         );
-        module.AddWorkflowActivity<CreateContext>(
+        module.AddIsolatedActivity<CreateContext>(
             new(
                 "Create Context",
                 ["text"],
@@ -164,7 +164,7 @@ file static class AiActivities
                 OutputSchema: ContextContract.Schema
             )
         );
-        module.AddWorkflowActivity<AppendContext>(
+        module.AddIsolatedActivity<AppendContext>(
             new(
                 "Append Context",
                 ["text"],
@@ -175,7 +175,7 @@ file static class AiActivities
                 OutputSchema: ContextContract.Schema
             )
         );
-        module.AddWorkflowActivity<SelectContext>(
+        module.AddIsolatedActivity<SelectContext>(
             new(
                 "Select Context",
                 ["text"],
@@ -186,7 +186,7 @@ file static class AiActivities
                 OutputSchema: ContextContract.Schema
             )
         );
-        module.AddWorkflowActivity<ManagedInference>(
+        module.AddIsolatedActivity<ManagedInference>(
             new(
                 "Managed Inference",
                 ["text", "model", "schema"],
@@ -195,7 +195,7 @@ file static class AiActivities
                 ["result"]
             )
         );
-        module.AddWorkflowActivity<AuthoredAgent>(
+        module.AddIsolatedActivity<AuthoredAgent>(
             new(
                 "Managed Agent",
                 ["text", "model", "tools", "memory", "schema"],
@@ -204,7 +204,7 @@ file static class AiActivities
                 ["result"]
             )
         );
-        module.AddWorkflowActivity<IntelligentDispatch>(
+        module.AddIsolatedActivity<IntelligentDispatch>(
             new(
                 "Intelligent Dispatch",
                 ["text", "model", "tools"],

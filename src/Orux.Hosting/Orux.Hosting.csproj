@@ -11,6 +11,7 @@
     <PackageReference Include="Elsa.Workflows.Runtime.Distributed" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <EmbeddedResource Include="DefaultBrain.json" />
     <Content Update="Definitions/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

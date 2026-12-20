@@ -36,6 +36,7 @@ You can continue to use existing sessions independently.
 ![An operator configures Atlas with a test provider, six recent turns and three memories.](images/brain-setup.png)
 
 Setup publishes the **orux-brain** workflow without tools or Shell access.
+[Edit the brain](brain.md) to change how it selects subjects, recalls evidence and learns.
 The model can receive messages, instructions and matching operator memories, including notes from other conversations.
 Set **Memories per message** to zero during setup to stop automatic recall.
 
@@ -71,6 +72,7 @@ You can select a context before you send the first message in a new conversation
 Select **Reduce detail** to reduce retained detail by one level.
 Select **Retire context** to remove a condensed context from working memory.
 These controls leave the conversation history available.
+Manual reduction creates a preview. It leaves the reflection checkpoint unchanged.
 If the context changed, close and reopen **Working contexts** before you retry.
 
 Enter the maximum context count and maximum detail bytes to change the shared limits.

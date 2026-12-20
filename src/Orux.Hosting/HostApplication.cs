@@ -493,6 +493,9 @@ file static class WorkflowEngine
         builder.Services.AddSingleton<OperationTokens>();
         builder.Services.AddNotificationHandler<OperationResumed>();
         elsa.AddWorkflowActivities();
+        elsa.AddWorkflowActivity<AgentRecords>(AgentRecords.Descriptor());
+        builder.Services.AddSingleton<RecordOperations>();
+        builder.Services.AddSingleton<ProcedureChanges>();
         elsa.AddNativeMemoryTypes();
         if (ingress != null)
             elsa.AddWorkflowActivity<WaitForEvent>(
@@ -586,7 +589,8 @@ internal static class HostStorage
                 new SqliteConnectionStringBuilder
                 {
                     DataSource = database,
-                    Mode = SqliteOpenMode.ReadOnly,
+                    // A killed writer can leave a journal that SQLite must recover on read.
+                    Mode = SqliteOpenMode.ReadWrite,
                     Pooling = false,
                 }.ToString()
             );

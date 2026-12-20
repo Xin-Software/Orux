@@ -1,5 +1,6 @@
 # Review proposed beliefs
 
+The [brain workflow](brain.md#learn-from-experience) can learn personal documents independently.
 Use the operator API to compare related experiences across conversations.
 The operator selects the evidence and decides whether to accept each conclusion.
 Integration grants cannot request a comparison or recall these beliefs.
@@ -21,7 +22,7 @@ The active brain workflow receives a stimulus with source `consolidation`.
 The message contains the topic.
 Each entry in `experiences` identifies the event, context, source run and time.
 It includes an excerpt and any prediction, confidence, observation excerpt and evaluation.
-Compaction keeps one excerpt per event. A new summary cannot add another event.
+Orux derives each excerpt from the original event. A new summary cannot add another event.
 
 New installations include consolidation instructions in the editable brain.
 For an older workflow, update the instructions before use.

@@ -79,6 +79,27 @@ internal sealed class DocumentRequests(RunStore db, DocumentEmbeddings embedding
         }
     }
 
+    internal StoredDocument[] CommitLearning(
+        BrainReceipt item,
+        JsonElement learning,
+        JsonElement? replacement
+    )
+    {
+        if (learning.GetRawText().Length > 16384)
+            throw new ApiError(422, "invalid_learning");
+        CheckContent(learning);
+        Discovery[] changes = learning.Deserialize<Discovery[]>(Options)
+            ?? throw new ApiError(422, "invalid_learning");
+        if (changes.Any(d => d == null))
+            throw new ApiError(422, "invalid_learning");
+        return db.CommitLearning(
+            item,
+            changes,
+            replacement?.Deserialize<Replacement>(Options),
+            embeddings.Model
+        );
+    }
+
     private static DocumentDefinition Definition(JsonElement p) =>
         p.Deserialize<DocumentDefinition>(Options)!;
 

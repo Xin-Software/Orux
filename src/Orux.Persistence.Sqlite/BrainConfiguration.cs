@@ -12,7 +12,8 @@ public sealed partial class RunStore
         BrainRevision? Previous = null,
         bool Enabled = true,
         int Failures = 0,
-        ProcedureBinding? Procedures = null
+        ProcedureBinding? Procedures = null,
+        bool ExplicitRecall = false
     );
 
     private void InitializeBrain()
@@ -43,6 +44,7 @@ public sealed partial class RunStore
             );
             INSERT OR IGNORE INTO brain_origins
             SELECT run,event FROM brain_inbox WHERE run IS NOT NULL;
+            CREATE INDEX IF NOT EXISTS origin_event ON brain_origins(event);
             CREATE INDEX IF NOT EXISTS brain_due ON brain_inbox(state,wake);
             CREATE INDEX IF NOT EXISTS brain_ready ON brain_inbox(state,seq);
             CREATE INDEX IF NOT EXISTS brain_thread ON brain_inbox(thread,seq);
@@ -60,7 +62,13 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            if (writer.Scalar("SELECT 1 FROM brain_inbox WHERE run=$0", run) == null)
+            if (writer.Scalar(
+                """
+                SELECT 1 FROM brain_inbox
+                WHERE run=coalesce((SELECT root FROM invocations WHERE child=$0),$0)
+                """,
+                run
+            ) == null)
                 return null;
             BrainSettings settings = RequireBrain().Settings;
             return $"You are {settings.Identity}. {settings.Instructions}\n"
@@ -103,6 +111,12 @@ public sealed partial class RunStore
         JsonSerializer.Serialize(config)
     );
 
+    internal BrainSettings InstalledSettings()
+    {
+        lock (writer.Sync)
+            return RequireBrain().Settings;
+    }
+
     internal object BrainStatus()
     {
         lock (writer.Sync)
@@ -143,10 +157,10 @@ public sealed partial class RunStore
             || Catalog.DesignFor(version) is not { } design
             || design.Id != workflow)
             throw new ApiError(422, "incompatible_brain");
-        if (design.Callable is not { Grants.Length: 0, Outcomes: [var outcome] } contract
+        if (design.Callable is not { Outcomes: [var outcome] } contract
             || !StringSchema(contract.Input.Contract)
             || !StringSchema(outcome.Schema)
-            || design.Rows.Any(UnsafeCoordinatorRow))
+            || !CoordinatorAllowed(design, []))
             throw new ApiError(422, "incompatible_brain");
         RunSession session = NewSession("local", workflow, version, null, null);
         writer.Exec("INSERT INTO brain_sessions VALUES($0)", session.SessionId);
@@ -157,14 +171,33 @@ public sealed partial class RunStore
         schema is { ValueKind: JsonValueKind.Object } value
             && value.TryGetProperty("type", out JsonElement type) && type.GetString() == "string";
 
-    private static bool UnsafeCoordinatorRow(WorkflowRow row) =>
-        row is { History: true } or { ToolContract: not null }
-            || row.Tools?.Any(key => row.ChildSessions?.GetValueOrDefault(key)?.Delegate != true)
-                == true
-            || !CoordinatorActivities.Contains(row.Kind);
+    private bool CoordinatorAllowed(WorkflowDesign design, HashSet<string> visited) =>
+        design.Rows.All(
+            row => Isolated(row) && Bindings(row).All(key => PermittedCall(row, key, visited))
+        );
 
-    private static readonly HashSet<string> CoordinatorActivities =
-        ["Workflow Input", "Return", "Managed Agent", "Managed Inference", "Format text"];
+    private static IEnumerable<string> Bindings(WorkflowRow row) =>
+        row.ContextWorkflow is { } manager
+            ? (row.Tools ?? []).Append(manager.Binding) : row.Tools ?? [];
+
+    // Shared coordination cannot wait for human input or carry a previous sender's history.
+    private bool Isolated(WorkflowRow row) =>
+        row is { History: false, ToolContract: null, FromFile: false }
+            && Catalog.Activities[row.Kind] is { SupportsIsolation: true, GrantType: null };
+
+    private bool PermittedCall(WorkflowRow row, string key, HashSet<string> visited)
+    {
+        if (!Catalog.TryCallable(key, out CallableWorkflow? target))
+            return false;
+        if (row.ChildSessions?.GetValueOrDefault(key)?.Delegate == true
+            || row.Kind == "Delegate workflow")
+            return true;
+        if (row.ChildSessions?.ContainsKey(key) == true)
+            return false;
+        return !visited.Add(target.Version)
+            || (Catalog.DesignFor(target.Version) is { } child
+                && CoordinatorAllowed(child, visited));
+    }
 
     internal void ConfigureBrain(BrainSettings settings, string workflow, string version) =>
         writer.Write(
@@ -174,7 +207,7 @@ public sealed partial class RunStore
                     throw new ApiError(409, "brain_already_configured");
                 BrainRevision original = PinBrain(workflow, version);
                 writer.Exec("DELETE FROM brain_install");
-                return StoreBrain(new(settings, original, original));
+                return StoreBrain(new(settings, original, original, ExplicitRecall: true));
             }
         );
 

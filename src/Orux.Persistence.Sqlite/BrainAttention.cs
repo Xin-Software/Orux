@@ -35,7 +35,8 @@ public sealed partial class RunStore
                 thread TEXT PRIMARY KEY,focus TEXT,objective TEXT
             );
             CREATE TABLE IF NOT EXISTS focus_pins(
-                event TEXT PRIMARY KEY REFERENCES brain_inbox(event),focus TEXT,objective TEXT
+                event TEXT PRIMARY KEY REFERENCES brain_inbox(event),focus TEXT,objective TEXT,
+                selected_run TEXT
             );
             CREATE TABLE IF NOT EXISTS working_memory(
                 id TEXT PRIMARY KEY,objective TEXT,revision INTEGER,level TEXT,
@@ -53,6 +54,10 @@ public sealed partial class RunStore
                     +octet_length(cue)+octet_length(objective) AS size FROM working_memory;
             """
         );
+        if (writer.Scalar(
+            "SELECT 1 FROM pragma_table_info('focus_pins') WHERE name='selected_run'"
+        ) == null)
+            writer.Exec("ALTER TABLE focus_pins ADD COLUMN selected_run TEXT");
         // Legacy excerpts were mechanical. They never establish learning checkpoints.
         if (writer.Scalar(
             "SELECT 1 FROM pragma_table_info('focus_episodes') WHERE name='archived'"
@@ -169,7 +174,7 @@ public sealed partial class RunStore
     private void PinFocus(string eventId, string thread, string message) =>
         writer.Exec(
             """
-            INSERT OR IGNORE INTO focus_pins
+            INSERT OR IGNORE INTO focus_pins(event,focus,objective)
             SELECT $0,coalesce(focus,$1),coalesce(r.objective,$2)
             FROM (SELECT 1) LEFT JOIN focus_routes r ON thread=$1
             """,

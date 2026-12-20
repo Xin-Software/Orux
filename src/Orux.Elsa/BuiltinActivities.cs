@@ -13,7 +13,7 @@ public static class WorkflowActivities
     /// <summary>Registers the activity descriptors and expression support in the module.</summary>
     public static void AddWorkflowActivities(this IModule module)
     {
-        module.AddWorkflowActivity<WorkflowInputBlock>(
+        module.AddIsolatedActivity<WorkflowInputBlock>(
             new(
                 "Workflow Input",
                 [],
@@ -22,8 +22,8 @@ public static class WorkflowActivities
                 ["result"]
             )
         );
-        module.AddWorkflowActivity<ReturnBlock>(new("Return", [], ["done"], ["value"], ["result"]));
-        module.AddWorkflowActivity<CallWorkflow>(
+        module.AddIsolatedActivity<ReturnBlock>(new("Return", [], ["done"], ["value"], ["result"]));
+        module.AddIsolatedActivity<CallWorkflow>(
             new(
                 "Call workflow",
                 ["text", "tools"],
@@ -32,7 +32,7 @@ public static class WorkflowActivities
                 ["result"]
             )
         );
-        module.AddWorkflowActivity<DelegateWorkflow>(
+        module.AddIsolatedActivity<DelegateWorkflow>(
             new(
                 "Delegate workflow",
                 ["text", "tools"],
@@ -75,7 +75,7 @@ public static class WorkflowActivities
                 true
             )
         );
-        module.AddWorkflowActivity<ConditionBlock>(
+        module.AddIsolatedActivity<ConditionBlock>(
             new(
                 "Condition",
                 ["text", "op", "operand"],
@@ -84,7 +84,7 @@ public static class WorkflowActivities
                 ["result"]
             )
         );
-        module.AddWorkflowActivity<SetVariableBlock>(
+        module.AddIsolatedActivity<SetVariableBlock>(
             new(
                 "Set variable",
                 ["text", "op", "variable", "variableScope"],
@@ -93,7 +93,7 @@ public static class WorkflowActivities
                 ["result"]
             )
         );
-        module.AddWorkflowActivity<ConstructObjectBlock>(
+        module.AddIsolatedActivity<ConstructObjectBlock>(
             new(
                 "Construct Object",
                 [],
@@ -102,7 +102,7 @@ public static class WorkflowActivities
                 ["result"]
             )
         );
-        module.AddWorkflowActivity<ConstructArrayBlock>(
+        module.AddIsolatedActivity<ConstructArrayBlock>(
             new(
                 "Construct Array",
                 [],
@@ -111,7 +111,7 @@ public static class WorkflowActivities
                 ["result"]
             )
         );
-        module.AddWorkflowActivity<FormatTextBlock>(
+        module.AddIsolatedActivity<FormatTextBlock>(
             new(
                 "Format text",
                 [],
@@ -120,7 +120,7 @@ public static class WorkflowActivities
                 ["result"]
             )
         );
-        module.AddWorkflowActivity<ConvertValueBlock>(
+        module.AddIsolatedActivity<ConvertValueBlock>(
             new(
                 "Convert",
                 [],
@@ -129,7 +129,7 @@ public static class WorkflowActivities
                 ["result"]
             )
         );
-        module.AddWorkflowActivity<FallbackBlock>(
+        module.AddIsolatedActivity<FallbackBlock>(
             new(
                 "Fallback",
                 [],
@@ -138,7 +138,7 @@ public static class WorkflowActivities
                 ["result"]
             )
         );
-        module.AddWorkflowActivity<LoopBlock>(
+        module.AddIsolatedActivity<LoopBlock>(
             new(
                 "Loop",
                 ["tools"],
@@ -151,8 +151,8 @@ public static class WorkflowActivities
         module.AddActivity<LoopIterationBlock>();
         module.AddActivity<Elsa.Workflows.Activities.While>();
         module.Services.AddSingleton<IExpressionDescriptorProvider, LoopCondition>();
-        module.AddWorkflowActivity<CancelBlock>(new("Cancel", [], ["done"], [], ["result"]));
-        module.AddWorkflowActivity<RaceBlock>(
+        module.AddIsolatedActivity<CancelBlock>(new("Cancel", [], ["done"], [], ["result"]));
+        module.AddIsolatedActivity<RaceBlock>(
             new(
                 "Race",
                 [],
@@ -162,7 +162,7 @@ public static class WorkflowActivities
                 DynamicExits: true
             )
         );
-        module.AddWorkflowActivity<SettlementBlock>(
+        module.AddIsolatedActivity<SettlementBlock>(
             new(
                 "Wait for settlement",
                 [],
@@ -171,9 +171,9 @@ public static class WorkflowActivities
                 ["result"]
             )
         );
-        module.AddWorkflowActivity<MergeBlock>(new("Merge", [], ["done"], [], []));
-        module.AddWorkflowActivity<JoinBlock>(new("Join", [], ["done"], [], []));
-        module.AddWorkflowActivity<ParallelBlock>(
+        module.AddIsolatedActivity<MergeBlock>(new("Merge", [], ["done"], [], []));
+        module.AddIsolatedActivity<JoinBlock>(new("Join", [], ["done"], [], []));
+        module.AddIsolatedActivity<ParallelBlock>(
             new(
                 "Parallel",
                 [],

@@ -9,6 +9,7 @@
 
 ## Use the workspace
 
+- [Edit the brain workflow](brain.md) to change attention, recall, reflection and learning.
 - [Set up the brain](operations.md#set-up-the-brain) to recall preferences across conversations.
 - [Track commitments](commitments.md) to review predictions and deliver follow-ups.
 - [Review proposed beliefs](learning.md) from related experiences.

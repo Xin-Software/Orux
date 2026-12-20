@@ -22,7 +22,7 @@ public sealed partial class RunStore
     private bool SettleBrain(BrainReceipt pending)
     {
         Run run = Get("local", pending.RunId!);
-        if (run.State is "queued" or "running" or "resuming" or "cancelling")
+        if (!IsTerminal(run.State))
             return false;
         if (!GrantCurrent(EventGrant(pending.EventId)))
         {
@@ -70,15 +70,28 @@ public sealed partial class RunStore
                     disposition.Wake,
                     pending.EventId
                 );
-                if (disposition.Reply is { } answer && EventGrant(pending.EventId) == null)
+                BrainConfig config = RequireBrain();
+                if (disposition.Reply is { } answer && RetainEpisode(pending, run, config))
                     RecordEpisode(pending, answer);
                 SettlePromise(pending, disposition);
-                BrainConfig config = RequireBrain();
                 if (IsOperatorEvent(pending.EventId) && config.Active.SessionId == run.SessionId)
                     StoreBrain(config with { Failures = 0 });
                 return true;
             }
         );
+
+    private bool RetainEpisode(BrainReceipt item, Run run, BrainConfig config)
+    {
+        if (EventGrant(item.EventId) != null)
+            return false;
+        if (!config.ExplicitRecall && run.SessionId == config.Default.SessionId)
+            return true;
+        return writer.Scalar(
+            "SELECT 1 FROM focus_pins WHERE event=$0 AND selected_run=$1",
+            item.EventId,
+            run.RunId
+        ) != null;
+    }
 
     private bool RetryReview(string id, string reason) =>
         IsReview(id) && writer.Exec(

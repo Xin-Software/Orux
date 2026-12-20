@@ -65,5 +65,6 @@ internal sealed record StoredDocument(
     JsonElement Payload,
     DocumentLink[] Links,
     string Created,
-    bool Personal
+    bool Personal,
+    string[]? EvidenceEvents = null
 );

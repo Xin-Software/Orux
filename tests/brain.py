@@ -139,7 +139,9 @@ def provider_checks(state, queue_probe=None):
             if queue_probe:
                 try:
                     queue_probe(api, started, resume)
-                    assert len(messages) == 2
+                    turns = [json.loads(m[-1]["content"]) for m in messages]
+                    assert len([t for t in turns if not t.get("stage")]) == 2
+                    assert all(t.get("stage") in (None, "attention") for t in turns)
                 finally:
                     resume.set()
                 return
@@ -157,7 +159,9 @@ def provider_checks(state, queue_probe=None):
             assert not api("brain/status")["enabled"]
             assert api("brain/restore", target="default")["enabled"]
             time.sleep(1.2)
-            assert len(messages) == 5
+            assert len(messages) == 9
+            assert [json.loads(m[-1]["content"]).get("stage") for m in messages] == (
+                [None] + ["attention", None] * 4)
 
 
 if __name__ == "__main__":

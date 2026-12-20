@@ -116,8 +116,12 @@ public abstract partial class CustomModelActivity
         client.AuthoritativeContext = true;
         client.CompactHistory = false;
         List<AITool> tools = CustomTools.Declarations(c, row);
+        List<ChatMessage> messages = ContextMessages.Request(input, row, tools);
+        if (c.GetRequiredService<IResourceUse>() is IBrainGuidance guidance
+            && guidance.InstructionsFor(c.ExecutionRunId()) is { } identity)
+            messages.Insert(0, new(ChatRole.System, identity));
         ChatResponse response = await client.GetResponseAsync(
-            ContextMessages.Request(input, row, tools),
+            messages,
             new ChatOptions { Tools = tools },
             OperationTokens.Token(c)
         );

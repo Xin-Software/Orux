@@ -147,21 +147,63 @@ public sealed partial class RunStore
         string? grant = EventGrant(next.EventId);
         if (grant != null && ActiveGrant(grant).BrainVersion != active.Version)
             throw new ApiError(403, "forbidden");
-        OperatorMemory[] memories = grant == null ? Recall(next.Text, config.Settings.RecallLimit)
-            : [];
-        StoredDocument[] documents = grant == null
-            ? RecallDocuments(next.Text, memories, config.Settings.RecallLimit) : [];
-        Belief[] beliefs = grant == null ? RecallBeliefs(
-            next.Text,
-            config.Settings.RecallLimit - memories.Length - documents.Length
-        ) : [];
-        object history = grant == null
-            ? Attention(next, config.Settings.HistoryLimit)
-            : BrainHistory(next.ConversationId)
-                .Where(item => item.State == "handled")
-                .TakeLast(config.Settings.HistoryLimit)
-                .Select(item => new { message = item.Text, reply = item.Reply });
-        string stimulus = JsonSerializer.Serialize(
+        // Existing installations keep their original stimulus until the operator upgrades.
+        bool legacy = !config.ExplicitRecall && active.Version == config.Default.Version;
+        (string stimulus, BrainEvidence[] evidence) = legacy
+            ? LegacyStimulus(next, config.Settings, grant)
+            : (Stimulus(next, null, [], [], []), []);
+        JsonElement request = JsonSerializer.SerializeToElement(
+            new
+            {
+                sessionId = active.SessionId,
+                workflow = active.Workflow,
+                workflowVersion = active.Version,
+                idempotencyKey = Guid.NewGuid().ToString("N"),
+                input = new { value = stimulus },
+            }
+        );
+        return Submission.Parse(request, null, null, this, "local") with
+        {
+            GrantId = grant,
+            BrainEvent = next.EventId,
+            Evidence = evidence,
+        };
+    }
+
+    private (string, BrainEvidence[]) LegacyStimulus(
+        BrainReceipt item,
+        BrainSettings settings,
+        string? grant
+    )
+    {
+        if (grant != null)
+            return (IntegrationStimulus(item, settings.HistoryLimit), []);
+        var matches = new DocumentMatches(
+            RecallPersonal("local", item.Text, settings.RecallLimit),
+            false
+        );
+        return RecallStimulus(
+            item,
+            item.Text,
+            matches,
+            null,
+            settings.HistoryLimit,
+            settings.RecallLimit
+        );
+    }
+
+    private string Stimulus(
+        BrainReceipt next,
+        object? history,
+        OperatorMemory[] memories,
+        StoredDocument[] documents,
+        Belief[] beliefs,
+        object? consultation = null,
+        bool semanticComplete = false
+    )
+    {
+        string? grant = EventGrant(next.EventId);
+        return JsonSerializer.Serialize(
             new
             {
                 version = 1,
@@ -192,12 +234,18 @@ public sealed partial class RunStore
                 replyTo = next.ConversationId,
                 time = Now(),
                 history,
+                consultation,
+                semanticComplete,
                 memories = memories.Select(m => new { source = m.RunId, evidence = m.Text }),
                 documents = documents.Select(
                     d => new
                     {
                         source = d.RunId,
                         id = d.Id,
+                        name = d.Name,
+                        version = d.Version,
+                        links = d.Links,
+                        evidenceEvents = d.EvidenceEvents,
                         revision = d.Revision,
                         evidence = d.Payload,
                     }
@@ -205,36 +253,89 @@ public sealed partial class RunStore
                 message = next.Text,
             }
         );
-        JsonElement request = JsonSerializer.SerializeToElement(
-            new
-            {
-                sessionId = active.SessionId,
-                workflow = active.Workflow,
-                workflowVersion = active.Version,
-                idempotencyKey = Guid.NewGuid().ToString("N"),
-                input = new { value = stimulus },
-            }
-        );
-        return Submission.Parse(request, null, null, this, "local") with
-        {
-            GrantId = grant,
-            BrainEvent = next.EventId,
-            Evidence = memories.Select(m => new BrainEvidence(m.RunId, m.Revision))
-                .Concat(documents.Select(d => new BrainEvidence(d.RunId, d.Revision, d.Id)))
-                .Concat(beliefs.Select(b => new BrainEvidence(b.Run, 1, BeliefId: b.Id)))
-                .ToArray(),
-        };
     }
 
-    private StoredDocument[] RecallDocuments(string text, OperatorMemory[] notes, int limit)
+    internal (BrainReceipt Item, BrainSettings Settings, bool External) Activation(string run)
     {
-        if (notes.Length >= limit)
-            return [];
-        int remaining = Capacity.Current.RequestBytes / 8;
-        return RecallPersonal("local", text, limit)
-            .Where(d => !notes.Any(m => m.RunId == d.RunId))
-            .Where(d => (remaining -= JsonSerializer.SerializeToUtf8Bytes(d.Payload).Length) >= 0)
-            .Take(limit - notes.Length).ToArray();
+        lock (writer.Sync)
+        {
+            BrainReceipt item = writer.Rows(
+                InboxColumns + """
+                WHERE run=coalesce((SELECT root FROM invocations WHERE child=$0),$0)
+                AND state='running'
+                """,
+                Receipt,
+                run
+            ).SingleOrDefault() ?? throw new ApiError(403, "activation_required");
+            return (item, RequireBrain().Settings, EventGrant(item.EventId) != null);
+        }
+    }
+
+    internal string IntegrationStimulus(BrainReceipt item, int limit)
+    {
+        lock (writer.Sync)
+        {
+            var history = writer.Rows(
+                """
+                SELECT message,reply FROM brain_inbox
+                WHERE thread=$0 AND state='handled' ORDER BY seq DESC LIMIT $1
+                """,
+                row => new { message = row.GetString(0), reply = row.GetString(1) },
+                item.ConversationId,
+                limit
+            );
+            history.Reverse();
+            return Stimulus(item, history, [], [], []);
+        }
+    }
+
+    internal (string, BrainEvidence[]) RecallStimulus(
+        BrainReceipt item,
+        string query,
+        DocumentMatches matches,
+        string? consult,
+        int historyLimit,
+        int limit,
+        bool retain = true
+    )
+    {
+        lock (writer.Sync)
+        {
+            OperatorMemory[] memories = Recall(query, limit);
+            int remaining = Capacity.Current.RequestBytes / 8;
+            StoredDocument[] documents = matches.Items.Where(
+                d => (remaining -= JsonSerializer.SerializeToUtf8Bytes(d.Payload).Length) >= 0
+            ).Take(limit - memories.Length).ToArray();
+            Belief[] beliefs = RecallBeliefs(query, limit - memories.Length - documents.Length);
+            BrainEvidence[] sources = memories.Select(m => new BrainEvidence(m.RunId, m.Revision))
+                .Concat(documents.Select(d => new BrainEvidence(d.RunId, d.Revision, d.Id)))
+                .Concat(beliefs.Select(b => new BrainEvidence(b.Run, 1, BeliefId: b.Id)))
+                .ToArray();
+            object? other = consult == null ? null : ContextHistory(consult);
+            string stimulus = Stimulus(
+                item,
+                Attention(item, historyLimit),
+                memories,
+                documents,
+                beliefs,
+                other,
+                matches.SemanticComplete
+            );
+            if (item.RunId != null)
+                writer.Write(
+                    () => writer.Exec(
+                        """
+                        UPDATE brain_inbox SET sources=$0 WHERE run=$1 AND state='running';
+                        UPDATE focus_pins SET selected_run=$2 WHERE event=$3
+                        """,
+                        JsonSerializer.Serialize(sources),
+                        item.RunId,
+                        retain ? item.RunId : null,
+                        item.EventId
+                    )
+                );
+            return (stimulus, sources);
+        }
     }
 
     private OperatorMemory[] Recall(string text, int limit)

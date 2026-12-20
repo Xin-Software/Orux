@@ -37,6 +37,9 @@ public sealed record BlockDescriptor(
     JsonElement? OutputSchema = null
 )
 {
+    // Only modules that support isolated activations may run in a shared coordinator.
+    internal bool SupportsIsolation { get; init; }
+
     /// <summary>Returns the activity descriptors registered in the catalog.</summary>
     public static IEnumerable<BlockDescriptor> Available(Catalog catalog) =>
         catalog.Activities.Values;

@@ -181,8 +181,14 @@ def independent(state):
             return json.dumps(dict(disposition="handled", reply="Running", obligations=obligations))
         if turn["source"] == "review" and turn["obligation"]["id"] == "tests":
             assert turn["obligation"]["observation"]["message"] == "All tests passed"
+            definition = dict(name="lesson", version=1, schema=dict(type="object",
+                properties={"text": dict(type="string")}, required=["text"]))
+            lesson = dict(name="lesson", version=1, definition=definition,
+                          payload=dict(text="Builds can pass without prefetch"))
             return json.dumps(dict(disposition="handled", reply="Unexpected success",
-                                   evaluation="contradicted"))
+                                   evaluation="contradicted", learning=[lesson]))
+        if turn["message"] == "prefetch":
+            return turn["documents"][0]["evidence"]["text"]
         return "Reported"
 
     with provider(state, respond=respond) as (config, requests):
@@ -203,6 +209,8 @@ def independent(state):
             assert records["tests"]["state"] == "reviewed" and not records["tests"].get("delivery")
             assert records["review"]["state"] == "released" and records["compat"]["state"] == "open"
             assert {r["sourceEventId"] for r in records.values()} == {"build"}
+            assert send(api, "lesson", "prefetch", "another")["reply"] == (
+                "Builds can pass without prefetch")
             proposal = dict(task, kind="intention", eventId="release")
             for _ in range(2):
                 api("brain/promise", id="ship", sourceEventId="build", promise=proposal)

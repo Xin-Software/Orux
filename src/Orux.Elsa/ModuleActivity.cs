@@ -47,6 +47,10 @@ public static class AuthoringExtensions
         module.Services.AddSingleton(new AuthorableActivity(typeof(T), grantType, grantId));
     }
 
+    internal static void AddIsolatedActivity<T>(this IModule module, BlockDescriptor projection)
+        where T : WorkflowBlock =>
+        module.AddWorkflowActivity<T>(projection with { SupportsIsolation = true });
+
     /// <summary>Registers a workflow activity with an explicit descriptor.</summary>
     public static void AddWorkflowActivity<T>(this IModule module, BlockDescriptor projection)
         where T : WorkflowBlock
