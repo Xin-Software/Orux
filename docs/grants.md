@@ -70,4 +70,29 @@ Call `token/revoke` with the grant ID in the `id` field.
 Revocation covers every descendant. It survives restarts and applies to subsequent requests on existing connections.
 The host rechecks queued work and provider admission. An external request already in progress can finish.
 The ledger records successful authorizations, issuance and revocation in `grant_audit`.
-The host never supplies a management bearer to Shell through this interface.
+
+## Approve read access for Shell
+
+Use the operator connection to call `token/create` with a `command` binding.
+Specify an existing workflow version and an MXC environment. Replace the example identifiers and expiry.
+
+```json
+{
+  "expiresAt": 1800000000,
+  "command": {"workflowVersion": "approved-version", "environmentId": "dev"},
+  "scopes": [{"operation": "usage/get", "resource": "65147f47007d493cbe2c02355cc71675"}]
+}
+```
+
+The service records the approval against the current environment revision. It returns grant metadata without a usable bearer.
+Only one active approval can cover each version and environment revision. Revoke it before replacing it.
+Choose exact resources for `run/get`, `usage/get` or `session/get`. Omit `canIssue`, `maxInputs` and `brainVersion`.
+
+Every Shell command in a matching operator root run receives a separate `ORUX_TOKEN`.
+Scoped submissions, child runs and registered programs receive no command token.
+The service revokes each token when the command ends. Tokens expire after 60 seconds or at approval expiry, whichever comes first.
+Revoking the approval also revokes active tokens. A command can continue after revocation.
+
+Only approve trusted workflows and environments. Any process in the command can copy or transform the token.
+Orux masks literal token values in previews and output. Masking cannot prevent deliberate disclosure.
+The binding does not change network access. The service must already be reachable from the sandbox.

@@ -88,15 +88,15 @@ internal static class GrantAccess
                 Fields.Object(p, "id");
                 return db.ManageGrant(caller, method, Fields.Text(p, "id", 64));
             case "token/create":
-                return db.CreateGrant(caller, Parse(p));
+                return db.CreateGrant(caller, Parse(p, caller));
             default:
                 throw new ApiError(404, "unknown_token_method");
         }
     }
 
-    private static Grant Parse(JsonElement p)
+    private static Grant Parse(JsonElement p, string? caller)
     {
-        Fields.Object(p, "expiresAt", "scopes", "canIssue", "brainVersion", "maxInputs");
+        Fields.Object(p, "expiresAt", "scopes", "canIssue", "brainVersion", "maxInputs", "command");
         if (!p.TryGetProperty("scopes", out JsonElement scopes)
             || scopes.ValueKind != JsonValueKind.Array || scopes.GetArrayLength() is < 1 or > 32)
             throw new ApiError(422, "invalid_scopes");
@@ -107,7 +107,7 @@ internal static class GrantAccess
         if (submit != (inputs > 0) || inputs > 1000 ||
             requested.Any(scope => scope.Operation == "brain/send") != (version != null))
             throw new ApiError(422, "invalid_input_limits");
-        return new(
+        var grant = new Grant(
             Guid.NewGuid().ToString("N"),
             null,
             Fields.Number(p, "expiresAt", 0),
@@ -118,6 +118,23 @@ internal static class GrantAccess
             false,
             0
         );
+        return p.TryGetProperty("command", out JsonElement command)
+            ? BindCommand(grant, caller, command) : grant;
+    }
+
+    private static Grant BindCommand(Grant grant, string? caller, JsonElement command)
+    {
+        if (caller != null)
+            throw new ApiError(403, "forbidden");
+        Fields.Object(command, "workflowVersion", "environmentId");
+        string? workflow = Fields.Text(command, "workflowVersion", 128);
+        string? environment = Fields.Text(command, "environmentId", 128);
+        if (string.IsNullOrWhiteSpace(workflow) || string.IsNullOrWhiteSpace(environment)
+            || grant.CanIssue || grant.Scopes.Any(
+                scope => scope.Operation is not ("run/get" or "usage/get" or "session/get")
+            ))
+            throw new ApiError(422, "invalid_command_grant");
+        return grant with { Command = new(workflow, environment) };
     }
 
     private static readonly Dictionary<string, string> Targets = new()

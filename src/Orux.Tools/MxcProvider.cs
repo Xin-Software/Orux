@@ -15,6 +15,19 @@ internal sealed record Executable(string Path, params string[] Arguments) : Proc
     internal ShellPreview? Preview { get; init; }
     internal ProgramIdentity? Identity { get; init; }
 
+    internal IDisposable? BindCredential(
+        IToolOperations ledger,
+        string run,
+        EnvironmentAccess access
+    )
+    {
+        if (!IsShell)
+            return null;
+        CommandCredential? credential = (ledger as ICommandCredentials)?.Issue(run, access);
+        Variables.Token = credential?.Token;
+        return credential;
+    }
+
     internal string[] Argv => System.IO.Path.IsPathFullyQualified(Path)
         ? [Path, .. Arguments] : throw new SandboxFailure("invalid_executable");
 }
@@ -67,6 +80,8 @@ internal sealed class MxcProvider(EnvironmentRegistry registry, string? state = 
             ledger.LocalIntent(run, call);
         try
         {
+            using IDisposable? credential =
+                (invocation as Executable)?.BindCredential(ledger, run, access);
             ProcessObservation result = await Execute(invocation, access, contracts, cancellation);
             ledger.SettleProcess(run, call, access, result.ExitCode, null);
             return result;

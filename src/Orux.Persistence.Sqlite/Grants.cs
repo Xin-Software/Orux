@@ -6,6 +6,8 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
+internal sealed record CommandBinding(string WorkflowVersion, string EnvironmentId);
+
 internal sealed record GrantScope(string Operation, string Resource);
 
 internal sealed record Grant(
@@ -20,6 +22,7 @@ internal sealed record Grant(
     int Depth
 )
 {
+    public CommandBinding? Command { get; init; }
     public bool Active => !Revoked && ExpiresAt > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 }
 
@@ -34,6 +37,11 @@ public sealed partial class RunStore
               version TEXT, remaining INTEGER NOT NULL, revoked INTEGER NOT NULL, depth INTEGER
             );
             CREATE INDEX IF NOT EXISTS grants_parent ON bearer_grants(parent);
+            CREATE TABLE IF NOT EXISTS command_grants(
+              grant_id TEXT PRIMARY KEY REFERENCES bearer_grants(id), workflow TEXT NOT NULL,
+              environment TEXT NOT NULL, revision TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS command_target ON command_grants(workflow,environment);
             CREATE TABLE IF NOT EXISTS grant_runs(
               run TEXT PRIMARY KEY REFERENCES runs(id), grant_id TEXT REFERENCES bearer_grants(id)
             );
@@ -50,8 +58,10 @@ public sealed partial class RunStore
         )
         """;
 
-    private const string GrantColumns =
-        "SELECT id,parent,expires,issue,scopes,version,remaining,revoked,depth FROM bearer_grants ";
+    private const string GrantColumns = """
+        SELECT id,parent,expires,issue,scopes,version,remaining,revoked,depth,workflow,environment
+        FROM bearer_grants LEFT JOIN command_grants ON grant_id=id
+        """ + " ";
 
     private static Grant ReadGrant(SqliteDataReader r) =>
         new(
@@ -64,7 +74,10 @@ public sealed partial class RunStore
             r.GetInt32(6),
             r.GetBoolean(7),
             r.GetInt32(8)
-        );
+        )
+        {
+            Command = r.IsDBNull(9) ? null : new(r.GetString(9), r.GetString(10)),
+        };
 
     private Grant ActiveGrant(string id)
     {
@@ -181,23 +194,32 @@ public sealed partial class RunStore
                 depth += parent.Depth;
             }
             Grant grant = requested with { Depth = depth, ParentId = caller };
-            string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-            writer.Exec(
-                "INSERT INTO bearer_grants VALUES($0,$1,$2,$3,$4,$5,$6,$7,0,$8)",
-                grant.Id,
-                caller,
-                SHA256.HashData(Encoding.UTF8.GetBytes(token)),
-                grant.ExpiresAt,
-                grant.CanIssue,
-                JsonSerializer.Serialize(grant.Scopes),
-                grant.BrainVersion,
-                grant.RemainingInputs,
-                grant.Depth
-            );
-            Audit(caller, "token/create", grant.Id);
+            string? token = StoreGrant(grant);
+            if (grant.Command != null)
+                BindCommand(grant.Id, grant.Command);
             return new { token, grant };
         }
     );
+
+    private string? StoreGrant(Grant grant)
+    {
+        string? token = grant.Command == null
+            ? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) : null;
+        writer.Exec(
+            "INSERT INTO bearer_grants VALUES($0,$1,$2,$3,$4,$5,$6,$7,0,$8)",
+            grant.Id,
+            grant.ParentId,
+            token == null ? null : SHA256.HashData(Encoding.UTF8.GetBytes(token)),
+            grant.ExpiresAt,
+            grant.CanIssue,
+            JsonSerializer.Serialize(grant.Scopes),
+            grant.BrainVersion,
+            grant.RemainingInputs,
+            grant.Depth
+        );
+        Audit(grant.ParentId, "token/create", grant.Id);
+        return token;
+    }
 
     internal object ManageGrant(string? caller, string operation, string? target) =>
         writer.Write<object>(
@@ -213,7 +235,8 @@ public sealed partial class RunStore
                 {
                     Audit(caller, operation, null);
                     return writer.Rows(
-                        Descendants + GrantColumns + "WHERE id IN tree ORDER BY rowid DESC",
+                        Descendants + GrantColumns
+                            + "WHERE id IN tree ORDER BY bearer_grants.rowid DESC",
                         ReadGrant,
                         caller
                     );

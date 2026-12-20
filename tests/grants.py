@@ -54,9 +54,14 @@ def exercise(state):
         operator = wait(api, "thread", "same")
         run = operator["runId"]
         read = scope("run/get", run)
+        binding = dict(workflowVersion=status["version"], environmentId="dev")
+        rejected("invalid_command_grant", api, "token/create", command=binding,
+                 scopes=[scope("run/cancel", run)], expiresAt=expiry)
         parent = api("token/create", scopes=[read], canIssue=True, expiresAt=expiry)
         with client(api, parent["token"]) as caller:
             assert caller("token/current")["canIssue"]
+            rejected("forbidden", caller, "token/create", command=binding,
+                     scopes=[read], expiresAt=expiry)
             rejected("forbidden", caller, "token/create", scopes=[read], expiresAt=expiry+1)
             rejected("forbidden", caller, "token/create",
                      scopes=[scope("run/cancel", run)], expiresAt=expiry)
