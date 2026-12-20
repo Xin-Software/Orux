@@ -94,6 +94,8 @@ public sealed partial class RunStore
             Now(),
             input.SessionId
         );
+        if (input.GrantId != null)
+            BindGrant(input, id);
         if (input.BrainEvent != null)
             AttachActivation(input, id);
         if (input.SessionId != null)

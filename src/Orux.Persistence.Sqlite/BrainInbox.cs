@@ -22,7 +22,13 @@ public sealed partial class RunStore
             JsonSerializer.Deserialize<MemoryRevision[]>(row.GetString(7))!
         );
 
-    internal BrainReceipt ReceiveBrainMessage(BrainMessage message)
+    private static string? EventGrant(string eventId) =>
+        eventId.StartsWith('@') && eventId.IndexOf(' ') is > 0 and var end
+            ? eventId[1..end] : null;
+
+    internal bool IsOperatorEvent(string eventId) => !eventId.Contains(' ');
+
+    internal BrainReceipt ReceiveBrainMessage(BrainMessage message, string? grant = null)
     {
         Catalog.Secrets.Reject(message.Text);
         return writer.Write(
@@ -40,8 +46,19 @@ public sealed partial class RunStore
                         throw new ApiError(409, "idempotency_conflict");
                     return prior;
                 }
-                if (!RequireBrain().Enabled)
+                BrainConfig config = RequireBrain();
+                if (!config.Enabled)
                     throw new ApiError(409, "brain_disabled");
+                if (grant != null)
+                {
+                    if (message.Remember || config.Active.Version != config.Default.Version)
+                        throw new ApiError(403, "forbidden");
+                    ReserveGrantInput(
+                        grant,
+                        message.ConversationId[(grant.Length + 2)..],
+                        config.Active.Version
+                    );
+                }
                 writer.Exec(
                     """
                     INSERT INTO brain_inbox(event,thread,message,remember,created)
@@ -103,7 +120,11 @@ public sealed partial class RunStore
     private Submission PrepareActivation(BrainConfig config, BrainReceipt next)
     {
         BrainRevision active = config.Active;
-        OperatorMemory[] memories = Recall(next.Text, config.Settings.RecallLimit);
+        string? grant = EventGrant(next.EventId);
+        if (grant != null && ActiveGrant(grant).BrainVersion != active.Version)
+            throw new ApiError(403, "forbidden");
+        OperatorMemory[] memories = grant == null ? Recall(next.Text, config.Settings.RecallLimit)
+            : [];
         var history = BrainHistory(next.ConversationId)
             .Where(item => item.State == "handled")
             .TakeLast(config.Settings.HistoryLimit)
@@ -112,8 +133,13 @@ public sealed partial class RunStore
             new
             {
                 version = 1,
-                source = "operator",
-                principal = "local",
+                source = grant switch
+                {
+                    null when IsOperatorEvent(next.EventId) => "operator",
+                    null => "internal",
+                    _ => "integration",
+                },
+                principal = grant ?? "local",
                 eventId = next.EventId,
                 conversationId = next.ConversationId,
                 replyTo = next.ConversationId,
@@ -135,6 +161,7 @@ public sealed partial class RunStore
         );
         return Submission.Parse(request, null, null, this, "local") with
         {
+            GrantId = grant,
             BrainEvent = next.EventId,
             Evidence = memories.Select(m => new MemoryRevision(m.RunId, m.Revision)).ToArray(),
         };

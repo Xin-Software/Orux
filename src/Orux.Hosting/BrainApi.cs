@@ -7,7 +7,7 @@ namespace Orux.Hosting;
 
 internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
 {
-    internal async Task<object> Request(string method, JsonElement data)
+    internal async Task<object> Request(string method, JsonElement data, string? grant)
     {
         if (!store.Catalog.Activities.ContainsKey("Managed Agent"))
             throw new ApiError(409, "brain_requires_ai");
@@ -32,10 +32,11 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
                 store.RestoreBrain(Required(data, "target", 16));
                 break;
             case "brain/send":
-                return Send(data);
+                return Present(Send(data, grant), grant);
             case "brain/history":
                 Fields.Object(data, "conversationId");
-                return store.BrainHistory(Required(data, "conversationId", 128));
+                string thread = Fields.Key(Required(data, "conversationId", 128));
+                return store.BrainHistory(Prefix(grant) + thread).Select(r => Present(r, grant));
             default:
                 throw new ApiError(404, "method_not_found");
         }
@@ -50,7 +51,20 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
         return text;
     }
 
-    private BrainReceipt Send(JsonElement data)
+    // A space is outside Fields.Key, so external IDs cannot forge the internal namespace.
+    private static string Prefix(string? grant) => grant == null ? "" : $"@{grant} ";
+
+    private static BrainReceipt Present(BrainReceipt receipt, string? grant)
+    {
+        int offset = Prefix(grant).Length;
+        return receipt with
+        {
+            EventId = receipt.EventId[offset..],
+            ConversationId = receipt.ConversationId[offset..],
+        };
+    }
+
+    private BrainReceipt Send(JsonElement data, string? grant)
     {
         Fields.Object(data, "conversationId", "eventId", "text", "remember");
         bool remember = false;
@@ -62,11 +76,12 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
         }
         return store.ReceiveBrainMessage(
             new(
-                Fields.Key(Required(data, "eventId", 128)),
-                Fields.Key(Required(data, "conversationId", 128)),
+                Prefix(grant) + Fields.Key(Required(data, "eventId", 128)),
+                Prefix(grant) + Fields.Key(Required(data, "conversationId", 128)),
                 Required(data, "text", remember ? 2048 : 8192),
                 remember
-            )
+            ),
+            grant
         );
     }
 
@@ -100,7 +115,9 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
             new { id, dataVersion = 2, design = DefaultDesign(id, settings) }
         );
         var draft = (WorkflowDraft)await library.Manage("save", request, Protocol.Owner);
-        JsonElement publish = JsonSerializer.SerializeToElement(new { id, revision = draft.Revision });
+        JsonElement publish = JsonSerializer.SerializeToElement(
+            new { id, revision = draft.Revision }
+        );
         WorkflowDraft published;
         try
         {
