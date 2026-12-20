@@ -62,6 +62,7 @@ def exercise(state):
     with host(state, True, configuration={"ORUX_EXECUTION_SLOTS": "2"}) as api:
         api("interaction/respond", **response)
         finish(api, run)
+        assert api("run/cancel", runId=run)["state"] == "completed"
         for thread in ("a", "b"):
             api("brain/subscribe", runId=run, conversationId=thread)
             assert notifications(api, thread, 2)[1]["state"] == "completed"
@@ -86,6 +87,7 @@ def exercise(state):
         finish(api, task, "cancelled")
         assert notifications(api, "cancel", 2)[1]["state"] == "cancelled"
 
+        uncertain_provider(api)
         graph = api("workflow/manage/get", id="orux-brain")["draft"]
         design = graph["design"]
         agent = next(r for r in design["rows"] if r["kind"] == "Managed Agent")
@@ -101,6 +103,25 @@ def exercise(state):
         assert api("brain/subscriptions", conversationId="issue")[0]["runId"] == accepted["runId"]
         api("run/cancel", runId=accepted["runId"])
         finish(api, accepted["runId"], "cancelled")
+
+
+def uncertain_provider(api):
+    model = dict(row("model", "Managed Inference", "", [route("done", "Done", "ret"),
+                 route("operational", "Propagate", "op")]), value=ref("ports.entry.done"))
+    child = typed_graph("infer", [model, ret("ret", "ports.model.done"), ret("op")],
+                        grants=["model/default", "provider/fixture"])
+    binding = "workflow:infer@" + publish(api, child)["basis"]
+    launch = dict(row("launch", "Delegate workflow", "", [route("done", "Accepted", "ret")]),
+                  tools=[binding], value=ref("ports.entry.done"))
+    publish(api, typed_graph("launch-inference", [launch, ret("ret", "ports.launch.done")]))
+    parent = api("run/submit", workflow="launch-inference", idempotencyKey="uncertain",
+                 input={"value": "fixture.missing_usage"})["runId"]
+    task = json.loads(finish(api, parent)["result"])["runId"]
+    finish(api, task, "uncertain")
+    assert api("run/cancel", runId=task)["state"] == "uncertain"
+    assert api("usage/get", runId=task)["unsettled"] == 1
+    api("brain/subscribe", runId=task, conversationId="uncertain")
+    assert notifications(api, "uncertain", 1)[0]["state"] == "uncertain"
 
 
 if __name__ == "__main__":
