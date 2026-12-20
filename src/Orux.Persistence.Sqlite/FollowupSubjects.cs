@@ -35,7 +35,7 @@ public sealed partial class RunStore
     private static string? WorkKey(string eventId, string message)
     {
         if (IsReview(eventId))
-            return eventId;
+            return ReviewPrefix + ReviewId(eventId);
         if (!eventId.StartsWith(WorkflowPrefix, StringComparison.Ordinal))
             return null;
         using JsonDocument data = JsonDocument.Parse(message);

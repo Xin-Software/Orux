@@ -39,6 +39,7 @@ internal sealed class ProcedureChanges(RunStore store, WorkflowLibrary library)
             RecordOperations.OperationId(body, replace: false);
             body.Remove("learning");
             body.Remove("reflect");
+            body.Remove("compare");
             string decision = body.ToJsonString();
             if (!body.ContainsKey("disposition")
                 || BrainDisposition.Read(decision).State != "handled")

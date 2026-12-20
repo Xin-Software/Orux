@@ -11,7 +11,11 @@ internal sealed record Discovery(
     DocumentDefinition? Definition = null,
     string? Id = null,
     long ExpectedRevision = 0,
-    DocumentLink[]? Links = null
+    DocumentLink[]? Links = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(
+        Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+    )]
+    string[]? Sources = null
 );
 
 internal sealed record Replacement(
@@ -45,7 +49,7 @@ public sealed partial class RunStore
             if (ReplayLearning(item.EventId, operation, batch) is { } saved)
                 return saved;
             if (replacement != null)
-                ReplaceFocus(replacement, item.EventId);
+                ReplaceFocus(replacement, item);
             string[] events = replacement?.Events ?? [item.EventId];
             return changes.Select(
                 change => LearnDocument(item, change, events, operation, model)
@@ -130,7 +134,8 @@ public sealed partial class RunStore
             prior != null && prior.Version != change.Version,
             model
         );
-        string[] sources = (prior?.EvidenceEvents ?? []).Union(events).TakeLast(64).ToArray();
+        string[] sources = (prior?.EvidenceEvents ?? []).Union(DiscoverySources(change, events))
+            .TakeLast(64).ToArray();
         writer.Exec(
             "INSERT INTO learned_documents VALUES($0,$1,$2,$3,$4)",
             document.Id,

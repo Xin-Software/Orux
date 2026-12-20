@@ -7,8 +7,16 @@ public sealed partial class RunStore
 {
     private const string ReviewPrefix = " review ";
 
+    private const string ReconsiderPrefix = " reconsider ";
+
+    private static bool Reconsidering(string id) =>
+        id.StartsWith(ReconsiderPrefix, StringComparison.Ordinal);
+
+    private static string ReviewId(string id) =>
+        id[(Reconsidering(id) ? ReconsiderPrefix.Length : ReviewPrefix.Length)..];
+
     private static bool IsReview(string id) =>
-        id.StartsWith(ReviewPrefix, StringComparison.Ordinal);
+        id.StartsWith(ReviewPrefix, StringComparison.Ordinal) || Reconsidering(id);
 
     private void InitializePromises() => writer.Exec(
         """
@@ -21,7 +29,7 @@ public sealed partial class RunStore
         CREATE INDEX IF NOT EXISTS promise_source ON brain_promises(source);
         CREATE INDEX IF NOT EXISTS promise_pending ON brain_promises(observation)
             WHERE state!='released' AND observation IS NULL;
-        """
+        """ + ForecastView
     );
 
     internal object RecordPromise(
@@ -107,8 +115,9 @@ public sealed partial class RunStore
         }
         if (IsReview(pending.EventId) && disposition.State == "handled")
         {
-            string id = pending.EventId[ReviewPrefix.Length..];
-            ConfirmDelivery(id, pending, "queued");
+            string id = ReviewId(pending.EventId);
+            if (!Reconsidering(pending.EventId))
+                ConfirmDelivery(id, pending, "queued");
             if (disposition.Evaluation is { } outcome)
                 EvaluatePrediction(id, outcome);
         }
@@ -138,7 +147,7 @@ public sealed partial class RunStore
     }
 
     internal object? ReviewDetails(string id) =>
-        IsReview(id) ? Promises(id[ReviewPrefix.Length..]).Single() : null;
+        IsReview(id) ? Promises(ReviewId(id)).Single() : null;
 
     internal object[] Promises(string? id, long offset = 0)
     {
@@ -146,9 +155,12 @@ public sealed partial class RunStore
             return writer.Rows<object>(
                 """
                 SELECT p.id,p.thread,p.source,p.proposal,p.created,p.state,p.delivery,p.closed,
-                    p.observation,p.observed,p.evaluation,p.evaluated,i.state,i.run,o.event
+                    p.observation,p.observed,p.evaluation,p.evaluated,i.state,i.run,o.event,
+                    l.state,l.run,f.call,f.task_key,f.child,f.state
                 FROM brain_promises p LEFT JOIN brain_inbox i ON i.event=$0||p.id
                 LEFT JOIN brain_origins o ON o.run=p.source
+                LEFT JOIN brain_inbox l ON l.event=$3||p.id
+                LEFT JOIN action_observations f ON f.id=p.id
                 WHERE $1 IS NULL OR p.id=$1 ORDER BY p.rowid LIMIT 100 OFFSET $2
                 """,
                 row => new
@@ -168,10 +180,20 @@ public sealed partial class RunStore
                     reviewState = Text(row, 12),
                     reviewRunId = Text(row, 13),
                     sourceEventId = Text(row, 14),
+                    reconsiderationState = Text(row, 15),
+                    reconsiderationRunId = Text(row, 16),
+                    action = row.IsDBNull(17) ? null : new
+                    {
+                        callId = row.GetString(17),
+                        key = Text(row, 18),
+                        runId = Text(row, 19),
+                        state = row.GetString(20),
+                    },
                 },
                 ReviewPrefix,
                 id,
-                offset
+                offset,
+                ReconsiderPrefix
             ).ToArray();
     }
 
@@ -205,22 +227,27 @@ public sealed partial class RunStore
         {
             if (writer.Exec(
                 """
-                UPDATE brain_promises SET state='released',closed=$0
+                UPDATE brain_promises SET state='released',closed=coalesce(closed,$0)
                 WHERE id=$1 AND (state='open' OR (state='queued' AND EXISTS(
                     SELECT 1 FROM brain_inbox WHERE event=$2 AND state NOT IN
-                    ('running','uncertain'))))
+                    ('running','uncertain'))) OR (state IN ('reviewed','delivered')
+                    AND evaluation IS NULL AND json_extract(proposal,'$.prediction') IS NOT NULL
+                    AND NOT EXISTS(SELECT 1 FROM brain_inbox WHERE event=$3
+                        AND state IN ('running','uncertain'))))
                 """,
                 Now(),
                 id,
-                ReviewPrefix + id
+                ReviewPrefix + id,
+                ReconsiderPrefix + id
             ) == 0)
                 throw new ApiError(409, "promise_conflict");
             writer.Exec(
                 """
                 UPDATE brain_inbox SET state='ignored',reason='released'
-                WHERE event=$0 AND state IN ('queued','deferred')
+                WHERE event IN ($0,$1) AND state IN ('queued','deferred')
                 """,
-                ReviewPrefix + id
+                ReviewPrefix + id,
+                ReconsiderPrefix + id
             );
             return Promises(id).Single();
         }

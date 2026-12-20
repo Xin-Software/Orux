@@ -96,7 +96,8 @@ def exercise(state, config, requests):
         assert delivered(api, "early")["delivery"] == "resolve"
         reviews = [json.loads(r[-1]["content"]) for r in requests]
         assert [r["obligation"]["id"] for r in reviews if r["source"] == "review"] == [
-            "start", "Finished", "late"]
+            "start", "Finished", "late", "late"]
+        assert sum(r["eventId"] == " reconsider late" for r in reviews) == 1
 
 
 def backlog(state, config, requests):

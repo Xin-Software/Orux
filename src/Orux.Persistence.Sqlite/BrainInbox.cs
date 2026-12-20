@@ -90,7 +90,8 @@ public sealed partial class RunStore
         lock (writer.Sync)
             return writer.Rows(
                 InboxColumns + """
-                WHERE thread=$0 AND ($1 IS NULL OR event=$1) ORDER BY seq DESC LIMIT 32
+                WHERE thread=$0 AND (($1 IS NULL AND event NOT LIKE ' reconsider %')
+                    OR event=$1) ORDER BY seq DESC LIMIT 32
                 """,
                 Receipt,
                 thread,
@@ -198,7 +199,7 @@ public sealed partial class RunStore
             lock (writer.Sync)
                 if (writer.Scalar(
                     "SELECT json_extract(proposal,'$.prediction') FROM brain_promises WHERE id=$0",
-                    item.EventId[ReviewPrefix.Length..]
+                    ReviewId(item.EventId)
                 ) is string)
                     return "prediction";
         }
@@ -210,7 +211,7 @@ public sealed partial class RunStore
         lock (writer.Sync)
             return IsReview(item.EventId) && writer.Scalar(
                 "SELECT observation FROM brain_promises WHERE id=$0",
-                item.EventId[ReviewPrefix.Length..]
+                ReviewId(item.EventId)
             ) is string;
     }
 

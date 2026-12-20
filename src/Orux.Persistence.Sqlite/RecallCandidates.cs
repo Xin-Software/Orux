@@ -56,11 +56,16 @@ public sealed partial class RunStore
         return FitEvidence(selection, limit);
     }
 
-    private static Candidate[] FitEvidence(IEnumerable<Candidate> candidates, int limit)
+    private static T[] FitEvidence<T>(
+        IEnumerable<T> candidates,
+        int limit,
+        int maximumBytes = int.MaxValue
+    )
     {
         int remaining = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes) / 8;
-        List<Candidate> result = [];
-        foreach (Candidate candidate in candidates)
+        remaining = Math.Min(remaining, maximumBytes);
+        List<T> result = [];
+        foreach (T candidate in candidates)
         {
             if (result.Count == limit)
                 break;

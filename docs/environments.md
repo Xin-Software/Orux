@@ -27,7 +27,10 @@ A profile change affects new activations, including queued messages and future r
 Existing runs and accepted tasks keep their environment.
 Changing the active session prevents its predecessor from making further management requests.
 Orux does not copy files or credentials between profiles.
-Restoring another brain revision keeps the current profile.
+Reapplying an identical profile preserves the session and active commands.
+Restoring another brain revision keeps the currently approved profile and its exact environment revision.
+Changes to the directory, execution identity or runtime can invalidate that approval.
+Check the new details and explicitly apply the profile before restoring a workflow.
 Check that revision's command settings before activation.
 
 ### Enable Host
@@ -128,6 +131,10 @@ orux delegate '{"workflow":"review","version":"VERSION","key":"task1","input":{"
 Use `orux document '{"id":"ID"}'` to inspect a personal document from the search results.
 Use `orux work '{"offset":8}'` to inspect another page of tasks.
 Work and workflow results have up to eight entries per page.
+Workflow offsets count eligible revisions only.
+Increase the offset by eight until a page contains fewer than eight results.
+For example, use `orux workflows '{"offset":8}'` for the second page.
+Discovery checks current eligibility. Orux checks authority again before admission.
 The work list covers independent tasks that originate from operator messages across conversations.
 Each result includes up to 1,024 characters of the outcome.
 The interactions list shows up to four pending requests from those tasks.
@@ -150,6 +157,25 @@ print(orux.request("search", query="release"))
 The delegation receipt confirms acceptance. Use its run ID to check progress with `orux work`.
 Within one activation, reuse the same key and input to recover the same receipt.
 Check existing work before submitting another request from a later activation.
+The same key in a later activation starts independent work.
+Each work item identifies the original event, conversation, context when available, parent run and delegation key.
+Use the input preview to distinguish similar tasks. It contains up to 128 characters.
+To recover an acknowledgement, use the parent run and key from that item.
+
+```sh
+orux work '{"parent":"PARENT_RUN_ID","key":"task1"}'
+```
+
+```python
+import orux
+
+task, = orux.request("work", parent="PARENT_RUN_ID", key="task1")
+print(task["receipt"], task["state"])
+```
+
+Orux reconstructs the original receipt from retained execution records.
+The lookup cannot start another execution. Revocation prevents new admissions and preserves existing task visibility.
+Use the current state to check completion.
 Orux routes task events to the original conversation.
 An interrupted command can leave an uncertain effect.
 Inspect the execution and any accepted tasks before [manual recovery](troubleshooting.md#continue-a-session-after-an-uncertain-execution).

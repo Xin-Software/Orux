@@ -109,6 +109,43 @@ Use the source event ID to identify original evidence during [deliberate retriev
 A workflow that retained no subject receives no automatic working history for that follow-up.
 Older records use surviving subject links when available.
 
+## Forecast a command or a delegated task
+
+An operator activation with [Brain Shell](brain.md#control-command-access) can record a prediction before a consequential action.
+Use one Shell call for the forecast and the action.
+Chain them with `&&` so a rejected forecast stops the action.
+Use a fresh prediction ID for each independent estimate.
+
+```sh
+orux predict '{"id":"build-42","objective":"Build","criteria":"Exit zero","prediction":"Build succeeds","confidence":90}' >/dev/null && python3 build.py
+```
+
+Orux commits the forecast before the client returns.
+The Shell receipt supplies the call ID, exit code and any process error.
+Predict the outcome of the entire remaining command.
+An interrupted command can leave an uncertain action with no conclusive observation.
+Inspect its receipt before retrying.
+
+For [independent work](environments.md#delegate-from-shell), include the delegation key before submitting the request.
+Replace `VERSION` with a permitted revision.
+
+```python
+import orux
+
+orux.request("predict", id="check-42", key="review", objective="Check the build",
+             prediction="Review succeeds", criteria="Completed review", confidence=75)
+receipt = orux.request("delegate", key="review", workflow="review",
+                       version="VERSION", input={"value": "Check the build"})
+```
+
+The runtime binds the key to this parent run and checks the admission receipt.
+A forecast after admission fails.
+Check `action.runId` and `action.state` in `brain/promises` for the child and its current status.
+A `not_admitted` observation means the command finished without an accepted task.
+This observation cannot prove that the task failed.
+The workflow evaluates the result against the original prediction.
+Routine actions can omit forecasts.
+
 ## Inspect a review
 
 Send `{}` to `brain/promises` for the first 100 records.
@@ -162,7 +199,18 @@ Send `{"id":"tests-42","outcome":"contradicted"}` to `brain/evaluate` if every t
 Use `confirmed` if the observation supports the prediction.
 
 The host accepts one evaluation after an exact match.
-Late evidence updates the record without a second report.
+A new matching observation after a deadline report triggers one internal reconsideration.
+The original delivery and review remain intact.
+Check `reconsiderationState` and `reconsiderationRunId` for the internal result.
+In **Brain**, expand **Promises**.
+Open **Internal review execution** to inspect the evidence and judgement.
+Select **Withdraw prediction** to stop an unresolved forecast after the original delivery.
+
+![The Promises card shows the first report, a late observation and the internal review.](images/brain-late-review.png)
+
+The conversation history excludes the internal judgement.
+A release can withdraw an unresolved prediction after delivery without erasing that delivery.
+Observations already stored before an upgrade require manual evaluation if their review remains unresolved.
 A timer alone leaves the prediction unresolved.
 
 Use `memory/save` with the expected revision to correct a related belief.

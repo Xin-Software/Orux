@@ -137,6 +137,14 @@ export function brainOperator(brain, base, conversationId, call, signal) {
     if (promise.eventId) card.append(el("p", "Trigger event " + promise.eventId));
     if (promise.runId) links.append(execution(promise.runId, "Trigger execution"));
     if (reviewState) card.append(el("p", "Review " + reviewState));
+    if (record.reconsiderationState) {
+      card.append(el("p", "Internal review · " + record.reconsiderationState));
+      if (record.reconsiderationRunId) links.append(execution(record.reconsiderationRunId, "Internal review execution"));
+    }
+    if (record.action) {
+      card.append(el("p", "Action · " + record.action.state + " · " + record.action.callId));
+    }
+    if (observation?.exitCode != null) card.append(el("p", "Exit code " + observation.exitCode));
     if (delivery) card.append(el("p", "Delivery receipt " + delivery));
     if (promise.prediction) {
       card.append(el("p", `Prediction · ${promise.prediction} (${promise.confidence}% confidence)`));
@@ -157,7 +165,12 @@ export function brainOperator(brain, base, conversationId, call, signal) {
     if (state === "open" || (state === "queued" && reviewState && !["running", "uncertain"].includes(reviewState))) {
       update("Release promise", "release");
     }
-    if (promise.prediction && observation && !evaluation) {
+    const unresolved = promise.prediction && !evaluation && state !== "released";
+    if (unresolved && ["delivered", "reviewed"].includes(state)
+        && !["running", "uncertain"].includes(record.reconsiderationState)) {
+      update("Withdraw prediction", "release");
+    }
+    if (unresolved && observation) {
       update("Confirm prediction", "evaluate", { outcome: "confirmed" });
       update("Contradict prediction", "evaluate", { outcome: "contradicted" });
     }

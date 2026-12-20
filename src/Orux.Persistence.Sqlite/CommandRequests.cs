@@ -33,6 +33,8 @@ public sealed partial class RunStore : ICommandRequests
                 throw Denied();
             DemandResource(run, "tool", BuiltInTools.Shell);
             string brain = config.Active.Version;
+            if (method == "predict")
+                return Forecast(run, call, data);
             if (method == "delegate")
                 return RequestTask(run, brain, data);
             if (method == "document")
@@ -46,10 +48,16 @@ public sealed partial class RunStore : ICommandRequests
             long offset = Fields.Number(data, "offset", 0);
             if (method == "search")
                 return SearchEvidence(data, offset);
+            if (method == "work")
+            {
+                Fields.Object(data, "offset", "parent", "key");
+                string? parent = Fields.Text(data, "parent", 128);
+                string? key = Fields.Text(data, "key", 128);
+                return TaskStatus(offset, parent, key);
+            }
             Fields.Object(data, "offset");
             return method switch
             {
-                "work" => TaskStatus(offset),
                 "interactions" => TaskInteractions(offset),
                 "workflows" => DiscoverTasks(brain, offset),
                 "promises" => Promises(null, offset).Take(4),
@@ -77,7 +85,7 @@ public sealed partial class RunStore : ICommandRequests
     // A subscription alone does not confer access to another execution's result.
     private const string OperatorTasks = """
         WITH tasks AS (
-            SELECT i.child AS id,b.thread FROM invocations i
+            SELECT i.child AS id,b.thread,b.event,i.parent,i.call_key,i.visit FROM invocations i
             JOIN run_lineage l ON l.child=i.parent
             JOIN brain_origins o ON o.run=l.ancestor
             JOIN brain_inbox b ON b.event=o.event
@@ -106,13 +114,17 @@ public sealed partial class RunStore : ICommandRequests
             offset
         );
 
-    private object TaskStatus(long offset) =>
+    private object TaskStatus(long offset, string? parent, string? key) =>
         writer.Rows(
             OperatorTasks + """
             SELECT r.id,r.workflow,r.version,r.state,r.session,substr(r.result,1,1024),
                 (SELECT q.id FROM block_questions q JOIN run_tree t ON t.child=q.run
-                 WHERE t.ancestor=r.id AND q.state='pending' LIMIT 1),tasks.thread
-            FROM tasks JOIN runs r ON r.id=tasks.id WHERE r.owner='local'
+                 WHERE t.ancestor=r.id AND q.state='pending' LIMIT 1),tasks.thread,
+                tasks.event,s.focus,tasks.parent,tasks.call_key,substr(r.prompt,1,128),p.session
+            FROM tasks JOIN runs r ON r.id=tasks.id JOIN runs p ON p.id=tasks.parent
+            LEFT JOIN followup_subjects s ON s.work=$1||tasks.id
+            WHERE r.owner='local' AND ($2 IS NULL OR tasks.parent=$2)
+                AND ($3 IS NULL OR (tasks.visit='command' AND tasks.call_key=$3))
             ORDER BY r.rowid DESC LIMIT 8 OFFSET $0
             """,
             r => new
@@ -125,7 +137,22 @@ public sealed partial class RunStore : ICommandRequests
                 outcome = Text(r, 5),
                 interactionId = Text(r, 6),
                 conversationId = r.GetString(7),
+                eventId = r.GetString(8),
+                contextId = Text(r, 9),
+                parent = r.GetString(10),
+                key = r.GetString(11),
+                input = Text(r, 12),
+                receipt = AcceptedTask(
+                    r.GetString(0),
+                    r.GetString(10),
+                    r.GetString(4),
+                    Text(r, 13),
+                    r.GetString(2)
+                ),
             },
-            offset
+            offset,
+            WorkflowPrefix,
+            parent,
+            key
         );
 }

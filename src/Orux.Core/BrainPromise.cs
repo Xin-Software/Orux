@@ -16,6 +16,32 @@ internal sealed record BrainPromise(
     string? Kind
 )
 {
+    internal sealed record ActionReference(string CallId, string? Key);
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ActionReference? Action { get; init; }
+
+    internal static BrainPromise Forecast(JsonElement data, string call, string? key)
+    {
+        Fields.Object(data, "id", "key", "objective", "criteria", "prediction", "confidence");
+        long confidence = Fields.Number(data, "confidence", 101);
+        if (confidence > 100)
+            throw new ApiError(422, "invalid_prediction");
+        return new(
+            Content(data, "objective"),
+            Content(data, "criteria"),
+            null,
+            null,
+            null,
+            Content(data, "prediction"),
+            confidence,
+            "expectation"
+        )
+        {
+            Action = new(call, key),
+        };
+    }
+
     internal static BrainPromise Read(JsonElement data, bool identified = false)
     {
         string[] fields =

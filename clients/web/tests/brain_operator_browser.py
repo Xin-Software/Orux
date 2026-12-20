@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -76,6 +77,32 @@ def check_evaluation(page, api):
     card.get_by_role("button", name="Contradict prediction").click()
     expect(card).to_contain_text("Evaluation · contradicted")
     expect(card).to_contain_text("The restore fails.")
+
+
+def check_late_evaluation(page, api, screenshots):
+    api("brain/promise", id="delayed", sourceEventId="request", promise=dict(
+        objective="Verify delayed backup", criteria="Backup restores", prediction="Restore passes",
+        confidence=80, reviewAt="2020-01-01T00:00:00Z", eventId="delayed-result"))
+    original = delivered(api, "delayed")
+    api("brain/send", conversationId="results", eventId="delayed-result", text="Restore failed.")
+    wait(api, "results", "delayed-result")
+    for _ in range(200):
+        record, = api("brain/promises", id="delayed")
+        if record.get("reconsiderationState") == "handled":
+            break
+        time.sleep(.05)
+    summary = page.get_by_text("Promises", exact=True)
+    summary.click()
+    summary.click()
+    card = page.locator("#brain-promises article").filter(has_text="Verify delayed backup")
+    expect(card).to_contain_text("Internal review · handled")
+    expect(card.get_by_role("link", name="Internal review execution")).to_be_visible()
+    if screenshots:
+        card.screenshot(path=screenshots / "brain-late-review.png")
+    card.get_by_role("button", name="Withdraw prediction").click()
+    expect(card).to_contain_text("released")
+    expect(card.get_by_role("button", name="Confirm prediction")).to_have_count(0)
+    assert api("brain/promises", id="delayed")[0]["delivery"] == original["delivery"]
 
 
 def check_beliefs(page, api, screenshots):
@@ -166,6 +193,9 @@ def check_strategies(page, api, requests, screenshots):
     select("Reflect and consolidate")
     expect(model).to_have_value("reflection")
     assert instructions.input_value().startswith("Preserve every correction.")
+    if screenshots:
+        instructions.evaluate("field => field.scrollIntoView({block: 'center'})")
+        page.screenshot(path=screenshots / "brain-reflection.png")
     select("Direct attention")
     expect(model).to_have_value("attention")
     assert instructions.input_value().startswith("Group conversations by project.")
@@ -279,6 +309,8 @@ def main():
         check_promises(page, api, args.screenshots)
         check_evaluation(page, api)
         if args.learning:
+            if args.host_profile:
+                check_late_evaluation(page, api, args.screenshots)
             check_beliefs(page, api, args.screenshots)
         check_strategies(page, api, requests, args.screenshots)
 

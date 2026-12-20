@@ -273,7 +273,12 @@ internal sealed class RecordOperations(
     {
         if (request["reflect"] is not { } id)
             return "";
-        RunStore.HistoryPage page = store.ContextHistory(id.GetValue<string>(), pendingOnly: true);
+        RunStore.HistoryPage page = store.ContextHistory(
+            id.GetValue<string>(),
+            pendingOnly: true,
+            current: item
+        );
+        object? current = store.CurrentExperience(item, page);
         DocumentMatches memories = settings.RecallLimit == 0 ? new([], false)
             : await documents.RecallPersonal(Query(page.Objective), cancellation);
         return Encode(
@@ -283,9 +288,12 @@ internal sealed class RecordOperations(
                 source = "reflection",
                 message = page.Objective,
                 context = page,
-                review = store.ReviewDetails(item.EventId),
-                evaluation = (string?)request["evaluation"],
-                explanation = (string?)request["reply"],
+                current,
+                observations = store.ReflectionEvidence(page, current == null ? null : item),
+                comparison = store.RelatedExperiences(item, request),
+                review = current == null ? null : store.ReviewDetails(item.EventId),
+                evaluation = current == null ? null : (string?)request["evaluation"],
+                explanation = current == null ? null : (string?)request["reply"],
                 memories = memories.Items.Take(settings.RecallLimit),
                 obligations = store.OutstandingObligations(),
             }
@@ -312,6 +320,8 @@ internal sealed class RecordOperations(
         string? operation = OperationId(request, replace);
         request.Remove("learning", out JsonNode? learning);
         bool reflect = request.Remove("reflect");
+        if (!replace)
+            request.Remove("compare");
         request.Remove("procedure", out JsonNode? procedure);
         string result = request.ToJsonString();
         if (replace)

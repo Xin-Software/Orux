@@ -1,0 +1,224 @@
+"""Check pre-effect forecasting and internal late review through the real brain."""
+import json
+import os
+import sys
+from pathlib import Path
+import tempfile
+from threading import Event
+import time
+
+from brain import provider, wait
+from brain_profiles import Scenario, SETUP
+from commitments import delivered, send
+from workflow_invocation import host, publish, typed_graph, ret
+
+
+def settled(api, key, expected):
+    for _ in range(240):
+        item, = api("brain/promises", id=key)
+        if item.get("evaluation") == expected:
+            return item
+        time.sleep(.05)
+    raise AssertionError(item)
+
+
+def late(root):
+    seen = []
+    started, resume = Event(), Event()
+
+    def respond(turn):
+        if turn.get("stage") == "attention":
+            return "{}"
+        if turn.get("stage") != "prediction":
+            return "OK"
+        evidence = turn["obligation"].get("observation")
+        seen.append(evidence)
+        if not evidence and turn["obligation"]["id"] == "inflight":
+            started.set()
+            assert resume.wait(15)
+        if evidence and evidence["message"] == "Invalid":
+            return "not json"
+        judgement = "unknown" if not evidence else (
+            "confirmed" if evidence["message"] == "Passed" else "contradicted")
+        return json.dumps(dict(explanation="Checked the run", evaluation=judgement))
+
+    with provider(root, respond=respond) as (config, _):
+        with host(root, True, configuration=config) as api:
+            api("brain/setup", **SETUP)
+            send(api, "deadline", "Predict success")
+            proposal = dict(objective="Check build", criteria="Tests passed",
+                            prediction="Success", confidence=90, eventId="build",
+                            reviewAt="2020-01-01T00:00:00Z")
+            api("brain/promise", id="deadline", promise=proposal)
+            original = delivered(api, "deadline")
+            assert not original.get("evaluation") and seen == [None]
+        with host(root, True, configuration=config) as api:
+            for _ in range(2):
+                send(api, "build", "Failed", "other")
+            result = settled(api, "deadline", "contradicted")
+            assert result["delivery"] == original["delivery"]
+            assert result["reviewRunId"] == original["reviewRunId"]
+            assert result["reconsiderationRunId"] != original["reviewRunId"]
+            assert len(api("brain/history", conversationId="original")) == 2
+            assert len(seen) == 2 and seen[1]["eventId"] == "build", seen
+            for name in ("Passed", "Withdrawn", "Invalid"):
+                api("brain/promise", id=name, sourceEventId="deadline",
+                    promise=dict(proposal, eventId=name + "-result"))
+                delivered(api, name)
+                if name == "Withdrawn":
+                    api("brain/release", id=name)
+                send(api, name + "-result", name, "other")
+            assert settled(api, "Passed", "confirmed")["delivery"] == " review Passed"
+            send(api, "barrier", "Check")
+            record, = api("brain/promises", id="Withdrawn")
+            assert record["state"] == "released" and not record.get("reconsiderationRunId")
+            record, = api("brain/promises", id="Invalid")
+            assert record["reconsiderationState"] == "failed" and not record.get("evaluation"), record
+            assert len([e for e in seen if e and e["message"] == "Invalid"]) == 2
+
+            # The result arrives while the earlier report is waiting for the model.
+            count = len(seen)
+            api("brain/promise", id="inflight", sourceEventId="deadline",
+                promise=dict(proposal, eventId="received"))
+            try:
+                assert started.wait(15)
+                for _ in range(2):
+                    api("brain/send", eventId="received", conversationId="other", text="Passed")
+            finally:
+                resume.set()
+            item = settled(api, "inflight", "confirmed")
+            assert item["reconsiderationState"] == "handled"
+            assert item["delivery"] == " review inflight"
+            assert len(seen) == count + 2 and seen[-1]["eventId"] == "received"
+
+            # Matching evidence and deadline are both available on the first pass.
+            api("brain/promise", id="together", sourceEventId="deadline",
+                promise=dict(proposal, eventId="received"))
+            item = settled(api, "together", "confirmed")
+            assert not item.get("reconsiderationRunId")
+            assert len(seen) == count + 3
+
+
+def actions(root, profile):
+    import pwd
+
+    class Agent(Scenario):
+        def chat(self, request):
+            last = request["messages"][-1]
+            if last["role"] != "tool":
+                turn = json.loads(last["content"])
+                if turn.get("stage") == "prediction":
+                    observation = turn["obligation"]["observation"]
+                    expected = turn["obligation"]["promise"]["prediction"] == "Success"
+                    passed = observation.get("exitCode", -1) == 0
+                    if observation.get("runId"):
+                        passed = observation["state"] == "completed"
+                    result = "confirmed" if passed == expected else "contradicted"
+                    return dict(role="assistant", content=json.dumps(dict(
+                        evaluation=result, explanation="Checked exit code")))
+            return super().chat(request)
+
+    scenario = Agent()
+    with provider(root, chat=scenario.chat) as (config, _):
+        config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
+                      Brain__HostDirectory=str(root))
+        with host(root, True, configuration=config) as api:
+            api("brain/setup", profile=profile, **SETUP)
+            proposal = dict(id="expect", objective="Build", criteria="Exit zero",
+                            prediction="Success", confidence=95)
+            def predict(**changes):
+                return "orux predict '" + json.dumps(dict(proposal, **changes)) + "' >/dev/null && "
+
+            selected = next(x for x in api("brain/profiles") if x["profile"] == profile)
+            directory = Path(selected["directory"])
+            scenario.commands["try"] = predict() + (
+                "touch ready && while ! test -e go; do sleep .05; done; echo ran > effect")
+            api("brain/send", conversationId="data", eventId="try", text="Try")
+            for _ in range(240):
+                if (directory / "ready").exists():
+                    break
+                time.sleep(.05)
+            try:
+                assert (directory / "ready").exists(), scenario.results
+                before, = api("brain/promises", id="expect")
+                assert before["state"] == "open" and not (directory / "effect").exists()
+            finally:
+                (directory / "go").touch()
+            wait(api, "data", "try")
+            result = settled(api, "expect", "confirmed")
+            assert result["observation"]["callId"] == before["action"]["callId"]
+            assert before["created"] == result["created"] <= result["observed"]
+            scenario.execute(api, "ok", predict(id="good", prediction="Failure") + "true")
+            settled(api, "good", "contradicted")
+            scenario.commands["error"] = predict(id="bad") + "exit 7"
+            send(api, "error", "Fail", "data")
+            assert settled(api, "bad", "contradicted")["observation"]["exitCode"] == 7
+
+            graph = typed_graph("proof", [ret("end", "ports.entry.done")])
+            version = publish(api, graph)["basis"]
+            task = dict(workflow="proof", version=version)
+            api("brain/permit", **task, enabled=True)
+            params = dict(task, key="review", input=dict(value="Test"))
+            command = predict(id="review", key="review") + "orux delegate '" + json.dumps(params) + "'"
+            receipt = json.loads(scenario.execute(api, "submit", command))
+            result = settled(api, "review", "confirmed")
+            assert result["observation"]["runId"] == receipt["runId"] == result["action"]["runId"]
+            assert result["promise"]["action"]["key"] == "review"
+            api("brain/permit", **task, enabled=False)
+            scenario.commands["reject"] = command.replace('"id": "review"', '"id": "deny"')
+            send(api, "reject", "Denied", "data")
+            result = settled(api, "deny", "contradicted")
+            assert result["action"]["state"] == "not_admitted"
+
+
+def interruption(root, admitted):
+    import pwd
+    scenario = Scenario()
+    with provider(root, chat=scenario.chat) as (config, _):
+        config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
+                      Brain__HostDirectory=str(root))
+        with host(root, True, configuration=config) as api:
+            api("brain/setup", profile="host", **SETUP)
+            version = publish(api, typed_graph("job", [ret("end", "ports.entry.done")]))["basis"]
+            permit = dict(workflow="job", version=version)
+            api("brain/permit", **permit, enabled=True)
+            prediction = dict(id="forecast", key="job", objective="Test", criteria="Completed",
+                              prediction="Success", confidence=90)
+            task = dict(permit, key="job", input=dict(value="Test"))
+            pause = "echo once >> ready; sleep 20"
+            invoke = "orux delegate '" + json.dumps(task) + "' >receipt"
+            steps = (invoke, pause) if admitted else (pause, invoke)
+            scenario.commands["submit"] = "set -e; orux predict '" + json.dumps(prediction) + "'; " + "; ".join(steps)
+            message = dict(conversationId="data", eventId="submit", text="Start")
+            api("brain/send", **message)
+            for _ in range(240):
+                if (root / "ready").exists():
+                    break
+                time.sleep(.05)
+            item, = api("brain/promises", id="forecast")
+            assert (root / "ready").exists() and bool(item["action"].get("runId")) == admitted
+        with host(root, True, configuration=config) as api:
+            pending = wait(api, "data", "submit", "uncertain")
+            assert api("brain/send", **message)["runId"] == pending["runId"]
+            result, = api("brain/promises", id="forecast")
+            assert result["created"] == item["created"]
+            children = api("brain/subscriptions", conversationId="data")
+            assert len(children) == int(admitted)
+            if admitted:
+                receipt = json.loads((root / "receipt").read_text())
+                assert receipt["runId"] == children[0]["runId"] == result["action"]["runId"]
+            else:
+                assert result["action"]["state"] == "uncertain", result
+                assert not result.get("evaluation")
+            assert (root / "ready").read_text() == "once\n"
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        late(Path(folder))
+    if sys.platform == "linux" and os.getuid():
+        with tempfile.TemporaryDirectory() as folder:
+            actions(Path(folder), "host")
+        for accepted in (False, True):
+            with tempfile.TemporaryDirectory() as folder:
+                interruption(Path(folder), accepted)

@@ -12,6 +12,9 @@ def upgrade(state, previous):
         api("brain/setup", identity="Maintainer", model="default", instructions="Coordinate")
         draft = api("workflow/manage/get", id="orux-brain")["draft"]
         design = dict(draft["design"], title="Operator edits")
+        reason = next(row for row in design["rows"] if row["id"] == "reason")
+        reason.pop("brainShell", None)
+        reason["instructions"] = "Respond in short sentences."
         version = publish(api, design, draft["revision"])["basis"]
         api("brain/activate", workflow="orux-brain", version=version)
         api("brain/send", conversationId="before", eventId="before",
@@ -24,9 +27,12 @@ def upgrade(state, previous):
         draft = api("workflow/manage/get", id="orux-brain")["draft"]
         assert draft["design"]["title"] == "Operator edits"
         assert not any(r.get("brainShell") for r in draft["design"]["rows"])
+        old = next(row for row in draft["design"]["rows"] if row["id"] == "reason")
+        assert old["instructions"] == "Respond in short sentences."
         template = api("brain/template")
         template["title"] = draft["design"]["title"]
         assert any(r.get("brainShell") for r in template["rows"])
+        assert any("orux predict" in row.get("instructions", "") for row in template["rows"])
         current = publish(api, template, draft["revision"])["basis"]
         assert api("brain/activate", workflow="orux-brain", version=current)["profile"] == "none"
         assert api("brain/profile", profile="sandbox")["version"] == current

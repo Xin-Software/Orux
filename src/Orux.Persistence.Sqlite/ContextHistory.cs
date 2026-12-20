@@ -29,7 +29,8 @@ public sealed partial class RunStore
         string id,
         long after = 0,
         bool archive = false,
-        bool pendingOnly = false
+        bool pendingOnly = false,
+        BrainReceipt? current = null
     )
     {
         lock (writer.Sync)
@@ -50,7 +51,7 @@ public sealed partial class RunStore
                 ),
                 id,
                 archive
-            ).SingleOrDefault() ?? throw new ApiError(404, "unknown_context");
+            ).SingleOrDefault() ?? NewSubject(id, current);
             List<Observation> rows = writer.Rows(
                 """
                 SELECT e.seq,e.event,b.message,b.reply,e.processed,e.archived,b.run
@@ -82,6 +83,50 @@ public sealed partial class RunStore
         }
     }
 
+    private HistoryPage NewSubject(string id, BrainReceipt? item)
+    {
+        if (item == null || !SelectedSubject(item, id))
+            throw new ApiError(404, "unknown_context");
+        long revision = writer.Scalar(
+            "SELECT revision FROM working_memory WHERE id=$0",
+            id
+        ) as long? ?? 0;
+        return new(id, RouteFocus(item).Objective, revision, "new", "", [], false);
+    }
+
+    private bool SelectedSubject(BrainReceipt item, string id) =>
+        writer.Scalar(
+            """
+            SELECT 1 FROM focus_pins JOIN brain_inbox USING(event)
+            JOIN brain_decisions USING(run)
+            WHERE event=$0 AND focus=$1 AND selected_run=run AND run=$2 AND state='running'
+                AND archived=0 AND evaluated=0
+            """,
+            item.EventId,
+            id,
+            item.RunId
+        ) != null;
+
+    internal object? CurrentExperience(BrainReceipt item, HistoryPage page)
+    {
+        lock (writer.Sync)
+        {
+            if (page.More || page.Turns.Length >= 32 || !SelectedSubject(item, page.Id))
+                return null;
+            BrainDisposition decision = BrainDisposition.Read(Decision(item)!);
+            return new
+            {
+                item.EventId,
+                item.RunId,
+                contextId = page.Id,
+                message = item.Text,
+                proposedReply = decision.Reply,
+                decision,
+                item.Sources,
+            };
+        }
+    }
+
     internal object ReviewFocus(Replacement replacement) => writer.Write(
         () =>
         {
@@ -91,16 +136,14 @@ public sealed partial class RunStore
     );
 
     // The caller commits learning and replacement in the same write transaction.
-    private void ReplaceFocus(Replacement replacement, string? activeEvent = null)
+    private void ReplaceFocus(Replacement replacement, BrainReceipt? active = null)
     {
         (string id, long expected, string level, string summary, string[] events) = replacement;
-        VerifyReplacement(id, expected, activeEvent);
-        if (level is not ("reduced" or "condensed" or "retired"))
-            throw new ApiError(422, "invalid_representation");
-        if (summary.Length > 4096 || summary.Contains('\0')
-            || (level != "retired" && string.IsNullOrWhiteSpace(summary)))
-            throw new ApiError(422, "invalid_representation");
-        Catalog.Secrets.Reject(summary);
+        bool includesCurrent = active != null && events.LastOrDefault() == active.EventId;
+        if (includesCurrent)
+            CheckpointExperience(active!, id);
+        VerifyReplacement(id, expected, active?.EventId);
+        ValidateRepresentation(level, summary);
         List<string> pending = writer.Rows(
             """
             SELECT event FROM focus_episodes WHERE focus=$0 AND processed=0 AND archived=0
@@ -109,6 +152,8 @@ public sealed partial class RunStore
             r => r.GetString(0),
             id
         );
+        if (includesCurrent)
+            pending.Add(active!.EventId);
         if (events.Length > 32 || !pending.Take(events.Length).SequenceEqual(events))
             throw new ApiError(409, "invalid_checkpoint");
         if (pending.Count > events.Length && (level != "reduced" || events.Length == 0))
@@ -128,14 +173,57 @@ public sealed partial class RunStore
         VerifyDetailLimit();
     }
 
+    private void ValidateRepresentation(string level, string summary)
+    {
+        if (level is not ("reduced" or "condensed" or "retired"))
+            throw new ApiError(422, "invalid_representation");
+        if (summary.Length > 4096 || summary.Contains('\0')
+            || (level != "retired" && string.IsNullOrWhiteSpace(summary)))
+            throw new ApiError(422, "invalid_representation");
+        Catalog.Secrets.Reject(summary);
+    }
+
+    // Carry the checkpoint across recovery without recording a proposal as a settled reply.
+    private void CheckpointExperience(BrainReceipt item, string id)
+    {
+        if (!SelectedSubject(item, id))
+            throw new ApiError(409, "invalid_checkpoint");
+        if (!ProcedureCommitted(item.RunId!))
+        {
+            writer.Exec("SAVEPOINT check_disposition");
+            ApplyCommitments(item, BrainDisposition.Read(Decision(item)!));
+            writer.Exec("ROLLBACK TO check_disposition; RELEASE check_disposition");
+        }
+        writer.Exec(
+            """
+            UPDATE focus_pins SET evaluated=1 WHERE event=$0;
+            INSERT INTO working_memory VALUES($1,$2,0,'detailed',0,$3,0,'')
+            ON CONFLICT(id) DO UPDATE SET objective=$2,level='detailed',cue='',visits=0
+                WHERE level='retired'
+            """,
+            item.EventId,
+            id,
+            RouteFocus(item).Objective,
+            Now()
+        );
+    }
+
     private void VerifyDetailLimit()
     {
         AttentionLimit limits = LimitsForAttention();
-        if (writer.Scalar(
-            "SELECT sum(size) FROM focus_usage WHERE level!='retired'"
-        ) is long size && size > limits.DetailBytes)
+        if (OverCapacity(limits))
             throw new ApiError(409, "attention_capacity");
     }
+
+    private bool OverCapacity(AttentionLimit limits) =>
+        writer.Scalar(
+            """
+            SELECT 1 FROM (SELECT count(*) AS n,sum(size) AS bytes FROM focus_usage
+                WHERE level!='retired') WHERE n>$0 OR bytes>$1
+            """,
+            limits.Contexts,
+            limits.DetailBytes
+        ) != null;
 
     private void VerifyReplacement(string id, long expected, string? activeEvent = null)
     {

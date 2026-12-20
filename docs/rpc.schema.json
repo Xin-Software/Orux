@@ -20,6 +20,42 @@
     }
   ],
   "$defs": {
+    "PredictionStatus": {
+      "description": "Additional fields on brain/promises records. Internal review never replaces the original delivery.",
+      "type": "object",
+      "properties": {
+        "reviewState": {"type": ["string", "null"]},
+        "reviewRunId": {"type": ["string", "null"]},
+        "delivery": {"type": ["string", "null"]},
+        "reconsiderationState": {"type": ["string", "null"]},
+        "reconsiderationRunId": {"type": ["string", "null"]},
+        "evaluation": {"enum": ["confirmed", "contradicted", null]},
+        "action": {
+          "type": ["object", "null"],
+          "properties": {
+            "callId": {"type": "string"},
+            "key": {"type": ["string", "null"]},
+            "runId": {"type": ["string", "null"]},
+            "state": {"type": "string"}
+          },
+          "required": ["callId", "state"]
+        }
+      }
+    },
+    "CommandPrediction": {
+      "description": "Parameters for predict through the scoped Shell transport only.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "pattern": "^[!-~]{1,128}$"},
+        "key": {"type": "string", "pattern": "^[!-~]{1,128}$"},
+        "objective": {"type": "string", "minLength": 1, "maxLength": 512},
+        "criteria": {"type": "string", "minLength": 1, "maxLength": 512},
+        "prediction": {"type": "string", "minLength": 1, "maxLength": 512},
+        "confidence": {"type": "integer", "minimum": 0, "maximum": 100}
+      },
+      "required": ["id", "objective", "criteria", "prediction", "confidence"],
+      "additionalProperties": false
+    },
     "request": {
       "type": "object",
       "properties": {

@@ -36,7 +36,8 @@ public sealed partial class RunStore
             );
             CREATE TABLE IF NOT EXISTS focus_pins(
                 event TEXT PRIMARY KEY REFERENCES brain_inbox(event),focus TEXT,objective TEXT,
-                selected_run TEXT,routed INTEGER DEFAULT 0,archived INTEGER DEFAULT 0
+                selected_run TEXT,routed INTEGER DEFAULT 0,archived INTEGER DEFAULT 0,
+                evaluated INTEGER DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS followup_subjects(
                 work TEXT PRIMARY KEY,source TEXT NOT NULL REFERENCES brain_origins(run),
@@ -80,6 +81,10 @@ public sealed partial class RunStore
                     """
                 )
             );
+        if (writer.Scalar(
+            "SELECT 1 FROM pragma_table_info('focus_pins') WHERE name='evaluated'"
+        ) == null)
+            writer.Exec("ALTER TABLE focus_pins ADD COLUMN evaluated INTEGER DEFAULT 0");
         // Legacy excerpts were mechanical. They never establish learning checkpoints.
         if (writer.Scalar(
             "SELECT 1 FROM pragma_table_info('focus_episodes') WHERE name='archived'"
@@ -126,7 +131,7 @@ public sealed partial class RunStore
             return writer.Rows(
                 """
                 SELECT id,objective,revision,level,size,cue,visits,last_use,
-                    (SELECT max(seq) FROM focus_episodes)-activity,
+                    (SELECT coalesce(max(seq),0) FROM focus_episodes)-activity,
                     (SELECT count(*) FROM focus_episodes
                         WHERE focus=id AND processed=0 AND archived=0)
                 FROM focus_usage WHERE level!='retired' ORDER BY activity DESC
@@ -332,14 +337,18 @@ public sealed partial class RunStore
         // Allocate in settlement order. Arrival order can differ after a deferral.
         writer.Exec(
             """
-            INSERT INTO focus_episodes(event,focus,seq,detail,accessed,archived)
+            INSERT INTO focus_episodes(event,focus,seq,detail,accessed,archived,processed)
             SELECT event,$1,(SELECT coalesce(max(seq),0)+1 FROM focus_episodes),
-                CASE WHEN archived THEN 0 ELSE octet_length(message)+octet_length($2) END,
-                $3,archived FROM brain_inbox JOIN focus_pins USING(event) WHERE event=$0;
+                CASE WHEN archived OR evaluated THEN 0 ELSE octet_length(message)
+                    +octet_length($2) END,
+                $3,archived,evaluated FROM brain_inbox JOIN focus_pins USING(event)
+            WHERE event=$0;
             INSERT INTO working_memory
             SELECT focus,$4,1,'detailed',1,accessed,seq,'' FROM focus_episodes
             WHERE event=$0 AND archived=0
-            ON CONFLICT(id) DO UPDATE SET revision=revision+1,level='detailed',
+            ON CONFLICT(id) DO UPDATE SET revision=revision+1,
+                level=CASE WHEN (SELECT processed FROM focus_episodes WHERE event=$0)
+                    THEN level ELSE 'detailed' END,
                 visits=CASE WHEN level='retired' THEN 1 ELSE visits+1 END,
                 last_use=$3,activity=excluded.activity,
                 cue=CASE WHEN level='retired' THEN '' ELSE cue END,
@@ -357,14 +366,7 @@ public sealed partial class RunStore
     private void FitAttention(string? current, bool emergency = true)
     {
         AttentionLimit limits = LimitsForAttention();
-        while (writer.Scalar(
-            """
-            SELECT 1 FROM (SELECT count(*) AS n,sum(size) AS bytes FROM focus_usage
-                WHERE level!='retired') WHERE n>$0 OR bytes>$1
-            """,
-            limits.Contexts,
-            limits.DetailBytes
-        ) != null)
+        while (OverCapacity(limits))
         {
             if (!emergency)
                 throw new ApiError(409, "attention_capacity");
@@ -445,7 +447,7 @@ public sealed partial class RunStore
                     objective=(SELECT objective FROM working_memory WHERE id=$0)
                 WHERE focus=$0 AND archived=0 AND event IN (
                     SELECT event FROM brain_inbox JOIN brain_decisions USING(run)
-                    WHERE state='deferred' AND selected_run=run
+                    WHERE state IN ('deferred','running') AND selected_run=run
                 );
                 DELETE FROM focus_pins WHERE focus=$0 AND archived=0 AND event IN
                     (SELECT event FROM brain_inbox WHERE state IN ('queued','deferred'));

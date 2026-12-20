@@ -250,6 +250,38 @@ The harness uses GPT-6-Luna with low reasoning, a 768-token output cap and the p
 It uses the Responses API for tool turns because Chat Completions rejects this combination.
 Each profile gets three trials. The report separates command execution, settlement and exact answer matching.
 
+### Check recovery and learning
+
+Build the Debug AI host before running these tests on a non-root Linux account.
+
+```sh
+python3 tests/brain_recovery.py
+python3 tests/forecast_reviews.py
+python3 tests/experience.py
+python3 tests/learning_loop.py
+```
+
+The last test runs native Host and offline Sandbox commands.
+It chooses a random local profile for a synthetic package installer.
+A wrong choice fails and the process output identifies the required setting.
+The test checks timestamps, source IDs, document revisions and the first action after retirement and restart.
+A clean installation receives the same job.
+The test then checks revision after the installation requirement changes.
+
+After packaging on Linux x64, run `bash tests/brain_host_accounts.sh`.
+Rootless Podman builds a disposable Ubuntu image with sudo.
+The image build requires package downloads.
+The test disables networking before it checks separate service and execution accounts.
+
+For live judgement, supply `ORUX_TESTING_OPENAI_KEY` as above.
+Run `python3 tests/learning_loop.py --live` for three trials per profile.
+Add `--explicit-command` to name the executable in the task without specifying the correct setting.
+Both use the same Luna settings as the command evaluation.
+The harness rejects commands outside its restricted fixture syntax.
+Review rejected commands, forecast timing, corrections, learned sources and control results separately.
+A recall miss indicates that the model received documents and did not complete the first attempt successfully.
+A failed check returns a nonzero exit code.
+
 ## Evaluate model judgement
 
 Run the scripted checks first. They use the running service, synthetic messages and a local fixture for embeddings.

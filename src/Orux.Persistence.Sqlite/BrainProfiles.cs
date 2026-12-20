@@ -43,6 +43,16 @@ public sealed partial class RunStore
         return name;
     }
 
+    private bool MatchesProfile(BrainRevision brain, string name)
+    {
+        if (SessionProfile(brain) != name)
+            return false;
+        return name == "none" || RequireProfile(name).Revision == writer.Scalar(
+            "SELECT revision FROM session_environments WHERE session=$0",
+            brain.SessionId
+        ) as string;
+    }
+
     private void PinProfile(string session, string name)
     {
         if (name == "none")
@@ -62,6 +72,8 @@ public sealed partial class RunStore
             {
                 BrainConfig config = RequireBrain();
                 BrainRevision current = config.Active;
+                if (MatchesProfile(current, name))
+                    return 0;
                 BrainRevision next = PinBrain(current.Workflow, current.Version, name);
                 return StoreBrain(config with { Active = next });
             }

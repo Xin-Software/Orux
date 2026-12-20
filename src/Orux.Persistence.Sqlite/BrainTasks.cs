@@ -115,32 +115,44 @@ public sealed partial class RunStore
             return Permits(RequireBrain().Active.Version, offset);
     }
 
-    private object DiscoverTasks(string brain, long offset)
+    private object DiscoverTasks(string brain, long offset) =>
+        EligibleTasks(brain).Skip((int)Math.Min(offset, int.MaxValue)).Take(8).ToList();
+
+    private IEnumerable<object> EligibleTasks(string brain)
     {
-        List<object> results = [];
-        foreach (TaskPermit permit in Permits(brain, offset))
+        for (long cursor = 0; ; cursor += 8)
         {
-            try
+            List<TaskPermit> page = Permits(brain, cursor);
+            foreach (TaskPermit permit in page)
             {
-                CallableWorkflow target = TaskTarget(permit.Workflow, permit.Version);
-                if (!permit.Expired && TaskRevision(permit.Environment) == permit.Revision)
-                    results.Add(
-                        new
-                        {
-                            permit.Workflow,
-                            permit.Version,
-                            permit.Environment,
-                            target.Description,
-                            input = target.Input.Schema(),
-                        }
-                    );
+                if (AvailableTask(permit) is { } target)
+                    yield return new
+                    {
+                        permit.Workflow,
+                        permit.Version,
+                        permit.Environment,
+                        target.Description,
+                        input = target.Input.Schema(),
+                    };
             }
-            catch (ApiError)
-            {
-                // A disabled workflow or removed environment cannot receive new work.
-            }
+            if (page.Count < 8)
+                yield break;
         }
-        return results;
+    }
+
+    private CallableWorkflow? AvailableTask(TaskPermit permit)
+    {
+        try
+        {
+            if (permit.Expired || TaskRevision(permit.Environment) != permit.Revision)
+                return null;
+            return TaskTarget(permit.Workflow, permit.Version);
+        }
+        catch (ApiError)
+        {
+            // Disabled workflows and removed environments cannot receive new work.
+            return null;
+        }
     }
 
     private object RequestTask(string run, string brain, JsonElement data)
@@ -150,10 +162,8 @@ public sealed partial class RunStore
         string version = Argument(data, "version");
         string key = Fields.Key(Argument(data, "key"));
         TaskPermit permit = Permits(brain, 0, version).SingleOrDefault() ?? throw Denied();
-        if (permit.Workflow != workflow || permit.Expired
-            || permit.Revision != TaskRevision(permit.Environment))
+        if (permit.Workflow != workflow || AvailableTask(permit) is not { } target)
             throw Denied();
-        CallableWorkflow target = TaskTarget(workflow, version);
         JsonElement input = data.GetProperty("input");
         Fields.Object(input, "value");
         string value = target.Input.Encode(input.GetProperty("value"));

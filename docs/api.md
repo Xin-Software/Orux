@@ -27,9 +27,9 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | brain/template | {} | Current [default workflow design](brain.md) with the installed model settings |
 | brain/authority | version, optional grantId | [Bind or clear publication authority](managed-publication.md#let-the-brain-improve-a-procedure) for the active brain version. |
 | brain/activate | workflow, version | Active revision and recovery targets |
-| brain/restore | target (default, previous or current) | Enabled configuration |
+| brain/restore | target (default, previous or current) | Enabled configuration. Restore retains the effective execution profile and checks its revision. |
 | brain/send | conversationId, eventId, text, optional remember | Durable receipt. Reuse the same event ID and payload on retry. |
-| brain/history | conversationId, optional eventId, optional operator-only [grantId](grants.md#approve-a-brain-for-beax) | Recent receipts, replies, run IDs and evidence |
+| brain/history | conversationId, optional eventId, optional operator-only [grantId](grants.md#approve-a-brain-for-beax) | Recent receipts, replies, run IDs and evidence. The conversation excludes internal reconsiderations. |
 | brain/reconcile | runId | Recheck current workflow events for existing subscribers. |
 | brain/subscribe | runId, conversationId | Subscribe an operator conversation to a [delegated workflow](workflow-invocation.md#delegate-a-workflow). Repeat to reconcile current events. |
 | brain/subscriptions | conversationId | Latest 256 delegated executions with status, parent, session and workflow revision |
@@ -40,7 +40,7 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | brain/context-history | contextId, optional after and archive | Up to 32 original turns in processing order. Pass the last seq as after when more is true. Set archive to true to include retired generations. |
 | brain/replace | contextId, expectedRevision, level, summary, events | Replace the cue and checkpoint consecutive unevaluated event IDs in processing order. Use reduced for partial batches. Condensed and retired require all remaining events. |
 | brain/consolidate, brain/beliefs, brain/review-belief | [Learning parameters](learning.md) | Evidence, proposed beliefs and review decisions |
-| brain/promise, brain/promises, brain/release, brain/evaluate | [Commitment parameters](commitments.md) | Follow-up records and prediction outcomes. Use `confirmed` or `contradicted` for `brain/evaluate`. |
+| brain/promise, brain/promises, brain/release, brain/evaluate | [Commitment parameters](commitments.md) | Follow-up records and [prediction outcomes](rpc.schema.json#/$defs/PredictionStatus). Use `confirmed` or `contradicted` for `brain/evaluate`. |
 | document/define, document/type | [Document definitions](documents.md) | Versioned document schema and index settings |
 | document/save, document/migrate, document/read, document/forget | [Document operations](documents.md) | Document revision or removal receipt |
 | document/search, document/recall | query, optional semantic, follow, personal and name for search | Matching evidence |

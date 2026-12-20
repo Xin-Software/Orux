@@ -398,6 +398,23 @@ public sealed partial class RunStore : IWorkflowInvocations
         }
         );
 
+    private static object AcceptedTask(
+        string runId,
+        string parent,
+        string sessionId,
+        string? parentSessionId,
+        string version
+    ) => new
+    {
+        status = "accepted",
+        runId,
+        sessionId,
+        parent,
+        parentSessionId,
+        version,
+        correlationId = runId,
+    };
+
     private Invocation AdmissionReceipt(Invocation receipt)
     {
         string output = writer.Rows(
@@ -405,16 +422,13 @@ public sealed partial class RunStore : IWorkflowInvocations
             SELECT c.session,p.session,c.version FROM runs c JOIN runs p ON p.id=$1 WHERE c.id=$0
             """,
             r => JsonSerializer.Serialize(
-                new
-                {
-                    status = "accepted",
-                    runId = receipt.Child,
-                    sessionId = r.GetString(0),
-                    parent = receipt.Parent,
-                    parentSessionId = Text(r, 1),
-                    version = r.GetString(2),
-                    correlationId = receipt.Child,
-                }
+                AcceptedTask(
+                    receipt.Child,
+                    receipt.Parent,
+                    r.GetString(0),
+                    Text(r, 1),
+                    r.GetString(2)
+                )
             ),
             receipt.Child,
             receipt.Parent

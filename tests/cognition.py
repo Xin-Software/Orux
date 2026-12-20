@@ -260,6 +260,8 @@ def pressure(state):
             return json.dumps(choice)
         if turn.get("stage") == "reflection":
             page = turn["context"]
+            assert turn["current"] is None and turn["explanation"] is None
+            assert [t["eventId"] for t in turn["observations"]["items"]] == ["second"]
             assert page["id"] == "temporary" and page["turns"][0]["message"] == "All complete"
             return json.dumps(dict(contextId=page["id"], expectedRevision=page["revision"],
                 level="retired", events=["second"], summary="Completed", learning=[]))
@@ -427,3 +429,131 @@ if __name__ == "__main__":
     if binary := os.environ.get("ORUX_PREVIOUS_AI"):
         with tempfile.TemporaryDirectory() as folder:
             adopt_template(Path(folder), Path(binary).resolve())
+
+
+def reflect_current(state):
+    reflections = []
+    later = []
+
+    def respond(turn):
+        if turn.get("stage") == "attention":
+            if turn["eventId"] == "omit":
+                return '{"contextId":"deployment","retain":false}'
+            return "{}"
+        if turn.get("stage") == "reflection":
+            reflections.append(turn)
+            page = turn["context"]
+            if turn["current"] is None:
+                return "No summary"
+            event = turn["current"]["eventId"]
+            discovery = dict(name="schedule", version=1, payload={"day": "Wednesday"},
+                definition=dict(name="schedule", version=1, schema=dict(type="object",
+                    properties={"day": {"type": "string"}}, required=["day"])))
+            return json.dumps(dict(contextId="deployment", expectedRevision=page["revision"],
+                events=[event], level="retired" if event == "correct" else "condensed",
+                summary=turn["current"]["message"], learning=[discovery] if event == "correct" else []))
+        if turn["eventId"] == "new":
+            later.append(turn["history"])
+            return "Ready"
+        decision = dict(disposition="handled", reply="Agreed", reflect="deployment")
+        if turn["eventId"] == "correct":
+            decision["obligations"] = [dict(id="deploy", kind="intention", objective="Deploy",
+                criteria="Check result", reviewAt="2099-01-01T00:00:00Z")]
+        return json.dumps(decision)
+
+    with provider(state, respond=respond) as (config, _):
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", identity="Atlas", instructions="Coordinate.", model="check")
+            send(api, "first", "deployment", "Deploy Friday")
+            assert reflections and reflections[0]["current"]["proposedReply"] == "Agreed"
+            assert reflections[0]["context"]["revision"] == 0
+            assert api("brain/contexts")[0]["pending"] == 0
+            send(api, "correct", "deployment", "Correction. Deploy Wednesday")
+            assert reflections[-1]["context"]["turns"] == []
+            assert reflections[-1]["current"]["message"] == "Correction. Deploy Wednesday"
+            assert not api("brain/contexts")
+        with host(state, True, configuration=config) as api:
+            archive = api("brain/context-history", contextId="deployment", archive=True)
+            assert archive["cue"] == "Correction. Deploy Wednesday"
+            assert [t["eventId"] for t in archive["turns"]] == ["first", "correct"]
+            assert all(t["archived"] and t["evaluated"] for t in archive["turns"])
+            lesson, = api("document/search", query="Wednesday")["items"]
+            assert lesson["evidenceEvents"] == ["correct"]
+            assert api("brain/promises", id="deploy")[0]["state"] == "open"
+            send(api, "new", "deployment", "Plant tomatoes")
+            assert not later[-1]["turns"] and not later[-1]["cue"]
+            send(api, "omit", "deployment", "Discard private note")
+            assert reflections[-1]["current"] is None
+            assert "Discard private note" not in json.dumps(reflections[-1])
+            retained = api("brain/context-history", contextId="deployment")["turns"]
+            assert [t["eventId"] for t in retained] == ["new"]
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        reflect_current(Path(folder))
+
+
+def operational_evidence(state):
+    import pwd
+    import os
+
+    reflections = []
+    attempts = ["echo wrong-format; exit 1", "echo wrong-region; exit 2",
+                "echo corrected-region-north; printf '%03000d' 1"]
+
+    def chat(request):
+        messages = request["messages"]
+        if messages[-1]["role"] != "tool":
+            turn = json.loads(messages[-1]["content"])
+            if turn.get("stage") == "attention":
+                return dict(role="assistant", content="{}")
+            if turn.get("stage") == "reflection":
+                reflections.append(turn)
+                return dict(role="assistant", content="invalid")
+            if turn["eventId"] == "private":
+                return dict(role="assistant", content="Unrelated")
+            if turn["eventId"] == "after":
+                return dict(role="assistant", content=json.dumps(dict(
+                    disposition="handled", reply="Checking", reflect="job")))
+        index = sum(m["role"] == "tool" for m in messages)
+        if index == len(attempts):
+            return dict(role="assistant", content=json.dumps(dict(
+                disposition="handled", reply="Passed", reflect="job")))
+        call = dict(name="shell", arguments=json.dumps(dict(command=attempts[index])))
+        return dict(role="assistant", tool_calls=[
+            dict(id="attempt" + str(index), type="function", function=call)])
+
+    with provider(state, chat=chat) as (config, _):
+        config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
+                      Brain__HostDirectory=str(state))
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", identity="Atlas", instructions="Coordinate.", model="check", profile="host")
+            private = send(api, "private", "private", "unrelated discussion")
+            result = send(api, "attempts", "job", "Test location")
+            assert result["reply"] == "Passed"
+            assert private["runId"] not in json.dumps(reflections)
+            run, = reflections[0]["observations"]["items"]
+            assert run["runId"] == result["runId"]
+            calls = run["tools"]
+            assert [c["exitCode"] for c in calls] == [1, 2, 0], calls
+            assert "wrong-region" in calls[1]["excerpt"], calls
+            assert "corrected-region-north" in calls[2]["artifact"]["excerpt"]
+            assert calls[2]["artifact"]["truncated"]
+            receipts = api("execution/tools", executionId=result["runId"])["items"]
+            assert [c["id"] for c in receipts] == [c["id"] for c in calls]
+            api("execution/expire-evidence", executionId=result["runId"])
+            send(api, "after", "job", "Review prior attempts")
+            prior = reflections[-1]["observations"]["items"][-1]
+            assert prior["runId"] == result["runId"]
+            assert [c["exitCode"] for c in prior["tools"]] == [1, 2, 0]
+            assert all(c["availability"] == "expired" and not c["excerpt"] and not c["artifact"]
+                       for c in prior["tools"])
+
+
+if __name__ == "__main__":
+    import os
+    import sys
+    if sys.platform == "linux" and os.getuid() != 0:
+        with tempfile.TemporaryDirectory() as folder:
+            operational_evidence(Path(folder))

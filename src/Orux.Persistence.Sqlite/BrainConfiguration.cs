@@ -315,7 +315,7 @@ public sealed partial class RunStore
                 if (!Catalog.Known(revision.Version))
                     throw new ApiError(409, "brain_unavailable");
                 string name = CurrentProfile(config.Active);
-                if (SessionProfile(revision) != name)
+                if (!MatchesProfile(revision, name))
                     revision = PinBrain(revision.Workflow, revision.Version, name);
                 return StoreBrain(
                     config with { Active = revision, Enabled = true, Failures = 0 }
