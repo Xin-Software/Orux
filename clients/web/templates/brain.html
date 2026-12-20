@@ -1,0 +1,71 @@
+{{ define "brain" }}
+<section id="brain" data-conversation="{{ .Heading }}">
+  <p role="alert" class="alert" hidden></p>
+  {{ if not .Detail.configured }}
+  <form id="brain-setup" class="panelbox" method="post">
+    <h2>Set up your agent</h2>
+    <p>All operators share one identity. Setup publishes the editable orux-brain workflow without tools or Shell access.</p>
+    <label>Identity<input name="identity" required maxlength="96" placeholder="Atlas"></label>
+    <label>Instructions<textarea name="instructions" required maxlength="2048" placeholder="Coordinate incident reviews."></textarea></label>
+    <div class="columns2">
+      <label>Provider ID<input name="provider" maxlength="128" placeholder="Server default"></label>
+      <label>Model<input name="model" required maxlength="256" value="default"></label>
+      <label>Recent turns per conversation<input name="historyLimit" required type="number" min="0" max="16" value="6"></label>
+      <label>Memories per message<input name="recallLimit" required type="number" min="0" max="8" value="3"></label>
+    </div>
+    <p class="muted">The model can receive matching operator memories from other conversations. Set memories to zero to stop recall.</p>
+    <button class="primary" disabled>Set up brain</button>
+  </form>
+  {{ else }}
+  {{ if .OperatorMemory }}{{ template "memory" . }}{{ end }}
+  <div class="split">
+    <aside class="panelbox">
+      <h2>Conversations</h2>
+      <a href="{{ .Base }}/brain" class="primary">New conversation</a>
+      <nav aria-label="Recent conversations">
+      {{ range .Detail.conversations }}
+        <a class="listrow" href="{{ $.Base }}/brain?id={{ .conversationId }}" {{ if eq .conversationId $.Heading }}aria-current="page"{{ end }}>{{ .title }}</a>
+      {{ end }}
+      </nav>
+    </aside>
+    <div class="panelbox">
+      <div class="tools">
+        <h2>{{ .Detail.identity }}</h2>
+        {{ if .OperatorMemory }}<button disabled data-session-dialog="memory" aria-haspopup="dialog">Operator memory</button>{{ end }}
+      </div>
+      {{ if not .Detail.enabled }}<p class="alert">The brain is disabled. Open recovery controls to resume.</p>{{ end }}
+      <details>
+        <summary>Workflow and recovery · {{ .Detail.workflow }}</summary>
+        <p class="literal">{{ .Detail.instructions }}</p>
+        <p>Setup · {{ or .Detail.provider "Server default" }} / {{ .Detail.model }} · {{ .Detail.historyLimit }} recent turns · {{ .Detail.recallLimit }} memories</p>
+        <p>Active version · <code>{{ .Detail.version }}</code></p>
+        <p>Failures · {{ .Detail.failures }}</p>
+        <div class="tools">
+          {{ if .Detail.enabled }}<button data-action="disable">Disable brain</button>
+          {{ else }}<button data-action="current">Resume current</button>{{ end }}
+          {{ if .Detail.previousVersion }}<button data-action="previous" title="{{ .Detail.previousVersion }}">Restore previous</button>{{ end }}
+          <button data-action="default" title="{{ .Detail.defaultVersion }}">Restore default</button>
+        </div>
+        {{ if .Author }}
+        <a href="{{ .Base }}/workflows?id={{ .Detail.workflow }}">Open workflow designer</a>
+        <form id="brain-activate" method="post">
+          <label>Published workflow ID<input name="workflow" required maxlength="64" value="{{ .Detail.workflow }}"></label>
+          <button disabled>Review published version</button>
+        </form>
+        {{ end }}
+      </details>
+      <div id="brain-history" aria-live="polite" aria-label="Conversation history" role="log"></div>
+      {{ if .Detail.enabled }}
+      <form id="brain-send" method="post">
+        <label>Message<textarea name="text" required maxlength="8192" rows="3"></textarea></label>
+        <div class="tools">
+          <label><input type="checkbox" name="remember"> Remember this message across conversations</label>
+          <button class="primary" disabled>Send</button>
+        </div>
+      </form>
+      {{ end }}
+    </div>
+  </div>
+  {{ end }}
+</section>
+{{ end }}

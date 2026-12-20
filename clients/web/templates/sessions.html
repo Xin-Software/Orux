@@ -139,7 +139,7 @@
       <h2 id="memory-title">Operator memory</h2>
       <button data-close-session>Close</button>
     </header>
-    <p>All connected operators can see these notes. Workflows only receive text you send.</p>
+    <p>All connected operators can see these notes. {{ if .Brain }}The brain can recall matching notes automatically.{{ else }}Workflows only receive text you send.{{ end }}</p>
     <p role="alert"></p>
     <form data-edit hidden>
       <label>Memory text<textarea required maxlength="2048" rows="4"></textarea></label>

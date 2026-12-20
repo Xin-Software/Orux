@@ -378,3 +378,12 @@ main:has(.session-history) > .heading h1 { font-size: clamp(1.25rem, 2vw, 1.625r
 #memory [data-search] label { flex: 1; margin: 0; }
 #memory [data-results] article { margin-top: .75rem; overflow-wrap: anywhere; }
 #memory [data-results] button { margin: .5rem .5rem 0 0; }
+
+#brain-setup { max-width: 44rem; margin: auto; }
+#brain .tools { flex-wrap: wrap; justify-content: space-between; }
+#brain .tools h2 { margin: 0; }
+#brain details, #brain details .tools, #brain-setup .muted { margin-block: .75rem; }
+#brain aside nav, #brain-history { max-height: 44dvh; overflow: auto; }
+#brain aside a[aria-current] { padding-inline: .5rem; border-left: 3px solid var(--brand); }
+#brain-history section { background: var(--wash); margin: .75rem 0; padding: .75rem; }
+#brain-history a { margin-right: .75rem; }
