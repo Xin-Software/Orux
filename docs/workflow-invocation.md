@@ -25,10 +25,14 @@ Select **Inherit environment** to request the parent environment.
 Orux checks resource grants before admission.
 All calls and delegations share the initiating run’s inference, tool, activity and invocation limits.
 
+![The Delegate workflow assignment uses the named agenda-review session.](images/delegate-workflow.png)
+
 For **Managed Agent** or **Custom Agent**, enable **Independent child session** on a callable assignment.
 Select **Delegate workflow and return receipt**.
 The model receives the acceptance receipt as a tool result.
 Existing assignments continue to wait for a result.
+
+![The Managed Agent assignment enables an independent child session and returns a delegation receipt.](images/agent-delegation.png)
 
 ### Monitor delegated work
 
