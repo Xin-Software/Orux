@@ -61,6 +61,7 @@ public static class CommandVariables
 internal sealed class CommandEnvironment
 {
     private ProtectedValues? masking;
+    internal string? Token { private get; set; }
 
     internal async Task<Dictionary<string, string>> Load(
         string? state,
@@ -76,6 +77,8 @@ internal sealed class CommandEnvironment
         {
             Dictionary<string, CommandVariable> variables =
                 CommandVariables.Read(state, environment.Id);
+            if (shell && Token != null)
+                variables["ORUX_TOKEN"] = new(Token, true);
             if (shell && environment.InheritGitHubAuth)
                 variables["GH_TOKEN"] = new(await GitHubAuthentication.Read(cancellation), true);
             // Mask longer tokens before any prefixes they share with shorter ones.

@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 import websocket
+from grants import http
 from registered_tools import HOST, open_service, request
 from workflow_invocation import caller, finish, publish, ref, ret, route, row, typed_graph
 
@@ -190,6 +191,50 @@ cat "${0%/*}/credential"
             "workflow/manage/tool-test-session", tool="shell", environmentId="live"
         )["sessionId"]
         assert run(session, command="echo ready")["stdout"].strip() == "ready"
+        probe = submit(session, {"command": "true"})
+        version = settled(probe, "completed")["workflowVersion"]
+        binding = dict(workflowVersion=version, environmentId="live")
+        approval = rpc("token/create", command=binding, expiresAt=int(time.time()) + 300,
+                       scopes=[dict(operation="run/get", resource=probe)])
+        assert not approval.get("token")
+        parent = approval["grant"]["id"]
+        assert rpc("token/inspect", id=parent)["command"] == binding
+        rpc.base = f"http://127.0.0.1:{port}"
+        # MXC isolates loopback. Relay the bearer through the disposable private home.
+        for revoke in (False, True):
+            command = """
+printf %s "$ORUX_TOKEN" > "$HOME/pending"
+mv "$HOME/pending" "$HOME/relay"
+while test -e "$HOME/relay"; do sleep 0.05; done
+echo "$ORUX_TOKEN"
+echo "$ORUX_TOKEN" >&2
+"""
+            rid = submit(session, {"command": command})
+            relay = live / "relay"
+            for _ in range(200):
+                if relay.exists():
+                    break
+                time.sleep(0.05)
+            try:
+                bearer = relay.read_text()
+                assert bearer and bearer != env["ORUX_TOKEN"]
+                assert http(rpc, bearer, "runs/" + probe, 200)["runId"] == probe
+                http(rpc, bearer, "runs/" + rid, 403)
+                http(rpc, bearer, "resources", 403)
+                http(rpc, bearer, "runs/" + probe + "/cancel", 403, {})
+                child = next(g for g in rpc("token/list")
+                             if g.get("parentId") == parent and g["active"])
+                assert not child["canIssue"] and child["expiresAt"] <= time.time() + 60
+                if revoke:
+                    rpc("token/revoke", id=parent)
+                    http(rpc, bearer, "runs/" + probe, 401)
+            finally:
+                relay.unlink(missing_ok=True)
+            output = settled(rid, "completed")["result"]
+            assert output["stdout"].strip() == output["stderr"].strip() == "[redacted]"
+            http(rpc, bearer, "runs/" + probe, 401)
+            assert rpc("token/inspect", id=child["id"])["revoked"]
+        assert run(session, command='test -z "${ORUX_TOKEN+present}"')["exitCode"] == 0
         admin("environment", "set", "live", "DEMO_URL", value="one & two")
         assert run(session, command='printf %s "$DEMO_URL"')["stdout"] == "one & two"
         admin("environment", "set", "live", "DEMO_URL", value="updated")
