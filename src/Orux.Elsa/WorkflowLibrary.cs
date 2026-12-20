@@ -111,14 +111,14 @@ public sealed partial class WorkflowLibrary(
         }
     }
 
-    private bool MatchesDraft(DefinitionFile file, WorkflowDraft draft)
+    private bool MatchesDraft(string version, WorkflowDraft draft)
     {
         try
         {
             WorkflowDesign? model = draft.Design.Deserialize<WorkflowDesign>(WorkflowDesign.Json);
             return model != null && model.Check(catalog).Length == 0 && Hash(
                 model.Native(catalog)
-            ) == file.Version;
+            ) == version;
         }
         catch (Exception e) when (DefinitionError(e))
         {
@@ -218,7 +218,7 @@ public sealed partial class WorkflowLibrary(
                 WorkflowFileReference? previous = files.SingleOrDefault(f => f.Id == id);
                 WorkflowDraft? draft = store.Draft(id);
                 if (draft != null && draft.Basis == previous?.Version && MatchesDraft(
-                    file,
+                    file.Version,
                     draft
                 ))
                     store.PublishDraft(file, draft);
@@ -281,7 +281,11 @@ internal static class WorkflowDefinitionFiles
         Skills.CheckPath(location.Directory);
     }
 
-    internal static async Task WriteDefinition(DefinitionFile file, string? active)
+    internal static async Task<WorkflowDraft> WriteDefinition(
+        DefinitionFile file,
+        string? active,
+        Func<Action, WorkflowDraft> commit
+    )
     {
         string temp = file.Path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -292,7 +296,7 @@ internal static class WorkflowDefinitionFiles
             ) : null;
             if (diskVersion != active)
                 throw new ApiError(409, "file_changed");
-            File.Move(temp, file.Path, overwrite: active != null);
+            return commit(() => File.Move(temp, file.Path, overwrite: active != null));
         }
         finally
         {

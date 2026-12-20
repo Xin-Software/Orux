@@ -349,11 +349,13 @@ file sealed class RpcSession(
         if (method.StartsWith("brain/", StringComparison.Ordinal))
             return await ctx.RequestServices.GetRequiredService<BrainApi>()
                 .Request(method, p, GrantAccess.Id(ctx));
+        if (method == "workflow/manage/compare")
+            return db.ComparePublication(p);
         if (method.StartsWith("workflow/manage/", StringComparison.Ordinal))
         {
             return await ctx
                 .RequestServices.GetRequiredService<WorkflowLibrary>()
-                .Manage(method[16..], p, Owner);
+                .Manage(method[16..], p, Owner, GrantAccess.Id(ctx));
         }
         if (AllowedFields.TryGetValue(method, out string[]? allowed))
             Fields.Object(p, allowed);

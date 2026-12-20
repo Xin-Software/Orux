@@ -35,12 +35,25 @@ public sealed partial class WorkflowLibrary
     }
 
     /// <summary>Performs a workflow library or authoring action for an owner.</summary>
-    public async Task<object> Manage(string action, JsonElement p, string owner)
+    public Task<object> Manage(string action, JsonElement p, string owner) =>
+        Manage(action, p, owner, null);
+
+    /// <summary>Checks delegated publication against the authenticated grant.</summary>
+    public async Task<object> Manage(
+        string action,
+        JsonElement p,
+        string owner,
+        string? grant
+    )
     {
         await changes.WaitAsync();
         try
         {
             await Refresh();
+            if (grant != null)
+                return action == "revise"
+                    ? await Revise(p, grant)
+                    : throw new ApiError(403, "forbidden");
             var editor = new WorkflowEditor(catalog);
             return action switch
             {
@@ -186,13 +199,16 @@ public sealed partial class WorkflowLibrary
         string id,
         string? active,
         WorkflowDraft draft,
-        WorkflowDesign model
+        WorkflowDesign model,
+        ManagedPublication? publication = null
     )
     {
         string body = model.Native(catalog);
         if (Encoding.UTF8.GetByteCount(body) > 32768)
             throw new ApiError(422, "definition_too_large");
         string version = Hash(body);
+        if (publication != null && version == active)
+            throw new ApiError(409, "unchanged_workflow");
         string path =
             store.Files().SingleOrDefault(f => f.Id == id)?.Path
             ?? Path.Combine(location.Directory, id + ".json");
@@ -200,8 +216,22 @@ public sealed partial class WorkflowLibrary
         Catalog.LoadedWorkflow prepared = await Prepare(body, version);
         if (draft.Basis != active || invalidIds.Contains(id) || diagnostics.ContainsKey(path))
             throw new ApiError(409, "publication_conflict");
-        await WriteDefinition(stored, active);
-        WorkflowDraft published = store.PublishDraft(stored, draft);
+        WorkflowDraft published = await WriteDefinition(
+            stored,
+            active,
+            replace =>
+            {
+                if (publication != null)
+                    return ((IManagedPublications)store).Publish(
+                        stored,
+                        draft,
+                        publication,
+                        replace
+                    );
+                replace();
+                return store.PublishDraft(stored, draft);
+            }
+        );
         Remember(version, prepared, imported: true);
         catalog.Active[id] = version;
         scanned[path] = version;
@@ -209,7 +239,7 @@ public sealed partial class WorkflowLibrary
     }
 }
 
-file sealed class DraftEditor(Catalog catalog, IWorkflowDefinitions store)
+internal sealed class DraftEditor(Catalog catalog, IWorkflowDefinitions store)
 {
     internal object Save(
         JsonElement p,
@@ -217,6 +247,22 @@ file sealed class DraftEditor(Catalog catalog, IWorkflowDefinitions store)
         WorkflowDraft? draft,
         string? active,
         long expected
+    )
+    {
+        WorkflowDesign graph = Read(p, id, draft, active);
+        return store.SaveDraft(
+            id,
+            expected,
+            draft == null ? active : draft.Basis,
+            JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json)
+        );
+    }
+
+    internal WorkflowDesign Read(
+        JsonElement p,
+        string id,
+        WorkflowDraft? draft,
+        string? active
     )
     {
         JsonElement data = p.GetProperty("design");
@@ -232,12 +278,7 @@ file sealed class DraftEditor(Catalog catalog, IWorkflowDefinitions store)
             || Encoding.UTF8.GetByteCount(data.GetRawText()) > 32000)
             throw new ApiError(422, "invalid_draft");
         catalog.Secrets.Reject(data.GetRawText());
-        return store.SaveDraft(
-            id,
-            expected,
-            draft == null ? active : draft.Basis,
-            JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json)
-        );
+        return graph;
     }
 
     private void CheckVersion(JsonElement p, WorkflowDraft? draft, string? active)

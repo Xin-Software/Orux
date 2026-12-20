@@ -18,6 +18,11 @@ public sealed partial class RunStore
             TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS workflow_revisions(version TEXT PRIMARY KEY,id TEXT NOT
             NULL,body TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS managed_publications(
+                id TEXT NOT NULL,version TEXT NOT NULL,previous TEXT NOT NULL,
+                author TEXT NOT NULL,rationale TEXT NOT NULL,evidence TEXT NOT NULL,
+                created TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS publication_target ON managed_publications(id,version);
             CREATE TABLE IF NOT EXISTS workflow_history(id TEXT NOT NULL,version TEXT NOT
             NULL,published TEXT NOT NULL,PRIMARY KEY(id,version));
             CREATE TABLE IF NOT EXISTS block_questions(id TEXT PRIMARY KEY,run TEXT REFERENCES
