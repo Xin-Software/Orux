@@ -51,7 +51,13 @@ public sealed partial class RunStore
         )
     );
 
-    private bool RankDocuments(string owner, string model, float[] query, List<string> ids)
+    private bool RankDocuments(
+        string owner,
+        string model,
+        float[] query,
+        List<string> ids,
+        int exact
+    )
     {
         const int maximum = 128;
         List<(string Id, double Score)> scores = writer.Rows(
@@ -65,10 +71,10 @@ public sealed partial class RunStore
             owner,
             model
         );
-        ids.AddRange(
+        IEnumerable<string> semantic =
             scores.Take(maximum).Where(s => s.Score > 0)
-                .OrderByDescending(s => s.Score).Select(s => s.Id)
-        );
+                .OrderByDescending(s => s.Score).Select(s => s.Id);
+        MergeRanks(ids, exact, semantic);
         return scores.Count <= maximum && scores.All(s => double.IsFinite(s.Score))
             && writer.Scalar(
                 """
@@ -78,6 +84,21 @@ public sealed partial class RunStore
                 owner,
                 model
             ) == null;
+    }
+
+    // Keep exact references first. Combine the two rankings without comparing BM25
+    // scores directly with cosine similarity. Prefer semantic matches on equal ranks.
+    private static void MergeRanks(List<string> ids, int exact, IEnumerable<string> semantic)
+    {
+        var votes = new Dictionary<string, double>();
+        foreach (IEnumerable<string> ranking in new[] { semantic, ids.Skip(exact) })
+        {
+            int position = 0;
+            foreach (string id in ranking)
+                votes[id] = votes.GetValueOrDefault(id) + 1.0 / ++position;
+        }
+        ids.RemoveRange(exact, ids.Count - exact);
+        ids.AddRange(votes.OrderByDescending(pair => pair.Value).Select(pair => pair.Key));
     }
 
     private static double Similarity(float[] a, float[] b)

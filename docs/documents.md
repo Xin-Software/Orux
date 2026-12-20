@@ -75,7 +75,9 @@ Source runs, transcripts, backups and previously dispatched provider requests ha
 
 Send `{"query":"SQLite","follow":true,"semantic":true}` to `document/search`.
 The query accepts up to 256 characters.
-Results prioritise exact document IDs, source runs and field values, then lexical matches, then positive cosine similarity.
+Results prioritise exact document IDs, source runs and field values.
+Hybrid search combines lexical and semantic results by reciprocal rank.
+Semantic matches win ties.
 Orux returns up to ten matches.
 Optional link traversal checks up to sixteen outgoing links one level deep and caps the total at twelve.
 Both optional flags default to false.

@@ -40,7 +40,7 @@ public sealed partial class RunStore
     internal IReadOnlyList<StoredDocument> RecallPersonal(string owner, string query, int limit)
     {
         lock (writer.Sync)
-            return MatchDocuments(owner, query, true)
+            return MatchDocuments(owner, query, true, out _)
                 .Select(id => ReadDocument(owner, id))
                 .DistinctBy(document => document.RunId)
                 .Take(Math.Clamp(limit, 0, 10))
@@ -57,8 +57,8 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            List<string> ids = MatchDocuments(owner, query, false);
-            bool complete = vector != null && RankDocuments(owner, model!, vector, ids);
+            List<string> ids = MatchDocuments(owner, query, false, out int exact);
+            bool complete = vector != null && RankDocuments(owner, model!, vector, ids, exact);
             List<StoredDocument> items = ids.Distinct().Take(10)
                 .Select(id => ReadDocument(owner, id)).ToList();
             if (follow)
@@ -86,7 +86,12 @@ public sealed partial class RunStore
     [GeneratedRegex(@"[\p{L}\p{N}]+")]
     private static partial Regex DocumentWords();
 
-    private List<string> MatchDocuments(string owner, string query, bool personal)
+    private List<string> MatchDocuments(
+        string owner,
+        string query,
+        bool personal,
+        out int exact
+    )
     {
         List<string> ids = writer.Rows(
             """
@@ -99,6 +104,7 @@ public sealed partial class RunStore
             personal,
             query
         );
+        exact = ids.Count;
         string terms = string.Join(
             " OR ",
             DocumentWords().Matches(query).Select(m => m.Value)

@@ -35,7 +35,7 @@ class Provider(BaseHTTPRequestHandler):
         if self.outage:
             self.send_error(503)
             return
-        vector = [0, 1] if text in {"current", "synonym"} else [1, 0]
+        vector = [0, 1] if text in {"current", "synonym", "unrelated synonym"} else [1, 0]
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -113,8 +113,11 @@ def exercise(state, port):
         assert complete(api) == []
         assert not semantic(api, "delete")["items"]
         rejected("unknown_document", api, "document/read", id=linked["id"])
-        api("document/save", **dict(edit, personal=False), payload=dict(body="unrelated"))
+        unrelated = api("document/save", **dict(edit, personal=False), payload=dict(body="unrelated"))
         assert not api("document/recall", query="unrelated")
+        assert complete(api)
+        assert semantic(api, "unrelated synonym")["items"][:2] == [migrated, unrelated]
+        assert semantic(api, "---")["items"][0] == migrated
         assert api("document/recall", query="current") == [migrated]
         api("document/save", **edit, payload=dict(body="current summary"))
         assert len(api("document/recall", query="current")) == 1
