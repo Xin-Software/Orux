@@ -86,16 +86,6 @@ public sealed partial class RunStore
         CaptureSubject(ReviewPrefix + id, source.RunId!);
     }
 
-    internal void RecordPlan(BrainReceipt item, BrainDisposition disposition) =>
-        writer.Write(
-            () =>
-            {
-                BrainReceipt pending = Activation(item.RunId!).Item;
-                SavePlan(pending, disposition);
-                return true;
-            }
-        );
-
     private void SavePlan(BrainReceipt pending, BrainDisposition disposition)
     {
         if (!IsOperatorEvent(pending.EventId))
@@ -147,7 +137,7 @@ public sealed partial class RunStore
             throw new ApiError(409, "promise_conflict");
     }
 
-    private object? ReviewDetails(string id) =>
+    internal object? ReviewDetails(string id) =>
         IsReview(id) ? Promises(id[ReviewPrefix.Length..]).Single() : null;
 
     internal object[] Promises(string? id, long offset = 0)

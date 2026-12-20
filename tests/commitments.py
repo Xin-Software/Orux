@@ -61,7 +61,7 @@ def exercise(state, config, requests):
         assert api("run/get", runId=item["runId"])["workflowVersion"] == version
         assert record["observation"]["runId"] == result["runId"]
         review = json.loads(requests[-1][-1]["content"])
-        assert review["source"] == "review" and not (review["history"] or {}).get("turns"), review
+        assert review["source"] == "review" and "history" not in review, review
         assert review["obligation"]["observation"]["message"] == result["text"]
         assert review["replyTo"] == "original"
         evaluated = api("brain/evaluate", id="start", outcome="contradicted")
@@ -179,16 +179,21 @@ def independent(state):
             return "{}"
         if turn["source"] == "consolidation":
             return json.dumps(dict(belief="Tests can pass", opposed=[]))
-        if turn["eventId"] == "build":
-            return json.dumps(dict(disposition="handled", reply="Running", obligations=obligations))
-        if turn["source"] == "review" and turn["obligation"]["id"] == "tests":
-            assert turn["obligation"]["observation"]["message"] == "All tests passed"
+        if turn.get("stage") == "reflection":
+            page = turn["context"]
             definition = dict(name="lesson", version=1, schema=dict(type="object",
                 properties={"text": dict(type="string")}, required=["text"]))
             lesson = dict(name="lesson", version=1, definition=definition,
                           payload=dict(text="Builds can pass without prefetch"))
-            return json.dumps(dict(disposition="handled", reply="Unexpected success",
-                                   evaluation="contradicted", learning=[lesson]))
+            return json.dumps(dict(contextId=page["id"], expectedRevision=page["revision"],
+                events=[t["eventId"] for t in page["turns"]], level="reduced",
+                summary="Unexpected success", learning=[lesson]))
+        if turn["eventId"] == "build":
+            return json.dumps(dict(disposition="handled", reply="Running", obligations=obligations))
+        if turn["source"] == "review" and turn["obligation"]["id"] == "tests":
+            assert turn["obligation"]["observation"]["message"] == "All tests passed"
+            return json.dumps(dict(explanation="Unexpected success", evaluation="contradicted",
+                                   reflect=turn["origin"]["contextId"]))
         if turn["message"] == "prefetch":
             return turn["documents"][0]["evidence"]["text"]
         return "Reported"
@@ -375,6 +380,12 @@ def delayed_subject(state, retire, previous=None):
                 # A previous binary handled the input request before the upgrade.
                 if previous and not index:
                     continue
+                if turn["source"] == "internal":
+                    status = turn["currentWork"]
+                    assert status["runId"] == run
+                    assert status["pending"] == (index == 0)
+                    if index:
+                        assert status["state"] == "completed"
                 assert turn["replyTo"] == "original"
                 assert "release" not in str(turn["history"]).lower(), turn
                 assert turn["origin"]["eventId"] == "water"

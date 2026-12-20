@@ -493,9 +493,7 @@ file static class WorkflowEngine
         builder.Services.AddSingleton<OperationTokens>();
         builder.Services.AddNotificationHandler<OperationResumed>();
         elsa.AddWorkflowActivities();
-        elsa.AddWorkflowActivity<AgentRecords>(AgentRecords.Descriptor());
-        builder.Services.AddSingleton<RecordOperations>();
-        builder.Services.AddSingleton<ProcedureChanges>();
+        DecisionActivities.Register(elsa);
         elsa.AddNativeMemoryTypes();
         if (ingress != null)
             elsa.AddWorkflowActivity<WaitForEvent>(

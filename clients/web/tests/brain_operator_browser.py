@@ -135,6 +135,8 @@ def check_strategies(page, api, requests, screenshots):
 
     model = page.get_by_label("Model identifier", exact=True)
     instructions = page.get_by_label("Instructions", exact=True)
+    select("Evaluate prediction")
+    instructions.fill("Check for contradictory evidence. " + instructions.input_value())
     select("Reflect and consolidate")
     model.fill("reflection")
     instructions.fill("Preserve every correction. " + instructions.input_value())
@@ -147,6 +149,10 @@ def check_strategies(page, api, requests, screenshots):
     mode.select_option("default")
     select("Select context and recall evidence")
     expect(order).to_have_value("belief,document,note")
+    select("Evaluate prediction")
+    assert instructions.input_value().startswith("Check for contradictory evidence.")
+    if screenshots:
+        page.screenshot(path=screenshots / "brain-judgement.png")
     select("Reflect and consolidate")
     expect(model).to_have_value("reflection")
     assert instructions.input_value().startswith("Preserve every correction.")
@@ -174,6 +180,8 @@ def check_strategies(page, api, requests, screenshots):
 
 
 def respond(turn):
+    if turn.get("stage") == "prediction":
+        return json.dumps(dict(evaluation="unknown", explanation="Await verification."))
     if turn.get("stage") == "attention":
         return json.dumps(dict(contextId=turn["conversationId"]))
     if turn.get("stage") == "reflection":

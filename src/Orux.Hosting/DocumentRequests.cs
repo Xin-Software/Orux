@@ -162,7 +162,7 @@ internal sealed class DocumentRequests(RunStore db, DocumentEmbeddings embedding
     private bool Forget(string owner, ForgetRequest request) =>
         db.ForgetDocument(owner, request.Id, request.ExpectedRevision);
 
-    private static string Query(string text)
+    internal static string Query(string text)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 256)
             throw new ApiError(422, "invalid_query");

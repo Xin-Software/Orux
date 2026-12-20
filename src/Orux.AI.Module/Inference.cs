@@ -627,6 +627,9 @@ internal sealed class FixtureClient : IChatClient
         if (last.Contents.OfType<FunctionResultContent>()
             .FirstOrDefault(t => t.CallId == "fixture-workflow") is { } receipt)
             return Receipt(receipt, options, messages);
+        // The offline fixture deliberately keeps the supplied pin on comparison turns.
+        if (last.Text?.StartsWith("{\"stage\":\"attention\",", StringComparison.Ordinal) == true)
+            return new(ChatRole.Assistant, "{}");
         string reply = last.Role == ChatRole.Tool ? "orux" : "fixture: " + last.Text;
         return new(ChatRole.Assistant, reply);
     }

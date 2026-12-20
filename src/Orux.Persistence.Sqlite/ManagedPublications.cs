@@ -6,7 +6,17 @@ namespace Orux.Persistence.Sqlite;
 internal sealed partial class SqliteWorkflowDefinitions
 {
     public void DiscardUnpublished() =>
-        writer.Write(() => writer.Exec("DELETE FROM pending_publications"));
+        writer.Write(
+            () => writer.Exec(
+                """
+                DELETE FROM pending_publications;
+                DELETE FROM procedure_decisions WHERE decision IS NOT NULL
+                    AND (version IS NOT NULL OR NOT EXISTS (
+                        SELECT 1 FROM brain_inbox i WHERE i.run=procedure_decisions.run
+                        AND i.state='running'));
+                """
+            )
+        );
 
     public WorkflowDraft Publish(
         DefinitionFile file,
@@ -45,7 +55,7 @@ internal sealed partial class SqliteWorkflowDefinitions
         ManagedPublication publication
     )
     {
-        checkPublication(publication, file.Id);
+        checkPublication(publication, file);
         return writer.Exec(
             "INSERT OR REPLACE INTO pending_publications VALUES($0,$1,$2,$3,$4,$5,$6,$7,$8)",
             file.Id,
@@ -61,7 +71,13 @@ internal sealed partial class SqliteWorkflowDefinitions
     }
 
     private int ClearPublication(string id) =>
-        writer.Exec("DELETE FROM pending_publications WHERE id=$0", id);
+        writer.Exec(
+            """
+            DELETE FROM pending_publications WHERE id=$0;
+            DELETE FROM procedure_decisions WHERE workflow=$0 AND decision IS NOT NULL;
+            """,
+            id
+        );
 
     private WorkflowDraft? CompletePublication(DefinitionFile file)
     {
@@ -88,6 +104,7 @@ internal sealed partial class SqliteWorkflowDefinitions
             """,
             file.Id
         );
+        commitProcedure(file);
         ClearPublication(file.Id);
         return WriteDraft(file.Id, pending.Revision, file.Version, pending.Design);
     }
@@ -95,17 +112,20 @@ internal sealed partial class SqliteWorkflowDefinitions
 
 public sealed partial class RunStore
 {
-    private void CheckPublication(ManagedPublication publication, string id)
+    private void CheckPublication(ManagedPublication publication, DefinitionFile file)
     {
+        string id = file.Id;
         bool create = publication.Create;
         CheckGrant(publication.Author, create ? CreateOperation : ReviseOperation, id);
         if (create && (publication.BrainRun == null || !Vacant(id)))
             throw new ApiError(409, "workflow_changed");
         if (ProtectedWorkflow(id))
             throw new ApiError(403, "forbidden");
-        if (publication.BrainRun is { } run
-            && ProcedureGrant(run, id, create) != publication.Author)
+        if (publication.BrainRun is not { } run)
+            return;
+        if (ProcedureGrant(run, id, create) != publication.Author)
             throw new ApiError(403, "forbidden");
+        StageProcedure(run, publication.Author, file);
     }
 
     internal object ComparePublication(JsonElement data)

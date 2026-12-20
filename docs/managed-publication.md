@@ -24,13 +24,24 @@ Use `brain/authority` with the `version` from `brain/status` and the `grantId` f
 Use the identifier from `grant.id`. Keep the bearer token private.
 
 The default brain receives a bounded list of authorised procedures when it processes an operator message.
-An existing procedure includes the published design, workflow ID, draft revision, published version and data version.
+The conversation receives the workflow ID, draft revision, published version and data version.
+The procedure design activity also receives the published graph.
+The supplied workflow calls **Design a tested procedure** when **Reason and act** returns `DESIGN_PROCEDURE`.
 The brain can return a handled disposition with one `procedure` request.
 For revisions the request adds representative `tests` to the fields from `workflow/manage/revise`.
 For example, the brain can add a formatting step to an existing report workflow.
-Orux records any accompanying predictions and intentions before publication.
-A conflicting prediction stops the change. A rejected publication leaves the original prediction available.
-The runtime checks the active brain, grant and workflow again before publication.
+Orux validates the entire disposition before starting the trials.
+It checks the active brain, grant, tested revision, operator draft and promises again before publication.
+An invalid resolution, conflicting prediction or failed trial leaves the procedure and commitments unchanged.
+
+The disposition can include promises, predictions and resolutions that depend on successful publication.
+Orux commits those changes with the publication audit and the decision checkpoint.
+To make an independent prediction before the action, use **Agent records** with the `obligations` operation first.
+That prediction survives unsuccessful publication.
+
+After interruption, Orux reconciles the replacement file with its publication journal.
+It uses the saved decision to finish delivery without repeating the publication or its commitments.
+A committed publication fixes the reply for that activation. Optional learning can still fail independently.
 The approval excludes integrations, internal events and other brain versions.
 
 Call `brain/authority` with only the active `version` to remove the binding.

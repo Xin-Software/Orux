@@ -576,10 +576,22 @@ public sealed record WorkflowDesign(
         m.Workflows.Contains(id)
         || (m.Id is "default" or "review" && m.Workflows.Contains("agent"));
 
+    internal const int DefinitionBytes = 32768;
+
     internal string Native(Catalog catalog)
     {
+        // Keep existing hashes. Compact only definitions that could never be published.
+        string definition = SerializeGraph(catalog, Json);
+        return System.Text.Encoding.UTF8.GetByteCount(definition) <= DefinitionBytes
+            ? definition : SerializeGraph(catalog, FileJson);
+    }
+
+    private string SerializeGraph(Catalog catalog, JsonSerializerOptions format)
+    {
         WorkflowDesign pinned = PinTypes(catalog);
-        IEnumerable<JsonObject> activities = pinned.Rows.Select(row => ActivityNode(row, catalog));
+        IEnumerable<JsonObject> activities = pinned.Rows.Select(
+            row => ActivityNode(row, catalog, format)
+        );
         var flow = ControlFlow.For(this);
         var connections = Rows.SelectMany(
             row =>
@@ -633,10 +645,20 @@ public sealed record WorkflowDesign(
             pinned.TypeDependencies
         );
         native["customProperties"] = custom;
-        return native.ToJsonString(Json);
+        return native.ToJsonString(format);
     }
 
-    private JsonObject ActivityNode(WorkflowRow row, Catalog catalog)
+    private static readonly JsonSerializerOptions FileJson = new(Json)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private JsonObject ActivityNode(
+        WorkflowRow row,
+        Catalog catalog,
+        JsonSerializerOptions format
+    )
     {
         BlockDescriptor descriptor = catalog.Activities[row.Kind];
         WorkflowRow projected = row with
@@ -657,7 +679,7 @@ public sealed record WorkflowDesign(
                     expression = new
                     {
                         type = "Literal",
-                        value = JsonSerializer.Serialize(projected, Json),
+                        value = JsonSerializer.Serialize(projected, format),
                     },
                 },
             },

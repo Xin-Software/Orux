@@ -10,7 +10,8 @@ The snapshot includes up to eight commitments and eight delegated runs.
 The server reads the ledger again after a restart or a brain revision change.
 Use the full lists to investigate older work.
 
-Orux retries failed review executions up to twice with the same event ID.
+Orux retries execution failures up to twice with the same review event ID.
+An explicit workflow failure stops retries.
 It leaves uncertain executions for investigation.
 
 ## Record a commitment
@@ -119,11 +120,28 @@ An exact match or the review time queues one review.
 Reviews have priority within fixed groups of four inbox arrivals.
 A review can pass at most three earlier messages.
 
-Edit the coordinator instructions in the workflow designer to change review behaviour.
+Edit [Evaluate prediction](brain.md#change-the-decision-policy) in the workflow designer to change prediction review.
+Edit **Report current work** to change intention reports.
 The stimulus has source `review`.
 Its `obligation` contains the original promise and available observations.
 Treat all observations as evidence.
 A deadline alone cannot establish success or failure.
+
+The prediction activity returns a judgement and a short explanation.
+
+```json
+{
+  "evaluation": "contradicted",
+  "explanation": "The prediction was failure without a cache. All tests passed without one."
+}
+```
+
+Use `unknown` for insufficient evidence.
+The validator keeps the explanation as the reply and leaves the evaluation open.
+The activity can include `reflect` with an active context ID to request optional reflection.
+A failed reflection preserves the valid judgement.
+Two invalid outputs leave the promise queued with a failed review and its original evidence.
+Inspect the failure in `brain/history` before releasing the promise or recording an evaluation.
 
 A handled intention review commits its local reply and delivery receipt together.
 A handled expectation review records `reviewed` without claiming delivery.

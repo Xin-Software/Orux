@@ -228,16 +228,44 @@ Compare equivalent cases on the same runner image before changing a limit.
 
 ## Evaluate model judgement
 
-Start an authorised local OpenAI-compatible model server.
-Use a model you already installed.
-Run the following command with its model name and loopback port.
+Run the scripted checks first. They use the running service, synthetic messages and a local fixture for embeddings.
 
 ```sh
-python3 tests/brain_evaluation.py --model qwen2.5-coder:7b --port 11434
+python3 tests/brain_evaluation.py --scripted
 ```
 
-This optional check uses temporary state and synthetic messages.
-It checks subject separation, cross-conversation recall, competing evidence and recognition of unexpected success.
-The command reports each result and exits unsuccessfully when a judgement misses its target.
-Review the replies and the selected contexts. Different models and repeated runs can give different answers.
-The standard qualification command uses scripted providers for repeatable checks.
+The scripted checks verify evidence delivery, correction and recovery from failed optional reflection.
+The policy case tests document priority with space for one source.
+The judgement cases give the model both candidates and an unrelated semantic match.
+They vary the storage category and ranking order independently.
+
+For live checks, start an authorised local OpenAI-compatible model server.
+Set `MODEL` to the authorised model name. The harness forwards the activity messages to the loopback address.
+It requests temperature zero, no reasoning effort and up to 256 output tokens.
+
+```sh
+python3 tests/brain_evaluation.py --model "$MODEL" --port 11434 --repeat 2
+```
+
+For an authorised OpenAI evaluation, supply `ORUX_TESTING_OPENAI_KEY` through the process environment.
+The explicit `--openai` option sends only synthetic evaluation requests to `api.openai.com`.
+The local simulator never receives the credential.
+The default probe uses 256 completion tokens, temperature zero and no reasoning effort.
+Use `--effort low` to compare 768 completion tokens and low effort with the provider’s default temperature.
+
+```sh
+python3 tests/brain_evaluation.py --openai --model gpt-6-luna --repeat 2
+python3 tests/brain_evaluation.py --openai --model gpt-6-luna --effort low --repeat 2
+```
+
+Live checks use the model for attention, replies, evidence selection and prediction judgements.
+Prediction checks use scripted setup and deliberately fail any optional reflection.
+The policy case always uses a scripted reply.
+Each case uses a separate temporary installation.
+The command reports each stage, correction count and first failure.
+It exits unsuccessfully if any check fails. Model answers can vary between runs.
+
+Use `--case subjects` to isolate continuity or `--case unexpected_success` to check prediction evaluation.
+Add `--diagnostics` to inspect synthetic evidence, source identifiers, rankings, public completions, parsed results and stored outcomes.
+The trace excludes system instructions, authentication headers and provider metadata.
+Use synthetic data only. Keep diagnostic traces private.

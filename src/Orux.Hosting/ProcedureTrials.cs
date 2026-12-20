@@ -50,7 +50,7 @@ public sealed partial class AgentRecords
                 string decision = context.GetProperty<string>("decision")!;
                 IWorkflowInvocations calls = context.GetRequiredService<IWorkflowInvocations>();
                 string verified = await context.GetRequiredService<ProcedureChanges>()
-                    .Publish(run, decision, calls.Consume(run, context.Id));
+                    .Publish(run, decision, () => calls.Consume(run, context.Id));
                 (string result, _) = await Evaluate(context, verified);
                 await Follow(context, Row(context), JsonSerializer.Serialize(result), ["done"]);
             }

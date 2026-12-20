@@ -12,6 +12,16 @@ from operator_memory import rejected
 from workflow_invocation import caller, finish, host, publish, ret, route, row, typed_graph
 
 
+def wait_for_trials(api):
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        parent = api("brain/history", conversationId="mail")[-1]
+        if parent.get("runId") and records(api, parent["runId"], "children"):
+            return
+        time.sleep(.01)
+    raise AssertionError(parent)
+
+
 def exercise(state):
     seen = []
     started, resume = Event(), Event()
@@ -21,7 +31,7 @@ def exercise(state):
             return "{}"
         choices = turn.get("procedures") or []
         seen.append(choices)
-        if not choices:
+        if not choices or turn["message"] == "Reset":
             return "No procedure to change."
         if turn["message"] == "Check again":
             started.set()
@@ -35,6 +45,15 @@ def exercise(state):
             design["title"] = "Change after revocation"
         request.update(rationale="Mark verified results", evidence=turn["eventId"], design=design)
         request["tests"] = [dict(input="passed", expected="Verified: passed")]
+        if turn["message"] == "Invalid operation":
+            return json.dumps(dict(disposition="handled", reply="Updated", procedure=request,
+                                   operationId="not valid"))
+        if turn["message"] == "Wrong event":
+            return json.dumps(dict(disposition="handled", reply="Updated", procedure=request,
+                                   evaluation="confirmed"))
+        if turn["message"] == "Invalid resolution":
+            return json.dumps(dict(disposition="handled", reply="Updated", procedure=request,
+                                   resolvePromise="missing"))
         if turn["message"] == "Invalid prediction":
             return json.dumps(dict(disposition="handled", reply="Updated", procedure=request,
                                    obligations=[dict(id="existing", kind="expectation",
@@ -77,6 +96,14 @@ def exercise(state):
         api("brain/restore", target="default")
         api("brain/promise", id="existing", sourceEventId="first", promise=dict(
             objective="Original", criteria="Check", reviewAt="2099-01-01T00:00:00Z"))
+        for key, text in (("operation", "Invalid operation"), ("wrong", "Wrong event"),
+                          ("resolve", "Invalid resolution")):
+            send(key, text)
+            failure = wait(api, "mail", key, "failed")
+            assert not records(api, failure["runId"], "children")
+            assert api("workflow/manage/get", id="report")["published"] == initial["basis"], key
+            send("reset-" + key, "Reset")
+            wait(api, "mail", "reset-" + key)
         send("invalid", "Invalid prediction")
         wait(api, "mail", "invalid", "failed")
         assert report("unchanged") == "passed"
@@ -100,16 +127,17 @@ def exercise(state):
         assert not seen[-1]
 
 
-if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as directory:
-        exercise(Path(directory))
-
-
 def creation(state):
     """Run a proposed graph on examples before allowing it into the catalogue."""
+    designs = []
+
     def respond(turn):
         if turn.get("stage") == "attention":
             return "{}"
+        if turn["eventId"] == "create":
+            designs.append(turn["eventId"])
+            if len(designs) == 1:
+                return "DESIGN_PROCEDURE"
         if turn["message"] == "Format the third report":
             return "Three"
         if not turn["procedures"]:
@@ -127,7 +155,11 @@ def creation(state):
         if turn["message"] == "Race publication":
             request["tests"] = [dict(input=str(i), expected="Replacement: " + str(i))
                                 for i in range(4)]
-        return json.dumps(dict(disposition="handled", reply="Published", procedure=request))
+        if turn["message"] == "Invalid input":
+            request["tests"] = [dict(input=42, expected="Replacement: 42")]
+        return json.dumps(dict(disposition="handled", reply="Published", procedure=request,
+            obligations=[dict(id="after-" + turn["eventId"], kind="intention",
+                              objective="Report the change", criteria="Sent", eventId="announce")]))
 
     with provider(state, respond=respond) as (configuration, _), host(
             state, True, configuration=configuration) as api:
@@ -138,6 +170,7 @@ def creation(state):
         api("brain/authority", version=version, grantId=grant["grant"]["id"])
         api("brain/send", conversationId="mail", eventId="create", text="Automate repeated headings")
         result = wait(api, "mail", "create")
+        assert len(designs) == 2
         current = api("workflow/manage/get", id="heading")
         assert current["draft"]["basis"] == current["published"]
         comparison = api("workflow/manage/compare", id="heading", version=current["published"])
@@ -151,15 +184,13 @@ def creation(state):
         api("brain/send", conversationId="mail", eventId="bad", text="Try a replacement")
         wait(api, "mail", "bad", "failed")
         assert current["draft"] == api("workflow/manage/get", id="heading")["draft"]
+        assert not api("brain/promises", id="after-bad")
+        api("brain/send", eventId="invalid", conversationId="mail", text="Invalid input")
+        wait(api, "mail", "invalid", "failed")
+        assert not api("brain/promises", id="after-invalid")
+        assert current["draft"] == api("workflow/manage/get", id="heading")["draft"]
         api("brain/send", eventId="revoke", conversationId="mail", text="Race publication")
-        deadline = time.monotonic() + 15
-        while time.monotonic() < deadline:
-            parent = api("brain/history", conversationId="mail")[-1]
-            if parent.get("runId") and records(api, parent["runId"], "children"):
-                break
-            time.sleep(.01)
-        else:
-            raise AssertionError(parent)
+        wait_for_trials(api)
         api("token/revoke", id=grant["grant"]["id"])
         # Revocation can stop an admitted child or reject the final publication.
         for _ in range(300):
@@ -168,6 +199,7 @@ def creation(state):
                 break
             time.sleep(.05)
         assert receipt["state"] in ("failed", "uncertain"), receipt
+        assert not api("brain/promises", id="after-revoke")
         if receipt["state"] == "uncertain":
             assert not api("brain/status")["enabled"]
         assert current["draft"] == api("workflow/manage/get", id="heading")["draft"]
@@ -187,6 +219,131 @@ def creation(state):
         assert wait(api, "mail", "later")["reply"] == "Report: Three"
 
 
+def recover_publication(state):
+    """Stop after a successful publication, during optional learning."""
+    started, release = Event(), Event()
+
+    def respond(turn):
+        if turn.get("stage") == "attention":
+            return "{}"
+        if turn.get("stage") == "reflection":
+            started.set()
+            release.wait(20)
+            return "{}"
+        if turn["message"] == "Prepare":
+            return "Ready"
+        request, = turn["procedures"]
+        if "design" not in request:
+            return "DESIGN_PROCEDURE"
+        request["design"]["title"] = turn["message"]
+        request.update(rationale="Improve the report", evidence=turn["eventId"],
+                       tests=[dict(input=str(i), expected=str(i)) for i in range(4)])
+        return json.dumps(dict(disposition="handled", reply="Applied", procedure=request,
+            reflect="mail", resolvePromise="original",
+            obligations=[dict(id="notify", kind="intention", objective="Announce revision",
+                              criteria="Announced", eventId="later")]))
+
+    with provider(state, respond=respond) as (config, messages):
+        try:
+            with host(state, True, configuration=config) as api:
+                graph = typed_graph("report", [ret("result", "ports.entry.done")])
+                initial = publish(api, graph)
+                version = api("brain/setup", identity="Atlas", instructions="Review",
+                              model="check")["version"]
+                grant = api("token/create", expiresAt=int(time.time()) + 300,
+                            scopes=[scope("workflow/manage/revise", "report")])
+                api("brain/authority", version=version, grantId=grant["grant"]["id"])
+                api("brain/send", conversationId="mail", eventId="first", text="Prepare")
+                wait(api, "mail", "first")
+                api("brain/promise", id="original", sourceEventId="first", promise=dict(
+                    objective="Improve", criteria="Published", eventId="next"))
+                api("brain/send", conversationId="mail", eventId="race", text="Stale revision")
+                wait_for_trials(api)
+                edit = api("workflow/manage/save", id="report", revision=initial["revision"],
+                           published=initial["basis"], design=dict(graph, title="Operator draft"),
+                           dataVersion=2)
+                wait(api, "mail", "race", "failed")
+                assert api("workflow/manage/get", id="report")["draft"] == edit
+                assert not api("brain/promises", id="notify")
+                assert api("brain/promises", id="original")[0]["state"] == "open"
+                api("workflow/manage/save", id="report", revision=edit["revision"],
+                           published=initial["basis"], design=graph, dataVersion=2)
+                event = dict(conversationId="mail", eventId="change", text="Updated report")
+                api("brain/send", **event)
+                assert started.wait(20), api("brain/history", conversationId="mail")
+                current = api("workflow/manage/get", id="report")
+                published = current["published"]
+                assert published != initial["basis"]
+                audit = api("workflow/manage/compare", id="report", version=published)
+                assert audit["previous"] == initial["basis"]
+                assert api("brain/promises", id="original")[0]["delivery"] == "change"
+        finally:
+            release.set()
+        count = len(messages)
+        with host(state, True, configuration=config) as api:
+            receipt = wait(api, "mail", "change")
+            assert receipt["reply"] == "Applied"
+            assert api("brain/send", **event)["runId"] == receipt["runId"]
+            assert api("workflow/manage/get", id="report")["draft"] == current["draft"]
+            assert api("workflow/manage/compare", id="report", version=published) == audit
+            assert api("brain/promises", id="original")[0]["delivery"] == "change"
+            notification, = api("brain/promises", id="notify")
+            assert notification["sourceRunId"] == receipt["runId"]
+            assert len(messages) == count
+
+
+def journal_recovery(state):
+    """Interrupt the audit write after file replacement and before the commit."""
+    import sqlite3
+    from workflow_invocation import state_directory
+
+    def respond(turn):
+        if turn.get("stage") == "attention":
+            return "{}"
+        request, = turn["procedures"]
+        if "design" not in request:
+            return "DESIGN_PROCEDURE"
+        request["design"]["title"] = "Journal recovery"
+        request.update(rationale="Improve", evidence=turn["eventId"],
+                       tests=[dict(input="OK", expected="OK")])
+        return json.dumps(dict(disposition="handled", reply="Published", procedure=request,
+            obligations=[dict(id="announce", kind="intention", objective="Notify",
+                              criteria="Announced", eventId="later")]))
+
+    ledger = state_directory(state) / "orux.db"
+    with provider(state, respond=respond) as (config, messages):
+        with host(state, True, configuration=config) as api:
+            initial = publish(api, typed_graph("report", [ret("result", "ports.entry.done")]))
+            version = api("brain/setup", identity="Atlas", instructions="Review",
+                          model="check")["version"]
+            grant = api("token/create", expiresAt=int(time.time()) + 300,
+                        scopes=[scope("workflow/manage/revise", "report")])
+            api("brain/authority", version=version, grantId=grant["grant"]["id"])
+            with sqlite3.connect(ledger) as db:
+                db.execute("""CREATE TRIGGER stop_audit BEFORE INSERT ON managed_publications
+                              BEGIN SELECT RAISE(ABORT,'interrupted audit'); END""")
+            api("brain/send", conversationId="mail", eventId="publish", text="Improve")
+            wait_for_trials(api)
+            current = api("brain/history", conversationId="mail")[-1]
+            finish(api, current["runId"], "failed")
+            options = [json.loads(m[-1]["content"])["procedures"][0] for m in messages]
+            assert ["design" in offer for offer in options] == [False, True]
+            assert not api("brain/promises", id="announce")
+        with sqlite3.connect(ledger) as db:
+            db.execute("DROP TRIGGER stop_audit")
+        count = len(messages)
+        with host(state, True, configuration=config) as api:
+            receipt = wait(api, "mail", "publish")
+            assert receipt["reply"] == "Published"
+            current = api("workflow/manage/get", id="report")
+            assert current["draft"]["design"]["title"] == "Journal recovery"
+            audit = api("workflow/manage/compare", id="report", version=current["published"])
+            assert audit["previous"] == initial["basis"]
+            assert api("brain/promises", id="announce")[0]["sourceRunId"] == receipt["runId"]
+            assert len(messages) == count
+
+
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as directory:
-        creation(Path(directory))
+    for scenario in (exercise, creation, recover_publication, journal_recovery):
+        with tempfile.TemporaryDirectory() as directory:
+            scenario(Path(directory))

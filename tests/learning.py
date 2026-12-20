@@ -21,6 +21,10 @@ def proposal(api, topic="build"):
 
 def exercise(state):
     def respond(turn):
+        if turn.get("stage") == "attention":
+            return "{}"
+        if turn.get("stage") == "prediction":
+            return json.dumps(dict(evaluation="unknown", explanation="Await verification."))
         if turn["source"] == "consolidation":
             if turn["message"] == "retry" and not any(
                 json.loads(m[-1]["content"])["message"] == "retry" for m in messages[:-1]

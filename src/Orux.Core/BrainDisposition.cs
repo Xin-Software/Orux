@@ -40,6 +40,8 @@ internal sealed record BrainDisposition(
         {
             "ignored" when !string.IsNullOrWhiteSpace(reason) && wake == null =>
                 new("ignored", Reason: reason),
+            "failed" when !string.IsNullOrWhiteSpace(reason) && wake == null =>
+                new("failed", Reason: reason),
             "deferred" when !string.IsNullOrWhiteSpace(reason) =>
                 new("deferred", Reason: reason, Wake: Deadline(wake)),
             _ => throw new ApiError(422, "invalid_brain_disposition"),

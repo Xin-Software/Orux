@@ -295,7 +295,9 @@ internal static class WorkflowDefinitionFiles
         {
             await File.WriteAllTextAsync(temp, file.Body);
             string? diskVersion = File.Exists(file.Path) ? Hash(
-                Encoding.UTF8.GetString(Skills.ReadFile(file.Path, 32768))
+                Encoding.UTF8.GetString(
+                    Skills.ReadFile(file.Path, WorkflowDesign.DefinitionBytes)
+                )
             ) : null;
             if (diskVersion != active)
                 throw new ApiError(409, "file_changed");
@@ -334,7 +336,8 @@ internal static class WorkflowDefinitionFiles
         {
             try
             {
-                string body = new UTF8Encoding(false, true).GetString(Skills.ReadFile(path, 32768));
+                byte[] bytes = Skills.ReadFile(path, WorkflowDesign.DefinitionBytes);
+                string body = new UTF8Encoding(false, true).GetString(bytes);
                 using var doc = JsonDocument.Parse(body);
                 string id =
                     Fields.Text(doc.RootElement, "definitionId", 64)

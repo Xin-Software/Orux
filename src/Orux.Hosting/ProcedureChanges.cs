@@ -12,18 +12,18 @@ internal sealed class ProcedureChanges(RunStore store, WorkflowLibrary library)
 
     internal async Task Revise(
         BrainReceipt item,
-        BrainDisposition? decision,
+        string decision,
         JsonElement request
     )
     {
-        if (decision == null)
-            throw new ApiError(403, "forbidden");
         if (request.ValueKind != JsonValueKind.Object
             || Fields.Text(request, "id", 64) is not string id)
             throw new ApiError(422, "invalid_procedure");
+        string proposal = decision + request.GetRawText();
+        if (store.PublishedProcedure(item.RunId!, proposal))
+            return;
         string grant = store.ProcedureGrant(item.RunId!, id);
-        // Reject a conflicting prediction before publishing the revision.
-        store.RecordPlan(item, decision);
+        store.PrepareProcedure(item.RunId!, id, grant, proposal, decision);
         await library.Manage("revise", request, Protocol.Owner, grant, item.RunId);
     }
 
@@ -33,6 +33,19 @@ internal sealed class ProcedureChanges(RunStore store, WorkflowLibrary library)
         internal string Id => Fields.Key((string?)Design["id"]);
         internal JsonElement Request => JsonSerializer.SerializeToElement(Design);
 
+        internal string Settlement()
+        {
+            var body = (JsonObject)Decision.DeepClone();
+            RecordOperations.OperationId(body, replace: false);
+            body.Remove("learning");
+            body.Remove("reflect");
+            string decision = body.ToJsonString();
+            if (!body.ContainsKey("disposition")
+                || BrainDisposition.Read(decision).State != "handled")
+                throw new ApiError(422, "invalid_brain_disposition");
+            return decision;
+        }
+
         internal static Proposal Read(string input)
         {
             JsonObject decision = JsonNode.Parse(input)!.AsObject();
@@ -40,23 +53,26 @@ internal sealed class ProcedureChanges(RunStore store, WorkflowLibrary library)
             decision.Remove("procedure");
             if (design["tests"] is not JsonArray { Count: >= 1 and <= 8 } tests)
                 throw new ApiError(422, "invalid_procedure_tests");
+            foreach (JsonNode? test in tests)
+                if (test is not JsonObject sample || !sample.ContainsKey("input")
+                    || !sample.ContainsKey("expected"))
+                    throw new ApiError(422, "invalid_procedure_tests");
             design.Remove("tests");
             return new(decision, design, tests);
         }
     }
 
+    private string PrepareDecision(string run, string input, Proposal proposal)
+    {
+        string grant = store.ProcedureGrant(run, proposal.Id, proposal.Create);
+        store.PrepareProcedure(run, proposal.Id, grant, input, proposal.Settlement());
+        return grant;
+    }
+
     internal async Task<WorkflowCall[]> Prepare(string run, string input)
     {
-        BrainReceipt item = store.Activation(run).Item;
         Proposal proposal = Proposal.Read(input);
-        string grant = store.ProcedureGrant(run, proposal.Id, proposal.Create);
-        proposal.Decision.Remove("operationId");
-        proposal.Decision.Remove("learning");
-        proposal.Decision.Remove("reflect");
-        BrainDisposition decision = BrainDisposition.Read(proposal.Decision.ToJsonString());
-        if (decision.State != "handled" || !proposal.Decision.ContainsKey("disposition"))
-            throw new ApiError(422, "invalid_brain_disposition");
-        store.RecordPlan(item, decision);
+        string grant = PrepareDecision(run, input, proposal);
         var target = (CallableWorkflow)await library.Manage(
             "trial",
             proposal.Request,
@@ -77,15 +93,18 @@ internal sealed class ProcedureChanges(RunStore store, WorkflowLibrary library)
     internal async Task<string> Publish(
         string run,
         string input,
-        IReadOnlyList<Invocation> trials
+        Func<IReadOnlyList<Invocation>> consume
     )
     {
         Proposal proposal = Proposal.Read(input);
+        if (store.PublishedProcedure(run, input))
+            return proposal.Decision.ToJsonString();
+        IReadOnlyList<Invocation> trials = consume();
         if (trials.Count != proposal.Tests.Count)
             throw new ApiError(409, "missing_procedure_tests");
         for (int i = 0; i < trials.Count; i++)
             Check(trials[i], proposal.Tests[i]!.AsObject(), i);
-        string grant = store.ProcedureGrant(run, proposal.Id, proposal.Create);
+        string grant = PrepareDecision(run, input, proposal);
         proposal.Design["testedVersion"] = store.Get(Protocol.Owner, trials[0].Child)
             .WorkflowVersion;
         string evidence = Fields.Text(proposal.Request, "evidence", 1024)!;
@@ -98,8 +117,6 @@ internal sealed class ProcedureChanges(RunStore store, WorkflowLibrary library)
 
     private static void Check(Invocation trial, JsonObject test, int index)
     {
-        if (!test.ContainsKey("input") || !test.ContainsKey("expected"))
-            throw new ApiError(422, "invalid_procedure_tests");
         if (trial.State != "completed" || trial.Output == null || trial.Key != $"test-{index}"
             || !JsonNode.DeepEquals(test["expected"], JsonNode.Parse(trial.Output)))
             throw new ApiError(422, "procedure_test_failed");

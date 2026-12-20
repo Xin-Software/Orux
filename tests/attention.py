@@ -117,7 +117,7 @@ if __name__ == "__main__":
         retirement(api)
 
 
-def deferred_history(state):
+def deferred_history(state, split=False):
     import json
     import time
     from datetime import datetime, timedelta, timezone
@@ -128,6 +128,8 @@ def deferred_history(state):
     def respond(stimulus):
         nonlocal deferred
         if stimulus.get("stage") == "attention":
+            if split:
+                return json.dumps(dict(contextId="resumed"))
             return "{}"
         if stimulus["eventId"] == "early" and not deferred:
             deferred = True
@@ -153,6 +155,10 @@ def deferred_history(state):
             wait(api, "topic", "probe")
             history = json.loads(requests[-1][-1]["content"])["history"]
             assert [turn["EventId"] for turn in history["turns"]] == ["early"], history
+            if split:
+                attention = json.loads(requests[-2][-1]["content"])
+                assert attention["previous"] == "resumed"
+                return
             context, = api("brain/contexts")
             assert [a["eventId"] for a in context["accesses"]] == ["probe", "early", "later"]
 
@@ -160,6 +166,8 @@ def deferred_history(state):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         deferred_history(Path(folder))
+    with tempfile.TemporaryDirectory() as folder:
+        deferred_history(Path(folder), split=True)
 
 
 def checkpoint(state):
@@ -197,3 +205,121 @@ def checkpoint(state):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         checkpoint(Path(folder))
+
+
+def previous_subject(state, previous=None):
+    import json
+    from threading import Event
+    from brain import provider
+    from cognition import send
+
+    catalogues, decisions = {}, {}
+    started, resume = Event(), Event()
+
+    def respond(turn):
+        event = turn["eventId"]
+        if turn.get("stage") == "attention":
+            catalogues[event] = turn
+            return json.dumps(dict(contextId="garden" if event in ("seeds", "water") else "release"))
+        decisions[event] = turn["history"]
+        return "hold admission" if event == "explicit" else "Understood"
+
+    with provider(state, (started, resume), respond=respond) as (config, _):
+        with host(state, True, configuration=config, binary=previous) as api:
+            api("brain/setup", identity="Atlas", instructions="Coordinate.", model="check")
+            send(api, "seed-context", "other", "Initial task")
+            send(api, "deploy", "A", "Deploy Project Flare at 21:00 UTC")
+            send(api, "seeds", "A", "Plant tomato seeds")
+        with host(state, True, configuration=config) as api:
+            send(api, "water", "A", "How often should I water them?")
+            assert catalogues["water"].get("previous") == "garden", catalogues["water"]
+            send(api, "resume", "B", "When will Flare deploy?")
+            assert not catalogues["resume"].get("previous")
+            turn, = decisions["resume"]["turns"]
+            assert "21:00 UTC" in turn["Message"]
+            send(api, "confirm", "B", "Are you sure?")
+            assert catalogues["confirm"]["previous"] == "release"
+            api("brain/focus", conversationId="B", contextId="B", objective="Explicit")
+            api("brain/send", eventId="explicit", conversationId="B", text="Use route")
+            try:
+                assert started.wait(10)
+                api("brain/focus", conversationId="C", contextId="garden", objective="Seeds")
+                api("brain/send", eventId="queued", conversationId="C", text="Check Flare")
+                for _ in range(3):
+                    garden = next(c for c in api("brain/contexts") if c["id"] == "garden")
+                    api("brain/compact", contextId="garden", expectedRevision=garden["revision"])
+            finally:
+                resume.set()
+            wait(api, "B", "explicit")
+            assert "explicit" not in catalogues and decisions["explicit"]["id"] == "B"
+            wait(api, "C", "queued")
+            assert "queued" in catalogues and decisions["queued"]["id"] == "release"
+            send(api, "switch", "A", "Back to Flare")
+            assert catalogues["switch"]["previous"] == "release"
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        previous_subject(Path(folder))
+
+
+def deferred_retirement(state):
+    import json
+    import time
+    from brain import provider
+    from cognition import send
+    from commitments import delivered
+
+    decisions = {}
+
+    def respond(turn):
+        if turn.get("stage") == "attention":
+            return json.dumps(dict(contextId="garden", retain=turn["eventId"] != "skip"))
+        if turn.get("stage") == "reflection":
+            return "Malformed reflection"
+        decisions[turn["eventId"]] = turn
+        if turn["eventId"] == "water":
+            return json.dumps(dict(disposition="handled", reply="Water daily", reflect="garden",
+                obligations=[dict(id="report", kind="intention", objective="Check garden",
+                                  criteria="Ready", eventId="result")]))
+        return "Started"
+
+    with provider(state, respond=respond) as (config, requests):
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", identity="Atlas", instructions="Test.", model="check")
+            api("brain/limits", contexts=2, detailBytes=4096)
+            send(api, "seeds", "garden", "Plant tomatoes")
+            api("brain/send", eventId="water", conversationId="A", text="Water?" + "." * 4100)
+            held = wait(api, "A", "water", "deferred")
+            assert held["reason"] == "attention_capacity"
+            api("brain/replace", contextId="garden", expectedRevision=1, level="retired",
+                events=["seeds"], summary="Done")
+        count = len(requests)
+        with host(state, True, configuration=config) as api:
+            api("brain/limits", contexts=2, detailBytes=8192)
+            for _ in range(100):
+                item, = api("brain/history", conversationId="A")
+                if item["state"] == "handled":
+                    break
+                time.sleep(.05)
+            assert item["reply"] == "Water daily" and item["runId"] == held["runId"]
+            assert len(requests) == count
+            assert not api("brain/contexts")
+            history = api("brain/context-history", contextId="garden", archive=True)["turns"]
+            assert [row["eventId"] for row in history] == ["seeds", "water"], history
+            assert all(row["archived"] for row in history)
+            send(api, "fresh", "garden", "Fresh start")
+            assert decisions["fresh"]["history"]["turns"] == []
+            send(api, "skip", "garden", "Do not retain")
+            send(api, "result", "garden", "Checked")
+            assert [t["EventId"] for t in decisions["result"]["history"]["turns"]] == ["fresh"]
+            delivered(api, "report")
+            review = decisions[" review report"]
+            assert review["origin"]["archived"] and review["origin"]["contextId"] == "garden"
+            assert review["origin"]["objective"] == "Plant tomatoes"
+            assert review["origin"]["eventId"] == "water" and not review["history"]
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        deferred_retirement(Path(folder))

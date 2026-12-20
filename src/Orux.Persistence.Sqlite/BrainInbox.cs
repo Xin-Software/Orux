@@ -189,6 +189,49 @@ public sealed partial class RunStore
         return RecallStimulus(item, item.Text, matches, settings);
     }
 
+    internal string StimulusKind(BrainReceipt item)
+    {
+        if (IsLearning(item.EventId))
+            return "consolidation";
+        if (IsReview(item.EventId))
+        {
+            lock (writer.Sync)
+                if (writer.Scalar(
+                    "SELECT json_extract(proposal,'$.prediction') FROM brain_promises WHERE id=$0",
+                    item.EventId[ReviewPrefix.Length..]
+                ) is string)
+                    return "prediction";
+        }
+        return IsOperatorEvent(item.EventId) ? "operator" : "followup";
+    }
+
+    internal bool HasObservation(BrainReceipt item)
+    {
+        lock (writer.Sync)
+            return IsReview(item.EventId) && writer.Scalar(
+                "SELECT observation FROM brain_promises WHERE id=$0",
+                item.EventId[ReviewPrefix.Length..]
+            ) is string;
+    }
+
+    private object? CurrentWork(BrainReceipt item)
+    {
+        if (!item.EventId.StartsWith(WorkflowPrefix, StringComparison.Ordinal))
+            return null;
+        using JsonDocument data = JsonDocument.Parse(item.Text);
+        string run = data.RootElement.GetProperty("runId").GetString()!;
+        return writer.Rows(
+            """
+            SELECT state,EXISTS(
+                SELECT 1 FROM block_questions WHERE id=$1 AND state='pending'
+            ) FROM runs WHERE id=$0 AND owner='local'
+            """,
+            row => new { runId = run, state = row.GetString(0), pending = row.GetBoolean(1) },
+            run,
+            data.RootElement.GetProperty("interactionId").GetString()
+        ).SingleOrDefault();
+    }
+
     private string Stimulus(
         BrainReceipt next,
         object? history,
@@ -216,6 +259,7 @@ public sealed partial class RunStore
                     JsonSerializerOptions.Web
                 ),
                 obligation = ReviewDetails(next.EventId),
+                currentWork = CurrentWork(next),
                 outstanding = IsOperatorEvent(next.EventId)
                     ? OutstandingWork(next.ConversationId) : null,
                 beliefs = evidence.OfType<Belief>().Select(

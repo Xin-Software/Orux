@@ -36,7 +36,7 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | brain/context-history | contextId, optional after and archive | Up to 32 original turns in processing order. Pass the last seq as after when more is true. Set archive to true to include retired generations. |
 | brain/replace | contextId, expectedRevision, level, summary, events | Replace the cue and checkpoint consecutive unevaluated event IDs in processing order. Use reduced for partial batches. Condensed and retired require all remaining events. |
 | brain/consolidate, brain/beliefs, brain/review-belief | [Learning parameters](learning.md) | Evidence, proposed beliefs and review decisions |
-| brain/promise, brain/promises, brain/release, brain/evaluate | [Commitment parameters](commitments.md) | Follow-up records and prediction outcomes |
+| brain/promise, brain/promises, brain/release, brain/evaluate | [Commitment parameters](commitments.md) | Follow-up records and prediction outcomes. Use `confirmed` or `contradicted` for `brain/evaluate`. |
 | document/define, document/type | [Document definitions](documents.md) | Versioned document schema and index settings |
 | document/save, document/migrate, document/read, document/forget | [Document operations](documents.md) | Document revision or removal receipt |
 | document/search, document/recall | query, optional semantic, follow, personal and name for search | Matching evidence |

@@ -47,7 +47,11 @@ Orux supplies protected instructions to the reasoning activities.
 The workflow decides which personal evidence to request.
 
 The supplied workflow compares subjects when it has candidates.
-A first message or an explicit route to another context can skip that comparison.
+An empty catalogue or an explicit operator route skips that comparison.
+The catalogue reports the reply destination in `conversationId`.
+The `previous` field identifies the latest retained operator exchange in that conversation by settlement order.
+It excludes archived exchanges and can be empty.
+A matching identifier alone does not establish continuity.
 The catalogue compares terms across all active objectives and cues.
 It supplies up to 32 candidates with recent access observations.
 The attention model can recommend a new objective, a search or another context to consult.
@@ -59,10 +63,47 @@ The workflow can select a new gardening context for the same conversation.
 A later build notification in another conversation can resume the release context.
 The agent answers in the conversation that supplied each message.
 
+## Change the decision policy
+
+**Route by stimulus** uses the authenticated activation to select an output.
+A message that quotes another source cannot change its route.
+Each output connects to an editable activity.
+
+| Output | Activity | Decision |
+| --- | --- | --- |
+| `operator` | Reason and act | Answer the message, record obligations or request further work. |
+| `followup` | Report current work | Compare the original subject with the latest status and any pending input. |
+| `prediction` | Evaluate prediction | Compare the original prediction with the observation and explain the judgement. |
+| `consolidation` | Compare evidence | Identify a belief and cite contrary events. |
+| `integration` | Answer integration | Respond within the authorised conversation. |
+
+For example, select **Evaluate prediction** in the designer.
+Ask it to compare contradictory observations before accepting a result.
+Update **Correct judgement** if the same policy should apply during correction.
+Publish the workflow and activate the reviewed version.
+
+![The designer shows the editable prediction instructions and model.](images/brain-judgement.png)
+
+**Validate selection** accepts a JSON object with a `contextId` or an empty object for the initial route.
+**Validate judgement** accepts the [prediction result](commitments.md#inspect-a-review).
+Both activities accept one JSON object inside a Markdown code fence.
+Each activity has a `valid` and an `invalid` output.
+An invalid result triggers one more inference with the original evidence.
+The second invalid result ends the activation with `invalid_attention_output` or `invalid_prediction_output`.
+The graph never repeats the original action to correct a response.
+
+**Reason and act** can return `DESIGN_PROCEDURE` to request a [tested procedure](managed-publication.md).
+Only **Design a tested procedure** receives the detailed proposal instructions.
+The graph checks the resulting decision through **Checkpoint decision**.
+Ordinary messages can still receive plain text.
+
 ## Compose a different workflow
 
 The coordinator accepts one string and returns one string.
 The input contains a JSON stimulus. The result can be a plain reply or a disposition.
+A workflow can return `{"disposition":"failed","reason":"invalid_prediction_output"}` after exhausting its correction budget.
+Orux records the failure without retrying the review.
+Custom workflows can keep their existing reply contracts or use either validator independently.
 A stateless workflow can answer directly without selecting a context or writing working history.
 
 **Agent records** takes a string and returns a string.
@@ -115,7 +156,8 @@ The supplied value, `document,note,belief`, takes one item from each category in
 Use `note` to retrieve only operator notes.
 Use `belief,document` to put approved beliefs first and exclude notes.
 An empty field preserves the original category order and fills each category before moving to the next.
-The selection object can override the field with `evidenceOrder`.
+A custom `recall` request can override the field with `evidenceOrder`.
+The response presents the category arrays in the requested order.
 
 The stimulus includes a `ranking` list in selection order.
 Each entry identifies the category, position within that category, source execution, revision and applicable document or belief ID.
@@ -209,6 +251,9 @@ A stale revision or an invalid discovery rolls back the whole replacement.
 A summary cannot supply new independent evidence.
 Retirement leaves obligations and original evidence available.
 Reusing a retired identifier starts a fresh history.
+A deferred decision preserves its selected subject and retention choice.
+If retirement occurs before settlement, Orux archives the requested episode under the original subject.
+The new subject never receives that archived episode automatically.
 
 ### Recover a decision
 

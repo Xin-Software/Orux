@@ -101,9 +101,15 @@ def provider(state, controls=None, respond=None):
         def do_POST(self):
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             messages.append(request["messages"])
-            content = json.loads(messages[-1][-1]["content"])["message"]
+            turn = json.loads(messages[-1][-1]["content"])
             if respond:
-                content = respond(json.loads(messages[-1][-1]["content"]))
+                content = respond(turn)
+            elif turn.get("stage") == "attention":
+                content = "{}"
+            elif turn.get("stage") == "prediction":
+                content = json.dumps(dict(evaluation="unknown", explanation="Await verification."))
+            else:
+                content = turn["message"]
             if content == "hold admission":
                 started.set()
                 assert resume.wait(20)

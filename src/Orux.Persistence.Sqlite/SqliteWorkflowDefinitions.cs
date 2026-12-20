@@ -5,7 +5,8 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed partial class SqliteWorkflowDefinitions(
     SqliteWriteContext writer,
-    Action<ManagedPublication, string> checkPublication
+    Action<ManagedPublication, DefinitionFile> checkPublication,
+    Action<DefinitionFile> commitProcedure
 ) : IWorkflowDefinitions, IManagedPublications
 {
     public List<WorkflowFileReference> Files()

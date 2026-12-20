@@ -22,6 +22,9 @@ public sealed partial class RunStore
                 parent TEXT REFERENCES runs(id),binding TEXT,grant_id TEXT,creation INTEGER,
                 PRIMARY KEY(parent,binding)
             );
+            CREATE TABLE IF NOT EXISTS procedure_decisions(
+                run TEXT PRIMARY KEY REFERENCES runs(id),workflow TEXT NOT NULL,
+                grant_id TEXT NOT NULL,fingerprint TEXT NOT NULL,decision TEXT,version TEXT);
             CREATE TABLE IF NOT EXISTS pending_publications(
                 id TEXT PRIMARY KEY,version TEXT,previous TEXT,revision INTEGER,design TEXT,
                 author TEXT,rationale TEXT,evidence TEXT,created TEXT);

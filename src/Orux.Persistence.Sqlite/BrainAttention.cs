@@ -36,7 +36,7 @@ public sealed partial class RunStore
             );
             CREATE TABLE IF NOT EXISTS focus_pins(
                 event TEXT PRIMARY KEY REFERENCES brain_inbox(event),focus TEXT,objective TEXT,
-                selected_run TEXT
+                selected_run TEXT,routed INTEGER DEFAULT 0,archived INTEGER DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS followup_subjects(
                 work TEXT PRIMARY KEY,source TEXT NOT NULL REFERENCES brain_origins(run),
@@ -64,6 +64,22 @@ public sealed partial class RunStore
             "SELECT 1 FROM pragma_table_info('focus_pins') WHERE name='selected_run'"
         ) == null)
             writer.Exec("ALTER TABLE focus_pins ADD COLUMN selected_run TEXT");
+        if (writer.Scalar(
+            "SELECT 1 FROM pragma_table_info('focus_pins') WHERE name='routed'"
+        ) == null)
+            writer.Write(
+                () => writer.Exec(
+                    """
+                    ALTER TABLE focus_pins ADD COLUMN routed INTEGER DEFAULT 0;
+                    ALTER TABLE focus_pins ADD COLUMN archived INTEGER DEFAULT 0;
+                    UPDATE focus_pins SET routed=1 WHERE event IN (
+                        SELECT event FROM brain_inbox b LEFT JOIN focus_routes r USING(thread)
+                        WHERE b.state IN ('queued','deferred')
+                        AND (focus_pins.focus!=b.thread OR focus_pins.focus=r.focus)
+                    );
+                    """
+                )
+            );
         // Legacy excerpts were mechanical. They never establish learning checkpoints.
         if (writer.Scalar(
             "SELECT 1 FROM pragma_table_info('focus_episodes') WHERE name='archived'"
@@ -196,14 +212,37 @@ public sealed partial class RunStore
         }
         writer.Exec(
             """
-            INSERT OR IGNORE INTO focus_pins(event,focus,objective)
-            SELECT $0,coalesce(focus,$1),coalesce(r.objective,$2)
+            INSERT OR IGNORE INTO focus_pins(event,focus,objective,routed)
+            SELECT $0,coalesce(focus,$1),coalesce(r.objective,$2),r.focus IS NOT NULL
             FROM (SELECT 1) LEFT JOIN focus_routes r ON thread=$1
             """,
             eventId,
             thread,
             Excerpt(message, 128)
         );
+    }
+
+    internal bool HasExplicitRoute(string eventId)
+    {
+        lock (writer.Sync)
+            return writer.Scalar(
+                "SELECT 1 FROM focus_pins WHERE event=$0 AND routed=1",
+                eventId
+            ) != null;
+    }
+
+    internal string? PreviousSubject(string thread)
+    {
+        lock (writer.Sync)
+            return writer.Scalar(
+                """
+                SELECT e.focus FROM focus_episodes e JOIN brain_inbox b USING(event)
+                WHERE b.thread=$0 AND e.archived=0 AND b.state='handled'
+                    AND instr(b.event,' ')=0
+                ORDER BY e.seq DESC LIMIT 1
+                """,
+                thread
+            ) as string;
     }
 
     internal void SelectFocus(BrainReceipt item, string id, string? objective)
@@ -293,11 +332,13 @@ public sealed partial class RunStore
         // Allocate in settlement order. Arrival order can differ after a deferral.
         writer.Exec(
             """
-            INSERT INTO focus_episodes(event,focus,seq,detail,accessed)
+            INSERT INTO focus_episodes(event,focus,seq,detail,accessed,archived)
             SELECT event,$1,(SELECT coalesce(max(seq),0)+1 FROM focus_episodes),
-                octet_length(message)+octet_length($2),$3 FROM brain_inbox WHERE event=$0;
+                CASE WHEN archived THEN 0 ELSE octet_length(message)+octet_length($2) END,
+                $3,archived FROM brain_inbox JOIN focus_pins USING(event) WHERE event=$0;
             INSERT INTO working_memory
-            SELECT focus,$4,1,'detailed',1,accessed,seq,'' FROM focus_episodes WHERE event=$0
+            SELECT focus,$4,1,'detailed',1,accessed,seq,'' FROM focus_episodes
+            WHERE event=$0 AND archived=0
             ON CONFLICT(id) DO UPDATE SET revision=revision+1,level='detailed',
                 visits=CASE WHEN level='retired' THEN 1 ELSE visits+1 END,
                 last_use=$3,activity=excluded.activity,
@@ -400,7 +441,13 @@ public sealed partial class RunStore
                 UPDATE focus_episodes SET archived=1,detail=0 WHERE focus=$0;
                 UPDATE followup_subjects SET archived=1 WHERE focus=$0 AND archived=0;
                 DELETE FROM focus_routes WHERE focus=$0;
-                DELETE FROM focus_pins WHERE focus=$0 AND event IN
+                UPDATE focus_pins SET archived=1,
+                    objective=(SELECT objective FROM working_memory WHERE id=$0)
+                WHERE focus=$0 AND archived=0 AND event IN (
+                    SELECT event FROM brain_inbox JOIN brain_decisions USING(run)
+                    WHERE state='deferred' AND selected_run=run
+                );
+                DELETE FROM focus_pins WHERE focus=$0 AND archived=0 AND event IN
                     (SELECT event FROM brain_inbox WHERE state IN ('queued','deferred'));
                 """,
                 id

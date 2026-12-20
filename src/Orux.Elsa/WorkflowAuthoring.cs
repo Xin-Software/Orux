@@ -28,7 +28,7 @@ public sealed partial class WorkflowLibrary
     private async Task<string> StageDraft(WorkflowDesign model)
     {
         string body = model.Native(catalog);
-        if (Encoding.UTF8.GetByteCount(body) > 32768)
+        if (Encoding.UTF8.GetByteCount(body) > WorkflowDesign.DefinitionBytes)
             throw new ApiError(422, "definition_too_large");
         string version = Hash(body);
         Catalog.LoadedWorkflow prepared = await Prepare(body, version);
@@ -217,7 +217,7 @@ public sealed partial class WorkflowLibrary
     )
     {
         string body = model.Native(catalog);
-        if (Encoding.UTF8.GetByteCount(body) > 32768)
+        if (Encoding.UTF8.GetByteCount(body) > WorkflowDesign.DefinitionBytes)
             throw new ApiError(422, "definition_too_large");
         string version = Hash(body);
         if (publication != null && version == active)
