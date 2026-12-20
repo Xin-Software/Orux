@@ -82,3 +82,118 @@ if __name__ == "__main__":
 
     with tempfile.TemporaryDirectory() as folder:
         provider_checks(Path(folder), switch_during_request)
+
+
+def retirement(api):
+    api("brain/setup", identity="Atlas", instructions="Review", model="default")
+
+    def send(event):
+        api("brain/send", conversationId="topic", eventId=event, text=event)
+        return wait(api, "topic", event)["reply"]
+
+    send("obsolete")
+    for _ in range(3):
+        context, = api("brain/contexts")
+        api("brain/compact", contextId="topic", expectedRevision=context["revision"])
+    assert not api("brain/contexts")
+    reply = send("fresh")
+    assert "obsolete" not in reply, reply
+    context, = api("brain/contexts")
+    assert context["objective"] == "fresh" and context["visits"] == 1
+    send("continue")
+    context, = api("brain/contexts")
+    updated, = api("brain/compact", contextId="topic", expectedRevision=context["revision"])
+    assert "obsolete" not in updated["cue"] and "fresh" in updated["cue"]
+    assert api("brain/history", conversationId="topic")[0]["text"] == "obsolete"
+    active = api("brain/context-history", contextId="topic")["turns"]
+    assert [row["eventId"] for row in active] == ["fresh", "continue"]
+    archive = api("brain/context-history", contextId="topic", archive=True)["turns"]
+    assert archive[0]["message"] == "obsolete" and archive[0]["archived"]
+    assert archive[1:] == active
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder, host(Path(folder), True) as api:
+        retirement(api)
+
+
+def deferred_history(state):
+    import json
+    import time
+    from datetime import datetime, timedelta, timezone
+    from brain import provider
+
+    deferred = False
+
+    def respond(stimulus):
+        nonlocal deferred
+        if stimulus.get("stage") == "attention":
+            return "{}"
+        if stimulus["eventId"] == "early" and not deferred:
+            deferred = True
+            wake = datetime.now(timezone.utc) + timedelta(seconds=2)
+            return json.dumps(dict(disposition="deferred", reason="waiting", wake=wake.isoformat()))
+        return stimulus["message"]
+
+    with provider(state, respond=respond) as (configuration, requests):
+        with host(state, True, configuration=configuration) as api:
+            api("brain/setup", identity="Atlas", instructions="Review", model="check",
+                historyLimit=1)
+            def send(event):
+                api("brain/send", conversationId="topic", eventId=event, text=event)
+            send("early")
+            wait(api, "topic", "early", "deferred")
+            send("later")
+            wait(api, "topic", "later")
+            for _ in range(100):
+                if api("brain/history", conversationId="topic")[0]["state"] == "handled":
+                    break
+                time.sleep(.05)
+            send("probe")
+            wait(api, "topic", "probe")
+            history = json.loads(requests[-1][-1]["content"])["history"]
+            assert [turn["EventId"] for turn in history["turns"]] == ["early"], history
+            context, = api("brain/contexts")
+            assert [a["eventId"] for a in context["accesses"]] == ["probe", "early", "later"]
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        deferred_history(Path(folder))
+
+
+def checkpoint(state):
+    with host(state, True) as api:
+        api("brain/setup", identity="Atlas", instructions="Review", model="default")
+        text = "x" * 200 + " key correction " + "y" * 200
+        api("brain/send", conversationId="topic", eventId="fact", text=text)
+        wait(api, "topic", "fact")
+        context, = api("brain/contexts")
+        context, = api("brain/compact", contextId="topic", expectedRevision=context["revision"])
+        assert "key correction" not in context["cue"]
+        history = api("brain/context-history", contextId="topic")
+        turn, = history["turns"]
+        assert not turn["evaluated"] and "key correction" in turn["message"]
+        change = dict(contextId="topic", expectedRevision=context["revision"],
+                      summary="retain key correction", level="condensed", events=["fact"])
+        rejected("invalid_checkpoint", api, "brain/replace", **dict(change, events=["fake"]))
+        api("brain/replace", **change)
+    with host(state, True) as api:
+        context, = api("brain/contexts")
+        assert context["pending"] == 0 and context["cue"] == "retain key correction"
+        rejected("context_changed", api, "brain/replace", **change)
+        change["expectedRevision"] = context["revision"]
+        rejected("invalid_checkpoint", api, "brain/replace", **change)
+        api("brain/send", conversationId="topic", eventId="probe", text="continue")
+        assert "retain key correction" in wait(api, "topic", "probe")["reply"]
+        turns = api("brain/context-history", contextId="topic")["turns"]
+        assert [turn["evaluated"] for turn in turns] == [True, False]
+        current, = api("brain/contexts")
+        reduced, = api("brain/compact", contextId="topic", expectedRevision=current["revision"])
+        assert "retain key correction" in reduced["cue"]
+        assert reduced["pending"] == 1
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        checkpoint(Path(folder))

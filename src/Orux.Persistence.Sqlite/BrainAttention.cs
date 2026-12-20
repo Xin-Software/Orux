@@ -5,53 +5,92 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-    private sealed record AttentionLimit(long Contexts, long DetailBytes);
+    internal sealed record AttentionLimit(long Contexts, long DetailBytes);
     private sealed record Episode(string EventId, string Message, string Reply);
-    private sealed record Focus(
+    internal sealed record AccessPoint(long Seq, string EventId, string? At);
+    internal sealed record Focus(
         string Id,
         string Objective,
         long Revision,
         string Level,
         long DetailBytes,
-        string Cue
+        string Cue,
+        long Visits,
+        string LastUse,
+        long Intervening,
+        long Pending,
+        List<AccessPoint> Accesses,
+        List<string> Responsibilities
     );
 
-    private void InitializeAttention() => writer.Exec(
-        """
-        CREATE TABLE IF NOT EXISTS attention_limits(
-            id INTEGER PRIMARY KEY CHECK(id=1),contexts INTEGER,bytes INTEGER
+    private void InitializeAttention()
+    {
+        writer.Exec(
+            """
+            CREATE TABLE IF NOT EXISTS attention_limits(
+                id INTEGER PRIMARY KEY CHECK(id=1),contexts INTEGER,bytes INTEGER
+            );
+            INSERT OR IGNORE INTO attention_limits VALUES(1,32,1048576);
+            CREATE TABLE IF NOT EXISTS focus_routes(
+                thread TEXT PRIMARY KEY,focus TEXT,objective TEXT
+            );
+            CREATE TABLE IF NOT EXISTS focus_pins(
+                event TEXT PRIMARY KEY REFERENCES brain_inbox(event),focus TEXT,objective TEXT
+            );
+            CREATE TABLE IF NOT EXISTS working_memory(
+                id TEXT PRIMARY KEY,objective TEXT,revision INTEGER,level TEXT,
+                visits INTEGER,last_use TEXT,activity INTEGER,cue TEXT
+            );
+            CREATE TABLE IF NOT EXISTS focus_episodes(
+                event TEXT PRIMARY KEY REFERENCES brain_inbox(event),focus TEXT,seq INTEGER,
+                detail INTEGER,processed INTEGER DEFAULT 0,accessed TEXT,
+                archived INTEGER DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS episode_focus ON focus_episodes(focus,seq);
+            CREATE VIEW IF NOT EXISTS focus_usage AS
+                SELECT id,objective,revision,level,cue,visits,last_use,activity,
+                    coalesce((SELECT sum(detail) FROM focus_episodes WHERE focus=id),0)
+                    +octet_length(cue)+octet_length(objective) AS size FROM working_memory;
+            """
         );
-        INSERT OR IGNORE INTO attention_limits VALUES(1,32,1048576);
-        CREATE TABLE IF NOT EXISTS focus_routes(thread TEXT PRIMARY KEY,focus TEXT,objective TEXT);
-        CREATE TABLE IF NOT EXISTS focus_pins(
-            event TEXT PRIMARY KEY REFERENCES brain_inbox(event),focus TEXT,objective TEXT
-        );
-        CREATE TABLE IF NOT EXISTS working_memory(
-            id TEXT PRIMARY KEY,objective TEXT,revision INTEGER,level TEXT,
-            visits INTEGER,last_use TEXT,activity INTEGER,cue TEXT
-        );
-        CREATE TABLE IF NOT EXISTS focus_episodes(
-            event TEXT PRIMARY KEY REFERENCES brain_inbox(event),focus TEXT,seq INTEGER,
-            detail INTEGER,processed INTEGER DEFAULT 0
-        );
-        CREATE TABLE IF NOT EXISTS focus_reflections(
-            event TEXT PRIMARY KEY REFERENCES focus_episodes(event),excerpt TEXT NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS episode_focus ON focus_episodes(focus,seq);
-        CREATE VIEW IF NOT EXISTS focus_usage AS
-            SELECT id,objective,revision,level,cue,visits,last_use,activity,
-                coalesce((SELECT sum(detail) FROM focus_episodes WHERE focus=id),0)
-                +octet_length(cue)+octet_length(objective) AS size FROM working_memory;
-        """
-    );
+        // Legacy excerpts were mechanical. They never establish learning checkpoints.
+        if (writer.Scalar(
+            "SELECT 1 FROM pragma_table_info('focus_episodes') WHERE name='archived'"
+        ) == null)
+            writer.Write(
+                () => writer.Exec(
+                    """
+                    ALTER TABLE focus_episodes ADD COLUMN accessed TEXT;
+                    ALTER TABLE focus_episodes ADD COLUMN archived INTEGER DEFAULT 0;
+                    UPDATE focus_episodes SET seq=rowid,processed=0;
+                    UPDATE focus_episodes SET archived=1
+                    WHERE focus IN (SELECT id FROM working_memory WHERE level='retired');
+                    UPDATE working_memory SET activity=(
+                        SELECT max(seq) FROM focus_episodes WHERE focus=id
+                    );
+                    DELETE FROM focus_routes WHERE focus IN
+                        (SELECT id FROM working_memory WHERE level='retired');
+                    DELETE FROM focus_pins WHERE focus IN
+                        (SELECT id FROM working_memory WHERE level='retired')
+                        AND event IN
+                        (SELECT event FROM brain_inbox WHERE state IN ('queued','deferred'));
+                    DROP TABLE IF EXISTS focus_reflections;
+                    """
+                )
+            );
+        writer.Exec("CREATE UNIQUE INDEX IF NOT EXISTS episode_order ON focus_episodes(seq)");
+    }
 
-    internal object WorkingContexts()
+    internal List<Focus> WorkingContexts()
     {
         lock (writer.Sync)
             return writer.Rows(
                 """
-                SELECT id,objective,revision,level,size,cue FROM focus_usage
-                WHERE level!='retired' ORDER BY activity DESC
+                SELECT id,objective,revision,level,size,cue,visits,last_use,
+                    (SELECT max(seq) FROM focus_episodes)-activity,
+                    (SELECT count(*) FROM focus_episodes
+                        WHERE focus=id AND processed=0 AND archived=0)
+                FROM focus_usage WHERE level!='retired' ORDER BY activity DESC
                 """,
                 r => new Focus(
                     r.GetString(0),
@@ -59,15 +98,45 @@ public sealed partial class RunStore
                     r.GetInt64(2),
                     r.GetString(3),
                     r.GetInt64(4),
-                    r.GetString(5)
+                    r.GetString(5),
+                    r.GetInt64(6),
+                    r.GetString(7),
+                    r.GetInt64(8),
+                    r.GetInt64(9),
+                    Accesses(r.GetString(0)),
+                    Responsibilities(r.GetString(0))
                 )
             );
     }
 
-    private AttentionLimit LimitsForAttention() => writer.Rows(
-        "SELECT contexts,bytes FROM attention_limits",
-        r => new AttentionLimit(r.GetInt64(0), r.GetInt64(1))
-    ).Single();
+    private List<AccessPoint> Accesses(string id) => writer.Rows(
+        """
+        SELECT seq,event,accessed FROM focus_episodes
+        WHERE focus=$0 AND archived=0 ORDER BY seq DESC LIMIT 8
+        """,
+        r => new AccessPoint(r.GetInt64(0), r.GetString(1), Text(r, 2)),
+        id
+    );
+
+    private List<string> Responsibilities(string id) => writer.Rows(
+        """
+        SELECT p.id FROM brain_promises p JOIN brain_origins b ON b.run=p.source
+        JOIN focus_episodes e ON e.event=b.event
+        WHERE e.focus=$0 AND e.archived=0 AND p.state IN ('open','queued')
+        ORDER BY p.created LIMIT 16
+        """,
+        r => r.GetString(0),
+        id
+    );
+
+    internal AttentionLimit LimitsForAttention()
+    {
+        lock (writer.Sync)
+            return writer.Rows(
+                "SELECT contexts,bytes FROM attention_limits",
+                r => new AttentionLimit(r.GetInt64(0), r.GetInt64(1))
+            ).Single();
+    }
 
     internal object LimitAttention(long contexts, long bytes) => writer.Write(
         () =>
@@ -101,26 +170,69 @@ public sealed partial class RunStore
         writer.Exec(
             """
             INSERT OR IGNORE INTO focus_pins
-            SELECT $0,coalesce(focus,$1),coalesce(r.objective,w.objective,$2)
+            SELECT $0,coalesce(focus,$1),coalesce(r.objective,$2)
             FROM (SELECT 1) LEFT JOIN focus_routes r ON thread=$1
-            LEFT JOIN working_memory w ON w.id=coalesce(focus,$1)
             """,
             eventId,
             thread,
             Excerpt(message, 128)
         );
 
-    private (string Id, string Objective) RouteFocus(BrainReceipt item) =>
-        writer.Rows(
-            "SELECT focus,objective FROM focus_pins WHERE event=$0",
-            r => (r.GetString(0), r.GetString(1)),
-            item.EventId
-        ).Single();
+    internal void SelectFocus(BrainReceipt item, string id, string? objective)
+    {
+        Fields.Key(id);
+        Catalog.Secrets.Reject(id);
+        if (objective != null)
+        {
+            if (objective.Length > 256 || string.IsNullOrWhiteSpace(objective)
+                || objective.Contains('\0'))
+                throw new ApiError(422, "invalid_objective");
+            Catalog.Secrets.Reject(objective);
+        }
+        writer.Write(
+            () =>
+            {
+                if (writer.Exec(
+                    """
+                    UPDATE focus_pins SET focus=$1,objective=$2 WHERE event=$0
+                    AND EXISTS(SELECT 1 FROM brain_inbox
+                        WHERE event=$0 AND state='running' AND run=$3)
+                    """,
+                    item.EventId,
+                    id,
+                    objective ?? Excerpt(item.Text, 128),
+                    item.RunId
+                ) == 0)
+                    throw new ApiError(409, "context_changed");
+                return true;
+            }
+        );
+    }
+
+    internal (string Id, string Objective) RouteFocus(BrainReceipt item)
+    {
+        lock (writer.Sync)
+            return writer.Rows(
+                """
+                SELECT focus,coalesce(w.objective,p.objective) FROM focus_pins p
+                LEFT JOIN working_memory w ON w.id=p.focus AND w.level!='retired'
+                WHERE event=$0
+                """,
+                r => (r.GetString(0), r.GetString(1)),
+                item.EventId
+            ).Single();
+    }
 
     private static string Excerpt(string text, int limit) =>
         text.Length <= limit ? text : string.Concat(text.EnumerateRunes().Take(limit)) + "…";
 
-    private object Attention(BrainReceipt item, int limit)
+    internal object Attention(BrainReceipt item, int limit)
+    {
+        lock (writer.Sync)
+            return ReadAttention(item, limit);
+    }
+
+    private object ReadAttention(BrainReceipt item, int limit)
     {
         (string id, string objective) = RouteFocus(item);
         string cue = limit == 0 ? "" : writer.Scalar(
@@ -148,28 +260,25 @@ public sealed partial class RunStore
     private void RecordEpisode(BrainReceipt item, string reply)
     {
         (string id, string objective) = RouteFocus(item);
+        // Allocate in settlement order. Arrival order can differ after a deferral.
         writer.Exec(
             """
-            INSERT INTO working_memory VALUES($0,$1,1,'detailed',1,$2,
-                (SELECT seq FROM brain_inbox WHERE event=$3),'')
+            INSERT INTO focus_episodes(event,focus,seq,detail,accessed)
+            SELECT event,$1,(SELECT coalesce(max(seq),0)+1 FROM focus_episodes),
+                octet_length(message)+octet_length($2),$3 FROM brain_inbox WHERE event=$0;
+            INSERT INTO working_memory
+            SELECT focus,$4,1,'detailed',1,accessed,seq,'' FROM focus_episodes WHERE event=$0
             ON CONFLICT(id) DO UPDATE SET revision=revision+1,level='detailed',
-                visits=visits+1,last_use=$2,activity=excluded.activity,
-                objective=CASE WHEN level='retired' THEN $1 ELSE objective END
-            """,
-            id,
-            objective,
-            Now(),
-            item.EventId
-        );
-        writer.Exec(
-            """
-            INSERT INTO focus_episodes(event,focus,seq,detail)
-            SELECT event,$1,seq,octet_length(message)+octet_length($2)
-            FROM brain_inbox WHERE event=$0
+                visits=CASE WHEN level='retired' THEN 1 ELSE visits+1 END,
+                last_use=$3,activity=excluded.activity,
+                cue=CASE WHEN level='retired' THEN '' ELSE cue END,
+                objective=CASE WHEN level='retired' THEN $4 ELSE objective END
             """,
             item.EventId,
             id,
-            reply
+            reply,
+            Now(),
+            objective
         );
         FitAttention(id);
     }
@@ -191,7 +300,7 @@ public sealed partial class RunStore
                 SELECT id FROM focus_usage WHERE level!='retired' AND id IS NOT $0
                 AND id NOT IN (SELECT focus FROM focus_pins JOIN brain_inbox USING(event)
                     WHERE state='running')
-                ORDER BY activity + min(visits,10) - (julianday('now')-julianday(last_use))
+                ORDER BY activity
                 LIMIT 1
                 """,
                 current
@@ -209,19 +318,10 @@ public sealed partial class RunStore
     internal object CompactFocus(string id, long expected) => writer.Write(
         () =>
         {
-            object? revision = writer.Scalar("SELECT revision FROM working_memory WHERE id=$0", id);
-            if (revision is not long actual || actual != expected)
-                throw new ApiError(409, "context_changed");
-            if (writer.Scalar(
-                """
-                SELECT 1 FROM focus_pins JOIN brain_inbox USING(event)
-                WHERE focus=$0 AND state='running'
-                """,
-                id
-            ) != null)
-                throw new ApiError(409, "context_active");
+            VerifyReplacement(id, expected);
             if (!ReduceFocus(id, true))
                 throw new ApiError(409, "context_retired");
+            VerifyDetailLimit();
             return WorkingContexts();
         }
     );
@@ -241,48 +341,57 @@ public sealed partial class RunStore
         };
         if (next == null)
             return false;
-        string cue = ReflectEpisodes(id, next);
-        writer.Exec(
-            "UPDATE working_memory SET level=$1,cue=$2,revision=revision+1 WHERE id=$0",
-            id,
-            next,
-            cue
-        );
-        return true;
-    }
-
-    // Keep each source once. A second reduction reads the original excerpts, never a summary.
-    private string ReflectEpisodes(string id, string level)
-    {
         writer.Exec(
             """
-            INSERT OR IGNORE INTO focus_reflections
-            SELECT e.event,
-                CASE WHEN length(b.message)>64
-                    THEN substr(b.message,1,31)||'…'||substr(b.message,-32) ELSE b.message END
-                ||' → '||
-                CASE WHEN length(b.reply)>96
-                    THEN substr(b.reply,1,47)||'…'||substr(b.reply,-48) ELSE b.reply END
-            FROM focus_episodes e JOIN brain_inbox b ON b.event=e.event
-            WHERE e.focus=$0 AND e.processed=0
-            """,
-            id
-        );
-        writer.Exec(
-            """
-            UPDATE focus_episodes SET detail=0,processed=1 WHERE focus=$0
-                AND event IN (SELECT event FROM focus_reflections)
+            UPDATE focus_episodes SET detail=0 WHERE focus=$0
                 AND ($1!='reduced' OR seq<(SELECT max(seq) FROM focus_episodes WHERE focus=$0))
             """,
             id,
-            level
+            next
+        );
+        StoreRepresentation(id, next, EmergencyCue(id, next));
+        return true;
+    }
+
+    private void StoreRepresentation(string id, string level, string summary)
+    {
+        writer.Exec(
+            "UPDATE working_memory SET level=$1,cue=$2,revision=revision+1 WHERE id=$0",
+            id,
+            level,
+            summary
         );
         if (level == "retired")
+            writer.Exec(
+                """
+                UPDATE focus_episodes SET archived=1,detail=0 WHERE focus=$0;
+                DELETE FROM focus_routes WHERE focus=$0;
+                DELETE FROM focus_pins WHERE focus=$0 AND event IN
+                    (SELECT event FROM brain_inbox WHERE state IN ('queued','deferred'));
+                """,
+                id
+            );
+    }
+
+    // A bounded preview preserves navigation under hard limits without marking evidence read.
+    private string EmergencyCue(string id, string level)
+    {
+        if (level == "retired")
             return "";
+        // Prefer an interpreted cue when the current generation already has one.
+        if (writer.Scalar(
+            """
+            SELECT cue FROM working_memory WHERE id=$0 AND EXISTS(
+                SELECT 1 FROM focus_episodes WHERE focus=$0 AND processed=1 AND archived=0)
+            """,
+            id
+        ) is string summary)
+            return Excerpt(summary, 512);
         List<string> excerpts = writer.Rows(
             """
-            SELECT excerpt FROM focus_episodes e JOIN focus_reflections USING(event)
-            WHERE focus=$0 AND processed=1 ORDER BY seq DESC LIMIT $1
+            SELECT substr(b.message,1,64)||' → '||substr(b.reply,1,96)
+            FROM focus_episodes e JOIN brain_inbox b USING(event)
+            WHERE focus=$0 AND archived=0 AND detail=0 ORDER BY e.seq DESC LIMIT $1
             """,
             row => row.GetString(0),
             id,

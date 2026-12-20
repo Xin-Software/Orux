@@ -47,6 +47,15 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
                     Fields.Key(Required(data, "contextId", 128)),
                     Required(data, "objective", 256)
                 );
+            case "brain/context-history":
+                Fields.Object(data, "contextId", "after", "archive");
+                return store.ContextHistory(
+                    Fields.Key(Required(data, "contextId", 128)),
+                    Fields.Number(data, "after", 0),
+                    IncludeArchive(data)
+                );
+            case "brain/replace":
+                return ReplaceContext(data);
             case "brain/compact":
                 Fields.Object(data, "contextId", "expectedRevision");
                 return store.CompactFocus(
@@ -63,6 +72,31 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
                 return Coordination(method, data);
         }
         return store.BrainStatus();
+    }
+
+    private static bool IncludeArchive(JsonElement data)
+    {
+        if (!data.TryGetProperty("archive", out JsonElement flag))
+            return false;
+        if (flag.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new ApiError(422, "invalid_archive");
+        return flag.GetBoolean();
+    }
+
+    private object ReplaceContext(JsonElement data)
+    {
+        Fields.Object(data, "contextId", "expectedRevision", "level", "summary", "events");
+        if (!data.TryGetProperty("events", out JsonElement events)
+            || events.ValueKind != JsonValueKind.Array || events.GetArrayLength() > 32
+            || events.EnumerateArray().Any(e => e.ValueKind != JsonValueKind.String))
+            throw new ApiError(422, "invalid_checkpoint");
+        return store.ReviewFocus(
+            Fields.Key(Required(data, "contextId", 128)),
+            Fields.Number(data, "expectedRevision", -1),
+            Required(data, "level", 16),
+            Fields.Text(data, "summary", 4096) ?? throw new ApiError(422, "invalid_summary"),
+            events.EnumerateArray().Select(e => e.GetString()!).ToArray()
+        );
     }
 
     private object Coordination(string method, JsonElement data)
