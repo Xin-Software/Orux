@@ -17,7 +17,7 @@ import subprocess
 import tempfile
 import time
 from urllib.request import urlopen
-from session_browser import check_memory, create_session
+from session_browser import check_brain, check_memory, create_session
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -1270,6 +1270,8 @@ def main():
             expect(prompt).to_contain_text("Use local time for incident reports.")
             expect(prompt).not_to_contain_text("Use UTC")
             expect(prompt).not_to_contain_text("Cancel this message")
+            panel.get_by_role("button", name="Close").click()
+            check_brain(page)
         assert not errors, errors
         assert api_token not in page.content() and local_token not in page.content()
         print("Author, validate, publish, submit, approve and inspect passed")

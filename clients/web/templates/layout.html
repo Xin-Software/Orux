@@ -33,6 +33,7 @@
           >
           <nav aria-label="Workspace">
             {{ if .ID }}
+              {{ if .Brain }}<a href="{{ .Base }}/brain" {{ if eq .Area "Brain" }}aria-current="page"{{ end }}>Brain</a>{{ end }}
               <a
                 href="{{ .Base }}/sessions"
                 {{ if eq .Area "Sessions" }}aria-current="page"{{ end }}
@@ -159,6 +160,8 @@
     {{ else if .Connected }}
       {{ if eq .Area "Workflows" }}
         {{ template "workflows" . }}
+      {{ else if and (eq .Area "Brain") .Detail }}
+        {{ template "brain" . }}
       {{ else if eq .Area "Sessions" }}
         {{ template "sessions" . }}
       {{ else if eq .Area "Executions" }}

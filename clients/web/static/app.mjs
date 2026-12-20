@@ -1,3 +1,4 @@
+import { brain } from "./brain.mjs";
 import { memoryDialog } from "./memory.mjs";
 import { Graph } from "./graph.mjs";
 import { editor, canvas, rpc, typeAdministration, responseFields } from "./editor.mjs";
@@ -203,6 +204,7 @@ function init() {
     control.disabled = false;
   for (const panel of root.querySelectorAll("[data-value-schema]"))
     if (!panel.closest("#snapshot")) responseFields(panel);
+  if (root.querySelector("#brain")) brain(root, base, signal);
   const typePanel = root.querySelector("[data-type-admin]");
   if (typePanel) typeAdministration(typePanel, base).catch(error=>{typePanel.textContent=error.message;});
   if (root.querySelector("#author"))

@@ -22,6 +22,12 @@ func (a *app) editorRPC(w http.ResponseWriter, r *http.Request) {
 	op := r.PathValue("action")
 	m := "workflow/manage/" + op
 	switch op {
+	case "brain-setup", "brain-send", "brain-history", "brain-activate", "brain-disable", "brain-restore":
+		if !slices.Contains(s.Caps.Features, "brain-v1") {
+			http.Error(w, "Brain is unavailable.", 409)
+			return
+		}
+		m = strings.Replace(op, "-", "/", 1)
 	case "memory-save", "memory-search", "memory-forget":
 		if !slices.Contains(s.Caps.Features, "operator-memory") {
 			http.Error(w, "Operator memory is unavailable.", 409)

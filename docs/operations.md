@@ -6,6 +6,7 @@ A **workflow** defines the steps to follow. A **session** keeps the inputs, resu
 
 | Open | To do this |
 | --- | --- |
+| **[Brain](#set-up-the-brain)** | Start a conversation with the shared agent on a compatible AI server. |
 | **Sessions** | Start work with a published workflow or reopen previous work. |
 | **Requests** | Find decisions and answers that need a response. |
 | **Workflows** | Open a draft or inspect recent executions. |
@@ -18,6 +19,63 @@ Select the moon for dark mode or the sun for light mode.
 When you select the same mode as your device, Orux follows future device changes automatically.
 
 ![The appearance button sits beside the server name in the top right corner.](images/appearance.png)
+
+## Set up the brain
+
+The **Brain** tab appears when the AI server supports conversations.
+Setup creates one agent for all operators on the server.
+You can continue to use existing sessions independently.
+
+1. [Connect a model provider](first-ai-conversation.md#connect-a-model-provider).
+2. Open **Brain**.
+3. Enter an identity and instructions.
+4. Enter your provider ID and model name.
+5. Set the maximum number of recent turns and recalled memories for each message.
+6. Select **Set up brain**.
+
+![An operator configures Atlas with a test provider, six recent turns and three memories.](images/brain-setup.png)
+
+Setup publishes the **orux-brain** workflow without tools or Shell access.
+The model can receive messages, instructions and matching operator memories, including notes from other conversations.
+Set **Memories per message** to zero during setup to stop automatic recall.
+
+### Check recall across conversations
+
+1. Enter “Use UTC for incident reports.” in **Message**.
+2. Select **Remember this message across conversations**.
+3. Select **Send**.
+4. Wait for **handled**.
+5. Select **New conversation**.
+6. Send “Write an incident report.”
+7. Follow **Memory source** to inspect the execution that supplied the note.
+
+![The test provider uses UTC in a new conversation. The reply links to revision 1 of the note.](images/brain-recall.png)
+
+Select **Operator memory** to [edit or forget the note](#reuse-a-note-across-sessions).
+Test the change in a new conversation.
+Previous messages can still contain the old preference.
+
+The conversation list shows up to 100 recent conversations.
+Each conversation shows up to 32 recent messages with their results.
+For an uncertain result, inspect **Execution** before you send another message.
+
+### Change or recover the brain
+
+Open **Workflow and recovery** on the **Brain** tab.
+Select **Disable brain** to stop new messages while you investigate failures.
+Other workflows remain available.
+
+1. Select **Open workflow designer** to inspect or change the workflow.
+2. Validate and publish your changes.
+3. Return to **Workflow and recovery**.
+4. Enter the published workflow ID.
+5. Select **Review published version**.
+6. Check the version before you confirm activation.
+
+Activation enables the brain.
+Use **Restore previous** when available to return to the previous version.
+Use **Restore default** to recover the original version.
+Use **Resume current** to enable the same version after a stop.
 
 ## Create a session
 
@@ -83,7 +141,7 @@ Keep credentials and private information out of notes.
 Orux keeps one note per execution. **Source execution** opens the original run.
 **Edit** changes the saved note. **Forget** removes the note and its revisions.
 The original transcript, execution records, backups and messages that already contain the text remain.
-Workflows receive a note only when you include it in their input.
+The brain can recall matching notes automatically. Other workflows receive a note when you include it in their input.
 
 ## Find or organise your sessions
 
