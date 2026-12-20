@@ -20,7 +20,21 @@ internal sealed class DocumentRequests(RunStore db, DocumentEmbeddings embedding
     private sealed record TypeRequest(string Name, int Version);
     private sealed record ReadRequest(string Id, long? Revision = null);
     private sealed record ForgetRequest(string Id, long ExpectedRevision);
-    private sealed record SearchRequest(string Query, bool Semantic = false, bool Follow = false);
+    private sealed record SearchRequest(
+        string Query,
+        bool Semantic = false,
+        bool Follow = false,
+        bool Personal = false,
+        string? Name = null
+    );
+
+    internal Task<DocumentMatches> RecallPersonal(
+        string query,
+        CancellationToken cancellation,
+        bool semantic = true,
+        bool follow = true,
+        string? name = null
+    ) => Search(Protocol.Owner, new(query, semantic, follow, true, name), cancellation);
 
     internal async Task<object> Dispatch(
         string owner,
@@ -132,6 +146,13 @@ internal sealed class DocumentRequests(RunStore db, DocumentEmbeddings embedding
         string query = Query(request.Query);
         float[]? vector = request.Semantic && owner == Protocol.Owner
             ? await embeddings.Embed(query, cancellation) : null;
-        return db.SearchDocuments(owner, query, embeddings.Model, vector, request.Follow);
+        return db.SearchDocuments(
+            new(owner, request.Personal, request.Name),
+            query,
+            embeddings.Model,
+            vector,
+            request.Follow,
+            cancellation
+        );
     }
 }

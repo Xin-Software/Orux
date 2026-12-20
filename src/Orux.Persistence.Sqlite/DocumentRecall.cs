@@ -9,8 +9,13 @@ internal sealed record DocumentMatches(
     bool SemanticComplete
 );
 
+internal sealed record DocumentFilter(string Owner, bool Personal, string? Name = null);
+
 public sealed partial class RunStore
 {
+    private const string DocumentScope =
+        " d.owner=$0 AND d.personal >= $1 AND ($2 IS NULL OR d.name=$2) ";
+
     internal StoredDocument ReadDocument(string owner, string id, long? revision = null)
     {
         lock (writer.Sync)
@@ -40,7 +45,7 @@ public sealed partial class RunStore
     internal IReadOnlyList<StoredDocument> RecallPersonal(string owner, string query, int limit)
     {
         lock (writer.Sync)
-            return MatchDocuments(owner, query, true, out _)
+            return MatchDocuments(new(owner, true), query, out _)
                 .Select(id => ReadDocument(owner, id))
                 .DistinctBy(document => document.RunId)
                 .Take(Math.Clamp(limit, 0, 10))
@@ -48,38 +53,51 @@ public sealed partial class RunStore
     }
 
     internal DocumentMatches SearchDocuments(
-        string owner,
+        DocumentFilter filter,
         string query,
         string? model,
         float[]? vector,
-        bool follow
+        bool follow,
+        CancellationToken cancellation
     )
     {
+        VectorRanking ranking = vector == null ? new([], false) :
+            RankDocuments(filter, model!, vector, cancellation);
         lock (writer.Sync)
         {
-            List<string> ids = MatchDocuments(owner, query, false, out int exact);
-            bool complete = vector != null && RankDocuments(owner, model!, vector, ids, exact);
+            string owner = filter.Owner;
+            List<string> ids = MatchDocuments(filter, query, out int exact);
+            // Edits can race with scoring. Never use an old score for a new revision.
+            string[] current = ranking.Matches.Where(
+                m => CurrentDocument(filter, m.Id) == m.Revision
+            ).Select(m => m.Id).ToArray();
+            bool complete = ranking.Complete && current.Length == ranking.Matches.Length;
+            MergeRanks(ids, exact, current);
             List<StoredDocument> items = ids.Distinct().Take(10)
                 .Select(id => ReadDocument(owner, id)).ToList();
             if (follow)
-                FollowLinks(owner, items);
+                FollowLinks(filter, items);
             return new(items, complete);
         }
     }
 
-    private void FollowLinks(string owner, List<StoredDocument> items)
+    private long? CurrentDocument(DocumentFilter filter, string id) => (long?)writer.Scalar(
+        "SELECT d.revision FROM documents d WHERE " + DocumentScope + "AND d.id=$3",
+        filter.Owner,
+        filter.Personal,
+        filter.Name,
+        id
+    );
+
+    private void FollowLinks(DocumentFilter filter, List<StoredDocument> items)
     {
         var seen = items.Select(item => item.Id).ToHashSet();
         foreach (DocumentLink link in items.SelectMany(item => item.Links).Take(16).ToList())
         {
             if (items.Count >= 12)
                 break;
-            if (seen.Add(link.Id) && writer.Scalar(
-                "SELECT 1 FROM documents WHERE owner=$0 AND id=$1",
-                owner,
-                link.Id
-            ) != null)
-                items.Add(ReadDocument(owner, link.Id));
+            if (seen.Add(link.Id) && CurrentDocument(filter, link.Id) != null)
+                items.Add(ReadDocument(filter.Owner, link.Id));
         }
     }
 
@@ -87,21 +105,21 @@ public sealed partial class RunStore
     private static partial Regex DocumentWords();
 
     private List<string> MatchDocuments(
-        string owner,
+        DocumentFilter filter,
         string query,
-        bool personal,
         out int exact
     )
     {
         List<string> ids = writer.Rows(
+            "SELECT id FROM documents d WHERE " + DocumentScope +
             """
-            SELECT id FROM documents WHERE owner=$0 AND personal >= $1 AND
-            (id=$2 OR run=$2 OR id IN (SELECT id FROM document_exact WHERE value=$2))
-            ORDER BY id=$2 DESC,rowid DESC LIMIT 20
+            AND (id=$3 OR run=$3 OR id IN (SELECT id FROM document_exact WHERE value=$3))
+            ORDER BY id=$3 DESC,rowid DESC LIMIT 20
             """,
             r => r.GetString(0),
-            owner,
-            personal,
+            filter.Owner,
+            filter.Personal,
+            filter.Name,
             query
         );
         exact = ids.Count;
@@ -115,12 +133,12 @@ public sealed partial class RunStore
                 writer.Rows(
                     """
                     SELECT d.id FROM documents d JOIN document_search s ON s.rowid=d.rowid
-                    WHERE d.owner=$0 AND d.personal >= $1 AND document_search MATCH $2
-                    ORDER BY rank,d.rowid DESC LIMIT 20
-                    """,
+                    WHERE document_search MATCH $3 AND
+                    """ + DocumentScope + "ORDER BY rank,d.rowid DESC LIMIT 20",
                     r => r.GetString(0),
-                    owner,
-                    personal,
+                    filter.Owner,
+                    filter.Personal,
+                    filter.Name,
                     terms
                 )
             );

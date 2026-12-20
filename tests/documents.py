@@ -85,6 +85,13 @@ def exercise(state, port):
         Provider.resume.set()
         assert complete(api) == []
         assert semantic(api, "synonym")["items"] == [current]
+        # Even a backlog of unembedded revisions must not hide older experiences.
+        backlog = [api("document/save", **edit, payload=dict(body=f"distractor {i}"))
+                   for i in range(130)]
+        result = semantic(api, "synonym")
+        assert result["items"] == [current] and not result["semanticComplete"], result
+        for item in backlog:
+            api("document/forget", id=item["id"], expectedRevision=1)
         Provider.outage = True
         for term in ("current", "---", run, current["id"]):
             result = semantic(api, term)
@@ -118,6 +125,18 @@ def exercise(state, port):
         assert complete(api)
         assert semantic(api, "unrelated synonym")["items"][:2] == [migrated, unrelated]
         assert semantic(api, "---")["items"][0] == migrated
+        assert api("document/search", query="unrelated synonym", semantic=True,
+                   personal=True, name="report")["items"] == [migrated]
+        assert not api("document/search", query="current", semantic=True,
+                       name="other")["items"]
+        api("document/define", name="incident", version=1, schema=schema)
+        incident = api("document/save", **dict(edit, name="incident"), payload=dict(body="case"),
+                       links=[dict(kind="supports", id=unrelated["id"]),
+                              dict(kind="supports", id=migrated["id"])])
+        assert api("document/search", query=incident["id"], follow=True,
+                   personal=True)["items"] == [incident, migrated]
+        assert api("document/search", query="case", follow=True,
+                   name="incident")["items"] == [incident]
         assert api("document/recall", query="current") == [migrated]
         api("document/save", **edit, payload=dict(body="current summary"))
         assert len(api("document/recall", query="current")) == 1

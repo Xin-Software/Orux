@@ -27,15 +27,17 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | brain/reconcile | runId | Recheck current workflow events for existing subscribers. |
 | brain/subscribe | runId, conversationId | Subscribe an operator conversation to a [delegated workflow](workflow-invocation.md#delegate-a-workflow). Repeat to reconcile current events. |
 | brain/subscriptions | conversationId | Latest 256 delegated executions with status, parent, session and workflow revision |
-| brain/contexts | {} | Working contexts with objectives, revisions, sizes and excerpts |
+| brain/contexts | {} | Working contexts with objectives, revisions, sizes, cues, recent accesses, intervening activity, pending observations and responsibilities |
 | brain/focus | conversationId, contextId, objective | Association for future messages. Replies stay in the original conversation. |
 | brain/limits | contexts, detailBytes | Count and aggregate storage limits |
-| brain/compact | contextId, expectedRevision | Remaining contexts after one reduction step |
+| brain/compact | contextId, expectedRevision | Mechanical reduction. This leaves the reflection checkpoint unchanged. |
+| brain/context-history | contextId, optional after and archive | Up to 32 original turns in processing order. Pass the last seq as after when more is true. Set archive to true to include retired generations. |
+| brain/replace | contextId, expectedRevision, level, summary, events | Replace the cue and checkpoint consecutive unevaluated event IDs in processing order. Use reduced for partial batches. Condensed and retired require all remaining events. |
 | brain/consolidate, brain/beliefs, brain/review-belief | [Learning parameters](learning.md) | Evidence, proposed beliefs and review decisions |
 | brain/promise, brain/promises, brain/release, brain/evaluate | [Commitment parameters](commitments.md) | Follow-up records and prediction outcomes |
 | document/define, document/type | [Document definitions](documents.md) | Versioned document schema and index settings |
 | document/save, document/migrate, document/read, document/forget | [Document operations](documents.md) | Document revision or removal receipt |
-| document/search, document/recall | query, optional semantic and follow for search | Matching evidence |
+| document/search, document/recall | query, optional semantic, follow, personal and name for search | Matching evidence |
 | token/create, token/list, token/current, token/inspect, token/revoke | [Grant parameters](grants.md) | Grant metadata. Creating a command binding returns no credential. |
 | execution/list | Optional after, limit, workflow, status | Execution page, newest first |
 | execution/detail | executionId | Execution, pinned revision, terminal application outcome, operational case and checkpoint observation |

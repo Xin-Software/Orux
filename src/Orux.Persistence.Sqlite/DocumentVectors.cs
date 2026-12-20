@@ -51,39 +51,71 @@ public sealed partial class RunStore
         )
     );
 
-    private bool RankDocuments(
-        string owner,
+    private sealed record VectorMatch(string Id, long Revision, double Score);
+    private sealed record VectorRanking(VectorMatch[] Matches, bool Complete);
+
+    // Keep only the highest scores from each prefix. Load bounded pages and release
+    // the writer between pages. New documents cannot extend an in-flight scan.
+    private VectorRanking RankDocuments(
+        DocumentFilter filter,
         string model,
         float[] query,
-        List<string> ids,
-        int exact
+        CancellationToken cancellation
     )
     {
-        const int maximum = 128;
-        List<(string Id, double Score)> scores = writer.Rows(
-            "SELECT e.id,e.vector " + CurrentEmbeddings
-                + $" ORDER BY d.rowid DESC LIMIT {maximum + 1}",
-            r => (
-                Id: r.GetString(0),
-                Score: r.IsDBNull(1) ? double.NaN :
-                    Similarity(query, JsonSerializer.Deserialize<float[]>(r.GetString(1))!)
-            ),
-            owner,
-            model
-        );
-        IEnumerable<string> semantic =
-            scores.Take(maximum).Where(s => s.Score > 0)
-                .OrderByDescending(s => s.Score).Select(s => s.Id);
-        MergeRanks(ids, exact, semantic);
-        return scores.Count <= maximum && scores.All(s => double.IsFinite(s.Score))
-            && writer.Scalar(
+        long last;
+        lock (writer.Sync)
+            last = (long?)writer.Scalar("SELECT max(rowid) FROM document_embeddings") ?? 0;
+        long cursor = 0;
+        bool complete = true;
+        VectorMatch[] best = [];
+        while (cursor < last)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            List<VectorPageEntry> page = ReadVectors(filter, model, cursor, last);
+            if (page.Count == 0)
+                break;
+            cursor = page[^1].Row;
+            VectorMatch[] scores = page.Select(
+                e => new VectorMatch(
+                    e.Id,
+                    e.Revision,
+                    e.Vector == null ? double.NaN :
+                        Similarity(query, JsonSerializer.Deserialize<float[]>(e.Vector)!)
+                )
+            ).ToArray();
+            complete &= scores.All(s => double.IsFinite(s.Score));
+            best = best.Concat(scores.Where(s => s.Score > 0))
+                .OrderByDescending(s => s.Score).Take(20).ToArray();
+        }
+        return new(best, complete);
+    }
+
+    private sealed record VectorPageEntry(long Row, string Id, long Revision, string? Vector);
+
+    private List<VectorPageEntry> ReadVectors(
+        DocumentFilter filter,
+        string model,
+        long cursor,
+        long last
+    )
+    {
+        lock (writer.Sync)
+            return writer.Rows(
                 """
-                SELECT 1 FROM document_embeddings e JOIN documents d ON e.id=d.id
-                WHERE d.owner=$0 AND e.model<>$1 LIMIT 1
-                """,
-                owner,
-                model
-            ) == null;
+                SELECT e.rowid,e.id,e.revision,CASE WHEN e.model=$3 THEN e.vector END
+                FROM document_embeddings e CROSS JOIN documents d ON d.id=e.id
+                AND d.revision=e.revision AND d.hash=e.hash
+                WHERE e.rowid>$4 AND e.rowid<=$5 AND
+                """ + DocumentScope + " ORDER BY e.rowid LIMIT 64",
+                r => new VectorPageEntry(r.GetInt64(0), r.GetString(1), r.GetInt64(2), Text(r, 3)),
+                filter.Owner,
+                filter.Personal,
+                filter.Name,
+                model,
+                cursor,
+                last
+            );
     }
 
     // Keep exact references first. Combine the two rankings without comparing BM25

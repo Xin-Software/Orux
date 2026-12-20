@@ -184,7 +184,7 @@
         {"if": {"properties": {"method": {"const": "document/read"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}}, "additionalProperties": false, "required": ["id"]}}, "required": ["params"]}},
         {"if": {"properties": {"method": {"const": "document/forget"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}, "expectedRevision": {"type": "integer"}}, "additionalProperties": false, "required": ["id", "expectedRevision"]}}, "required": ["params"]}},
         {"if": {"properties": {"method": {"const": "document/recall"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"query": {"type": "string"}}, "additionalProperties": false, "required": ["query"]}}, "required": ["params"]}},
-        {"if": {"properties": {"method": {"const": "document/search"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"query": {"type": "string"}, "semantic": {"type": "boolean"}, "follow": {"type": "boolean"}}, "additionalProperties": false, "required": ["query"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "document/search"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"query": {"type": "string"}, "semantic": {"type": "boolean"}, "follow": {"type": "boolean"}, "personal": {"type": "boolean"}, "name": {"type": "string"}}, "additionalProperties": false, "required": ["query"]}}, "required": ["params"]}},
         {
           "if": {
             "properties": {

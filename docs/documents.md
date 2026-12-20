@@ -80,7 +80,10 @@ Hybrid search combines lexical and semantic results by reciprocal rank.
 Semantic matches win ties.
 Orux returns up to ten matches.
 Optional link traversal checks up to sixteen outgoing links one level deep and caps the total at twelve.
-Both optional flags default to false.
+Set `personal` to true to include only personal documents.
+Set `name` to a document type to narrow the results.
+These filters apply to exact matches, full-text search, semantic search and linked documents.
+All flags default to false.
 
 Use `document/recall` with only `query` to preview personal document evidence.
 Only documents with `personal: true` qualify.
@@ -95,7 +98,7 @@ Set `embeddings.port` and `embeddings.model` in the server configuration.
 Direct launches accept `ORUX_EMBEDDING_PORT` and `ORUX_EMBEDDING_MODEL`.
 Restart Orux after changes.
 
-Orux sends selected semantic fields and explicit semantic queries to the configured loopback port.
+Orux sends selected semantic fields and semantic queries to the configured loopback port.
 The provider must return the requested model name and one nonzero vector with at most 2,048 finite numbers.
 Orux limits responses to 64 KiB and requests to two seconds.
 The worker makes up to three attempts per revision.
@@ -103,5 +106,7 @@ Resave documents after changing models, enabling embeddings or exhausting retrie
 
 Check `semanticComplete` before relying on semantic coverage.
 It stays false for lexical-only requests, outages, pending work, incompatible models or incomplete vectors.
-Orux ranks at most 128 candidate vectors and reports incomplete coverage above that limit.
+Orux searches eligible vectors in batches of 64 and retains the 20 highest scores for ranking.
+This bounds memory use while allowing matches from any age.
+Search time increases with the number of vectors.
 Plain searches never wait for the provider.
