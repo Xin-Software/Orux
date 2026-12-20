@@ -24,6 +24,10 @@ public sealed partial class RunStore
                     SELECT id FROM discovery_items WHERE state!='done');
                 """
             );
+        if (writer.Scalar(
+            "SELECT 1 FROM pragma_table_info('discovery_items') WHERE name='checkpoint'"
+        ) == null)
+            writer.Exec("ALTER TABLE discovery_items ADD COLUMN checkpoint TEXT");
     }
 
     private void CreateDiscoveryTables() => writer.Exec(

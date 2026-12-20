@@ -231,6 +231,7 @@ public sealed partial class RunStore
                 AND NOT EXISTS(SELECT 1 FROM discovery_signals WHERE item=discovery_items.id)
                 AND NOT EXISTS(SELECT 1 FROM discovery_items c WHERE c.parent=discovery_items.id)
                 THEN 'pending' ELSE $1 END,detail=$2,
+                checkpoint=CASE WHEN $1='deferred' THEN $2 ELSE checkpoint END,
                 step=step+($1 IN ('deferred','capacity')),
                 failures=CASE WHEN $1='deferred' THEN 0 ELSE failures+($1='failed') END,
                 due=CASE WHEN $1='deferred' THEN $3

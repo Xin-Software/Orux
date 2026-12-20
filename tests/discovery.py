@@ -281,6 +281,10 @@ def saturated(state):
 
 def capacity_wait(state):
     """A spent throttle suspends the investigation without repeating its saved finding."""
+    import sqlite3
+    from datetime import datetime, timezone, timedelta
+    from workflow_invocation import state_directory
+
     activations = []
 
     def chat(request):
@@ -289,6 +293,10 @@ def capacity_wait(state):
         if turn["stage"] == "discovery":
             activations.append(turn)
             if len(activations) == 1:
+                return dict(role="assistant", content=json.dumps(dict(
+                    disposition="deferred", reason="Check Zephyr before reporting",
+                    wake=(datetime.now(timezone.utc) + timedelta(hours=1)).isoformat())))
+            if len(activations) == 2:
                 return call("remember", finding="Zephyr changed", scope="site", uncertainty="possible")
         elif messages[-1]["role"] != "tool":
             return call("attend", contextId="deployment")
@@ -297,22 +305,27 @@ def capacity_wait(state):
     with provider(state, chat=chat) as (config, _):
         with host(state, True, configuration=config) as api:
             api("brain/setup", model="check", identity="Atlas", instructions="Check.")
-            api("brain/discovery-install", hourly=1)
+            api("brain/discovery-install", hourly=2)
             send(api, "source", "a", "Zephyr")
             api("brain/discovery-control", action="resume")
+            until(lambda: api("brain/discovery")["items"][0]["detail"] ==
+                  "Check Zephyr before reporting")
+        with sqlite3.connect(state_directory(state) / "orux.db") as db:
+            db.execute("UPDATE discovery_items SET due=0")
+        with host(state, True, configuration=config) as api:
             def stopped():
                 item, = api("brain/discovery")["items"]
-                return item if item["attempts"] and item["state"] != "running" else None
+                return item if item["attempts"] == 2 and item["state"] != "running" else None
             item = until(stopped)
             assert item["state"] == "pending" and item["failures"] == 0, item
             assert item["detail"] == "discovery_request_limit", item
         with host(state, True, configuration=config) as api:
-            api("brain/discovery-control", action="budget", hourly=2)
+            api("brain/discovery-control", action="budget", hourly=3)
             until(lambda: api("brain/discovery")["items"][0]["state"] == "done")
             saved, = api("document/search", query="Zephyr")["items"]
-            assert len(activations) == 2
-            assert activations[1]["activation"] != activations[0]["activation"]
-            doc, = activations[1]["progress"]["documents"]
+            assert len({a["activation"] for a in activations}) == 3
+            assert activations[2]["previous"] == "Check Zephyr before reporting"
+            doc, = activations[2]["progress"]["documents"]
             assert doc["id"] == saved["id"] and doc["revision"] == 1
 
 
