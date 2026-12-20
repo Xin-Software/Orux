@@ -151,7 +151,7 @@ public sealed partial class RunStore
             return;
         string state = "failed";
         string? detail = run.Reason ?? run.State;
-        string? wake = null;
+        long? wake = null;
         if (run.State == "completed" && run.TypedResult.ValueKind == JsonValueKind.String)
         {
             try
@@ -172,7 +172,7 @@ public sealed partial class RunStore
                     _ => "failed",
                 };
                 detail = decision.Reason;
-                wake = decision.Wake;
+                wake = DiscoveryWake(decision.Wake);
             }
             catch (ApiError error)
             {
@@ -189,6 +189,16 @@ public sealed partial class RunStore
         writer.Write(() => CompleteDiscovery(run.RunId, state, detail, wake));
     }
 
+    // Queue times use whole seconds. Never run a deferred continuation before its deadline.
+    private static long? DiscoveryWake(string? deadline)
+    {
+        if (deadline == null)
+            return null;
+        DateTimeOffset at = DateTimeOffset.Parse(deadline, CultureInfo.InvariantCulture);
+        long seconds = at.ToUnixTimeSeconds();
+        return at.Ticks % TimeSpan.TicksPerSecond == 0 ? seconds : seconds + 1;
+    }
+
     private string? CapacityWait(string root) => writer.Scalar(
         """
         SELECT r.reason FROM run_lineage l JOIN reasons r ON r.run=l.child
@@ -198,7 +208,7 @@ public sealed partial class RunStore
         root
     ) as string;
 
-    private int CompleteDiscovery(string run, string state, string? detail, string? wake)
+    private int CompleteDiscovery(string run, string state, string? detail, long? wake)
     {
         // Only a successful disposition releases a staged interest. Earlier releases stand.
         writer.Exec(
@@ -223,7 +233,7 @@ public sealed partial class RunStore
                 THEN 'pending' ELSE $1 END,detail=$2,
                 step=step+($1 IN ('deferred','capacity')),
                 failures=CASE WHEN $1='deferred' THEN 0 ELSE failures+($1='failed') END,
-                due=CASE WHEN $1='deferred' THEN unixepoch($3)
+                due=CASE WHEN $1='deferred' THEN $3
                     WHEN $1='capacity' THEN $4
                     ELSE unixepoch()+(failures+1)*30 END
             WHERE run=$0

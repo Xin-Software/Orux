@@ -152,8 +152,7 @@ public sealed partial class RunStore
                     "unthrottle" => writer.Exec("UPDATE discovery_config SET hourly=-1"),
                     "budget" when hourly is >= 0 and <= 1000 => writer.Exec(
                         "UPDATE discovery_config SET hourly=$0",
-                        hourly == -1 ? writer.Scalar("SELECT hourly FROM discovery_config") ?? 24
-                        : hourly
+                        hourly
                     ),
                     "discard" => writer.Exec(
                         """

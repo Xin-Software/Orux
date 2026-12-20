@@ -243,6 +243,7 @@ def continuation(state):
                 db.execute("UPDATE discovery_items SET due=0 WHERE id=?", (item["id"],))
         assert children == [item["id"]]
         assert len({s["activation"] for s in steps}) == 5
+        assert all(s["progress"]["signal"] and s["progress"]["followup"] for s in steps[1:])
         assert [s["previous"] for s in steps[1:]] == [f"checkpoint {i}" for i in range(1, 5)]
 
 

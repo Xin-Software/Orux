@@ -89,7 +89,7 @@ public sealed partial class RunStore
             r => new { id = r.GetString(0), revision = r.GetInt64(1) },
             item
         ),
-        signal = writer.Scalar("SELECT document FROM discovery_signals WHERE item=$0", item),
+        signal = writer.Scalar("SELECT 1 FROM discovery_signals WHERE item=$0", item) != null,
         followup = writer.Scalar("SELECT id FROM discovery_items WHERE parent=$0", item),
     };
 
