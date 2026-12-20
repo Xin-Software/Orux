@@ -248,5 +248,7 @@ public sealed partial class RunStore
                 input.BrainEvent
             ) != 1)
             throw new ApiError(409, "brain_changed");
+        // Deferral replaces the inbox run. Accepted work retains its original event.
+        writer.Exec("INSERT INTO brain_origins VALUES($0,$1)", run, input.BrainEvent);
     }
 }

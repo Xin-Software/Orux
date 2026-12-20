@@ -36,6 +36,12 @@ public sealed partial class RunStore
                 reply TEXT,reason TEXT,attempts INTEGER NOT NULL DEFAULT 0,
                 sources TEXT NOT NULL DEFAULT '[]',wake TEXT
             );
+            CREATE TABLE IF NOT EXISTS brain_origins(
+                run TEXT PRIMARY KEY REFERENCES runs(id),
+                event TEXT NOT NULL REFERENCES brain_inbox(event)
+            );
+            INSERT OR IGNORE INTO brain_origins
+            SELECT run,event FROM brain_inbox WHERE run IS NOT NULL;
             CREATE INDEX IF NOT EXISTS brain_due ON brain_inbox(state,wake);
             CREATE INDEX IF NOT EXISTS brain_ready ON brain_inbox(state,seq);
             CREATE INDEX IF NOT EXISTS brain_thread ON brain_inbox(thread,seq);
@@ -46,10 +52,7 @@ public sealed partial class RunStore
     bool IBrainGuidance.AllowsDelegation(string run)
     {
         lock (writer.Sync)
-            return writer.Scalar(
-                "SELECT event FROM brain_inbox WHERE run=$0",
-                run
-            ) is not string source || IsOperatorEvent(source);
+            return BrainOrigin(run) is not string source || IsOperatorEvent(source);
     }
 
     string? IBrainGuidance.InstructionsFor(string run)

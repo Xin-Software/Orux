@@ -9,9 +9,10 @@ from pathlib import Path
 from workflow_invocation import host, publish, typed_graph, text, ret, row, route, ref, finish, waiting
 
 
-def notifications(api, thread, count):
+def notifications(api, thread, count, initial_event=None):
     for _ in range(200):
-        messages = api("brain/history", conversationId=thread)
+        messages = [m for m in api("brain/history", conversationId=thread)
+                    if m["eventId"] != initial_event]
         if len(messages) >= count and all(m["state"] == "handled" for m in messages):
             assert len(messages) == count, messages
             return [json.loads(m["text"]) for m in messages]
@@ -31,7 +32,9 @@ def exercise(state):
         binding = "workflow:review@" + version
         launch = dict(row("launch", "Delegate workflow", "", [route("done", "Accepted", "ret")]),
                       tools=[binding], value=ref("ports.entry.done"))
-        publish(api, typed_graph("parent", [launch, ret("ret", "ports.launch.done")]))
+        helper = typed_graph("parent", [launch, ret("ret", "ports.launch.done")],
+                             grants=["workflow/review"])
+        helper_binding = "workflow:parent@" + publish(api, helper)["basis"]
         args = dict(workflow="parent", input={"value": "Question"}, idempotencyKey="first")
         parent = api("run/submit", **args)["runId"]
         receipt = json.loads(finish(api, parent)["result"])
@@ -82,27 +85,37 @@ def exercise(state):
         api("run/cancel", runId=parent)
         finish(api, parent, "cancelled")
         waiting(api, task)
+        rejected("child_session_busy", api, "session/close-child", sessionId=session, name="worker")
         api("brain/subscribe", runId=task, conversationId="cancel")
         api("run/cancel", runId=task)
         finish(api, task, "cancelled")
         assert notifications(api, "cancel", 2)[1]["state"] == "cancelled"
 
+        assert api("session/close-child", sessionId=session, name="worker")[0]["closed"]
         uncertain_provider(api)
         graph = api("workflow/manage/get", id="orux-brain")["draft"]
         design = graph["design"]
         agent = next(r for r in design["rows"] if r["kind"] == "Managed Agent")
-        agent.update(tools=[binding], childSessions={binding: {"name": "issue", "delegate": True}})
+        agent.update(tools=[helper_binding],
+                     childSessions={helper_binding: {"name": "issue", "delegate": True}})
         revision = publish(api, design, graph["revision"])["basis"]
         api("brain/activate", workflow="orux-brain", version=revision)
         api("brain/send", eventId="issue", conversationId="issue", text="Review issue 42")
         accepted = json.loads(wait(api, "issue", "issue")["reply"])
         assert accepted["status"] == "accepted"
-        waiting(api, accepted["runId"])
+        nested = json.loads(finish(api, accepted["runId"])["result"])
+        assert nested["parent"] == accepted["runId"]
+        waiting(api, nested["runId"])
         parent_budget = api("execution/metrics", runId=accepted["parent"])["remainingCalls"]
         assert api("execution/metrics", runId=accepted["runId"])["remainingCalls"] == parent_budget
-        assert api("brain/subscriptions", conversationId="issue")[0]["runId"] == accepted["runId"]
-        api("run/cancel", runId=accepted["runId"])
-        finish(api, accepted["runId"], "cancelled")
+        assert api("execution/metrics", runId=nested["runId"])["remainingCalls"] == parent_budget
+        events = notifications(api, "issue", 2, initial_event="issue")
+        assert {(e["runId"], e["state"]) for e in events} == {
+            (accepted["runId"], "completed"), (nested["runId"], "input")}
+        subscriptions = api("brain/subscriptions", conversationId="issue")
+        assert {s["runId"] for s in subscriptions} == {accepted["runId"], nested["runId"]}
+        api("run/cancel", runId=nested["runId"])
+        finish(api, nested["runId"], "cancelled")
 
 
 def uncertain_provider(api):

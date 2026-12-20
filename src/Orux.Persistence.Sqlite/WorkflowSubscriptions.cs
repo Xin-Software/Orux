@@ -50,21 +50,26 @@ public sealed partial class RunStore
             );
     }
 
+    private string? BrainOrigin(string run) =>
+        writer.Scalar(
+            """
+            SELECT event FROM brain_origins JOIN run_lineage ON ancestor=run WHERE child=$0
+            """,
+            run
+        ) as string;
+
     private void SubscribeInitiator(string parent, string child)
     {
-        if (writer.Scalar(
-            "SELECT event FROM brain_inbox WHERE run=$0",
-            parent
-        ) is not string source)
+        if (BrainOrigin(parent) is not string source)
             return;
         if (!IsOperatorEvent(source))
             throw new InvalidOperationException("operator_request_required");
         writer.Exec(
             """
-            INSERT INTO workflow_subscriptions SELECT $0,thread FROM brain_inbox WHERE run=$1
+            INSERT INTO workflow_subscriptions SELECT $0,thread FROM brain_inbox WHERE event=$1
             """,
             child,
-            parent
+            source
         );
     }
 
