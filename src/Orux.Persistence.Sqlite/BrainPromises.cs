@@ -18,28 +18,47 @@ public sealed partial class RunStore
             state TEXT NOT NULL DEFAULT 'open',delivery TEXT,closed TEXT,
             observation TEXT,observed TEXT,evaluation TEXT,evaluated TEXT
         );
+        CREATE INDEX IF NOT EXISTS promise_source ON brain_promises(source);
         CREATE INDEX IF NOT EXISTS promise_pending ON brain_promises(observation)
             WHERE state!='released' AND observation IS NULL;
         """
     );
 
-    internal object RecordPromise(string id, BrainPromise promise) => writer.Write(
+    internal object RecordPromise(
+        string id,
+        BrainPromise promise,
+        string? sourceEventId = null
+    ) => writer.Write(
         () =>
         {
             BrainReceipt source = writer.Rows(
                 InboxColumns + "WHERE event=$0 AND state='handled'",
                 Receipt,
-                id
+                Fields.Key(sourceEventId ?? id)
             ).SingleOrDefault() ?? throw new ApiError(404, "unknown_source");
-            InsertPromise(source, promise);
+            InsertPromise(source, id, promise);
             writer.AfterCommit(Wake);
             return Promises(id).Single();
         }
     );
 
-    private void InsertPromise(BrainReceipt source, BrainPromise promise)
+    internal object[] RecordObligations(string runId, JsonElement obligations) => writer.Write(
+        () =>
+        {
+            BrainReceipt source = Activation(runId).Item;
+            if (!IsOperatorEvent(source.EventId))
+                throw new ApiError(403, "forbidden");
+            Obligation[] records = Obligation.Read(obligations);
+            foreach (Obligation record in records)
+                InsertPromise(source, record.Id, record.Proposal);
+            return records.Select(record => Promises(record.Id).Single()).ToArray();
+        }
+    );
+
+    private void InsertPromise(BrainReceipt source, string id, BrainPromise promise)
     {
         string proposal = JsonSerializer.Serialize(promise, JsonSerializerOptions.Web);
+        Catalog.Secrets.Reject(id);
         Catalog.Secrets.Reject(promise.Objective);
         Catalog.Secrets.Reject(promise.Criteria);
         Catalog.Secrets.Reject(promise.Prediction ?? "");
@@ -49,40 +68,59 @@ public sealed partial class RunStore
             INSERT INTO brain_promises(id,thread,source,proposal,created)
             VALUES($0,$1,$2,$3,$4) ON CONFLICT(id) DO NOTHING
             """,
-            source.EventId,
+            id,
             source.ConversationId,
             source.RunId,
             proposal,
             Now()
         ) == 0 && writer.Scalar(
-            "SELECT 1 FROM brain_promises WHERE id=$0 AND proposal=$1",
-            source.EventId,
-            proposal
+            """
+            SELECT 1 FROM brain_promises p JOIN brain_origins o ON o.run=p.source
+            WHERE p.id=$0 AND p.proposal=$1 AND o.event=$2
+            """,
+            id,
+            proposal,
+            source.EventId
         ) == null)
             throw new ApiError(409, "idempotency_conflict");
     }
 
     private void SettlePromise(BrainReceipt pending, BrainDisposition disposition)
     {
-        if (disposition.Promise != null || disposition.ResolvePromise != null)
+        if (disposition.Promise != null || disposition.ResolvePromise != null
+            || disposition.Obligations is { Length: > 0 })
         {
-            if (pending.EventId.Contains(' '))
+            if (!IsOperatorEvent(pending.EventId))
                 throw new ApiError(403, "forbidden");
             if (disposition.Promise != null)
-                InsertPromise(pending, disposition.Promise);
+                InsertPromise(pending, pending.EventId, disposition.Promise);
+            foreach (Obligation record in disposition.Obligations ?? [])
+                InsertPromise(pending, record.Id, record.Proposal);
             if (disposition.ResolvePromise is { } id)
                 ConfirmDelivery(id, pending, "open");
         }
         if (IsReview(pending.EventId) && disposition.State == "handled")
-            ConfirmDelivery(pending.EventId[ReviewPrefix.Length..], pending, "queued");
+        {
+            string id = pending.EventId[ReviewPrefix.Length..];
+            ConfirmDelivery(id, pending, "queued");
+            if (disposition.Evaluation is { } outcome)
+                EvaluatePrediction(id, outcome);
+        }
+        else if (disposition.Evaluation != null)
+            throw new ApiError(403, "forbidden");
     }
 
     private void ConfirmDelivery(string id, BrainReceipt receipt, string state)
     {
         if (writer.Exec(
             """
-            UPDATE brain_promises SET state='delivered',delivery=$0,closed=$1
+            UPDATE brain_promises SET
+                state=CASE WHEN json_extract(proposal,'$.kind')='expectation'
+                    THEN 'reviewed' ELSE 'delivered' END,
+                delivery=CASE WHEN json_extract(proposal,'$.kind')='expectation'
+                    THEN NULL ELSE $0 END,closed=$1
             WHERE id=$2 AND thread=$3 AND state=$4
+                AND ($4='queued' OR json_extract(proposal,'$.kind') IS NOT 'expectation')
             """,
             receipt.EventId,
             Now(),
@@ -102,8 +140,9 @@ public sealed partial class RunStore
             return writer.Rows<object>(
                 """
                 SELECT p.id,p.thread,p.source,p.proposal,p.created,p.state,p.delivery,p.closed,
-                    p.observation,p.observed,p.evaluation,p.evaluated,i.state,i.run
+                    p.observation,p.observed,p.evaluation,p.evaluated,i.state,i.run,o.event
                 FROM brain_promises p LEFT JOIN brain_inbox i ON i.event=$0||p.id
+                LEFT JOIN brain_origins o ON o.run=p.source
                 WHERE $1 IS NULL OR p.id=$1 ORDER BY p.rowid LIMIT 100 OFFSET $2
                 """,
                 row => new
@@ -122,6 +161,7 @@ public sealed partial class RunStore
                     evaluated = Text(row, 11),
                     reviewState = Text(row, 12),
                     reviewRunId = Text(row, 13),
+                    sourceEventId = Text(row, 14),
                 },
                 ReviewPrefix,
                 id,
@@ -132,22 +172,27 @@ public sealed partial class RunStore
     internal object EvaluatePromise(string id, string outcome) => writer.Write(
         () =>
         {
-            if (outcome is not ("confirmed" or "contradicted"))
-                throw new ApiError(422, "invalid_evaluation");
-            if (writer.Exec(
-                """
-                UPDATE brain_promises SET evaluation=$0,evaluated=$1
-                WHERE id=$2 AND observation IS NOT NULL AND evaluation IS NULL
-                AND json_extract(proposal,'$.prediction') IS NOT NULL
-                """,
-                outcome,
-                Now(),
-                id
-            ) == 0)
-                throw new ApiError(409, "prediction_unresolved_or_closed");
+            EvaluatePrediction(id, outcome);
             return Promises(id).Single();
         }
     );
+
+    private void EvaluatePrediction(string id, string outcome)
+    {
+        if (outcome is not ("confirmed" or "contradicted"))
+            throw new ApiError(422, "invalid_evaluation");
+        if (writer.Exec(
+            """
+            UPDATE brain_promises SET evaluation=$0,evaluated=$1
+            WHERE id=$2 AND state!='released' AND observation IS NOT NULL AND evaluation IS NULL
+            AND json_extract(proposal,'$.prediction') IS NOT NULL
+            """,
+            outcome,
+            Now(),
+            id
+        ) == 0)
+            throw new ApiError(409, "prediction_unresolved_or_closed");
+    }
 
     internal object ReleasePromise(string id) => writer.Write(
         () =>

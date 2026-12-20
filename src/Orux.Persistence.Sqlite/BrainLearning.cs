@@ -162,7 +162,8 @@ public sealed partial class RunStore
             json_extract(p.proposal,'$.prediction'),p.evaluation,
             substr(p.observation,1,256),json_extract(p.proposal,'$.confidence')
         FROM focus_episodes e JOIN brain_inbox i USING(event)
-        LEFT JOIN brain_promises p ON p.id=e.event
+        LEFT JOIN brain_promises p ON p.id=e.event AND EXISTS(
+            SELECT 1 FROM brain_origins WHERE run=p.source AND event=e.event)
         WHERE e.event IN (SELECT value FROM brain_beliefs b,json_each(b.events)
             WHERE b.event=$0) ORDER BY e.seq
         """,
@@ -177,9 +178,30 @@ public sealed partial class RunStore
             evaluation = Text(row, 6),
             observation = Text(row, 7),
             confidence = row.IsDBNull(8) ? (long?)null : row.GetInt64(8),
+            expectations = RelatedPredictions(row.GetString(0)),
         },
         id
     ).ToArray();
+
+    // Keep each episode distinct even when it gave rise to several predictions.
+    private object RelatedPredictions(string eventId) => writer.Rows(
+        """
+        SELECT id,json_extract(proposal,'$.prediction'),json_extract(proposal,'$.confidence'),
+            evaluation,substr(observation,1,256)
+        FROM brain_promises p JOIN brain_origins o ON o.run=p.source
+        WHERE o.event=$0 AND p.id!=$0 AND json_extract(proposal,'$.prediction') IS NOT NULL
+        ORDER BY p.rowid LIMIT 16
+        """,
+        row => new
+        {
+            id = row.GetString(0),
+            prediction = row.GetString(1),
+            confidence = row.GetInt64(2),
+            evaluation = Text(row, 3),
+            observation = Text(row, 4),
+        },
+        eventId
+    );
 
     private bool SaveCandidate(string id, string reply)
     {

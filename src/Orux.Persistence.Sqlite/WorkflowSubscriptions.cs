@@ -50,22 +50,37 @@ public sealed partial class RunStore
             );
     }
 
+    internal object OutstandingObligations(string? thread = null, int limit = 32)
+    {
+        lock (writer.Sync)
+            return writer.Rows(
+                """
+                SELECT p.id,json_extract(proposal,'$.objective'),
+                    json_extract(proposal,'$.reviewAt'),
+                    coalesce(json_extract(proposal,'$.kind'),'intention'),p.thread,o.event,e.focus
+                FROM brain_promises p JOIN brain_origins o ON o.run=p.source
+                LEFT JOIN focus_episodes e ON e.event=o.event AND e.archived=0
+                WHERE ($0 IS NULL OR p.thread=$0) AND p.state IN ('open','queued')
+                ORDER BY json_extract(proposal,'$.reviewAt'),p.rowid LIMIT $1
+                """,
+                row => new
+                {
+                    id = row.GetString(0),
+                    objective = row.GetString(1),
+                    reviewAt = row.GetString(2),
+                    kind = row.GetString(3),
+                    conversationId = row.GetString(4),
+                    sourceEventId = row.GetString(5),
+                    contextId = Text(row, 6),
+                },
+                thread,
+                limit
+            );
+    }
+
     private object OutstandingWork(string thread) => new
     {
-        promises = writer.Rows(
-            """
-            SELECT id,json_extract(proposal,'$.objective'),json_extract(proposal,'$.reviewAt')
-            FROM brain_promises WHERE thread=$0 AND state IN ('open','queued')
-            ORDER BY json_extract(proposal,'$.reviewAt'),rowid LIMIT 8
-            """,
-            row => new
-            {
-                id = row.GetString(0),
-                objective = row.GetString(1),
-                reviewAt = row.GetString(2),
-            },
-            thread
-        ),
+        promises = OutstandingObligations(thread, 8),
         delegated = writer.Rows(
             """
             SELECT r.id,r.state FROM workflow_subscriptions s JOIN runs r ON s.run=r.id

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Orux.Core;
 
@@ -9,21 +10,25 @@ internal sealed record BrainPromise(
     string? EventId,
     string? RunId,
     string? Prediction,
-    long? Confidence
+    long? Confidence,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Kind
 )
 {
-    internal static BrainPromise Read(JsonElement data)
+    internal static BrainPromise Read(JsonElement data, bool identified = false)
     {
-        Fields.Object(
-            data,
+        string[] fields =
+        [
             "objective",
             "criteria",
             "reviewAt",
             "eventId",
             "runId",
             "prediction",
-            "confidence"
-        );
+            "confidence",
+            "kind",
+        ];
+        Fields.Object(data, identified ? [.. fields, "id"] : fields);
         string? target = Fields.Text(data, "eventId", 128);
         string? run = Fields.Text(data, "runId", 128);
         if (target != null && run != null)
@@ -33,6 +38,11 @@ internal sealed record BrainPromise(
             ? Fields.Number(data, "confidence", 0) : null;
         if ((prediction == null) != (confidence == null) || confidence > 100)
             throw new ApiError(422, "invalid_prediction");
+        string? kind = Fields.Text(data, "kind", 16);
+        if (kind == null && identified)
+            throw new ApiError(422, "missing_kind");
+        if (kind != null && kind != (prediction == null ? "intention" : "expectation"))
+            throw new ApiError(422, "invalid_kind");
         return new(
             Content(data, "objective"),
             Content(data, "criteria"),
@@ -40,7 +50,8 @@ internal sealed record BrainPromise(
             target == null ? null : Fields.Key(target),
             run == null ? null : Fields.Key(run),
             prediction == null ? null : Content(data, "prediction"),
-            confidence
+            confidence,
+            kind
         );
     }
 
@@ -60,5 +71,21 @@ internal sealed record BrainPromise(
         if (string.IsNullOrWhiteSpace(text) || text.Contains('\0'))
             throw new ApiError(422, "invalid_" + field);
         return text;
+    }
+}
+
+internal sealed record Obligation(string Id, BrainPromise Proposal)
+{
+    internal static Obligation[] Read(JsonElement items)
+    {
+        if (items.ValueKind != JsonValueKind.Array || items.GetArrayLength() > 16)
+            throw new ApiError(422, "invalid_obligations");
+        return items.EnumerateArray().Select(
+            item =>
+            {
+                BrainPromise proposal = BrainPromise.Read(item, identified: true);
+                return new Obligation(Fields.Key(Fields.Text(item, "id", 128)), proposal);
+            }
+        ).ToArray();
     }
 }

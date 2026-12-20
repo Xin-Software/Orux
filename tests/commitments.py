@@ -7,7 +7,7 @@ import time
 
 from brain import provider, wait
 from operator_memory import rejected
-from workflow_invocation import host, publish, state_directory
+from workflow_invocation import host, publish, route, row, state_directory
 
 
 def delivered(api, key):
@@ -118,7 +118,8 @@ def backlog(state, config, requests):
     requests.clear()
     with host(state, True, configuration=config) as api:
         api("brain/restore", target="default")
-        delivered(api, "source7")
+        for i in range(8):
+            delivered(api, f"source{i}")
         wait(api, "original", "normal4")
         order = [json.loads(r[-1]["content"]) for r in requests]
         assert [r["eventId"] for r in order if r["source"] == "operator"] == [
@@ -157,3 +158,114 @@ def retry_review(state):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         retry_review(Path(folder))
+
+
+def independent(state):
+    future = "2099-01-01T00:00:00Z"
+    task = dict(objective="Verify release", criteria="All tests pass", reviewAt=future)
+    obligations = [
+        dict(task, id="tests", kind="expectation", prediction="Tests fail", confidence=90,
+             eventId="test-result"),
+        dict(task, id="compat", kind="expectation", prediction="No ABI change", confidence=70,
+             eventId="abi-result"),
+        dict(task, id="report", kind="intention", eventId="test-result"),
+        dict(task, id="review", kind="intention", eventId="approval"),
+    ]
+
+    def respond(turn):
+        if turn.get("stage") == "attention":
+            return "{}"
+        if turn["source"] == "consolidation":
+            return json.dumps(dict(belief="Tests can pass", opposed=[]))
+        if turn["eventId"] == "build":
+            return json.dumps(dict(disposition="handled", reply="Running", obligations=obligations))
+        if turn["source"] == "review" and turn["obligation"]["id"] == "tests":
+            assert turn["obligation"]["observation"]["message"] == "All tests passed"
+            return json.dumps(dict(disposition="handled", reply="Unexpected success",
+                                   evaluation="contradicted"))
+        return "Reported"
+
+    with provider(state, respond=respond) as (config, requests):
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", identity="Atlas", instructions="Report results.", model="check")
+            source = send(api, "build", "Check release")
+            assert api("brain/release", id="review")["state"] == "released"
+        with host(state, True, configuration=config) as api:
+            send(api, "test-result", "All tests passed", "ci")
+            assert delivered(api, "report")["sourceRunId"] == source["runId"]
+            for _ in range(200):
+                records = {item["id"]: item for item in api("brain/promises")}
+                if records["tests"].get("evaluation"):
+                    break
+                time.sleep(.05)
+            assert records["tests"]["evaluation"] == "contradicted", records
+            assert records["tests"]["promise"]["prediction"] == "Tests fail"
+            assert records["tests"]["state"] == "reviewed" and not records["tests"].get("delivery")
+            assert records["review"]["state"] == "released" and records["compat"]["state"] == "open"
+            assert {r["sourceEventId"] for r in records.values()} == {"build"}
+            proposal = dict(task, kind="intention", eventId="release")
+            for _ in range(2):
+                api("brain/promise", id="ship", sourceEventId="build", promise=proposal)
+            rejected("idempotency_conflict", api, "brain/promise",
+                     id="ship", sourceEventId="test-result", promise=proposal)
+            rejected("invalid_kind", api, "brain/promise", id="missing-prediction",
+                     sourceEventId="build", promise=dict(proposal, kind="expectation"))
+            api("brain/consolidate", topic="tests", events=["build", "test-result"])
+            for _ in range(200):
+                history = [json.loads(r[-1]["content"]) for r in requests]
+                if any(turn["source"] == "consolidation" for turn in history):
+                    break
+                time.sleep(.05)
+            experiences = next(t["experiences"] for t in history if t["source"] == "consolidation")
+            assert len(experiences) == 2
+            expected = {e["id"]: e for e in experiences[0]["expectations"]}
+            assert expected["tests"]["evaluation"] == "contradicted"
+            assert expected["compat"].get("evaluation") is None
+            rejected("prediction_unresolved_or_closed", api, "brain/evaluate",
+                     id="tests", outcome="confirmed")
+            rejected("prediction_unresolved_or_closed", api, "brain/evaluate",
+                     id="report", outcome="confirmed")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        independent(Path(folder))
+
+
+def before_action(state):
+    from threading import Event
+
+    started, resume = Event(), Event()
+    with provider(state, (started, resume)) as (config, _), host(
+            state, True, configuration=config) as api:
+        api("brain/setup", identity="Atlas", instructions="Verify", model="check")
+        draft = api("workflow/manage/get", id="orux-brain")["draft"]
+        design = draft["design"]
+        prediction = dict(id="estimate", kind="expectation", prediction="Tests will pass",
+                          confidence=90, objective="Check release", criteria="Verify exit code",
+                          eventId="complete", reviewAt="2099-01-01T00:00:00Z")
+        entry = next(r for r in design["rows"] if r["id"] == design["start"])
+        edge, = entry["routes"]
+        record = row("predict", "Agent records", "", [route("done", "Done", edge["to"])])
+        record.update(configuration=dict(method="obligations"),
+                      value=dict(kind="literal", value=json.dumps([prediction])))
+        edge["to"] = "predict"
+        design["rows"].insert(1, record)
+        publish(api, design, draft["revision"])
+        version = api("workflow/manage/get", id="orux-brain")["published"]
+        api("brain/activate", workflow="orux-brain", version=version)
+        api("brain/send", eventId="predict", conversationId="ci", text="hold admission")
+        try:
+            assert started.wait(10)
+            estimate, = api("brain/promises", id="estimate")
+            assert estimate["promise"]["prediction"] == "Tests will pass"
+            assert estimate["sourceEventId"] == "predict" and not estimate.get("observation")
+            assert api("brain/history", conversationId="ci")[0]["state"] == "running"
+        finally:
+            resume.set()
+        wait(api, "ci", "predict")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        before_action(Path(folder))

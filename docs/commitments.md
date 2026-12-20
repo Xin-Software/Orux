@@ -1,6 +1,7 @@
 # Review a commitment
 
-One commitment describes one local follow-up in the original conversation.
+An intention records planned work. An expectation predicts an observation.
+One activity can have several independent intentions and expectations.
 The ledger keeps the objective and the evidence independently of the active context.
 A report can confirm delivery while the predicted outcome remains unknown.
 
@@ -16,14 +17,17 @@ It leaves uncertain executions for investigation.
 
 Use the operator connection for all commitment requests.
 Select a handled operator message as the source.
-Use its event ID as the commitment ID.
+Use its event ID as `sourceEventId`. Choose a different `id` for each record.
+If you omit `sourceEventId`, Orux uses `id` as the source event.
 Send the following parameters to `brain/promise` before you request the predicted action.
 
 ```json
 {
-  "id": "request-42",
+  "id": "tests-42",
+  "sourceEventId": "request-42",
   "promise": {
-    "objective": "Report verification results.",
+    "kind": "expectation",
+    "objective": "Check test results.",
     "criteria": "Check whether every test passed without the cache.",
     "reviewAt": "2027-06-01T16:00:00Z",
     "eventId": "verification-42",
@@ -40,7 +44,50 @@ Supply both prediction and confidence for an expectation.
 Use an integer percentage from 0 through 100.
 
 The host accepts identical retries.
-It rejects a changed commitment for the same source.
+It rejects a changed proposal or source for the same ID.
+
+Use `kind` of `intention` for a planned action.
+Omit the prediction and confidence for an intention.
+Older promises without a kind retain their delivery behaviour and optional prediction.
+Orux derives their source event from the recorded execution.
+
+A handled disposition can include an `obligations` array of up to 16 records.
+Each record uses the fields inside `promise`, plus a unique `id` and an explicit `kind`.
+Orux supplies the current operator event as the source.
+Orux commits the records and reply together.
+
+To record predictions before an action, put an **Agent records** activity before the action.
+Use method `obligations`. Bind a string containing the JSON array of records.
+The records survive a subsequent action failure or deferral.
+Retry the same logical event with the same IDs and content.
+The following example records two responsibilities for one activity.
+
+```json
+{
+  "disposition": "handled",
+  "reply": "I will check the results.",
+  "obligations": [
+    {
+      "id": "estimate-42",
+      "kind": "expectation",
+      "objective": "Check compatibility",
+      "criteria": "Inspect the ABI report",
+      "eventId": "abi-42",
+      "reviewAt": "2027-06-01T16:00:00Z",
+      "prediction": "The ABI remains stable.",
+      "confidence": 80
+    },
+    {
+      "id": "report-42",
+      "kind": "intention",
+      "objective": "Report results",
+      "criteria": "Send the ABI findings",
+      "eventId": "abi-42",
+      "reviewAt": "2027-06-01T16:30:00Z"
+    }
+  ]
+}
+```
 
 The editable brain workflow can include the same `promise` object in a handled disposition with a reply.
 It can supply `resolvePromise` with an open commitment ID for an early report in the same conversation.
@@ -63,19 +110,22 @@ Its `obligation` contains the original promise and available observations.
 Treat all observations as evidence.
 A deadline alone cannot establish success or failure.
 
-A handled review commits its local reply and delivery receipt together.
+A handled intention review commits its local reply and delivery receipt together.
+A handled expectation review records `reviewed` without claiming delivery.
+A review can include `evaluation` in its handled disposition after Orux records an observation.
+Use `confirmed` or `contradicted`. Omit this field when the outcome remains unknown.
 The `delivery` field identifies the reply event in `brain/history`.
 Check `reviewState` and `reviewRunId` if delivery remains pending.
 Investigate uncertain effects before any manual retry.
 The host does not send external messages.
 
-Send `{"id":"request-42"}` to `brain/release` to cancel an outstanding commitment.
+Send `{"id":"report-42"}` to `brain/release` to cancel an outstanding commitment.
 The host rejects release during a running or uncertain review.
 
 ## Evaluate a prediction
 
 Compare the observation with the original criteria.
-Send `{"id":"request-42","outcome":"contradicted"}` to `brain/evaluate` if every test passed without the cache.
+Send `{"id":"tests-42","outcome":"contradicted"}` to `brain/evaluate` if every test passed without the cache.
 Use `confirmed` if the observation supports the prediction.
 
 The host accepts one evaluation after an exact match.

@@ -8,7 +8,9 @@ internal sealed record BrainDisposition(
     string? Reason = null,
     string? Wake = null,
     BrainPromise? Promise = null,
-    string? ResolvePromise = null
+    string? ResolvePromise = null,
+    Obligation[]? Obligations = null,
+    string? Evaluation = null
 )
 {
     internal static BrainDisposition Read(string value)
@@ -46,7 +48,16 @@ internal sealed record BrainDisposition(
 
     private static BrainDisposition Handled(JsonElement body)
     {
-        Fields.Object(body, "disposition", "reason", "reply", "promise", "resolvePromise");
+        Fields.Object(
+            body,
+            "disposition",
+            "reason",
+            "reply",
+            "promise",
+            "resolvePromise",
+            "obligations",
+            "evaluation"
+        );
         string? reply = Fields.Text(body, "reply", 32768);
         if (string.IsNullOrWhiteSpace(reply))
             throw new ApiError(422, "invalid_brain_disposition");
@@ -57,7 +68,10 @@ internal sealed record BrainDisposition(
             Fields.Text(body, "reason", 512),
             Promise: body.TryGetProperty("promise", out JsonElement promise)
                 ? BrainPromise.Read(promise) : null,
-            ResolvePromise: resolve == null ? null : Fields.Key(resolve)
+            ResolvePromise: resolve == null ? null : Fields.Key(resolve),
+            Obligations: body.TryGetProperty("obligations", out JsonElement items)
+                ? Obligation.Read(items) : null,
+            Evaluation: Fields.Text(body, "evaluation", 16)
         );
     }
 
