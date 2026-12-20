@@ -4,6 +4,14 @@ One commitment describes one local follow-up in the original conversation.
 The ledger keeps the objective and the evidence independently of the active context.
 A report can confirm delivery while the predicted outcome remains unknown.
 
+Each operator message includes a snapshot of outstanding work in the same conversation.
+The snapshot includes up to eight commitments and eight delegated runs.
+The server reads the ledger again after a restart or a brain revision change.
+Use the full lists to investigate older work.
+
+Orux retries failed review executions up to twice with the same event ID.
+It leaves uncertain executions for investigation.
+
 ## Record a commitment
 
 Use the operator connection for all commitment requests.

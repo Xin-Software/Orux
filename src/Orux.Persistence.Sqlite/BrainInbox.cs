@@ -174,6 +174,8 @@ public sealed partial class RunStore
                     _ => "integration",
                 },
                 obligation = ReviewDetails(next.EventId),
+                outstanding = IsOperatorEvent(next.EventId)
+                    ? OutstandingWork(next.ConversationId) : null,
                 beliefs = beliefs.Select(
                     b => new
                     {

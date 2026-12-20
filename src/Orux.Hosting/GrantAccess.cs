@@ -36,6 +36,13 @@ internal static class GrantAccess
         return true;
     }
 
+    // Never write raw method names or rejected resource values into the audit log.
+    internal static void Denied(HttpContext ctx, RunStore db, string method)
+    {
+        if (Id(ctx) is { } id)
+            db.RecordDenial(id, Targets.ContainsKey(method) ? method : "restricted");
+    }
+
     internal static void Authorize(HttpContext ctx, RunStore db, string method, JsonElement p)
     {
         if (Id(ctx) is not { } id)

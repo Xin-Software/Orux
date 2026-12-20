@@ -114,6 +114,12 @@ public sealed partial class RunStore
             target
         );
 
+    internal void RecordDenial(string id, string method)
+    {
+        lock (writer.Sync)
+            Audit(id, "denied:" + method, null);
+    }
+
     internal void CheckGrant(string id, string operation, string? resource)
     {
         lock (writer.Sync)

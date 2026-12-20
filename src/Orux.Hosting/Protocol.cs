@@ -290,6 +290,7 @@ file sealed class RpcSession(
     private async Task<object> Process(byte[] bytes)
     {
         JsonElement? id = null;
+        string method = "";
         object message;
         try
         {
@@ -302,7 +303,7 @@ file sealed class RpcSession(
             )
                 throw new RpcError(-32600, "invalid_request");
             id = identifier.Clone();
-            string method = ReadMethod(request);
+            method = ReadMethod(request);
             JsonElement p = ReadParameters(request);
             if (method != "initialize" && !initialized)
                 throw new RpcError(-32001, "initialize_required");
@@ -337,6 +338,8 @@ file sealed class RpcSession(
         }
         catch (ApiError error)
         {
+            if (error.Status == 403)
+                GrantAccess.Denied(ctx, db, method);
             message = Error(id, error.Status == 422 ? -32602 : -32000, error.Message);
         }
         return message;

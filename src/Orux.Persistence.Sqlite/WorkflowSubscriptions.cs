@@ -50,6 +50,33 @@ public sealed partial class RunStore
             );
     }
 
+    private object OutstandingWork(string thread) => new
+    {
+        promises = writer.Rows(
+            """
+            SELECT id,json_extract(proposal,'$.objective'),json_extract(proposal,'$.reviewAt')
+            FROM brain_promises WHERE thread=$0 AND state IN ('open','queued')
+            ORDER BY json_extract(proposal,'$.reviewAt'),rowid LIMIT 8
+            """,
+            row => new
+            {
+                id = row.GetString(0),
+                objective = row.GetString(1),
+                reviewAt = row.GetString(2),
+            },
+            thread
+        ),
+        delegated = writer.Rows(
+            """
+            SELECT r.id,r.state FROM workflow_subscriptions s JOIN runs r ON s.run=r.id
+            WHERE s.thread=$0 AND r.state NOT IN ('completed','cancelled','failed')
+            ORDER BY r.created DESC LIMIT 8
+            """,
+            row => new { runId = row.GetString(0), state = row.GetString(1) },
+            thread
+        ),
+    };
+
     private string? BrainOrigin(string run) =>
         writer.Scalar(
             """

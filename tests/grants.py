@@ -135,6 +135,7 @@ def exercise(state):
 
     with sqlite3.connect(state_directory(state) / "orux.db") as db:
         audit = db.execute("select * from grant_audit").fetchall()
+        assert any(row[1] == submitter["grant"]["id"] and row[2] == "denied:run/submit" for row in audit)
         assert {"token/create", "token/revoke", "run/get"} <= {row[2] for row in audit}
         assert all(t not in str(audit) for t in [token, api.token, parent["token"]])
 

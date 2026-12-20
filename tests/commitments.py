@@ -52,6 +52,9 @@ def exercise(state, config, requests):
     with sqlite3.connect(state_directory(state) / "orux.db") as db:
         db.execute("UPDATE brain_inbox SET message='',reply='' WHERE event='start'")
     with host(state, True, configuration=config) as api:
+        send(api, "progress", "What remains?")
+        progress = json.loads(requests[-1][-1]["content"])
+        assert progress["outstanding"]["promises"][0]["id"] == "start"
         result = send(api, "finished", "Tests passed without cache", "other")
         record = delivered(api, "start")
         item = wait(api, "original", record["delivery"])

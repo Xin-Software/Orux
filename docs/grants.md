@@ -78,6 +78,7 @@ Call `token/revoke` with the grant ID in the `id` field.
 Revocation covers every descendant. It survives restarts and applies to subsequent requests on existing connections.
 The host rechecks queued work and provider admission. An external request already in progress can finish.
 The ledger records successful authorizations, issuance and revocation in `grant_audit`.
+It records denied scoped RPC requests without copying rejected resource values or unknown method names.
 
 ## Approve read access for Shell
 
