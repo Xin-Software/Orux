@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Orux.Core;
 
 /// <summary>Operator settings for the persistent coordinator.</summary>
@@ -21,6 +23,16 @@ public sealed record BrainMessage(
     bool Remember
 );
 
+/// <summary>Identifies an operator note, personal document or approved belief by source.</summary>
+public sealed record BrainEvidence(
+    string RunId,
+    long Revision,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? DocumentId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? BeliefId = null
+);
+
 /// <summary>Reports an inbox receipt and its confirmed local outcome.</summary>
 public sealed record BrainReceipt(
     string EventId,
@@ -30,7 +42,7 @@ public sealed record BrainReceipt(
     string? RunId,
     string? Reply,
     string? Reason,
-    MemoryRevision[] Sources
+    BrainEvidence[] Sources
 );
 
 internal interface IBrainGuidance

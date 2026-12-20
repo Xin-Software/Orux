@@ -19,7 +19,7 @@ public sealed partial class RunStore
             Text(row, 4),
             Text(row, 5),
             Text(row, 6),
-            JsonSerializer.Deserialize<MemoryRevision[]>(row.GetString(7))!
+            JsonSerializer.Deserialize<BrainEvidence[]>(row.GetString(7))!
         );
 
     private static string? EventGrant(string eventId) =>
@@ -151,6 +151,10 @@ public sealed partial class RunStore
             : [];
         StoredDocument[] documents = grant == null
             ? RecallDocuments(next.Text, memories, config.Settings.RecallLimit) : [];
+        Belief[] beliefs = grant == null ? RecallBeliefs(
+            next.Text,
+            config.Settings.RecallLimit - memories.Length - documents.Length
+        ) : [];
         object history = grant == null
             ? Attention(next, config.Settings.HistoryLimit)
             : BrainHistory(next.ConversationId)
@@ -170,10 +174,13 @@ public sealed partial class RunStore
                     _ => "integration",
                 },
                 obligation = ReviewDetails(next.EventId),
-                beliefs = grant == null ? RecallBeliefs(
-                    next.Text,
-                    config.Settings.RecallLimit - memories.Length - documents.Length
-                ) : [],
+                beliefs = beliefs.Select(b => new
+                {
+                    topic = b.Topic,
+                    run = b.Run,
+                    belief = b.Text,
+                    id = b.Id,
+                }),
                 experiences = Experiences(next.EventId),
                 principal = grant ?? "local",
                 eventId = next.EventId,
@@ -182,7 +189,13 @@ public sealed partial class RunStore
                 time = Now(),
                 history,
                 memories = memories.Select(m => new { source = m.RunId, evidence = m.Text }),
-                documents = documents.Select(d => new { source = d.RunId, evidence = d.Payload }),
+                documents = documents.Select(d => new
+                {
+                    source = d.RunId,
+                    id = d.Id,
+                    revision = d.Revision,
+                    evidence = d.Payload,
+                }),
                 message = next.Text,
             }
         );
@@ -200,8 +213,10 @@ public sealed partial class RunStore
         {
             GrantId = grant,
             BrainEvent = next.EventId,
-            Evidence = memories.Select(m => new MemoryRevision(m.RunId, m.Revision))
-                .Concat(documents.Select(d => new MemoryRevision(d.RunId, d.Revision))).ToArray(),
+            Evidence = memories.Select(m => new BrainEvidence(m.RunId, m.Revision))
+                .Concat(documents.Select(d => new BrainEvidence(d.RunId, d.Revision, d.Id)))
+                .Concat(beliefs.Select(b => new BrainEvidence(b.Run, 1, BeliefId: b.Id)))
+                .ToArray(),
         };
     }
 

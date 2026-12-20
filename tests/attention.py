@@ -49,12 +49,14 @@ def personal(api):
     schema = dict(type="object", properties={"body": dict(type="string")}, required=["body"])
     api("document/define", name="note", version=1, schema=schema)
     for keep, marker in [(True, "approved"), (False, "unrelated")]:
-        api("document/save", name="note", version=1, runId=source["runId"],
+        saved = api("document/save", name="note", version=1, runId=source["runId"],
             expectedRevision=0, personal=keep, payload=dict(body="inspection " + marker))
+        if keep:
+            document_id = saved["id"]
     api("brain/send", conversationId="other", eventId="query", text="inspection")
     reply = wait(api, "other", "query")
     assert "approved" in reply["reply"] and "unrelated" not in reply["reply"], reply
-    assert reply["sources"] == [dict(runId=source["runId"], revision=1)]
+    assert reply["sources"] == [dict(runId=source["runId"], revision=1, documentId=document_id)]
 
 
 if __name__ == "__main__":

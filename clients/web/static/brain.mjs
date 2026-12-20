@@ -88,7 +88,9 @@ export function brain(root, base, signal) {
   function turn(message) {
     const article = el("article", null, { class: "item" });
     const input = el("section");
-    input.append(el("strong", "You"), el("p", message.text, { class: "literal" }));
+    const author = message.eventId.startsWith(" review ") ? "Follow-up"
+      : message.eventId.startsWith(" workflow ") ? "Workflow update" : "You";
+    input.append(el("strong", author), el("p", message.text, { class: "literal" }));
     article.append(input);
     if (message.reply) article.append(el("p", message.reply, { class: "literal" }));
     const status = el("small", message.state);
@@ -97,8 +99,11 @@ export function brain(root, base, signal) {
     article.append(el("small", "Event " + message.eventId, { class: "brain-event muted" }));
     if (message.reason) article.append(el("p", message.reason));
     if (message.state === "uncertain") article.append(el("p", "Investigate the execution before sending another message."));
-    for (const source of message.sources)
-      article.append(el("br"), execution(source.runId, "Memory source · revision " + source.revision));
+    for (const source of message.sources) {
+      const label = source.documentId ? "Document " + source.documentId
+        : source.beliefId ? "Belief " + source.beliefId : "Memory source";
+      article.append(el("br"), execution(source.runId, label + " · revision " + source.revision));
+    }
     return article;
   }
 

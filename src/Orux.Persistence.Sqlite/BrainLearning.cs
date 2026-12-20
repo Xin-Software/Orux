@@ -126,20 +126,22 @@ public sealed partial class RunStore
         }
     );
 
-    private object[] RecallBeliefs(string text, int limit) =>
-        limit <= 0 ? [] : writer.Rows<object>(
+    private sealed record Belief(string Topic, string Run, string Text, string Id);
+
+    private Belief[] RecallBeliefs(string text, int limit) =>
+        limit <= 0 ? [] : writer.Rows(
             """
-            SELECT topic,i.run,json_extract(i.reply,'$.belief')
+            SELECT topic,i.run,json_extract(i.reply,'$.belief'),b.event
             FROM brain_beliefs b JOIN brain_inbox i USING(event)
             WHERE decision='approved' AND instr(lower($0),lower(topic))>0
             ORDER BY i.seq DESC LIMIT $1
             """,
-            row => new
-            {
-                topic = row.GetString(0),
-                run = row.GetString(1),
-                belief = row.GetString(2),
-            },
+            row => new Belief(
+                row.GetString(0),
+                row.GetString(1),
+                row.GetString(2),
+                row.GetString(3)[LearningPrefix.Length..]
+            ),
             text,
             limit
         ).ToArray();

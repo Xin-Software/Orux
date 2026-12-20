@@ -21,7 +21,7 @@ public sealed record Submission(
 {
     internal string? GrantId { get; init; }
     internal string? BrainEvent { get; init; }
-    internal MemoryRevision[] Evidence { get; init; } = [];
+    internal BrainEvidence[] Evidence { get; init; } = [];
 
     /// <summary>Validates the request and resolves its workflow and revision.</summary>
     public static Submission Parse(

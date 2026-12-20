@@ -35,7 +35,7 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | document/define, document/type | [Document definitions](documents.md) | Versioned document schema and index settings |
 | document/save, document/migrate, document/read, document/forget | [Document operations](documents.md) | Document revision or removal receipt |
 | document/search, document/recall | query, optional semantic and follow for search | Matching evidence |
-| token/create, token/list, token/current, token/inspect, token/revoke | [Grant parameters](grants.md) | Grant metadata. Only creation returns a new credential. |
+| token/create, token/list, token/current, token/inspect, token/revoke | [Grant parameters](grants.md) | Grant metadata. Creating a command binding returns no credential. |
 | execution/list | Optional after, limit, workflow, status | Execution page, newest first |
 | execution/detail | executionId | Execution, pinned revision, terminal application outcome, operational case and checkpoint observation |
 | execution/occurrences | executionId, optional after, limit | Occurrence page, oldest first |
