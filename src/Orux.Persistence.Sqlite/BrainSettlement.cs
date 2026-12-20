@@ -80,6 +80,17 @@ public sealed partial class RunStore
             }
         );
 
+    private bool RetryReview(string id, string reason) =>
+        IsReview(id) && writer.Exec(
+            """
+            UPDATE brain_inbox SET state='deferred',reason=$1,wake=$2
+            WHERE event=$0 AND state='running' AND attempts<3
+            """,
+            id,
+            reason,
+            DateTimeOffset.UtcNow.AddSeconds(2).ToString("O")
+        ) == 1;
+
     internal void RejectBrainEvent(string? id, string reason) =>
         writer.Write(
             () =>
@@ -90,6 +101,8 @@ public sealed partial class RunStore
                 if (id == null)
                     return 0;
                 bool uncertain = reason is "interrupted" or "uncertain";
+                if (!uncertain && RetryReview(id, reason))
+                    return 1;
                 if (writer.Exec(
                     """
                     UPDATE brain_inbox SET state=$0,reason=$1 WHERE event=$2

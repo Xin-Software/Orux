@@ -147,11 +147,13 @@ public sealed partial class RunStore
     private object[] Experiences(string id) => !IsLearning(id) ? [] : writer.Rows<object>(
         """
         SELECT e.event,e.focus,i.run,i.created,
-            coalesce(r.excerpt,substr(i.message,1,48)||' → '||substr(i.reply,1,96)),
+            CASE WHEN length(i.message)+length(i.reply)<=2048
+                THEN i.message||' → '||i.reply
+                ELSE substr(i.message,1,512)||'…'||substr(i.message,-512)
+                    ||' → '||substr(i.reply,1,512)||'…'||substr(i.reply,-512) END,
             json_extract(p.proposal,'$.prediction'),p.evaluation,
             substr(p.observation,1,256),json_extract(p.proposal,'$.confidence')
         FROM focus_episodes e JOIN brain_inbox i USING(event)
-        LEFT JOIN focus_reflections r USING(event)
         LEFT JOIN brain_promises p ON p.id=e.event
         WHERE e.event IN (SELECT value FROM brain_beliefs b,json_each(b.events)
             WHERE b.event=$0) ORDER BY e.seq

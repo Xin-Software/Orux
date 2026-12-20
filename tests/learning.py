@@ -56,6 +56,7 @@ def exercise(state):
         api("brain/review-belief", topic="build", id=row["id"], decision="approve")
         assert recall("after")[0]["belief"] == row["belief"]
         rejected("no_new_evidence", api, "brain/consolidate", topic="build", events=["cold", "warm"])
+        rejected("no_new_evidence", api, "brain/consolidate", topic="Build", events=["warm", "cold"])
         prediction = dict(objective="Verify build", criteria="Tests pass", eventId="clean",
                           prediction="Tests fail without cache", confidence=95,
                           reviewAt="2099-01-01T00:00:00Z")

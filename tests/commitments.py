@@ -129,3 +129,28 @@ if __name__ == "__main__":
         exercise(Path(folder), *controlled)
     with tempfile.TemporaryDirectory() as folder, provider(Path(folder)) as controlled:
         backlog(Path(folder), *controlled)
+
+
+def retry_review(state):
+    attempts = []
+
+    def respond(turn):
+        if turn["source"] == "review":
+            attempts.append(turn["eventId"])
+            if len(attempts) == 1:
+                return '{"disposition":"deferred"}'
+        return "Recorded"
+
+    with provider(state, respond=respond) as (config, _), host(state, True, configuration=config) as api:
+        api("brain/setup", identity="Atlas", instructions="Report", model="check")
+        send(api, "recover", "Check deployment")
+        api("brain/promise", id="recover", promise=dict(
+            objective="Review", criteria="Deployment finished", reviewAt="2020-01-01T00:00:00Z"))
+        review = delivered(api, "recover")
+        assert attempts == [review["delivery"]] * 2
+        assert len(api("brain/history", conversationId="original")) == 2
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        retry_review(Path(folder))

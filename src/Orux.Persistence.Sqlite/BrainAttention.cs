@@ -189,6 +189,8 @@ public sealed partial class RunStore
             string? victim = writer.Scalar(
                 """
                 SELECT id FROM focus_usage WHERE level!='retired' AND id IS NOT $0
+                AND id NOT IN (SELECT focus FROM focus_pins JOIN brain_inbox USING(event)
+                    WHERE state='running')
                 ORDER BY activity + min(visits,10) - (julianday('now')-julianday(last_use))
                 LIMIT 1
                 """,
@@ -210,6 +212,14 @@ public sealed partial class RunStore
             object? revision = writer.Scalar("SELECT revision FROM working_memory WHERE id=$0", id);
             if (revision is not long actual || actual != expected)
                 throw new ApiError(409, "context_changed");
+            if (writer.Scalar(
+                """
+                SELECT 1 FROM focus_pins JOIN brain_inbox USING(event)
+                WHERE focus=$0 AND state='running'
+                """,
+                id
+            ) != null)
+                throw new ApiError(409, "context_active");
             if (!ReduceFocus(id, true))
                 throw new ApiError(409, "context_retired");
             return WorkingContexts();
@@ -247,7 +257,12 @@ public sealed partial class RunStore
         writer.Exec(
             """
             INSERT OR IGNORE INTO focus_reflections
-            SELECT e.event,substr(b.message,1,48)||' → '||substr(b.reply,1,96)
+            SELECT e.event,
+                CASE WHEN length(b.message)>64
+                    THEN substr(b.message,1,31)||'…'||substr(b.message,-32) ELSE b.message END
+                ||' → '||
+                CASE WHEN length(b.reply)>96
+                    THEN substr(b.reply,1,47)||'…'||substr(b.reply,-48) ELSE b.reply END
             FROM focus_episodes e JOIN brain_inbox b ON b.event=e.event
             WHERE e.focus=$0 AND e.processed=0
             """,

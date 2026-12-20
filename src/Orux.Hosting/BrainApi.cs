@@ -118,7 +118,8 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
         }
     }
 
-    private static string BeliefTopic(JsonElement data) => Fields.Key(Required(data, "topic", 64));
+    private static string BeliefTopic(JsonElement data) =>
+        Fields.Key(Required(data, "topic", 64)).ToLowerInvariant();
 
     private static string PromiseId(JsonElement data) => Fields.Key(Required(data, "id", 128));
 
