@@ -98,7 +98,19 @@ public sealed partial class RunStore : IWorkflowInvocations
         string bookmark,
         IReadOnlyList<WorkflowCall> calls,
         bool tools = false
-    ) => AdmitCalls(parent, visit, bookmark, calls, tools, null);
+    )
+    {
+        try
+        {
+            return AdmitCalls(parent, visit, bookmark, calls, tools, null);
+        }
+        catch (InvalidOperationException ex) when (ex.Message is "tool_limit" or "invocation_limit")
+        {
+            // The failed admission transaction has rolled back all proposed child effects.
+            accounting.SetReason(parent, ex.Message);
+            throw;
+        }
+    }
 
     private IReadOnlyList<Invocation> AdmitCalls(
         string parent,

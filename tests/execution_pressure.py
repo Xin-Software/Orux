@@ -5,7 +5,7 @@ import pwd
 import tempfile
 from pathlib import Path
 
-from brain import provider
+from brain import provider, wait
 from callable_brain import call
 from discovery import until
 from workflow_invocation import host
@@ -93,6 +93,29 @@ def development(root, profile):
     assert "AssertionError" in results[5]["stderr"] and "return sum(values)\n" in results[8]["stdout"]
 
 
+def rejected_batch(root):
+    def chat(request):
+        answer = call("recall", query="red")
+        other = call("recall", query="blue")["tool_calls"][0]
+        other["id"] = "another"
+        answer["tool_calls"].append(other)
+        return answer
+
+    with provider(root, chat=chat) as (config, _):
+        config["Limits__Tools"] = "1"
+        with host(root, True, configuration=config) as api:
+            api("brain/setup", model="check", identity="Engineer", instructions="Check.")
+            api("brain/send", eventId="inspect", conversationId="task", text="Find.")
+            result = wait(api, "task", "inspect", "failed")
+            report, = api("brain/resources", runId=result["runId"])["items"]
+            pressure = report["usage"]["pressure"]
+            assert pressure["reason"] == "tool_limit", pressure
+            assert pressure["failedActivity"] == "reason" and pressure["lastFinish"] == "tool_calls"
+            assert pressure["lastProposal"]["names"] == ["recall", "recall"], pressure
+            assert pressure["tools"] == dict(limit=1, used=0, remaining=1)
+            assert pressure["lastAdmission"] is None
+
+
 def limits(root):
     requests, results = exercise(root, ["true"] * 15, tools=8, calls=12, activities=128)
     assert len(results) == 8 and not requests[-1].get("tools")
@@ -111,7 +134,7 @@ def iterations(root):
 
 
 if __name__ == "__main__":
-    for check in (lambda p: development(p, "host"), limits, stuck, iterations,
+    for check in (rejected_batch, lambda p: development(p, "host"), limits, stuck, iterations,
                   lambda p: development(p, "sandbox")):
         with tempfile.TemporaryDirectory() as folder:
             check(Path(folder))

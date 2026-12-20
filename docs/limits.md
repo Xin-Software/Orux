@@ -78,3 +78,11 @@ This fixture does not set production Automatic. Compare one effective restrictio
 Inspect `brain/resources` and `usage.pressure` for current ceilings, remaining counts and the last provider finish reason.
 A proposal can fail before admission. A successful admission cannot establish the result.
 Consult the execution receipt before retrying an action.
+
+`lastProposal` stores the latest attempt ID, activity, proposal count and up to 32 recognised tool names.
+It excludes arguments. An unknown tool name appears as `unknown`.
+`lastAdmission` identifies an admitted tool. It can belong to an earlier attempt.
+For example, two simultaneous callable proposals can exceed a remaining allowance of one.
+The server rejects the batch together. It records `tool_limit` and leaves one admission available.
+`failedActivity` identifies the last faulted activity when available.
+Older runs without limit snapshots show null ceilings and remaining counts.

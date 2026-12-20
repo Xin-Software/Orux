@@ -83,7 +83,15 @@ internal sealed partial class SqliteAccounting
             .Where(p => p.Text == "Tool call" && p.Data.HasValue).ToArray();
         if (calls.Length == 0)
             return;
-        string[] names = calls.Take(32).Select(c => ProposalName(c.Data!.Value)).ToArray();
+        string? version = writer.Scalar(
+            "SELECT r.version FROM attempts a JOIN runs r ON r.id=a.run WHERE a.id=$0",
+            attempt
+        ) as string;
+        string[] bindings = version == null ? [] : catalog.DesignFor(version)?.Rows
+            .SelectMany(r => r.Tools ?? []).Distinct().ToArray() ?? [];
+        string[] names = calls.Take(32).Select(
+            c => ProposalName(c.Data!.Value, bindings)
+        ).ToArray();
         writer.Exec(
             "INSERT OR IGNORE INTO action_proposals VALUES($0,$1,$2)",
             attempt,
@@ -92,15 +100,16 @@ internal sealed partial class SqliteAccounting
         );
     }
 
-    private string ProposalName(JsonElement data)
+    private string ProposalName(JsonElement data, string[] bindings)
     {
         if (data.ValueKind != JsonValueKind.Object
             || !data.TryGetProperty("Name", out JsonElement property)
             || property.ValueKind != JsonValueKind.String)
             return "unknown";
         string name = property.GetString()!;
-        if (name == BuiltInTools.Shell || catalog.TryCallable(name, out _)
-            || catalog.ToolResource(name) != null)
+        string prefix = "workflow:" + name + "@";
+        if (name == BuiltInTools.Shell || catalog.ToolResource(name) != null
+            || bindings.Any(b => b.StartsWith(prefix, StringComparison.Ordinal)))
             return catalog.Secrets.Redact(name);
         return "unknown";
     }
