@@ -75,9 +75,9 @@ Callable inputs come from the immutable admission prompt and exact workflow pin.
 The reader JSON-encodes plain strings and preserves schema input bytes.
 Terminal results, invocation identities and Elsa checkpoints retain their independent representations.
 
-Keep the databases separate. The [original experiment](https://github.com/Xin-Software/xin-agent/blob/b808b3a0ebd3e69cc6b0ca108b4e1b665194c794/engineering/experiments/sqlite/README.md)
-could enlist selected checkpoints. It could not cover earlier effects without holding a writer across execution.
-[Issue 1](https://github.com/Xin-Software/orux/issues/1) retains the measurements and decision gates.
+Keep the databases separate. The original SQLite experiment could enlist selected checkpoints.
+It could not cover earlier effects without holding a writer across execution.
+[Issue 1](https://github.com/Xin-Software/Orux/issues/1) retains the measurements and decision gates.
 
 Run `python3 tests/persistence_amplification.py /absolute/path/to/Orux.AI` against both builds to compare storage.
 The probe measures Orux table payloads, page allocation and logical WAL frames.
