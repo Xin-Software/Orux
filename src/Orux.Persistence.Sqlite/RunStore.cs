@@ -221,6 +221,7 @@ public sealed partial class RunStore
                 + "local_calls(id))"
         );
         InitializeInvocations();
+        InitializeGrants();
         InitializeMemories();
         InitializeBrain();
         InitializeAttention();

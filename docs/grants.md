@@ -1,0 +1,72 @@
+# Scoped management tokens
+
+The existing operator bearer keeps full access. Store it outside workflow environments.
+Use a separate bearer for each integration. Send it in the HTTP Authorization header with the Bearer scheme.
+Use the same header for the WebSocket handshake. Use a protected transport.
+
+## Issue a reporting token
+
+Connect as the operator and call `initialize`. Call `token/create` with parameters like these.
+Replace the example expiry with a short future Unix timestamp in seconds.
+Replace the resource with the approved run identifier.
+
+```json
+{
+  "expiresAt": 1800000000,
+  "scopes": [
+    {"operation": "run/get", "resource": "65147f47007d493cbe2c02355cc71675"}
+  ]
+}
+```
+
+The result contains `grant` metadata and the new `token`. Only this response contains the bearer.
+Keep the grant ID for revocation. The ledger stores a digest for authentication.
+
+## Select permissions
+
+Specify up to 32 exact operation and resource pairs. Wildcards have no special meaning.
+
+| Operation | Resource | REST equivalent |
+| --- | --- | --- |
+| `run/get` | Run ID | GET /v1/runs/{id} |
+| `run/cancel` | Run ID | POST /v1/runs/{id}/cancel |
+| `usage/get` | Run ID | GET /v1/runs/{id}/usage |
+| `session/get` | Session ID | GET /v1/sessions/{id} |
+| `run/submit` | Published workflow version | POST /v1/runs |
+| `brain/send` | Conversation ID | None |
+| `brain/history` | Conversation ID | None |
+
+A run response can include the result. Cancellation also returns a run response.
+Usage includes descendant costs by default. Session details can contain conversation data.
+The host denies other resource operations, including subscriptions, publication and human approvals.
+
+For submission grants, supply `maxInputs` from 1 through 1000.
+Each new accepted submission consumes one input from the grant and each ancestor.
+Retries with identical keys and content consume no additional inputs.
+The normal host limits still apply to each run.
+
+For `run/submit`, specify the workflow and exact workflowVersion in every request.
+Only sessionless callable workflows with no grants and only Workflow Input and Return activities qualify.
+Scoped submissions cannot invoke other workflows, run tools or change environments.
+
+For `brain/send`, set `brainVersion` to the approved default version from `brain/status`.
+Each grant has a separate event and conversation namespace.
+Scoped messages cannot request memory changes or recall operator memories.
+The default brain still uses its configured provider. Each accepted message can incur inference costs.
+
+## Inspect or revoke a grant
+
+Call `token/current` with an empty object to inspect the caller.
+Call `token/list` with an empty object to list visible grants.
+Use `token/inspect` with the grant ID in the `id` field to inspect one grant.
+The operator sees all grants. Other callers see themselves and their descendants.
+
+Only grants with `canIssue` set to true can issue children.
+Children inherit restrictions on scope, expiry, version and shared input limits.
+The maximum chain contains eight grants.
+
+Call `token/revoke` with the grant ID in the `id` field.
+Revocation covers every descendant. It survives restarts and applies to subsequent requests on existing connections.
+The host rechecks queued work and provider admission. An external request already in progress can finish.
+The ledger records successful authorizations, issuance and revocation in `grant_audit`.
+The host never supplies a management bearer to Shell through this interface.

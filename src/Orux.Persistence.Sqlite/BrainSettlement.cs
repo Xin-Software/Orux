@@ -24,6 +24,11 @@ public sealed partial class RunStore
         Run run = Get("local", pending.RunId!);
         if (run.State is "queued" or "running" or "resuming" or "cancelling")
             return false;
+        if (!GrantCurrent(EventGrant(pending.EventId)))
+        {
+            RejectBrainEvent(pending.EventId, "unauthorized");
+            return true;
+        }
         string? reply = run.TypedResult.ValueKind == JsonValueKind.String
             ? run.TypedResult.GetString() : null;
         if (run.State != "completed" || string.IsNullOrWhiteSpace(reply))
@@ -51,10 +56,10 @@ public sealed partial class RunStore
                     disposition.Wake,
                     pending.EventId
                 );
-                if (disposition.Reply is { } answer)
+                if (disposition.Reply is { } answer && EventGrant(pending.EventId) == null)
                     RecordEpisode(pending, answer);
                 BrainConfig config = RequireBrain();
-                if (config.Active.SessionId == run.SessionId)
+                if (IsOperatorEvent(pending.EventId) && config.Active.SessionId == run.SessionId)
                     StoreBrain(config with { Failures = 0 });
                 return true;
             }
@@ -65,12 +70,17 @@ public sealed partial class RunStore
         writer.Write(
             () =>
             {
+                id ??= writer.Scalar(
+                    "SELECT event FROM brain_inbox WHERE state IN ('running','queued') "
+                        + "ORDER BY state DESC,seq LIMIT 1"
+                ) as string;
+                if (id == null)
+                    return 0;
                 bool uncertain = reason is "interrupted" or "uncertain";
                 if (writer.Exec(
                     """
-                    UPDATE brain_inbox SET state=$0,reason=$1 WHERE event=coalesce($2,
-                    (SELECT event FROM brain_inbox WHERE state IN ('running','queued')
-                    ORDER BY state DESC,seq LIMIT 1)) AND state IN ('running','queued')
+                    UPDATE brain_inbox SET state=$0,reason=$1 WHERE event=$2
+                    AND state IN ('running','queued')
                     """,
                     uncertain ? "uncertain" : "failed",
                     reason,
@@ -78,6 +88,8 @@ public sealed partial class RunStore
                 ) == 0)
                     return 0;
                 BrainConfig config = RequireBrain();
+                if (!IsOperatorEvent(id))
+                    return 0;
                 int failures = config.Failures + 1;
                 return StoreBrain(
                     config with

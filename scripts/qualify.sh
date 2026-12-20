@@ -6,7 +6,7 @@ if [[ $# != 0 ]]; then
 fi
 ./scripts/qualify-frameworks.sh
 ./scripts/test-services.sh
-for suite in brain attention operator_memory workflow_context context_capacity context_faults workflow_invocation session_contexts session_recovery workflow_authoring workflow_outcomes workflow_templates workflow_builtins workflow_receipts workflow_scheduling workflow_construction workflow_native_memory workflow_cancellation workflow_operational workflow_background execution_records execution_record_notifications workflow_loops openai_session_smoke; do
+for suite in brain attention grants operator_memory workflow_context context_capacity context_faults workflow_invocation session_contexts session_recovery workflow_authoring workflow_outcomes workflow_templates workflow_builtins workflow_receipts workflow_scheduling workflow_construction workflow_native_memory workflow_cancellation workflow_operational workflow_background execution_records execution_record_notifications workflow_loops openai_session_smoke; do
     python3 "tests/$suite.py"
 done
 python3 tests/qualification/ModuleAuthoring/verify.py

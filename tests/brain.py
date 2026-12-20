@@ -69,12 +69,13 @@ if __name__ == "__main__":
         exercise(Path(folder))
 
 
-def provider_checks(state):
+def provider_checks(state, queue_probe=None):
     import json
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-    from threading import Thread
+    from threading import Event, Thread
 
     messages = []
+    started, resume = Event(), Event()
 
     class Provider(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -92,6 +93,9 @@ def provider_checks(state):
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             messages.append(request["messages"])
             content = json.loads(messages[-1][-1]["content"])["message"]
+            if content == "hold admission":
+                started.set()
+                assert resume.wait(20)
             payload = json.dumps(dict(id="turn", object="chat.completion", created=1,
                 model="check", choices=[dict(index=0, message=dict(role="assistant", content=content),
                                              finish_reason="stop")],
@@ -109,6 +113,14 @@ def provider_checks(state):
             Workflows=["orux-brain"], SimulatorPort=server.server_port)]))
         with host(state, True, configuration={"ORUX_MODEL_PROFILES": str(models)}) as api:
             api("brain/setup", identity="Atlas", instructions="Coordinate reviews.", model="check")
+            if queue_probe:
+                try:
+                    queue_probe(api, started, resume)
+                    assert len(messages) == 2
+                finally:
+                    resume.set()
+                    server.shutdown()
+                return
             api("brain/send", eventId="start", conversationId="first", text="hello")
             wait(api, "first", "start")
             assert any("Atlas" in m["content"] and "Coordinate reviews." in m["content"]

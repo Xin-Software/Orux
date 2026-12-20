@@ -330,7 +330,7 @@ file static class HostCredentials
 
     private static void Authenticate(HttpContext ctx, byte[] token)
     {
-        if (!BearerToken.Matches(ctx.Request.Headers, token))
+        if (!BearerToken.Matches(ctx.Request.Headers, token) && !GrantAccess.Authenticate(ctx))
         {
             ctx.Response.Headers.WWWAuthenticate = "Bearer";
             throw new ApiError(401, "unauthorized");
@@ -926,12 +926,12 @@ file static class ExecutionRoutes
                 );
                 Run run = db.Admit(
                     Protocol.Owner,
-                    Submission.Parse(
+                    GrantAccess.SubmissionFor(
+                        ctx,
                         body.RootElement,
                         ctx.Request.Headers["Idempotency-Key"].FirstOrDefault(),
                         fallback,
-                        db,
-                        Protocol.Owner
+                        db
                     )
                 );
                 return Results.Accepted($"/v1/runs/{run.RunId}", run);

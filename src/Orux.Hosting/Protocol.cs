@@ -307,6 +307,7 @@ file sealed class RpcSession(
                 throw new RpcError(-32001, "initialize_required");
             if (bytes.Length > RequestLimit(method))
                 throw new RpcError(-32600, "request_too_large");
+            GrantAccess.Authorize(ctx, db, method, p);
             db.Catalog.Access.Providers?.Refresh();
             db.RefreshEnvironments();
             object? result = await Dispatch(method, p);
@@ -342,8 +343,11 @@ file sealed class RpcSession(
 
     private async Task<object?> Dispatch(string method, JsonElement p)
     {
+        if (method.StartsWith("token/", StringComparison.Ordinal))
+            return GrantAccess.Manage(ctx, db, method, p);
         if (method.StartsWith("brain/", StringComparison.Ordinal))
-            return await ctx.RequestServices.GetRequiredService<BrainApi>().Request(method, p);
+            return await ctx.RequestServices.GetRequiredService<BrainApi>()
+                .Request(method, p, GrantAccess.Id(ctx));
         if (method.StartsWith("workflow/manage/", StringComparison.Ordinal))
         {
             return await ctx
@@ -650,11 +654,11 @@ file sealed class RpcSession(
             case "run/submit":
                 try
                 {
-                    return db.Admit(Owner, Submission.Parse(p, null, fallback, db, Owner));
+                    return db.Admit(Owner, GrantAccess.SubmissionFor(ctx, p, null, fallback, db));
                 }
                 catch (ApiError e)
-                    when (e.Message == "workflow_required"
-                        || e.Message == "invalid_idempotency_key" && NeedsWorkflow(p)
+                    when (GrantAccess.Id(ctx) == null && (e.Message == "workflow_required"
+                        || e.Message == "invalid_idempotency_key" && NeedsWorkflow(p))
                     )
                 {
                     return new
@@ -705,7 +709,9 @@ file sealed class RpcSession(
                 if (Fields.Number(p, "protocolVersion", 1) != 1)
                     throw new ApiError(422, "unsupported_version");
                 initialized = true;
-                return Capabilities(db.Catalog);
+                return GrantAccess.Id(ctx) == null
+                    ? Capabilities(db.Catalog)
+                    : new { protocolVersion = 1, features = new[] { "scoped-grants" } };
             case "models/list":
                 Fields.Object(p, "provider");
                 return await DiscoverModels(ctx, db.Catalog, Id(p, "provider"), false);

@@ -98,7 +98,8 @@ public sealed partial class RunStore
                 conversations = writer.Rows(
                     """
                     SELECT thread,substr(message,1,72),min(seq) FROM brain_inbox
-                    GROUP BY thread ORDER BY (SELECT max(seq) FROM brain_inbox i
+                    WHERE instr(thread,' ')=0 GROUP BY thread
+                    ORDER BY (SELECT max(seq) FROM brain_inbox i
                     WHERE i.thread=brain_inbox.thread) DESC LIMIT 100
                     """,
                     r => new { conversationId = r.GetString(0), title = r.GetString(1) }

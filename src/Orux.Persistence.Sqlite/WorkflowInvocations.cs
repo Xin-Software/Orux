@@ -48,6 +48,8 @@ public sealed partial class RunStore : IWorkflowInvocations
 
     private bool InvocationPolicyCurrent(string run)
     {
+        if (!RunGrantCurrent(run))
+            return false;
         List<(string Binding, string Revision, string Owner)> bindings = writer.Rows(
             "SELECT binding,contract,owner FROM run_tree JOIN invocations ON " +
             "invocations.child=ancestor JOIN runs ON runs.id=ancestor WHERE run_tree.child=$0",
