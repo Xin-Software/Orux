@@ -22,7 +22,7 @@ public sealed partial class RunStore
                 active.Workflow,
                 active.Version,
                 paused = writer.Scalar("SELECT paused FROM discovery_config") is 1L,
-                hourly,
+                hourly = hourly < 0 ? (int?)null : hourly,
                 budgetAvailable = DiscoveryBudgetAvailable(hourly),
                 overflow = writer.Scalar("SELECT overflow FROM discovery_config"),
                 items = writer.Rows(
@@ -56,7 +56,7 @@ public sealed partial class RunStore
 
     internal object InstallDiscovery(string workflow, string version, long hourly)
     {
-        if (hourly is < 0 or > 1000)
+        if (hourly is < -1 or > 1000)
             throw new ApiError(422, "invalid_discovery_budget");
         writer.Write(
             () =>
@@ -75,7 +75,8 @@ public sealed partial class RunStore
                         revision=excluded.revision,paused=1,hourly=excluded.hourly
                     """,
                     JsonSerializer.Serialize(revision),
-                    hourly
+                    hourly == -1 ? writer.Scalar("SELECT hourly FROM discovery_config") ?? 24
+                        : hourly
                 );
             }
         );
@@ -146,9 +147,11 @@ public sealed partial class RunStore
                         "UPDATE discovery_config SET paused=$0",
                         action == "pause" ? 1 : 0
                     ),
+                    "unthrottle" => writer.Exec("UPDATE discovery_config SET hourly=-1"),
                     "budget" when hourly is >= 0 and <= 1000 => writer.Exec(
                         "UPDATE discovery_config SET hourly=$0",
-                        hourly
+                        hourly == -1 ? writer.Scalar("SELECT hourly FROM discovery_config") ?? 24
+                        : hourly
                     ),
                     "discard" => writer.Exec(
                         """

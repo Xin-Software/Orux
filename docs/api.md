@@ -26,7 +26,7 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | brain/discovery | Optional offset | [Discovery](discovery.md) configuration, budget availability and up to 32 items. Times use Unix seconds. |
 | brain/discovery-install | Optional hourly (0–1000) | Publish and pin the supplied workflow. Leave processing paused. |
 | brain/discovery-activate | workflow, version, optional hourly | Pin a reviewed compatible revision. Leave processing paused. |
-| brain/discovery-control | action, optional id or hourly | Use pause, resume, budget with hourly, or retry or discard with the item ID. |
+| brain/discovery-control | action, optional id or hourly | Use pause, resume, budget with hourly, unthrottle, or retry or discard with the item ID. |
 | brain/resources | Optional eventId, itemId, runId, layer and cursor | [Direct execution usage and recall attribution](resources.md) |
 | brain/permits | Optional offset | Up to eight permits with workflow, version, environment, revision and expiresAt |
 | brain/permit | workflow, version, enabled, optional environment and expiresAt | Grant or revoke [delegation](environments.md#delegate-from-shell). Returns brain, workflow, version, environment, expiresAt and enabled. |

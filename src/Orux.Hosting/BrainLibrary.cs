@@ -15,7 +15,7 @@ internal sealed partial class BrainApi
             ?? await InstallCallable(design);
         if (store.Catalog.DesignFor(version) is not { } current || !SameDesign(design, current))
             throw new ApiError(409, "review_existing_discovery_revision");
-        return store.InstallDiscovery(design.Id, version, Fields.Number(data, "hourly", 24));
+        return store.InstallDiscovery(design.Id, version, Fields.Number(data, "hourly", -1));
     }
 
     private static bool InstallRequested(JsonElement data)

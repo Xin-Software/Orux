@@ -89,7 +89,7 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
                 return store.InstallDiscovery(
                     Required(data, "workflow", 64),
                     Required(data, "version", 100),
-                    Fields.Number(data, "hourly", 24)
+                    Fields.Number(data, "hourly", -1)
                 );
             case "brain/discovery-control":
                 Fields.Object(data, "action", "id", "hourly");

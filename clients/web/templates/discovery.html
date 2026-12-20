@@ -22,6 +22,7 @@
       <form data-budget method="post" class="tools">
         <label>Requests per hour<input name="hourly" type="number" min="0" max="1000" required></label>
         <button>Apply limit</button>
+        <button type="button" data-unthrottle>Remove hourly limit</button>
       </form>
       <p class="muted">Zero stops new background requests. A pause leaves current work running.</p>
       {{ if .Author }}

@@ -121,12 +121,12 @@ export function discovery(brain, base, call, signal) {
     get("state").textContent = "Not installed";
     if (data.configured) {
       const state = data.paused ? "Paused" : data.budgetAvailable ? "Enabled" : "Waiting for budget";
-      get("state").textContent = state + " · " + data.hourly + " requests per hour" +
+      get("state").textContent = state + " · " + (data.hourly == null ? "No hourly limit" : data.hourly + " requests per hour") +
         (data.overflow ? " · Queue overflow " + data.overflow : "");
       get("toggle").textContent = data.paused ? "Resume Discovery" : "Pause Discovery";
       get("designer").href = base + "/workflows?id=" + encodeURIComponent(data.workflow);
       get("revision").textContent = data.version;
-      get("budget").elements.hourly.value = data.hourly;
+      get("budget").elements.hourly.value = data.hourly ?? "";
       if (get("activate")) get("activate").elements.workflow.value = data.workflow;
       get("items").replaceChildren(...data.items.map(itemCard));
       if (!data.items.length) get("items").append(el("p", offset ? "No more items." : "The queue is empty."));
@@ -152,6 +152,7 @@ export function discovery(brain, base, call, signal) {
     await refresh();
   });
   bind(get("toggle"), () => control(current.paused ? "resume" : "pause"));
+  bind(get("unthrottle"), () => control("unthrottle"));
   bind(get("budget"), () => control("budget", { hourly: Number(get("budget").elements.hourly.value) }));
   const activate = get("activate");
   bind(activate, async () => {
@@ -159,7 +160,7 @@ export function discovery(brain, base, call, signal) {
     const target = version || (await rpc(base, "get", { id: workflow })).published;
     if (!target) throw Error("Publish this workflow before activation.");
     if (!confirm("Activate " + workflow + " at " + target + " and pause Discovery?")) return;
-    await call("discovery-activate", { workflow, version: target, hourly: current.hourly });
+    await call("discovery-activate", { workflow, version: target });
     activate.reset();
     await refresh();
   });
