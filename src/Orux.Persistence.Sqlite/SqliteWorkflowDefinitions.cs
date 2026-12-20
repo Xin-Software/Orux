@@ -3,7 +3,10 @@ using System.Text.Json;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteWorkflowDefinitions(SqliteWriteContext writer) : IWorkflowDefinitions
+internal sealed partial class SqliteWorkflowDefinitions(
+    SqliteWriteContext writer,
+    Action<string, string> checkPublication
+) : IWorkflowDefinitions, IManagedPublications
 {
     public List<WorkflowFileReference> Files()
     {

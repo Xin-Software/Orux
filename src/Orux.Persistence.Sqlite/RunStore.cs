@@ -68,7 +68,7 @@ public sealed partial class RunStore
         writer = new(db);
         checkouts = new(writer);
         accounting = new(writer, Limits, InvocationPolicyCurrent, Catalog, captureEvidence);
-        Definitions = new SqliteWorkflowDefinitions(writer);
+        Definitions = new SqliteWorkflowDefinitions(writer, CheckPublication);
         long pages = databaseMiB * 1048576L / Convert.ToInt64(writer.Scalar("PRAGMA page_size"));
         if (Convert.ToInt64(writer.Scalar($"PRAGMA max_page_count={pages}")) > pages)
             throw new InvalidDataException("Application database already exceeds configured limit");
