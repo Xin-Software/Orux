@@ -18,6 +18,9 @@ public sealed partial class RunStore
             TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS workflow_revisions(version TEXT PRIMARY KEY,id TEXT NOT
             NULL,body TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS pending_publications(
+                id TEXT PRIMARY KEY,version TEXT,previous TEXT,revision INTEGER,design TEXT,
+                author TEXT,rationale TEXT,evidence TEXT,created TEXT);
             CREATE TABLE IF NOT EXISTS managed_publications(
                 id TEXT NOT NULL,version TEXT NOT NULL,previous TEXT NOT NULL,
                 author TEXT NOT NULL,rationale TEXT NOT NULL,evidence TEXT NOT NULL,

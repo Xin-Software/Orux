@@ -53,7 +53,15 @@ internal sealed partial class SqliteWorkflowDefinitions(
     }
 
     public void RecordDefinition(DefinitionFile file, bool published) =>
-        writer.Write(() => WriteDefinition(file, published));
+        writer.Write(
+            () =>
+            {
+                WriteDefinition(file, published);
+                if (published)
+                    CompletePublication(file);
+                return 0;
+            }
+        );
 
     private int WriteDefinition(DefinitionFile file, bool published)
     {

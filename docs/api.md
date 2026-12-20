@@ -16,6 +16,7 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | Method | Parameters | Result |
 |---|---|---|
 | initialize | {} | Version, feature and capacity information |
+| workflow/manage/revise, workflow/manage/compare | [Managed workflow parameters](managed-publication.md) | Approved revision or comparison with authorship and evidence |
 | workflow/manage/{action} | Management request, described below | Draft, catalog, validation or publication result |
 | brain/status, brain/disable | {} | Configuration and active revision, or the disabled state |
 | brain/setup | identity, instructions, model, optional provider, historyLimit, recallLimit | [Brain configuration](operations.md#set-up-the-brain) |

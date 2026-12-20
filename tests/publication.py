@@ -80,3 +80,43 @@ if __name__ == "__main__":
         exercise(Path(directory))
     with tempfile.TemporaryDirectory() as directory:
         brain_protection(Path(directory))
+
+
+def interrupted_publication(state):
+    import sqlite3
+    import websocket
+    from workflow_invocation import state_directory
+
+    ledger = state_directory(state) / "orux.db"
+    graph = typed_graph("audit", [ret("reply", "ports.entry.done")])
+    with host(state, False) as api:
+        initial = publish(api, graph)
+        permission = scope("workflow/manage/revise", "audit")
+        grant = api("token/create", scopes=[permission], expiresAt=int(time.time()) + 300)
+        with sqlite3.connect(ledger) as db:
+            db.execute("""CREATE TRIGGER fail_publication BEFORE INSERT ON managed_publications
+                          BEGIN SELECT RAISE(ABORT,'simulated failure'); END""")
+        with client(api, grant["token"]) as agent:
+            try:
+                agent("workflow/manage/revise", id="audit", revision=initial["revision"],
+                      published=initial["basis"], design=dict(graph, title="Recovered"),
+                      dataVersion=2, rationale="Rehearse recovery", evidence="Check 7")
+            except (websocket.WebSocketException, ValueError):
+                pass
+            else:
+                raise AssertionError("The fault must prevent acknowledgement")
+    with sqlite3.connect(ledger) as db:
+        db.execute("DROP TRIGGER fail_publication")
+    with host(state, False) as api:
+        recovered = api("workflow/manage/get", id="audit")
+        assert recovered["published"] != initial["basis"]
+        assert recovered["draft"]["basis"] == recovered["published"]
+        assert recovered["draft"]["design"]["title"] == "Recovered"
+        comparison = api("workflow/manage/compare", id="audit", version=recovered["published"])
+        assert comparison["author"] == grant["grant"]["id"]
+        assert comparison["evidence"] == "Check 7"
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as directory:
+        interrupted_publication(Path(directory))

@@ -10,28 +10,84 @@ internal sealed partial class SqliteWorkflowDefinitions
         WorkflowDraft draft,
         ManagedPublication publication,
         Action replace
-    ) => writer.Write(
-        () =>
+    )
+    {
+        // Keep the authorization check and file change together. The journal survives a
+        // process exit between replacement and the transaction that publishes the revision.
+        lock (writer.Sync)
         {
-            WriteDefinition(file, true);
-            WorkflowDraft saved = WriteDraft(file.Id, draft.Revision, file.Version, draft.Design);
-            writer.Exec(
-                "INSERT INTO managed_publications VALUES($0,$1,$2,$3,$4,$5,$6)",
-                file.Id,
-                file.Version,
-                draft.Basis,
-                publication.Author,
-                publication.Rationale,
-                publication.Evidence,
-                DateTimeOffset.UtcNow.ToString("O")
+            writer.Write(() => StagePublication(file, draft, publication));
+            try
+            {
+                replace();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                writer.Write(() => ClearPublication(file.Id));
+                throw;
+            }
+            return writer.Write(
+                () =>
+                {
+                    WriteDefinition(file, true);
+                    return CompletePublication(file)!;
+                }
             );
-            // Recheck after asynchronous preparation. Serialize replacement with revocation
-            // and brain activation so neither can invalidate approval during the rename.
-            checkPublication(publication.Author, file.Id);
-            replace();
-            return saved;
         }
-    );
+    }
+
+    private int StagePublication(
+        DefinitionFile file,
+        WorkflowDraft draft,
+        ManagedPublication publication
+    )
+    {
+        checkPublication(publication.Author, file.Id);
+        return writer.Exec(
+            "INSERT OR REPLACE INTO pending_publications VALUES($0,$1,$2,$3,$4,$5,$6,$7,$8)",
+            file.Id,
+            file.Version,
+            draft.Basis,
+            draft.Revision,
+            draft.Design.GetRawText(),
+            publication.Author,
+            publication.Rationale,
+            publication.Evidence,
+            DateTimeOffset.UtcNow.ToString("O")
+        );
+    }
+
+    private int ClearPublication(string id) =>
+        writer.Exec("DELETE FROM pending_publications WHERE id=$0", id);
+
+    private WorkflowDraft? CompletePublication(DefinitionFile file)
+    {
+        WorkflowDraft? pending = writer.Rows(
+            """
+            SELECT revision,design FROM pending_publications WHERE id=$0 AND version=$1
+            """,
+            r => new WorkflowDraft(
+                file.Id,
+                r.GetInt64(0),
+                file.Version,
+                JsonSerializer.Deserialize<JsonElement>(r.GetString(1))
+            ),
+            file.Id,
+            file.Version
+        ).SingleOrDefault();
+        if (pending == null)
+            return null;
+        writer.Exec(
+            """
+            INSERT INTO managed_publications
+            SELECT id,version,previous,author,rationale,evidence,created
+            FROM pending_publications WHERE id=$0
+            """,
+            file.Id
+        );
+        ClearPublication(file.Id);
+        return WriteDraft(file.Id, pending.Revision, file.Version, pending.Design);
+    }
 }
 
 public sealed partial class RunStore
