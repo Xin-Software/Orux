@@ -1,6 +1,7 @@
 """Check Brain operator controls through Chromium and the running AI host."""
 
 import argparse
+import json
 from contextlib import ExitStack
 import os
 from pathlib import Path
@@ -98,6 +99,86 @@ def check_beliefs(page, api, screenshots):
     expect(card).to_contain_text("approved")
 
 
+def check_strategies(page, api, requests, screenshots):
+    page.get_by_text("Workflow and recovery", exact=False).click()
+    page.get_by_role("link", name="Open workflow designer").click()
+    page.set_viewport_size({"width": 1440, "height": 1340})
+
+    def select(title):
+        page.locator(".drawflow-node").filter(has=page.get_by_text(title, exact=True)).click()
+
+    mode = page.get_by_label("Editor mode", exact=True)
+    mode.select_option("advanced")
+    select("Inspect working contexts")
+    method = page.get_by_label("method", exact=True)
+    binding = page.get_by_label("Activity input binding", exact=True)
+    expect(method).to_have_value("catalogue")
+    expect(binding).to_have_value("ports.entry.done")
+    method.fill("history")
+    binding.select_option("input")
+    page.get_by_role("button", name="Save draft", exact=True).click()
+    expect(page.locator("#feedback")).to_contain_text("Draft saved")
+    page.reload()
+    select("Inspect working contexts")
+    expect(method).to_have_value("history")
+    expect(binding).to_have_value("input")
+    method.fill("catalogue")
+    binding.select_option("ports.entry.done")
+
+    model = page.get_by_label("Model identifier", exact=True)
+    instructions = page.get_by_label("Instructions", exact=True)
+    select("Reflect and consolidate")
+    model.fill("reflection")
+    instructions.fill("Preserve every correction. " + instructions.input_value())
+    select("Direct attention")
+    model.fill("attention")
+    instructions.fill("Group conversations by project. " + instructions.input_value())
+    page.get_by_role("button", name="Publish", exact=True).click()
+    expect(page.locator("#feedback")).to_contain_text("Published")
+    page.reload()
+    mode.select_option("default")
+    select("Reflect and consolidate")
+    expect(model).to_have_value("reflection")
+    assert instructions.input_value().startswith("Preserve every correction.")
+    select("Direct attention")
+    expect(model).to_have_value("attention")
+    assert instructions.input_value().startswith("Group conversations by project.")
+    if screenshots:
+        page.screenshot(path=screenshots / "brain-strategies.png")
+    page.get_by_role("link", name="Brain", exact=True).click()
+    page.get_by_text("Workflow and recovery", exact=False).click()
+    with page.expect_navigation():
+        page.get_by_role("button", name="Review published version").click()
+    api("brain/send", conversationId="planning", eventId="timing", text="Correction: deploy at 21:00.")
+    wait(api, "planning", "timing")
+    requests.clear()
+    api("brain/send", conversationId="planning", eventId="plans", text="Review tonight's deployment.")
+    wait(api, "planning", "plans")
+    attention, reason, reflection = requests
+    assert "Group conversations by project." in str(attention)
+    assert "Preserve every correction." in str(reflection)
+    assert "Group conversations by project." not in str(reason)
+    assert "Preserve every correction." not in str(reason)
+    planning = next(c for c in api("brain/contexts") if c["id"] == "planning")
+    assert planning["cue"] == "Deploy at 21:00."
+
+
+def respond(turn):
+    if turn.get("stage") == "attention":
+        return json.dumps(dict(contextId=turn["conversationId"]))
+    if turn.get("stage") == "reflection":
+        context = turn["context"]
+        assert context["turns"][0]["message"] == "Correction: deploy at 21:00."
+        return json.dumps(dict(contextId="planning", expectedRevision=context["revision"],
+                               events=["timing"], level="condensed",
+                               summary="Deploy at 21:00.", learning=[]))
+    if turn["source"] == "consolidation":
+        return '{"belief":"Keep a verified backup.","opposed":["request"]}'
+    if turn["message"] == "Review tonight's deployment.":
+        return json.dumps(dict(disposition="handled", reply="Recorded", reflect="planning"))
+    return turn["message"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("web", type=Path)
@@ -107,14 +188,11 @@ def main():
     args = parser.parse_args()
     with ExitStack() as stack:
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        if args.learning:
-            options = {"respond": lambda stimulus: (
-                '{"belief":"Keep a verified backup.","opposed":["request"]}'
-                if stimulus["source"] == "consolidation" else stimulus["message"]
-            )}
-        else:
-            options = {}
-        configuration, _ = stack.enter_context(provider(root, **options))
+        configuration, requests = stack.enter_context(provider(root, respond=respond))
+        profiles = Path(configuration["ORUX_MODEL_PROFILES"])
+        original, = json.loads(profiles.read_text())
+        profiles.write_text(json.dumps([original, dict(original, Id="attention"),
+                                        dict(original, Id="reflection")]))
         api = stack.enter_context(host(root, True, binary=args.server.resolve(), configuration=configuration))
         api("brain/setup", identity="Atlas", instructions="Coordinate incident reviews.", model="check")
         api("brain/send", conversationId="review", eventId="migration", text="Verify database migration")
@@ -142,6 +220,7 @@ def main():
         check_evaluation(page, api)
         if args.learning:
             check_beliefs(page, api, args.screenshots)
+        check_strategies(page, api, requests, args.screenshots)
 
 
 if __name__ == "__main__":
