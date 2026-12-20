@@ -111,8 +111,9 @@ public sealed partial class RunStore
     {
         if (!Catalog.IsPublished(workflow, version)
             || Catalog.DesignFor(version) is not { } design
-            || design.Id != workflow
-            || design.Callable is not { Grants.Length: 0, Outcomes: [var outcome] } contract
+            || design.Id != workflow)
+            throw new ApiError(422, "incompatible_brain");
+        if (design.Callable is not { Grants.Length: 0, Outcomes: [var outcome] } contract
             || !StringSchema(contract.Input.Contract)
             || !StringSchema(outcome.Schema)
             || design.Rows.Any(UnsafeCoordinatorRow))
@@ -127,9 +128,11 @@ public sealed partial class RunStore
             && value.TryGetProperty("type", out JsonElement type) && type.GetString() == "string";
 
     private static bool UnsafeCoordinatorRow(WorkflowRow row) =>
-        row.History || row.Tools is { Length: > 0 } || row.ToolContract != null
-            || row.Kind is not ("Workflow Input" or "Return" or "Managed Agent"
-                or "Managed Inference" or "Format text");
+        row is { History: true } or { Tools.Length: > 0 } or { ToolContract: not null }
+            || !CoordinatorActivities.Contains(row.Kind);
+
+    private static readonly HashSet<string> CoordinatorActivities =
+        ["Workflow Input", "Return", "Managed Agent", "Managed Inference", "Format text"];
 
     internal void ConfigureBrain(BrainSettings settings, string workflow, string version) =>
         writer.Write(

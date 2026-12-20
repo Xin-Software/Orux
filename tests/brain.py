@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 from operator_memory import rejected
-from workflow_invocation import host
+from workflow_invocation import host, publish
 
 
 def wait(api, thread, event, state="handled"):
@@ -38,6 +38,27 @@ def exercise(state):
         assert result["sources"] == [dict(runId=saved["runId"], revision=1)], result
         assert "UTC" in result["reply"] and "PRIVATE-MARKER" not in result["reply"], result
         assert len(api("brain/history", conversationId="a")) == 2
+        previous = api("brain/status")
+        rejected("brain_already_configured", api, "brain/setup",
+                 identity="Other", instructions="Other", model="default")
+        rejected("protected_brain_session", api, "run/submit",
+                 sessionId=api("run/get", runId=saved["runId"])["sessionId"],
+                 input={"value": "Injected"}, idempotencyKey="inject")
+        graph = api("workflow/manage/get", id="orux-brain")
+        design = graph["draft"]["design"]
+        design["title"] = "New coordinator"
+        publish(api, design, graph["draft"]["revision"])
+        version = api("workflow/manage/get", id="orux-brain")["published"]
+        assert version != previous["version"]
+        assert api("brain/status")["version"] == previous["version"]
+        api("brain/activate", workflow="orux-brain", version=version)
+        api("memory/save", runId=saved["runId"], text="Report incident times locally", expectedRevision=1)
+        api("brain/send", conversationId="c", eventId="updated", text="Write an incident report")
+        current = wait(api, "c", "updated")
+        assert "locally" in current["reply"] and "UTC" not in current["reply"]
+        assert api("run/get", runId=current["runId"])["workflowVersion"] == version
+        assert api("brain/restore", target="previous")["version"] == previous["version"]
+        rejected("incompatible_brain", api, "brain/activate", workflow="wrong", version=version)
         api("brain/disable")
         rejected("brain_disabled", api, "brain/send", conversationId="a", eventId="four", text="hello")
         assert api("brain/restore", target="default")["enabled"]
@@ -109,3 +130,33 @@ def provider_checks(state):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         provider_checks(Path(folder))
+
+
+def recovery(state):
+    def rss(api):
+        status = Path("/proc") / str(api.pid) / "status"
+        if status.exists():
+            print(next(line for line in status.read_text().splitlines() if line.startswith("VmRSS")))
+    event = dict(conversationId="safety", text="Use UTC for reports.", remember=True, eventId="receipt")
+    with host(state, True) as api:
+        api("brain/setup", identity="Atlas", instructions="Answer directly", model="default")
+        rss(api)
+        api("brain/send", **event)
+    with host(state, True) as api:
+        duplicate = api("brain/send", **event)
+        for _ in range(100):
+            outcome, = api("brain/history", conversationId="safety")
+            if outcome["state"] not in ("queued", "running"):
+                break
+            time.sleep(.1)
+        assert outcome["state"] in ("handled", "uncertain"), outcome
+        rss(api)
+        assert api("brain/send", **event)["runId"] == outcome["runId"]
+        if duplicate["runId"]:
+            assert duplicate["runId"] == outcome["runId"]
+        assert len(api("memory/search")["items"]) == int(outcome["state"] == "handled")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        recovery(Path(folder))

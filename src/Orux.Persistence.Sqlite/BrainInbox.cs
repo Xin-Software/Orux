@@ -123,7 +123,7 @@ public sealed partial class RunStore
                 message = next.Text,
             }
         );
-        var request = JsonSerializer.SerializeToElement(
+        JsonElement request = JsonSerializer.SerializeToElement(
             new
             {
                 sessionId = active.SessionId,

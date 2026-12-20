@@ -22,7 +22,7 @@ public sealed partial class RunStore
     private bool SettleBrain(BrainReceipt pending)
     {
         Run run = Get("local", pending.RunId!);
-        if (run.State is "queued" or "running" or "suspended" or "resuming" or "cancelling")
+        if (run.State is "queued" or "running" or "resuming" or "cancelling")
             return false;
         string? reply = run.TypedResult.ValueKind == JsonValueKind.String
             ? run.TypedResult.GetString() : null;

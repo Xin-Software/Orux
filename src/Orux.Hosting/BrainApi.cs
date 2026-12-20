@@ -100,7 +100,7 @@ internal sealed class BrainApi(RunStore store, WorkflowLibrary library)
             new { id, dataVersion = 2, design = DefaultDesign(id, settings) }
         );
         var draft = (WorkflowDraft)await library.Manage("save", request, Protocol.Owner);
-        var publish = JsonSerializer.SerializeToElement(new { id, revision = draft.Revision });
+        JsonElement publish = JsonSerializer.SerializeToElement(new { id, revision = draft.Revision });
         WorkflowDraft published;
         try
         {

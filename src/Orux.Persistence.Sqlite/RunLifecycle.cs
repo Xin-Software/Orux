@@ -508,32 +508,32 @@ public sealed partial class RunStore
 
     private void CheckSession(string owner, Submission input)
     {
-        if (input.SessionId != null)
+        if (input.SessionId == null)
         {
-            if (
-                writer.Scalar("SELECT 1 FROM child_sessions WHERE session=$0", input.SessionId)
-                != null
-            )
-                throw new ApiError(409, "delegated_session_requires_parent");
-            if (input.BrainEvent == null && writer.Scalar(
-                "SELECT 1 FROM brain_sessions WHERE session=$0",
-                input.SessionId
-            ) != null)
-                throw new ApiError(403, "protected_brain_session");
-            RunSession session = Session(owner, input.SessionId);
-            if (session.EnvironmentId is { } environment)
-                CheckEnvironmentRevision(owner, environment, session.SessionId);
-            else
-                CheckWithoutEnvironment(input.Version);
-            if (
-                session.Draft
-                    ? session.Workflow != input.Workflow || session.WorkflowVersion != input.Version
-                    : Catalog.Version(input.Workflow) != input.Version
-            )
-                throw new ApiError(409, "session_workflow_mismatch");
+            CheckWithoutEnvironment(input.Version);
+            return;
         }
+        if (
+            writer.Scalar("SELECT 1 FROM child_sessions WHERE session=$0", input.SessionId)
+            != null
+        )
+            throw new ApiError(409, "delegated_session_requires_parent");
+        if (input.BrainEvent == null && writer.Scalar(
+            "SELECT 1 FROM brain_sessions WHERE session=$0",
+            input.SessionId
+        ) != null)
+            throw new ApiError(403, "protected_brain_session");
+        RunSession session = Session(owner, input.SessionId);
+        if (session.EnvironmentId is { } environment)
+            CheckEnvironmentRevision(owner, environment, session.SessionId);
         else
             CheckWithoutEnvironment(input.Version);
+        if (
+            session.Draft
+                ? session.Workflow != input.Workflow || session.WorkflowVersion != input.Version
+                : Catalog.Version(input.Workflow) != input.Version
+        )
+            throw new ApiError(409, "session_workflow_mismatch");
     }
 
     private static void ValidateResponse(Decision interaction, string response)
