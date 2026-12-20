@@ -112,7 +112,7 @@ def check_brain(page):
     expect(history).not_to_contain_text("Memory source")
     page.get_by_role("link", name="Use UTC for incident reports.").click()
     expect(history).to_contain_text("Use UTC")
-    controls = page.locator("#brain summary")
+    controls = page.get_by_text("Workflow and recovery", exact=False)
     controls.click()
     page.get_by_role("button", name="Review published version").click()
     expect(controls.locator("..")).not_to_have_attribute("open", "")

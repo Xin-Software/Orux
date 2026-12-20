@@ -59,6 +59,41 @@ The conversation list shows up to 100 recent conversations.
 Each conversation shows up to 32 recent messages with their results.
 For an uncertain result, inspect **Execution** before you send another message.
 
+### Manage working contexts
+
+Open **Working contexts** on the **Brain** tab.
+Each context shows its objective, detail level, revision, and retained size.
+A reduced context can also show a cue that the brain uses to resume work.
+
+Select a context and then select **Use context** to apply it to future messages in the current conversation.
+You can select a context before you send the first message in a new conversation.
+
+Select **Reduce detail** to reduce retained detail by one level.
+Select **Retire context** to remove a condensed context from working memory.
+These controls leave the conversation history available.
+If the context changed, close and reopen **Working contexts** before you retry.
+
+Enter the maximum context count and maximum detail bytes to change the shared limits.
+Select **Apply limits** and confirm the change.
+The server can reduce or retire eligible contexts to fit.
+
+![The operator inspects a reduced migration context and sets shared limits.](images/brain-contexts.png)
+
+### Review promises
+
+Open **Promises** on the **Brain** tab to inspect the objective, criteria, trigger, and review time.
+Use **Original conversation**, **Source execution**, and **Review execution** to trace the commitment when these links are available.
+The panel also shows delivery receipts and recorded observations when available.
+
+Select **Release promise** to cancel an outstanding commitment when the server permits it.
+An active or uncertain review requires investigation before release.
+
+When a prediction has a recorded observation, compare it with the prediction.
+Select **Confirm prediction** or **Contradict prediction** to record the result.
+A prediction without an observation stays unresolved.
+
+![The migration promise shows a review time, a trigger, and a prediction that has no observation.](images/brain-promises.png)
+
 ### Change or recover the brain
 
 Open **Workflow and recovery** on the **Brain** tab.

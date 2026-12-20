@@ -54,6 +54,7 @@
         </form>
         {{ end }}
       </details>
+      {{ template "brain-operator" . }}
       <div id="brain-history" aria-live="polite" aria-label="Conversation history" role="log"></div>
       {{ if .Detail.enabled }}
       <form id="brain-send" method="post">
@@ -68,4 +69,34 @@
   </div>
   {{ end }}
 </section>
+{{ end }}
+
+{{ define "brain-operator" }}
+<details id="brain-contexts">
+  <summary>Working contexts</summary>
+  <p role="status"></p>
+  <form data-focus method="post" hidden>
+    <div class="tools">
+      <div><label for="brain-context-choice">Context</label><select id="brain-context-choice" name="contextId" required></select></div>
+      <button>Use context</button>
+    </div>
+  </form>
+  <div data-context-list></div>
+  <form data-limits method="post" hidden>
+    <div class="tools">
+      <label>Maximum contexts<input name="contexts" type="number" min="1" max="512" required></label>
+      <label>Maximum detail bytes<input name="detailBytes" type="number" min="4096" max="16777216" required></label>
+      <button>Apply limits</button>
+    </div>
+  </form>
+</details>
+<details id="brain-promises">
+  <summary>Promises</summary>
+  <p role="status"></p>
+  <div data-promise-list></div>
+  <div class="tools">
+    <button type="button" data-previous hidden>Previous page</button>
+    <button type="button" data-next hidden>Next page</button>
+  </div>
+</details>
 {{ end }}
