@@ -59,6 +59,11 @@ Increase the configured database limit before upgrading if the ledger has insuff
 | `finding` | A newly saved foreground discovery, pinned by ID and revision. Forgetting or replacing the document invalidates that cue. |
 | `interest` | A topic, motivation and optional questions. A background item can request one related follow-up. |
 
+A handled operator turn without a retained subject can still produce an `experience`.
+A nonzero Shell exit qualifies, even if a later command succeeds.
+Discovery can inspect that run's receipts. The queue does not add a conversational episode or expose the unretained message.
+Successful commands alone do not trigger this fallback.
+
 Settlement and learning writes record opportunities in their own SQLite transactions.
 Orux groups up to four ordinary turns on one active subject before claiming the item.
 Each turn keeps its own event and run IDs. Command runs remain separate.

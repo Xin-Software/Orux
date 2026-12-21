@@ -93,6 +93,12 @@ Use a separate name and custom structure if the installation already uses that n
 
 ### Procedural memory and associative recall
 
+Use one Encode form per call. Keep the procedure fields inside `payload`.
+Do not combine the top-level `finding`, `scope` or `uncertainty` fields with a procedure.
+If Encode returns `invalid_learning_shape` or `invalid_memory_payload`, inspect the returned procedure schema and correct the proposal.
+Orux still validates each corrected write. Storage failures remain execution errors.
+Republish the supplied Encode description and review its coordinator bindings to update existing installations.
+
 Use **Encode** to record a reusable way to act.
 Describe when the procedure applies and what evidence would invalidate it.
 For example, a developer can record the following procedure after checking a build.

@@ -256,6 +256,14 @@ public sealed class AssociativeRecallTests : IDisposable
             "associations":["release"],"cue":"Use profile A","guidance":"Long description.",
             "expectation":"Success","reconsiderWhen":"Settings change"}}
             """;
+        string mixed = input.Replace("{\"name\"", "{\"finding\":\"x\",\"name\"");
+        string rejected = await records.Execute(author, "encode", "", mixed, default);
+        Assert.Contains("invalid_learning_shape", rejected);
+        Assert.Contains("payloadSchema", rejected);
+        string incomplete = input.Replace("reconsiderWhen", "unexpected");
+        string invalid = await records.Execute(author, "encode", "", incomplete, default);
+        Assert.Contains("invalid_memory_payload", invalid);
+        Assert.Contains("reconsiderWhen", invalid);
         string result = await records.Execute(author, "encode", "", input, default);
         Assert.Contains("orux.procedure", result);
         Save(store, store.Activation(author).Item, Procedure());
@@ -273,5 +281,51 @@ public sealed class AssociativeRecallTests : IDisposable
         );
         Assert.Contains("Use local settings", context);
         Assert.DoesNotContain("Use profile A", context);
+    }
+
+    /// <summary>Investigates a failed command without storing a conversational episode.</summary>
+    [Fact]
+    public void CommandWithoutSubject()
+    {
+        using RunStore store = new(Path);
+        BrainReceipt job = Start(store, "job");
+        BrainReceipt review = Start(store, " discovery item");
+        using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
+        db.Open();
+        using SqliteCommand command = db.CreateCommand();
+        command.CommandText = """
+            INSERT INTO discovery_config(singleton,revision,paused,hourly) VALUES(1,'{}',1,8);
+            UPDATE brain_inbox SET state='handled',reply='ok' WHERE event='job';
+            INSERT INTO local_calls(id,run,intent,done,tool,started,status)
+            VALUES('cmd',$job,1,1,'shell',datetime('now'),'completed');
+            INSERT INTO process_results(call,exit_code) VALUES('cmd',0);
+            """;
+        command.Parameters.AddWithValue("$job", job.RunId);
+        command.ExecuteNonQuery();
+        store.OfferExperience(job, new("handled"));
+        command.CommandText = "SELECT count(*) FROM discovery_items";
+        Assert.Equal(0L, command.ExecuteScalar());
+        command.CommandText = "UPDATE process_results SET exit_code=3";
+        command.ExecuteNonQuery();
+        store.OfferExperience(job, new("handled"));
+        store.OfferExperience(job, new("handled"));
+        command.CommandText = "SELECT count(*) FROM discovery_items";
+        Assert.Equal(1L, command.ExecuteScalar());
+        command.CommandText = """
+            UPDATE discovery_items SET id='item',run=$review,state='running';
+            UPDATE brain_inbox SET state='discovering',message='item' WHERE run=$review;
+            """;
+        command.Parameters.AddWithValue("$review", review.RunId);
+        command.ExecuteNonQuery();
+        JsonElement view = JsonSerializer.SerializeToElement(store.DiscoveryView(review));
+        Assert.Equal(JsonValueKind.Null, view.GetProperty("Message").ValueKind);
+        Assert.Equal(job.RunId, view.GetProperty("observation").GetProperty("runId").GetString());
+        Assert.Empty(store.WorkingContexts());
+        Assert.NotNull(store.Investigate(review, new()));
+        Assert.Throws<ApiError>(
+            () => store.Investigate(review, new() { ["eventId"] = "other" })
+        );
+        StoredDocument saved = Save(store, review, Procedure());
+        Assert.Equal("job", Assert.Single(saved.EvidenceEvents!));
     }
 }

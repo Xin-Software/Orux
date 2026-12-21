@@ -130,13 +130,16 @@ def diagnostics(api, probe, report):
     for row in resources(api, layer="discovery"):
         run, usage = row["execution"], row["usage"]
         status = api("run/get", runId=run["runId"])
+        refusal = usage["pressure"].get("refusal") or {}
         report["runs"].append(dict(item=run.get("itemId"), runId=run["runId"], root=run["root"],
                                    workflow=code(run["workflow"].replace("-", "_")),
                                    state=run["state"], reason=code(status.get("reason")),
                                    failedActivity=code(usage["pressure"].get("failedActivity")),
                                    requests=usage["totals"]["calls"], tools=usage["toolCalls"],
+                                   refused={k: refusal[k] for k in ("requested", "limit", "unit") if k in refusal},
                                    exhausted=[key for key, gauge in usage["pressure"].items()
-                                              if isinstance(gauge, dict) and gauge.get("remaining") == 0]))
+                                              if key != "refusal" and isinstance(gauge, dict)
+                                              and gauge.get("remaining") == 0]))
     return bool(queue) and all(q["state"] == "done" for q in queue)
 
 
@@ -155,7 +158,8 @@ def exercise(root, report, probe):
     stages = report["stages"] = {}
 
     def start(path=root, fresh=False):
-        return service(path, report["profile"], probe, fresh, role=SHARED, template=None)
+        return service(path, report["profile"], probe, fresh, role=SHARED, template=None,
+                       window=report["window"])
 
     def job(event, mode, number):
         report["phase"] = event
@@ -237,10 +241,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile", required=True, choices=["host", "sandbox"])
     parser.add_argument("--scenario", required=True, choices=["application", "formation", "adaptation"])
+    parser.add_argument("--window", type=int, default=32768, help="Orux test provider context in tokens")
     args = parser.parse_args()
+    if args.window <= 768:
+        parser.error("The window must accommodate input and the reserved response")
     if not os.getenv("ORUX_TESTING_OPENAI_KEY"):
         parser.error("Set ORUX_TESTING_OPENAI_KEY for authorised runs")
-    report = dict(profile=args.profile, scenario=args.scenario, model=MODEL.model, **settings(MODEL))
+    report = dict(profile=args.profile, scenario=args.scenario, model=MODEL.model,
+                  window=args.window, **settings(MODEL))
     probe = Experiment("z" + secrets.token_hex(4), "y" + secrets.token_hex(4))
     try:
         with tempfile.TemporaryDirectory() as folder:

@@ -117,6 +117,15 @@ internal sealed partial class RecordOperations
         }
     }
 
+    private static readonly HashSet<string> ShapeErrors =
+    [
+        "invalid_learning_shape",
+        "invalid_memory_payload",
+        "invalid_cue_definition",
+        "invalid_associations",
+        "empty_memory_field",
+    ];
+
     private async Task<string> Capability(
         string run,
         BrainReceipt item,
@@ -137,6 +146,20 @@ internal sealed partial class RecordOperations
             if (method == "retrieve")
                 return await Recall(item, settings, request, evidenceOrder, cancellation, true);
             return InvokeRecordTool(run, item, settings, method, request);
+        }
+        catch (ApiError e) when (method == "encode" && ShapeErrors.Contains(e.Message))
+        {
+            var response = new
+            {
+                error = e.Message,
+                correction = "Choose finding, scope, uncertainty OR name, version, payload. "
+                    + "Do not mix these forms. For a procedure use the payload schema below. "
+                    + "For a revision include id and expectedRevision outside payload.",
+                procedureName = RunStore.ProcedureMemory,
+                procedureVersion = 1,
+                payloadSchema = RunStore.CueDefinition(RunStore.ProcedureMemory).Schema,
+            };
+            return Encode(response);
         }
         catch (ApiError e) when (e.Message != "invalid_record_method")
         {
