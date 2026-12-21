@@ -80,12 +80,24 @@ public sealed partial class RunStore
                 ),
                 interest = source.Interest == null ? null : JsonNode.Parse(source.Interest),
                 review = ReviewDetails(source.Reference),
+                improvement = source.Reason == "observation"
+                    ? ImprovementEvidence(source.Reference) : null,
                 finding = source.Reason == "finding"
                     ? FindingCue(item, source.Reference, source.Revision) : null,
                 observation = source.Run == null ? null
                     : RunEvidence(source.Origin, source.Run, Math.Min(4096, EvidenceBudget)),
             };
         }
+    }
+
+    private string? ImprovementEvidence(string reference)
+    {
+        const string query = """
+            SELECT reply FROM brain_inbox
+            WHERE event=$0 AND state='handled' AND reason='improvement'
+            """;
+        return writer.Scalar(query, reference) is string text
+            ? Excerpt(Catalog.Secrets.Redact(text), 512) : null;
     }
 
     private object DiscoveryProgress(string item) => new

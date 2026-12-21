@@ -20,6 +20,39 @@ def until(check, timeout=40):
     raise AssertionError("Discovery did not make progress")
 
 
+def expected_friction(state):
+    visits = []
+
+    def chat(request):
+        messages = request["messages"]
+        turn = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
+        if turn["stage"] == "discovery":
+            if turn.get("reason") == "observation":
+                visits.append(turn)
+            return dict(role="assistant", content="Done")
+        if turn["stage"] == "prediction":
+            assert turn["obligation"]["promise"]["desiredOutcome"] == "No retries"
+            return dict(role="assistant", content=json.dumps(dict(
+                evaluation="confirmed", explanation="Repeated work", improvement=True)))
+        if turn["eventId"] == "build" and messages[-1]["role"] != "tool":
+            return call("attend", contextId="builds")
+        return dict(role="assistant", content="OK")
+
+    with provider(state, chat=chat) as (config, _), host(state, True, configuration=config) as api:
+        api("brain/setup", model="check", identity="Atlas", instructions="Check.")
+        api("brain/discovery-install")
+        send(api, "build", "a", "Begin build")
+        api("brain/promise", id="delay", sourceEventId="build", promise=dict(
+            objective="Build", criteria="Check retries", eventId="result",
+            prediction="One retry", confidence=80, desiredOutcome="No retries"))
+        send(api, "result", "b", "Built with one retry")
+        until(lambda: api("brain/promises", id="delay")[0].get("evaluation") == "confirmed")
+        api("brain/discovery-control", action="resume")
+        until(lambda: visits)
+        assert visits[0]["improvement"] == "Repeated work"
+        assert visits[0]["review"]["promise"]["desiredOutcome"] == "No retries"
+
+
 def exercise(state):
     calls = []
 
@@ -462,7 +495,7 @@ def opportunities(state):
 
 
 if __name__ == "__main__":
-    for scenario in (opportunities, exercise, continuation, saturated, speculative, capacity_wait, signals,
+    for scenario in (expected_friction, opportunities, exercise, continuation, saturated, speculative, capacity_wait, signals,
                      forgotten, coalesce, defer_interest, lambda p: interrupted(p, False),
                      lambda p: interrupted(p, True)):
         with tempfile.TemporaryDirectory() as folder:

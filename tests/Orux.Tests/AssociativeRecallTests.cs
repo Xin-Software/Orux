@@ -396,6 +396,7 @@ public sealed class AssociativeRecallTests : IDisposable
                 id = "plan",
                 target = "shell",
                 intention = "Use the fast build",
+                desiredOutcome = "Finish within a minute",
                 intendedCommand,
                 objective = "Build",
                 criteria = "Zero exit",
@@ -419,6 +420,7 @@ public sealed class AssociativeRecallTests : IDisposable
             command.ExecuteNonQuery();
             object receipt = store.Predict(run, Plan("make fast"));
             Assert.Contains("Use the fast build", JsonSerializer.Serialize(receipt));
+            Assert.Contains("Finish within a minute", JsonSerializer.Serialize(receipt));
             call = store.BeginCommand(run, actual);
             store.Predict(run, Plan("make fast"));
             Assert.Throws<ApiError>(() => store.Predict(run, Plan("make slow")));
@@ -429,6 +431,25 @@ public sealed class AssociativeRecallTests : IDisposable
         JsonElement action = JsonSerializer.SerializeToElement(row).GetProperty("action");
         Assert.Equal(call, action.GetProperty("callId").GetString());
         Assert.Equal(comparison, action.GetProperty("commandComparison").GetString());
+        Assert.Contains("Finish within a minute", JsonSerializer.Serialize(row));
         Assert.DoesNotContain("make fast", JsonSerializer.Serialize(row));
+    }
+
+    /// <summary>A forecast can be accurate while the outcome needs improvement.</summary>
+    [Fact]
+    public async Task ConfirmedFrictionNeedsEvidence()
+    {
+        const string review = """
+            {"evaluation":"confirmed","explanation":"Expected delay","improvement":true}
+            """;
+        (string decision, string status) = await DecisionContracts.Judgement(review, true);
+        Assert.Equal("valid", status);
+        BrainDisposition result = BrainDisposition.Read(decision);
+        Assert.Equal("confirmed", result.Evaluation);
+        Assert.Equal("improvement", result.Reason);
+        const string missing = """
+            {"evaluation":"unknown","explanation":"No result","improvement":true}
+            """;
+        Assert.Equal("invalid", (await DecisionContracts.Judgement(missing, false)).Item2);
     }
 }

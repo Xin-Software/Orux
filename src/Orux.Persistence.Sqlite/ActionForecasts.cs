@@ -47,7 +47,7 @@ public sealed partial class RunStore
                 id,
                 call
             );
-            if (promise.Intention != null)
+            if (promise.Intention != null || promise.DesiredOutcome != null)
                 return (object)new
                 {
                     id,
@@ -55,6 +55,7 @@ public sealed partial class RunStore
                     key,
                     intention = promise.Intention,
                     prediction = promise.Prediction,
+                    desiredOutcome = promise.DesiredOutcome,
                 };
             return new { id, callId = call, key };
         }
