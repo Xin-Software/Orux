@@ -1,0 +1,68 @@
+name: Luna delayed learning
+on:
+  workflow_dispatch:
+  push:
+    branches: [evaluation/luna-26c8470]
+permissions:
+  contents: read
+concurrency:
+  group: luna-learning
+  cancel-in-progress: false
+jobs:
+  evaluate:
+    if: github.event_name == 'workflow_dispatch' || github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        profile: [host, sandbox]
+        scenario: [independent, shared, isolated]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare MXC
+        if: matrix.profile == 'sandbox'
+        run: bash .github/scripts/qualify-sandbox.sh
+      - name: Build Orux
+        run: |
+          python -m pip install websocket-client==1.9.0
+          dotnet build src/Orux.AI
+      - name: Evaluate Luna
+        env:
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+          PROFILE: ${{ matrix.profile }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          if [[ -z "$ORUX_TESTING_OPENAI_KEY" ]]; then
+            echo "::error::Missing ORUX_TESTING_OPENAI_KEY"
+            exit 2
+          fi
+          case "$SCENARIO" in
+            independent) n=1 ;;
+            shared) n=2 ;;
+            isolated) n=3 ;;
+          esac
+          umask 077
+          python tests/delayed_learning.py --profile "$PROFILE" --scenario "$SCENARIO" \
+            --repetition "$n" --live > "$RUNNER_TEMP/trial.json"
+      - name: Summarise evidence
+        if: always()
+        run: |
+          python .github/scripts/luna-summary.py "$RUNNER_TEMP/trial.json" > summary.json
+          cat summary.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luna-${{ matrix.profile }}-${{ matrix.scenario }}
+          path: summary.json
+          retention-days: 7
+          if-no-files-found: error
