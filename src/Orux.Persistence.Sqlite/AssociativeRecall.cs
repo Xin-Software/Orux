@@ -1,11 +1,27 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-    internal sealed record Reminder(string Id, long Revision, string Scope, string Cue);
+    internal sealed record Reminder(string Id, long Revision, string Scope, string Cue)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Expectation { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ReconsiderWhen { get; init; }
+
+        internal Reminder Fit(int bytes)
+        {
+            if (Expectation == null || Capacity.SerializedSize(this) <= bytes)
+                return this;
+            // Do not truncate a condition or strip a qualification from an expectation.
+            return this with { Expectation = null, ReconsiderWhen = null };
+        }
+    }
 
     // A presentation records selection only. It cannot authorise a revision or prove use.
     internal List<Reminder> Reminders(BrainReceipt item, string situation, int available)
@@ -51,21 +67,28 @@ public sealed partial class RunStore
             FROM memory_terms WHERE word IN (SELECT value FROM json_each($0))
                 AND instr($1,' '||phrase||' ')>0 GROUP BY id
         )
-        SELECT d.id,d.revision,json_extract(v.payload,'$.scope'),json_extract(v.payload,'$.cue')
+        SELECT d.id,d.revision,json_extract(v.payload,'$.scope'),json_extract(v.payload,'$.cue'),
+            CASE WHEN d.name=$3 THEN json_extract(v.payload,'$.expectation') END,
+            CASE WHEN d.name=$3 THEN json_extract(v.payload,'$.reconsiderWhen') END
         FROM hits h JOIN documents d USING(id) JOIN document_versions v USING(id,revision)
         JOIN learned_documents l USING(id,revision)
         WHERE d.owner='local' AND d.personal=1
             AND coalesce(json_extract(v.payload,'$.profile'),$2)=$2
             AND NOT EXISTS(SELECT 1 FROM memory_challenges WHERE target=d.id)
             AND NOT EXISTS(SELECT 1 FROM memory_presentations p
-                WHERE p.run=$3 AND p.id=d.id AND p.revision=d.revision)
+                WHERE p.run=$4 AND p.id=d.id AND p.revision=d.revision)
         ORDER BY matches DESC,specificity DESC,json_extract(v.payload,'$.profile') IS NULL,
             v.created DESC,length(json_extract(v.payload,'$.cue')),d.rowid DESC LIMIT 32
         """,
-        r => new Reminder(r.GetString(0), r.GetInt64(1), r.GetString(2), r.GetString(3)),
+        r => new Reminder(r.GetString(0), r.GetInt64(1), r.GetString(2), r.GetString(3))
+        {
+            Expectation = Text(r, 4),
+            ReconsiderWhen = Text(r, 5),
+        },
         JsonSerializer.Serialize(words.Distinct()),
         " " + string.Join(' ', words) + " ",
         profile,
+        ProcedureMemory,
         run
     );
 
@@ -86,10 +109,13 @@ public sealed partial class RunStore
         const int overhead = 24;
         int remaining = Math.Min(available, allowance - spent) - overhead;
         List<Reminder> selected = [];
-        foreach (Reminder match in matches.DistinctBy(m => (m.Scope, m.Cue)))
+        foreach (Reminder candidate in matches.DistinctBy(
+            m => (m.Scope, m.Cue, m.Expectation, m.ReconsiderWhen)
+        ))
         {
             if (count + selected.Count >= limit)
                 break;
+            Reminder match = candidate.Fit(remaining - 1);
             int bytes = Capacity.SerializedSize(match);
             if (bytes + 1 > remaining)
                 continue;

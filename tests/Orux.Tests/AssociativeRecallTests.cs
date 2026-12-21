@@ -85,6 +85,8 @@ public sealed class AssociativeRecallTests : IDisposable
         RunStore.Reminder cue = Assert.Single(next.Reminders(later, "Run EXAMPLE-build.", 4096));
         Assert.Equal(doc.Id, cue.Id);
         Assert.Equal("Use local settings", cue.Cue);
+        Assert.Equal("A successful build", cue.Expectation);
+        Assert.Equal("Configuration changes", cue.ReconsiderWhen);
         Assert.DoesNotContain("explanation", JsonSerializer.Serialize(cue));
         Assert.Empty(next.Reminders(later, "compile", 4096));
         Discovery update = Procedure("Use new settings") with { Id = doc.Id, ExpectedRevision = 1 };
@@ -270,6 +272,8 @@ public sealed class AssociativeRecallTests : IDisposable
         string run = Start(store, "operator").RunId!;
         string view = await records.Execute(run, "orient", "", "{}", default);
         Assert.Contains("Use profile A", view);
+        Assert.Contains("\"expectation\":\"Success\"", view);
+        Assert.Contains("\"reconsiderWhen\":\"Settings change\"", view);
         Assert.DoesNotContain("Long description", view);
         Assert.DoesNotContain("Use local settings", view);
         string context = await records.Execute(
@@ -327,5 +331,56 @@ public sealed class AssociativeRecallTests : IDisposable
         );
         StoredDocument saved = Save(store, review, Procedure());
         Assert.Equal("job", Assert.Single(saved.EvidenceEvents!));
+    }
+
+    /// <summary>A small allowance keeps the cue without a partial prediction.</summary>
+    [Fact]
+    public void ReminderFitsWholeExpectationOrNeitherField()
+    {
+        using RunStore store = new(Path);
+        Save(store, Start(store, "source"), Procedure());
+        BrainReceipt job = Start(store, "later");
+        RunStore.Reminder cue = Assert.Single(store.Reminders(job, "compile", 190));
+        Assert.Null(cue.Expectation);
+        Assert.Null(cue.ReconsiderWhen);
+        Assert.Equal("Use local settings", cue.Cue);
+        Assert.DoesNotContain("Expectation", JsonSerializer.Serialize(cue));
+    }
+
+    /// <summary>Only a current procedure seen in this run can inform a new forecast.</summary>
+    [Fact]
+    public void ForecastPinsSeenProcedure()
+    {
+        using RunStore store = new(Path);
+        BrainReceipt author = Start(store, "source");
+        StoredDocument doc = Save(store, author, Procedure());
+        BrainReceipt job = Start(store, "later");
+        JsonElement Forecast(string id) => JsonSerializer.SerializeToElement(
+            new
+            {
+                id,
+                target = "shell",
+                objective = "Compile",
+                criteria = "Exit zero",
+                prediction = "Local settings succeed",
+                confidence = 80,
+                procedure = new { id = doc.Id, revision = doc.Revision },
+            }
+        );
+        JsonElement first = Forecast("build");
+        ApiError unseen = Assert.Throws<ApiError>(() => store.Predict(job.RunId!, first));
+        Assert.Equal("procedure_unavailable", unseen.Message);
+        Assert.Empty(store.Promises("build"));
+        Assert.Single(store.Reminders(job, "compile", 4096));
+        store.Predict(job.RunId!, first);
+        Save(store, author, Procedure("Changed") with { Id = doc.Id, ExpectedRevision = 1 });
+        JsonElement stale = Forecast("retry");
+        Assert.Throws<ApiError>(() => store.Predict(job.RunId!, stale));
+        Assert.Empty(store.Promises("retry"));
+        object promise = Assert.Single(store.Promises("build"));
+        JsonElement saved = JsonSerializer.SerializeToElement(promise);
+        JsonElement link = saved.GetProperty("promise").GetProperty("procedure");
+        Assert.Equal(doc.Id, link.GetProperty("id").GetString());
+        Assert.Equal(1L, link.GetProperty("revision").GetInt64());
     }
 }

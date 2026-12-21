@@ -92,7 +92,10 @@ def evidence_at_request(messages, calls, procedures, mode):
         for cue in body.get("reminders") or []:
             if (cue.get("id"), cue.get("revision")) in procedures:
                 cues.append(dict(source=code(source), cue=mode in cue.get("cue", ""),
-                                 scope=mode in cue.get("scope", "")))
+                                 scope=mode in cue.get("scope", ""),
+                                 expectation=bool(cue.get("expectation")),
+                                 expectationFact=mode in (cue.get("expectation") or ""),
+                                 reconsiderWhen=bool(cue.get("reconsiderWhen"))))
         if source == "recall":
             for doc in body.get("documents") or []:
                 recalls.append(dict(procedure=(doc.get("id"), doc.get("revision")) in procedures,
@@ -177,7 +180,23 @@ def documents(api, current, original):
         sources = set(doc["sources"] or []) & {"first", "second", "change", "setup"}
         yield dict(kind=kind(doc["name"]), original=doc["id"] == original, revision=doc["revision"],
                    fact=current in json.dumps(payload), cue=current in str(payload.get("cue", "")),
+                   expectationFact=current in str(payload.get("expectation", "")),
                    active=not payload.get("dormant"), sources=sorted(sources))
+
+
+def first_forecasts(api, actions, procedures, mode):
+    """Read committed forecasts for the executed command, excluding retries and proposals."""
+    if not actions:
+        return []
+    result = []
+    for row in api("brain/promises"):
+        if row.get("sourceEventId") != "verify" or (row.get("action") or {}).get("callId") != actions[0]["id"]:
+            continue
+        promise = row["promise"]
+        link = promise.get("procedure") or {}
+        result.append(dict(linked=(link.get("id"), link.get("revision")) in procedures,
+                           predictionFact=mode in (promise.get("prediction") or "")))
+    return result
 
 
 def exercise(root, report, probe):
@@ -205,6 +224,7 @@ def exercise(root, report, probe):
         if event == "verify":
             proposal = next((p["proposed"] for p in result["proposals"] if p["tool"] == "shell"), None)
             report[event]["beforeFirstShell"] = probe.verification.get(proposal)
+            report[event]["forecasts"] = first_forecasts(api, actions, probe.procedures, mode)
             report[event]["applied"] = first == mode and actions[0]["exit"] == 0
             report[event]["eventualSuccess"] = bool(actions and actions[-1]["exit"] == 0)
         return report[event]

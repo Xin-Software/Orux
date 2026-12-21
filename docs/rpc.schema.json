@@ -59,6 +59,16 @@
         "id": {"type": "string", "pattern": "^[!-~]{1,128}$"},
         "key": {"type": "string", "pattern": "^[!-~]{1,128}$"},
         "target": {"enum": ["effect", "shell", "delegate"]},
+        "procedure": {
+          "description": "Optional current personal procedure seen by the activation and used for this forecast.",
+          "type": "object",
+          "properties": {
+            "id": {"type": "string", "pattern": "^[!-~]{1,128}$"},
+            "revision": {"type": "integer", "minimum": 1}
+          },
+          "required": ["id", "revision"],
+          "additionalProperties": false
+        },
         "objective": {"type": "string", "minLength": 1, "maxLength": 512},
         "criteria": {"type": "string", "minLength": 1, "maxLength": 512},
         "prediction": {"type": "string", "minLength": 1, "maxLength": 512},

@@ -49,6 +49,30 @@ public sealed partial class RunStore
         }
     );
 
+    // A presentation is evidence for a prediction, never permission to edit a document.
+    private void CheckForecastProcedure(string run, BrainPromise.ProcedureReference procedure)
+    {
+        if (writer.Scalar(
+            """
+            SELECT 1 FROM documents d JOIN document_versions v USING(id,revision)
+            JOIN learned_documents l USING(id,revision)
+            WHERE d.owner='local' AND d.personal=1 AND d.name=$0 AND d.id=$1 AND d.revision=$2
+                AND NOT coalesce(json_extract(v.payload,'$.dormant'),0)
+                AND coalesce(json_extract(v.payload,'$.profile'),$4)=$4
+                AND NOT EXISTS(SELECT 1 FROM memory_challenges WHERE target=$1)
+                AND (EXISTS(SELECT 1 FROM memory_presentations
+                    WHERE run=$3 AND id=$1 AND revision=$2)
+                OR EXISTS(SELECT 1 FROM learning_reads WHERE run=$3 AND id=$1 AND revision=$2))
+            """,
+            ProcedureMemory,
+            procedure.Id,
+            procedure.Revision,
+            run,
+            CommandProfile(run) ?? "none"
+        ) == null)
+            throw new ApiError(409, "procedure_unavailable");
+    }
+
     private object ObserveEffect(string run, string call, JsonElement data) => writer.Write(
         () =>
         {
