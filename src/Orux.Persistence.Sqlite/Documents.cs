@@ -50,6 +50,25 @@ public sealed partial class RunStore
             id TEXT REFERENCES documents(id) ON DELETE CASCADE, value TEXT, PRIMARY KEY(id,value)
         );
         CREATE INDEX IF NOT EXISTS exact_values ON document_exact(value,id);
+        CREATE TABLE IF NOT EXISTS memory_presentations(
+            run TEXT REFERENCES runs(id),id TEXT,revision INTEGER,bytes INTEGER,
+            PRIMARY KEY(run,id,revision),
+            FOREIGN KEY(id,revision) REFERENCES document_versions(id,revision) ON DELETE CASCADE
+        ) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS memory_terms(
+            word TEXT,phrase TEXT,id TEXT REFERENCES documents(id) ON DELETE CASCADE,
+            PRIMARY KEY(word,phrase,id)) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS terms_by_document ON memory_terms(id);
+        CREATE TABLE IF NOT EXISTS memory_challenges(
+            target TEXT REFERENCES documents(id) ON DELETE CASCADE,
+            source TEXT REFERENCES documents(id) ON DELETE CASCADE,
+            PRIMARY KEY(target,source)) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS challenges_by_source ON memory_challenges(source);
+        CREATE TRIGGER IF NOT EXISTS invalidate_memory AFTER UPDATE OF revision ON documents
+        BEGIN
+            DELETE FROM memory_terms WHERE id=NEW.id;
+            DELETE FROM memory_challenges WHERE source=NEW.id;
+        END;
         CREATE TABLE IF NOT EXISTS document_embeddings(
             id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
             revision INTEGER NOT NULL, hash TEXT NOT NULL, model TEXT NOT NULL,

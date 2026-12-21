@@ -49,7 +49,8 @@ internal sealed partial class DocumentRequests
 
     private static void CheckType(string name)
     {
-        if (name is RunStore.FindingType or RunStore.KnowledgeType)
+        if (name is RunStore.FindingType or RunStore.KnowledgeType
+            or RunStore.ProcedureMemory or RunStore.MemoryCue)
             throw new ApiError(403, "protected_definition");
     }
 
@@ -58,7 +59,8 @@ internal sealed partial class DocumentRequests
         if (method == "encode" && request.TryGetProperty("payload", out _))
         {
             Discovery custom = request.Deserialize<Discovery>(Options)!;
-            CheckType(custom.Name);
+            if (custom.Name is not (RunStore.ProcedureMemory or RunStore.MemoryCue))
+                CheckType(custom.Name);
             if (custom.Definition != null)
                 throw new ApiError(422, "define_separately");
             return custom;

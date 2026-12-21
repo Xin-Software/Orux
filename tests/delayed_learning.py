@@ -225,14 +225,14 @@ def exercise(root, profile, live, report, probe):
         delayed=not report["before"] and bool(report["queued"]),
         retained=bool(report["contexts"]),
         learned=any("first" in d["sources"] and fact in str(d["payload"]) for d in initial),
-        delivered=events["later"]["retrieved"], application=events["later"]["applied"],
+        delivered=events["later"]["delivered"], application=events["later"]["applied"],
         control=bool(events["control"]["actions"] and not events["control"]["applied"]),
         adaptation=events["change"]["corrected"],
         revised=any("change" in d["sources"] and changed in str(d["payload"])
                     and any(o["id"] == d["id"] and o["revision"] < d["revision"] for o in initial)
                     for d in revised),
         updatedEvidence=any("change" in d["sources"] and changed in str(d["payload"]) for d in revised),
-        verified=events["verify"]["retrieved"] and events["verify"]["applied"],
+        verified=events["verify"]["delivered"] and events["verify"]["applied"],
         settled=all(e["state"] == "handled" for e in events.values()),
         processing=all(i["state"] == "done" for i in report["processed"]),
         accounting=len(probe.requests) == sum(r["requests"] for r in report["charges"]))

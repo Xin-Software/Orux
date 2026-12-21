@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Create or revise personal knowledge. Supply finding, scope and uncertainty or custom name, version and payload. For updates use id and expectedRevision from recall. Link discoveries as supports, contradicts or supersedes. Returns the revision or conflict.",
+    "description": "Save knowledge with finding, scope, uncertainty or name, version, payload. For orux.cue use version 1 and payload {scope, cue, associations: string[]}. For orux.procedure also include guidance, expectation, reconsiderWhen. Optional payload fields profile (host/sandbox/none) and dormant (boolean). Cue must stand alone. To revise, recall by ID then supply id and expectedRevision. Link evidence with supports, contradicts or supersedes.",
     "input": {
       "type": "schema",
       "contract": {

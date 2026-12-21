@@ -378,4 +378,9 @@ Both layers use gpt-6-luna with low effort, 768 completion tokens and provider-d
 Keep the synthetic JSON traces private. They include public tool arguments.
 Check the first failed stage before interpreting a result.
 A foreground write prevents isolation of delayed learning. A successful retry does not establish first-attempt use.
+Inspect each event at the first Shell proposal.
+The `reminders` list reports IDs, revisions and whether each cue contains the required profile.
+The `primed` flag records a matching cue in that request.
+The `retrieved` flag retains the historical tool-result check. An Attend result can contain a reminder.
+The `delivered` flag accepts either route. Compare `applied` separately with the clean control.
 The harness attributes serial model requests to execution receipts. Ambiguous requests remain unattributed.

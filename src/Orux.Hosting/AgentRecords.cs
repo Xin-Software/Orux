@@ -101,6 +101,9 @@ internal sealed partial class RecordOperations(
             {
                 JsonObject view = Object(Encode(store.DiscoveryView(item)));
                 AddPressureCues(view);
+                string situation = $"{view["subject"]} {view["interest"]?["topic"]} "
+                    + view["message"];
+                AddReminders(view, item, situation);
                 return view.ToJsonString();
             }
         }

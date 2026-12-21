@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Orux.Core;
+using Orux.Persistence.Sqlite;
 
 namespace Orux.Hosting;
 
@@ -12,6 +13,7 @@ internal sealed partial class RecordOperations
         string kind = store.StimulusKind(item);
         view["stage"] = kind;
         AddPressureCues(view);
+        string situation = item.Text;
         if (kind == "operator")
         {
             if (settings.HistoryLimit > 0)
@@ -19,7 +21,11 @@ internal sealed partial class RecordOperations
                 string? previous = store.PreviousSubject(item.ConversationId);
                 view["previous"] = previous;
                 if (store.HasExplicitRoute(item.EventId))
-                    view["route"] = store.RouteFocus(item).Id;
+                {
+                    (string id, string objective) = store.RouteFocus(item);
+                    view["route"] = id;
+                    situation = $"{id} {objective} {item.Text}";
+                }
                 view["attention"] = JsonSerializer.SerializeToNode(
                     store.AttentionCues(previous),
                     JsonSerializerOptions.Web
@@ -41,7 +47,32 @@ internal sealed partial class RecordOperations
             pair => pair.Value is null or JsonArray { Count: 0 }
         ).Select(pair => pair.Key).ToList())
             view.Remove(key);
+        if (kind == "operator")
+            AddReminders(view, item, situation);
         return view.ToJsonString();
+    }
+
+    private string Investigate(BrainReceipt item, JsonObject request)
+    {
+        JsonObject page = Object(Encode(store.Investigate(item, request)));
+        string? excerpt = (string?)page["excerpt"];
+        if (page["tools"] is JsonArray tools)
+            excerpt = string.Join(' ', tools.Reverse().Select(tool => (string?)tool?["excerpt"]));
+        if (!string.IsNullOrWhiteSpace(excerpt))
+            AddReminders(page, item, excerpt);
+        return page.ToJsonString();
+    }
+
+    private void AddReminders(JsonObject view, BrainReceipt item, string situation)
+    {
+        int available = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes)
+            - Capacity.SerializedSize(view);
+        List<RunStore.Reminder> reminders = store.Reminders(item, situation, available);
+        if (reminders.Count != 0)
+            view["reminders"] = JsonSerializer.SerializeToNode(
+                reminders,
+                JsonSerializerOptions.Web
+            );
     }
 
     private string Attend(BrainReceipt item, BrainSettings settings, JsonObject request)
@@ -60,15 +91,18 @@ internal sealed partial class RecordOperations
                     (bool?)request["archive"] ?? false
                 )
             );
-        return Encode(
-            store.Attend(
-                item,
-                settings.HistoryLimit,
-                (bool?)request["retain"] ?? true,
-                (string?)request["contextId"],
-                (string?)request["objective"]
-            )
+        object? attention = store.Attend(
+            item,
+            settings.HistoryLimit,
+            (bool?)request["retain"] ?? true,
+            (string?)request["contextId"],
+            (string?)request["objective"]
         );
+        if (attention == null)
+            return Encode(null);
+        JsonObject view = Object(Encode(attention));
+        AddReminders(view, item, $"{view["id"]} {view["objective"]}");
+        return view.ToJsonString();
     }
 
     private async Task<string> Settle(BrainReceipt item, string input, string kind)
@@ -123,7 +157,7 @@ internal sealed partial class RecordOperations
         "signal" => Encode(store.Signal(item, request)),
         "explore" => Encode(store.Explore(run, item, request)),
         "attend" => Attend(item, settings, request),
-        "investigate" => Encode(store.Investigate(item, request)),
+        "investigate" => Investigate(item, request),
         "compact" or "retire" =>
             Encode(store.ManageFocus(item, request, method == "retire")),
         "compare" => Encode(store.RelatedExperiences(item, request)),

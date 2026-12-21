@@ -68,6 +68,14 @@ public sealed partial class RunStore
                 source.Previous,
                 source.Message,
                 source.Reply,
+                selectedReminders = source.Run == null ? null : writer.Rows(
+                    """
+                    SELECT id,revision FROM memory_presentations WHERE run=$0
+                    ORDER BY id,revision LIMIT 4
+                    """,
+                    r => new { id = r.GetString(0), revision = r.GetInt64(1) },
+                    source.Run
+                ),
                 interest = source.Interest == null ? null : JsonNode.Parse(source.Interest),
                 review = ReviewDetails(source.Reference),
                 finding = source.Reason == "finding"

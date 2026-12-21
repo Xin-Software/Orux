@@ -194,6 +194,15 @@ public sealed partial class RunStore
             schema,
             new(["scope"], ["finding", "scope"])
         );
+        EnsurePersonalType(item, change, definition);
+    }
+
+    private void EnsurePersonalType(
+        BrainReceipt item,
+        Discovery change,
+        DocumentDefinition definition
+    )
+    {
         // An earlier installation may already own this name. Never adopt a different schema.
         if (writer.Scalar(
             "SELECT definition FROM document_types WHERE owner='local' AND name=$0 AND version=1",

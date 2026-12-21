@@ -283,6 +283,10 @@ An integration cannot invoke this operation.
 
 ## Learn from experience
 
+The agent can save [procedural memories and reminders](learning.md#procedural-memory-and-associative-recall).
+These short cues can influence the first action without loading the full document.
+Executable procedures still require their usual grants and trials.
+
 The following handled disposition creates a personal document type and its first record.
 
 ```json

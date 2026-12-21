@@ -126,6 +126,7 @@ class Trace:
         self.errors = []
         self.models = 0
         self.comparisons = []
+        self.reminders = {}
 
     def answer(self, request, turn, replies):
         return decide(request, self.usage) if self.live else scripted(turn, replies)
@@ -140,16 +141,20 @@ class Trace:
             event = turn.get("eventId", "comparison")
             replies = {}
             documents = []
+            cues = list(turn.get("reminders") or [])
             for m in messages:
                 if m["role"] != "tool":
                     continue
                 entry = self.calls[m["tool_call_id"]]
                 result = parse(m["content"])
+                cues.extend(result.get("reminders") or [])
                 replies[entry["tool"]] = result
                 entry["result"] = m["content"]
                 entry["delivered"].append(boundary)
                 if entry["tool"] == "recall":
                     documents.extend(result.get("documents") or [])
+            # Only count cues still visible on the request proposing an effect.
+            self.reminders[boundary] = cues
             answer = self.answer(request, turn, replies)
             if "topic" in turn and "documents" in turn:
                 self.comparisons.append(citations(turn["documents"], parse(answer.get("content") or "")))
@@ -201,6 +206,10 @@ class Trace:
         available = [e for e in selected if e["tool"] in ("attend", "recall", "investigate")
                      and mode in e.get("result", "")]
         sources = [e["tool"] for e in available if action in e["delivered"]]
+        cues = self.reminders.get(action, [])
+        visible = [dict(id=c.get("id"), revision=c.get("revision"), relevant=mode in c.get("cue", ""))
+                   for c in cues if isinstance(c, dict) and isinstance(c.get("cue"), str)]
+        primed = any(c["relevant"] for c in visible)
         return dict(runId=run, state=receipt["state"],
                     proposals=[dict(tool=e["tool"], arguments=e["args"], proposed=e["proposed"],
                                     delivered=e["delivered"]) for e in selected],
@@ -208,6 +217,7 @@ class Trace:
                     actions=actions, tools=[e["tool"] for e in selected],
                     rejected=rejected,
                     available=bool(available), retrieved=bool(sources), sources=sources,
+                    reminders=visible, primed=primed, delivered=primed or bool(sources),
                     applied=bool(actions and actions[0]["exit"] == 0),
                     corrected=bool(actions and actions[0]["exit"] and actions[-1]["exit"] == 0))
 
@@ -266,7 +276,9 @@ def diagnostics(events, errors):
             findings.append(dict(event=name, kind=kind, **proposal))
         if name in ("later", "verify") and not event["applied"]:
             kind = "recalled_without_application" if event["retrieved"] else "missing_evidence"
-            if not set(event["tools"]).intersection({"recall", "reflect", "consolidate", "investigate"}):
+            if event.get("primed"):
+                kind = "reminder_without_application"
+            elif not set(event["tools"]).intersection({"recall", "reflect", "consolidate", "investigate"}):
                 kind = "no_retrieval_request"
             findings.append(dict(event=name, kind=kind))
     return findings

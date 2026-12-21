@@ -86,10 +86,80 @@ Read earlier versions through [document operations](documents.md).
 **Define** accepts a personal document name, version and supported JSON Schema.
 Use **Encode** with `name`, `version` and `payload` for the new structure.
 Orux creates the standard types on first use.
-Reserve `orux.discovery` and `orux.knowledge` for the supplied operations.
+Reserve `orux.discovery`, `orux.knowledge`, `orux.procedure` and `orux.cue` for the supplied operations.
 Existing operator definitions remain protected.
 A name collision with an incompatible schema returns `protected_definition`.
 Use a separate name and custom structure if the installation already uses that name.
+
+### Procedural memory and associative recall
+
+Use **Encode** to record a reusable way to act.
+Describe when the procedure applies and what evidence would invalidate it.
+For example, a developer can record the following procedure after checking a build.
+
+```json
+{
+  "name": "orux.procedure",
+  "version": 1,
+  "payload": {
+    "scope": "Atlas repository, Linux",
+    "associations": ["Atlas build", "build Atlas", "Atlas CI"],
+    "cue": "Run ./build.sh from the repository root to include generated sources.",
+    "guidance": "Check the working directory and use the repository build script.",
+    "expectation": "The build regenerates the client before compilation.",
+    "reconsiderWhen": "The repository changes its build entry point."
+  }
+}
+```
+
+For a factual reminder, use `orux.cue` with only `scope`, `associations` and `cue`.
+Both types support an optional `profile` of `host`, `sandbox` or `none`.
+This field restricts automatic reminders to an execution profile.
+It does not identify a particular machine or grant access.
+Use the scope to state the applicable project, installation or other conditions.
+
+Choose distinctive phrases that appear in requests, objectives or observations.
+Orux matches whole phrases locally, ignoring case and punctuation.
+It checks the first 128 words of each situation.
+Use several phrases for different word orders.
+The schema accepts up to 16 phrases of 96 characters each.
+Keep the scope within 128 characters and the cue within 256 characters.
+A cue should convey the useful fact or action without another request.
+
+**Orient** checks the operator message and any explicit route objective.
+**Attend** checks the selected subject and objective.
+**Investigate** checks returned observation excerpts.
+**Discovery** checks the retained message, subject and interest topic.
+Discovery uses the original execution profile for matching.
+Integration requests receive no personal reminders.
+
+The SQLite index uses the phrases supplied by the agent.
+Matching requires no embedding request or extra model call.
+Orux favours more matches, longer phrases, profile matches and recent revisions.
+It returns only the scope, cue, document ID and revision in `reminders`.
+A reminder supplies evidence. It cannot execute a command or change permissions.
+
+Orux shares the existing recall count across automatic selections in one activation.
+It reserves at most 1,024 bytes for these selections, including JSON overhead.
+Shared budget pressure reduces this to 512 bytes.
+Smaller evidence and response capacities can reduce it further.
+Zero recall disables automatic selection.
+These bounds apply only to automatic reminders. Explicit **Recall** remains available under its own settings.
+
+Use **Recall** with the document ID as `query` to inspect details before a revision.
+A reminder alone cannot authorise an edit.
+Supply the complete replacement payload, `id` and `expectedRevision` to **Encode**.
+Set `dormant` to true in the payload to suspend reminders while keeping the record searchable.
+A current learned document can suppress an earlier reminder with a `contradicts` or `supersedes` link.
+Revising or forgetting the source removes its old associations and outgoing challenges.
+
+Discovery can inspect up to four `selectedReminders` from a retained originating run.
+Compare actual actions and outcomes before drawing conclusions about usefulness.
+Selection alone cannot establish delivery, application or success.
+
+To adopt the supplied instructions, review **Encode**, **Recall**, the coordinator and **Discovery**.
+Follow the [workflow upgrade instructions](brain.md#upgrade-or-roll-back).
+Existing documents remain unchanged. The agent can create reminders from earlier evidence when useful.
 
 ### Run a comparison independently
 

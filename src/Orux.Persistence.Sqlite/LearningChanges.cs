@@ -108,8 +108,7 @@ public sealed partial class RunStore
         string? model
     )
     {
-        if (change.Definition is { } definition)
-            LearnType(item.EventId, change, definition);
+        PrepareLearningType(item, change);
         StoredDocument? prior = change.Id == null ? null : ReadDocument("local", change.Id);
         if (prior is { EvidenceEvents: null })
             throw new ApiError(403, "protected_document");
@@ -144,6 +143,7 @@ public sealed partial class RunStore
             JsonSerializer.Serialize(sources),
             batch
         );
+        IndexAssociations(document);
         OfferFinding(item, document);
         return document with { EvidenceEvents = sources };
     }
