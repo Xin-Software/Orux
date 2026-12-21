@@ -146,21 +146,7 @@ public sealed partial class RunStore
         if (EventGrant(id) != null)
             throw new ApiError(403, "grant_deferral_forbidden");
         if (Limits.Weekly is { Operating: true } && IsOperatorEvent(id))
-        {
-            // A worker yield must not renew the original active-time lease.
-            if (writer.Scalar(
-                """
-                SELECT 1 FROM (
-                    SELECT sum(max(0,julianday(r.updated)-julianday(r.created))) * 86400 AS used
-                    FROM brain_origins b JOIN runs r ON b.run=r.id WHERE b.event=$0
-                ) WHERE used >= $1
-                """,
-                id,
-                Limits.RunAgeSeconds
-            ) != null)
-                throw new ApiError(409, "workflow_timeout");
             return;
-        }
         if (Convert.ToInt32(
             writer.Scalar("SELECT attempts FROM brain_inbox WHERE event=$0", id)
         ) >= 3)
@@ -193,6 +179,8 @@ public sealed partial class RunStore
                     RecordEpisode(pending, answer, run.State == "completed");
                 if (!ProcedureCommitted(run.RunId))
                     ApplyCommitments(pending, disposition);
+                if (disposition.State == "deferred")
+                    CheckOperatingLease(run.RunId);
                 OfferExperience(pending, disposition);
                 writer.Exec("DELETE FROM brain_decisions WHERE run=$0", run.RunId);
                 if (IsOperatorEvent(pending.EventId) && config.Active.SessionId == run.SessionId)

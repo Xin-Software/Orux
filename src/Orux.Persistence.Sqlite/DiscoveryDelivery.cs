@@ -21,10 +21,10 @@ public sealed partial class RunStore
                 return null;
             }
             if (writer.Scalar(
-                $"""
+                """
                 SELECT hourly FROM discovery_config WHERE paused=0 AND NOT EXISTS(
                     SELECT 1 FROM brain_inbox WHERE state IN ('queued','running')
-                    AND reason IS NOT '{HeldReason}')
+                    AND operating_held=0)
                 """
             ) is not long limit || Config() is not { Enabled: true })
                 return null;
@@ -72,7 +72,7 @@ public sealed partial class RunStore
             JOIN brain_inbox b ON b.event=d.origin
             WHERE d.state IN ('pending','backlog') AND d.due<=unixepoch()
                 AND b.state NOT IN ('queued','running','deferred')
-                AND ($0 OR EXISTS(SELECT 1 FROM operating_admissions
+                AND ($0 OR EXISTS(SELECT 1 FROM active_admissions
                     WHERE stimulus='discovery:'||d.id))
             ORDER BY due<=unixepoch()-3600 DESC,
                 CASE WHEN due<=unixepoch()-3600 THEN due END,
@@ -127,13 +127,13 @@ public sealed partial class RunStore
         string id = DiscoveryItem(input.BrainEvent!);
         if (!RequireBrain().Enabled || DiscoveryRevision()?.SessionId != input.SessionId
             || writer.Exec(
-                $"""
+                """
                 UPDATE discovery_items SET state='running',run=$0,attempts=attempts+1
                 WHERE id=$1 AND state IN ('pending','backlog') AND due<=unixepoch()
                     AND (SELECT paused FROM discovery_config)=0
                     AND NOT EXISTS(SELECT 1 FROM discovery_items WHERE state='running')
                     AND NOT EXISTS(SELECT 1 FROM brain_inbox WHERE state IN ('running','queued')
-                        AND reason IS NOT '{HeldReason}')
+                        AND operating_held=0)
                 """,
                 run,
                 id
@@ -219,6 +219,8 @@ public sealed partial class RunStore
 
     private int CompleteDiscovery(string run, string state, string? detail, long? wake)
     {
+        if (state == "deferred")
+            CheckOperatingLease(run);
         // Only a successful disposition releases a staged interest. Earlier releases stand.
         writer.Exec(
             """

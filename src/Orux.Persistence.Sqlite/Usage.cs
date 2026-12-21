@@ -144,6 +144,11 @@ internal sealed partial class SqliteAccounting(
             root TEXT PRIMARY KEY REFERENCES runs(id),stimulus TEXT NOT NULL,
             period INTEGER NOT NULL) WITHOUT ROWID;
         CREATE INDEX IF NOT EXISTS admitted_stimulus ON operating_admissions(stimulus);
+        CREATE TABLE IF NOT EXISTS completed_leases(
+            root TEXT PRIMARY KEY REFERENCES operating_admissions(root)) WITHOUT ROWID;
+        CREATE VIEW IF NOT EXISTS active_admissions AS
+            SELECT a.* FROM operating_admissions a
+            WHERE NOT EXISTS(SELECT 1 FROM completed_leases c WHERE c.root=a.root);
         CREATE TABLE IF NOT EXISTS operating_periods(
             period INTEGER PRIMARY KEY,tokens INTEGER,gbp_nano INTEGER);
         CREATE TABLE IF NOT EXISTS operating_holds(

@@ -31,7 +31,7 @@ internal sealed partial class SqliteAccounting
     }
 
     internal bool Admitted(string stimulus) => writer.Scalar(
-        "SELECT 1 FROM operating_admissions WHERE stimulus=$0 LIMIT 1",
+        "SELECT 1 FROM active_admissions WHERE stimulus=$0 LIMIT 1",
         stimulus
     ) != null;
 
@@ -51,14 +51,13 @@ internal sealed partial class SqliteAccounting
             """
         ),
         stimuli = writer.Scalar(
-            "SELECT count(*) FROM brain_inbox WHERE state='queued' AND reason=$0",
-            RunStore.HeldReason
+            "SELECT count(*) FROM brain_inbox WHERE state='queued' AND operating_held=1"
         ),
         reviewsAtRisk = writer.Scalar(
-            $"""
+            """
             SELECT count(*) FROM brain_inbox WHERE state='queued'
                 AND (event LIKE ' review %' OR event LIKE ' reconsider %')
-                AND reason='{RunStore.HeldReason}'
+                AND operating_held=1
             """
         ),
     };
@@ -75,15 +74,17 @@ public sealed partial class RunStore
         ) == null)
             return;
         bool hold = !accounting.OpenForNewWork() && NeedsInference(config.Active.Version, []);
-        const string pending = $"""
-            WHERE state='queued' AND (reason IS NOT $0 OR $0 IS NULL)
-                AND ($0 IS NOT NULL OR reason='{HeldReason}')
-                AND NOT EXISTS(SELECT 1 FROM operating_admissions
-                    WHERE stimulus='event:'||brain_inbox.event)
+        const string pending = """
+            WHERE state='queued' AND operating_held IS NOT ($0 AND NOT EXISTS(
+                SELECT 1 FROM active_admissions WHERE stimulus='event:'||brain_inbox.event))
             """;
-        string? reason = hold ? HeldReason : null;
-        if (writer.Scalar("SELECT 1 FROM brain_inbox " + pending + " LIMIT 1", reason) != null)
-            writer.Write(() => writer.Exec("UPDATE brain_inbox SET reason=$0 " + pending, reason));
+        if (writer.Scalar("SELECT 1 FROM brain_inbox " + pending + " LIMIT 1", hold) != null)
+            writer.Write(
+                () => writer.Exec(
+                    "UPDATE brain_inbox SET operating_held=1-operating_held " + pending,
+                    hold
+                )
+            );
     }
 
     // Check active duplicates per authenticated grant before consuming its input allowance.

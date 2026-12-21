@@ -8,7 +8,11 @@ namespace Orux.Persistence.Sqlite;
 public sealed partial class RunStore
 {
     private const string InboxColumns =
-        "SELECT event,thread,message,state,run,reply,reason,sources FROM brain_inbox ";
+        $"""
+        SELECT event,thread,message,state,run,reply,
+            CASE WHEN state='queued' AND operating_held THEN '{HeldReason}' ELSE reason END,
+            sources FROM brain_inbox
+        """ + " ";
 
     private static BrainReceipt Receipt(SqliteDataReader row) =>
         new(
@@ -102,13 +106,13 @@ public sealed partial class RunStore
     }
 
     // Reviews can pass at most three direct requests in the same arrival group.
-    private const string NextQueuedEvent = $"""
+    internal const string NextQueuedEvent = """
         SELECT event FROM (
             SELECT seq,event,unixepoch(created)<=unixepoch()-300 AS aged,
                 CASE WHEN event LIKE ' review %' OR event LIKE ' reconsider %' THEN 0
                     WHEN instr(event,' ')=0 THEN 1
                     WHEN event LIKE '@%' THEN 3 ELSE 2 END AS priority
-            FROM brain_inbox WHERE state='queued' AND reason IS NOT '{HeldReason}'
+            FROM brain_inbox WHERE state='queued' AND operating_held=0
         )
         ORDER BY aged DESC,CASE WHEN aged THEN seq END,
             max(priority,1),(seq-1)/4,priority,seq LIMIT 1

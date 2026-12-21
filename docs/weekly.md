@@ -34,6 +34,8 @@ If a stimulus spends one million tokens, the settled deficit reaches 500,000 tok
 Its synchronous tools and final reply share the admission.
 A new delegated objective, review or research tangent requires another admission.
 Deferring an operator event or continuing the same Discovery item retains its original identity.
+A voluntary deferral after the cumulative run time reaches the execution lease requires fresh admission on resume.
+Earlier yields and recovery keep the admission. A spending hold preserves the checkpoint and wake reason.
 The model cannot choose that identity. The scheduler derives it from the event, item or independent execution root.
 
 Orux admits brain work when it claims the stimulus. Other executions enter the gate before dispatch.

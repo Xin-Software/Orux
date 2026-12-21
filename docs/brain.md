@@ -338,6 +338,9 @@ An integration can only recall handled turns from its own granted conversation.
 ## Reflect before reducing detail
 
 The callable coordinator can reflect before it proposes a reply.
+When more than twelve subjects are active, `attention.older` shows up to three outside the recent list.
+Check their last use, visits, pending evidence and obligations before reducing detail.
+The cue leaves the original subjects intact.
 The sequential graph checkpoints the decision before it requests reflection.
 The workflow can request reflection after a surprise, at an episode boundary or when a subject loses relevance.
 In the sequential graph a handled decision can include `"reflect":"release"`.
@@ -444,10 +447,14 @@ Use authorised delegation for independent work.
 With an operating allowance, an operator task can return a deferred disposition with a future UTC wake.
 Use a brief progress note as the reason. The next activation receives this note and bounded prior execution evidence.
 Review receipts before continuing. A deferral keeps the original objective and gives the worker time for other stimuli.
-The runtime checks cumulative execution time before accepting another deferral. Waiting time between activations does not consume that allowance.
+Use `budget` to compare current usage with `progress.cumulative` across activations of this event or Discovery item.
+The totals include model requests, reported tokens, unsettled requests, shell commands and nonzero exits.
+Check `pressure.waitingOperators` before deciding whether to yield.
+At the end of the cumulative execution lease, Orux saves the deferral and checks the operating allowance again before resuming.
+Waiting between activations does not consume execution time.
 A yield occurs at a workflow boundary. An urgent message cannot safely interrupt an arbitrary command in progress.
 Operator cancellation remains available.
 
-When a managed brain request approaches its window, Orux can omit earlier complete tool exchanges.
+When a managed brain request approaches its window, Orux can omit older turns and then earlier complete tool exchanges.
 The user input, system messages and newest batch stay together. An oversized indispensable batch can still prevent inference.
 Use Investigate to recover authorised evidence from retained receipts.

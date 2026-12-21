@@ -126,18 +126,20 @@ public sealed partial class RunStore
     }
 
     // Orientation needs a few cues. Avoid per-subject access and obligation queries here.
+    private const int RecentSubjects = 12;
+
     internal object AttentionCues(string? previous)
     {
         lock (writer.Sync)
         {
             var cues = writer.Rows(
-                """
+                $"""
                 SELECT id,objective,revision,substr(cue,1,128),
                     (SELECT count(*) FROM focus_episodes
                         WHERE focus=id AND processed=0 AND archived=0),
                     count(*) OVER (),sum(size) OVER ()
                 FROM focus_usage WHERE level!='retired'
-                ORDER BY id IS $0 DESC,activity DESC,id LIMIT 12
+                ORDER BY id IS $0 DESC,activity DESC,id LIMIT {RecentSubjects}
                 """,
                 r => new
                 {
@@ -156,12 +158,41 @@ public sealed partial class RunStore
                 limits = LimitsForAttention(),
                 count = cues.FirstOrDefault()?.count ?? 0,
                 bytes = cues.FirstOrDefault()?.bytes ?? 0,
+                older = cues.FirstOrDefault()?.count > RecentSubjects
+                    ? OlderSubjects(previous) : null,
                 contexts = cues.Select(
                     c => new { c.id, c.objective, c.revision, c.pending, c.cue }
                 ),
             };
         }
     }
+
+    // Surface older work outside the recent page. Age is a cue, never a retirement decision.
+    private object OlderSubjects(string? previous) => writer.Rows(
+        $"""
+        WITH older AS (
+            SELECT id,revision,level,visits,last_use,activity FROM working_memory
+            WHERE level!='retired' ORDER BY id IS $0 DESC,activity DESC,id
+            LIMIT -1 OFFSET {RecentSubjects}
+        )
+        SELECT id,revision,level,visits,last_use,
+            (SELECT count(*) FROM focus_episodes
+                WHERE focus=older.id AND processed=0 AND archived=0),
+            EXISTS(SELECT 1 FROM pending_obligations p WHERE p.focus=older.id)
+        FROM older ORDER BY activity,id LIMIT 3
+        """,
+        r => new
+        {
+            id = r.GetString(0),
+            revision = r.GetInt64(1),
+            level = r.GetString(2),
+            visits = r.GetInt64(3),
+            lastUse = r.GetString(4),
+            pending = r.GetInt64(5),
+            hasObligations = r.GetBoolean(6),
+        },
+        previous
+    );
 
     internal long SubjectCount()
     {

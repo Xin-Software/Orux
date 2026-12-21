@@ -44,7 +44,7 @@ public sealed partial class RunStore
                 itemId = source.Id,
                 activation = item.EventId,
                 progress = DiscoveryProgress(source.Id),
-                assessments = RecentAssessments(),
+                assessments = Assessments(""),
                 source.Origin,
                 source.Subject,
                 related = writer.Rows(
@@ -142,11 +142,21 @@ public sealed partial class RunStore
                 {
                     parent = item.Text;
                     origin = writer.Scalar(
-                        "SELECT origin FROM discovery_items WHERE id=$0 AND state='running'",
-                        parent
+                        """
+                        SELECT origin FROM discovery_items
+                        WHERE id=$0 AND state='running' AND run=$1
+                        """,
+                        parent,
+                        item.RunId
                     ) as string ?? throw new ApiError(409, "discovery_inactive");
                     CheckTangent(origin, parent, text);
                 }
+                else if (writer.Scalar(
+                    "SELECT 1 FROM brain_inbox WHERE event=$0 AND state='running' AND run IS $1",
+                    origin,
+                    item.RunId
+                ) == null)
+                    throw new ApiError(409, "brain_changed");
                 string id = OfferDiscovery(
                     new(origin, "interest", parent ?? "", Parent: parent, Interest: text)
                 ) ?? throw new ApiError(409, "discovery_unavailable");
@@ -163,14 +173,6 @@ public sealed partial class RunStore
                         """,
                         id,
                         parent
-                    );
-                else if ((string?)request["priority"] == "dormant")
-                    writer.Exec(
-                        """
-                        UPDATE discovery_items SET state='done'
-                        WHERE id=$0 AND state IN ('pending','backlog')
-                        """,
-                        id
                     );
                 return new { itemId = id };
             }
@@ -194,19 +196,27 @@ public sealed partial class RunStore
     }
 
     // Reconsideration changes the assessment, never the number of contributing roots.
-    private object RecentAssessments() => writer.Rows(
+    internal object FindAssessments(string query)
+    {
+        lock (writer.Sync)
+            return Assessments(query);
+    }
+
+    private object Assessments(string query) => writer.Rows(
         """
         WITH notes AS (
             SELECT rowid AS seq,origin,json_extract(interest,'$.opportunity') AS topic,
                 json_extract(interest,'$.motivation') AS rationale,
                 json_extract(interest,'$.priority') AS priority
-            FROM discovery_items WHERE interest IS NOT NULL
+            FROM discovery_items WHERE reason='interest' AND interest IS NOT NULL
+                AND instr(lower(json_extract(interest,'$.opportunity')),lower($0))>0
                 AND EXISTS(SELECT 1 FROM brain_inbox WHERE event=origin AND state='handled')
                 AND state IN ('pending','backlog','running','done')
                 AND json_extract(interest,'$.opportunity') IS NOT NULL
         )
         SELECT substr(topic,1,96),substr(rationale,1,192),priority,count(DISTINCT origin),
-            origin,max(seq) FROM notes GROUP BY topic ORDER BY max(seq) DESC LIMIT 4
+            origin,max(seq) FROM notes GROUP BY topic
+        ORDER BY lower(topic)=lower($0) DESC,max(seq) DESC LIMIT 4
         """,
         r => new
         {
@@ -215,7 +225,8 @@ public sealed partial class RunStore
             priority = Text(r, 2) ?? "normal",
             origins = r.GetInt32(3),
             latestOrigin = r.GetString(4),
-        }
+        },
+        query
     );
 
     private static bool HasSupport(StoredDocument doc) =>

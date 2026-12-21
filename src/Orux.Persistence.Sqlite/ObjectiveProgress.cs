@@ -40,6 +40,7 @@ public sealed partial class RunStore
                     run
                 ).SingleOrDefault(),
                 usage = accounting.UsageForRun(run, true),
+                cumulative = CumulativeProgress(item, discovery),
                 limits = ExecutionPressure(run),
                 commands = RecentCommands(run),
                 children = writer.Rows(
@@ -59,6 +60,37 @@ public sealed partial class RunStore
             };
         }
     }
+
+    // The two indexes bind continuations to an event or item, independent of session reuse.
+    private object CumulativeProgress(BrainReceipt item, bool discovery) => writer.Rows(
+        """
+        WITH RECURSIVE roots AS (
+            SELECT run FROM discovery_runs WHERE $0 AND item=$1
+            UNION ALL SELECT run FROM brain_origins WHERE NOT $0 AND event=$1
+        ), included AS (
+            SELECT run FROM roots UNION
+            SELECT child FROM invocations JOIN included ON parent=included.run
+        )
+        SELECT (SELECT count(*) FROM roots),count(*),coalesce(sum(input),0),
+            coalesce(sum(output),0),count(*) FILTER (WHERE state!='settled'),
+            (SELECT count(*) FROM local_calls WHERE tool='shell' AND run IN included),
+            (SELECT count(*) FROM local_calls c JOIN process_results p ON p.call=c.id
+                WHERE c.tool='shell' AND c.run IN included AND p.exit_code!=0)
+        FROM attempts WHERE run IN included
+        """,
+        r => new
+        {
+            activations = r.GetInt64(0),
+            requests = r.GetInt64(1),
+            inputTokens = r.GetInt64(2),
+            outputTokens = r.GetInt64(3),
+            unsettled = r.GetInt64(4),
+            commands = r.GetInt64(5),
+            nonzeroExits = r.GetInt64(6),
+        },
+        discovery,
+        discovery ? item.Text : item.EventId
+    ).Single();
 
     private object RecentCommands(string run) => writer.Rows(
         """
@@ -100,6 +132,9 @@ public sealed partial class RunStore
                 ),
                 inbox = writer.Scalar(
                     "SELECT count(*) FROM brain_inbox WHERE state IN ('queued','deferred')"
+                ),
+                waitingOperators = writer.Scalar(
+                    "SELECT count(*) FROM brain_inbox WHERE state='queued' AND instr(event,' ')=0"
                 ),
                 discovery = writer.Scalar(
                     "SELECT count(*) FROM discovery_items WHERE state IN ('pending','backlog')"

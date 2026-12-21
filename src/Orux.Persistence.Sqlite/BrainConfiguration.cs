@@ -63,6 +63,7 @@ public sealed partial class RunStore
             CREATE INDEX IF NOT EXISTS brain_thread ON brain_inbox(thread,seq);
             """
         );
+        InitializeStimulusState();
         if (Config() is { ImplicitRecallVersions: null } installed)
         {
             // Existing revisions were authored against a stimulus that already contained history.

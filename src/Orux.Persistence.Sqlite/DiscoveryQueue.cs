@@ -106,7 +106,7 @@ public sealed partial class RunStore
             work.Parent,
             work.Interest,
             DiscoveryTime,
-            work.Parent == null ? state : "staged"
+            work.Reason == "interest" ? "staged" : state
         );
         if (added != 0 && full)
             writer.Exec("UPDATE discovery_config SET overflow=overflow+1");
@@ -140,19 +140,6 @@ public sealed partial class RunStore
         }
         if (!IsOperatorEvent(item.EventId))
             return;
-        // A shared opportunity key revises unclaimed work only after successful settlement.
-        writer.Exec(
-            """
-            UPDATE discovery_items SET state='done',detail='superseded_assessment'
-            WHERE state IN ('pending','backlog') AND attempts=0 AND parent IS NULL
-                AND reason='interest' AND origin<>$0
-                AND json_extract(interest,'$.opportunity')=(
-                    SELECT json_extract(interest,'$.opportunity') FROM discovery_items
-                    WHERE origin=$0 AND reason='interest' AND parent IS NULL
-                        AND state IN ('done','pending','backlog'))
-            """,
-            item.EventId
-        );
         if (writer.Scalar("SELECT 1 FROM focus_episodes WHERE event=$0", item.EventId) != null)
             QueueEpisode(item.EventId);
         writer.Exec(

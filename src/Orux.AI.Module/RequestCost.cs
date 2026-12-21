@@ -140,7 +140,9 @@ internal readonly record struct RequestCost(int Bytes, int Tokens)
     }
 
     internal static IEnumerable<Range> Removable(ChatMessage[] messages, bool compactTools) =>
-        compactTools ? Exchanges(messages) : DroppableTurns(messages);
+        compactTools
+            ? DroppableTurns(messages).Concat(Exchanges(messages))
+            : DroppableTurns(messages);
 
     internal static ChatMessage[] Omit(ChatMessage[] messages, IEnumerable<Range> turns)
     {

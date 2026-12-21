@@ -105,11 +105,16 @@ The agent can record an assessment without asking for another activation.
 
 A dormant item finishes without dispatch. Later incidents can use the same opportunity name.
 For daily builds the agent might request research with `priority` set to `high`.
-Reusing an opportunity name combines earlier unclaimed requests after the new operator turn settles successfully.
+Foreground interests stay staged until the operator turn finishes with a handled decision.
+Failed, ignored and uncertain turns discard staged interests. Deferred turns retain them for settlement.
+A successful Discovery decision or a saved Discovery deferral releases its follow-up.
+Both layers use the same opportunity name to supersede older unclaimed requests.
 Earlier requests retain their evidence and show `superseded_assessment`.
 A new dormant assessment withdraws that pending work.
 An active investigation, a continuation and an independent obligation keep their own lifecycle.
 Discovery sees four recent groups with their latest assessments and counts of distinct originating events.
+With recall enabled, both layers can search older assessments by including the opportunity name in a Recall query.
+Use the name alone or part of it. Exact names rank first, followed by recent matches.
 Repeated requests and tangents from one event contribute one origin.
 Distinct reports may concern the same incident. Check the evidence before treating them as independent.
 The operator can inspect the group and priority in `brain/discovery`.
