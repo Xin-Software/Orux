@@ -48,6 +48,7 @@ public sealed partial class RunStore
                 progress = DiscoveryProgress(source.Id),
                 assessments = Assessments(""),
                 source.Origin,
+                originEffort = source.Run == null ? null : ExperienceEffort(source.Origin),
                 source.Subject,
                 related = writer.Rows(
                     """
