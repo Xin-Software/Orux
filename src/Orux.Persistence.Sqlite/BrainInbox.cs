@@ -48,6 +48,8 @@ public sealed partial class RunStore
                 {
                     if (message.Remember)
                         throw new ApiError(403, "forbidden");
+                    CheckBrainGrant(grant, message.ConversationId, config, reserve: false);
+                    CheckSource(message, grant);
                     CheckBrainGrant(grant, message.ConversationId, config, reserve: true);
                 }
                 writer.Exec(
@@ -99,11 +101,14 @@ public sealed partial class RunStore
             ).AsEnumerable().Reverse().ToArray();
     }
 
-    // Fixed groups let a review pass at most three ordinary arrivals.
-    private const string NextQueuedEvent = """
-        SELECT event FROM (
-            SELECT seq,event FROM brain_inbox WHERE state='queued' ORDER BY seq LIMIT 4
-        ) ORDER BY (seq-1)/4, event LIKE ' review %' DESC, seq LIMIT 1
+    // Prioritise direct work and due reviews. Keep arrival order within each class.
+    private const string NextQueuedEvent = $"""
+        SELECT event FROM brain_inbox WHERE state='queued'
+            AND reason IS NOT '{HeldReason}'
+        ORDER BY CASE WHEN unixepoch(created)<=unixepoch()-300 THEN 0 ELSE 1 END,
+            CASE WHEN unixepoch(created)<=unixepoch()-300 THEN seq END,
+            CASE WHEN event LIKE ' review %' OR event LIKE ' reconsider %' THEN 0
+            WHEN instr(event,' ')=0 THEN 1 WHEN event LIKE '@%' THEN 3 ELSE 2 END,seq LIMIT 1
         """;
 
     internal Submission? NextBrainActivation()
@@ -124,6 +129,7 @@ public sealed partial class RunStore
                 return null;
             WakeDeferred();
             QueueReviews();
+            RefreshStimuli(config);
             BrainReceipt? next = writer.Rows(
                 InboxColumns + "WHERE event=(" + NextQueuedEvent + ")",
                 Receipt
@@ -361,7 +367,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            var history = writer.Rows(
+            var history = writer.ReadRows(
                 """
                 SELECT message,reply FROM brain_inbox
                 WHERE thread=$0 AND state='handled' ORDER BY seq DESC LIMIT $1
@@ -370,8 +376,7 @@ public sealed partial class RunStore
                 item.ConversationId,
                 limit
             );
-            history.Reverse();
-            return Stimulus(item, history, []);
+            return Stimulus(item, RecentTurns(history), []);
         }
     }
 
@@ -438,6 +443,8 @@ public sealed partial class RunStore
         if (input.BrainEvent is string id && IsDiscovery(id))
         {
             ClaimDiscovery(input, run);
+            if (!accounting.AdmitOperating(run))
+                throw new ApiError(409, "brain_changed");
             return;
         }
         BrainConfig config = RequireBrain();
@@ -468,5 +475,8 @@ public sealed partial class RunStore
             );
         // Deferral replaces the inbox run. Accepted work retains its original event.
         writer.Exec("INSERT INTO brain_origins VALUES($0,$1)", run, input.BrainEvent);
+        if (Limits.Weekly is { Operating: true } && NeedsInference(input.Version, [])
+            && !accounting.AdmitOperating(run))
+            throw new ApiError(409, "brain_changed");
     }
 }

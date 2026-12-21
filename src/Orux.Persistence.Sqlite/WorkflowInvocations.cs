@@ -624,6 +624,7 @@ public sealed partial class RunStore : IWorkflowInvocations
         if (permit != null)
         {
             StartTask(parent, child.RunId, permit);
+            QueueObjective(child);
             BindForecast(parent, call.Key, child.RunId, permit.CommandCall);
             return;
         }
@@ -641,6 +642,7 @@ public sealed partial class RunStore : IWorkflowInvocations
             SubscribeInitiator(parent, child.RunId);
             root = child.RunId;
             writer.Exec("UPDATE invocations SET root=child,armed=1 WHERE child=$0", root);
+            QueueObjective(child);
             writer.AfterCommit(Wake);
         }
         SaveSelection(child.RunId, call, tools && selection != null);

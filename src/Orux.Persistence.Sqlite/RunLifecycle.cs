@@ -74,7 +74,10 @@ public sealed partial class RunStore
             return Get(owner, p.Id);
         }
         CheckAdmission(owner, input);
-        return InsertRun(owner, input);
+        Run admitted = InsertRun(owner, input);
+        if (input.BrainEvent == null)
+            QueueObjective(admitted);
+        return admitted;
     }
     );
 
@@ -145,7 +148,15 @@ public sealed partial class RunStore
             return run with
             {
                 Checkout = checkouts.Status(id),
-                Reason = writer.Scalar("SELECT reason FROM reasons WHERE run=$0", id) as string,
+                Reason = writer.Scalar(
+                    $"""
+                    SELECT reason FROM reasons WHERE run=$0
+                    UNION ALL SELECT '{HeldReason}' FROM operating_holds
+                    WHERE root=$0 AND released IS NULL AND $1='queued' LIMIT 1
+                    """,
+                    id,
+                    run.State
+                ) as string,
             };
         }
     }
@@ -277,14 +288,13 @@ public sealed partial class RunStore
     (Run Run, string Prompt)? IDiscoveryDispatch.NextDiscoveryRun(bool discovery) =>
         Claim(false, discovery);
 
-    private (Run Run, string Prompt)? Claim(
-        bool foreground,
-        bool? discovery = null
-    ) => writer.Write<(Run, string)?>(
-        () =>
+    private void ExpireExecutions()
     {
         foreach ((string Id, string State) run in writer.Rows(
-            "SELECT id,state FROM runs WHERE created<$0 AND state IN ('queued','running',"
+            "SELECT id,state FROM runs WHERE coalesce((SELECT released FROM operating_holds "
+                + "WHERE root=id),created)<$0 AND (state!='queued' OR NOT EXISTS(SELECT 1 "
+                + "FROM operating_holds WHERE root=id AND released IS NULL)) "
+                + "AND state IN ('queued','running',"
                 + "'suspended','resuming') LIMIT 16",
             r => (Id: r.GetString(0), State: r.GetString(1)),
                     DateTimeOffset.UtcNow.AddSeconds(-Limits.RunAgeSeconds).ToString("O")
@@ -307,6 +317,15 @@ public sealed partial class RunStore
             writer.AfterCommit(() => Active.Signal(id));
             Change(id, "cancelling");
         }
+    }
+
+    private (Run Run, string Prompt)? Claim(
+        bool foreground,
+        bool? discovery = null
+    ) => writer.Write<(Run, string)?>(
+        () =>
+    {
+        ExpireExecutions();
         (Run Run, string Prompt) next = writer
             .Rows(
                 $"SELECT {Columns},prompt FROM runs WHERE state IN "
@@ -326,12 +345,15 @@ public sealed partial class RunStore
                     + "WHERE d.root=d.child)) AND ($1 IS NULL OR $1=EXISTS("
                     + "SELECT 1 FROM discovery_runs WHERE run=coalesce("
                     + "(SELECT root FROM invocations WHERE child=runs.id),runs.id))) "
-                    + "ORDER BY created LIMIT 1",
+                    + "AND ($2 OR state!='queued' OR id NOT IN (SELECT root FROM "
+                    + "operating_holds WHERE released IS NULL)) ORDER BY created LIMIT 1",
         r => (Run: ReadRun(r), Prompt: r.GetString(r.GetOrdinal("prompt"))),
         foreground,
-        discovery
+        discovery,
+        writer.Scalar("SELECT 1 FROM operating_holds WHERE released IS NULL LIMIT 1") == null
+            || accounting.OpenForNewWork()
     ).SingleOrDefault();
-        if (next.Run == null)
+        if (next.Run == null || !ReleaseExecution(next.Run))
             return null;
         Acquire(next.Run.RunId);
         if (

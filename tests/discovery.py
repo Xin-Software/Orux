@@ -10,8 +10,8 @@ from cognition import send
 from workflow_invocation import host
 
 
-def until(check):
-    deadline = time.monotonic() + 40
+def until(check, timeout=40):
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         result = check()
         if result:
@@ -423,6 +423,10 @@ def opportunities(state):
                 return call("interest", topic=tangent, motivation="Related protocol",
                             opportunity="Build friction")
             return dict(content="Done")
+        if turn["eventId"] in ("scratch", "drop"):
+            return call("interest", topic="Old report", motivation=turn["message"],
+                        priority="dormant" if turn["eventId"] == "drop" else "normal",
+                        opportunity="Expired draft")
         topic, priority = {"rare": ("Monthly builds", "dormant"), "spare": ("Style", "low"),
                            "daily": ("Daily builds", "normal"), "loss": ("Data loss", "high")}[turn["eventId"]]
         return call("interest", topic=topic, priority=priority, motivation=turn["message"],
@@ -437,6 +441,12 @@ def opportunities(state):
             item, = api("brain/discovery")["items"]
             assert item["state"] == "done" and item["attempts"] == 0, item
         with host(state, True, configuration=config) as api:
+            send(api, "scratch", "a", "Investigate report")
+            send(api, "drop", "b", "The report no longer applies")
+            drafts = [q for q in api("brain/discovery")["items"]
+                      if q["opportunity"] == "Expired draft"]
+            assert len(drafts) == 2 and all(
+                q["state"] == "done" and q["attempts"] == 0 for q in drafts), drafts
             send(api, "spare", "a", "Check formatting")
             send(api, "daily", "b", "Two manual setup steps every day")
             send(api, "loss", "a", "Only backup damaged")

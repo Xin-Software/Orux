@@ -24,6 +24,8 @@ internal sealed partial class SqliteAccounting
         long Cost,
         long Reserved,
         long Unknown,
+        long UnknownTokens,
+        long UnknownCost,
         long Unpriced,
         long Breaches,
         long Calls
@@ -33,14 +35,31 @@ internal sealed partial class SqliteAccounting
         internal long? Money(WeeklyBudget policy) =>
             (long?)(policy.Gbp * Scale) - Cost - Reserved;
 
-        internal string? Restriction(WeeklyBudget policy)
+        internal string? Restriction(WeeklyBudget policy) =>
+            Ceiling(policy) ?? (AllowsNewWork(policy) ? null : RunStore.HeldReason);
+
+        internal bool AllowsNewWork(WeeklyBudget policy) =>
+            !(policy.OperatingTokens - Used - Held <= 0
+                || policy.OperatingGbp * Scale - Cost - Reserved <= 0);
+
+        internal string? Ceiling(WeeklyBudget policy)
         {
             if (Breaches > 0)
                 return "weekly_bound_violation";
-            if (policy.Gbp != null && Unpriced > 0)
+            if ((policy.Gbp != null || policy.OperatingGbp != null) && Unpriced > 0)
                 return "weekly_unpriced_history";
             return policy.Models!.Any(m => Available(m, policy) > 0)
                 ? null : "weekly_budget_exhausted";
+        }
+
+        internal bool FullRequestFits(BudgetModel model, WeeklyBudget policy)
+        {
+            if (Available(model, policy) < model.OutputBound)
+                return false;
+            long cost = Rate(model.InputPerMillion) * model.InputBound
+                + Rate(model.OutputPerMillion) * model.OutputBound;
+            return !(policy.OperatingTokens - Used - Held < model.InputBound + model.OutputBound
+                || policy.OperatingGbp * Scale - Cost - Reserved < cost);
         }
 
         internal int Available(BudgetModel model, WeeklyBudget policy)
@@ -76,6 +95,8 @@ internal sealed partial class SqliteAccounting
         SELECT coalesce(sum(i+o),0),coalesce(sum(ic+oc) FILTER(WHERE i IS NULL),0),
             coalesce(sum(i*ri+o*ro),0),coalesce(sum(ic*ri+oc*ro) FILTER(WHERE i IS NULL),0),
             count(*) FILTER(WHERE state='uncertain' AND i IS NULL),
+            coalesce(sum(ic+oc) FILTER(WHERE state='uncertain' AND i IS NULL),0),
+            coalesce(sum(ic*ri+oc*ro) FILTER(WHERE state='uncertain' AND i IS NULL),0),
             count(*) FILTER(WHERE price IS NULL),count(*) FILTER(WHERE breach),count(*)
         FROM entries
         """,
@@ -88,7 +109,9 @@ internal sealed partial class SqliteAccounting
             r.GetInt64(4),
             r.GetInt64(5),
             r.GetInt64(6),
-            r.GetInt64(7)
+            r.GetInt64(7),
+            r.GetInt64(8),
+            r.GetInt64(9)
         ),
         period
     ).Single();
@@ -101,7 +124,7 @@ internal sealed partial class SqliteAccounting
                 return null;
             Balance b = ReadBalance(Period());
             if (b.Unknown == 0 && b.Restriction(policy) == null && policy.Models!.All(
-                m => b.Available(m, policy) == m.OutputBound
+                m => b.FullRequestFits(m, policy)
             ))
                 return null;
             return "Shared allowance constrained or unsettled. Check budget before costly work.";
@@ -129,6 +152,18 @@ internal sealed partial class SqliteAccounting
                     b.Period,
                     clock.GetUtcNow().AddHours(-1).ToString("O")
                 ),
+                policy = policy.Operating ? "operating" : "strict",
+                operatingTokens = policy.OperatingTokens,
+                operatingGbp = policy.OperatingGbp,
+                operatingRemainingTokens = policy.OperatingTokens - b.Used - b.Held,
+                operatingRemainingGbp = b.Unpriced == 0
+                    ? policy.OperatingGbp - (b.Cost + b.Reserved) / (decimal)Scale : null,
+                overdrawnTokens = Math.Max(0, b.Used - (policy.OperatingTokens ?? b.Used)),
+                overdrawnGbp = Math.Max(
+                    0,
+                    (b.Cost / (decimal)Scale - policy.OperatingGbp) ?? 0
+                ),
+                held = HeldWork(),
                 tokens = policy.Tokens,
                 usedTokens = b.Used,
                 reservedTokens = b.Held,
@@ -138,6 +173,9 @@ internal sealed partial class SqliteAccounting
                 reservedGbp = b.Unpriced == 0 ? b.Reserved / (decimal?)Scale : null,
                 remainingGbp = b.Unpriced == 0 ? b.Money(policy) / (decimal)Scale : null,
                 uncertain = b.Unknown,
+                uncertainTokensHeld = b.UnknownTokens,
+                uncertainGbpHeld = b.Unpriced == 0 ? b.UnknownCost / (decimal?)Scale : null,
+                estimatedTokens = (long?)null,
                 restriction = b.Restriction(policy),
                 limits = new { Limits.Tools, Limits.Calls, Limits.Activities },
             };
@@ -174,7 +212,7 @@ internal sealed partial class SqliteAccounting
         ) != null)
             throw new InvalidOperationException("weekly_price_version_conflict");
         Balance b = ReadBalance(Period());
-        if (b.Restriction(policy) is string reason)
+        if (b.Ceiling(policy) is string reason)
             throw new InvalidOperationException(reason);
         int available = b.Available(binding, policy);
         if (available < 1)

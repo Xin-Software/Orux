@@ -47,11 +47,16 @@ public sealed partial class RunStore
                 return null;
             if (writer.Scalar(
                 """
-                SELECT run FROM budget_waits w WHERE event=$0
-                ORDER BY EXISTS(SELECT 1 FROM local_calls WHERE run=w.run) DESC,
-                    w.rowid DESC LIMIT 1
+                SELECT b.run FROM brain_origins b JOIN runs r ON r.id=b.run
+                WHERE b.event=$0 AND b.run IS NOT $1 AND (
+                    EXISTS(SELECT 1 FROM budget_waits w WHERE w.run=b.run)
+                    OR (r.state='completed' AND EXISTS(
+                        SELECT 1 FROM operating_admissions o WHERE o.root=b.run)))
+                ORDER BY EXISTS(SELECT 1 FROM local_calls WHERE run=b.run) DESC,
+                    r.rowid DESC LIMIT 1
                 """,
-                item.EventId
+                item.EventId,
+                item.RunId
             ) is not string run)
                 return null;
             return RunEvidence(item.EventId, run, Math.Min(4096, EvidenceBudget));

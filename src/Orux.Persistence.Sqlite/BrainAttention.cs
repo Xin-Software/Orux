@@ -395,7 +395,7 @@ public sealed partial class RunStore
             "SELECT cue FROM working_memory WHERE id=$0 AND level!='retired'",
             id
         ) as string ?? "";
-        var history = writer.ReadRows(
+        IEnumerable<Episode> history = writer.ReadRows(
             """
             SELECT b.event,b.message,b.reply FROM focus_episodes e
             JOIN brain_inbox b ON b.event=e.event

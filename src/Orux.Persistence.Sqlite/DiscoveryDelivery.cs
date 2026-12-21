@@ -21,15 +21,15 @@ public sealed partial class RunStore
                 return null;
             }
             if (writer.Scalar(
-                """
+                $"""
                 SELECT hourly FROM discovery_config WHERE paused=0 AND NOT EXISTS(
                     SELECT 1 FROM brain_inbox WHERE state IN ('queued','running')
-                    AND reason IS NOT 'operating_allowance_exhausted')
+                    AND reason IS NOT '{HeldReason}')
                 """
             ) is not long limit || Config() is not { Enabled: true })
                 return null;
             string? id = EligibleOpportunity();
-            if (id == null || !DiscoveryBudgetAvailable((int)limit) || !DiscoveryAvailable(id))
+            if (id == null || !DiscoveryBudgetAvailable((int)limit) || !accounting.CanDiscover(id))
                 return null;
             try
             {
@@ -127,13 +127,13 @@ public sealed partial class RunStore
         string id = DiscoveryItem(input.BrainEvent!);
         if (!RequireBrain().Enabled || DiscoveryRevision()?.SessionId != input.SessionId
             || writer.Exec(
-                """
+                $"""
                 UPDATE discovery_items SET state='running',run=$0,attempts=attempts+1
                 WHERE id=$1 AND state IN ('pending','backlog') AND due<=unixepoch()
                     AND (SELECT paused FROM discovery_config)=0
                     AND NOT EXISTS(SELECT 1 FROM discovery_items WHERE state='running')
                     AND NOT EXISTS(SELECT 1 FROM brain_inbox WHERE state IN ('running','queued')
-                        AND reason IS NOT 'operating_allowance_exhausted')
+                        AND reason IS NOT '{HeldReason}')
                 """,
                 run,
                 id

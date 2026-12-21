@@ -5,6 +5,8 @@
   "properties": {
     "tokens": {"type":"integer", "minimum":0, "maximum":1000000000000},
     "gbp": {"type":"number", "minimum":0, "maximum":1000000, "multipleOf":0.000000001},
+    "operatingTokens": {"type":"integer", "minimum":0, "maximum":1000000000000},
+    "operatingGbp": {"type":"number", "minimum":0, "maximum":1000000, "multipleOf":0.000000001},
     "models": {
       "type":"array", "minItems":1, "maxItems":128,
       "items": {
@@ -29,8 +31,9 @@
     }
   },
   "required":["models"],
-  "anyOf":[{"required":["tokens"]},{"required":["gbp"]}],
-  "if":{"required":["gbp"]},
+  "anyOf":[{"required":["tokens"]},{"required":["gbp"]},
+           {"required":["operatingTokens"]},{"required":["operatingGbp"]}],
+  "if":{"anyOf":[{"required":["gbp"]},{"required":["operatingGbp"]}]},
   "then":{"properties":{"models":{"items":{"required":["priceVersion","inputPerMillion","outputPerMillion"]}}}},
   "additionalProperties":false
 }

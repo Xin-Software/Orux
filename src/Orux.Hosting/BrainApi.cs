@@ -33,7 +33,7 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
                 await Setup(data);
                 break;
             case "brain/template":
-                return await Template(store.InstalledSettings(), InstallRequested(data));
+                return await PreviewTemplate(data);
             case "brain/authority":
                 Fields.Object(data, "version", "grantId");
                 return store.BindProcedures(

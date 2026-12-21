@@ -140,6 +140,14 @@ internal sealed partial class SqliteAccounting(
         CREATE INDEX IF NOT EXISTS budget_events ON budget_waits(event);
         CREATE TABLE IF NOT EXISTS command_digests(
             call TEXT PRIMARY KEY REFERENCES local_calls(id),digest TEXT NOT NULL) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS operating_admissions(
+            root TEXT PRIMARY KEY REFERENCES runs(id),stimulus TEXT NOT NULL,
+            period INTEGER NOT NULL) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS admitted_stimulus ON operating_admissions(stimulus);
+        CREATE TABLE IF NOT EXISTS operating_periods(
+            period INTEGER PRIMARY KEY,tokens INTEGER,gbp_nano INTEGER);
+        CREATE TABLE IF NOT EXISTS operating_holds(
+            root TEXT PRIMARY KEY REFERENCES runs(id),released TEXT) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS weekly_charges(
             attempt TEXT PRIMARY KEY REFERENCES attempts(id),period INTEGER NOT NULL,
             price TEXT,ri INTEGER NOT NULL,ro INTEGER NOT NULL,
@@ -233,6 +241,23 @@ internal sealed partial class SqliteAccounting(
         IReadOnlyList<PromptPart>? prompt = null
     ) => ReserveAttempt(run, inputCap, output, prompt, true);
 
+    private (string? Provider, string? Model) ReadModelBinding(string run, string? visit)
+    {
+        string? binding = writer.Scalar(
+            "SELECT binding FROM activity_occurrences WHERE visit=$0 AND run=$1",
+            visit,
+            run
+        ) as string;
+        JsonElement? configuration = binding == null
+            ? (JsonElement?)null
+            : JsonSerializer.Deserialize<JsonElement>(binding);
+        string? Setting(string key) => configuration is { } value && value.TryGetProperty(
+            key,
+            out JsonElement property
+        ) && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
+        return (Setting("provider"), Setting("model"));
+    }
+
     private ModelReservation ReserveAttempt(
         string run,
         int inputCap,
@@ -246,26 +271,17 @@ internal sealed partial class SqliteAccounting(
         string id = Guid.NewGuid().ToString("N");
         (string Run, string Block, string Visit)? block = catalog.CurrentBlock.Value;
         string? visit = block?.Run == run ? block?.Visit : null;
-        string? binding = writer.Scalar(
-            "SELECT binding FROM activity_occurrences WHERE visit=$0 AND run=$1",
-            visit,
-            run
-        ) as string;
-        JsonElement? configuration = binding == null
-            ? (JsonElement?)null
-            : JsonSerializer.Deserialize<JsonElement>(binding);
-        string? Setting(string key) => configuration is { } value && value.TryGetProperty(
-            key,
-            out JsonElement property
-        ) && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
+        (string? provider, string? model) = ReadModelBinding(run, visit);
         BudgetModel? tariff = null;
         long period = 0;
         if (Limits.Weekly is { } policy)
         {
+            if (policy.Operating && !AdmitOperating(run))
+                throw new InvalidOperationException(RunStore.HeldReason);
             (period, tariff, output) = Authorize(
                 policy,
-                Setting("provider"),
-                Setting("model"),
+                provider,
+                model,
                 output
             );
             inputCap = tariff.InputBound;
@@ -281,8 +297,8 @@ internal sealed partial class SqliteAccounting(
             block?.Run == run ? block?.Block : null,
             visit,
             DateTimeOffset.UtcNow.ToString("O"),
-            Setting("provider"),
-            Setting("model")
+            provider,
+            model
         );
         RecordWindow(run, visit, id, output);
         if (tariff != null)
@@ -293,6 +309,13 @@ internal sealed partial class SqliteAccounting(
                 tariff.PriceVersion,
                 Rate(tariff.InputPerMillion),
                 Rate(tariff.OutputPerMillion)
+            );
+        if (Limits.Weekly is { Operating: true } terms)
+            writer.Exec(
+                "INSERT OR REPLACE INTO operating_periods VALUES($0,$1,$2)",
+                period,
+                terms.OperatingTokens,
+                (long?)(terms.OperatingGbp * Scale)
             );
         CaptureModelEvidence(id, "request", prompt);
         TraceRecall(run, id, prompt);

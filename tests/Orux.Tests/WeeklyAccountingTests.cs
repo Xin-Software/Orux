@@ -50,6 +50,82 @@ public sealed class WeeklyAccountingTests : IDisposable
     private static JsonElement Budget(RunStore store) =>
         JsonSerializer.SerializeToElement(store.WeeklyUsage());
 
+    /// <summary>Finishes a stimulus over its allowance and blocks the next objective.</summary>
+    [Fact]
+    public void OperatingAllowanceFollowsTheStimulus()
+    {
+        string first;
+        string other;
+        using (RunStore store = OpenOperating())
+        {
+            first = Admit(store, "first");
+            other = Admit(store, "other");
+            ModelReservation ticket = Reserve(store, first, "first");
+            Assert.Equal(200000, ticket.Output.Tokens);
+            Assert.Equal(500000, Budget(store).GetProperty("reservedTokens").GetInt64());
+            Assert.Throws<InvalidOperationException>(() => Reserve(store, other, "other"));
+            Assert.True(store.Settle(first, ticket.Attempt, 300000, 200000));
+        }
+        using RunStore next = OpenOperating();
+        string attempt = Reserve(next, first, "first").Attempt;
+        Assert.True(next.Settle(first, attempt, 300000, 200000));
+        Assert.True(next.Settle(first, attempt, 300000, 200000));
+        JsonElement status = Budget(next);
+        Assert.Equal(500000, status.GetProperty("overdrawnTokens").GetInt64());
+        Assert.Equal(2.2m, status.GetProperty("overdrawnGbp").GetDecimal());
+        Assert.Throws<InvalidOperationException>(() => Reserve(next, other, "other"));
+        clock.Now = clock.Now.AddSeconds(1);
+        Assert.True(next.WeeklyAvailable());
+        Assert.True(next.Settle(other, Reserve(next, other, "other").Attempt, 10, 5));
+        Assert.Equal(15, Budget(next).GetProperty("usedTokens").GetInt64());
+    }
+
+    private RunStore OpenOperating() => new(
+        Path.Combine(root.FullName, "ledger.db"),
+        new ExecutionLimits(Calls: 200)
+        {
+            Weekly = new(
+                Models: [new("fixture", "test", 300000, 200000, "gb", 2, 8)],
+                OperatingTokens: 500000,
+                OperatingGbp: 2.2m
+            ),
+        },
+        clock: clock
+    );
+
+    /// <summary>Holds a racing objective until the provider releases unused capacity.</summary>
+    [Fact]
+    public async Task OperatingReservationRace()
+    {
+        using RunStore store = OpenOperating();
+        string[] keys = ["left", "right"];
+        Dictionary<string, string> runs = keys.ToDictionary(k => k, k => Admit(store, k));
+        Task<string?> Dispatch(string key) => Task.Run(
+            () =>
+            {
+                try
+                {
+                    return Reserve(store, runs[key], key).Attempt;
+                }
+                catch (InvalidOperationException e)
+                    when (e.Message == "operating_allowance_exhausted")
+                {
+                    return null;
+                }
+            }
+        );
+        string?[] attempts = await Task.WhenAll(keys.Select(Dispatch));
+        string id = Assert.Single(attempts.OfType<string>());
+        int winner = Array.IndexOf(attempts, id);
+        Assert.False(store.WeeklyAvailable());
+        Assert.True(store.Settle(runs[keys[winner]], id, 10, 6));
+        string waiting = keys[1 - winner];
+        string late = Reserve(store, runs[waiting], waiting).Attempt;
+        clock.Now = clock.Now.AddSeconds(2);
+        Assert.True(store.Settle(runs[waiting], late, 17, 9));
+        Assert.Equal(0, Budget(store).GetProperty("usedTokens").GetInt64());
+    }
+
     /// <summary>Checks token subsets and pins prices across restarts.</summary>
     [Fact]
     public void AdmissionPinsPriceAndPeriod()

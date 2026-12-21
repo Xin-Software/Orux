@@ -11,15 +11,21 @@ public sealed partial class RunStore
                 """
                 SELECT a.id,a.run,a.provider,a.model,w.period,w.price,w.ri,w.ro,
                     a.input_cap,a.output_cap,a.input,a.output,v.billing_state,
-                    w.verified_input,w.verified_output
+                    w.verified_input,w.verified_output,o.stimulus,p.tokens,p.gbp_nano
                 FROM attempts a JOIN weekly_charges w ON w.attempt=a.id
                 JOIN weekly_attempts v ON v.id=a.id
+                LEFT JOIN invocations i ON i.child=a.run
+                LEFT JOIN operating_admissions o ON o.root=coalesce(i.root,a.run)
+                LEFT JOIN operating_periods p ON p.period=w.period
                 WHERE $0 IS NULL OR a.rowid<(SELECT rowid FROM attempts WHERE id=$0)
                 ORDER BY a.rowid DESC LIMIT 33
                 """,
                 row => new
                 {
                     attempt = row.GetString(0),
+                    stimulus = Text(row, 15),
+                    periodOperatingTokens = Integer(row, 16),
+                    periodOperatingGbp = Integer(row, 17) / 1000000000m,
                     run = row.GetString(1),
                     provider = Text(row, 2),
                     model = Text(row, 3),
@@ -29,11 +35,11 @@ public sealed partial class RunStore
                     outputPerMillion = row.IsDBNull(5) ? null : row.GetInt64(7) / (decimal?)1000,
                     inputBound = row.GetInt64(8),
                     outputBound = row.GetInt64(9),
-                    input = row.IsDBNull(10) ? null : (long?)row.GetInt64(10),
-                    output = row.IsDBNull(11) ? null : (long?)row.GetInt64(11),
+                    input = Integer(row, 10),
+                    output = Integer(row, 11),
                     state = row.GetString(12),
-                    verifiedInput = row.IsDBNull(13) ? null : (long?)row.GetInt64(13),
-                    verifiedOutput = row.IsDBNull(14) ? null : (long?)row.GetInt64(14),
+                    verifiedInput = Integer(row, 13),
+                    verifiedOutput = Integer(row, 14),
                 },
                 cursor
             );

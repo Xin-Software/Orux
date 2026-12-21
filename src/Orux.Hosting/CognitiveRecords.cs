@@ -25,6 +25,8 @@ internal sealed partial class RecordOperations
                     JsonSerializerOptions.Web
                 );
             }
+            if (store.Limits.Weekly is { OperatingTokens: not null } or { OperatingGbp: not null })
+                view["continuation"] = item.Reason;
             view["budgetProgress"] = JsonSerializer.SerializeToNode(
                 store.BudgetProgress(item),
                 JsonSerializerOptions.Web

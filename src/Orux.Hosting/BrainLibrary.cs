@@ -19,6 +19,20 @@ internal sealed partial class BrainApi
         return store.InstallDiscovery(design.Id, version, Fields.Number(data, "hourly", -1));
     }
 
+    private async Task<JsonElement> PreviewTemplate(JsonElement data)
+    {
+        BrainSettings settings = store.InstalledSettings();
+        if (Fields.Text(data, "capability", 64) is not { } name)
+            return await Template(settings, InstallRequested(data));
+        Fields.Object(data, "capability");
+        if (name == "discovery")
+            return await Template(settings, false, "Discovery");
+        WorkflowDesign target = ReadDesign("Cognition." + Fields.Key(name), settings);
+        if (target.Rows.Any(r => r.IsAi))
+            target = WithInference(target, settings);
+        return JsonSerializer.SerializeToElement(target, WorkflowDesign.Json);
+    }
+
     private static bool InstallRequested(JsonElement data)
     {
         Fields.Object(data, "install");
@@ -128,6 +142,11 @@ internal sealed partial class BrainApi
         {
             fields.Remove("priority");
             fields.Remove("opportunity");
+        }
+        if (id == "attend" && !prior.ContainsKey("search") && !prior.ContainsKey("offset"))
+        {
+            fields.Remove("search");
+            fields.Remove("offset");
         }
         if (id == "explore" && !prior.ContainsKey("offset"))
             fields.Remove("offset");

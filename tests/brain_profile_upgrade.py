@@ -48,7 +48,19 @@ def exercise(state, previous, config):
         old = next(row for row in draft["design"]["rows"] if row["id"] == "reason")
         assert old["instructions"] == "Respond in short sentences."
         assert not api("brain/discovery")["configured"]
-        if any(t.startswith("workflow:interest@") for row in draft["design"]["rows"]
+        if any(t.startswith("workflow:budget@") for row in draft["design"]["rows"]
+               for t in row.get("tools") or []):
+            preview = api("brain/template")
+            for capability, field in (("attend", "search"), ("interest", "priority")):
+                graph = api("brain/template", capability=capability)
+                assert field in graph["callable"]["input"]["contract"]["properties"]
+                old = api("workflow/manage/get", id=capability)
+                pin = "workflow:" + capability + "@" + old["published"]
+                assert pin in str(preview)
+                publish(api, graph, old["draft"]["revision"])
+                assert api("brain/status")["version"] == version
+                assert pin not in str(api("brain/template"))
+        elif any(t.startswith("workflow:interest@") for row in draft["design"]["rows"]
                for t in row.get("tools") or []):
             rejected("missing_or_incompatible_callable: budget", api, "brain/template")
         elif any(row.get("tools") for row in draft["design"]["rows"]):

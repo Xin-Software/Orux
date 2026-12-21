@@ -11,7 +11,11 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             string created = writer.Scalar(
-                "SELECT created FROM runs JOIN invocations ON root=id WHERE child=$0",
+                """
+                SELECT coalesce(h.released,r.created) FROM runs r
+                LEFT JOIN operating_holds h ON h.root=r.id
+                WHERE r.id=coalesce((SELECT root FROM invocations WHERE child=$0),$0)
+                """,
                 run.RunId
             ) as string ?? run.CreatedAt;
             return DateTimeOffset.Parse(created).AddSeconds(Limits.RunAgeSeconds) -
