@@ -48,7 +48,10 @@ internal sealed partial class RecordOperations
         ).Select(pair => pair.Key).ToList())
             view.Remove(key);
         if (kind == "operator")
+        {
             AddReminders(view, item, situation);
+            AddEffort(view, item);
+        }
         return view.ToJsonString();
     }
 
@@ -61,6 +64,17 @@ internal sealed partial class RecordOperations
         if (!string.IsNullOrWhiteSpace(excerpt))
             AddReminders(page, item, excerpt);
         return page.ToJsonString();
+    }
+
+    private void AddEffort(JsonObject view, BrainReceipt item)
+    {
+        if (view["reminders"] == null)
+            return;
+        object[] samples = store.ProcedureEffort(item);
+        int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
+        if (samples.Length > 0 && Capacity.SerializedSize(view)
+            + Capacity.SerializedSize(samples) + 32 <= limit)
+            view["procedureEffort"] = JsonSerializer.SerializeToNode(samples);
     }
 
     private void AddReminders(JsonObject view, BrainReceipt item, string situation)

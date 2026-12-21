@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import secrets
 import sqlite3
+import sqlite3
 import tempfile
 import time
 import traceback
@@ -14,6 +15,37 @@ from brain_evaluation import settings
 from brain_profile_evaluation import MODEL
 from learning_loop import JOB, publish_fixture, service
 from procedural_learning import SHARED, code, documents
+
+
+def history(path):
+    database = path / "state" / "orux.db"
+    with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
+        rows = db.execute('''
+            SELECT d.id,v.revision,v.created,v.payload,l.evidence,v.links,l.activation
+            FROM documents d JOIN document_versions v ON v.id=d.id
+            LEFT JOIN learned_documents l ON l.id=v.id AND l.revision=v.revision
+            WHERE d.personal=1 AND d.name='orux.procedure'
+            ORDER BY v.rowid
+        ''')
+        return [dict(id=key, revision=rev, created=created, payload=json.loads(payload),
+                     evidence=json.loads(evidence or '[]'), links=json.loads(links),
+                     activation=activation)
+                for key, rev, created, payload, evidence, links, activation in rows]
+
+
+def reviews(path):
+    database = path / "state" / "orux.db"
+    with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
+        rows = db.execute("""
+            SELECT o.event,p.id,p.proposal,p.evaluation,b.reason,b.reply
+            FROM brain_promises p JOIN brain_origins o ON o.run=p.source
+            LEFT JOIN brain_inbox b ON b.event=' review '||p.id
+            ORDER BY p.rowid
+        """)
+        return [dict(event=event, id=key, prediction=json.loads(body).get("prediction"),
+                     desiredOutcome=json.loads(body).get("desiredOutcome"),
+                     evaluation=evaluation, reason=reason, explanation=reply)
+                for event, key, body, evaluation, reason, reply in rows]
 
 
 def history(path):
@@ -92,6 +124,8 @@ def run(path, report, tasks, old):
                 report["jobs"][-1]["queue"] = Counter(q["state"] for q in queue["items"])
             report["after"] = list(documents(api, mode, None))
             report["hourlyRequests"] = api("brain/resources")["hourlyRequests"]
+        report["history"] = history(path)
+        report["reviews"] = reviews(path)
         report["history"] = history(path)
         report["reviews"] = reviews(path)
     except Exception as error:
