@@ -148,10 +148,17 @@ internal sealed partial class BrainApi
             fields.Remove("search");
             fields.Remove("offset");
         }
-        if (id == "predict" && !prior.ContainsKey("procedure"))
-            fields.Remove("procedure");
+        if (id == "predict")
+            MatchForecastFields(fields, prior);
         if (id == "explore" && !prior.ContainsKey("offset"))
             fields.Remove("offset");
+    }
+
+    private static void MatchForecastFields(JsonObject fields, JsonObject prior)
+    {
+        foreach (string name in new[] { "procedure", "intention", "intendedCommand" })
+            if (!prior.ContainsKey(name))
+                fields.Remove(name);
     }
 
     private static void RemoveSourceHelp(JsonNode? schema)

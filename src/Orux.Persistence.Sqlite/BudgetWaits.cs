@@ -67,7 +67,7 @@ public sealed partial class RunStore
     public string BeginCommand(string run, string command) => writer.Write(
         () =>
         {
-            string digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(command)));
+            string digest = CommandDigest(command);
             if (writer.Scalar(
                 """
                 SELECT 1 FROM brain_origins b JOIN budget_waits w USING(event)
@@ -80,9 +80,20 @@ public sealed partial class RunStore
             ) != null)
                 throw new InvalidOperationException("command_already_completed");
             string call = AdmitLocalCall(run, BuiltInTools.Shell);
+            writer.Exec(
+                """
+                UPDATE forecast_intentions SET matched=(digest=$1)
+                WHERE id IN (SELECT id FROM forecast_links WHERE call=$0) AND matched IS NULL
+                """,
+                call,
+                digest
+            );
             if (Limits.Weekly != null)
                 writer.Exec("INSERT INTO command_digests VALUES($0,$1)", call, digest);
             return call;
         }
     );
+
+    private static string CommandDigest(string command) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(command)));
 }

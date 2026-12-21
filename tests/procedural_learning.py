@@ -195,6 +195,9 @@ def first_forecasts(api, actions, procedures, mode):
         promise = row["promise"]
         link = promise.get("procedure") or {}
         result.append(dict(linked=(link.get("id"), link.get("revision")) in procedures,
+                           intention=bool(promise.get("intention")),
+                           intentionFact=mode in (promise.get("intention") or ""),
+                           commandComparison=row["action"].get("commandComparison"),
                            predictionFact=mode in (promise.get("prediction") or "")))
     return result
 

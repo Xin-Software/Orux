@@ -383,4 +383,52 @@ public sealed class AssociativeRecallTests : IDisposable
         Assert.Equal(doc.Id, link.GetProperty("id").GetString());
         Assert.Equal(1L, link.GetProperty("revision").GetInt64());
     }
+
+    /// <summary>Comparison survives replay, changed plans and restart.</summary>
+    [Theory]
+    [InlineData("make fast", "same")]
+    [InlineData("make slow", "different")]
+    public void ForecastDoesNotConstrainAdmission(string actual, string comparison)
+    {
+        static JsonElement Plan(string intendedCommand) => JsonSerializer.SerializeToElement(
+            new
+            {
+                id = "plan",
+                target = "shell",
+                intention = "Use the fast build",
+                intendedCommand,
+                objective = "Build",
+                criteria = "Zero exit",
+                prediction = "Build succeeds",
+                confidence = 80,
+            }
+        );
+
+        string call;
+        using (RunStore store = new(Path))
+        {
+            string run = Start(store, "change").RunId!;
+            using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
+            db.Open();
+            using SqliteCommand command = db.CreateCommand();
+            command.CommandText = """
+                UPDATE runs SET state='running' WHERE id=$run;
+                INSERT INTO brain_origins VALUES($run,'change');
+                """;
+            command.Parameters.AddWithValue("$run", run);
+            command.ExecuteNonQuery();
+            object receipt = store.Predict(run, Plan("make fast"));
+            Assert.Contains("Use the fast build", JsonSerializer.Serialize(receipt));
+            call = store.BeginCommand(run, actual);
+            store.Predict(run, Plan("make fast"));
+            Assert.Throws<ApiError>(() => store.Predict(run, Plan("make slow")));
+            store.BeginCommand(run, "other");
+        }
+        using RunStore next = new(Path);
+        object row = Assert.Single(next.Promises("plan"));
+        JsonElement action = JsonSerializer.SerializeToElement(row).GetProperty("action");
+        Assert.Equal(call, action.GetProperty("callId").GetString());
+        Assert.Equal(comparison, action.GetProperty("commandComparison").GetString());
+        Assert.DoesNotContain("make fast", JsonSerializer.Serialize(row));
+    }
 }

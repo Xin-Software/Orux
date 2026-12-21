@@ -427,6 +427,9 @@ Inspect `verify.beforeFirstShell` to see which reminders and recalled documents 
 The harness matches active Zephyr procedures by document ID and revision.
 Each matched reminder reports expectation delivery, profile presence in the expectation and availability of reconsideration conditions.
 The `verify.forecasts` list includes only forecasts attached to the first executed command.
+The `intention` flag indicates a stated plan. The `intentionFact` and `predictionFact` flags test literal profile presence.
+The `commandComparison` field compares optional intended command text with admitted text.
+A match can still select the wrong profile. A different command can still succeed.
 The `linked` flag records a citation of a matching procedure revision. A reminder or a citation alone cannot satisfy `applied`.
 The `factSources` list identifies messages containing the required profile before the first command.
 A matching procedure and a matching discovery can both supply the profile.

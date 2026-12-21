@@ -63,12 +63,13 @@ public sealed partial class RunStore
         }
     );
 
-    private void InsertPromise(BrainReceipt source, string id, BrainPromise promise)
+    private bool InsertPromise(BrainReceipt source, string id, BrainPromise promise)
     {
         string proposal = JsonSerializer.Serialize(promise, JsonSerializerOptions.Web);
         Catalog.Secrets.Reject(id);
         Catalog.Secrets.Reject(promise.Objective);
         Catalog.Secrets.Reject(promise.Criteria);
+        Catalog.Secrets.Reject(promise.Intention ?? "");
         Catalog.Secrets.Reject(promise.Prediction ?? "");
         Catalog.Secrets.Reject(promise.EventId ?? promise.RunId ?? "");
         int inserted = writer.Exec(
@@ -95,6 +96,7 @@ public sealed partial class RunStore
         ) == null)
             throw new ApiError(409, "idempotency_conflict");
         CaptureSubject(ReviewPrefix + id, source.RunId!);
+        return inserted != 0;
     }
 
     private void SavePlan(BrainReceipt pending, BrainDisposition disposition)
@@ -159,7 +161,7 @@ public sealed partial class RunStore
                 """
                 SELECT p.id,p.thread,p.source,p.proposal,p.created,p.state,p.delivery,p.closed,
                     p.observation,p.observed,p.evaluation,p.evaluated,i.state,i.run,o.event,
-                    l.state,l.run,f.call,f.task_key,f.child,f.state
+                    l.state,l.run,f.call,f.task_key,f.child,f.state,f.command_comparison
                 FROM brain_promises p LEFT JOIN brain_inbox i ON i.event=$0||p.id
                 LEFT JOIN brain_origins o ON o.run=p.source
                 LEFT JOIN brain_inbox l ON l.event=$3||p.id
@@ -191,6 +193,7 @@ public sealed partial class RunStore
                         key = Text(row, 18),
                         runId = Text(row, 19),
                         state = row.GetString(20),
+                        commandComparison = Text(row, 21),
                     },
                 },
                 ReviewPrefix,

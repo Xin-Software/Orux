@@ -215,8 +215,10 @@ public sealed partial class RunStore
             """
             SELECT p.id,created,json_extract(proposal,'$.prediction'),
                 json_extract(proposal,'$.confidence'),json_extract(proposal,'$.criteria'),
-                json_extract(proposal,'$.action.key'),evaluation,f.reported
-            FROM brain_promises p JOIN forecast_links f ON f.id=p.id
+                json_extract(proposal,'$.action.key'),evaluation,f.reported,
+                json_extract(proposal,'$.intention'),f.command_comparison,
+                json_extract(proposal,'$.procedure')
+            FROM brain_promises p JOIN action_observations f ON f.id=p.id
             WHERE p.source=$0 AND f.call=$1 ORDER BY p.rowid LIMIT 4
             """,
             row => new
@@ -229,6 +231,9 @@ public sealed partial class RunStore
                 key = Text(row, 5),
                 evaluation = Text(row, 6),
                 reported = Integer(row, 7),
+                intention = Text(row, 8) is string plan ? Catalog.Secrets.Redact(plan) : null,
+                commandComparison = Text(row, 9),
+                procedure = JsonSerializer.Deserialize<JsonElement>(Text(row, 10) ?? "null"),
             },
             run,
             call
