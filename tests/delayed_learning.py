@@ -187,7 +187,7 @@ def exercise(root, profile, live, report, probe):
         if report["scenario"] == "isolated":
             isolate_foreground(api)
         report["foreground"] = api("brain/status")["version"]
-        report["discovery"] = api("brain/discovery-install", hourly=64)["version"]
+        report["discovery"] = api("brain/discovery-install", intake="automatic", hourly=64)["version"]
         job("first", fact, 1)
         report["before"] = snapshot(api)
         report["queued"] = api("brain/discovery")["items"]

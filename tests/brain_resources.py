@@ -94,7 +94,7 @@ def overlap(root, slots):
             config = configure(root, config, 100000)
         with host(root, True, configuration=config) as api:
             api("brain/setup", model="check", identity="Atlas", instructions="Answer.")
-            api("brain/discovery-install")
+            api("brain/discovery-install", intake="automatic")
             api("brain/discovery-control", action="budget", hourly=0)
             api("brain/discovery-control", action="resume")
             send(api, "retained", "work", "Falcon")
@@ -155,7 +155,7 @@ def exhausted(root):
     with provider(root, chat=chat) as (config, messages):
         with host(root, True, configuration=config) as api:
             api("brain/setup", model="check", identity="Atlas", instructions="Answer.")
-            api("brain/discovery-install", hourly=1)
+            api("brain/discovery-install", intake="automatic", hourly=1)
             send(api, "attempt", "work", "Falcon")
             api("brain/discovery-control", action="resume")
             def stopped():
@@ -202,7 +202,7 @@ def inspect_pressure(root):
         config["DOTNET_GCHighMemPercent"] = "1"
         with host(root, True, configuration=config) as api:
             api("brain/setup", profile="none", model="check", identity="Atlas", instructions="Answer.")
-            api("brain/discovery-install")
+            api("brain/discovery-install", intake="automatic")
             assert send(api, "routine", "same", "Hi")["reply"] == "OK"
             assert len(messages) == 1
             api("brain/send", eventId="question", conversationId="work", text="Check", remember=True)

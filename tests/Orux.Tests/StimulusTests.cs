@@ -31,7 +31,8 @@ public sealed class StimulusTests : IDisposable
     {
         Query(
             """
-            INSERT OR IGNORE INTO discovery_config VALUES(1,'{}',1,24,0);
+            INSERT OR IGNORE INTO discovery_config(singleton,revision,paused,hourly)
+            VALUES(1,'{}',1,24);
             INSERT INTO brain_inbox(event,thread,message,remember,created,state)
             VALUES($value,'work','build',1,datetime('now'),'running');
             """,

@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import sqlite3
+import sys
 import tempfile
 import threading
 import time
@@ -107,6 +108,12 @@ def exercise(path, args, report):
             if len(probe.errors) >= 5:
                 raise RuntimeError("Repeated inference errors")
         report["queue"] = Counter(q["state"] for q in api("brain/discovery")["items"])
+    with sqlite3.connect((path / "state/orux.db").as_uri() + "?mode=ro", uri=True) as db:
+        report["assessments"] = [dict(origin=o, state=s, assessment=json.loads(a))
+                                 for o, s, a in db.execute(
+            "SELECT origin,state,interest FROM discovery_items WHERE interest IS NOT NULL")]
+        report["taskUpdates"] = [dict(event=e, record=json.loads(r)) for e, r in db.execute(
+            "SELECT event,record FROM task_updates ORDER BY seq")]
     metrics = probe.metrics()
     report.update(input=metrics["inputTokens"], output=metrics["outputTokens"],
                   requests=probe.models, errors=Counter(e["kind"] for e in probe.errors),
@@ -117,7 +124,24 @@ def exercise(path, args, report):
         report["input"] + report["output"] + report["synthetic"])
 
 
-if __name__ == "__main__":
+def summary(data):
+    counts = Counter(a["assessment"].get("decision", "discover") for a in data.get("assessments", []))
+    tokens = Counter()
+    for row in data.get("totals", []):
+        tokens[row["layer"]] += row["inputs"] + row["outputs"]
+    tokens["work"] -= data.get("synthetic", 0)
+    return dict(model=data["model"], surcharge=data["surcharge"], jobs=len(data["jobs"]),
+                first=Counter(j["first"] for j in data["jobs"]),
+                success=sum(j["exits"][-1:] == [0] for j in data["jobs"]),
+                states=Counter(j["state"] for j in data["jobs"]), decisions=counts,
+                queue=data.get("queue"), usage=tokens, updates=len(data.get("taskUpdates", [])),
+                errors=data.get("errors"), failures=data.get("receipts"),
+                revisions=len(data.get("history", [])), requests=data.get("requests"))
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--summary"]:
+    print(json.dumps(summary(json.loads(Path("summary.json").read_text()))))
+elif __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", required=True, choices=["gpt-6-luna", "gpt-6-sol"])
     parser.add_argument("--pair", required=True)

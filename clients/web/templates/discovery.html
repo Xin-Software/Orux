@@ -19,6 +19,11 @@
     <details>
       <summary>Workflow and limits</summary>
       <p>Active revision · <code data-revision></code></p>
+      <label>Discovery intake<select data-intake>
+        <option value="agent">Agent decides</option>
+        <option value="automatic">Automatic review</option>
+      </select></label>
+      <p>Agent decisions require a coordinator with Interest. Changing intake preserves queued work.</p>
       <form data-budget method="post" class="tools">
         <label>Requests per hour<input name="hourly" type="number" min="0" max="1000" required></label>
         <button>Apply limit</button>

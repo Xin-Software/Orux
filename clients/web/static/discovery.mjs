@@ -101,8 +101,8 @@ export function discovery(brain, base, call, signal) {
     card.append(el("strong", [item.subject, item.reason, item.state].filter(Boolean).join(" · ")),
       el("p", "Origin · " + item.origin + " · Attempts · " + item.attempts + " · Failures · " + item.failures),
       el("small", "Item · " + item.id, { class: "muted" }));
-    if (item.opportunity || item.priority)
-      card.append(el("p", [item.opportunity, item.priority].filter(Boolean).join(" · ")));
+    if (item.opportunity || item.priority || item.decision)
+      card.append(el("p", [item.opportunity, item.decision, item.priority].filter(Boolean).join(" · ")));
     if (item.reference) card.append(el("p", "Reference · " + item.reference +
       (item.revision ? " · Revision " + item.revision : "")));
     if (item.detail) card.append(el("p", item.detail));
@@ -158,6 +158,7 @@ export function discovery(brain, base, call, signal) {
       get("toggle").textContent = data.paused ? "Resume Discovery" : "Pause Discovery";
       get("designer").href = base + "/workflows?id=" + encodeURIComponent(data.workflow);
       get("revision").textContent = data.version;
+      get("intake").value = data.intake ?? "automatic";
       get("budget").elements.hourly.value = data.hourly ?? "";
       if (get("activate")) get("activate").elements.workflow.value = data.workflow;
       get("items").replaceChildren(...data.items.map(itemCard));
@@ -176,6 +177,7 @@ export function discovery(brain, base, call, signal) {
 
   panel.ontoggle = () => panel.open && perform(refresh);
   bind(get("refresh"), () => refresh(offset));
+  bind(get("intake"), () => control(get("intake").value));
   bind(get("previous"), () => refresh(offset - 32));
   bind(get("next"), () => refresh(offset + 32));
   bind(get("install"), async () => {

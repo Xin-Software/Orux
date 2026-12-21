@@ -48,7 +48,7 @@ public sealed partial class RunStore
                 progress = DiscoveryProgress(source.Id),
                 assessments = Assessments(""),
                 source.Origin,
-                originEffort = source.Run == null ? null : ExperienceEffort(source.Origin),
+                originEffort = ExperienceEffort(source.Origin),
                 source.Subject,
                 related = writer.Rows(
                     """
@@ -155,6 +155,7 @@ public sealed partial class RunStore
     {
         if (!IsOperatorEvent(item.EventId) && !IsDiscovery(item.EventId))
             throw new ApiError(403, "forbidden");
+        AssessInterest(request);
         string text = ValidateInterest(request);
         return writer.Write(
             () =>
@@ -230,7 +231,8 @@ public sealed partial class RunStore
         WITH notes AS (
             SELECT rowid AS seq,origin,json_extract(interest,'$.opportunity') AS topic,
                 json_extract(interest,'$.motivation') AS rationale,
-                json_extract(interest,'$.priority') AS priority
+                json_extract(interest,'$.priority') AS priority,
+                json_extract(interest,'$.decision') AS decision
             FROM discovery_items WHERE reason='interest' AND interest IS NOT NULL
                 AND instr(lower(json_extract(interest,'$.opportunity')),lower($0))>0
                 AND EXISTS(SELECT 1 FROM brain_inbox WHERE event=origin AND state='handled')
@@ -238,7 +240,7 @@ public sealed partial class RunStore
                 AND json_extract(interest,'$.opportunity') IS NOT NULL
         )
         SELECT substr(topic,1,96),substr(rationale,1,192),priority,count(DISTINCT origin),
-            origin,max(seq) FROM notes GROUP BY topic
+            origin,max(seq),decision FROM notes GROUP BY topic
         ORDER BY lower(topic)=lower($0) DESC,max(seq) DESC LIMIT 4
         """,
         r => new
@@ -248,6 +250,8 @@ public sealed partial class RunStore
             priority = Text(r, 2) ?? "normal",
             origins = r.GetInt32(3),
             latestOrigin = r.GetString(4),
+            decision = Text(r, 6),
+            lastEffort = ExperienceEffort(r.GetString(4)),
         },
         query
     );

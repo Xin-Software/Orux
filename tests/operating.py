@@ -56,7 +56,7 @@ def exercise(root):
         config = configure(root, base, tokens=None, gbp=None, operatingTokens=16)
         with host(root, True, configuration=config) as api:
             setup = api("brain/setup", model="check", identity="Engineer", instructions="Work.")
-            api("brain/discovery-install")
+            api("brain/discovery-install", intake="automatic")
             api("brain/discovery-control", action="resume")
             api("brain/send", eventId="first", conversationId="a", text="Repair")
             first = wait(api, "a", "first")
