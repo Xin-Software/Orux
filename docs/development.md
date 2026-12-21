@@ -384,3 +384,38 @@ The `primed` flag records a matching cue in that request.
 The `retrieved` flag retains the historical tool-result check. An Attend result can contain a reminder.
 The `delivered` flag accepts either route. Compare `applied` separately with the clean control.
 The harness attributes serial model requests to execution receipts. Ambiguous requests remain unattributed.
+
+### Isolate procedural memory behaviour
+
+The Luna procedural memory workflow uses paid inference. Configure the repository secret `ORUX_TESTING_OPENAI_KEY`.
+A manual run executes each experiment once on Host and once in MXC Sandbox.
+To run one experiment locally, set the same environment variable and select a profile and scenario.
+
+```sh
+python3 tests/procedural_learning.py --profile host --scenario application
+python3 tests/procedural_learning.py --profile sandbox --scenario formation
+python3 tests/procedural_learning.py --profile host --scenario adaptation
+```
+
+Each trial uses a fresh installation and a random profile.
+The foreground cannot write personal lessons. Discovery starts paused.
+A temporary coordinator uses Encode to seed a procedure without inference.
+The harness restores the tested coordinator and restarts Orux before the job.
+
+| Scenario | Evidence |
+|---|---|
+| Application | Check the seeded reminder at the first Shell proposal. Compare first-command success with a clean installation. |
+| Formation | Start without a seed. Collect two independent failure and recovery episodes. Check for a new procedure with evidence. |
+| Adaptation | Change the required profile. Check whether Discovery updates the original procedure with the new profile and evidence. |
+
+Read the stage flags separately. A failed prerequisite can invalidate a downstream comparison.
+The formation and adaptation checks inspect active procedures in Zephyr search results.
+They check the profile in the cue and the source events. They cannot establish semantic correctness or later use.
+The `bothSources` flag distinguishes combined evidence from a single source.
+
+Inspect the JSON summary even when a job fails.
+Match queue IDs to Discovery decisions and execution records.
+Visibility means the request contained the profile. It does not establish that the model understood it.
+A proposed write may fail validation. Check the returned revision and the stored documents.
+Check capacity holds, exhausted limits, failed activities and retry counts before attributing failures to model judgement.
+The workflow retains summaries for seven days. It excludes raw prompts, responses and command arguments.

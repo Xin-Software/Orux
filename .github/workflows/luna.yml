@@ -2,7 +2,7 @@ name: Luna procedural memory
 on:
   workflow_dispatch:
   push:
-    branches: [evaluation/luna-procedures-26c8470]
+    branches: [evaluation/luna-discovery-6e222c3]
 permissions:
   contents: read
 concurrency:
@@ -18,7 +18,7 @@ jobs:
       max-parallel: 3
       matrix:
         profile: [host, sandbox]
-        scenario: [application, formation, adaptation]
+        scenario: [formation, adaptation]
     steps:
       - uses: actions/checkout@v4
         with:

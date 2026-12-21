@@ -177,7 +177,8 @@ def exercise(root, report, probe):
                     stages.update(delivered=result["seedVisible"], triedOld=result["first"] == "previous")
                 stages[event] = (result["state"] == "handled" and result["exits"][:1] == [3]
                                  and result["exits"][-1] == 0)
-                retire(api)
+                report["phase"] = "retire_" + event
+                retire(api, report.setdefault("conflicts", Counter()))
             report["before"] = list(documents(api, current, original))
             stages["isolated"] = len(report["before"]) == int(bool(original))
     if scenario == "application":
@@ -217,6 +218,8 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory() as folder:
             exercise(Path(folder), report, probe)
     except Exception as exc:
+        if isinstance(exc, ValueError) and exc.args and isinstance(exc.args[0], dict):
+            report["apiError"] = code(exc.args[0].get("message"))
         report.update(failure=type(exc).__name__, location=[
             [Path(f.filename).name, f.lineno] for f in traceback.extract_tb(exc.__traceback__)])
     usage = probe.metrics()
