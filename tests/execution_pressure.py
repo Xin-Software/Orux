@@ -190,7 +190,106 @@ def iterations(root):
     assert [r["stdout"].strip() for r in results] == [str(i) for i in range(65)]
 
 
+def interrupted(root, profile):
+    """Yield after reproducing a failure, serve urgent work, then resume after restart."""
+    import sqlite3
+    from datetime import datetime, timedelta, timezone
+    from weekly import configure
+    from workflow_invocation import state_directory
+
+    work = root / "project"
+    work.mkdir()
+    reason = "Reproduced the broken sum. Inspect the failing test before patching."
+    setup = [
+        "mkdir src tests && echo started >>marker",
+        "printf 'def total(xs): return sum(xs) - 1\\n' >src/report.py",
+        "printf 'from report import total\\nassert total([1,2]) == 3\\n' >tests/check.py",
+        "PYTHONPATH=src python3 tests/check.py",
+    ]
+    review = [
+        "cat marker tests/check.py src/report.py",
+        "sed -i 's/) - 1/)/' src/report.py",
+        "python3 -c 'print(\"x\"*70000)' && python3 -m compileall -f src tests",
+        "PYTHONPATH=src python3 tests/check.py && cat src/report.py",
+    ]
+    observed = []
+    outcomes = []
+    resumed = []
+
+    def chat(request):
+        messages = request["messages"]
+        turn = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
+        event = turn["eventId"]
+        observed.append(event)
+        last = messages[-1]
+        if event == "urgent":
+            return dict(role="assistant", content="Acknowledged")
+        if event == "later":
+            if last["role"] != "tool":
+                return call("recall", query="LambdaCheck")
+            if last["tool_call_id"] == "call_recall":
+                lesson = json.loads(last["content"])["value"]
+                assert "PYTHONPATH=src" in lesson
+                return call("shell", command="PYTHONPATH=src python3 tests/check.py")
+            assert json.loads(last["content"])["exitCode"] == 0
+            return dict(role="assistant", content="Passed")
+        if last["role"] == "tool":
+            if last["tool_call_id"] == "call_remember":
+                saved = json.loads(json.loads(last["content"])["value"])
+                assert saved["evidenceEvents"] == ["repair"]
+                return dict(role="assistant", content="Fixed and reviewed")
+            outcomes.append(json.loads(last["content"]))
+        elif turn.get("continuation"):
+            resumed.append(turn)
+        continuing = turn.get("continuation") == reason
+        commands = review if continuing else setup
+        position = sum(m["role"] == "tool" for m in messages)
+        if position < len(commands):
+            answer = call("shell", command=commands[position])
+            answer["tool_calls"][0]["id"] += str(len(observed))
+            return answer
+        if continuing:
+            return call("remember", finding="LambdaCheck tests need PYTHONPATH=src",
+                        scope="local checkout", uncertainty="current layout")
+        wake = datetime.now(timezone.utc) + timedelta(hours=1)
+        return dict(role="assistant", content=json.dumps(dict(
+            disposition="deferred", reason=reason, wake=wake.isoformat())))
+
+    with provider(root, chat=chat, window=65536) as (base, requests):
+        base.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
+                    Brain__HostDirectory=str(work))
+        config = configure(root, base, tokens=None, gbp=None, operatingTokens=1000000)
+        with host(root, True, configuration=config) as api:
+            api("brain/setup", profile=profile, model="check", identity="Developer", instructions="Test.")
+            api("brain/send", conversationId="dev", eventId="repair", text="Repair the sum.")
+            first = wait(api, "dev", "repair", "deferred")
+            assert first["reason"] == reason and outcomes[-1]["exitCode"] == 1
+            api("brain/send", conversationId="interrupt", eventId="urgent", text="Confirm receipt")
+            assert wait(api, "interrupt", "urgent")["reply"] == "Acknowledged"
+        with sqlite3.connect(state_directory(root) / "orux.db") as db:
+            db.execute("UPDATE brain_inbox SET wake='2000-01-01T00:00:00Z' WHERE event='repair'")
+        with host(root, True, configuration=config) as api:
+            until(lambda: api("brain/history", conversationId="dev")[0]["state"] == "handled")
+            assert wait(api, "dev", "repair")["reply"] == "Fixed and reviewed"
+            continuation, = resumed
+            assert continuation["continuation"] == reason
+            evidence = continuation["budgetProgress"]
+            assert evidence["runId"] == first["runId"]
+            assert [t["exitCode"] for t in evidence["tools"]] == [0, 0, 0, 1]
+            assert len(outcomes) == 8 and outcomes[4]["stdout"].count("started") == 1
+            assert outcomes[6]["truncated"] and outcomes[6]["exitCode"] == 0
+            assert "return sum(xs)\n" in outcomes[7]["stdout"] and outcomes[7]["exitCode"] == 0
+            api("brain/send", conversationId="fresh", eventId="later", text="Run LambdaCheck tests.")
+            assert wait(api, "fresh", "later")["reply"] == "Passed"
+            assert observed == ["repair"] * 5 + ["urgent"] + ["repair"] * 6 + ["later"] * 3
+            assert api("brain/budget")["usedTokens"] == len(requests) * 16 == 240
+            print(profile, "deferred repair, urgent response, restart, review and later recall passed")
+
+
 if __name__ == "__main__":
+    for profile in ("host", "sandbox"):
+        with tempfile.TemporaryDirectory() as folder:
+            interrupted(Path(folder), profile)
     for check in (judgement, rejected_batch, lambda p: development(p, "host"), limits, stuck,
                   progress, iterations,
                   lambda p: development(p, "sandbox")):
