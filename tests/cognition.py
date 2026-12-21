@@ -82,8 +82,10 @@ if __name__ == "__main__":
 
 
 def backlog(state):
-    from grants import client, scope
+    import sqlite3
+    from grants import client, rejected, scope
     from threading import Event
+    from workflow_invocation import state_directory
 
     started, resume = Event(), Event()
     observed = Event()
@@ -109,8 +111,20 @@ def backlog(state):
             try:
                 assert started.wait(12)
                 sender("brain/send", eventId="check", conversationId="feed", text="check")
-                for i in range(33):
-                    sender("brain/send", eventId=str(i), conversationId="feed", text="pending")
+                rejected("duplicate_pending_message", sender, "brain/send",
+                         eventId="duplicate", conversationId="feed", text="check")
+                for i in range(15):
+                    sender("brain/send", eventId=str(i), conversationId="feed", text=f"pending {i}")
+                rejected("integration_backpressure", sender, "brain/send",
+                         eventId="overflow", conversationId="feed", text="overflow")
+                # Older installations could have more than one full history page pending.
+                with sqlite3.connect(state_directory(state) / "orux.db") as db:
+                    db.executemany("""
+                        INSERT INTO brain_inbox(event,thread,message,remember,created)
+                        SELECT event || ?,thread,'pending',remember,created
+                        FROM brain_inbox WHERE message='check' AND state='queued'
+                    """, [(str(i),) for i in range(18)])
+                    assert db.total_changes == 18
             finally:
                 resume.set()
             assert observed.wait(15)
