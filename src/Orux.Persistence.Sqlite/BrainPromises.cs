@@ -71,7 +71,7 @@ public sealed partial class RunStore
         Catalog.Secrets.Reject(promise.Criteria);
         Catalog.Secrets.Reject(promise.Prediction ?? "");
         Catalog.Secrets.Reject(promise.EventId ?? promise.RunId ?? "");
-        if (writer.Exec(
+        int inserted = writer.Exec(
             """
             INSERT INTO brain_promises(id,thread,source,proposal,created)
             VALUES($0,$1,$2,$3,$4) ON CONFLICT(id) DO NOTHING
@@ -81,7 +81,10 @@ public sealed partial class RunStore
             source.RunId,
             proposal,
             Now()
-        ) == 0 && writer.Scalar(
+        );
+        if (inserted != 0 && promise.Procedure is { } procedure)
+            CheckForecastProcedure(source.RunId!, procedure);
+        if (inserted == 0 && writer.Scalar(
             """
             SELECT 1 FROM brain_promises p JOIN brain_origins o ON o.run=p.source
             WHERE p.id=$0 AND p.proposal=$1 AND o.event=$2

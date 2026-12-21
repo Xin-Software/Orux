@@ -66,12 +66,14 @@ Use these read-only previews to compare installed definitions with supplied defi
 ```sh
 python3 clients/orux.py brain/template '{"capability":"attend"}'
 python3 clients/orux.py brain/template '{"capability":"interest"}'
+python3 clients/orux.py brain/template '{"capability":"predict"}'
 python3 clients/orux.py brain/template '{"capability":"budget"}'
 python3 clients/orux.py brain/template '{"capability":"discovery"}'
 ```
 
 Merge any local edits in the designer. Publish the callable revisions before creating the new coordinator draft.
 Existing pins keep their original contracts. Older Attend pins lack search. Older Interest pins lack priority and opportunity.
+Older Predict pins cannot cite a procedure. Review Predict before rebinding the coordinator.
 Review and activate Discovery independently. Restore earlier published revisions to roll back.
 Keep the same database for sessions, knowledge, obligations and [spending history](weekly.md).
 

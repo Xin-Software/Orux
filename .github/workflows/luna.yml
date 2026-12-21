@@ -1,10 +1,17 @@
-name: Luna procedural memory
+name: Procedural memory
 on:
   workflow_dispatch:
+    inputs:
+      model:
+        description: Model for foreground, Discovery and controls
+        type: choice
+        options: [gpt-6-luna, gpt-6-sol]
+        default: gpt-6-luna
+        required: true
 permissions:
   contents: read
 concurrency:
-  group: luna-learning
+  group: procedural-learning-${{ inputs.model }}
   cancel-in-progress: false
 jobs:
   evaluate:
@@ -33,9 +40,10 @@ jobs:
         run: |
           python -m pip install websocket-client==1.9.0
           dotnet build src/Orux.AI
-      - name: Evaluate Luna
+      - name: Evaluate procedural memory
         env:
           ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+          MODEL: ${{ inputs.model }}
           PROFILE: ${{ matrix.profile }}
           SCENARIO: ${{ matrix.scenario }}
         run: |
@@ -44,7 +52,7 @@ jobs:
             exit 2
           fi
           umask 077
-          python tests/procedural_learning.py --profile "$PROFILE" --scenario "$SCENARIO" > summary.json
+          python tests/procedural_learning.py --model "$MODEL" --profile "$PROFILE" --scenario "$SCENARIO" > summary.json
       - name: Summarise evidence
         if: always()
         run: |
@@ -52,7 +60,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: luna-${{ matrix.profile }}-${{ matrix.scenario }}
+          name: ${{ inputs.model }}-${{ matrix.profile }}-${{ matrix.scenario }}
           path: summary.json
           retention-days: 7
           if-no-files-found: error

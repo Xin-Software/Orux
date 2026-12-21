@@ -112,7 +112,7 @@ For example, a developer can record the following procedure after checking a bui
     "associations": ["Atlas build", "build Atlas", "Atlas CI"],
     "cue": "Run ./build.sh from the repository root to include generated sources.",
     "guidance": "Check the working directory and use the repository build script.",
-    "expectation": "The build regenerates the client before compilation.",
+    "expectation": "Direct builds failed with missing sources. The script regenerates the client before compilation.",
     "reconsiderWhen": "The repository changes its build entry point."
   }
 }
@@ -130,7 +130,9 @@ It checks the first 128 words of each situation.
 Use several phrases for different word orders.
 The schema accepts up to 16 phrases of 96 characters each.
 Keep the scope within 128 characters and the cue within 256 characters.
-A cue should convey the useful fact or action without another request.
+Use a short cue. Keep the verified action and its required arguments in the guidance.
+Explain the expected outcome. Include earlier failures and the successful alternative when evidence supports the comparison.
+State which changes would make the expectation unreliable.
 
 **Orient** checks the operator message and any explicit route objective.
 **Attend** checks the selected subject and objective.
@@ -142,7 +144,11 @@ Integration requests receive no personal reminders.
 The SQLite index uses the phrases supplied by the agent.
 Matching requires no embedding request or extra model call.
 Orux favours more matches, longer phrases, profile matches and recent revisions.
-It returns only the scope, cue, document ID and revision in `reminders`.
+Each reminder identifies the document, revision, scope and cue.
+A procedure reminder also includes `expectation` and `reconsiderWhen` when both fit.
+Orux omits both fields together under pressure. It never truncates a qualification.
+Factual cues keep their original format. Full guidance remains available through **Recall**.
+The agent can compare the expected consequences with the intended action before committing a [forecast](commitments.md#forecast-a-command-or-a-delegated-task).
 A reminder supplies evidence. It cannot execute a command or change permissions.
 
 Orux shares the existing recall count across automatic selections in one activation.

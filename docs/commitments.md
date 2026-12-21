@@ -119,6 +119,29 @@ Supply `key` for a scoped CLI delegation.
 For other forecasts, replace `target` with an exact `eventId`, `runId` or UTC `reviewAt`.
 These triggers work without Shell.
 
+When a personal procedure informs an action forecast, optionally include the exact revision in **Predict**.
+
+```json
+{
+  "id": "atlas-build-42",
+  "objective": "Build Atlas",
+  "criteria": "Client generation and compilation complete with exit code zero",
+  "prediction": "The repository script regenerates the missing sources and the build succeeds",
+  "confidence": 85,
+  "target": "shell",
+  "procedure": {"id": "REPLACE_WITH_DOCUMENT_ID", "revision": 2}
+}
+```
+
+Use a current, active procedure presented or read during this activation.
+The procedure must match the execution profile and have no active challenge.
+An invalid reference returns `procedure_unavailable`. Check the current evidence before submitting a new prediction.
+Omit the reference for independent predictions and event, run or time triggers.
+
+The forecast stores the reference without copying the procedure or granting edit rights.
+Inspect `promise.procedure` alongside the actual action and observation.
+The link records the agent's stated reasoning. It cannot prove which action the agent took.
+
 For the CLI, use one Shell call for the forecast and the action.
 Chain them with `&&` so a rejected forecast stops the action.
 Use a fresh prediction ID for each independent estimate.

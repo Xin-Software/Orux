@@ -387,14 +387,17 @@ The harness attributes serial model requests to execution receipts. Ambiguous re
 
 ### Isolate procedural memory behaviour
 
-The Luna procedural memory workflow uses paid inference. Configure the repository secret `ORUX_TESTING_OPENAI_KEY`.
-A manual run executes each experiment once on Host and once in MXC Sandbox.
+The procedural memory workflow uses paid inference. Configure the repository secret `ORUX_TESTING_OPENAI_KEY`.
+Select `gpt-6-luna` (default) or `gpt-6-sol` for a manual run.
+Orux uses the selected model for foreground requests, Discovery and clean controls.
+Each run executes each experiment once on Host and once in MXC Sandbox.
+Different models can run in parallel. The trials use independent random profiles.
 To run one experiment locally, set the same environment variable and select a profile and scenario.
 
 ```sh
 python3 tests/procedural_learning.py --profile host --scenario application
 python3 tests/procedural_learning.py --profile sandbox --scenario formation
-python3 tests/procedural_learning.py --profile host --scenario adaptation
+python3 tests/procedural_learning.py --profile host --scenario adaptation --model gpt-6-sol
 ```
 
 Each trial uses a fresh installation and a random profile.
@@ -422,6 +425,9 @@ The overall trial also requires successful learning stages, settlement and a fai
 
 Inspect `verify.beforeFirstShell` to see which reminders and recalled documents reached the first Shell proposal.
 The harness matches active Zephyr procedures by document ID and revision.
+Each matched reminder reports expectation delivery, profile presence in the expectation and availability of reconsideration conditions.
+The `verify.forecasts` list includes only forecasts attached to the first executed command.
+The `linked` flag records a citation of a matching procedure revision. A reminder or a citation alone cannot satisfy `applied`.
 The `factSources` list identifies messages containing the required profile before the first command.
 A matching procedure and a matching discovery can both supply the profile.
 The trace cannot establish which source influenced the model.

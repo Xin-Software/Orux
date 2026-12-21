@@ -21,6 +21,22 @@ internal sealed record BrainPromise(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ActionReference? Action { get; init; }
 
+    internal sealed record ProcedureReference(string Id, long Revision);
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProcedureReference? Procedure { get; init; }
+
+    private static ProcedureReference? ReadProcedure(JsonElement data)
+    {
+        if (!data.TryGetProperty("procedure", out JsonElement value))
+            return null;
+        Fields.Object(value, "id", "revision");
+        long revision = Fields.Number(value, "revision", 0);
+        if (revision == 0)
+            throw new ApiError(422, "invalid_procedure_revision");
+        return new(Fields.Key(Fields.Text(value, "id", 128)), revision);
+    }
+
     internal static BrainPromise Forecast(JsonElement data, string? call, string? key)
     {
         Fields.Object(
@@ -31,7 +47,8 @@ internal sealed record BrainPromise(
             "criteria",
             "prediction",
             "confidence",
-            "target"
+            "target",
+            "procedure"
         );
         string target = Fields.Text(data, "target", 16) ?? (key == null ? "shell" : "delegate");
         bool valid = target switch
@@ -57,6 +74,7 @@ internal sealed record BrainPromise(
         )
         {
             Action = new(call, key, target),
+            Procedure = ReadProcedure(data),
         };
     }
 
