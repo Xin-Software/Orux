@@ -46,6 +46,24 @@
             "type": "string",
             "description": "Only for a delegate request from the CLI. Omit for Shell predictions."
           },
+          "procedure": {
+            "type": "object",
+            "description": "For an action target only. Cite the exact reminder or recalled procedure revision that informs your forecast. Omit if unrelated.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "additionalProperties": false
+          },
           "eventId": {
             "type": "string"
           },

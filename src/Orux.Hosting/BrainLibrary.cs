@@ -148,6 +148,8 @@ internal sealed partial class BrainApi
             fields.Remove("search");
             fields.Remove("offset");
         }
+        if (id == "predict" && !prior.ContainsKey("procedure"))
+            fields.Remove("procedure");
         if (id == "explore" && !prior.ContainsKey("offset"))
             fields.Remove("offset");
     }

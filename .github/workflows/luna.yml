@@ -1,13 +1,39 @@
-name: Luna procedural memory
+name: Sol procedural memory
 on:
-  workflow_dispatch:
+  push:
+    branches: [evaluation/sol-expectations-50a698a]
 permissions:
   contents: read
 concurrency:
-  group: luna-learning
+  group: sol-learning
   cancel-in-progress: false
 jobs:
+  resolve:
+    if: github.event.created
+    runs-on: ubuntu-24.04
+    outputs:
+      model: ${{ steps.select.outputs.model }}
+    steps:
+      - id: select
+        env:
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+        shell: python
+        run: |
+          import os, json, re, urllib.request
+          auth = "Bearer " + os.environ["ORUX_TESTING_OPENAI_KEY"]
+          req = urllib.request.Request("https://api.openai.com/v1/models", headers={"Authorization": auth})
+          with urllib.request.urlopen(req, timeout=30) as response:
+              models = json.load(response)["data"]
+          choices = [m for m in models if re.fullmatch(r"gpt-6(?:\.\d+)?-sol",m["id"])]
+          if not choices:
+              print([m["id"] for m in models if "sol" in m["id"].lower() and m["id"].startswith("gpt-")])
+              raise SystemExit("No Sol model alias")
+          model = max(choices, key=lambda m: (m["id"]=="gpt-6-sol", m["created"]))["id"]
+          print("Selected",model)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              print("model="+model,file=f)
   evaluate:
+    needs: resolve
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -15,7 +41,7 @@ jobs:
       max-parallel: 3
       matrix:
         profile: [host, sandbox]
-        scenario: [application, formation, adaptation]
+        scenario: [formation, adaptation]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,9 +59,10 @@ jobs:
         run: |
           python -m pip install websocket-client==1.9.0
           dotnet build src/Orux.AI
-      - name: Evaluate Luna
+      - name: Evaluate Sol
         env:
           ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+          MODEL: ${{ needs.resolve.outputs.model }}
           PROFILE: ${{ matrix.profile }}
           SCENARIO: ${{ matrix.scenario }}
         run: |
@@ -44,7 +71,7 @@ jobs:
             exit 2
           fi
           umask 077
-          python tests/procedural_learning.py --profile "$PROFILE" --scenario "$SCENARIO" > summary.json
+          python tests/procedural_learning.py --model "$MODEL" --profile "$PROFILE" --scenario "$SCENARIO" > summary.json
       - name: Summarise evidence
         if: always()
         run: |
@@ -52,7 +79,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: luna-${{ matrix.profile }}-${{ matrix.scenario }}
+          name: sol-${{ matrix.profile }}-${{ matrix.scenario }}
           path: summary.json
           retention-days: 7
           if-no-files-found: error

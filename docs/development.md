@@ -422,6 +422,9 @@ The overall trial also requires successful learning stages, settlement and a fai
 
 Inspect `verify.beforeFirstShell` to see which reminders and recalled documents reached the first Shell proposal.
 The harness matches active Zephyr procedures by document ID and revision.
+Each matched reminder reports expectation delivery, profile presence in the expectation and availability of reconsideration conditions.
+The `verify.forecasts` list includes only forecasts attached to the first executed command.
+The `linked` flag records a citation of a matching procedure revision. A reminder or a citation alone cannot satisfy `applied`.
 The `factSources` list identifies messages containing the required profile before the first command.
 A matching procedure and a matching discovery can both supply the profile.
 The trace cannot establish which source influenced the model.
