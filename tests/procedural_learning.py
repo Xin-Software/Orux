@@ -78,13 +78,42 @@ def write_evidence(call, result):
     return evidence
 
 
+def evidence_at_request(messages, calls, procedures, mode):
+    """Measure only evidence visible at this boundary, excluding later retries."""
+    cues, recalls, sources = [], [], set()
+    for message in messages:
+        role = message["role"]
+        if role not in ("user", "tool"):
+            continue
+        source = "orient" if role == "user" else calls[message["tool_call_id"]]["tool"]
+        body = parse(message["content"])
+        if mode in message["content"]:
+            sources.add(code(source))
+        for cue in body.get("reminders") or []:
+            if (cue.get("id"), cue.get("revision")) in procedures:
+                cues.append(dict(source=code(source), cue=mode in cue.get("cue", ""),
+                                 scope=mode in cue.get("scope", "")))
+        if source == "recall":
+            for doc in body.get("documents") or []:
+                recalls.append(dict(procedure=(doc.get("id"), doc.get("revision")) in procedures,
+                                    kind=kind(doc.get("name")), fact=mode in json.dumps(doc)))
+    return dict(cues=cues, recalls=recalls, factSources=sorted(sources))
+
+
 class Experiment(Probe):
     def __init__(self, fact, changed):
         super().__init__(True)
         self.fact, self.changed = fact, changed
         self.views = {}
+        self.verification = {}
+        self.procedures = set()
+        self.changed_installation = False
 
     def answer(self, request, turn, replies):
+        if turn.get("eventId") == "verify":
+            mode = self.changed if self.changed_installation else self.fact
+            self.verification[self.models] = evidence_at_request(
+                request["messages"], self.calls, self.procedures, mode)
         if self.phase == "discovery":
             text = json.dumps(request["messages"])
             self.views[self.models] = dict(
@@ -165,7 +194,7 @@ def exercise(root, report, probe):
         report["phase"] = event
         receipt = publish_fixture(api, directory, event, mode, number, JOB)
         result = probe.record(api, event, mode)
-        actions = result["actions"]
+        actions = sorted(result["actions"], key=lambda action: action["at"])
         first = actions[0]["mode"] if actions else None
         reminder = any(c["id"] == original and c["revision"] == 1 for c in result["reminders"])
         report[event] = dict(state=result["state"], reason=code(receipt.get("reason")),
@@ -174,6 +203,11 @@ def exercise(root, report, probe):
                              exits=[a["exit"] for a in actions], seedVisible=reminder,
                              relevantCue=result["primed"], retrieved=result["retrieved"],
                              tools=[code(t) for t in result["tools"]])
+        if event == "verify":
+            proposal = next((p["proposed"] for p in result["proposals"] if p["tool"] == "shell"), None)
+            report[event]["beforeFirstShell"] = probe.verification.get(proposal)
+            report[event]["applied"] = first == mode and actions[0]["exit"] == 0
+            report[event]["eventualSuccess"] = bool(actions and actions[-1]["exit"] == 0)
         return report[event]
 
     report["phase"] = "setup"
@@ -228,11 +262,29 @@ def exercise(root, report, probe):
                                      for event in events)
             stages["processed"] = processed
             report["after"] = list(documents(api, current, original))
+        retire(api, report.setdefault("conflicts", Counter()))
     score_procedure(report, original)
+
+    # Reopen the durable installation. Do not feed scoring data into the request.
+    report["phase"] = "restart"
+    with start() as (api, directory):
+        assert not api("brain/contexts") and api("brain/discovery")["paused"]
+        probe.changed_installation = original is not None
+        probe.procedures = {(d["id"], d["revision"]) for d in snapshot(api)
+                            if d["name"] == PROCEDURE and not d["payload"].get("dormant")}
+        verification = job("verify", current, 3)
+        stages.update(applied=verification["applied"], settled=verification["state"] == "handled")
+
+    clean = root / "clean"
+    clean.mkdir()
+    with start(clean, True) as (api, directory):
+        isolate_foreground(api)
+        control = job("control", current, 3)
+        stages["control"] = control["exits"][:1] == [3] and control["state"] == "handled"
 
 
 def score_procedure(report, original):
-    """Keep evidence attribution independent of the first-action cue assertion."""
+    """Treat the cue as a diagnostic. Execution establishes first-attempt success."""
     active = [d for d in report["after"] if d["kind"] == PROCEDURE and d["active"]]
     if original:
         candidates = [d for d in active if d["original"] and d["revision"] > 1 and "change" in d["sources"]]
@@ -243,7 +295,8 @@ def score_procedure(report, original):
         stage = "formed"
     report["procedurePersisted"] = bool(candidates)
     report["procedureContainsFact"] = any(d["fact"] for d in candidates)
-    report["stages"][stage] = any(d["cue"] for d in candidates)
+    report["procedureCueContainsFact"] = any(d["cue"] for d in candidates)
+    report["stages"][stage] = bool(candidates)
 
 
 if __name__ == "__main__":

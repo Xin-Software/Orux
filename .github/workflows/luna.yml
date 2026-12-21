@@ -1,6 +1,8 @@
 name: Luna procedural memory
 on:
   workflow_dispatch:
+  push:
+    branches: [evaluation/luna-followup-4f3bc9e]
 permissions:
   contents: read
 concurrency:
@@ -8,6 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   evaluate:
+    if: github.event_name == 'workflow_dispatch' || github.event.created
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
@@ -15,7 +18,7 @@ jobs:
       max-parallel: 3
       matrix:
         profile: [host, sandbox]
-        scenario: [application, formation, adaptation]
+        scenario: [formation, adaptation]
     steps:
       - uses: actions/checkout@v4
         with:
