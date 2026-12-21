@@ -97,31 +97,33 @@ public sealed partial class RunStore
         r => (Id: r.GetString(0), Objective: r.GetString(1), State: r.GetString(2)),
         task,
         query
-    ).Select(t => new
-    {
-        t.Id,
-        t.Objective,
-        t.State,
-        estimates = writer.Rows(
-            """
-            WITH estimates AS (
-                SELECT seq,created,record FROM task_updates WHERE task=$0 AND
-                (json_extract(record,'$.tokens') IS NOT NULL
-                OR json_extract(record,'$.elapsedMinutes') IS NOT NULL)
-            )
-            SELECT seq,created,record FROM estimates
-            WHERE seq=(SELECT min(seq) FROM estimates)
-                OR seq IN (SELECT seq FROM estimates ORDER BY seq DESC LIMIT 3)
-            ORDER BY seq DESC
-            """,
-            r => new
-            {
-                revision = r.GetInt64(0),
-                at = r.GetInt64(1),
-                estimate = JsonNode.Parse(r.GetString(2)),
-            },
-            t.Id
-        ),
-        effort = ExperienceEffort(null, t.Id),
-    }).ToArray();
+    ).Select(
+        t => new
+        {
+            t.Id,
+            t.Objective,
+            t.State,
+            estimates = writer.Rows(
+                """
+                WITH estimates AS (
+                    SELECT seq,created,record FROM task_updates WHERE task=$0 AND
+                    (json_extract(record,'$.tokens') IS NOT NULL
+                    OR json_extract(record,'$.elapsedMinutes') IS NOT NULL)
+                )
+                SELECT seq,created,record FROM estimates
+                WHERE seq=(SELECT min(seq) FROM estimates)
+                    OR seq IN (SELECT seq FROM estimates ORDER BY seq DESC LIMIT 3)
+                ORDER BY seq DESC
+                """,
+                r => new
+                {
+                    revision = r.GetInt64(0),
+                    at = r.GetInt64(1),
+                    estimate = JsonNode.Parse(r.GetString(2)),
+                },
+                t.Id
+            ),
+            effort = ExperienceEffort(null, t.Id),
+        }
+    ).ToArray();
 }

@@ -65,14 +65,16 @@ public sealed partial class RunStore
             return new
             {
                 intake = "agent",
-                pending = cues.Select(c => new
-                {
-                    c.Origin,
-                    c.Subject,
-                    c.Reason,
-                    c.Review,
-                    effort = ExperienceEffort(c.Origin),
-                }).ToArray(),
+                pending = cues.Select(
+                    c => new
+                    {
+                        c.Origin,
+                        c.Subject,
+                        c.Reason,
+                        c.Review,
+                        effort = ExperienceEffort(c.Origin),
+                    }
+                ).ToArray(),
                 recentInvestigations = InvestigationCosts(),
                 deferred = writer.Rows(
                     """
