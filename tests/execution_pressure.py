@@ -128,13 +128,71 @@ def stuck(root):
     assert "without progress" in str(requests[-1])
 
 
+def progress(root):
+    """An unchanged polling command can observe changing outcomes."""
+    command = "echo step >> progress; wc -l < progress; exit 17"
+    _, results = exercise(root, [command] * 6)
+    assert [int(r["stdout"]) for r in results] == list(range(1, 7))
+
+
+def judgement(root):
+    """The model can inspect an unchanged failure and voluntarily change strategy."""
+    from weekly import configure
+
+    requests = []
+
+    def chat(request):
+        index = len(requests)
+        requests.append(request)
+        if not request.get("tools") or index == 7:
+            return dict(role="assistant", content="Finished")
+        if index in (4, 6):
+            answer = call("budget")
+        else:
+            command = "exit 17"
+            if index == 5:
+                latest = json.loads(request["messages"][-1]["content"])
+                receipts = json.loads(latest["value"])["progress"]["commands"]
+                if [r["exitCode"] for r in receipts] == [17] * 4:
+                    command = "exit 0"
+            answer = call("shell", command=command)
+        answer["tool_calls"][0]["id"] += str(index)
+        return answer
+
+    with provider(root, chat=chat, window=65536) as (config, _):
+        work = root / "project"
+        work.mkdir()
+        config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
+                      Brain__HostDirectory=str(work))
+        config = configure(root, config, tokens=None, gbp=None, operatingTokens=200000)
+        with host(root, True, configuration=config) as api:
+            api("brain/setup", profile="host", identity="Engineer", instructions="Test.", model="check")
+            api("brain/send", eventId="probe", conversationId="task", text="Test operation")
+            result = wait(api, "task", "probe")
+            assert len(requests) == 8 and requests[4].get("tools"), len(requests)
+            assert "identical" in str(requests[4])
+            before, after = [json.loads(json.loads(requests[i]["messages"][-1]["content"])["value"])
+                             for i in (5, 7)]
+            assert before["progress"]["runId"] == result["runId"]
+            assert before["progress"]["objective"] == "Test operation"
+            assert before["progress"]["environment"] == "host"
+            outcomes = before["progress"]["commands"]
+            assert len(set(o["callId"] for o in outcomes)) == 4
+            assert [o["exitCode"] for o in outcomes] == [17] * 4
+            assert after["progress"]["commands"][0]["exitCode"] == 0
+            assert after["operatingRemainingTokens"] < before["operatingRemainingTokens"]
+            assert after["progress"]["context"]["limit"] == 65536
+            assert after["progress"]["context"]["estimatedInput"] > 0
+
+
 def iterations(root):
     _, results = exercise(root, [f"echo {i}" for i in range(65)])
     assert [r["stdout"].strip() for r in results] == [str(i) for i in range(65)]
 
 
 if __name__ == "__main__":
-    for check in (rejected_batch, lambda p: development(p, "host"), limits, stuck, iterations,
+    for check in (judgement, rejected_batch, lambda p: development(p, "host"), limits, stuck,
+                  progress, iterations,
                   lambda p: development(p, "sandbox")):
         with tempfile.TemporaryDirectory() as folder:
             check(Path(folder))

@@ -177,7 +177,57 @@ def exhausted(root):
             assert len(messages) == 5 and api("brain/resources")["hourlyRequests"] == 3
 
 
+def inspect_pressure(root):
+    """Both layers can inspect their own work under runtime memory pressure."""
+    from discovery import until
+
+    probes = {}
+
+    def chat(request):
+        messages = request["messages"]
+        turn = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
+        if turn.get("eventId") == "question" and messages[-1]["role"] != "tool":
+            return call("attend", contextId="work")
+        if messages[-1].get("tool_call_id") == "call_attend":
+            return call("budget")
+        if messages[-1]["role"] == "tool":
+            value = json.loads(json.loads(messages[-1]["content"])["value"])
+            probes[turn["stage"]] = turn, value
+            return dict(role="assistant", content="Done")
+        if turn.get("eventId") == "routine":
+            return dict(role="assistant", content="OK")
+        return call("budget")
+
+    with provider(root, chat=chat, window=16384) as (config, messages):
+        config["DOTNET_GCHighMemPercent"] = "1"
+        with host(root, True, configuration=config) as api:
+            api("brain/setup", profile="none", model="check", identity="Atlas", instructions="Answer.")
+            api("brain/discovery-install")
+            assert send(api, "routine", "same", "Hi")["reply"] == "OK"
+            assert len(messages) == 1
+            api("brain/send", eventId="question", conversationId="work", text="Check", remember=True)
+            foreground = wait(api, "work", "question")
+            api("brain/discovery-control", action="resume")
+            until(lambda: api("brain/discovery")["items"][0]["state"] == "done")
+            assert len(messages) == 6
+            assert probes["operator"][1]["progress"]["runId"] == foreground["runId"]
+            for stage, layer in [("operator", "foreground"), ("discovery", "discovery")]:
+                turn, value = probes[stage]
+                assert value["progress"]["layer"] == layer
+                assert value["progress"]["environment"] == "none"
+                assert value["progress"]["context"]["limit"] == 16384
+                assert value["progress"]["usage"]["calls"] == (2 if layer == "foreground" else 1)
+                assert value["pressure"]["storage"]["allocatedPages"] > 0
+                assert value["runtime"]["processors"] > 0
+                memory = value["runtime"]["lastCollection"]
+                if memory and memory["loadBytes"] >= memory["highLoadBytes"] > 0:
+                    assert "memory" in turn["runtimePressure"]
+            assert not probes["discovery"][1]["progress"]["commands"]
+
+
 if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as directory:
+        inspect_pressure(Path(directory))
     with tempfile.TemporaryDirectory() as directory:
         exercise(Path(directory))
     with tempfile.TemporaryDirectory() as directory:

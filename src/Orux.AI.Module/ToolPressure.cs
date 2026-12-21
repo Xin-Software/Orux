@@ -22,7 +22,15 @@ internal static class ToolPressure
         if (brain.ToolBudgetSpent(run))
             reason = $"Tool allowance exhausted ({limits.Tools} admissions, zero remaining).";
         else if (limits.Weekly != null && RepeatedFailure(messages))
+        {
+            if (limits.Weekly.Operating)
+            {
+                options.Instructions += "\nFour identical calls returned the same failure. "
+                    + "Check progress and decide whether to change approach.";
+                return;
+            }
             reason = "Four identical tool calls failed without progress.";
+        }
         else
             return;
         options.Tools = null;

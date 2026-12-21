@@ -82,3 +82,29 @@ Orux reserves the polling worker for foreground execution on multi-worker deploy
 With one configured worker, installing Discovery enables one additional worker restricted to Discovery runs.
 Ordinary workflows retain their existing concurrency. The layers share host and provider resources.
 A provider with a single connection or a shared rate limit can still delay requests.
+
+## Inspect current work
+
+Both agent layers can call **Budget** without arguments.
+The call returns the shared allowance fields and a snapshot for the authenticated activation.
+It cannot select another run. Integration messages cannot use it.
+Use the designer to add the updated Budget revision to an existing workflow.
+
+| Field | Reading |
+| --- | --- |
+| `observedAt`, `secondsToReset` | Orux supplies UTC time and the remaining seconds when a weekly policy applies. |
+| `progress` | The ledger supplies the current objective, environment, run, elapsed seconds, usage and execution limits. |
+| `progress.commands` | The eight latest local Shell receipts show call IDs, times, status and available exit codes. |
+| `progress.children` | The eight latest direct workflow calls show execution IDs and live states. |
+| `progress.context` | The latest request shows estimated input and remaining tokens before generation. A missing window leaves remaining tokens unknown. |
+| `pressure` | SQLite reports queue counts, pending obligations, the earliest timed review and database page usage. |
+| `runtime` | .NET reports available processor count and its last memory load sample. Sample age can be unknown. |
+
+The memory signal concerns the runtime and its operating system. It cannot establish free memory inside a command sandbox.
+The database page ceiling does not measure free filesystem space.
+A high memory sample can add a short cue during orientation. This never schedules inference or denies work.
+Use **Investigate** with an authorised event and call ID for earlier evidence.
+Use the operator resource listing for detailed charge history. Avoid adding overlapping objective totals.
+
+With an operating allowance, identical failed calls produce a warning. The model can still investigate or change approach.
+Strict-only policies keep their previous tool cutoff. Operator restrictions continue to bind both policies.

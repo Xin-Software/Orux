@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Inspect the shared weekly inference allowance, outstanding reservations, uncertainty and UTC reset before expensive work. Read-only. No arguments.",
+    "description": "Inspect current objective, recent calls and exit codes, context estimate, runtime pressure, queues, commitments, weekly allowance, reservations, uncertainty and reset. Read-only. No arguments.",
     "input": {
       "type": "schema",
       "contract": {
