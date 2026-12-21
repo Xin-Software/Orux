@@ -11,8 +11,7 @@ internal sealed partial class RecordOperations
         JsonObject view = Object(store.ActivationView(item));
         string kind = store.StimulusKind(item);
         view["stage"] = kind;
-        if (store.BudgetCue() is { } cue)
-            view["allowance"] = cue;
+        AddPressureCues(view);
         if (kind == "operator")
         {
             if (settings.HistoryLimit > 0)
@@ -113,7 +112,7 @@ internal sealed partial class RecordOperations
         JsonObject request
     ) => method switch
     {
-        "budget" => Encode(store.WeeklyUsage()),
+        "budget" => InspectResources(item),
         "interest" => Encode(store.RequestInterest(item, request)),
         "signal" => Encode(store.Signal(item, request)),
         "explore" => Encode(store.Explore(run, item, request)),

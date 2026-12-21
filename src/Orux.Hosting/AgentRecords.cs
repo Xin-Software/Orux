@@ -100,8 +100,7 @@ internal sealed partial class RecordOperations(
             if (method is "discovery" or "history")
             {
                 JsonObject view = Object(Encode(store.DiscoveryView(item)));
-                if (store.BudgetCue() is { } cue)
-                    view["allowance"] = cue;
+                AddPressureCues(view);
                 return view.ToJsonString();
             }
         }
