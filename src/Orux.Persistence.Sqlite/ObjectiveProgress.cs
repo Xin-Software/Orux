@@ -41,6 +41,7 @@ public sealed partial class RunStore
                 ).SingleOrDefault(),
                 usage = accounting.UsageForRun(run, true),
                 cumulative = CumulativeProgress(item, discovery),
+                procedureEffort = ProcedureEffort(item),
                 limits = ExecutionPressure(run),
                 commands = RecentCommands(run),
                 children = writer.Rows(

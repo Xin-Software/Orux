@@ -104,6 +104,7 @@ internal sealed partial class RecordOperations(
                 string situation = $"{view["subject"]} {view["interest"]?["topic"]} "
                     + view["message"];
                 AddReminders(view, item, situation);
+                AddEffort(view, item);
                 return view.ToJsonString();
             }
         }
