@@ -128,7 +128,7 @@ public sealed partial class RunStore
             OfferDiscovery(new(item.EventId, "finding", document.Id, document.Revision));
     }
 
-    private void OfferExperience(BrainReceipt item, BrainDisposition disposition)
+    internal void OfferExperience(BrainReceipt item, BrainDisposition disposition)
     {
         if (disposition.State != "handled"
             || writer.Scalar("SELECT 1 FROM discovery_config") == null)
@@ -142,6 +142,8 @@ public sealed partial class RunStore
             return;
         if (writer.Scalar("SELECT 1 FROM focus_episodes WHERE event=$0", item.EventId) != null)
             QueueEpisode(item.EventId);
+        else if (FailedCommand(item))
+            OfferDiscovery(new(item.EventId, "experience", item.RunId!));
         writer.Exec(
             """
             UPDATE discovery_signals SET seen=$0
@@ -152,6 +154,15 @@ public sealed partial class RunStore
             item.RunId
         );
     }
+
+    // Preserve the operational receipt without inventing a subject or retaining the dialogue.
+    private bool FailedCommand(BrainReceipt item) => writer.Scalar(
+        """
+        SELECT 1 FROM local_calls c JOIN process_results p ON p.call=c.id
+        WHERE c.run=$0 AND c.tool='shell' AND p.exit_code!=0 LIMIT 1
+        """,
+        item.RunId
+    ) != null;
 
     // Combine up to four ordinary turns before admission. Never append to a claimed page.
     private void QueueEpisode(string origin)
@@ -211,8 +222,10 @@ public sealed partial class RunStore
 
     private string? DiscoveryOrigin(string eventId) => writer.Scalar(
         """
-        SELECT origin FROM discovery_items d JOIN focus_episodes e ON e.event=d.origin
-        WHERE d.id=$0 AND instr(origin,' ')=0
+        SELECT origin FROM discovery_items d JOIN brain_inbox b ON b.event=d.origin
+        LEFT JOIN focus_episodes e ON e.event=d.origin
+        WHERE d.id=$0 AND instr(origin,' ')=0 AND (e.event IS NOT NULL
+            OR (d.reason='experience' AND d.reference=b.run AND b.state='handled'))
         """,
         DiscoveryItem(eventId)
     ) as string;

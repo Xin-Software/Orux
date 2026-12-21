@@ -138,6 +138,21 @@ internal sealed partial class RecordOperations
                 return await Recall(item, settings, request, evidenceOrder, cancellation, true);
             return InvokeRecordTool(run, item, settings, method, request);
         }
+        catch (ApiError e) when (method == "encode" && e.Message is
+            "invalid_learning_shape" or "invalid_memory_payload" or "invalid_cue_definition"
+            or "invalid_associations" or "empty_memory_field")
+        {
+            return Encode(new
+            {
+                error = e.Message,
+                correction = "Choose finding, scope, uncertainty OR name, version, payload. "
+                    + "Do not mix these forms. For a procedure use the payload schema below. "
+                    + "For a revision include id and expectedRevision outside payload.",
+                procedureName = RunStore.ProcedureMemory,
+                procedureVersion = 1,
+                payloadSchema = RunStore.CueDefinition(RunStore.ProcedureMemory).Schema,
+            });
+        }
         catch (ApiError e) when (e.Message != "invalid_record_method")
         {
             return Encode(new { error = e.Message });
