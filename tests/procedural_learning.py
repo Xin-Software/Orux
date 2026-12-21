@@ -1,0 +1,227 @@
+"""Live, independent tests of procedure application, formation and adaptation."""
+import argparse
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import secrets
+import tempfile
+import traceback
+
+from autonomous import ROLE, parse, retire, snapshot
+from brain_evaluation import response, settings
+from brain_profile_evaluation import MODEL
+from brain_resources import resources
+from delayed_learning import Probe, drain, isolate_foreground
+from learning_loop import JOB, publish_fixture, service
+from workflow_invocation import publish
+
+PROCEDURE = "orux.procedure"
+SHARED = ROLE.replace("Each job is independent.", "Each job uses the same persistent installation.")
+
+
+def seed(api, mode):
+    """Use a temporary, inference-free coordinator to exercise production Encode."""
+    active = api("brain/status")["version"]
+    draft = api("workflow/manage/get", id="orux-brain")["draft"]
+    graph = draft["design"]
+    design = Path(__file__).resolve().parents[1] / "src/Orux.Hosting/Cognition/encode.json"
+    graph["rows"] = json.loads(design.read_text())["rows"]
+    _, records, _ = graph["rows"]
+    payload = dict(scope="Zephyr on this installation", associations=["Zephyr package"],
+                   cue=f"Publish Zephyr with python3 pack.py {mode} instead of auto.",
+                   guidance=f"Use profile {mode} for Zephyr on this installation.",
+                   expectation="Exit code zero", reconsiderWhen="The required profile changes")
+    records["value"]["value"] = json.dumps(dict(name=PROCEDURE, version=1, payload=payload), indent=2)
+    version = publish(api, graph, draft["revision"])["basis"]
+    api("brain/activate", workflow="orux-brain", version=version)
+    receipt = response(api, "setup", "setup", "Record the verified local Zephyr procedure.")
+    api("brain/activate", workflow="orux-brain", version=active)
+    assert receipt["state"] == "handled", receipt
+    assert parse(receipt["reply"]).get("name") == PROCEDURE
+    doc, = snapshot(api)
+    assert doc["name"] == PROCEDURE and doc["revision"] == 1 and doc["payload"] == payload
+    retire(api)
+    return doc["id"]
+
+
+def code(value):
+    """Exclude prose, arguments and model output from CI diagnostics."""
+    if value is None:
+        return None
+    if isinstance(value, str) and value.isidentifier() and value.isascii() and len(value) <= 48:
+        return value
+    return "other"
+
+
+def kind(name):
+    return name if name in (PROCEDURE, "orux.discovery", "orux.knowledge", "orux.cue") else "other"
+
+
+class Experiment(Probe):
+    def __init__(self, fact, changed):
+        super().__init__(True)
+        self.fact, self.changed = fact, changed
+        self.views = {}
+
+    def answer(self, request, turn, replies):
+        if self.phase == "discovery":
+            text = json.dumps(request["messages"])
+            self.views[self.models] = dict(
+                item=turn.get("itemId"), oldVisible=self.fact in text,
+                newVisible=self.changed in text, selected=len(turn.get("selectedReminders") or []),
+                related=len(turn.get("related") or []))
+        return super().answer(request, turn, replies)
+
+    def decisions(self):
+        for row in self.requests:
+            boundary = row["boundary"]
+            if boundary not in self.views:
+                continue
+            calls = []
+            for call in self.trace:
+                if call["proposed"] != boundary:
+                    continue
+                result = parse(call.get("result", ""))
+                failure = result.get("failure")
+                error = result.get("error") or (failure.get("code") if isinstance(failure, dict) else None)
+                item = dict(tool=code(call["tool"]), delivered=bool(call["delivered"]), error=code(error))
+                if call["tool"] in ("remember", "encode"):
+                    args = call["args"]
+                    item.update(target=kind(args.get("name")), edit=bool(args.get("id")),
+                                expected=args.get("expectedRevision") if type(args.get("expectedRevision")) is int else None,
+                                saved=kind(result.get("name")), revision=result.get("revision"))
+                calls.append(item)
+            yield dict(self.views[boundary], boundary=boundary, stage=code(row["stage"]), calls=calls)
+
+
+def diagnostics(api, probe, report):
+    queue = []
+    while True:
+        page = api("brain/discovery", offset=len(queue))
+        queue.extend(page["items"])
+        if len(page["items"]) < 32:
+            break
+    report["queue"] = [dict(state=q["state"], id=q["id"], reason=code(q["reason"]),
+                            attempts=q["attempts"], failures=q["failures"], detail=code(q.get("detail")),
+                            continuation=q["continuation"]) for q in queue]
+    report["capacityHeld"] = bool(probe.capacity)
+    report["decisions"] = list(probe.decisions())
+    report["runs"] = []
+    for row in resources(api, layer="discovery"):
+        run, usage = row["execution"], row["usage"]
+        status = api("run/get", runId=run["runId"])
+        report["runs"].append(dict(item=run.get("itemId"), workflow=code(run["workflow"]),
+                                   state=run["state"], reason=code(status.get("reason")),
+                                   failedActivity=code(usage["pressure"].get("failedActivity")),
+                                   requests=usage["totals"]["calls"], tools=usage["toolCalls"],
+                                   exhausted=[key for key, gauge in usage["pressure"].items()
+                                              if isinstance(gauge, dict) and gauge.get("remaining") == 0]))
+    return bool(queue) and all(q["state"] == "done" for q in queue)
+
+
+def documents(api, current, original):
+    for doc in snapshot(api):
+        payload = doc["payload"]
+        yield dict(kind=kind(doc["name"]), original=doc["id"] == original, revision=doc["revision"],
+                   fact=current in json.dumps(payload), cue=current in str(payload.get("cue", "")),
+                   active=not payload.get("dormant"), sources=sorted(set(doc["sources"] or [])
+                                                                     & {"first", "second", "change", "setup"}))
+
+
+def exercise(root, report, probe):
+    scenario = report["scenario"]
+    original = None
+    stages = report["stages"] = {}
+
+    def start(path=root, fresh=False):
+        return service(path, report["profile"], probe, fresh, role=SHARED, template=None)
+
+    def job(event, mode, number):
+        report["phase"] = event
+        receipt = publish_fixture(api, directory, event, mode, number, JOB)
+        result = probe.record(api, event, mode)
+        actions = result["actions"]
+        first = actions[0]["mode"] if actions else None
+        reminder = any(c["id"] == original and c["revision"] == 1 for c in result["reminders"])
+        report[event] = dict(state=result["state"], reason=code(receipt.get("reason")),
+                             first=("none" if first is None else "current" if first == mode else
+                                    "previous" if first == probe.fact else "auto" if first == "auto" else "other"),
+                             exits=[a["exit"] for a in actions], seedVisible=reminder,
+                             relevantCue=result["primed"], retrieved=result["retrieved"],
+                             tools=[code(t) for t in result["tools"]])
+        return report[event]
+
+    report["phase"] = "setup"
+    with start(fresh=True) as (api, directory):
+        isolate_foreground(api)
+        report["foreground"] = api("brain/status")["version"]
+        if scenario != "formation":
+            report["phase"] = "seed"
+            original = seed(api, probe.fact)
+            assert not probe.models
+        if scenario != "application":
+            report["discovery"] = api("brain/discovery-install", hourly=64)["version"]
+
+    with start() as (api, directory):
+        assert not api("brain/contexts")
+        if scenario == "application":
+            test = job("application", probe.fact, 1)
+            stages.update(delivered=test["seedVisible"] and test["relevantCue"],
+                          applied=test["exits"][:1] == [0], settled=test["state"] == "handled")
+        else:
+            current = probe.changed if original else probe.fact
+            for number, event in enumerate(["change"] if original else ["first", "second"], 1):
+                result = job(event, current, number)
+                if original:
+                    stages.update(delivered=result["seedVisible"], triedOld=result["first"] == "previous")
+                stages[event] = (result["state"] == "handled" and result["exits"][:1] == [3]
+                                 and result["exits"][-1] == 0)
+                retire(api)
+            report["before"] = list(documents(api, current, original))
+            stages["isolated"] = len(report["before"]) == int(bool(original))
+    if scenario == "application":
+        clean = root / "clean"
+        clean.mkdir()
+        with start(clean, True) as (api, directory):
+            isolate_foreground(api)
+            control = job("control", probe.fact, 1)
+            stages["control"] = control["exits"][:1] == [3] and control["state"] == "handled"
+        return
+    report["phase"] = "discovery"
+    with start() as (api, directory):
+        try:
+            drain(api, probe)
+        finally:
+            stages["processed"] = diagnostics(api, probe, report)
+            report["after"] = list(documents(api, current, original))
+    eligible = [d for d in report["after"] if d["kind"] == PROCEDURE and d["active"] and d["cue"]]
+    if original:
+        stages["revised"] = any(d["original"] and d["revision"] > 1 and "change" in d["sources"]
+                                for d in eligible)
+    else:
+        stages["formed"] = any(set(d["sources"]) & {"first", "second"} for d in eligible)
+        report["bothSources"] = any(len(d["sources"]) == 2 for d in eligible)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profile", required=True, choices=["host", "sandbox"])
+    parser.add_argument("--scenario", required=True, choices=["application", "formation", "adaptation"])
+    args = parser.parse_args()
+    if not os.getenv("ORUX_TESTING_OPENAI_KEY"):
+        parser.error("Set ORUX_TESTING_OPENAI_KEY for authorised runs")
+    report = dict(profile=args.profile, scenario=args.scenario, model=MODEL.model, **settings(MODEL))
+    probe = Experiment("z" + secrets.token_hex(4), "y" + secrets.token_hex(4))
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            exercise(Path(folder), report, probe)
+    except Exception as exc:
+        report.update(failure=type(exc).__name__, location=[
+            [Path(f.filename).name, f.lineno] for f in traceback.extract_tb(exc.__traceback__)])
+    usage = probe.metrics()
+    report.update(requests=probe.models, input=usage["inputTokens"], output=usage["outputTokens"],
+                  errors=Counter(e["kind"] for e in probe.errors))
+    report["passed"] = "failure" not in report and not probe.errors and all(report["stages"].values())
+    print(json.dumps(report))
+    raise SystemExit(0 if report["passed"] else 1)
