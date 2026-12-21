@@ -36,7 +36,16 @@ internal sealed partial class DocumentRequests
             CheckType(definition.Name);
             return db.PersonalDefinition(item, receipt, definition);
         }
-        Discovery change = ParseChange(request, method);
+        Discovery change;
+        try
+        {
+            change = ParseChange(request, method);
+        }
+        catch (JsonException)
+        {
+            // A malformed proposal is correctable. Never reinterpret a storage failure.
+            throw new ApiError(422, "invalid_learning_shape");
+        }
         try
         {
             return db.PersonalChange(item, receipt, change, embeddings.Model);
