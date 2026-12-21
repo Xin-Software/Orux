@@ -84,12 +84,12 @@ def drain(api, probe):
         while len(page) == 32:
             page = api("brain/discovery", offset=len(queue["items"]))["items"]
             queue["items"].extend(page)
-        if not any(q["state"] in ("pending", "running") for q in queue["items"]):
+        if not any(q["state"] in ("pending", "backlog", "running") for q in queue["items"]):
             break
         if not queue["budgetAvailable"] and not any(
                 q["state"] == "running" for q in queue["items"]):
             probe.capacity.append(dict(pending=[q["id"] for q in queue["items"]
-                                                if q["state"] == "pending"],
+                                                if q["state"] in ("pending", "backlog")],
                                        hourly=queue["hourly"],
                                        charged=api("brain/resources")["hourlyRequests"]))
             break

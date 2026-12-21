@@ -1,0 +1,58 @@
+name: Luna procedural memory
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: luna-learning
+  cancel-in-progress: false
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        profile: [host, sandbox]
+        scenario: [application, formation, adaptation]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare MXC
+        if: matrix.profile == 'sandbox'
+        run: bash .github/scripts/qualify-sandbox.sh
+      - name: Build Orux
+        run: |
+          python -m pip install websocket-client==1.9.0
+          dotnet build src/Orux.AI
+      - name: Evaluate Luna
+        env:
+          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
+          PROFILE: ${{ matrix.profile }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          if [[ -z "$ORUX_TESTING_OPENAI_KEY" ]]; then
+            echo "::error::Missing ORUX_TESTING_OPENAI_KEY"
+            exit 2
+          fi
+          umask 077
+          python tests/procedural_learning.py --profile "$PROFILE" --scenario "$SCENARIO" > summary.json
+      - name: Summarise evidence
+        if: always()
+        run: |
+          cat summary.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luna-${{ matrix.profile }}-${{ matrix.scenario }}
+          path: summary.json
+          retention-days: 7
+          if-no-files-found: error

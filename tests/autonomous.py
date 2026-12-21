@@ -12,6 +12,7 @@ import re
 import secrets
 import sys
 import tempfile
+import time
 
 from brain_evaluation import response, settings
 from brain_profile_evaluation import MODEL, decide
@@ -228,14 +229,26 @@ class Trace:
                     outputTokens=sum(u.get("output_tokens", u.get("completion_tokens", 0)) for u in self.usage))
 
 
-def retire(api):
-    for _ in range(8):
+def retire(api, conflicts=None):
+    """A forecast review can pin or revise a context just after the job settles."""
+    deadline = time.monotonic() + 120
+    while True:
         contexts = api("brain/contexts")
         if not contexts:
             return
+        if time.monotonic() >= deadline:
+            raise TimeoutError("context retirement")
         for context in contexts:
-            api("brain/compact", contextId=context["id"], expectedRevision=context["revision"])
-    assert not api("brain/contexts")
+            try:
+                api("brain/compact", contextId=context["id"], expectedRevision=context["revision"])
+            except ValueError as error:
+                reason = error.args[0].get("message") if isinstance(error.args[0], dict) else None
+                if reason not in ("context_active", "context_changed"):
+                    raise
+                if conflicts is not None:
+                    conflicts[reason] += 1
+                time.sleep(.5)
+                break
 
 
 def snapshot(api):
