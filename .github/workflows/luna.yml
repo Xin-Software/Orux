@@ -1,28 +1,23 @@
-name: Procedural memory
+name: Full brain evaluation
 on:
-  workflow_dispatch:
-    inputs:
-      model:
-        description: Model for foreground, Discovery and controls
-        type: choice
-        options: [gpt-6-luna, gpt-6-sol]
-        default: gpt-6-luna
-        required: true
+  push:
+    branches: [evaluation/full-brain-06c0101]
 permissions:
   contents: read
 concurrency:
-  group: procedural-learning-${{ inputs.model }}
+  group: full-brain-06c0101
   cancel-in-progress: false
 jobs:
   evaluate:
+    if: github.event.created
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 4
       matrix:
         profile: [host, sandbox]
-        scenario: [application, formation, adaptation]
+        model: [gpt-6-luna, gpt-6-sol]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,27 +35,26 @@ jobs:
         run: |
           python -m pip install websocket-client==1.9.0
           dotnet build src/Orux.AI
-      - name: Evaluate procedural memory
+      - name: Evaluate continuous work
         env:
           ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
-          MODEL: ${{ inputs.model }}
+          MODEL: ${{ matrix.model }}
           PROFILE: ${{ matrix.profile }}
-          SCENARIO: ${{ matrix.scenario }}
         run: |
           if [[ -z "$ORUX_TESTING_OPENAI_KEY" ]]; then
             echo "::error::Missing ORUX_TESTING_OPENAI_KEY"
             exit 2
           fi
           umask 077
-          python tests/procedural_learning.py --model "$MODEL" --profile "$PROFILE" --scenario "$SCENARIO" > summary.json
+          python tests/full_brain.py --model "$MODEL" --profile "$PROFILE" > summary.jsonl
       - name: Summarise evidence
         if: always()
         run: |
-          cat summary.json
+          tail -1 summary.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ inputs.model }}-${{ matrix.profile }}-${{ matrix.scenario }}
-          path: summary.json
+          name: ${{ matrix.model }}-${{ matrix.profile }}
+          path: summary.jsonl
           retention-days: 7
           if-no-files-found: error
