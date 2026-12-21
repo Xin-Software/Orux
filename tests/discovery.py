@@ -20,16 +20,18 @@ def until(check, timeout=40):
     raise AssertionError("Discovery did not make progress")
 
 
-def expected_friction(state, intake="automatic"):
+def expected_friction(state, intake="automatic", investigate=False):
     visits = []
 
     def chat(request):
         messages = request["messages"]
         turn = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
-        if turn.get("eventId") in ("assess", "after"):
+        if turn.get("eventId") in ("assess", "after") and messages[-1]["role"] != "tool":
             visits.append(turn["opportunities"]["pending"])
+            if investigate and turn["eventId"] == "assess":
+                return call("interest", topic="Earlier retry", motivation="Assess build delay")
         if turn["stage"] == "discovery":
-            if turn.get("reason") == "observation":
+            if turn.get("reason") == "observation" or investigate:
                 visits.append(turn)
             return dict(role="assistant", content="Done")
         if turn["stage"] == "prediction":
@@ -52,6 +54,12 @@ def expected_friction(state, intake="automatic"):
         api("brain/discovery-control", action="resume")
         if intake == "agent":
             send(api, "assess", "a", "Check status")
+            if investigate:
+                until(lambda: len(visits) == 2)
+                cue, = visits[1]["priorOpportunities"]
+                assert visits[1]["origin"] == "assess" and cue["origin"] == "build"
+                assert cue["review"] == "Repeated work" and cue["effort"]["reviewTokens"] == 16
+                return
             send(api, "after", "a", "Thanks")
             pending, after = visits
             cue, = pending
@@ -506,7 +514,9 @@ def opportunities(state):
 
 
 if __name__ == "__main__":
-    for scenario in (expected_friction, lambda p: expected_friction(p, "agent"), opportunities, exercise, continuation, saturated, speculative, capacity_wait, signals,
+    for scenario in (expected_friction, lambda p: expected_friction(p, "agent"),
+                     lambda p: expected_friction(p, "agent", True), opportunities, exercise,
+                     continuation, saturated, speculative, capacity_wait, signals,
                      forgotten, coalesce, defer_interest, lambda p: interrupted(p, False),
                      lambda p: interrupted(p, True)):
         with tempfile.TemporaryDirectory() as folder:

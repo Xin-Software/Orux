@@ -42,6 +42,38 @@ public sealed partial class RunStore
         item.EventId
     );
 
+    // The current event owns admission and spending. Earlier cues supply context only.
+    // Never grant access to an older transcript or tool invocation through a cue.
+    private void AttachOpportunities(string id, string run) => writer.Exec(
+        """
+        INSERT OR IGNORE INTO discovery_cues(item,origin,reason)
+        SELECT $0,origin,reason FROM opportunity_cues WHERE presented=$1 AND seen=0
+            AND NOT EXISTS(SELECT 1 FROM discovery_cues WHERE item=$0)
+        ORDER BY rowid LIMIT 2
+        """,
+        id,
+        run
+    );
+
+    private object PriorOpportunities(string id) => writer.Rows(
+        """
+        SELECT c.origin,c.reason,substr(b.reply,1,160),e.focus
+        FROM discovery_cues c LEFT JOIN brain_inbox b ON b.event=c.reason
+        LEFT JOIN focus_episodes e ON e.event=c.origin WHERE c.item=$0
+        """,
+        r => new OpportunityCue(r.GetString(0), r.GetString(1), Text(r, 2), Text(r, 3)),
+        id
+    ).Select(CueEvidence).ToArray();
+
+    private object CueEvidence(OpportunityCue cue) => new
+    {
+        cue.Origin,
+        cue.Subject,
+        cue.Reason,
+        cue.Review,
+        effort = ExperienceEffort(cue.Origin),
+    };
+
     internal object? Opportunities(BrainReceipt item) => writer.Write<object?>(
         () =>
         {
@@ -65,16 +97,7 @@ public sealed partial class RunStore
             return new
             {
                 intake = "agent",
-                pending = cues.Select(
-                    c => new
-                    {
-                        c.Origin,
-                        c.Subject,
-                        c.Reason,
-                        c.Review,
-                        effort = ExperienceEffort(c.Origin),
-                    }
-                ).ToArray(),
+                pending = cues.Select(CueEvidence).ToArray(),
                 recentInvestigations = InvestigationCosts(),
                 deferred = writer.Rows(
                     """

@@ -56,6 +56,9 @@ public sealed partial class RunStore
             UPDATE discovery_items SET state='discarded',interest=NULL
             WHERE state='staged' AND parent=NEW.id;
         END;
+        CREATE TABLE IF NOT EXISTS discovery_cues(
+            item TEXT NOT NULL,origin TEXT NOT NULL,reason TEXT NOT NULL,
+            PRIMARY KEY(item,origin)) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS discovery_members(
             event TEXT PRIMARY KEY REFERENCES focus_episodes(event),item TEXT NOT NULL
         );

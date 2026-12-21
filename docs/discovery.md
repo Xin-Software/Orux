@@ -68,6 +68,9 @@ Retention, compaction, findings, failed commands and forecast reviews do not ind
 The coordinator can assess current evidence during normal reasoning.
 Later operator turns can receive two outstanding cues about failures or reviews and costs from three recent investigations.
 A handled turn consumes the presented cues. The two most recent keyed deferrals can also appear for reconsideration.
+An explicit investigation receives the earlier cues shown to the requesting turn under `priorOpportunities`.
+Each cue identifies its own event and effort. Check its relevance to the investigation.
+The requesting turn keeps its own `originEffort`. These cues grant no additional transcript or tool access.
 Use Recall for earlier assessments. No separate model request is necessary to screen routine work.
 
 ## Automatic intake

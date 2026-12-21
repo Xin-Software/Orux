@@ -49,6 +49,7 @@ public sealed partial class RunStore
                 assessments = Assessments(""),
                 source.Origin,
                 originEffort = ExperienceEffort(source.Origin),
+                priorOpportunities = PriorOpportunities(source.Id),
                 source.Subject,
                 related = writer.Rows(
                     """
@@ -198,6 +199,8 @@ public sealed partial class RunStore
                         id,
                         parent
                     );
+                else if (AgentIntake())
+                    AttachOpportunities(id, item.RunId!);
                 return new { itemId = id };
             }
         );
