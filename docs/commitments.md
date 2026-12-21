@@ -181,7 +181,9 @@ Supply `id` alone for one record.
 
 The host checks handled messages and completed, failed or cancelled runs after restart.
 An exact match or the review time queues one review.
-Due reviews and reconsiderations precede operator messages. Operator messages precede other internal events and integrations.
+Operator messages and due reviews take precedence over other internal events and integrations.
+Orux groups consecutive inbox entries in fours. Reviews and reconsiderations precede operator messages within each group.
+A review can pass at most three earlier operator messages.
 Orux preserves arrival order within each class.
 After five minutes, waiting messages take precedence in arrival order to prevent starvation. Already running activations retain their execution.
 Inspect `held.reviewsAtRisk` through `brain/budget` when weekly operating capacity runs out.

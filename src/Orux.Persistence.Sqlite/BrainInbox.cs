@@ -101,14 +101,17 @@ public sealed partial class RunStore
             ).AsEnumerable().Reverse().ToArray();
     }
 
-    // Prioritise direct work and due reviews. Keep arrival order within each class.
+    // Reviews can pass at most three direct requests in the same arrival group.
     private const string NextQueuedEvent = $"""
-        SELECT event FROM brain_inbox WHERE state='queued'
-            AND reason IS NOT '{HeldReason}'
-        ORDER BY CASE WHEN unixepoch(created)<=unixepoch()-300 THEN 0 ELSE 1 END,
-            CASE WHEN unixepoch(created)<=unixepoch()-300 THEN seq END,
-            CASE WHEN event LIKE ' review %' OR event LIKE ' reconsider %' THEN 0
-            WHEN instr(event,' ')=0 THEN 1 WHEN event LIKE '@%' THEN 3 ELSE 2 END,seq LIMIT 1
+        SELECT event FROM (
+            SELECT seq,event,unixepoch(created)<=unixepoch()-300 AS aged,
+                CASE WHEN event LIKE ' review %' OR event LIKE ' reconsider %' THEN 0
+                    WHEN instr(event,' ')=0 THEN 1
+                    WHEN event LIKE '@%' THEN 3 ELSE 2 END AS priority
+            FROM brain_inbox WHERE state='queued' AND reason IS NOT '{HeldReason}'
+        )
+        ORDER BY aged DESC,CASE WHEN aged THEN seq END,
+            max(priority,1),(seq-1)/4,priority,seq LIMIT 1
         """;
 
     internal Submission? NextBrainActivation()
