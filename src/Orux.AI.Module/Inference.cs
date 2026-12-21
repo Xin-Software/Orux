@@ -22,6 +22,7 @@ internal sealed class GuardedClient(
     internal Action<ChatOptions, ChatMessage[]>? PrepareTools { get; set; }
     internal ExecutionPreviews? Previews { get; set; }
     internal JsonElement? ResponseSchema { get; set; }
+    internal bool CompactTools { get; set; }
     internal bool CompactHistory { get; set; }
     internal bool AuthoritativeContext { get; set; }
 
@@ -42,6 +43,7 @@ internal sealed class GuardedClient(
                 options,
                 AuthoritativeContext,
                 CompactHistory,
+                CompactTools,
                 ResponseSchema,
                 cancellationToken
             );
@@ -269,6 +271,7 @@ internal sealed class RequestAdmission(
         ChatOptions options,
         bool authoritative,
         bool compact,
+        bool compactTools,
         JsonElement? schema,
         CancellationToken cancellationToken
     )
@@ -287,7 +290,8 @@ internal sealed class RequestAdmission(
             contextBytes,
             inputCap,
             contextTokens,
-            outputCap == null ? 1 : output.Tokens ?? 1
+            outputCap == null ? 1 : output.Tokens ?? 1,
+            compactTools
         );
         int estimate = request.Prepare(
             ref history,
@@ -370,7 +374,8 @@ file sealed class RequestContext(
     int contextBytes,
     int? inputCap,
     int? contextTokens,
-    int outputCap
+    int outputCap,
+    bool compactTools = false
 )
 {
     internal static InvalidDataException TokenLimit(string message)
@@ -402,7 +407,7 @@ file sealed class RequestContext(
         var cost = RequestCost.Declarations(options, providerSchema);
         foreach (ChatMessage message in history)
             cost += RequestCost.Message(message);
-        if (compact)
+        if (compact || compactTools)
         {
             RequestCost before = cost;
             int count = history.Length;
@@ -410,7 +415,8 @@ file sealed class RequestContext(
                 history,
                 ref cost,
                 byteLimit,
-                Math.Min(inputCap ?? int.MaxValue, contextTokens - outputCap ?? int.MaxValue)
+                Math.Min(inputCap ?? int.MaxValue, contextTokens - outputCap ?? int.MaxValue),
+                compactTools
             );
             if (history.Length < count)
                 store.RecordCompaction(run, count - history.Length, before.Bytes, cost.Bytes);

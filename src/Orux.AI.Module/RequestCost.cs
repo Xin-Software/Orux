@@ -86,10 +86,48 @@ internal readonly record struct RequestCost(int Bytes, int Tokens)
         return tokens;
     }
 
-    // Only Managed Agent supplies history. A user message begins a turn
-    // including all its assistant calls and tool results. Keep the objective
-    // where possible and never discard the current turn.
-    internal static IEnumerable<Range> DroppableTurns(ChatMessage[] messages)
+    // A coordinator can make many calls within a single turn. Remove only complete
+    // older batches. Keep the user input, system messages and newest batch together.
+    private static IEnumerable<Range> Exchanges(ChatMessage[] messages)
+    {
+        int start = Array.FindLastIndex(messages, m => m.Role == ChatRole.User);
+        Range? prior = null;
+        for (int i = start + 1; i < messages.Length; i++)
+        {
+            if (messages[i].Role != ChatRole.Assistant)
+                continue;
+            int end = BatchEnd(messages, i);
+            if (end == i)
+                continue;
+            if (end < 0)
+                yield break;
+            if (prior.HasValue)
+                yield return prior.Value;
+            prior = i..end;
+        }
+    }
+
+    // A malformed or incomplete batch cannot be safely removed.
+    private static int BatchEnd(ChatMessage[] messages, int start)
+    {
+        HashSet<string> calls = messages[start].Contents.OfType<FunctionCallContent>()
+            .Select(c => c.CallId).ToHashSet(StringComparer.Ordinal);
+        if (calls.Count == 0)
+            return start;
+        int end = start + 1;
+        while (end < messages.Length && messages[end].Role == ChatRole.Tool)
+        {
+            foreach (FunctionResultContent result in
+                messages[end].Contents.OfType<FunctionResultContent>())
+                if (!calls.Remove(result.CallId))
+                    return -1;
+            end++;
+        }
+        return calls.Count == 0 ? end : -1;
+    }
+
+    // Ordinary history reduction keeps the current turn intact.
+    private static IEnumerable<Range> DroppableTurns(ChatMessage[] messages)
     {
         int[] starts = Enumerable
             .Range(0, messages.Length)
@@ -100,6 +138,9 @@ internal readonly record struct RequestCost(int Bytes, int Tokens)
         if (starts.Length > 1)
             yield return starts[0]..starts[1];
     }
+
+    internal static IEnumerable<Range> Removable(ChatMessage[] messages, bool compactTools) =>
+        compactTools ? Exchanges(messages) : DroppableTurns(messages);
 
     internal static ChatMessage[] Omit(ChatMessage[] messages, IEnumerable<Range> turns)
     {
@@ -114,13 +155,14 @@ internal readonly record struct RequestCost(int Bytes, int Tokens)
         ChatMessage[] messages,
         ref RequestCost cost,
         int bytes,
-        int tokens
+        int tokens,
+        bool compactTools
     )
     {
         if (cost.Bytes <= bytes && cost.Tokens <= tokens)
             return messages;
         List<Range> omitted = [];
-        foreach (Range turn in DroppableTurns(messages))
+        foreach (Range turn in Removable(messages, compactTools))
         {
             omitted.Add(turn);
             for (int j = turn.Start.Value; j < turn.End.Value; j++)

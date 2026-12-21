@@ -130,8 +130,16 @@ internal sealed partial class WorkflowModel(
         ChatClientAgent agent,
         AgentSession session,
         string run,
-        CancellationToken token
-    ) => AgentHistory.Serialize(agent, session, run, accounting, token);
+        CancellationToken token,
+        bool compactTools = false
+    ) => AgentHistory.Serialize(
+        agent,
+        session,
+        run,
+        accounting,
+        compactTools,
+        token
+    );
 
     internal void SaveAgentSession(
         WorkflowRow row,
@@ -298,6 +306,7 @@ file static class AgentHistory
         AgentSession session,
         string run,
         IResourceAccounting accounting,
+        bool compactTools,
         CancellationToken token
     )
     {
@@ -310,7 +319,7 @@ file static class AgentHistory
             // The SDK's checkpoint encoding differs from the request encoding.
             // Search only on overflow, using the SDK as the size authority.
             ChatMessage[] messages = provider.GetMessages(session).ToArray();
-            Range[] turns = RequestCost.DroppableTurns(messages).ToArray();
+            Range[] turns = RequestCost.Removable(messages, compactTools).ToArray();
             int low = 1,
                 high = turns.Length,
                 omitted = 0;

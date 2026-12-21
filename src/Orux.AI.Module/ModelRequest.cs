@@ -23,8 +23,11 @@ public abstract partial class CallableModelActivity
         List<AITool> tools = ModelTools.Bind(row, c, catalog, resources, model, run);
         ModelTools.AddSkills(tools, c);
         if (row.Kind == "Managed Agent" && resources is IBrainGuidance brain)
+        {
+            client.CompactTools = brain.InstructionsFor(run) != null;
             client.PrepareTools = (options, history) =>
                 ToolPressure.Apply(brain, run, catalog.Limits, options, history);
+        }
         IReadOnlyList<ChatMessage> response;
         string? checkpoint = null;
         if (row.Kind == "Intelligent Dispatch")
@@ -77,9 +80,10 @@ public abstract partial class CallableModelActivity
             response = turn.Messages.ToArray();
             checkpoint = await model.SerializeAgentSession(
                 agent,
-                    session,
+                session,
                 run,
-                OperationTokens.Token(c)
+                OperationTokens.Token(c),
+                client.CompactTools
             );
         }
         if (

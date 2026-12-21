@@ -11,12 +11,14 @@ from discovery import until
 from workflow_invocation import host
 
 
-def exercise(root, commands, profile="host", **limits):
+def exercise(root, commands, profile="host", window=65536, operating=None, timeout=40, **limits):
     work = root / "work"
     work.mkdir()
     policy = root / "limits.json"
     weekly = dict(tokens=10000000, models=[
         dict(provider="openai", model="check", inputBound=65536, outputBound=8192)])
+    if operating is not None:
+        weekly["operatingTokens"] = operating
     policy.write_text(json.dumps(dict(weekly=weekly, **limits)))
     requests, observations = [], []
 
@@ -31,7 +33,7 @@ def exercise(root, commands, profile="host", **limits):
         answer["tool_calls"][0]["id"] += str(index)
         return answer
 
-    with provider(root, chat=chat, window=65536) as (config, _):
+    with provider(root, chat=chat, window=window) as (config, _):
         config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
                       Brain__HostDirectory=str(work), ORUX_LIMITS=str(policy))
         with host(root, True, configuration=config) as api:
@@ -41,7 +43,7 @@ def exercise(root, commands, profile="host", **limits):
                 item, = api("brain/history", conversationId="task")
                 if item["state"] not in ("queued", "running"):
                     return item
-            receipt = until(completed)
+            receipt = until(completed, timeout)
             run = receipt["runId"]
             assert receipt["state"] == "handled", (len(requests), receipt, api("run/get", runId=run))
             assert receipt["reply"] == "Review complete"
@@ -186,8 +188,28 @@ def judgement(root):
 
 
 def iterations(root):
-    _, results = exercise(root, [f"echo {i}" for i in range(65)])
+    requests, results = exercise(root, [f"echo {i}" for i in range(65)], window=8192, operating=100)
+    for i, request in enumerate(requests):
+        messages = request["messages"]
+        assert "Fix, test and review." in str(messages)
+        proposed = [c["id"] for m in messages for c in m.get("tool_calls", [])]
+        received = [m["tool_call_id"] for m in messages if m["role"] == "tool"]
+        assert proposed == received
+        if i:
+            assert json.loads(messages[-1]["content"])["stdout"].strip() == str(i-1)
+    assert 0 < len(received) < 65
     assert [r["stdout"].strip() for r in results] == [str(i) for i in range(65)]
+
+
+def long_build(root):
+    """Check each compiled module and the final aggregate across request reductions."""
+    commands = [f"echo 'value={i}' >m{i}.py && python3 -m py_compile m{i}.py && echo {i}"
+                for i in range(200)]
+    commands.append("""python3 -c 'import importlib,sys; sys.path.insert(0,"."); print(sum(importlib.import_module("m"+str(i)).value for i in range(200)))'""")
+    requests, observations = exercise(root, commands, operating=1000, timeout=240)
+    assert len(requests) == 202
+    assert all(o["exitCode"] == 0 for o in observations)
+    assert [o["stdout"].strip() for o in observations] == [str(i) for i in range(200)] + ["19900"]
 
 
 def interrupted(root, profile):
@@ -287,6 +309,13 @@ def interrupted(root, profile):
 
 
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--long-build", action="store_true")
+    if parser.parse_args().long_build:
+        with tempfile.TemporaryDirectory() as folder:
+            long_build(Path(folder))
+        raise SystemExit(0)
     for profile in ("host", "sandbox"):
         with tempfile.TemporaryDirectory() as folder:
             interrupted(Path(folder), profile)
