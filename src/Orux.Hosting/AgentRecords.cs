@@ -282,7 +282,10 @@ internal sealed partial class RecordOperations(
                 WorkflowDesign.Json
             );
         if (retrieve && settings.RecallLimit > 0)
-            evidence["assessments"] = JsonSerializer.SerializeToNode(store.FindAssessments(query));
+            evidence["assessments"] = JsonSerializer.SerializeToNode(
+                store.FindAssessments(query),
+                JsonSerializerOptions.Web
+            );
         string result = evidence.ToJsonString();
         store.RecordRecall(item, result, sources);
         return result;

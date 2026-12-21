@@ -481,7 +481,17 @@ Orux meters ordinary requests automatically. Use **Task** when an outcome warran
 Describe the responsibility and acceptance conditions in the objective. Leave implementation planning to the agent doing the work.
 A task record grants no authority and schedules no work.
 
-Search by part of an objective before estimating. The tool returns up to four recently updated matches.
+Search by part of an objective before estimating. The tool returns up to four recently updated tracked tasks.
+A text search can also return a separate `comparableEffort` summary. It does not create or link a task.
+The coordinator receives this summary automatically when relevant history and space are available.
+Use estimates before choosing between alternatives, committing work, delegating or deciding how much to investigate.
+
+Orux compares words in recent handled operator requests from the same execution profile.
+It scans up to 256 requests and samples up to 24 matches. It excludes the current request and unsettled usage.
+The summary includes implicit work even when the agent did not create a task. It contains no earlier messages.
+Disable recall to omit these comparisons. A match does not prove the workloads are equivalent.
+Medians cover foreground work and descendants. A nonzero exit can be an informative probe.
+A handled request does not guarantee delivery. Compare costs with actual outcomes before changing a procedure.
 Use an ID alone to read one task. Reads do not charge the current request to that task.
 
 ```json

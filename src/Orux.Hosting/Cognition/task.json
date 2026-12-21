@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Search objective history with search or read by id. Track substantial responsibilities across turns by supplying id and state open, completed or abandoned. Give objective on creation. One task per stimulus. Optional estimates cover total tokens and elapsedMinutes. Use basis for confidence and assumptions. Revise as evidence changes.",
+    "description": "Search past objectives and comparable request costs with search, or read one tracked task by id. Track substantial responsibilities across turns by supplying id and state open, completed or abandoned. Give objective on creation. One task per stimulus. Estimate total tokens and elapsedMinutes when choosing work, committing or allocating effort. Use basis for confidence and assumptions. Revise as evidence changes.",
     "input": {
       "type": "schema",
       "contract": {

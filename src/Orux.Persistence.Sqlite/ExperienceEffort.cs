@@ -6,7 +6,22 @@ public sealed partial class RunStore
 {
     // Follow only the selected event's execution trees. A retry, review or investigation
     // may still be running. The post-failure count is a subset, not an additional charge.
-    private object ExperienceEffort(string? origin, string? task = null) =>
+    private sealed record Effort
+    {
+        public long Commands { get; init; }
+        public long NonzeroExits { get; init; }
+        public long Unsettled { get; init; }
+        public long InputTokens { get; init; }
+        public long OutputTokens { get; init; }
+        public long AfterFirstFailureTokens { get; init; }
+        public long ReviewTokens { get; init; }
+        public long DiscoveryTokens { get; init; }
+        public double ElapsedSeconds { get; init; }
+        public double ExecutionSpanSeconds { get; init; }
+        public long Stimuli { get; init; }
+    }
+
+    private Effort ExperienceEffort(string? origin, string? task = null) =>
         writer.Rows(
         """
         WITH RECURSIVE events(event) AS (
@@ -53,19 +68,19 @@ public sealed partial class RunStore
             (SELECT count(*) FROM events)
         FROM usage
         """,
-        row => new
+        row => new Effort
         {
-            commands = row.GetInt64(0),
-            nonzeroExits = row.GetInt64(1),
-            unsettled = row.GetInt64(2),
-            inputTokens = row.GetInt64(3),
-            outputTokens = row.GetInt64(4),
-            afterFirstFailureTokens = row.GetInt64(5),
-            reviewTokens = row.GetInt64(6),
-            discoveryTokens = row.GetInt64(7),
-            elapsedSeconds = row.GetDouble(8),
-            executionSpanSeconds = row.GetDouble(9),
-            stimuli = row.GetInt64(10),
+            Commands = row.GetInt64(0),
+            NonzeroExits = row.GetInt64(1),
+            Unsettled = row.GetInt64(2),
+            InputTokens = row.GetInt64(3),
+            OutputTokens = row.GetInt64(4),
+            AfterFirstFailureTokens = row.GetInt64(5),
+            ReviewTokens = row.GetInt64(6),
+            DiscoveryTokens = row.GetInt64(7),
+            ElapsedSeconds = row.GetDouble(8),
+            ExecutionSpanSeconds = row.GetDouble(9),
+            Stimuli = row.GetInt64(10),
         },
         origin,
         ReviewPrefix,

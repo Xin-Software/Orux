@@ -235,8 +235,8 @@ def tool_budget(state):
         api("brain/setup", identity="Atlas", instructions="Review work.", model="check")
         item = send(api, "budget", "a", "Review")
         assert item["reply"] == "No more calls", item
-        assert len(requests) == 9 and not requests[-1].get("tools")
-        assert len(api("execution/tools", executionId=item["runId"])["items"]) == 8
+        assert len(requests) == 10 and requests[8].get("tools")
+        assert len(api("execution/tools", executionId=item["runId"])["items"]) == 9
 
 
 def evaluation_integrity():

@@ -304,7 +304,7 @@ def final_command(root):
             return dict(role="assistant", content="Complete")
 
     probe = Probe()
-    with service(root, "host", probe, True, template=None) as (api, _):
+    with service(root, "host", probe, True, template=None, policy=dict(tools=8)) as (api, _):
         receipt = send(api, "last", "Inspect")
         assert receipt["reply"] == "Complete"
         assert len(probe.requests) == 9

@@ -13,6 +13,7 @@ from workflow_invocation import host
 def check(root):
     observed = {}
     work = {
+        "repeat": ("task", dict(search="release bundle")),
         "negative": ("task", dict(id="hook", state="open", tokens=-1)),
         "rename": ("task", dict(id="hook", state="open", objective="Different work")),
         "first": ("task", dict(id="hook", objective="Deliver webhook", state="open",
@@ -45,10 +46,16 @@ def check(root):
             api("brain/setup", model="check", identity="Atlas", instructions="Answer.")
             assert api("brain/discovery-install")["intake"] == "agent"
             send(api, "first", "a", "Handle the integration")
-            send(api, "routine", "a", "Release")
+            send(api, "routine", "a", "Release bundle 1")
             assert not api("brain/discovery")["items"]
         with host(root, True, configuration=config) as api:
+            send(api, "repeat", "new", "Release bundle 2")
+            comparable = observed["repeat_view"]["comparableEffort"]
+            assert comparable["requests"] == 1 and comparable["medianWorkTokens"] == 32
+            match, = json.loads(json.loads(observed["repeat"])["value"])
+            assert match["comparableEffort"] == comparable
             send(api, "negative", "a", "Invalid estimate")
+            assert "comparableEffort" not in observed["negative_view"]
             assert "invalid_task" in observed["negative"], observed
             send(api, "rename", "b", "Conflict")
             assert "objective_conflict" in observed["rename"], observed

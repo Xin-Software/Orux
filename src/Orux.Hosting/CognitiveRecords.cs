@@ -56,6 +56,7 @@ internal sealed partial class RecordOperations
                 );
             AddReminders(view, item, situation);
             AddEffort(view, item);
+            AddComparison(view, item, situation);
         }
         return view.ToJsonString();
     }
@@ -71,6 +72,18 @@ internal sealed partial class RecordOperations
         return page.ToJsonString();
     }
 
+    private void AddComparison(JsonObject view, BrainReceipt item, string situation)
+    {
+        object? sample = store.ComparableEffort(item, situation);
+        int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
+        if (sample != null && Capacity.SerializedSize(view)
+            + Capacity.SerializedSize(sample) + 32 <= limit)
+            view["comparableEffort"] = JsonSerializer.SerializeToNode(
+                sample,
+                JsonSerializerOptions.Web
+            );
+    }
+
     private void AddEffort(JsonObject view, BrainReceipt item)
     {
         if (view["reminders"] == null)
@@ -79,7 +92,10 @@ internal sealed partial class RecordOperations
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
         if (samples.Length > 0 && Capacity.SerializedSize(view)
             + Capacity.SerializedSize(samples) + 32 <= limit)
-            view["procedureEffort"] = JsonSerializer.SerializeToNode(samples);
+            view["procedureEffort"] = JsonSerializer.SerializeToNode(
+                samples,
+                JsonSerializerOptions.Web
+            );
     }
 
     private void AddReminders(JsonObject view, BrainReceipt item, string situation)

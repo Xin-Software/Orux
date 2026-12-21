@@ -17,7 +17,7 @@ public sealed record ExecutionLimits(
     int? CumulativeInput = null,
     int? CumulativeOutput = null,
     int Activities = 128,
-    int Tools = 8,
+    int Tools = 64,
     int RunAgeSeconds = 3600,
     int ProviderSeconds = 30,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

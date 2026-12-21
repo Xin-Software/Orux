@@ -39,7 +39,13 @@ def check(path, surcharge):
         assert effort["commands"] == 2 and effort["nonzeroExits"] == 1, effort
         assert effort["afterFirstFailureTokens"] == 32 + surcharge, effort
         assert effort["inputTokens"] == 40 + surcharge and effort["outputTokens"] == 24
-    assert sum(t["inputs"] + t["outputs"] for t in totals(path)) == 80 + surcharge
+        api("brain/discovery-control", action="pause")
+        repeat = observe(api, probe, "again", "z123", 2, directory, None)
+        assert repeat["exits"] == [3, 0], repeat
+        comparison = probe.comparisons_seen["again"]
+        assert comparison["runsWithNonzeroExit"] == 1
+        assert comparison["medianNonzeroTokens"] == 64 + surcharge, comparison
+    assert sum(t["inputs"] + t["outputs"] for t in totals(path)) == 144 + 2 * surcharge
 
 
 if __name__ == "__main__":

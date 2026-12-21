@@ -18,8 +18,7 @@ from learning_loop import service
 from procedural_learning import SHARED
 
 POLICY = dict(weekly=dict(operatingTokens=60_000_000, models=[
-    dict(provider="openai", model="check", inputBound=8_100_000, outputBound=8192)]),
-    calls=12, tools=8, activities=128)
+    dict(provider="openai", model="check", inputBound=8_100_000, outputBound=8192)]))
 
 
 class Meter(Trace):
@@ -29,6 +28,7 @@ class Meter(Trace):
         self.failures = set()
         self.local = threading.local()
         self.seen = {}
+        self.comparisons_seen = {}
         self.lock = threading.Lock()
 
     def answer(self, request, turn, replies):
@@ -61,6 +61,8 @@ class Meter(Trace):
         messages = request["messages"]
         turn = parse(next(m["content"] for m in reversed(messages) if m["role"] == "user"))
         key = turn.get("eventId") if turn.get("stage") == "operator" else turn.get("itemId")
+        if key and turn.get("comparableEffort"):
+            self.comparisons_seen[key] = turn["comparableEffort"]
         if key and (turn.get("procedureEffort") or turn.get("originEffort")):
             self.seen[key] = dict(origin=turn.get("origin"), samples=turn.get("procedureEffort"),
                                   effort=turn.get("originEffort"))
@@ -118,6 +120,8 @@ def exercise(path, args, report):
     report.update(input=metrics["inputTokens"], output=metrics["outputTokens"],
                   requests=probe.models, errors=Counter(e["kind"] for e in probe.errors),
                   synthetic=len(probe.failures) * args.surcharge, receipts=len(probe.failures),
+                  comparisons=probe.comparisons_seen,
+                  taskCalls=[e for e in probe.trace if e["tool"] == "task"],
                   seen=probe.seen, history=history(path), reviews=reviews(path), totals=totals(path))
     assert len(probe.failures) == sum(j["exits"].count(3) for j in report["jobs"])
     assert sum(t["inputs"] + t["outputs"] for t in report["totals"]) == (
@@ -134,6 +138,8 @@ def summary(data):
                 first=Counter(j["first"] for j in data["jobs"]),
                 success=sum(j["exits"][-1:] == [0] for j in data["jobs"]),
                 states=Counter(j["state"] for j in data["jobs"]), decisions=counts,
+                overEight=sum(len(j["tools"]) > 8 for j in data["jobs"]),
+                comparisons=len(data.get("comparisons", {})), taskCalls=len(data.get("taskCalls", [])),
                 queue=data.get("queue"), usage=tokens, updates=len(data.get("taskUpdates", [])),
                 errors=data.get("errors"), failures=data.get("receipts"),
                 revisions=len(data.get("history", [])), requests=data.get("requests"))

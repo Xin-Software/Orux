@@ -31,7 +31,7 @@ public sealed partial class RunStore
                     throw new ApiError(409, "brain_changed");
                 string? id = (string?)request["id"];
                 if (id == null)
-                    return TaskSamples((string?)request["search"] ?? "", null);
+                    return SearchTasks(item, (string?)request["search"] ?? "");
                 string task = Fields.Key(id);
                 if (request.Count > 1)
                     TrackTask(item, task, request);
@@ -83,7 +83,7 @@ public sealed partial class RunStore
         );
     }
 
-    private object TaskSamples(string query, string? task) => writer.Rows(
+    private object[] TaskSamples(string query, string? task) => writer.Rows(
         """
         WITH first AS (
             SELECT task,min(seq) AS start,max(seq) AS latest FROM task_updates
