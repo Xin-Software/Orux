@@ -284,6 +284,7 @@ internal sealed partial class SqliteAccounting(
             Setting("provider"),
             Setting("model")
         );
+        RecordWindow(run, visit, id, output);
         if (tariff != null)
             writer.Exec(
                 "INSERT INTO weekly_charges(attempt,period,price,ri,ro) VALUES($0,$1,$2,$3,$4)",

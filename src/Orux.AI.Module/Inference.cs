@@ -302,7 +302,7 @@ internal sealed class RequestAdmission(
         if (remaining < model.MaxOutputTokens || model.MaxOutputTokens == null)
             output = output.Narrow(remaining, "context");
         ModelReservation reserved = Reserve(
-            output,
+            output with { Context = (estimate, contextTokens) },
             reservation,
             ModelEvidence.Prompt(history, options)
         );
