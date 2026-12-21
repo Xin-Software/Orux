@@ -160,7 +160,8 @@ public sealed partial class RunStore
             CASE WHEN length(i.reply)<=1024 THEN i.reply
                 ELSE substr(i.reply,1,512)||'…'||substr(i.reply,-512) END,
             json_extract(p.proposal,'$.prediction'),p.evaluation,
-            substr(p.observation,1,256),json_extract(p.proposal,'$.confidence')
+            substr(p.observation,1,256),json_extract(p.proposal,'$.confidence'),
+            json_extract(p.proposal,'$.desiredOutcome')
         FROM focus_episodes e JOIN brain_inbox i USING(event)
         LEFT JOIN brain_promises p ON p.id=e.event AND EXISTS(
             SELECT 1 FROM brain_origins WHERE run=p.source AND event=e.event)
@@ -178,6 +179,7 @@ public sealed partial class RunStore
             evaluation = Text(row, 6),
             observation = Text(row, 7),
             confidence = row.IsDBNull(8) ? (long?)null : row.GetInt64(8),
+            desiredOutcome = Text(row, 9),
             expectations = RelatedPredictions(row.GetString(0)),
         },
         id
@@ -187,7 +189,7 @@ public sealed partial class RunStore
     private object RelatedPredictions(string eventId) => writer.Rows(
         """
         SELECT id,json_extract(proposal,'$.prediction'),json_extract(proposal,'$.confidence'),
-            evaluation,substr(observation,1,256)
+            evaluation,substr(observation,1,256),json_extract(proposal,'$.desiredOutcome')
         FROM brain_promises p JOIN brain_origins o ON o.run=p.source
         WHERE o.event=$0 AND p.id!=$0 AND json_extract(proposal,'$.prediction') IS NOT NULL
         ORDER BY p.rowid LIMIT 16
@@ -199,6 +201,7 @@ public sealed partial class RunStore
             confidence = row.GetInt64(2),
             evaluation = Text(row, 3),
             observation = Text(row, 4),
+            desiredOutcome = Text(row, 5),
         },
         eventId
     );
