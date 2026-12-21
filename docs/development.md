@@ -398,6 +398,10 @@ python3 tests/procedural_learning.py --profile host --scenario adaptation
 ```
 
 Each trial uses a fresh installation and a random profile.
+The procedural suite advertises a 32,768-token evaluation window. This is a test setting, not a measured provider maximum.
+Use `--window 8192` to reproduce the earlier constraint. Other suites retain their existing defaults.
+Compare runs with the same window. The newest complete tool exchange and the current stimulus must fit together.
+Each run records the configured window. Resource refusals report the requested amount, limit and unit.
 The foreground cannot write personal lessons. Discovery starts paused.
 A temporary coordinator uses Encode to seed a procedure without inference.
 The harness restores the tested coordinator and restarts Orux before the job.
@@ -411,10 +415,11 @@ The harness restores the tested coordinator and restarts Orux before the job.
 Read the stage flags separately. A failed prerequisite can invalidate a downstream comparison.
 The formation and adaptation checks inspect active procedures in Zephyr search results.
 They check the profile in the cue and the source events. They cannot establish semantic correctness or later use.
-The `bothSources` flag distinguishes combined evidence from a single source.
+Check `procedurePersisted` and `procedureContainsFact` separately from the cue assertion.
+The `bothSources` flag reports combined formation evidence even if the cue omits the profile.
 
 Inspect the JSON summary even when a job fails.
-Check `experienceQueued` before evaluating Discovery. A job can succeed without retaining a subject.
+Check `experienceQueued` before evaluating Discovery. A failed command can now supply operational evidence without a retained subject.
 Match queue IDs to Discovery decisions and execution records.
 For procedure writes, inspect missing fields, unexpected field counts and value types.
 Visibility means the request contained the profile. It does not establish that the model understood it.

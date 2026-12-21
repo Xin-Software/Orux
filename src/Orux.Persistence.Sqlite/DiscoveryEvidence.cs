@@ -16,7 +16,9 @@ public sealed partial class RunStore
                 SELECT d.id,d.origin,d.reason,d.subject,d.reference,d.revision,d.parent,d.interest,
                     CASE WHEN e.event IS NOT NULL THEN substr(b.message,1,512) END,
                     CASE WHEN e.event IS NOT NULL THEN substr(b.reply,1,512) END,
-                    CASE WHEN e.event IS NOT NULL THEN b.run END,coalesce(d.checkpoint,d.detail)
+                    CASE WHEN e.event IS NOT NULL OR (d.reason='experience'
+                        AND d.reference=b.run AND b.state='handled') THEN b.run END,
+                    coalesce(d.checkpoint,d.detail)
                 FROM discovery_items d JOIN brain_inbox b ON b.event=d.origin
                 LEFT JOIN focus_episodes e ON e.event=b.event
                 WHERE d.run=$0 AND d.state='running'

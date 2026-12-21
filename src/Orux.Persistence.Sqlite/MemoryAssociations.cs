@@ -10,7 +10,7 @@ public sealed partial class RunStore
 
     // Only the explicit association phrases activate a cue. A word in the rationale,
     // expected result or contrary evidence must not accidentally activate the procedure.
-    private static DocumentDefinition CueDefinition(string name)
+    internal static DocumentDefinition CueDefinition(string name)
     {
         var text = new { type = "string" };
         string[] required = ["scope", "cue", "associations"];

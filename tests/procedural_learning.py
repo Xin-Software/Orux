@@ -130,13 +130,16 @@ def diagnostics(api, probe, report):
     for row in resources(api, layer="discovery"):
         run, usage = row["execution"], row["usage"]
         status = api("run/get", runId=run["runId"])
+        refusal = usage["pressure"].get("refusal") or {}
         report["runs"].append(dict(item=run.get("itemId"), runId=run["runId"], root=run["root"],
                                    workflow=code(run["workflow"].replace("-", "_")),
                                    state=run["state"], reason=code(status.get("reason")),
                                    failedActivity=code(usage["pressure"].get("failedActivity")),
                                    requests=usage["totals"]["calls"], tools=usage["toolCalls"],
+                                   refused={k: refusal[k] for k in ("requested", "limit", "unit") if k in refusal},
                                    exhausted=[key for key, gauge in usage["pressure"].items()
-                                              if isinstance(gauge, dict) and gauge.get("remaining") == 0]))
+                                              if key != "refusal" and isinstance(gauge, dict)
+                                              and gauge.get("remaining") == 0]))
     return bool(queue) and all(q["state"] == "done" for q in queue)
 
 
@@ -155,7 +158,8 @@ def exercise(root, report, probe):
     stages = report["stages"] = {}
 
     def start(path=root, fresh=False):
-        return service(path, report["profile"], probe, fresh, role=SHARED, template=None)
+        return service(path, report["profile"], probe, fresh, role=SHARED, template=None,
+                       window=report["window"])
 
     def job(event, mode, number):
         report["phase"] = event
@@ -224,23 +228,36 @@ def exercise(root, report, probe):
                                      for event in events)
             stages["processed"] = processed
             report["after"] = list(documents(api, current, original))
-    eligible = [d for d in report["after"] if d["kind"] == PROCEDURE and d["active"] and d["cue"]]
+    score_procedure(report, original)
+
+
+def score_procedure(report, original):
+    """Keep evidence attribution independent of the first-action cue assertion."""
+    active = [d for d in report["after"] if d["kind"] == PROCEDURE and d["active"]]
     if original:
-        stages["revised"] = any(d["original"] and d["revision"] > 1 and "change" in d["sources"]
-                                for d in eligible)
+        candidates = [d for d in active if d["original"] and d["revision"] > 1 and "change" in d["sources"]]
+        stage = "revised"
     else:
-        stages["formed"] = any(set(d["sources"]) & {"first", "second"} for d in eligible)
-        report["bothSources"] = any(len(d["sources"]) == 2 for d in eligible)
+        candidates = [d for d in active if set(d["sources"]) & {"first", "second"}]
+        report["bothSources"] = any({"first", "second"} <= set(d["sources"]) for d in candidates)
+        stage = "formed"
+    report["procedurePersisted"] = bool(candidates)
+    report["procedureContainsFact"] = any(d["fact"] for d in candidates)
+    report["stages"][stage] = any(d["cue"] for d in candidates)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile", required=True, choices=["host", "sandbox"])
     parser.add_argument("--scenario", required=True, choices=["application", "formation", "adaptation"])
+    parser.add_argument("--window", type=int, default=32768, help="Orux test provider context in tokens")
     args = parser.parse_args()
+    if args.window <= 768:
+        parser.error("The window must accommodate input and the reserved response")
     if not os.getenv("ORUX_TESTING_OPENAI_KEY"):
         parser.error("Set ORUX_TESTING_OPENAI_KEY for authorised runs")
-    report = dict(profile=args.profile, scenario=args.scenario, model=MODEL.model, **settings(MODEL))
+    report = dict(profile=args.profile, scenario=args.scenario, model=MODEL.model,
+                  window=args.window, **settings(MODEL))
     probe = Experiment("z" + secrets.token_hex(4), "y" + secrets.token_hex(4))
     try:
         with tempfile.TemporaryDirectory() as folder:

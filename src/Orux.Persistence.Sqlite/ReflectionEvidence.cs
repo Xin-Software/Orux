@@ -49,7 +49,7 @@ public sealed partial class RunStore
                 if (id != origin && !DiscoveryMember(item.Text, id))
                     throw new ApiError(403, "outside_discovery_scope");
             }
-            string run = id == item.EventId ? item.RunId! : RetainedRun(id);
+            string run = id == item.EventId ? item.RunId! : EvidenceRun(item, id);
             object result = request["callId"] is { } key
                 ? ObservationPage(run, key.GetValue<string>(), request)
                 : RunEvidence(
@@ -63,6 +63,21 @@ public sealed partial class RunStore
                 throw new ApiError(413, "evidence_page_too_large");
             return result;
         }
+    }
+
+    private string EvidenceRun(BrainReceipt item, string id)
+    {
+        if (IsDiscovery(item.EventId) && writer.Scalar(
+            """
+            SELECT b.run FROM discovery_items d JOIN brain_inbox b ON d.origin=b.event
+            WHERE d.run=$0 AND d.origin=$1 AND d.state='running' AND d.reason='experience'
+                AND d.reference=b.run AND b.state='handled'
+            """,
+            item.RunId,
+            id
+        ) is string run)
+            return run;
+        return RetainedRun(id);
     }
 
     private string RetainedRun(string id) =>

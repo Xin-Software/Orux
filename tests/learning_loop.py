@@ -159,13 +159,13 @@ class Probe:
 
 
 @contextmanager
-def service(root, profile, probe, fresh, *, role=ROLE, template="sequential"):
+def service(root, profile, probe, fresh, *, role=ROLE, template="sequential", window=8192):
     import pwd
     state = root / "state"
     state.mkdir(mode=0o700, exist_ok=True)
     work = root / "work"
     work.mkdir(exist_ok=True)
-    with provider(state, chat=probe.chat) as (config, _):
+    with provider(state, chat=probe.chat, window=window) as (config, _):
         config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
                       Brain__HostDirectory=str(work), Limits__ProviderSeconds="120")
         with host(state, True, configuration=config) as api:
