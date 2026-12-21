@@ -153,17 +153,19 @@ internal sealed partial class BrainApi
         foreach (string name in optional)
             if (!prior.ContainsKey(name))
                 fields.Remove(name);
-        // These pairs were released together. Reject partially installed contracts.
-        if (id == "interest" && !prior.ContainsKey("priority") && !prior.ContainsKey("opportunity"))
-        {
-            fields.Remove("priority");
-            fields.Remove("opportunity");
-        }
-        if (id == "attend" && !prior.ContainsKey("search") && !prior.ContainsKey("offset"))
-        {
-            fields.Remove("search");
-            fields.Remove("offset");
-        }
+        if (id == "interest")
+            MatchPair(fields, prior, "priority", "opportunity");
+        if (id == "attend")
+            MatchPair(fields, prior, "search", "offset");
+    }
+
+    // These fields shipped together. Reject partially installed contracts.
+    private static void MatchPair(JsonObject fields, JsonObject prior, string first, string second)
+    {
+        if (prior.ContainsKey(first) || prior.ContainsKey(second))
+            return;
+        fields.Remove(first);
+        fields.Remove(second);
     }
 
     private static void RemoveSourceHelp(JsonNode? schema)
