@@ -323,3 +323,52 @@ def deferred_retirement(state):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         deferred_retirement(Path(folder))
+
+
+def subject_pages(state):
+    """Find a compacted subject outside orientation and resume it after restart."""
+    import json
+    from brain import provider
+    from callable_brain import call
+    from cognition import send
+
+    def chat(request):
+        messages = request["messages"]
+        if messages[-1]["role"] == "tool":
+            result = json.loads(json.loads(messages[-1]["content"])["value"])
+            if "contexts" in result:
+                assert len(result["contexts"]) == 1, result
+                return call("attend", contextId=result["contexts"][0]["id"])
+            if result["id"] == "s0" and result["cue"]:
+                return dict(role="assistant", content=result["cue"])
+            return dict(role="assistant", content="OK")
+        turn = json.loads(messages[-1]["content"])
+        if turn["eventId"] == "resume":
+            assert "Flare" not in str(turn["attention"])
+            search = call("attend", search="Flare")
+            search["tool_calls"][0]["id"] = "call_search"
+            return search
+        return call("attend", contextId=turn["eventId"], objective=turn["message"])
+
+    with provider(state, chat=chat) as (config, requests):
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", identity="Atlas", instructions="Test.", model="check", historyLimit=40)
+            send(api, "s0", "original", "Flare")
+            api("brain/replace", contextId="s0", expectedRevision=1, level="condensed",
+                events=["s0"], summary="Deploy at 21 UTC")
+            for i in range(1, 34):
+                send(api, f"s{i}", "other", f"Task {i}")
+        with host(state, True, configuration=config) as api:
+            first = api("brain/contexts", limit=20)
+            rest = api("brain/contexts", offset=len(first), limit=20)
+            assert len(first) == 20 and len(rest) == 14
+            assert len({c["id"] for c in first + rest}) == 34
+            assert send(api, "resume", "fresh", "When?")["reply"] == "Deploy at 21 UTC"
+            turns = api("brain/context-history", contextId="s0")["turns"]
+            assert [t["eventId"] for t in turns] == ["s0", "resume"]
+            api("brain/limits", contexts=0, detailBytes=65536)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        subject_pages(Path(folder))

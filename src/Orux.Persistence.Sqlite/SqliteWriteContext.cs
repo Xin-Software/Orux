@@ -120,12 +120,18 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
     }
 
     internal List<T> Rows<T>(string sql, Func<SqliteDataReader, T> read, params object?[] args)
+        => ReadRows(sql, read, args).ToList();
+
+    internal IEnumerable<T> ReadRows<T>(
+        string sql,
+        Func<SqliteDataReader, T> read,
+        params object?[] args
+    )
     {
         using SqliteCommand command = Command(sql, args);
         using SqliteDataReader reader = command.ExecuteReader();
-        var rows = new List<T>();
-        while (reader.Read()) rows.Add(read(reader));
-        return rows;
+        while (reader.Read())
+            yield return read(reader);
     }
 
     internal int Exec(string sql, params object?[] args)

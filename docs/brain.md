@@ -112,6 +112,16 @@ The workflow decides which personal evidence to request.
 
 Orientation includes the original destination, stage, explicit route, previous retained subject and recent context cues when available.
 It shows up to twelve subjects and four pending discoveries.
+Use Attend with `{"search":"Flare"}` to find older subjects by identifier, objective or summary.
+An empty search lists subjects. Increase `offset` by twelve while `more` is true.
+Search does not select a subject. Use `consult` with `after` to page through earlier evidence.
+Only a selection changes the working subject.
+
+New installations limit active detail by bytes alone. Existing installations keep their previous context count.
+Set **Maximum contexts** to zero to remove the count limit.
+The recent turn setting controls automatic loading. It does not delete retained turns.
+Orux loads complete recent exchanges within one third of the smaller request and value byte limits.
+The model context window still applies.
 A due review includes the original forecast and any recorded observation.
 A workflow notification identifies the originating work independently of the current conversation route.
 An integration receives only its own conversation history and no cognitive tools or Shell.

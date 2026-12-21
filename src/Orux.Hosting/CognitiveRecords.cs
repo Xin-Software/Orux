@@ -46,6 +46,10 @@ internal sealed partial class RecordOperations
     {
         if (settings.HistoryLimit == 0)
             return Encode(new { history = false });
+        if (request["search"] is { } search)
+            return Encode(
+                store.FindSubjects(search.GetValue<string>(), (long?)request["offset"] ?? 0)
+            );
         if (request["consult"] is { } consult)
             return Encode(
                 store.ContextHistory(

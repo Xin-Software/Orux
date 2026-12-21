@@ -123,8 +123,11 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
         switch (method)
         {
             case "brain/contexts":
-                Fields.Object(data);
-                return store.WorkingContexts();
+                Fields.Object(data, "offset", "limit");
+                return store.WorkingContexts(
+                    Fields.Number(data, "offset", 0),
+                    Fields.Number(data, "limit", 64)
+                );
             case "brain/limits":
                 Fields.Object(data, "contexts", "detailBytes");
                 return store.LimitAttention(
@@ -337,7 +340,7 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
         store.RequireProfile(profile);
         long history = Fields.Number(data, "historyLimit", 6);
         long recall = Fields.Number(data, "recallLimit", 3);
-        if (history > 16 || recall > 8)
+        if (history > int.MaxValue || recall > 8)
             throw new ApiError(422, "invalid_brain_limits");
         var settings = new BrainSettings(
             Required(data, "identity", 96),

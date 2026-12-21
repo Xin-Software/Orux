@@ -47,7 +47,19 @@ export function brainOperator(brain, base, conversationId, call, signal) {
   const contextList = contexts.querySelector("[data-context-list]");
   let available = [];
 
-  function showContexts(items) {
+  let contextOffset = 0;
+  const contextSize = 32;
+  const earlier = contexts.querySelector("[data-previous]");
+  const later = contexts.querySelector("[data-next]");
+  earlier.onclick = action(contexts, () => showContexts(contextOffset - contextSize));
+  later.onclick = action(contexts, () => showContexts(contextOffset + contextSize));
+
+  async function showContexts(start = 0) {
+    const items = await call("contexts", { offset: start, limit: contextSize + 1 });
+    contextOffset = start;
+    earlier.hidden = start === 0;
+    later.hidden = items.length <= contextSize;
+    items.splice(contextSize);
     if (signal.aborted) return;
     available = items.filter(({ id }) => !id.includes(" "));
     const previous = choices.value;
@@ -71,14 +83,15 @@ export function brainOperator(brain, base, conversationId, call, signal) {
     if (id.includes(" ")) return card;
     card.append(button(contexts, retire ? "Retire context" : "Reduce detail",
       confirmChange(retire ? "Retire this context?" : "Reduce the retained detail in this context?", async () => {
-        showContexts(await call("compact", { contextId: id, expectedRevision: revision }));
+        await call("compact", { contextId: id, expectedRevision: revision });
+        await showContexts(contextOffset);
         return retire ? "Context retired." : "Context detail reduced.";
       })));
     return card;
   }
 
   contexts.ontoggle = action(contexts, async () => {
-    if (contexts.open) showContexts(await call("contexts"));
+    if (contexts.open) await showContexts();
   });
   if (contexts.open) contexts.ontoggle();
   focus.onsubmit = action(contexts, async () => {
@@ -93,7 +106,7 @@ export function brainOperator(brain, base, conversationId, call, signal) {
       contexts: limits.elements.contexts.valueAsNumber,
       detailBytes: limits.elements.detailBytes.valueAsNumber,
     });
-    showContexts(await call("contexts"));
+    await showContexts();
     return "Limits applied.";
   });
 

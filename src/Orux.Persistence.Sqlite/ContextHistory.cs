@@ -240,7 +240,7 @@ public sealed partial class RunStore
         writer.Scalar(
             """
             SELECT 1 FROM (SELECT count(*) AS n,sum(size) AS bytes FROM focus_usage
-                WHERE level!='retired') WHERE n>$0 OR bytes>$1
+                WHERE level!='retired') WHERE ($0>0 AND n>$0) OR bytes>$1
             """,
             limits.Contexts,
             limits.DetailBytes

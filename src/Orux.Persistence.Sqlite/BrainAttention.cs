@@ -30,7 +30,7 @@ public sealed partial class RunStore
             CREATE TABLE IF NOT EXISTS attention_limits(
                 id INTEGER PRIMARY KEY CHECK(id=1),contexts INTEGER,bytes INTEGER
             );
-            INSERT OR IGNORE INTO attention_limits VALUES(1,32,1048576);
+            INSERT OR IGNORE INTO attention_limits VALUES(1,0,1048576);
             CREATE TABLE IF NOT EXISTS focus_routes(
                 thread TEXT PRIMARY KEY,focus TEXT,objective TEXT
             );
@@ -163,8 +163,22 @@ public sealed partial class RunStore
         }
     }
 
-    internal List<Focus> WorkingContexts()
+    internal long SubjectCount()
     {
+        lock (writer.Sync)
+            return (long)writer.Scalar(
+                "SELECT count(*) FROM working_memory WHERE level!='retired'"
+            )!;
+    }
+
+    internal List<Focus> WorkingContexts(
+        long offset = 0,
+        long limit = 64,
+        string? previous = null
+    )
+    {
+        if (offset < 0 || limit is < 1 or > 64)
+            throw new ApiError(422, "invalid_context_page");
         lock (writer.Sync)
             return writer.Rows(
                 """
@@ -172,7 +186,8 @@ public sealed partial class RunStore
                     (SELECT coalesce(max(seq),0) FROM focus_episodes)-activity,
                     (SELECT count(*) FROM focus_episodes
                         WHERE focus=id AND processed=0 AND archived=0)
-                FROM focus_usage WHERE level!='retired' ORDER BY activity DESC
+                FROM focus_usage WHERE level!='retired' ORDER BY id IS $2 DESC,activity DESC,id
+                LIMIT $0 OFFSET $1
                 """,
                 r => new Focus(
                     r.GetString(0),
@@ -187,8 +202,39 @@ public sealed partial class RunStore
                     r.GetInt64(9),
                     Accesses(r.GetString(0)),
                     Responsibilities(r.GetString(0))
-                )
+                ),
+                limit,
+                offset,
+                previous
             );
+    }
+
+    internal object FindSubjects(string query, long offset)
+    {
+        if (query.Length > 256 || offset < 0)
+            throw new ApiError(422, "invalid_context_search");
+        lock (writer.Sync)
+        {
+            var rows = writer.Rows(
+                """
+                SELECT id,objective,revision,substr(cue,1,128)
+                FROM working_memory WHERE level!='retired'
+                    AND (instr(lower(id),lower($0)) OR instr(lower(objective),lower($0))
+                        OR instr(lower(cue),lower($0)))
+                ORDER BY id LIMIT 13 OFFSET $1
+                """,
+                r => new
+                {
+                    id = r.GetString(0),
+                    objective = r.GetString(1),
+                    revision = r.GetInt64(2),
+                    cue = r.GetString(3),
+                },
+                query,
+                offset
+            );
+            return new { contexts = rows.Take(12), more = rows.Count > 12 };
+        }
     }
 
     private List<AccessPoint> Accesses(string id) => writer.Rows(
@@ -220,7 +266,7 @@ public sealed partial class RunStore
     internal object LimitAttention(long contexts, long bytes) => writer.Write(
         () =>
         {
-            if (contexts is < 1 or > 512 || bytes is < 4096 or > 16777216)
+            if (contexts is < 0 or > int.MaxValue || bytes is < 4096 or > 16777216)
                 throw new ApiError(422, "invalid_attention_limit");
             writer.Exec("UPDATE attention_limits SET contexts=$0,bytes=$1", contexts, bytes);
             FitAttention(null);
@@ -349,7 +395,7 @@ public sealed partial class RunStore
             "SELECT cue FROM working_memory WHERE id=$0 AND level!='retired'",
             id
         ) as string ?? "";
-        List<Episode> history = writer.Rows(
+        var history = writer.ReadRows(
             """
             SELECT b.event,b.message,b.reply FROM focus_episodes e
             JOIN brain_inbox b ON b.event=e.event
@@ -359,12 +405,15 @@ public sealed partial class RunStore
             id,
             limit
         );
+        return new { id, objective, cue, turns = RecentTurns(history) };
+    }
+
+    private static T[] RecentTurns<T>(IEnumerable<T> history)
+    {
         int budget = Math.Min(Capacity.Current.ValueBytes, Capacity.Current.RequestBytes) / 3;
-        int used = 0;
-        Episode[] turns = history.TakeWhile(
-            turn => (used += JsonSerializer.SerializeToUtf8Bytes(turn).Length) <= budget
+        return history.TakeWhile(
+            turn => (budget -= JsonSerializer.SerializeToUtf8Bytes(turn).Length) >= 0
         ).Reverse().ToArray();
-        return new { id, objective, cue, turns };
     }
 
     private void RecordEpisode(BrainReceipt item, string reply, bool emergency)

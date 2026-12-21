@@ -181,10 +181,10 @@ internal sealed partial class RecordOperations(
             return "";
         if (store.HasExplicitRoute(item.EventId))
             return "";
-        List<RunStore.Focus> contexts = store.WorkingContexts();
+        string? previous = store.PreviousSubject(item.ConversationId);
+        List<RunStore.Focus> contexts = store.WorkingContexts(previous: previous);
         if (contexts.Count == 0)
             return "";
-        string? previous = store.PreviousSubject(item.ConversationId);
         string[] terms = Regex.Matches(item.Text, @"[\p{L}\p{N}]{3,64}")
             .Select(m => m.Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToArray();
         var candidates = contexts.Select(
@@ -219,7 +219,7 @@ internal sealed partial class RecordOperations(
                 limits = store.LimitsForAttention(),
                 obligations = store.OutstandingObligations(),
                 contexts = candidates.Take(32),
-                count = contexts.Count,
+                count = store.SubjectCount(),
             }
         );
     }

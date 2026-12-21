@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Resume or create contextId for this turn and return recent history. Use consult alone to inspect another subject without switching, with optional after sequence and archive flag. Set retain false to omit the turn from subject history.",
+    "description": "Resume or create contextId for this turn and return recent history. Use search alone to find subjects by text or list with an empty string. Increase offset by 12 while more. Use consult alone to inspect another subject without switching, with optional after sequence and archive flag. Set retain false to omit the turn from subject history.",
     "input": {
       "type": "schema",
       "contract": {
@@ -22,6 +22,12 @@
           },
           "retain": {
             "type": "boolean"
+          },
+          "search": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer"
           },
           "consult": {
             "type": "string"
