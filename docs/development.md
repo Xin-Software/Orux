@@ -413,10 +413,22 @@ The harness restores the tested coordinator and restarts Orux before the job.
 | Adaptation | Change the required profile. Check whether Discovery updates the original procedure with the new profile and evidence. |
 
 Read the stage flags separately. A failed prerequisite can invalidate a downstream comparison.
-The formation and adaptation checks inspect active procedures in Zephyr search results.
-They check the profile in the cue and the source events. They cannot establish semantic correctness or later use.
-Check `procedurePersisted` and `procedureContainsFact` separately from the cue assertion.
+After formation or adaptation, the harness pauses Discovery, retires contexts and restarts Orux.
+It checks that working memory is empty. It sends another ordinary publication request in a fresh conversation.
+A clean installation receives the same task and requires the same random profile.
+The test uses the first recorded command and its exit code to score `stages.applied`.
+A successful retry counts only towards `verify.eventualSuccess`.
+The overall trial also requires successful learning stages, settlement and a failed first command on the clean installation.
+
+Inspect `verify.beforeFirstShell` to see which reminders and recalled documents reached the first Shell proposal.
+The harness matches active Zephyr procedures by document ID and revision.
+The `factSources` list identifies messages containing the required profile before the first command.
+A matching procedure and a matching discovery can both supply the profile.
+The trace cannot establish which source influenced the model.
+
+Inspect `procedurePersisted`, `procedureContainsFact` and `procedureCueContainsFact` independently.
 The `bothSources` flag reports combined formation evidence even if the cue omits the profile.
+A cue can prompt successful recall without containing the command arguments.
 
 Inspect the JSON summary even when a job fails.
 Check `experienceQueued` before evaluating Discovery. A failed command can now supply operational evidence without a retained subject.
