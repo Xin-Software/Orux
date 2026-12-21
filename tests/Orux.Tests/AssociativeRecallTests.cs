@@ -452,4 +452,28 @@ public sealed class AssociativeRecallTests : IDisposable
             """;
         Assert.Equal("invalid", (await DecisionContracts.Judgement(missing, false)).Item2);
     }
+
+    /// <summary>Only active work with a visible procedure sees cited experience costs.</summary>
+    [Fact]
+    public void EffortRequiresVisibleProcedure()
+    {
+        using RunStore store = new(Path);
+        BrainReceipt source = Start(store, "before");
+        StoredDocument procedure = Save(store, source, Procedure());
+        using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
+        db.Open();
+        using SqliteCommand command = db.CreateCommand();
+        command.CommandText = """
+            INSERT OR IGNORE INTO focus_episodes(event,focus,seq) VALUES('before','work',1);
+            INSERT OR IGNORE INTO brain_origins VALUES($run,'before');
+            """;
+        command.Parameters.AddWithValue("$run", source.RunId);
+        command.ExecuteNonQuery();
+        BrainReceipt current = Start(store, "later");
+        Assert.Empty(store.ProcedureEffort(current));
+        Assert.Single(store.Reminders(current, "compile", 4096));
+        object sample = Assert.Single(store.ProcedureEffort(current));
+        Assert.Contains(procedure.Id, JsonSerializer.Serialize(sample));
+        Assert.Empty(store.ProcedureEffort(current with { EventId = "other" }));
+    }
 }

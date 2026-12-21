@@ -469,3 +469,26 @@ Inspect the forecasts, desired outcomes, review explanations and procedure histo
 A successful test process only indicates that the experiment ran.
 Check provider errors and outstanding queue items before interpreting results.
 Use synthetic data only. The reports include model-written text and fixture arguments.
+
+### Compare failure costs over repeated jobs
+
+Run `python3 tests/effort_checks.py` on a non-root Linux Host to check accounting without paid inference.
+Build the Debug AI host first. The following paired experiment uses the live provider and paid inference.
+Use a fresh pair identifier and repeat the pair with `gpt-6-sol` for a model comparison.
+
+```sh
+python3 tests/effort_evaluation.py --model gpt-6-luna --pair example --surcharge 0
+mv summary.json baseline.json
+python3 tests/effort_evaluation.py --model gpt-6-luna --pair example --surcharge 1000000
+mv summary.json high.json
+```
+
+Each run uses a fresh disposable installation, a fixed profile, 25 conversations and 30 seconds between jobs.
+The role, task and fixture provide no explicit failure penalty. The pair identifier determines the shared profile.
+The test bridge reports provider usage in both conditions.
+It adds the surcharge to the first inference receipt that sees each distinct failed publication.
+This changes the local test ledger only. It adds no prompt padding and sends no synthetic usage to the provider.
+The test checks receipt coverage and reconciles reported totals against the isolated database.
+Compare actual `input` and `output` separately from `synthetic`. The installation totals include the surcharge.
+Inspect the `seen` records for delivery, `history` for procedure revisions and `jobs` for observed outcomes.
+An experiment can complete even when publications fail. The final queue snapshot can include unfinished work.

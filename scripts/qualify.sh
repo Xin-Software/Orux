@@ -11,6 +11,7 @@ for suite in brain callable_brain discovery explore brain_resources weekly opera
 done
 if [[ "$(uname -s)" == Linux && "$EUID" != 0 ]]; then
     python3 tests/execution_pressure.py
+    python3 tests/effort_checks.py
     python3 tests/learning_loop.py --profile host
     python3 tests/autonomous.py --profile host
     python3 tests/delayed_learning.py --profile host

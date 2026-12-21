@@ -116,10 +116,13 @@ def provider(state, controls=None, respond=None, *, chat=None, window=8192):
                 started.set()
                 assert resume.wait(20)
             answer = content if chat else dict(role="assistant", content=content)
+            usage = dict(prompt_tokens=10, completion_tokens=6, total_tokens=16)
+            if isinstance(answer, tuple):
+                answer, usage = answer
             payload = json.dumps(dict(id="turn", object="chat.completion", created=1,
                 model="check", choices=[dict(index=0, message=answer,
                     finish_reason="tool_calls" if answer.get("tool_calls") else "stop")],
-                usage=dict(prompt_tokens=10, completion_tokens=6, total_tokens=16))).encode()
+                usage=usage)).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))

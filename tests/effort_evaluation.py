@@ -1,0 +1,132 @@
+"""Compare two isolated continuous installations. Simulate spend only in test receipts."""
+import argparse
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+import threading
+import time
+
+from autonomous import Trace, parse
+from brain_profile_evaluation import MODEL, decide
+from brain_evaluation import settings
+from full_brain import history, observe, reviews
+from learning_loop import service
+from procedural_learning import SHARED
+
+POLICY = dict(weekly=dict(operatingTokens=60_000_000, models=[
+    dict(provider="openai", model="check", inputBound=8_100_000, outputBound=8192)]),
+    calls=12, tools=8, activities=128)
+
+
+class Meter(Trace):
+    def __init__(self, surcharge):
+        super().__init__(True)
+        self.surcharge = surcharge
+        self.failures = set()
+        self.local = threading.local()
+        self.seen = {}
+        self.lock = threading.Lock()
+
+    def answer(self, request, turn, replies):
+        # Capture the actual usage of this request even if Discovery overlaps foreground work.
+        usage = []
+        result = decide(request, usage)
+        self.usage.extend(usage)
+        self.local.usage = usage[0]
+        return result
+
+    def charges(self, messages):
+        failed = set()
+        for message in messages:
+            if message["role"] != "tool":
+                continue
+            key = message["tool_call_id"]
+            if self.calls.get(key, {}).get("tool") != "shell":
+                continue
+            result = parse(message["content"])
+            if result.get("exitCode") == 3 and "Zephyr requires profile" in result.get("stdout", ""):
+                failed.add(key)
+        with self.lock:
+            new = failed - self.failures
+            self.failures.update(new)
+        return len(new) * self.surcharge
+
+    def chat(self, request):
+        self.local.usage = {}
+        answer = super().chat(request)
+        messages = request["messages"]
+        turn = parse(next(m["content"] for m in reversed(messages) if m["role"] == "user"))
+        key = turn.get("eventId") if turn.get("stage") == "operator" else turn.get("itemId")
+        if key and (turn.get("procedureEffort") or turn.get("originEffort")):
+            self.seen[key] = dict(origin=turn.get("origin"), samples=turn.get("procedureEffort"),
+                                  effort=turn.get("originEffort"))
+        usage = self.local.usage
+        inputs = usage.get("input_tokens", usage.get("prompt_tokens", 0))
+        outputs = usage.get("output_tokens", usage.get("completion_tokens", 0))
+        extra = self.charges(messages)
+        return answer, dict(prompt_tokens=inputs + extra, completion_tokens=outputs,
+                            total_tokens=inputs + outputs + extra)
+
+
+def totals(path):
+    with sqlite3.connect((path / "state/orux.db").as_uri() + "?mode=ro", uri=True) as db:
+        rows = db.execute("""
+            WITH RECURSIVE roots(run,layer,event) AS (
+                SELECT o.run,CASE WHEN instr(o.event,' ')=0 THEN 'work' ELSE 'internal' END,o.event
+                FROM brain_origins o WHERE NOT EXISTS(SELECT 1 FROM discovery_runs d WHERE d.run=o.run)
+                UNION ALL
+                SELECT d.run,'discovery',q.origin FROM discovery_runs d JOIN discovery_items q ON q.id=d.item
+            ), tree(run,layer,event) AS (
+                SELECT * FROM roots UNION SELECT i.child,t.layer,t.event FROM tree t JOIN invocations i ON i.parent=t.run
+            )
+            SELECT layer,event,count(*),sum(input),sum(output),sum(state!='settled')
+            FROM tree JOIN attempts USING(run) GROUP BY layer,event
+        """)
+        return [dict(layer=l, event=e, calls=n, inputs=i, outputs=o, uncertain=u)
+                for l, e, n, i, o, u in rows]
+
+
+def exercise(path, args, report):
+    profile = "z" + hashlib.sha256(args.pair.encode()).hexdigest()[:8]
+    probe = Meter(args.surcharge)
+    with service(path, "host", probe, True, role=SHARED, template=None,
+                 window=32768, policy=POLICY) as (api, workspace):
+        report["version"] = api("brain/status")["version"]
+        api("brain/discovery-install", hourly=1000)
+        api("brain/discovery-control", action="resume")
+        for n in range(1, 26):
+            key = f"job{n:02}"
+            job = observe(api, probe, key, profile, n, workspace, None)
+            report["jobs"].append(job)
+            time.sleep(30)
+            job["usedTokens"] = api("brain/budget")["usedTokens"]
+            print(n, job["first"], job["exits"], job["usedTokens"], flush=True)
+            if len(probe.errors) >= 5:
+                raise RuntimeError("Repeated inference errors")
+        report["queue"] = Counter(q["state"] for q in api("brain/discovery")["items"])
+    metrics = probe.metrics()
+    report.update(input=metrics["inputTokens"], output=metrics["outputTokens"],
+                  requests=probe.models, errors=Counter(e["kind"] for e in probe.errors),
+                  synthetic=len(probe.failures) * args.surcharge, receipts=len(probe.failures),
+                  seen=probe.seen, history=history(path), reviews=reviews(path), totals=totals(path))
+    assert len(probe.failures) == sum(j["exits"].count(3) for j in report["jobs"])
+    assert sum(t["inputs"] + t["outputs"] for t in report["totals"]) == (
+        report["input"] + report["output"] + report["synthetic"])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", required=True, choices=["gpt-6-luna", "gpt-6-sol"])
+    parser.add_argument("--pair", required=True)
+    parser.add_argument("--surcharge", type=int, choices=[0, 1000000], required=True)
+    args = parser.parse_args()
+    MODEL.model = args.model
+    report = dict(model=args.model, surcharge=args.surcharge, jobs=[], **settings(MODEL))
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            exercise(Path(folder), args, report)
+    finally:
+        Path("summary.json").write_text(json.dumps(report))

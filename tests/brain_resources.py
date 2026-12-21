@@ -223,6 +223,10 @@ def inspect_pressure(root):
                 if memory and memory["loadBytes"] >= memory["highLoadBytes"] > 0:
                     assert "memory" in turn["runtimePressure"]
             assert not probes["discovery"][1]["progress"]["commands"]
+            effort = probes["discovery"][0]["originEffort"]
+            assert effort["inputTokens"] == 30 and effort["outputTokens"] == 18, effort
+            assert effort["nonzeroExits"] == effort["afterFirstFailureTokens"] == 0
+            assert effort["reviewTokens"] == effort["discoveryTokens"] == 0
 
 
 if __name__ == "__main__":
