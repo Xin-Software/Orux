@@ -88,10 +88,35 @@ The foreground can request background work with this `interest` input.
 ```
 
 A successful request returns an item ID. It does not promise a conclusion.
-Each origin can raise one primary interest. Each primary opportunity can request one related interest.
-Orux rejects conflicting reuse. Follow-ups cannot recursively request more follow-ups.
-An interest expires after seven days when the scheduler next considers it.
+Each origin can raise one primary interest. Each background item can request one related interest.
+A related item can continue the investigation. Orux rejects conflicting reuse and repeated topics under the same origin.
+Each tangent has its own admission. It inherits the original item's seven-day expiry.
+The scheduler checks expiry before dispatch.
 Expiry leaves source records and time-based obligations unchanged.
+
+### Assess an opportunity
+
+`interest` also accepts an optional `opportunity` name and `priority`.
+The agent can record an assessment without asking for another activation.
+
+```json
+{"topic":"Monthly builds","opportunity":"Build friction","motivation":"Two manual steps cost 30 seconds monthly.","priority":"dormant"}
+```
+
+A dormant item finishes without dispatch. Later incidents can use the same opportunity name.
+For daily builds the agent might request research with `priority` set to `high`.
+It can reconsider an earlier choice without changing the earlier record.
+Discovery sees four recent groups with their latest assessments and counts of distinct originating events.
+Repeated requests and tangents from one event contribute one origin.
+Distinct reports may concern the same incident. Check the evidence before treating them as independent.
+The operator can inspect the group and priority in `brain/discovery`.
+
+The scheduler favours high over normal and normal over low. Omitted priority means normal.
+After an hour eligible items take precedence in due order.
+Priority affects Discovery ordering only. It cannot override operator work, spending limits or permissions.
+
+Existing pins retain their original input fields. Review the updated Interest contract before publishing and rebinding its new revision.
+Review Discovery instructions separately. No update changes existing assessments automatically.
 
 Discovery can call `signal` with a document ID, its read revision and a short `relevance` explanation.
 The document must cite evidence. One item can raise one signal.

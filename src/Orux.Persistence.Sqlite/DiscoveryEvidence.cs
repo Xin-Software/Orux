@@ -44,6 +44,7 @@ public sealed partial class RunStore
                 itemId = source.Id,
                 activation = item.EventId,
                 progress = DiscoveryProgress(source.Id),
+                assessments = RecentAssessments(),
                 source.Origin,
                 source.Subject,
                 related = writer.Rows(
@@ -111,15 +112,27 @@ public sealed partial class RunStore
         };
     }
 
-    internal object RequestInterest(BrainReceipt item, JsonObject request)
+    private string ValidateInterest(JsonObject request)
     {
-        if (!IsOperatorEvent(item.EventId) && !IsDiscovery(item.EventId))
-            throw new ApiError(403, "forbidden");
+        string priority = (string?)request["priority"] ?? "normal";
+        if (priority is not ("high" or "normal" or "low" or "dormant"))
+            throw new ApiError(422, "invalid_priority");
+        if ((string?)request["opportunity"] is { } key
+            && (string.IsNullOrWhiteSpace(key) || key.Length > 96))
+            throw new ApiError(422, "invalid_assessment");
         string text = request.ToJsonString();
         Catalog.Secrets.Reject(text);
         if (text.Length > 1536 || string.IsNullOrWhiteSpace((string?)request["topic"])
             || string.IsNullOrWhiteSpace((string?)request["motivation"]))
             throw new ApiError(422, "invalid_interest");
+        return text;
+    }
+
+    internal object RequestInterest(BrainReceipt item, JsonObject request)
+    {
+        if (!IsOperatorEvent(item.EventId) && !IsDiscovery(item.EventId))
+            throw new ApiError(403, "forbidden");
+        string text = ValidateInterest(request);
         return writer.Write(
             () =>
             {
@@ -129,9 +142,10 @@ public sealed partial class RunStore
                 {
                     parent = item.Text;
                     origin = writer.Scalar(
-                        "SELECT origin FROM discovery_items WHERE id=$0 AND parent IS NULL",
+                        "SELECT origin FROM discovery_items WHERE id=$0 AND state='running'",
                         parent
-                    ) as string ?? throw new ApiError(409, "interest_depth");
+                    ) as string ?? throw new ApiError(409, "discovery_inactive");
+                    CheckTangent(origin, parent, text);
                 }
                 string id = OfferDiscovery(
                     new(origin, "interest", parent ?? "", Parent: parent, Interest: text)
@@ -141,10 +155,68 @@ public sealed partial class RunStore
                     id
                 ) != text)
                     throw new ApiError(409, "interest_conflict");
+                if (parent != null)
+                    writer.Exec(
+                        """
+                        UPDATE discovery_items SET created=min(created,
+                            (SELECT created FROM discovery_items WHERE id=$1)) WHERE id=$0
+                        """,
+                        id,
+                        parent
+                    );
+                else if ((string?)request["priority"] == "dormant")
+                    writer.Exec(
+                        """
+                        UPDATE discovery_items SET state='done'
+                        WHERE id=$0 AND state IN ('pending','backlog')
+                        """,
+                        id
+                    );
                 return new { itemId = id };
             }
         );
     }
+
+    // One branch per parent. A tangent cannot restart its own topic or extend its lifetime.
+    private void CheckTangent(string origin, string parent, string text)
+    {
+        if (writer.Scalar(
+            """
+            SELECT 1 FROM discovery_items WHERE origin=$0 AND interest IS NOT NULL
+                AND parent IS NOT $1 AND lower(trim(json_extract(interest,'$.topic')))=
+                    lower(trim(json_extract($2,'$.topic')))
+            """,
+            origin,
+            parent,
+            text
+        ) != null)
+            throw new ApiError(409, "interest_cycle");
+    }
+
+    // Reconsideration changes the assessment, never the number of contributing roots.
+    private object RecentAssessments() => writer.Rows(
+        """
+        WITH notes AS (
+            SELECT rowid AS seq,origin,json_extract(interest,'$.opportunity') AS topic,
+                json_extract(interest,'$.motivation') AS rationale,
+                json_extract(interest,'$.priority') AS priority
+            FROM discovery_items WHERE interest IS NOT NULL
+                AND EXISTS(SELECT 1 FROM brain_inbox WHERE event=origin AND state='handled')
+                AND state IN ('pending','backlog','running','done')
+                AND json_extract(interest,'$.opportunity') IS NOT NULL
+        )
+        SELECT substr(topic,1,96),substr(rationale,1,192),priority,count(DISTINCT origin),
+            origin,max(seq) FROM notes GROUP BY topic ORDER BY max(seq) DESC LIMIT 4
+        """,
+        r => new
+        {
+            opportunity = r.GetString(0),
+            motivation = r.GetString(1),
+            priority = Text(r, 2) ?? "normal",
+            origins = r.GetInt32(3),
+            latestOrigin = r.GetString(4),
+        }
+    );
 
     private static bool HasSupport(StoredDocument doc) =>
         doc.EvidenceEvents is { Length: > 0 } || doc.References is { Length: > 0 };

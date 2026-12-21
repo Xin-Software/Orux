@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Queue a topic and motivation for later Discovery without waiting for research. Optional questions refine the topic. Returns a durable item ID or an availability error.",
+    "description": "Queue a topic for later Discovery. Explain its value in motivation. Set priority to high, normal, low or dormant. Dormant records an assessment without scheduling work. Reuse opportunity to group related incidents. Returns an item ID.",
     "input": {
       "type": "schema",
       "contract": {
@@ -26,6 +26,12 @@
               "type": "string"
             },
             "maxItems": 4
+          },
+          "priority": {
+            "type": "string"
+          },
+          "opportunity": {
+            "type": "string"
           }
         },
         "required": [

@@ -112,13 +112,25 @@ internal sealed partial class BrainApi
             RemoveSourceHelp(target);
             RemoveSourceHelp(installed);
         }
-        if (expected.Id == "explore" && installed?["properties"] is JsonObject fields
-            && !fields.ContainsKey("offset"))
-            target?["properties"]?.AsObject().Remove("offset");
+        MatchOptionalFields(expected.Id, target, installed);
         return JsonNode.DeepEquals(target, installed) && JsonElement.DeepEquals(
             JsonSerializer.SerializeToElement(expected.Callable.Outcomes),
             JsonSerializer.SerializeToElement(contract.Outcomes)
         );
+    }
+
+    private static void MatchOptionalFields(string id, JsonNode? target, JsonNode? installed)
+    {
+        if (installed?["properties"] is not JsonObject prior ||
+            target?["properties"] is not JsonObject fields)
+            return;
+        if (id == "interest" && !prior.ContainsKey("priority") && !prior.ContainsKey("opportunity"))
+        {
+            fields.Remove("priority");
+            fields.Remove("opportunity");
+        }
+        if (id == "explore" && !prior.ContainsKey("offset"))
+            fields.Remove("offset");
     }
 
     private static void RemoveSourceHelp(JsonNode? schema)

@@ -404,8 +404,55 @@ def signals(state):
         assert not seen[1] and len(api("brain/discovery")["items"]) == 1
 
 
+def opportunities(state):
+    """An assessment remains idle until another incident changes the value of pursuit."""
+    visits, results = [], []
+
+    def chat(request):
+        messages = request["messages"]
+        turn = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
+        if messages[-1]["role"] == "tool":
+            results.append(json.loads(json.loads(messages[-1]["content"])["value"]))
+            return dict(content="Done")
+        if turn["stage"] == "discovery":
+            visits.append(turn)
+            topic = turn["interest"]["topic"]
+            tangent = {"Daily builds": "Cache", "Cache": "Invalidation",
+                       "Invalidation": "Cache"}.get(topic)
+            if tangent:
+                return call("interest", topic=tangent, motivation="Related protocol",
+                            opportunity="Build friction")
+            return dict(content="Done")
+        topic, priority = {"rare": ("Monthly builds", "dormant"), "spare": ("Style", "low"),
+                           "daily": ("Daily builds", "normal"), "loss": ("Data loss", "high")}[turn["eventId"]]
+        return call("interest", topic=topic, priority=priority, motivation=turn["message"],
+                    opportunity="Build friction" if priority in ("dormant", "normal") else topic)
+
+    with provider(state, chat=chat) as (config, _):
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", model="check", identity="Atlas", instructions="Check.")
+            api("brain/discovery-install")
+            for _ in range(2):
+                send(api, "rare", "a", "Two manual setup steps once a month")
+            item, = api("brain/discovery")["items"]
+            assert item["state"] == "done" and item["attempts"] == 0, item
+        with host(state, True, configuration=config) as api:
+            send(api, "spare", "a", "Check formatting")
+            send(api, "daily", "b", "Two manual setup steps every day")
+            send(api, "loss", "a", "Only backup damaged")
+            api("brain/discovery-control", action="resume")
+            until(lambda: all(q["state"] == "done" for q in api("brain/discovery")["items"]))
+            assert [v["interest"]["topic"] for v in visits] == [
+                "Data loss", "Daily builds", "Cache", "Invalidation", "Style"], visits
+            assert visits[2]["parent"] == visits[1]["itemId"]
+            assert visits[3]["parent"] == visits[2]["itemId"]
+            assert results[-1]["error"] == "interest_cycle", results
+            assessment, = [a for a in visits[3]["assessments"] if a["opportunity"] == "Build friction"]
+            assert assessment["origins"] == 2 and assessment["latestOrigin"] == "daily"
+
+
 if __name__ == "__main__":
-    for scenario in (exercise, continuation, saturated, speculative, capacity_wait, signals,
+    for scenario in (opportunities, exercise, continuation, saturated, speculative, capacity_wait, signals,
                      forgotten, coalesce, defer_interest, lambda p: interrupted(p, False),
                      lambda p: interrupted(p, True)):
         with tempfile.TemporaryDirectory() as folder:

@@ -28,7 +28,9 @@ public sealed partial class RunStore
                 items = writer.Rows(
                     """
                     SELECT id,origin,reason,subject,reference,revision,parent,state,
-                        attempts,run,detail,created,due,step,failures FROM discovery_items
+                        attempts,run,detail,created,due,step,failures,
+                        json_extract(interest,'$.priority'),json_extract(interest,'$.opportunity')
+                    FROM discovery_items
                     ORDER BY state NOT IN ('done','expired','discarded') DESC,
                         rowid DESC LIMIT 32 OFFSET $0
                     """,
@@ -49,6 +51,8 @@ public sealed partial class RunStore
                         due = r.GetInt64(12),
                         continuation = r.GetInt32(13),
                         failures = r.GetInt32(14),
+                        priority = Text(r, 15),
+                        opportunity = Text(r, 16),
                     },
                     Math.Max(0, offset)
                 ),

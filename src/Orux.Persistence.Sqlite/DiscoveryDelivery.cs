@@ -23,12 +23,13 @@ public sealed partial class RunStore
             if (writer.Scalar(
                 """
                 SELECT hourly FROM discovery_config WHERE paused=0 AND NOT EXISTS(
-                    SELECT 1 FROM brain_inbox WHERE state IN ('queued','running'))
+                    SELECT 1 FROM brain_inbox WHERE state IN ('queued','running')
+                    AND reason IS NOT 'operating_allowance_exhausted')
                 """
             ) is not long limit || Config() is not { Enabled: true })
                 return null;
             string? id = EligibleOpportunity();
-            if (id == null || !DiscoveryBudgetAvailable((int)limit) || !WeeklyAvailable())
+            if (id == null || !DiscoveryBudgetAvailable((int)limit) || !DiscoveryAvailable(id))
                 return null;
             try
             {
@@ -71,8 +72,15 @@ public sealed partial class RunStore
             JOIN brain_inbox b ON b.event=d.origin
             WHERE d.state IN ('pending','backlog') AND d.due<=unixepoch()
                 AND b.state NOT IN ('queued','running','deferred')
-            ORDER BY due,d.rowid LIMIT 1
-            """
+                AND ($0 OR EXISTS(SELECT 1 FROM operating_admissions
+                    WHERE stimulus='discovery:'||d.id))
+            ORDER BY due<=unixepoch()-3600 DESC,
+                CASE WHEN due<=unixepoch()-3600 THEN due END,
+                CASE json_extract(interest,'$.priority')
+                    WHEN 'high' THEN 1 WHEN 'low' THEN -1 ELSE 0 END DESC,
+                due,d.rowid LIMIT 1
+            """,
+            accounting.OpenForNewWork()
         ) as string;
         if (id == null)
             return null;
@@ -124,7 +132,8 @@ public sealed partial class RunStore
                 WHERE id=$1 AND state IN ('pending','backlog') AND due<=unixepoch()
                     AND (SELECT paused FROM discovery_config)=0
                     AND NOT EXISTS(SELECT 1 FROM discovery_items WHERE state='running')
-                    AND NOT EXISTS(SELECT 1 FROM brain_inbox WHERE state IN ('running','queued'))
+                    AND NOT EXISTS(SELECT 1 FROM brain_inbox WHERE state IN ('running','queued')
+                        AND reason IS NOT 'operating_allowance_exhausted')
                 """,
                 run,
                 id
@@ -214,7 +223,9 @@ public sealed partial class RunStore
         writer.Exec(
             """
             UPDATE brain_inbox SET state='considered' WHERE run=$0;
-            UPDATE discovery_items SET state='pending'
+            UPDATE discovery_items SET state=CASE
+                WHEN json_extract(interest,'$.priority')='dormant' THEN 'done'
+                ELSE 'pending' END
                 WHERE $1 IN ('done','deferred') AND state='staged'
                 AND parent=(SELECT id FROM discovery_items WHERE run=$0);
             """,
