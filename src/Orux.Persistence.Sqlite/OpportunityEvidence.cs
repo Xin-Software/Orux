@@ -5,6 +5,13 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
+    private sealed record OpportunityCue(
+        string Origin,
+        string Reason,
+        string? Review,
+        string? Subject
+    );
+
     private void RecordOpportunity(BrainReceipt item)
     {
         if (FailedCommand(item))
@@ -40,17 +47,16 @@ public sealed partial class RunStore
         {
             if (!AgentIntake() || !IsOperatorEvent(item.EventId) || !CanCompareEffort(item))
                 return null;
-            var cues = writer.Rows(
+            List<OpportunityCue> cues = writer.Rows(
                 """
                 SELECT c.origin,c.reason,substr(b.reply,1,160),e.focus
                 FROM opportunity_cues c LEFT JOIN brain_inbox b ON b.event=c.reason
                 LEFT JOIN focus_episodes e ON e.event=c.origin
                 WHERE c.seen=0 ORDER BY c.rowid LIMIT 2
                 """,
-                r => (Origin: r.GetString(0), Reason: r.GetString(1),
-                    Review: Text(r, 2), Subject: Text(r, 3))
+                r => new OpportunityCue(r.GetString(0), r.GetString(1), Text(r, 2), Text(r, 3))
             );
-            foreach (var cue in cues)
+            foreach (OpportunityCue cue in cues)
                 writer.Exec(
                     "UPDATE opportunity_cues SET presented=$0 WHERE origin=$1",
                     item.RunId,

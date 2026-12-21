@@ -20,12 +20,14 @@ def until(check, timeout=40):
     raise AssertionError("Discovery did not make progress")
 
 
-def expected_friction(state):
+def expected_friction(state, intake="automatic"):
     visits = []
 
     def chat(request):
         messages = request["messages"]
         turn = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
+        if turn.get("eventId") in ("assess", "after"):
+            visits.append(turn["opportunities"]["pending"])
         if turn["stage"] == "discovery":
             if turn.get("reason") == "observation":
                 visits.append(turn)
@@ -40,7 +42,7 @@ def expected_friction(state):
 
     with provider(state, chat=chat) as (config, _), host(state, True, configuration=config) as api:
         api("brain/setup", model="check", identity="Atlas", instructions="Check.")
-        api("brain/discovery-install", intake="automatic")
+        api("brain/discovery-install", intake=intake)
         send(api, "build", "a", "Begin build")
         api("brain/promise", id="delay", sourceEventId="build", promise=dict(
             objective="Build", criteria="Check retries", eventId="result",
@@ -48,6 +50,15 @@ def expected_friction(state):
         send(api, "result", "b", "Built with one retry")
         until(lambda: api("brain/promises", id="delay")[0].get("evaluation") == "confirmed")
         api("brain/discovery-control", action="resume")
+        if intake == "agent":
+            send(api, "assess", "a", "Check status")
+            send(api, "after", "a", "Thanks")
+            pending, after = visits
+            cue, = pending
+            assert cue["origin"] == "build" and cue["review"] == "Repeated work", cue
+            assert cue["effort"]["inputTokens"] == 20 and not after
+            assert not api("brain/discovery")["items"]
+            return
         until(lambda: visits)
         assert visits[0]["improvement"] == "Repeated work"
         assert visits[0]["review"]["promise"]["desiredOutcome"] == "No retries"
@@ -495,7 +506,7 @@ def opportunities(state):
 
 
 if __name__ == "__main__":
-    for scenario in (expected_friction, opportunities, exercise, continuation, saturated, speculative, capacity_wait, signals,
+    for scenario in (expected_friction, lambda p: expected_friction(p, "agent"), opportunities, exercise, continuation, saturated, speculative, capacity_wait, signals,
                      forgotten, coalesce, defer_interest, lambda p: interrupted(p, False),
                      lambda p: interrupted(p, True)):
         with tempfile.TemporaryDirectory() as folder:

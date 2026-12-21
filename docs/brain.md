@@ -65,6 +65,7 @@ Use these read-only previews to compare installed definitions with supplied defi
 
 ```sh
 python3 clients/orux.py brain/template '{"capability":"attend"}'
+python3 clients/orux.py brain/template '{"capability":"task"}'
 python3 clients/orux.py brain/template '{"capability":"interest"}'
 python3 clients/orux.py brain/template '{"capability":"predict"}'
 python3 clients/orux.py brain/template '{"capability":"budget"}'
@@ -166,6 +167,7 @@ The agent can use these cognitive tools with **No environment**.
 
 | Workflow | Request | Result |
 | --- | --- | --- |
+| `task` | Objective, state and optional estimate, or search text | Task effort, prior estimates and comparable objectives. |
 | `interest` | Topic, motivation and optional questions | A durable [Discovery](discovery.md) queue ID when installed. |
 | `attend` | `contextId`, optional objective or `retain:false` | Recent subject history and selection for settlement. Use `consult` alone for inspection. |
 | `recall` | `query`, optional evidence order or type | Ranked evidence with provenance and semantic coverage. |
@@ -472,6 +474,46 @@ Operator cancellation remains available.
 When a managed brain request approaches its window, Orux can omit older turns and then earlier complete tool exchanges.
 The user input, system messages and newest batch stay together. An oversized indispensable batch can still prevent inference.
 Use Investigate to recover authorised evidence from retained receipts.
+
+### Estimate and track an objective
+
+Orux meters ordinary requests automatically. Use **Task** when an outcome warrants independent tracking across requests.
+Describe the responsibility and acceptance conditions in the objective. Leave implementation planning to the agent doing the work.
+A task record grants no authority and schedules no work.
+
+Search by part of an objective before estimating. The tool returns up to four recently updated matches.
+Use an ID alone to read one task. Reads do not charge the current request to that task.
+
+```json
+{"search":"webhook"}
+```
+
+Create a task with a stable ID. Estimate total work tokens and elapsed minutes when useful.
+Record uncertainty and assumptions in the optional basis.
+
+```json
+{"id":"beax-hooks","objective":"Deliver verified GitHub webhooks in Beax","state":"open","tokens":200000,"elapsedMinutes":90,"basis":"Assumes the existing event adapter supports verification."}
+```
+
+On each later request that contributes work, supply the same ID and state.
+The state can be `open`, `completed` or `abandoned`. The original objective stays fixed.
+An update can revise the total estimate. Orux retains all estimates and shows the first and three latest estimates.
+An identical update within a run is idempotent. Updates persist immediately as agent assessments.
+Read the task after settlement to check the final usage.
+
+```json
+{"id":"beax-hooks","state":"completed"}
+```
+
+Each operator request can belong to one task. Membership includes earlier actions in that request and its continuations.
+Orux counts each linked execution once per layer, including delegated descendants.
+The work total excludes review and Discovery tokens. Shared investigations can appear under more than one objective.
+Use the weekly ledger for billing. The post-failure count includes productive work after the first nonzero exit.
+
+`elapsedSeconds` spans the first work run through the last recorded update, including gaps between requests.
+`executionSpanSeconds` combines overlapping work intervals and excludes gaps. It includes waits within a run.
+Neither figure measures CPU time. Unsettled usage and running intervals can change.
+Compare estimates with similar successful and unsuccessful tasks before deciding whether a discrepancy warrants investigation.
 
 ### Compare the cost of experience
 

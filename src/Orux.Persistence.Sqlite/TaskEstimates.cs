@@ -45,8 +45,9 @@ public sealed partial class RunStore
         string text = request.ToJsonString();
         Catalog.Secrets.Reject(text);
         if (request["search"] != null || text.Length > 1536
-            || (string?)request["state"] is not ("open" or "completed" or "abandoned")
-            || (long?)request["tokens"] is < 0 || (long?)request["elapsedMinutes"] is < 0)
+            || (string?)request["state"] is not ("open" or "completed" or "abandoned"))
+            throw new ApiError(422, "invalid_task");
+        if ((long?)request["tokens"] is < 0 || (long?)request["elapsedMinutes"] is < 0)
             throw new ApiError(422, "invalid_task");
         string? objective = writer.Scalar(
             """

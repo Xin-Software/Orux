@@ -42,7 +42,7 @@ Existing executions keep their original workflow and session.
 To roll back, pause processing and select the earlier exact revision.
 Review its permissions before resuming. Personal knowledge and obligations remain intact.
 
-An older foreground can supply retained experiences without adopting a new coordinator.
+Use automatic intake with older coordinators that cannot request investigations.
 To let it raise interests, [adopt the current callable template](brain.md#upgrade-or-roll-back) or add the pinned `interest` tool.
 Existing coordinator edits, active sessions and grants stay in place until you change them.
 
@@ -50,7 +50,29 @@ Allow space for new ledger tables and indexes before upgrading a nearly full dat
 New 1 MiB ledgers use smaller SQLite pages. Existing ledgers keep their page size.
 Increase the configured database limit before upgrading if the ledger has insufficient free space.
 
-## What enters the queue
+## Choose who starts an investigation
+
+New installations use **Agent decides**. Existing installations keep automatic intake.
+Select **Discovery intake** under **Workflow and limits** or use the operator client.
+
+```sh
+python3 clients/orux.py brain/discovery-control '{"action":"agent"}'
+python3 clients/orux.py brain/discovery-control '{"action":"automatic"}'
+```
+
+Changing intake preserves active and queued items. Pause separately to stop new dispatches.
+Review the coordinator and its Interest binding before switching. Publish the new Interest revision to enable assessment fields.
+
+With agent intake, only an explicit Interest request starts Discovery.
+Retention, compaction, findings, failed commands and forecast reviews do not independently start background inference.
+The coordinator can assess current evidence during normal reasoning.
+Later operator turns can receive two outstanding cues about failures or reviews and costs from three recent investigations.
+A handled turn consumes the presented cues. The two most recent keyed deferrals can also appear for reconsideration.
+Use Recall for earlier assessments. No separate model request is necessary to screen routine work.
+
+## Automatic intake
+
+Automatic intake adds the first three triggers below. Both modes support Interest.
 
 | Reason | Evidence available to Discovery |
 | --- | --- |
@@ -100,6 +122,20 @@ The scheduler checks expiry before dispatch.
 Expiry leaves source records and time-based obligations unchanged.
 
 ### Assess an opportunity
+
+Supply an optional decision. Use `discover` to request investigation or `defer` to retain the assessment for later.
+Use `dismiss` to decline or `resolve` after addressing the issue directly.
+Those three alternatives record a dormant item. Recording a resolution does not change knowledge.
+Without a decision, the original priority rules apply.
+
+```json
+{"topic":"Build delays","opportunity":"cold-build","decision":"discover","motivation":"Repeated delays affect every release. Investigate reuse.","estimateTokens":8000,"investmentTokens":15000}
+```
+
+The estimate describes likely effort. The investment expresses how much the investigation currently seems worth.
+Both figures guide reasoning. Neither reserves tokens or changes enforcement.
+Discovery can use Budget to compare cumulative usage with the remaining benefit.
+Stop early, change direction or reconsider the investment as evidence changes.
 
 `interest` also accepts an optional `opportunity` name and `priority`.
 The agent can record an assessment without asking for another activation.

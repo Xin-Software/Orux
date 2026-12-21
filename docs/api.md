@@ -24,9 +24,9 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | brain/profiles | {} | [Execution profiles](environments.md#brain-execution-profiles) with availability, account, directory, network, tools and diagnostics |
 | brain/profile | profile (`host`, `sandbox` or `none`) | Change the profile for future activations. |
 | brain/discovery | Optional offset | [Discovery](discovery.md) configuration, budget availability and up to 32 items. Times use Unix seconds. |
-| brain/discovery-install | Optional hourly (0–1000) | Publish and pin the supplied workflow. Leave processing paused. |
+| brain/discovery-install | Optional hourly (0–1000) and intake (agent or automatic) | Publish and pin the supplied workflow. Leave processing paused. |
 | brain/discovery-activate | workflow, version, optional hourly | Pin a reviewed compatible revision. Leave processing paused. |
-| brain/discovery-control | action, optional id or hourly | Use pause, resume, budget with hourly, unthrottle, or retry or discard with the item ID. |
+| brain/discovery-control | action, optional id or hourly | Use agent or automatic for intake, pause, resume, budget with hourly, unthrottle, or retry or discard with the item ID. |
 | brain/budget | None | [Weekly inference allowance](weekly.md), operating balances, absolute headroom, settled deficits, reservations, held work, uncertainty and reset time |
 | brain/charges | Optional cursor | Up to 32 weekly admissions with pinned bounds, prices, reported usage and operator verification |
 | brain/verify-usage | attempt, input, output | Record verified provider totals for an uncertain charge. Keep execution uncertainty intact. |

@@ -151,6 +151,21 @@ public sealed partial class RunStore
             ReleaseBlocker("local", session, run);
     }
 
+    private int ConfigureDiscovery(string action, long hourly) => action switch
+    {
+        "agent" or "automatic" => writer.Exec("UPDATE discovery_config SET intake=$0", action),
+        "pause" or "resume" => writer.Exec(
+            "UPDATE discovery_config SET paused=$0",
+            action == "pause" ? 1 : 0
+        ),
+        "unthrottle" => writer.Exec("UPDATE discovery_config SET hourly=-1"),
+        "budget" when hourly is >= 0 and <= 1000 => writer.Exec(
+            "UPDATE discovery_config SET hourly=$0",
+            hourly
+        ),
+        _ => throw new ApiError(422, "invalid_discovery_action"),
+    };
+
     internal object ControlDiscovery(string action, string? id, long hourly)
     {
         writer.Write(
@@ -162,19 +177,6 @@ public sealed partial class RunStore
                     ReleaseDiscovery(id);
                 int changed = action switch
                 {
-                    "agent" or "automatic" => writer.Exec(
-                        "UPDATE discovery_config SET intake=$0",
-                        action
-                    ),
-                    "pause" or "resume" => writer.Exec(
-                        "UPDATE discovery_config SET paused=$0",
-                        action == "pause" ? 1 : 0
-                    ),
-                    "unthrottle" => writer.Exec("UPDATE discovery_config SET hourly=-1"),
-                    "budget" when hourly is >= 0 and <= 1000 => writer.Exec(
-                        "UPDATE discovery_config SET hourly=$0",
-                        hourly
-                    ),
                     "discard" => writer.Exec(
                         """
                         UPDATE discovery_items SET state='discarded',interest=NULL
@@ -194,7 +196,7 @@ public sealed partial class RunStore
                         """,
                         id
                     ),
-                    _ => throw new ApiError(422, "invalid_discovery_action"),
+                    _ => ConfigureDiscovery(action, hourly),
                 };
                 if (changed == 0)
                     throw new ApiError(409, "discovery_conflict");
