@@ -142,6 +142,19 @@ The forecast stores the reference without copying the procedure or granting edit
 Inspect `promise.procedure` alongside the actual action and observation.
 The link records the agent's stated reasoning. It cannot prove which action the agent took.
 
+### Separate expected and desired outcomes
+
+Use `prediction` for the likely result. Optionally give `desiredOutcome` up to 512 characters.
+For example, you might expect a build to need a retry and prefer that it succeeds immediately.
+The review confirms the prediction if the retry occurs. The preference does not affect the accuracy judgement.
+
+The reviewer can set `improvement` to true when observed evidence warrants investigation.
+Explain the opportunity in `explanation`. A deadline alone provides no evidence.
+For a retained episode, enabled Discovery can then consider the gap even when the prediction was accurate.
+Discovery receives the review and a bounded explanation. It can decide that further work has little value.
+
+### Describe an intended action
+
 For action forecasts, use `intention` to describe the chosen action and decisive arguments.
 Use `prediction` for the expected outcome. The receipt echoes both when you supply an intention.
 Keep secrets out of these fields.

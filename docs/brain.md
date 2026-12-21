@@ -138,6 +138,13 @@ Set **Maximum contexts** to zero to remove the count limit.
 The recent turn setting controls automatic loading. It does not delete retained turns.
 Orux loads complete recent exchanges within one third of the smaller request and value byte limits.
 The model context window still applies.
+The supplied brain considers reliability, effort and delays when it chooses how to fulfil its responsibilities.
+A forecast can record the desired outcome separately from the expected outcome.
+Discovery weighs recurring difficulties against the likely benefit, effort and risk of changing the approach.
+An opportunity does not require an extra model call on every turn or a fixed reward score.
+Review the Predict contract, coordinator and Discovery instructions together before adopting these changes.
+Existing pins remain valid.
+
 A due review includes the original forecast and any recorded observation.
 A workflow notification identifies the originating work independently of the current conversation route.
 An integration receives only its own conversation history and no cognitive tools or Shell.

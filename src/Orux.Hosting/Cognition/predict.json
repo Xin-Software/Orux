@@ -25,6 +25,12 @@
           "criteria": {
             "type": "string"
           },
+          "desiredOutcome": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Optional preferred result and quality of delivery. Predict what is likely separately, even when less desirable."
+          },
           "prediction": {
             "type": "string"
           },
