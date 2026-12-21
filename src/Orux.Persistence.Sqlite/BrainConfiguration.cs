@@ -64,6 +64,7 @@ public sealed partial class RunStore
             """
         );
         InitializeStimulusState();
+        InitializeTasks();
         if (Config() is { ImplicitRecallVersions: null } installed)
         {
             // Existing revisions were authored against a stimulus that already contained history.

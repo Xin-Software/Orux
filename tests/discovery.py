@@ -40,7 +40,7 @@ def expected_friction(state):
 
     with provider(state, chat=chat) as (config, _), host(state, True, configuration=config) as api:
         api("brain/setup", model="check", identity="Atlas", instructions="Check.")
-        api("brain/discovery-install")
+        api("brain/discovery-install", intake="automatic")
         send(api, "build", "a", "Begin build")
         api("brain/promise", id="delay", sourceEventId="build", promise=dict(
             objective="Build", criteria="Check retries", eventId="result",
@@ -76,7 +76,7 @@ def exercise(state):
         with host(state, True, configuration=config) as api:
             api("brain/setup", model="check", identity="Atlas", instructions="Check.")
             assert not api("brain/discovery")["configured"]
-            assert api("brain/discovery-install")["paused"]
+            assert api("brain/discovery-install", intake="automatic")["paused"]
             assert send(api, "ack", "a", "Thanks")["reply"] == "OK"
             assert len(calls) == 1 and not api("brain/discovery")["items"]
             send(api, "news", "a", "Zephyr ships Wednesday")
@@ -115,7 +115,7 @@ def coalesce(state):
 
     with provider(state, chat=chat) as (config, _), host(state, True, configuration=config) as api:
         api("brain/setup", model="check", identity="Atlas", instructions="Check.")
-        api("brain/discovery-install")
+        api("brain/discovery-install", intake="automatic")
         for event in ("one", "two"):
             send(api, event, "a", "Deploy")
         item, = api("brain/discovery")["items"]
@@ -157,7 +157,7 @@ def interrupted(state, after_write):
         try:
             with host(state, True, configuration=config) as api:
                 api("brain/setup", model="check", identity="Atlas", instructions="Check.")
-                api("brain/discovery-install")
+                api("brain/discovery-install", intake="automatic")
                 send(api, "update", "a", "Zephyr")
                 api("brain/discovery-control", action="resume")
                 assert blocked.wait(15)
@@ -205,7 +205,7 @@ def defer_interest(state):
     with provider(state, chat=chat) as (config, requests):
         with host(state, True, configuration=config) as api:
             api("brain/setup", model="check", identity="Atlas", instructions="Check.")
-            api("brain/discovery-install")
+            api("brain/discovery-install", intake="automatic")
             send(api, "question", "a", "Protocol?")
             api("brain/discovery-control", action="resume")
             until(lambda: api("brain/discovery")["items"][0]["detail"] == "wait for documentation")
@@ -257,7 +257,7 @@ def continuation(state):
             with host(state, True, configuration=config) as api:
                 if not index:
                     api("brain/setup", model="check", identity="Atlas", instructions="Check.")
-                    api("brain/discovery-install")
+                    api("brain/discovery-install", intake="automatic")
                     send(api, "source", "a", "Zephyr")
                     api("brain/discovery-control", action="resume")
                 def current():
@@ -294,7 +294,7 @@ def saturated(state):
     with provider(state, chat=chat) as (config, requests):
         with host(state, True, configuration=config) as api:
             api("brain/setup", model="check", identity="Atlas", instructions="Check.")
-            api("brain/discovery-install", hourly=0)
+            api("brain/discovery-install", intake="automatic", hourly=0)
         with sqlite3.connect(state_directory(state) / "orux.db") as db:
             db.executemany("INSERT INTO discovery_items(id,origin,reason,state,created,due,reference,revision) "
                            "VALUES(?,?,'experience','pending',0,0,'',0)", [(str(i), str(i)) for i in range(256)])
@@ -304,7 +304,7 @@ def saturated(state):
         with sqlite3.connect(state_directory(state) / "orux.db") as db:
             db.execute("UPDATE discovery_items SET state='failed' WHERE origin!='new'")
         with host(state, True, configuration=config) as api:
-            assert api("brain/discovery-install")["hourly"] == 0
+            assert api("brain/discovery-install", intake="automatic")["hourly"] == 0
             api("brain/discovery-control", action="resume")
             api("brain/discovery-control", action="unthrottle")
             until(lambda: any(i["origin"] == "new" and i["state"] == "done"
@@ -338,7 +338,7 @@ def capacity_wait(state):
     with provider(state, chat=chat) as (config, _):
         with host(state, True, configuration=config) as api:
             api("brain/setup", model="check", identity="Atlas", instructions="Check.")
-            api("brain/discovery-install", hourly=2)
+            api("brain/discovery-install", intake="automatic", hourly=2)
             send(api, "source", "a", "Zephyr")
             api("brain/discovery-control", action="resume")
             until(lambda: api("brain/discovery")["items"][0]["detail"] ==
@@ -376,7 +376,7 @@ def speculative(state):
 
     with provider(state, chat=chat) as (config, requests), host(state, True, configuration=config) as api:
         api("brain/setup", model="check", identity="Atlas", instructions="Check.")
-        api("brain/discovery-install")
+        api("brain/discovery-install", intake="automatic")
         send(api, "source", "a", "Zephyr")
         api("brain/discovery-control", action="resume")
         until(lambda: any(i["state"] == "failed" for i in api("brain/discovery")["items"]))
@@ -393,7 +393,7 @@ def forgotten(state):
 
     with provider(state, chat=chat) as (config, requests), host(state, True, configuration=config) as api:
         api("brain/setup", model="check", identity="Atlas", instructions="Check.")
-        api("brain/discovery-install")
+        api("brain/discovery-install", intake="automatic")
         send(api, "finding", "a", "Zephyr")
         item, = api("brain/discovery")["items"]
         assert item["reason"] == "finding" and item["state"] == "pending"
@@ -425,7 +425,7 @@ def signals(state):
         return dict(role="assistant", content="OK")
     with provider(state, chat=chat) as (config, _), host(state, True, configuration=config) as api:
         api("brain/setup", model="check", identity="Atlas", instructions="Check.")
-        api("brain/discovery-install")
+        api("brain/discovery-install", intake="automatic")
         api("brain/discovery-control", action="resume")
         send(api, "source", "a", "Zephyr")
         until(lambda: api("brain/discovery")["items"][0]["state"] == "done")
@@ -468,7 +468,7 @@ def opportunities(state):
     with provider(state, chat=chat) as (config, _):
         with host(state, True, configuration=config) as api:
             api("brain/setup", model="check", identity="Atlas", instructions="Check.")
-            api("brain/discovery-install")
+            api("brain/discovery-install", intake="automatic")
             for _ in range(2):
                 send(api, "rare", "a", "Two manual setup steps once a month")
             item, = api("brain/discovery")["items"]

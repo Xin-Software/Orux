@@ -48,7 +48,7 @@ public sealed partial class RunStore
                 progress = DiscoveryProgress(source.Id),
                 assessments = Assessments(""),
                 source.Origin,
-                originEffort = source.Run == null ? null : ExperienceEffort(source.Origin),
+                originEffort = ExperienceEffort(source.Origin),
                 source.Subject,
                 related = writer.Rows(
                     """
@@ -155,6 +155,7 @@ public sealed partial class RunStore
     {
         if (!IsOperatorEvent(item.EventId) && !IsDiscovery(item.EventId))
             throw new ApiError(403, "forbidden");
+        AssessInterest(request);
         string text = ValidateInterest(request);
         return writer.Write(
             () =>
@@ -248,6 +249,7 @@ public sealed partial class RunStore
             priority = Text(r, 2) ?? "normal",
             origins = r.GetInt32(3),
             latestOrigin = r.GetString(4),
+            lastEffort = ExperienceEffort(r.GetString(4)),
         },
         query
     );

@@ -13,6 +13,10 @@ public sealed partial class RunStore
     {
         CreateDiscoveryTables();
         if (writer.Scalar(
+            "SELECT 1 FROM pragma_table_info('discovery_config') WHERE name='intake'"
+        ) == null)
+            writer.Exec("ALTER TABLE discovery_config ADD COLUMN intake TEXT DEFAULT 'automatic'");
+        if (writer.Scalar(
             "SELECT 1 FROM pragma_table_info('discovery_items') WHERE name='step'"
         ) == null)
             writer.Exec(
@@ -32,6 +36,9 @@ public sealed partial class RunStore
 
     private void CreateDiscoveryTables() => writer.Exec(
         """
+        CREATE TABLE IF NOT EXISTS opportunity_cues(
+            origin TEXT PRIMARY KEY,reason TEXT NOT NULL,presented TEXT,seen INTEGER DEFAULT 0);
+        CREATE INDEX IF NOT EXISTS cue_visibility ON opportunity_cues(seen);
         CREATE TABLE IF NOT EXISTS discovery_config(
             singleton INTEGER PRIMARY KEY CHECK(singleton=1), revision TEXT NOT NULL,
             paused INTEGER NOT NULL, hourly INTEGER NOT NULL, overflow INTEGER DEFAULT 0
@@ -122,9 +129,12 @@ public sealed partial class RunStore
         ) as string;
     }
 
+    private bool AgentIntake() =>
+        writer.Scalar("SELECT intake FROM discovery_config") is "agent";
+
     private void OfferFinding(BrainReceipt item, StoredDocument document)
     {
-        if (document.Name == FindingType && IsOperatorEvent(item.EventId))
+        if (document.Name == FindingType && IsOperatorEvent(item.EventId) && !AgentIntake())
             OfferDiscovery(new(item.EventId, "finding", document.Id, document.Revision));
     }
 
@@ -140,7 +150,12 @@ public sealed partial class RunStore
         }
         if (!IsOperatorEvent(item.EventId))
             return;
-        if (writer.Scalar("SELECT 1 FROM focus_episodes WHERE event=$0", item.EventId) != null)
+        if (AgentIntake())
+            RecordOpportunity(item);
+        else if (writer.Scalar(
+            "SELECT 1 FROM focus_episodes WHERE event=$0",
+            item.EventId
+        ) != null)
             QueueEpisode(item.EventId);
         else if (FailedCommand(item))
             OfferDiscovery(new(item.EventId, "experience", item.RunId!));
@@ -204,11 +219,18 @@ public sealed partial class RunStore
             """,
             ReviewId(item.EventId)
         ) is string origin)
-            OfferDiscovery(new(origin, "observation", item.EventId));
+        {
+            if (AgentIntake())
+                RecordReviewCue(origin, item);
+            else
+                OfferDiscovery(new(origin, "observation", item.EventId));
+        }
     }
 
     private void OfferReduction(string id)
     {
+        if (AgentIntake())
+            return;
         if (writer.Scalar("SELECT 1 FROM discovery_config") == null)
             return;
         if (writer.Scalar(

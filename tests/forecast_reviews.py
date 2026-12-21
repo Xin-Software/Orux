@@ -90,7 +90,7 @@ def late(root):
     with provider(root, respond=respond) as (config, _):
         with host(root, True, configuration=config) as api:
             api("brain/setup", template="sequential", **SETUP)
-            assert api("brain/discovery-install")["paused"]
+            assert api("brain/discovery-install", intake="automatic")["paused"]
             api("brain/focus", conversationId="original", contextId="builds", objective="Build")
             send(api, "deadline", "Predict success")
             proposal = dict(objective="Check build", criteria="Tests passed",

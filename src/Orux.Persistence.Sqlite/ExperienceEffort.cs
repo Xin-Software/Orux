@@ -6,19 +6,31 @@ public sealed partial class RunStore
 {
     // Follow only the selected event's execution trees. A retry, review or investigation
     // may still be running. The post-failure count is a subset, not an additional charge.
-    private object ExperienceEffort(string origin) => writer.Rows(
+    private object ExperienceEffort(string? origin, string? task = null) =>
+        writer.Rows(
         """
-        WITH RECURSIVE roots(run,layer) AS (
-            SELECT run,'work' FROM brain_origins WHERE event=$0
+        WITH RECURSIVE events(event) AS (
+            SELECT $0 WHERE $0 IS NOT NULL UNION
+            SELECT event FROM task_events WHERE task=$3
+        ), roots(run,layer) AS (
+            SELECT run,'work' FROM brain_origins WHERE event IN events
             UNION
             SELECT o.run,'review' FROM brain_origins b JOIN brain_promises p ON p.source=b.run
-            JOIN brain_origins o ON o.event IN ($1||p.id,$2||p.id) WHERE b.event=$0
+            JOIN brain_origins o ON o.event IN ($1||p.id,$2||p.id) WHERE b.event IN events
             UNION
             SELECT r.run,'discovery' FROM discovery_items d JOIN discovery_runs r ON r.item=d.id
-            WHERE d.origin=$0 OR d.id IN (SELECT item FROM discovery_members WHERE event=$0)
+            WHERE d.origin IN events OR d.id IN (
+                SELECT item FROM discovery_members WHERE event IN events)
         ), tree(run,layer) AS (
             SELECT * FROM roots UNION
             SELECT i.child,t.layer FROM tree t JOIN invocations i ON i.parent=t.run
+        ), spans AS (
+            SELECT id,unixepoch(created,'subsec') AS start,
+                unixepoch(updated,'subsec') AS finish FROM runs
+            WHERE id IN (SELECT run FROM tree WHERE layer='work')
+        ), intervals AS (
+            SELECT *,max(finish) OVER (ORDER BY start,id ROWS BETWEEN UNBOUNDED PRECEDING
+                AND 1 PRECEDING) AS prior FROM spans
         ), commands AS (
             SELECT c.settled,p.exit_code FROM tree t JOIN local_calls c ON c.run=t.run
             LEFT JOIN process_results p ON p.call=c.id WHERE t.layer='work' AND c.tool='shell'
@@ -34,7 +46,11 @@ public sealed partial class RunStore
             coalesce(sum(input+output) FILTER (WHERE layer='work' AND started>=(
                 SELECT min(settled) FROM commands WHERE exit_code!=0)),0),
             coalesce(sum(input+output) FILTER (WHERE layer='review'),0),
-            coalesce(sum(input+output) FILTER (WHERE layer='discovery'),0)
+            coalesce(sum(input+output) FILTER (WHERE layer='discovery'),0),
+            (SELECT coalesce(max(finish)-min(start),0) FROM spans),
+            (SELECT coalesce(sum(max(0,finish-max(start,coalesce(prior,start)))),0)
+                FROM intervals),
+            (SELECT count(*) FROM events)
         FROM usage
         """,
         row => new
@@ -47,10 +63,14 @@ public sealed partial class RunStore
             afterFirstFailureTokens = row.GetInt64(5),
             reviewTokens = row.GetInt64(6),
             discoveryTokens = row.GetInt64(7),
+            elapsedSeconds = row.GetDouble(8),
+            executionSpanSeconds = row.GetDouble(9),
+            stimuli = row.GetInt64(10),
         },
         origin,
         ReviewPrefix,
-        ReconsiderPrefix
+        ReconsiderPrefix,
+        task
     ).Single();
 
     // Only compare retained operator experiences cited by current, visible procedures.

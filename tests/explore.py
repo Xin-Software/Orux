@@ -138,7 +138,7 @@ def exploration(state):
             source = dict(id=manual["id"], revision=1)
             assert not api("document/search", query="Zephyr", personal=True)["items"]
             api("brain/source", **source, enabled=True)
-            api("brain/discovery-install", hourly=48)
+            api("brain/discovery-install", intake="automatic", hourly=48)
             assert send(api, "Zephyr", "a", "Zephyr")["reply"] == "Queued"
             api("brain/discovery-control", action="resume")
             until(lambda: complete(2))
@@ -210,7 +210,7 @@ def retained(state, ranked=False):
             payload=dict(body="ordinary " * 300 + "Zephyr irrigation " + token))
         for key in ids:
             api("brain/source", id=key, revision=2 if key == ids[-1] else 1, enabled=True)
-        api("brain/discovery-install")
+        api("brain/discovery-install", intake="automatic")
         send(api, "research", "a", "Garden?")
         api("brain/discovery-control", action="resume")
         until(lambda: api("brain/discovery")["items"][0]["state"] == "done")

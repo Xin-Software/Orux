@@ -8,7 +8,7 @@ internal sealed partial class BrainApi
 {
     private async Task<object> InstallDiscovery(JsonElement data)
     {
-        Fields.Object(data, "hourly");
+        Fields.Object(data, "hourly", "intake");
         BrainSettings settings = store.InstalledSettings();
         JsonElement definition = await Template(settings, true, "Discovery");
         WorkflowDesign design = definition.Deserialize<WorkflowDesign>(WorkflowDesign.Json)!;
@@ -16,7 +16,12 @@ internal sealed partial class BrainApi
             ?? await InstallCallable(design);
         if (store.Catalog.DesignFor(version) is not { } current || !SameDesign(design, current))
             throw new ApiError(409, "review_existing_discovery_revision");
-        return store.InstallDiscovery(design.Id, version, Fields.Number(data, "hourly", -1));
+        return store.InstallDiscovery(
+            design.Id,
+            version,
+            Fields.Number(data, "hourly", -1),
+            Fields.Text(data, "intake", 16)
+        );
     }
 
     private async Task<JsonElement> PreviewTemplate(JsonElement data)
@@ -138,6 +143,10 @@ internal sealed partial class BrainApi
         if (installed?["properties"] is not JsonObject prior ||
             target?["properties"] is not JsonObject fields)
             return;
+        if (id == "interest")
+            foreach (string field in new[] { "decision", "estimateTokens", "investmentTokens" })
+                if (!prior.ContainsKey(field))
+                    fields.Remove(field);
         if (id == "interest" && !prior.ContainsKey("priority") && !prior.ContainsKey("opportunity"))
         {
             fields.Remove("priority");

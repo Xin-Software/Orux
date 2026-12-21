@@ -19,6 +19,7 @@ public sealed partial class RunStore
             return new
             {
                 configured = true,
+                intake = writer.Scalar("SELECT intake FROM discovery_config"),
                 active.Workflow,
                 active.Version,
                 paused = writer.Scalar("SELECT paused FROM discovery_config") is 1L,
@@ -60,8 +61,15 @@ public sealed partial class RunStore
         }
     }
 
-    internal object InstallDiscovery(string workflow, string version, long hourly)
+    internal object InstallDiscovery(
+        string workflow,
+        string version,
+        long hourly,
+        string? intake = null
+    )
     {
+        if (intake is not (null or "agent" or "automatic"))
+            throw new ApiError(422, "invalid_intake");
         if (hourly is < -1 or > 1000)
             throw new ApiError(422, "invalid_discovery_budget");
         writer.Write(
@@ -76,13 +84,16 @@ public sealed partial class RunStore
                     ? prior : PinBrain(workflow, version, "none");
                 return writer.Exec(
                     """
-                    INSERT INTO discovery_config(singleton,revision,paused,hourly) VALUES(1,$0,1,$1)
+                    INSERT INTO discovery_config(singleton,revision,paused,hourly,intake)
+                    VALUES(1,$0,1,$1,coalesce($2,'agent'))
                     ON CONFLICT(singleton) DO UPDATE SET
-                        revision=excluded.revision,paused=1,hourly=excluded.hourly
+                        revision=excluded.revision,paused=1,hourly=excluded.hourly,
+                        intake=coalesce($2,discovery_config.intake)
                     """,
                     JsonSerializer.Serialize(revision),
                     hourly == -1 ? writer.Scalar("SELECT hourly FROM discovery_config") ?? 24
-                        : hourly
+                        : hourly,
+                    intake
                 );
             }
         );
@@ -149,6 +160,10 @@ public sealed partial class RunStore
                     ReleaseDiscovery(id);
                 int changed = action switch
                 {
+                    "agent" or "automatic" => writer.Exec(
+                        "UPDATE discovery_config SET intake=$0",
+                        action
+                    ),
                     "pause" or "resume" => writer.Exec(
                         "UPDATE discovery_config SET paused=$0",
                         action == "pause" ? 1 : 0

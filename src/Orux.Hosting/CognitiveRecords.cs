@@ -49,6 +49,11 @@ internal sealed partial class RecordOperations
             view.Remove(key);
         if (kind == "operator")
         {
+            if (store.Opportunities(item) is { } evidence)
+                view["opportunities"] = JsonSerializer.SerializeToNode(
+                    evidence,
+                    JsonSerializerOptions.Web
+                );
             AddReminders(view, item, situation);
             AddEffort(view, item);
         }
@@ -190,6 +195,7 @@ internal sealed partial class RecordOperations
     ) => method switch
     {
         "budget" => InspectResources(item),
+        "task" => Encode(store.BrainTask(item, request)),
         "interest" => Encode(store.RequestInterest(item, request)),
         "signal" => Encode(store.Signal(item, request)),
         "explore" => Encode(store.Explore(run, item, request)),

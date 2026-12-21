@@ -28,7 +28,7 @@ def check(path, surcharge):
     probe = ReceiptProbe(surcharge)
     with service(path, "host", probe, True, role=SHARED, template=None,
                  window=32768, policy=POLICY) as (api, directory):
-        api("brain/discovery-install")
+        api("brain/discovery-install", intake="automatic")
         job = observe(api, probe, "work", "z123", 1, directory, None)
         assert job["exits"] == [3, 0], job
         assert len(probe.failures) == 1
