@@ -472,3 +472,28 @@ Operator cancellation remains available.
 When a managed brain request approaches its window, Orux can omit older turns and then earlier complete tool exchanges.
 The user input, system messages and newest batch stay together. An oversized indispensable batch can still prevent inference.
 Use Investigate to recover authorised evidence from retained receipts.
+
+### Compare the cost of experience
+
+Discovery receives `originEffort` for eligible experiences. The figures come from the execution ledger.
+A nonzero exit can reveal information or test an assumption. Consider what another attempt could teach before avoiding it.
+
+| Field | Meaning |
+|---|---|
+| `commands`, `nonzeroExits` | Shell admissions and observed nonzero exits in the work tree. |
+| `inputTokens`, `outputTokens` | Reported usage for the originating task, including continuations and descendants. |
+| `afterFirstFailureTokens` | Work tokens for requests that started after the first settled nonzero exit. |
+| `reviewTokens` | Tokens for linked forecast reviews and reconsiderations. |
+| `discoveryTokens` | Tokens for linked Discovery work so far. A batch can serve several experiences. |
+| `unsettled` | Requests whose usage remains provisional across these layers. |
+
+The post-failure figure includes subsequent productive work. It measures timing and cannot establish avoidable cost.
+Do not add it to the work total. Do not sum shared investigations across episodes.
+Use the installation ledger for actual budget decisions.
+
+The coordinator can receive `procedureEffort` with reminders when space permits.
+Budget exposes the same comparison under `progress.procedureEffort` after presentation or recall.
+Each sample describes a retained experience cited by a visible procedure in the same execution profile.
+The comparison includes up to three recent samples. A citation does not prove that the procedure ran.
+Consider likely recurrence, uncertainty, effort and risk before changing a procedure or investigating further.
+Review the coordinator, Budget and Discovery templates before adopting the new instructions.

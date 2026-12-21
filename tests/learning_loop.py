@@ -159,7 +159,7 @@ class Probe:
 
 
 @contextmanager
-def service(root, profile, probe, fresh, *, role=ROLE, template="sequential", window=8192):
+def service(root, profile, probe, fresh, *, role=ROLE, template="sequential", window=8192, policy=None):
     import pwd
     state = root / "state"
     state.mkdir(mode=0o700, exist_ok=True)
@@ -168,6 +168,10 @@ def service(root, profile, probe, fresh, *, role=ROLE, template="sequential", wi
     with provider(state, chat=probe.chat, window=window) as (config, _):
         config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
                       Brain__HostDirectory=str(work), Limits__ProviderSeconds="120")
+        if policy is not None:
+            limits = state / "evaluation-limits.json"
+            limits.write_text(json.dumps(policy))
+            config["ORUX_LIMITS"] = str(limits)
         with host(state, True, configuration=config) as api:
             if fresh:
                 api("brain/setup", profile=profile, identity="Engineer", instructions=role, model="check",
