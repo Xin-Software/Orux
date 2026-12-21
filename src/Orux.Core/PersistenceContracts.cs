@@ -76,6 +76,10 @@ public interface IResourceAccounting
     /// <summary>Records the diagnostic reason associated with a run.</summary>
     void SetReason(string run, string reason);
 
+    /// <summary>Records a rejected request without creating a provider charge.</summary>
+    void RecordRefusal(string run, string reason, int limit, int requested, string unit) =>
+        SetReason(run, reason);
+
     /// <summary>Records the prompt parts returned by a model attempt.</summary>
     void RecordModelResponse(string run, string attempt, IReadOnlyList<PromptPart> response);
 
@@ -377,6 +381,8 @@ public interface IToolOperations : IResourceUse
 
     /// <summary>Starts a local tool call and returns its identifier.</summary>
     string BeginLocalCall(string run, string? toolName = null);
+    /// <summary>Checks completed Shell commands before resuming a budget wait.</summary>
+    string BeginCommand(string run, string command) => BeginLocalCall(run, BuiltInTools.Shell);
     /// <summary>Records the process outcome for a local call.</summary>
     void SettleProcess(
         string run,

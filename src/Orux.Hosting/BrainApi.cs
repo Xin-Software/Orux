@@ -98,6 +98,19 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
                     Fields.Text(data, "id", 64),
                     Fields.Number(data, "hourly", -1)
                 );
+            case "brain/budget":
+                Fields.Object(data);
+                return store.WeeklyUsage();
+            case "brain/charges":
+                Fields.Object(data, "cursor");
+                return store.Charges(Fields.Text(data, "cursor", 64));
+            case "brain/verify-usage":
+                Fields.Object(data, "attempt", "input", "output");
+                return store.VerifyUsage(
+                    Required(data, "attempt", 64),
+                    Fields.Number(data, "input", -1),
+                    Fields.Number(data, "output", -1)
+                );
             case "brain/resources":
                 return store.BrainResources(data);
             default:

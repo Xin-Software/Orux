@@ -48,6 +48,16 @@ export function discovery(brain, base, call, signal) {
   async function usage(target, filter, cursor) {
     const page = await call("resources", { ...filter, cursor });
     target.replaceChildren(el("p", "Discovery requests in the last hour · " + page.hourlyRequests));
+    const budget = page.weekly;
+    if (budget?.enabled) {
+      const remaining = [];
+      if (budget.tokens != null) remaining.push(budget.remainingTokens + " tokens");
+      if (budget.remainingGbp != null) remaining.push("£" + budget.remainingGbp);
+      target.append(el("p", "Weekly allowance remaining · " + (remaining.join(" · ") || "Unknown")),
+        el("small", "Reserved · " + budget.reservedTokens + " tokens · Uncertain · " + budget.uncertain +
+          " · Reset · " + new Date(budget.resetAt).toUTCString()));
+      if (budget.restriction) target.append(el("p", "Restriction · " + budget.restriction));
+    }
     for (const { execution: run, usage } of page.items) {
       const article = el("article", null, { class: "item" });
       const totals = usage.totals;
@@ -57,6 +67,11 @@ export function discovery(brain, base, call, signal) {
         el("p", "Origin · " + run.eventId),
         el("p", "Requests · " + totals.calls + " · Tool calls · " + usage.toolCalls + " · Unsettled · " + totals.unsettled + interval),
         el("small", "Reported tokens · " + totals.reportedInput + " in / " + totals.reportedOutput + " out"));
+      if (usage.pressure?.reason) {
+        const pressure = usage.pressure;
+        article.append(el("p", [pressure.reason, pressure.failedActivity, pressure.lastFinish,
+          pressure.lastProposal?.names?.join(", ")].filter(Boolean).join(" · ")));
+      }
       if (totals.unsettled) article.append(el("p", "Usage is incomplete."));
       target.append(article);
     }

@@ -11,7 +11,7 @@ For example, more tokens cannot expand a typed workflow definition.
 Otherwise it uses the Limits section from [server configuration](../src/Orux.Hosting/Admin/ServerConfiguration.cs).
 An explicit file replaces section values. Include all required restrictions in that file.
 [ExecutionLimits](../src/Orux.Core/Limits.cs) validates effective counts. The [schema](../examples/limits.schema.json) documents the file.
-Use positive integers unless the table states otherwise. A missing token allowance imposes no weekly policy.
+Use positive integers unless the table states otherwise. Omit `weekly` to keep legacy limits. See [weekly budgets](weekly.md).
 
 | Setting and enforcement | Default and range | Scope, exhaustion and reason |
 |---|---|---|
@@ -86,3 +86,7 @@ For example, two simultaneous callable proposals can exceed a remaining allowanc
 The server rejects the batch together. It records `tool_limit` and leaves one admission available.
 `failedActivity` identifies the last faulted activity when available.
 Older runs without limit snapshots show null ceilings and remaining counts.
+A pre-dispatch context refusal includes the limit, requested estimate and units in `refusal`.
+A rejection creates no provider attempt. The latest provider finish can describe an earlier successful request.
+The [weekly tests](../tests/weekly.py) also check a stalled native loop without inference.
+An explicit activity cap terminates it. An operator can cancel it before that cap.

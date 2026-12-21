@@ -71,7 +71,9 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
             await slot.WaitAsync(cancellation);
         try
         {
-            string call = ledger.BeginLocalCall(run, Descriptor.Name);
+            string call = Descriptor.Name == BuiltInTools.Shell
+                ? ledger.BeginCommand(run, arguments.GetProperty("command").GetString()!)
+                : ledger.BeginLocalCall(run, Descriptor.Name);
             try
             {
                 if (Descriptor.RequiresApproval)

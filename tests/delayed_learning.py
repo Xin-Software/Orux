@@ -12,6 +12,7 @@ from autonomous import ROLE, Trace, call, retire, snapshot
 from brain_evaluation import settings
 from brain_profile_evaluation import MODEL
 from brain_resources import resources
+from workflow_invocation import publish
 from learning_loop import JOB, predictions, publish_fixture, service
 
 
@@ -51,6 +52,7 @@ class Probe(Trace):
         super().__init__(live)
         self.requests = []
         self.phase = "foreground"
+        self.capacity = []
 
     def answer(self, request, turn, replies):
         usage = len(self.usage)
@@ -78,9 +80,20 @@ def drain(api, probe):
     deadline = time.monotonic() + (360 if probe.live else 45)
     while True:
         queue = api("brain/discovery")
+        page = queue["items"]
+        while len(page) == 32:
+            page = api("brain/discovery", offset=len(queue["items"]))["items"]
+            queue["items"].extend(page)
         if not any(q["state"] in ("pending", "running") for q in queue["items"]):
             break
-        if not queue["budgetAvailable"] or time.monotonic() > deadline:
+        if not queue["budgetAvailable"] and not any(
+                q["state"] == "running" for q in queue["items"]):
+            probe.capacity.append(dict(pending=[q["id"] for q in queue["items"]
+                                                if q["state"] == "pending"],
+                                       hourly=queue["hourly"],
+                                       charged=api("brain/resources")["hourlyRequests"]))
+            break
+        if time.monotonic() > deadline:
             raise TimeoutError("Discovery queue")
         time.sleep(.1)
     api("brain/discovery-control", action="pause")
@@ -139,6 +152,17 @@ def attribute(requests, charges):
     return totals
 
 
+def isolate_foreground(api):
+    draft = api("workflow/manage/get", id="orux-brain")["draft"]
+    graph = draft["design"]
+    reason = next(r for r in graph["rows"] if r["id"] == "reason")
+    writes = ("remember", "define", "encode", "compact", "retire")
+    reason["tools"] = [t for t in reason["tools"]
+                       if not any(t.startswith("workflow:" + w + "@") for w in writes)]
+    version = publish(api, graph, draft["revision"])["basis"]
+    api("brain/activate", workflow="orux-brain", version=version)
+
+
 def exercise(root, profile, live, report, probe):
     fact, changed = ("z" + secrets.token_hex(4) for _ in range(2))
     events = report["events"] = {}
@@ -153,9 +177,15 @@ def exercise(root, profile, live, report, probe):
                            executionReason=api("run/get", runId=receipt["runId"]).get("reason"))
 
     def start(path, fresh=False, agent=probe):
-        return service(path, profile, agent, fresh, role=ROLE, template=None)
+        role = ROLE
+        if report["scenario"] != "independent":
+            role = role.replace("Each job is independent.",
+                                "Each job uses the same persistent installation.")
+        return service(path, profile, agent, fresh, role=role, template=None)
 
     with start(root, fresh=True) as (api, directory):
+        if report["scenario"] == "isolated":
+            isolate_foreground(api)
         report["foreground"] = api("brain/status")["version"]
         report["discovery"] = api("brain/discovery-install", hourly=64)["version"]
         job("first", fact, 1)
@@ -179,12 +209,15 @@ def exercise(root, profile, live, report, probe):
         assert not api("brain/contexts")
         job("verify", changed, 4)
         report["charges"] = [dict(**r["execution"], tools=r["usage"]["toolCalls"],
-                                 requests=len(r["usage"]["attempts"])) for r in resources(api)]
+                                 requests=r["usage"]["totals"]["calls"],
+                                 pressure=r["usage"]["pressure"]) for r in resources(api)]
     report["capabilities"] = attribute(probe.requests, report["charges"])
     clean = root / "clean"
     clean.mkdir()
     control = Probe(live)
     with start(clean, True, control) as (api, directory):
+        if report["scenario"] == "isolated":
+            isolate_foreground(api)
         job("control", fact, 2, control)
     report["baseline"] = control.metrics()
     report["stages"] = dict(
@@ -211,12 +244,14 @@ def exercise(root, profile, live, report, probe):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile", required=True, choices=["host", "sandbox"])
+    parser.add_argument("--scenario", choices=["independent", "shared", "isolated"],
+                        default="independent")
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--repetition", type=int, choices=range(1, 4), default=1)
     args = parser.parse_args()
     if args.live and not os.getenv("ORUX_TESTING_OPENAI_KEY"):
         parser.error("Set ORUX_TESTING_OPENAI_KEY for authorised runs")
-    report = dict(profile=args.profile, repetition=args.repetition,
+    report = dict(profile=args.profile, repetition=args.repetition, scenario=args.scenario,
                   model=MODEL.model if args.live else "scripted",
                   **(settings(MODEL) if args.live else {}))
     probe = Probe(args.live)
@@ -227,6 +262,6 @@ if __name__ == "__main__":
             if not args.live:
                 raise
             report.update(passed=False, failure=type(exc).__name__, firstFailed=report.get("phase"))
-        report.update(probe.metrics(), requests=probe.requests)
+        report.update(probe.metrics(), requests=probe.requests, capacity=probe.capacity)
         print(json.dumps(report))
         raise SystemExit(0 if report["passed"] else 1)

@@ -27,6 +27,9 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | brain/discovery-install | Optional hourly (0–1000) | Publish and pin the supplied workflow. Leave processing paused. |
 | brain/discovery-activate | workflow, version, optional hourly | Pin a reviewed compatible revision. Leave processing paused. |
 | brain/discovery-control | action, optional id or hourly | Use pause, resume, budget with hourly, unthrottle, or retry or discard with the item ID. |
+| brain/budget | None | [Weekly inference allowance](weekly.md), reservations, charges, uncertainty and reset time |
+| brain/charges | Optional cursor | Up to 32 weekly admissions with pinned bounds, prices, reported usage and operator verification |
+| brain/verify-usage | attempt, input, output | Record verified provider totals for an uncertain charge. Keep execution uncertainty intact. |
 | brain/resources | Optional eventId, itemId, runId, layer and cursor | [Direct execution usage and recall attribution](resources.md) |
 | brain/permits | Optional offset | Up to eight permits with workflow, version, environment, revision and expiresAt |
 | brain/permit | workflow, version, enabled, optional environment and expiresAt | Grant or revoke [delegation](environments.md#delegate-from-shell). Returns brain, workflow, version, environment, expiresAt and enabled. |

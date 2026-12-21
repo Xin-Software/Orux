@@ -19,7 +19,7 @@ internal sealed class GuardedClient(
     Action<ChatOptions>? configure = null
 ) : DelegatingChatClient(client)
 {
-    internal IBrainGuidance? Brain { get; set; }
+    internal Action<ChatOptions, ChatMessage[]>? PrepareTools { get; set; }
     internal ExecutionPreviews? Previews { get; set; }
     internal JsonElement? ResponseSchema { get; set; }
     internal bool CompactHistory { get; set; }
@@ -33,10 +33,12 @@ internal sealed class GuardedClient(
     {
         options = options?.Clone() ?? new ChatOptions();
         configure?.Invoke(options);
+        ChatMessage[] request = messages.ToArray();
+        PrepareTools?.Invoke(options, request);
         ConfigureLimits(options);
         (string attempt, ChatMessage[] history, int estimate, int reservation) =
             await admission.ReserveAsync(
-                messages.ToArray(),
+                request,
                 options,
                 AuthoritativeContext,
                 CompactHistory,
@@ -93,13 +95,6 @@ internal sealed class GuardedClient(
 
     private void ConfigureLimits(ChatOptions options)
     {
-        // A registered tool can return inside one agent turn without resuming the workflow.
-        // Check each provider request. Tool admission independently enforces the tree limit.
-        if (options.Tools is { Count: > 0 } && Brain?.ToolBudgetSpent(run) == true)
-        {
-            options.Tools = null;
-            options.ToolMode = null;
-        }
         if (temperature.HasValue)
             options.Temperature = temperature;
         if (disableReasoningWithTools
@@ -279,6 +274,11 @@ internal sealed class RequestAdmission(
     )
     {
         InferenceCapabilities model = await discover(cancellationToken);
+        if (store.Limits.Weekly != null && model.UsageReporting != "reported")
+        {
+            store.SetReason(run, "weekly_unsupported_provider");
+            throw new InvalidOperationException("weekly_unsupported_provider");
+        }
         int? contextTokens = model.ContextTokens;
         OutputLimit output = SelectOutput(model);
         var request = new RequestContext(
@@ -313,10 +313,11 @@ internal sealed class RequestAdmission(
     private OutputLimit SelectOutput(InferenceCapabilities model)
     {
         var output = new OutputLimit(outputCap, outputCap == null ? "provider" : "configured");
-        if (outputCap != null || model.RequiresOutputLimit || store.Limits.CumulativeOutput != null)
+        bool bounded = store.Limits.CumulativeOutput != null || store.Limits.Weekly != null;
+        if (outputCap != null || model.RequiresOutputLimit || bounded)
             output = output.Narrow(model.MaxOutputTokens, "model");
         if (model.RequiresOutputLimit && output.Tokens == null && model.ContextTokens == null
-            && store.Limits.CumulativeOutput == null)
+            && !bounded)
             throw new InvalidDataException("missing_model_output_limit");
         return output;
     }
@@ -351,7 +352,10 @@ internal sealed class RequestAdmission(
             store.SetReason(
                 run,
                 ex.Message is "provider_call_limit" or "usage_uncertain"
-                    or "discovery_request_limit"
+                    or "discovery_request_limit" || ex.Message.StartsWith(
+                        "weekly_",
+                        StringComparison.Ordinal
+                    )
                     ? ex.Message
                     : "budget_exhausted"
             );
@@ -415,7 +419,7 @@ file sealed class RequestContext(
         Observability.RequestBytes.Record(requestBytes);
         if (requestBytes > byteLimit)
         {
-            store.SetReason(run, "context_limit");
+            store.RecordRefusal(run, "context_limit", byteLimit, requestBytes, "bytes");
             Capacity.Check("inference request", requestBytes, byteLimit);
         }
         return EstimateTokens(history, cost);
@@ -434,14 +438,14 @@ file sealed class RequestContext(
         int estimate = checked(cost.Tokens + 1024 * images);
         if (inputCap is { } cap && estimate > cap)
         {
-            store.SetReason(run, "profile_input_limit");
+            store.RecordRefusal(run, "profile_input_limit", cap, estimate, "tokens");
             throw RequestContext.TokenLimit(
                 $"Estimated input {estimate} exceeds profile input cap {cap} tokens."
             );
         }
         if (contextTokens is { } window && estimate >= window)
         {
-            store.SetReason(run, "token_window_limit");
+            store.RecordRefusal(run, "token_window_limit", window, estimate, "tokens");
             throw RequestContext.TokenLimit(
                 $"Estimated input {estimate} plus {outputCap} reserved output exceeds "
                     + $"model window {window} tokens."
@@ -533,7 +537,13 @@ file static class ModelEvidence
                                 message.Role.Value,
                                 "Tool result",
                                 JsonSerializer.SerializeToElement(
-                                    new { result.CallId, result.Result }
+                                    new
+                                    {
+                                        result.CallId,
+                                        result.Result,
+                                        InvocationRun = result.AdditionalProperties?
+                                            .GetValueOrDefault("orux.invocation"),
+                                    }
                                 )
                             )
                         );

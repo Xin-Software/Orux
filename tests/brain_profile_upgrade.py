@@ -48,7 +48,10 @@ def exercise(state, previous, config):
         old = next(row for row in draft["design"]["rows"] if row["id"] == "reason")
         assert old["instructions"] == "Respond in short sentences."
         assert not api("brain/discovery")["configured"]
-        if any(row.get("tools") for row in draft["design"]["rows"]):
+        if any(t.startswith("workflow:interest@") for row in draft["design"]["rows"]
+               for t in row.get("tools") or []):
+            rejected("missing_or_incompatible_callable: budget", api, "brain/template")
+        elif any(row.get("tools") for row in draft["design"]["rows"]):
             rejected("missing_or_incompatible_callable: interest", api, "brain/template")
         else:
             rejected("missing_or_incompatible_callable: attend", api, "brain/template")

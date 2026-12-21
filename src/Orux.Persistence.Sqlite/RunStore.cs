@@ -48,13 +48,15 @@ public sealed partial class RunStore
         int databaseMiB = 512,
         Catalog? catalog = null,
         ActiveRunRegistry? active = null,
-        bool captureEvidence = true
+        bool captureEvidence = true,
+        TimeProvider? clock = null
     )
     {
         this.captureEvidence = captureEvidence;
         Active = active ?? new();
         Catalog = catalog ?? new();
         Limits = limits ?? new ExecutionLimits();
+        Limits.Weekly?.Validate();
         db = new(
             new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()
         );
@@ -68,17 +70,16 @@ public sealed partial class RunStore
         db.CreateFunction<string, bool>("orux_active_operation", Active.HasOperation);
         writer = new(db);
         checkouts = new(writer);
-        accounting = new(writer, Limits, InvocationPolicyCurrent, Catalog, captureEvidence);
+        accounting = new(
+            writer,
+            Limits,
+            InvocationPolicyCurrent,
+            Catalog,
+            captureEvidence,
+            clock ?? TimeProvider.System
+        );
         Definitions = new SqliteWorkflowDefinitions(writer, CheckPublication, CommitProcedure);
-        // Every SQLite index needs a root page. Leave room for data in a new minimum-size
-        // ledger. Existing ledgers retain their page size and never require an implicit VACUUM.
-        if (databaseMiB == 1 && writer.Scalar("PRAGMA page_count") is 0L)
-            writer.Exec("PRAGMA page_size=1024");
-        long pages = databaseMiB * 1048576L / Convert.ToInt64(writer.Scalar("PRAGMA page_size"));
-        if (Convert.ToInt64(writer.Scalar($"PRAGMA max_page_count={pages}")) > pages)
-            throw new InvalidDataException("Application database already exceeds configured limit");
-        writer.Exec("PRAGMA journal_mode=WAL");
-        writer.Exec("PRAGMA foreign_keys=ON");
+        ConfigureStorage(databaseMiB);
         int schema;
         try
         {
@@ -299,5 +300,17 @@ public sealed partial class RunStore
             disposed = true;
             wake.Dispose();
         }
+    }
+    private void ConfigureStorage(int databaseMiB)
+    {
+        // Every SQLite index needs a root page. Leave room for data in a new minimum-size
+        // ledger. Existing ledgers retain their page size and never require an implicit VACUUM.
+        if (databaseMiB == 1 && writer.Scalar("PRAGMA page_count") is 0L)
+            writer.Exec("PRAGMA page_size=1024");
+        long pages = databaseMiB * 1048576L / Convert.ToInt64(writer.Scalar("PRAGMA page_size"));
+        if (Convert.ToInt64(writer.Scalar($"PRAGMA max_page_count={pages}")) > pages)
+            throw new InvalidDataException("Application database already exceeds configured limit");
+        writer.Exec("PRAGMA journal_mode=WAL");
+        writer.Exec("PRAGMA foreign_keys=ON");
     }
 }

@@ -1,0 +1,125 @@
+# Share a weekly inference allowance
+
+The operator sets one allowance for the Orux installation. The agent chooses how to spend it.
+Foreground work and Discovery compete for the same remaining tokens and money.
+Both workflows can call **Budget** without granting access to configuration or credentials.
+The runtime never requires this call before an action.
+
+## Check the provider first
+
+Use a provider that reports total input and output tokens and honours an explicit output limit.
+Confirm its maximum billable input for one request, including messages, framing, tools and any server additions.
+Use a guaranteed provider ceiling or a limit that your gateway enforces.
+An approximate context estimate cannot supply this guarantee.
+Do not enable this policy for endpoints without those guarantees.
+
+The provider must include cached input and reasoning output in the respective totals.
+Orux counts each subset once. The supported rate card charges one flat input rate and one flat output rate.
+For a discounted category, use a documented upper rate that covers it.
+This can overestimate costs. Orux cannot infer rates, exchange rates, hidden retries or separate fees.
+Use GBP rates only. No adapter supplies an invoice amount.
+The allowance excludes embeddings, command execution, storage and other non-inference costs.
+
+## Adopt the policy
+
+Review the [limits catalogue](limits.md) before adoption. Allow existing work to finish before changing execution ceilings.
+Copy your current limits file. Preserve each explicit restriction.
+Add a `weekly` object to that file. Set `ORUX_LIMITS` to its absolute path and restart the service.
+A file replaces the Limits configuration section. Use the [schema](../examples/limits.schema.json) for validation.
+
+This [example](../examples/weekly.json) uses a synthetic provider and illustrative prices.
+Replace the model and both bounds with verified values. Replace the prices with your own rate card.
+
+```json
+{
+  "weekly": {
+    "tokens": 1000000,
+    "gbp": 5,
+    "models": [
+      {
+        "provider": "openai", "model": "check",
+        "inputBound": 16000, "outputBound": 8192,
+        "priceVersion": "fixture-1", "inputPerMillion": 2, "outputPerMillion": 8
+      }
+    ]
+  }
+}
+```
+
+Match the provider and model names in the recorded inference binding exactly.
+Supply bounds for every authorised model that needs to run.
+The model list cannot grant access. Missing bindings and unsupported usage reporting prevent dispatch.
+Omit `gbp` and the three price fields for a token-only allowance. Omit `tokens` for GBP alone.
+When both apply, the tighter allowance binds. A zero allowance is intentional.
+Change `priceVersion` when changing rates. Rates support £0.001 per million token increments.
+Orux calculates totals in billionths of a pound. It pins both rates when admitting each request.
+Earlier unpriced admissions in the current week prevent enabling a reliable GBP ceiling until reset.
+
+Without a weekly policy, existing installations retain their previous limits.
+Adoption raises only omitted execution counts. Keep explicit values to retain tighter controls.
+Existing published workflows retain their pins. Follow [template adoption](brain.md#upgrade-or-roll-back) to add Budget.
+Review and publish Discovery separately. You can add the pinned Budget workflow in the designer.
+Leave Discovery paused or keep its hourly throttle if required. A zero throttle blocks new background requests.
+The operator can remove the throttle explicitly. No layer has a fixed spending share.
+
+## Inspect the allowance
+
+Open **Brain → Discovery → Resource use** to see both layers.
+The installation totals stay the same when you change the layer filter.
+
+![The resource view shows the weekly balance and observed execution usage.](images/discovery-queue.png)
+
+Use an operator connection for detailed inspection.
+
+```sh
+python3 clients/orux.py brain/budget
+python3 clients/orux.py brain/charges
+python3 clients/orux.py brain/resources '{"layer":"discovery"}'
+```
+
+The actual model binding determines each reservation.
+Orux reserves the whole guaranteed input bound plus a positive output ceiling.
+Automatic output respects the model, activity, remaining context, execution policy and weekly allowance.
+A short request can require substantial temporary capacity.
+Use a smaller authorised provider bound only when the endpoint enforces it.
+
+Orux charges every admitted inference once, including retries, synchronous descendants and separately delegated tasks.
+All sessions and ordinary workflows on the installation share the same ledger.
+Observers of a shared execution incur no additional charge for its existing requests.
+Renaming the agent, switching profiles and changing publications cannot reset usage.
+Changing the file requires restart. Changes affect future admissions.
+Earlier reservations keep their original rates and period. A lower allowance can leave a negative balance.
+
+Weeks begin on Monday at 00:00 UTC. The next reset appears in `resetAt`.
+The admission week owns the request even if settlement occurs later.
+The latest charged period prevents clock rollback from reopening an earlier week.
+Keep the system clock accurate. A forward jump can start a new period early.
+`recentRequests` counts current-period admissions in the last hour.
+The operator can page through historical charges using `cursor`. Each page holds up to 32 attempts.
+
+## Handle exhaustion or uncertainty
+
+On exhaustion the coordinator defers eligible work until reset. Discovery preserves progress without spending a failure attempt.
+A resumed operator turn receives bounded prior execution evidence.
+Orux rejects an identical completed Shell command for that event after a budget wait.
+A differently worded command can still perform the same effect. Verify receipts before requesting another action.
+The agent cannot infer which external operations completed when their outcomes remain uncertain.
+Inspect independent executions and resolve uncertainty separately.
+
+Missing usage holds the full reservation. Check the provider record before releasing capacity.
+Use the original attempt ID and confirmed totals from the provider.
+
+```sh
+python3 clients/orux.py brain/verify-usage '{"attempt":"ATTEMPT_ID","input":1200,"output":320}'
+```
+
+This operator operation affects weekly accounting only. It cannot mark the execution successful or replay its effects.
+A repeated identical verification has no additional effect. Orux rejects conflicting totals.
+A reported bound violation stops further admissions for the affected week. Investigate the provider before resuming.
+
+## Roll back
+
+Restore the earlier limits file and restart the service. Restore earlier workflow revisions separately if necessary.
+Keep the database and receipts. Preserve unresolved work for review.
+The ledger retains weekly admissions across policy changes.
+Usage outside an enabled weekly policy has no weekly reservation or retrospective pricing.

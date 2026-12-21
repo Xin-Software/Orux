@@ -9,6 +9,8 @@
 
 ## Use the workspace
 
+- [Share a weekly inference allowance](weekly.md) and inspect the [limits catalogue](limits.md).
+
 - [Configure Discovery](discovery.md) to investigate experiences and consult approved sources between conversations.
 - [Edit the brain workflow](brain.md) to change attention, recall, reflection and learning.
 - [Set up the brain](operations.md#set-up-the-brain) to recall preferences across conversations.

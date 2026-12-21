@@ -7,7 +7,8 @@ internal sealed partial class SqliteAccounting(
     ExecutionLimits limits,
     Func<string, bool> policyCurrent,
     Catalog catalog,
-    bool captureEvidence
+    bool captureEvidence,
+    TimeProvider clock
 ) : IResourceAccounting
 {
     /// <summary>Gets the execution limits for the current policy.</summary>
@@ -20,6 +21,35 @@ internal sealed partial class SqliteAccounting(
             writer.Changed(run);
         return inserted;
     }
+    );
+
+    public void RecordRefusal(
+        string run,
+        string reason,
+        int limit,
+        int requested,
+        string unit
+    ) => writer.Write(
+        () =>
+        {
+            int added = writer.Exec("INSERT OR IGNORE INTO reasons VALUES($0,$1)", run, reason);
+            if (added != 0 && catalog.CurrentBlock.Value is { } block && block.Run == run)
+                writer.Exec(
+                    """
+                    UPDATE activity_occurrences SET provenance=json_set(
+                        coalesce(provenance,'{}'),'$.refusal',
+                        json_object('limit',$2,'requested',$3,'unit',$4,'remaining',0))
+                    WHERE run=$0 AND visit=$1
+                    """,
+                    run,
+                    block.Visit,
+                    limit,
+                    requested,
+                    unit
+                );
+            writer.Changed(run);
+            return added;
+        }
     );
 
     public void RecordCompaction(
@@ -59,6 +89,7 @@ internal sealed partial class SqliteAccounting(
         if (writer.Scalar("SELECT 1 FROM attempts WHERE run=$0 AND id=$1", run, attempt) == null)
             throw new InvalidOperationException("unknown_attempt");
         CaptureModelEvidence(attempt, "response", response);
+        RecordProposals(attempt, response);
         writer.Changed(run);
         return 0;
     }
@@ -98,6 +129,27 @@ internal sealed partial class SqliteAccounting(
             input_cap INTEGER NOT NULL, output_cap INTEGER NOT NULL, input INTEGER, output INTEGER,
             state TEXT NOT NULL,block TEXT,visit TEXT,started TEXT NOT NULL,settled TEXT,
             provider TEXT,model TEXT,duration REAL,finish TEXT);
+        CREATE TABLE IF NOT EXISTS brain_limits(
+            run TEXT PRIMARY KEY REFERENCES runs(id),calls INTEGER,tools INTEGER,
+            activities INTEGER) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS action_proposals(
+            attempt TEXT PRIMARY KEY REFERENCES attempts(id),tools TEXT NOT NULL,
+            count INTEGER NOT NULL) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS budget_waits(
+            run TEXT PRIMARY KEY REFERENCES runs(id),event TEXT NOT NULL,reset INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS budget_events ON budget_waits(event);
+        CREATE TABLE IF NOT EXISTS command_digests(
+            call TEXT PRIMARY KEY REFERENCES local_calls(id),digest TEXT NOT NULL) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS weekly_charges(
+            attempt TEXT PRIMARY KEY REFERENCES attempts(id),period INTEGER NOT NULL,
+            price TEXT,ri INTEGER NOT NULL,ro INTEGER NOT NULL,
+            verified_input INTEGER,verified_output INTEGER) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS weekly_period ON weekly_charges(period);
+        CREATE VIEW IF NOT EXISTS weekly_attempts AS
+        SELECT a.*,CASE WHEN a.state='reserved'
+            AND r.state IN ('completed','cancelled','interrupted','uncertain','failed')
+            THEN 'uncertain' ELSE a.state END AS billing_state
+        FROM attempts a JOIN runs r ON r.id=a.run;
         CREATE TABLE IF NOT EXISTS output_limits(
             attempt TEXT PRIMARY KEY REFERENCES attempts(id),source TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS model_evidence(
@@ -114,6 +166,9 @@ internal sealed partial class SqliteAccounting(
             attempt TEXT REFERENCES attempts(id),receipt INTEGER REFERENCES recall_receipts(id),
             PRIMARY KEY(attempt,receipt)) WITHOUT ROWID;
         CREATE INDEX IF NOT EXISTS delivered_receipts ON recall_deliveries(receipt);
+        CREATE TABLE IF NOT EXISTS recall_ambiguities(
+            attempt TEXT REFERENCES attempts(id),receipt INTEGER REFERENCES recall_receipts(id),
+            PRIMARY KEY(receipt,attempt)) WITHOUT ROWID;
         """
     )
     );
@@ -187,7 +242,7 @@ internal sealed partial class SqliteAccounting(
     ) => writer.Write(
         () =>
     {
-        OutputLimit effective = CheckReservation(run, inputCap, output, allowReduction);
+
         string id = Guid.NewGuid().ToString("N");
         (string Run, string Block, string Visit)? block = catalog.CurrentBlock.Value;
         string? visit = block?.Run == run ? block?.Visit : null;
@@ -203,6 +258,19 @@ internal sealed partial class SqliteAccounting(
             key,
             out JsonElement property
         ) && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
+        BudgetModel? tariff = null;
+        long period = 0;
+        if (Limits.Weekly is { } policy)
+        {
+            (period, tariff, output) = Authorize(
+                policy,
+                Setting("provider"),
+                Setting("model"),
+                output
+            );
+            inputCap = tariff.InputBound;
+        }
+        OutputLimit effective = CheckReservation(run, inputCap, output, allowReduction);
         writer.Exec(
             "INSERT INTO attempts "
                 + "VALUES($0,$1,$2,$3,NULL,NULL,'reserved',$4,$5,$6,NULL,$7,$8,NULL,NULL)",
@@ -216,6 +284,15 @@ internal sealed partial class SqliteAccounting(
             Setting("provider"),
             Setting("model")
         );
+        if (tariff != null)
+            writer.Exec(
+                "INSERT INTO weekly_charges(attempt,period,price,ri,ro) VALUES($0,$1,$2,$3,$4)",
+                id,
+                period,
+                tariff.PriceVersion,
+                Rate(tariff.InputPerMillion),
+                Rate(tariff.OutputPerMillion)
+            );
         CaptureModelEvidence(id, "request", prompt);
         TraceRecall(run, id, prompt);
         writer.SharedCallBudgetChanged(run);
@@ -261,6 +338,16 @@ internal sealed partial class SqliteAccounting(
                 throw new InvalidOperationException("settlement_conflict");
             return prior == "settled";
         }
+        if (writer.Scalar(
+            """
+            SELECT 1 FROM weekly_charges WHERE attempt=$0 AND verified_input IS NOT NULL
+                AND (verified_input IS NOT $1 OR verified_output IS NOT $2)
+            """,
+            attempt,
+            input,
+            output
+        ) != null)
+            throw new InvalidOperationException("settlement_conflict");
         writer.Exec("INSERT INTO usage_detail VALUES($0,$1,$2)", attempt, cached, reasoning);
         bool settled = writer.Exec(
             """
@@ -275,8 +362,11 @@ internal sealed partial class SqliteAccounting(
             input,
             output,
             cached,
-                    reasoning,
-                    estimatedInput
+            reasoning,
+            estimatedInput && writer.Scalar(
+                "SELECT 1 FROM weekly_charges WHERE attempt=$0",
+                attempt
+            ) == null
         ) == 1;
         if (!settled)
             writer.Exec(

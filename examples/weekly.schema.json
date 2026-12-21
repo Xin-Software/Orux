@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "description": "One installation. Monday 00:00 UTC. Count combined input and output.",
+  "properties": {
+    "tokens": {"type":"integer", "minimum":0, "maximum":1000000000000},
+    "gbp": {"type":"number", "minimum":0, "maximum":1000000, "multipleOf":0.000000001},
+    "models": {
+      "type":"array", "minItems":1, "maxItems":128,
+      "items": {
+        "type": "object",
+        "properties": {
+          "provider": {"type":"string", "minLength":1},
+          "model": {"type":"string", "minLength":1},
+          "inputBound": {"type":"integer", "minimum":1, "maximum":100000000},
+          "outputBound": {"type":"integer", "minimum":1, "maximum":100000000},
+          "priceVersion": {"type":"string", "minLength":1, "maxLength":100},
+          "inputPerMillion": {"type":"number", "minimum":0, "maximum":1000000, "multipleOf":0.001},
+          "outputPerMillion": {"type":"number", "minimum":0, "maximum":1000000, "multipleOf":0.001}
+        },
+        "required":["provider","model","inputBound","outputBound"],
+        "dependentRequired": {
+          "priceVersion":["inputPerMillion","outputPerMillion"],
+          "inputPerMillion":["priceVersion","outputPerMillion"],
+          "outputPerMillion":["priceVersion","inputPerMillion"]
+        },
+        "additionalProperties":false
+      }
+    }
+  },
+  "required":["models"],
+  "anyOf":[{"required":["tokens"]},{"required":["gbp"]}],
+  "if":{"required":["gbp"]},
+  "then":{"properties":{"models":{"items":{"required":["priceVersion","inputPerMillion","outputPerMillion"]}}}},
+  "additionalProperties":false
+}

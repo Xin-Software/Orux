@@ -1,6 +1,7 @@
 # Account for brain work
 
 [Discovery controls](discovery-ui.md) show operator diagnostics for both layers.
+The [weekly policy](weekly.md) supplies installation totals in `weekly`.
 The model receives no usage log in its ordinary prompt.
 Use the operator connection for this [JSON-RPC](api.md) request.
 
@@ -56,7 +57,9 @@ Several observations can contribute to one conclusion without multiplying its re
   A lost acknowledgement can leave billing unknown.
 - `recalls` lists each explicit search, including an empty result.
   Each receipt identifies the activity visit, source IDs and revisions.
-  Its `requests` list identifies model attempts whose admitted prompt contained the exact result.
+  Its `requests` list identifies prompts with both the matching invocation and result digest.
+  `ambiguousRequests` identifies digest matches without invocation identity.
+  Older digest-only receipts cannot recover missing identities.
   Compare these IDs with `attempts[].id` across the execution tree.
   A command proposed alongside recall cannot use its result in that request.
 

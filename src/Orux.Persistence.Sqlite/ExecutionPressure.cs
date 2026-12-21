@@ -37,10 +37,21 @@ public sealed partial class RunStore
             failedActivity = writer.Scalar(
                 """
                 SELECT block FROM activity_occurrences
-                WHERE run=$0 AND status='faulted' ORDER BY rowid DESC LIMIT 1
+                WHERE run=$0 AND (status='faulted'
+                    OR json_extract(provenance,'$.refusal') IS NOT NULL)
+                ORDER BY rowid DESC LIMIT 1
                 """,
                 run
             ),
+            refusal = writer.Rows(
+                """
+                SELECT json_extract(provenance,'$.refusal') FROM activity_occurrences
+                WHERE run=$0 AND json_extract(provenance,'$.refusal') IS NOT NULL
+                ORDER BY rowid DESC LIMIT 1
+                """,
+                r => JsonSerializer.Deserialize<JsonElement?>(r.GetString(0)),
+                run
+            ).SingleOrDefault(),
             lastFinish = writer.Scalar(
                 "SELECT finish FROM attempts WHERE run=$0 ORDER BY rowid DESC LIMIT 1",
                 run

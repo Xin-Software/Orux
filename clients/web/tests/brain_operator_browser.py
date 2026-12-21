@@ -364,6 +364,7 @@ def check_discovery(page, api, screenshots):
     expect(panel.locator("[data-state]")).to_contain_text("Paused")
     panel.get_by_text("Item resource use").click()
     expect(panel.locator("[data-items]")).to_contain_text("Reported tokens")
+    expect(panel.locator("[data-items]")).to_contain_text("Weekly allowance remaining")
     capture("queue")
     panel.get_by_text("Resource use", exact=True).click()
     expect(panel.locator("[data-runs]")).to_contain_text("orux-discovery")
@@ -396,6 +397,9 @@ def main():
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         configuration, requests = stack.enter_context(provider(
             root, respond=respond, chat=discovery_chat if args.discovery else None))
+        if args.discovery:
+            from weekly import configure
+            configuration = configure(root, configuration, 1000000)
         if args.host_profile:
             import pwd
             project = root / "project"

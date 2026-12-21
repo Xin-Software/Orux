@@ -60,6 +60,8 @@ public sealed partial class RunStore
             ? run.TypedResult.GetString() : null;
         if (Decision(pending) is string saved && CanRecoverDecision(run))
             return SettleDecision(pending, run, saved);
+        if (run.State == "failed" && AwaitAllowance(pending, run))
+            return true;
         if (run.State != "completed" || string.IsNullOrWhiteSpace(reply))
         {
             RejectBrainEvent(pending.EventId, run.State);

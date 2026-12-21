@@ -98,7 +98,12 @@ internal sealed partial class RecordOperations(
             if (!RunStore.DiscoveryMethod(method))
                 throw new ApiError(403, "discovery_forbidden");
             if (method is "discovery" or "history")
-                return Encode(store.DiscoveryView(item));
+            {
+                JsonObject view = Object(Encode(store.DiscoveryView(item)));
+                if (store.BudgetCue() is { } cue)
+                    view["allowance"] = cue;
+                return view.ToJsonString();
+            }
         }
         if (method == "orient")
             return Orient(item, settings);

@@ -11,6 +11,8 @@ internal sealed partial class RecordOperations
         JsonObject view = Object(store.ActivationView(item));
         string kind = store.StimulusKind(item);
         view["stage"] = kind;
+        if (store.BudgetCue() is { } cue)
+            view["allowance"] = cue;
         if (kind == "operator")
         {
             if (settings.HistoryLimit > 0)
@@ -24,6 +26,10 @@ internal sealed partial class RecordOperations
                     JsonSerializerOptions.Web
                 );
             }
+            view["budgetProgress"] = JsonSerializer.SerializeToNode(
+                store.BudgetProgress(item),
+                JsonSerializerOptions.Web
+            );
             view["discoveries"] = JsonSerializer.SerializeToNode(store.PendingDiscoveries(item));
             view["attentionSignals"] = JsonSerializer.SerializeToNode(
                 store.DiscoverySignals(item),
@@ -107,6 +113,7 @@ internal sealed partial class RecordOperations
         JsonObject request
     ) => method switch
     {
+        "budget" => Encode(store.WeeklyUsage()),
         "interest" => Encode(store.RequestInterest(item, request)),
         "signal" => Encode(store.Signal(item, request)),
         "explore" => Encode(store.Explore(run, item, request)),

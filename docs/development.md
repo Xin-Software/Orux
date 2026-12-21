@@ -352,6 +352,8 @@ Run these checks as a non-root Linux user with MXC available for Sandbox.
 Each check creates temporary installations and uses real commands.
 
 ```sh
+python3 tests/weekly.py
+python3 tests/execution_pressure.py
 python3 tests/discovery.py
 python3 tests/explore.py
 python3 tests/brain_resources.py
@@ -360,7 +362,15 @@ python3 tests/delayed_learning.py --profile sandbox
 ```
 
 For authorised paid trials, set `ORUX_TESTING_OPENAI_KEY` through a protected environment.
-Append `--live --repetition 1` to each profile command. Repeat with 2 and 3.
+Use the three profiles of the experiment separately for Host and Sandbox.
+Append `--live --repetition 1 --scenario independent` for the original wording.
+Use `--live --repetition 2 --scenario shared` for the same installation across jobs.
+Use `--live --repetition 3 --scenario isolated` to remove foreground learning tools in the test graph.
+Only the isolated configuration changes the published tool list.
+The clean control always uses the same configuration as its matching trial.
+A single run per condition cannot estimate model variability.
+The harness uses the original simulator window and a 64-request hourly Discovery throttle.
+Inspect `capacity` for unfinished work. A throttle does not establish a learning failure.
 Both layers use gpt-6-luna with low effort, 768 completion tokens and provider-default temperature.
 Keep the synthetic JSON traces private. They include public tool arguments.
 Check the first failed stage before interpreting a result.
