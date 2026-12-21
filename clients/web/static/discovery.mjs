@@ -50,12 +50,27 @@ export function discovery(brain, base, call, signal) {
     target.replaceChildren(el("p", "Discovery requests in the last hour · " + page.hourlyRequests));
     const budget = page.weekly;
     if (budget?.enabled) {
-      const remaining = [];
-      if (budget.tokens != null) remaining.push(budget.remainingTokens + " tokens");
-      if (budget.remainingGbp != null) remaining.push("£" + budget.remainingGbp);
-      target.append(el("p", "Weekly allowance remaining · " + (remaining.join(" · ") || "Unknown")),
-        el("small", "Reserved · " + budget.reservedTokens + " tokens · Uncertain · " + budget.uncertain +
-          " · Reset · " + new Date(budget.resetAt).toUTCString()));
+      const amounts = (tokens, gbp) => [
+        tokens == null ? null : tokens + " tokens",
+        gbp == null ? null : "£" + gbp,
+      ].filter(Boolean).join(" · ") || "Unknown";
+      const held = budget.held;
+      if (budget.policy === "operating") {
+        target.append(el("p", "Weekly allowance remaining · Operating · " +
+          amounts(budget.operatingRemainingTokens, budget.operatingRemainingGbp)),
+          el("small", "Admitted work can continue beyond the operating allowance."));
+        if (budget.overdrawnTokens || budget.overdrawnGbp)
+          target.append(el("p", "Overdrawn · " + amounts(budget.overdrawnTokens, budget.overdrawnGbp)));
+        if (held) target.append(el("p", "Held · " + held.stimuli + " stimuli · " +
+          held.executions + " executions · " + held.reviewsAtRisk + " reviews at risk"));
+      }
+      if (budget.tokens != null || budget.gbp != null)
+        target.append(el("p", "Weekly allowance remaining · Absolute ceiling · " +
+          amounts(budget.remainingTokens, budget.remainingGbp)));
+      target.append(el("p", "Settled · " + amounts(budget.usedTokens, budget.calculatedGbp)),
+        el("small", "Reserved · " + amounts(budget.reservedTokens, budget.reservedGbp) +
+          " · Uncertain requests · " + budget.uncertain + " · Reset · " +
+          new Date(budget.resetAt).toUTCString()));
       if (budget.restriction) target.append(el("p", "Restriction · " + budget.restriction));
     }
     for (const { execution: run, usage } of page.items) {
@@ -86,6 +101,8 @@ export function discovery(brain, base, call, signal) {
     card.append(el("strong", [item.subject, item.reason, item.state].filter(Boolean).join(" · ")),
       el("p", "Origin · " + item.origin + " · Attempts · " + item.attempts + " · Failures · " + item.failures),
       el("small", "Item · " + item.id, { class: "muted" }));
+    if (item.opportunity || item.priority)
+      card.append(el("p", [item.opportunity, item.priority].filter(Boolean).join(" · ")));
     if (item.reference) card.append(el("p", "Reference · " + item.reference +
       (item.revision ? " · Revision " + item.revision : "")));
     if (item.detail) card.append(el("p", item.detail));

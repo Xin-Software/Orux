@@ -61,7 +61,21 @@ The earlier [sequential workflow](../src/Orux.Hosting/SequentialBrain.json) rema
 
 ![The recovery panel can prepare a separate coordinator draft.](images/brain-adopt.png)
 
-The management equivalent is `brain/template` with `{"install":true}`.
+Use these read-only previews to compare installed definitions with supplied definitions.
+
+```sh
+python3 clients/orux.py brain/template '{"capability":"attend"}'
+python3 clients/orux.py brain/template '{"capability":"interest"}'
+python3 clients/orux.py brain/template '{"capability":"budget"}'
+python3 clients/orux.py brain/template '{"capability":"discovery"}'
+```
+
+Merge any local edits in the designer. Publish the callable revisions before creating the new coordinator draft.
+Existing pins keep their original contracts. Older Attend pins lack search. Older Interest pins lack priority and opportunity.
+Review and activate Discovery independently. Restore earlier published revisions to roll back.
+Keep the same database for sessions, knowledge, obligations and [spending history](weekly.md).
+
+The management equivalent for a coordinator draft is `brain/template` with `{"install":true}`.
 It publishes missing dependencies and returns the bound coordinator design.
 With empty parameters it only resolves installed dependencies.
 Save the design with a new ID and `dataVersion: 2` through [workflow authoring](api.md).
@@ -423,3 +437,17 @@ The runtime enforces maximum storage, request budgets and execution permissions 
 Shared coordination excludes interactive waits and inherited session history.
 Only authorised operator turns can use [Brain Shell](#control-command-access).
 Use authorised delegation for independent work.
+
+
+### Yield an investigation
+
+With an operating allowance, an operator task can return a deferred disposition with a future UTC wake.
+Use a brief progress note as the reason. The next activation receives this note and bounded prior execution evidence.
+Review receipts before continuing. A deferral keeps the original objective and gives the worker time for other stimuli.
+The runtime checks cumulative execution time before accepting another deferral. Waiting time between activations does not consume that allowance.
+A yield occurs at a workflow boundary. An urgent message cannot safely interrupt an arbitrary command in progress.
+Operator cancellation remains available.
+
+When a managed brain request approaches its window, Orux can omit earlier complete tool exchanges.
+The user input, system messages and newest batch stay together. An oversized indispensable batch can still prevent inference.
+Use Investigate to recover authorised evidence from retained receipts.

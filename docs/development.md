@@ -353,6 +353,9 @@ Each check creates temporary installations and uses real commands.
 
 ```sh
 python3 tests/weekly.py
+python3 tests/operating.py
+# Optional on Linux with Host access. This uses a scripted provider.
+python3 tests/execution_pressure.py --long-build
 python3 tests/execution_pressure.py
 python3 tests/discovery.py
 python3 tests/explore.py

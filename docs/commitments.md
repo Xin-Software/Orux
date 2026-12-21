@@ -181,8 +181,10 @@ Supply `id` alone for one record.
 
 The host checks handled messages and completed, failed or cancelled runs after restart.
 An exact match or the review time queues one review.
-Reviews have priority within fixed groups of four inbox arrivals.
-A review can pass at most three earlier messages.
+Due reviews and reconsiderations precede operator messages. Operator messages precede other internal events and integrations.
+Orux preserves arrival order within each class.
+After five minutes, waiting messages take precedence in arrival order to prevent starvation. Already running activations retain their execution.
+Inspect `held.reviewsAtRisk` through `brain/budget` when weekly operating capacity runs out.
 
 Edit [Reason and act](brain.md#change-the-decision-policy) to change the final judgement and report policy.
 Edit the **Evaluate** workflow to change how it advises the coordinator.

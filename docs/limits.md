@@ -58,7 +58,7 @@ Restore the earlier file and restart to roll back. Preserve historical charges a
 | [Recall](../src/Orux.Hosting/BrainApi.cs) | History 6 within 0–2147483647, subject to request bytes. Recall 3 within 0–8. [Personal retrieval](../src/Orux.Persistence.Sqlite/DocumentRecall.cs) considers 20 lexical candidates and up to 10 documents. | Selection controls relevance. [Vector retrieval](../src/Orux.Persistence.Sqlite/DocumentVectors.cs) scans pages of 64 and retains the best 20 matches. A page never defines the age horizon. |
 | [History](../src/Orux.Persistence.Sqlite/ContextHistory.cs) and [learning](../src/Orux.Persistence.Sqlite/LearningChanges.cs) | Up to 32 events per checkpoint. Retain the latest 64 distinct event references per learned revision. | Advance only over consecutive evidence. Earlier references can leave the current revision. Consult historical revisions and original records. |
 | [Discovery](../src/Orux.Persistence.Sqlite/DiscoveryControl.cs) | Initially paused. Throttle 24 requests per rolling hour, 0–1000 or explicitly disabled. Status pages contain 32 items. | Zero prevents inference. A pause stops new claims. Page with offsets. Hourly capacity and shared weekly policy apply together. |
-| [Queue](../src/Orux.Persistence.Sqlite/DiscoveryQueue.cs) | 256 ready items before durable backlog. One concurrent claim. One related interest per primary opportunity. | Keep unresolved effects separate. Reconcile ready work incrementally. Storage remains the physical ceiling. |
+| [Queue](../src/Orux.Persistence.Sqlite/DiscoveryQueue.cs) | 256 ready items before durable backlog. One concurrent claim. One tangent per parent with inherited expiry. | Keep unresolved effects separate. Reconcile ready work incrementally. Storage remains the physical ceiling. |
 | [Recovery](../src/Orux.Persistence.Sqlite/DiscoveryDelivery.cs) | Three failed attempts. Retry delays of 30 and 60 seconds. Interest expiry after seven days. | Continuations and capacity waits retain progress. Investigate uncertain effects. Expiry cannot dismiss independent obligations. |
 | [Orientation](../src/Orux.Persistence.Sqlite/DiscoveryEvidence.cs) | Up to 512 characters each for source and reply. Three related excerpts of 256 each. Up to eight progress records. | Keep prompts bounded. Use authorised evidence references for detail. A shortened cue cannot prove absence. |
 | [Explore](../src/Orux.Persistence.Sqlite/ReferenceCollection.cs) | 64 approved revisions. Up to eight terms. Topic 128 characters. Request 2048 characters. Four ranked results per page, 768 characters each. Interpretation 1200 characters. | Follow the offset for more matches. Approval applies to the exact revision. Recheck access before releasing claims. |
@@ -69,9 +69,8 @@ Restore the earlier file and restart to roll back. Preserve historical charges a
 [Development checks](../tests/execution_pressure.py) exercise 15 real commands over 16 requests.
 Both Linux profiles generate 70000 bytes per stream and return exit status 7.
 The legacy eight-tool control ends with one tool-free response.
-An unchanged failing command stops after four attempts under weekly policy.
-The iteration control runs 65 commands using a simulator with a 65536-token window.
-A smaller simulator window can stop this task before the framework count.
+Four identical failures remove tools under strict-only weekly policy. An operating allowance gives a warning instead.
+The iteration control runs 65 commands with an 8192-token window and checks complete tool exchanges.
 
 The [historical evaluation](../tests/delayed_learning.py) uses 768 completion tokens and low reasoning.
 This fixture does not set production Automatic. Compare one effective restriction at a time.

@@ -5,6 +5,45 @@ Foreground work and Discovery compete for the same remaining tokens and money.
 Both workflows can call **Budget** without granting access to configuration or credentials.
 The runtime never requires this call before an action.
 
+## Choose when work must stop
+
+Use **operatingTokens** or **operatingGbp** for an operating allowance.
+Orux admits a new chargeable objective while each configured operating balance remains positive.
+It deducts settled usage and outstanding reservations before checking the balance.
+An admitted objective can finish over allowance. **A soft allowance cannot guarantee a maximum bill.**
+
+The original **tokens** and **gbp** settings remain absolute ceilings.
+Orux checks them before each provider request. Keep either or both alongside an operating allowance for additional protection.
+A hard ceiling can stop admitted work. Existing files retain their original meaning.
+
+For example, [this combined configuration](../examples/operating.json) sets two operating allowances and two absolute ceilings.
+Use only the settings you need. For a token-only operating allowance, start with this example.
+
+```json
+{
+  "weekly": {
+    "operatingTokens": 500000,
+    "models": [
+      {"provider":"openai","model":"check","inputBound":16000,"outputBound":8192}
+    ]
+  }
+}
+```
+
+If a stimulus spends one million tokens, the settled deficit reaches 500,000 tokens.
+Its synchronous tools and final reply share the admission.
+A new delegated objective, review or research tangent requires another admission.
+Deferring an operator event or continuing the same Discovery item retains its original identity.
+The model cannot choose that identity. The scheduler derives it from the event, item or independent execution root.
+
+Orux admits brain work when it claims the stimulus. Other executions enter the gate before dispatch.
+The gate checks published graphs for inference, including synchronous calls. A conditional inference branch can therefore hold the entire graph.
+A provider reservation starts at request time. Several admitted objectives can still be active before their first request.
+The operating balance can become negative while they finish.
+Orux charges each provider request to its own admission week.
+Work spanning Monday keeps its admission. Later calls consume the new week's ordinary allowance.
+Earlier deficits stay in charge history. They do not reduce the next allowance.
+
 ## Check the provider first
 
 Use a provider that reports total input and output tokens and honours an explicit output limit.
@@ -50,7 +89,7 @@ Match the provider and model names in the recorded inference binding exactly.
 Supply bounds for every authorised model that needs to run.
 The model list cannot grant access. Missing bindings and unsupported usage reporting prevent dispatch.
 Omit `gbp` and the three price fields for a token-only allowance. Omit `tokens` for GBP alone.
-When both apply, the tighter allowance binds. A zero allowance is intentional.
+When both absolute ceilings apply, the tighter one binds. A zero allowance is intentional.
 Change `priceVersion` when changing rates. Rates support £0.001 per million token increments.
 Orux calculates totals in billionths of a pound. It pins both rates when admitting each request.
 Earlier unpriced admissions in the current week prevent enabling a reliable GBP ceiling until reset.
@@ -77,6 +116,12 @@ python3 clients/orux.py brain/charges
 python3 clients/orux.py brain/resources '{"layer":"discovery"}'
 ```
 
+The display separates operating balances from absolute headroom.
+Overdrawn amounts include settled consumption only. Remaining balances also deduct reservations.
+Uncertain holds form part of the reserved total. Do not add them twice.
+The weekly ledger uses reported tokens. An unavailable estimate stays null.
+The GBP figures represent calculations at configured rates.
+
 The actual model binding determines each reservation.
 Orux reserves the whole guaranteed input bound plus a positive output ceiling.
 Automatic output respects the model, activity, remaining context, execution policy and weekly allowance.
@@ -99,7 +144,14 @@ The operator can page through historical charges using `cursor`. Each page holds
 
 ## Handle exhaustion or uncertainty
 
-On exhaustion the coordinator defers eligible work until reset. Discovery preserves progress without spending a failure attempt.
+When operating capacity runs out, new chargeable stimuli remain queued.
+Inspect the reason `operating_allowance_exhausted`, held counts and reviews at risk.
+Discovery keeps new items pending. A held child stays cancellable.
+The scheduler checks eligibility after settlement, reset or a configuration restart without asking a model.
+A queued hold does not consume the child execution lease.
+A priority change cannot release a spending hold.
+
+When an absolute ceiling prevents admission, the coordinator defers eligible work until reset. Discovery preserves progress without spending a failure attempt.
 A resumed operator turn receives bounded prior execution evidence.
 Orux rejects an identical completed Shell command for that event after a budget wait.
 A differently worded command can still perform the same effect. Verify receipts before requesting another action.

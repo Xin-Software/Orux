@@ -27,14 +27,14 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | brain/discovery-install | Optional hourly (0–1000) | Publish and pin the supplied workflow. Leave processing paused. |
 | brain/discovery-activate | workflow, version, optional hourly | Pin a reviewed compatible revision. Leave processing paused. |
 | brain/discovery-control | action, optional id or hourly | Use pause, resume, budget with hourly, unthrottle, or retry or discard with the item ID. |
-| brain/budget | None | [Weekly inference allowance](weekly.md), reservations, charges, uncertainty and reset time |
+| brain/budget | None | [Weekly inference allowance](weekly.md), operating balances, absolute headroom, settled deficits, reservations, held work, uncertainty and reset time |
 | brain/charges | Optional cursor | Up to 32 weekly admissions with pinned bounds, prices, reported usage and operator verification |
 | brain/verify-usage | attempt, input, output | Record verified provider totals for an uncertain charge. Keep execution uncertainty intact. |
 | brain/resources | Optional eventId, itemId, runId, layer and cursor | [Direct execution usage and recall attribution](resources.md) |
 | brain/permits | Optional offset | Up to eight permits with workflow, version, environment, revision and expiresAt |
 | brain/permit | workflow, version, enabled, optional environment and expiresAt | Grant or revoke [delegation](environments.md#delegate-from-shell). Returns brain, workflow, version, environment, expiresAt and enabled. |
 | brain/setup | identity, instructions, model, optional provider, historyLimit, recallLimit, profile (defaults to `none`), template (`callable` by default or `sequential`) | [Brain configuration](operations.md#set-up-the-brain) |
-| brain/template | optional install (boolean, defaults to false) | [Coordinator design](brain.md#upgrade-or-roll-back) with pinned library revisions. Set install to true to publish missing dependencies. |
+| brain/template | optional install (boolean, defaults to false) or capability name | [Coordinator design](brain.md#upgrade-or-roll-back) with pinned library revisions. Set install to true to publish missing dependencies. |
 | brain/authority | version, optional grantId | [Bind or clear publication authority](managed-publication.md#let-the-brain-improve-a-procedure) for the active brain version. |
 | brain/activate | workflow, version | Active revision and recovery targets |
 | brain/restore | target (default, previous or current) | Enabled configuration. Restore retains the effective execution profile and checks its revision. |
@@ -269,3 +269,22 @@ A match requires a clean checkout and the same local, remote and recorded commit
 The gap flag preserves evidence of unpushed or uncommitted work at save time.
 A checkpoint cannot detect later edits in a lost checkout.
 Orux trusts the reporting client. Verify delivery separately.
+
+
+### Review a supplied callable
+
+Use `brain/template` with `{"capability":"attend"}` to preview the supplied design without editing a workflow.
+Use `interest`, `budget` or `discovery` to inspect those templates. Omit `install` when requesting a capability.
+Review local edits before saving. Use the normal draft revision, check and publish operations.
+
+### Read operating pressure
+
+`brain/budget` returns `operatingTokens`, `operatingRemainingTokens`, `operatingGbp` and `operatingRemainingGbp`.
+The `tokens` and `gbp` fields always describe absolute ceilings.
+`overdrawnTokens` and `overdrawnGbp` measure settled excess.
+`uncertainTokensHeld` and `uncertainGbpHeld` are subsets of reserved amounts.
+`held` reports queued stimuli, executions and reviews at risk. Reviews count towards stimuli.
+Use `brain/discovery` for the separate pending queue.
+Each `brain/charges` row includes the trusted stimulus when available.
+The period fields record the latest operating terms used for an admission during that week.
+Group charges by attempt and period. Count synchronous descendants only once.

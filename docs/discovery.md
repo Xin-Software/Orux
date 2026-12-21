@@ -105,7 +105,10 @@ The agent can record an assessment without asking for another activation.
 
 A dormant item finishes without dispatch. Later incidents can use the same opportunity name.
 For daily builds the agent might request research with `priority` set to `high`.
-It can reconsider an earlier choice without changing the earlier record.
+Reusing an opportunity name combines earlier unclaimed requests after the new operator turn settles successfully.
+Earlier requests retain their evidence and show `superseded_assessment`.
+A new dormant assessment withdraws that pending work.
+An active investigation, a continuation and an independent obligation keep their own lifecycle.
 Discovery sees four recent groups with their latest assessments and counts of distinct originating events.
 Repeated requests and tangents from one event contribute one origin.
 Distinct reports may concern the same incident. Check the evidence before treating them as independent.

@@ -55,6 +55,13 @@ Each new accepted submission consumes one input from the grant and each ancestor
 Retries with identical keys and content consume no additional inputs.
 The normal host limits still apply to each run.
 
+Each integration grant can have 16 pending messages across its conversations.
+A repeated event ID returns the existing receipt when its content matches.
+Submitting the same pending text under another ID in that conversation returns `duplicate_pending_message`.
+A full grant queue returns `integration_backpressure`. Both rejections preserve the grant's remaining input count.
+The scheduler gives operator messages and timed reviews priority over integration messages.
+A message claiming urgency cannot change its authenticated class.
+
 For `run/submit`, specify the workflow and exact workflowVersion in every request.
 Only sessionless callable workflows with no grants and only Workflow Input and Return activities qualify.
 Scoped submissions cannot invoke other workflows, run tools or change environments.
