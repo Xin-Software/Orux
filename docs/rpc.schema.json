@@ -59,6 +59,7 @@
         "id": {"type": "string", "pattern": "^[!-~]{1,128}$"},
         "key": {"type": "string", "pattern": "^[!-~]{1,128}$"},
         "target": {"enum": ["effect", "shell", "delegate"]},
+        "intention": {"type": "string", "minLength": 1, "maxLength": 512},
         "procedure": {
           "description": "Optional current personal procedure seen by the activation and used for this forecast.",
           "type": "object",

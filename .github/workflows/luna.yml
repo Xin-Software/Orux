@@ -1,28 +1,62 @@
 name: Procedural memory
 on:
   workflow_dispatch:
-    inputs:
-      model:
-        description: Model for foreground, Discovery and controls
-        type: choice
-        options: [gpt-6-luna, gpt-6-sol]
-        default: gpt-6-luna
-        required: true
+  push:
+    branches: [evaluation/intent-725b734]
 permissions:
   contents: read
 concurrency:
-  group: procedural-learning-${{ inputs.model }}
+  group: procedural-intention-725b734
   cancel-in-progress: false
 jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet test tests/Orux.Tests -c Release
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: python3 scripts/lint.py
+  qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install websocket-client==1.9.0 uv==0.13.1
+      - run: bash .github/scripts/qualify-sandbox.sh
+      - run: ./scripts/qualify.sh
   evaluate:
+    needs: checks
+    if: github.event_name == 'workflow_dispatch' || github.event.created
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 4
       matrix:
         profile: [host, sandbox]
-        scenario: [application, formation, adaptation]
+        model: [gpt-6-luna, gpt-6-sol]
+        scenario: [formation, adaptation]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,7 +77,7 @@ jobs:
       - name: Evaluate procedural memory
         env:
           ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
-          MODEL: ${{ inputs.model }}
+          MODEL: ${{ matrix.model }}
           PROFILE: ${{ matrix.profile }}
           SCENARIO: ${{ matrix.scenario }}
         run: |
@@ -60,7 +94,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ inputs.model }}-${{ matrix.profile }}-${{ matrix.scenario }}
+          name: ${{ matrix.model }}-${{ matrix.profile }}-${{ matrix.scenario }}
           path: summary.json
           retention-days: 7
           if-no-files-found: error

@@ -39,15 +39,48 @@ public sealed partial class RunStore
                 ) != null)
                     throw new ApiError(409, "already_admitted");
             }
-            InsertPromise(source, id, BrainPromise.Forecast(data, call, key));
+            BrainPromise promise = BrainPromise.Forecast(data, call, key);
+            bool inserted = InsertPromise(source, id, promise);
+            RecordIntention(id, promise, data, inserted);
             writer.Exec(
                 "INSERT OR IGNORE INTO forecast_links(id,call) VALUES($0,$1)",
                 id,
                 call
             );
+            if (promise.Intention != null)
+                return (object)new
+                {
+                    id,
+                    callId = call,
+                    key,
+                    intention = promise.Intention,
+                    prediction = promise.Prediction,
+                };
             return new { id, callId = call, key };
         }
     );
+
+    private void RecordIntention(string id, BrainPromise promise, JsonElement data, bool inserted)
+    {
+        string? digest = null;
+        if (data.TryGetProperty("intendedCommand", out _))
+        {
+            string? command = Fields.Text(data, "intendedCommand", 4096);
+            if (promise.Action is not { Target: "shell", CallId: null }
+                || string.IsNullOrWhiteSpace(command) || command.Contains('\0'))
+                throw new ApiError(422, "invalid_intended_command");
+            Catalog.Secrets.Reject(command);
+            digest = CommandDigest(command);
+        }
+        if (!inserted)
+        {
+            const string query = "SELECT digest FROM forecast_intentions WHERE id=$0";
+            if (writer.Scalar(query, id) as string != digest)
+                throw new ApiError(409, "idempotency_conflict");
+        }
+        else if (digest != null)
+            writer.Exec("INSERT INTO forecast_intentions(id,digest) VALUES($0,$1)", id, digest);
+    }
 
     // A presentation is evidence for a prediction, never permission to edit a document.
     private void CheckForecastProcedure(string run, BrainPromise.ProcedureReference procedure)
@@ -145,6 +178,11 @@ public sealed partial class RunStore
             id TEXT PRIMARY KEY REFERENCES brain_promises(id),call TEXT,child TEXT,
             rejected INTEGER NOT NULL DEFAULT 0,reported INTEGER
         );
+        CREATE INDEX IF NOT EXISTS forecast_call ON forecast_links(call);
+        CREATE TABLE IF NOT EXISTS forecast_intentions(
+            id TEXT PRIMARY KEY REFERENCES brain_promises(id) ON DELETE CASCADE,
+            digest TEXT NOT NULL,matched INTEGER
+        );
         INSERT OR IGNORE INTO forecast_links(id,call,child)
         SELECT p.id,json_extract(p.proposal,'$.action.callId'),i.child FROM brain_promises p
         LEFT JOIN invocations i ON i.parent=p.source AND i.visit='command'
@@ -155,6 +193,7 @@ public sealed partial class RunStore
         CREATE TEMP VIEW action_observations AS
         SELECT p.id,c.id AS call,json_extract(p.proposal,'$.action.key') AS task_key,
             f.child,coalesce(f.reported,x.exit_code) AS exit_code,f.reported,x.error,
+            CASE t.matched WHEN 1 THEN 'same' WHEN 0 THEN 'different' END AS command_comparison,
             CASE
                 WHEN f.child IS NOT NULL THEN r.state
                 WHEN f.rejected THEN 'not_admitted'
@@ -172,6 +211,7 @@ public sealed partial class RunStore
         FROM brain_promises p
         JOIN forecast_links f ON f.id=p.id
         JOIN runs a ON a.id=p.source
+        LEFT JOIN forecast_intentions t ON t.id=p.id
         LEFT JOIN local_calls c ON c.id=f.call AND c.run=p.source
         LEFT JOIN process_results x ON x.call=c.id
         LEFT JOIN runs r ON r.id=f.child;

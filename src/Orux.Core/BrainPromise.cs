@@ -26,6 +26,9 @@ internal sealed record BrainPromise(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProcedureReference? Procedure { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Intention { get; init; }
+
     private static ProcedureReference? ReadProcedure(JsonElement data)
     {
         if (!data.TryGetProperty("procedure", out JsonElement value))
@@ -48,6 +51,8 @@ internal sealed record BrainPromise(
             "prediction",
             "confidence",
             "target",
+            "intention",
+            "intendedCommand",
             "procedure"
         );
         string target = Fields.Text(data, "target", 16) ?? (key == null ? "shell" : "delegate");
@@ -75,6 +80,7 @@ internal sealed record BrainPromise(
         {
             Action = new(call, key, target),
             Procedure = ReadProcedure(data),
+            Intention = data.TryGetProperty("intention", out _) ? Content(data, "intention") : null,
         };
     }
 

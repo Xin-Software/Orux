@@ -46,6 +46,16 @@
             "type": "string",
             "description": "Only for a delegate request from the CLI. Omit for Shell predictions."
           },
+          "intention": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "For action targets, describe your chosen action and decisive arguments without secrets. You can change your plan."
+          },
+          "intendedCommand": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "Optional exact non-sensitive next Shell command for comparison only. Only for target shell. Does not execute it."
+          },
           "procedure": {
             "type": "object",
             "description": "For an action target only. Cite the exact reminder or recalled procedure revision that informs your forecast. Omit if unrelated.",

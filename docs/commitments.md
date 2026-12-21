@@ -142,6 +142,18 @@ The forecast stores the reference without copying the procedure or granting edit
 Inspect `promise.procedure` alongside the actual action and observation.
 The link records the agent's stated reasoning. It cannot prove which action the agent took.
 
+For action forecasts, use `intention` to describe the chosen action and decisive arguments.
+Use `prediction` for the expected outcome. The receipt echoes both when you supply an intention.
+Keep secrets out of these fields.
+
+Before a separate Shell call, callable Predict also accepts an optional `intendedCommand`.
+Only supply non-sensitive commands. Normal tool argument retention applies.
+The comparison table stores a digest. Orux never executes the forecast text.
+The next admitted Shell command can differ freely.
+Inspect `action.commandComparison` for `same`, `different` or null when no comparison exists.
+The comparison uses exact text, including whitespace. Admission alone does not prove execution.
+Check the observed result separately. An untested plan can remain unknown.
+
 For the CLI, use one Shell call for the forecast and the action.
 Chain them with `&&` so a rejected forecast stops the action.
 Use a fresh prediction ID for each independent estimate.

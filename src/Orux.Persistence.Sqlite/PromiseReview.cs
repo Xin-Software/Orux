@@ -13,7 +13,7 @@ public sealed partial class RunStore
             WHEN f.id IS NOT NULL THEN json_object('callId',f.call,'runId',f.child,
                 'state',f.state,'exitCode',CASE WHEN f.task_key IS NULL THEN f.exit_code END,
                 'reported',json(CASE WHEN f.reported IS NOT NULL THEN 'true' ELSE 'false' END),
-                'error',f.error) END,
+                'error',f.error,'commandComparison',f.command_comparison) END,
             p.state IN ('delivered','reviewed') AND p.evaluation IS NULL
                 AND json_extract(p.proposal,'$.prediction') IS NOT NULL
         FROM brain_promises p

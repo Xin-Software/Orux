@@ -73,7 +73,7 @@ python3 clients/orux.py brain/template '{"capability":"discovery"}'
 
 Merge any local edits in the designer. Publish the callable revisions before creating the new coordinator draft.
 Existing pins keep their original contracts. Older Attend pins lack search. Older Interest pins lack priority and opportunity.
-Older Predict pins cannot cite a procedure. Review Predict before rebinding the coordinator.
+Older Predict pins may omit procedure citations, intention text or command comparison. Review Predict before rebinding the coordinator.
 Review and activate Discovery independently. Restore earlier published revisions to roll back.
 Keep the same database for sessions, knowledge, obligations and [spending history](weekly.md).
 
@@ -371,6 +371,7 @@ Inspect exit codes, evidence availability, child states and truncation before dr
 Orux selects only runs from the pending subject page and the eligible current event.
 It returns up to eight runs, starting with the most recent.
 Each run includes up to eight tool calls and four child references.
+Review the intended action and command comparison alongside the outcome before revising a procedure.
 Each tool observation lists up to four original forecasts with their timestamps and criteria.
 Compare the actual result with the estimate for the same call.
 See [personal learning](learning.md) for cross-subject comparison and source selection.
