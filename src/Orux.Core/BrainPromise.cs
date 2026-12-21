@@ -29,6 +29,12 @@ internal sealed record BrainPromise(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Intention { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DesiredOutcome { get; init; }
+
+    private static string? Desired(JsonElement data) =>
+        data.TryGetProperty("desiredOutcome", out _) ? Content(data, "desiredOutcome") : null;
+
     private static ProcedureReference? ReadProcedure(JsonElement data)
     {
         if (!data.TryGetProperty("procedure", out JsonElement value))
@@ -51,6 +57,7 @@ internal sealed record BrainPromise(
             "prediction",
             "confidence",
             "target",
+            "desiredOutcome",
             "intention",
             "intendedCommand",
             "procedure"
@@ -79,6 +86,7 @@ internal sealed record BrainPromise(
         )
         {
             Action = new(call, key, target),
+            DesiredOutcome = Desired(data),
             Procedure = ReadProcedure(data),
             Intention = data.TryGetProperty("intention", out _) ? Content(data, "intention") : null,
         };
@@ -95,6 +103,7 @@ internal sealed record BrainPromise(
             "runId",
             "prediction",
             "confidence",
+            "desiredOutcome",
             "kind",
         ];
         Fields.Object(data, identified ? [.. fields, "id"] : fields);
@@ -118,7 +127,10 @@ internal sealed record BrainPromise(
             prediction == null ? null : Content(data, "prediction"),
             confidence,
             kind
-        );
+        )
+        {
+            DesiredOutcome = Desired(data),
+        };
     }
 
     private static (string? Time, string? Event, string? Run) Trigger(JsonElement data)

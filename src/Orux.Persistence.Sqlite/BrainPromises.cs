@@ -69,6 +69,7 @@ public sealed partial class RunStore
         Catalog.Secrets.Reject(id);
         Catalog.Secrets.Reject(promise.Objective);
         Catalog.Secrets.Reject(promise.Criteria);
+        Catalog.Secrets.Reject(promise.DesiredOutcome ?? "");
         Catalog.Secrets.Reject(promise.Intention ?? "");
         Catalog.Secrets.Reject(promise.Prediction ?? "");
         Catalog.Secrets.Reject(promise.EventId ?? promise.RunId ?? "");

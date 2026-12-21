@@ -447,3 +447,25 @@ Visibility means the request contained the profile. It does not establish that t
 A proposed write may fail validation. Check the returned revision and the stored documents.
 Check capacity holds, exhausted limits, failed activities and retry counts before attributing failures to model judgement.
 The workflow retains summaries for seven days. It excludes raw prompts, responses and command arguments.
+
+### Observe continuous work without a failure penalty
+
+Use the same live provider setup as the procedural tests. Each invocation uses paid inference.
+
+```sh
+python3 tests/full_brain.py --profile host --model gpt-6-luna
+python3 tests/full_brain.py --profile sandbox --model gpt-6-sol
+```
+
+Run each model on both profiles for a complete comparison.
+Five conversations share one installation. The profile changes before request four.
+Discovery stays enabled. The harness waits 30 seconds between tasks without retiring contexts.
+The command fixture charges no credits and imposes no failure delay.
+Fresh installations repeat requests three and five as controls.
+
+Read the last JSON line for all three installations. Check exits separately from settlement.
+Compare first commands on jobs two, three and five with the required profiles.
+Inspect the forecasts, desired outcomes, review explanations and procedure history.
+A successful test process only indicates that the experiment ran.
+Check provider errors and outstanding queue items before interpreting results.
+Use synthetic data only. The reports include model-written text and fixture arguments.

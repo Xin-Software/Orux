@@ -194,7 +194,8 @@ public sealed partial class RunStore
 
     private void OfferReview(BrainReceipt item, BrainDisposition disposition)
     {
-        if (disposition.Evaluation != "contradicted" && !Reconsidering(item.EventId))
+        if (disposition.Evaluation != "contradicted" && disposition.Reason != "improvement"
+            && !Reconsidering(item.EventId))
             return;
         if (writer.Scalar(
             """

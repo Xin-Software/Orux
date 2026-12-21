@@ -104,9 +104,20 @@ internal static class DecisionContracts
             Fields.Key(key);
     }
 
+    private static bool SuggestImprovement(JsonElement data, bool observed)
+    {
+        if (!data.TryGetProperty("improvement", out JsonElement value))
+            return false;
+        if (value.ValueKind == JsonValueKind.False)
+            return false;
+        if (!observed || value.ValueKind != JsonValueKind.True)
+            throw new ApiError(422, "invalid_improvement");
+        return true;
+    }
+
     private static string CheckJudgement(JsonElement data, bool observed)
     {
-        Fields.Object(data, "evaluation", "explanation", "reflect");
+        Fields.Object(data, "evaluation", "explanation", "reflect", "improvement");
         string? evaluation = Fields.Text(data, "evaluation", 16);
         string? explanation = Fields.Text(data, "explanation", 2048);
         if (string.IsNullOrWhiteSpace(explanation)
@@ -115,6 +126,8 @@ internal static class DecisionContracts
             return "";
         CheckKey(data, "reflect");
         var result = new JsonObject { ["disposition"] = "handled", ["reply"] = explanation };
+        if (SuggestImprovement(data, observed))
+            result["reason"] = "improvement";
         if (evaluation != "unknown")
             result["evaluation"] = evaluation;
         if (Fields.Text(data, "reflect", 128) is { } id)

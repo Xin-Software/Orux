@@ -156,7 +156,8 @@ internal sealed partial class BrainApi
 
     private static void MatchForecastFields(JsonObject fields, JsonObject prior)
     {
-        foreach (string name in new[] { "procedure", "intention", "intendedCommand" })
+        string[] optional = ["procedure", "intention", "intendedCommand", "desiredOutcome"];
+        foreach (string name in optional)
             if (!prior.ContainsKey(name))
                 fields.Remove(name);
     }
