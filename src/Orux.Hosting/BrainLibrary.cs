@@ -143,10 +143,17 @@ internal sealed partial class BrainApi
         if (installed?["properties"] is not JsonObject prior ||
             target?["properties"] is not JsonObject fields)
             return;
-        if (id == "interest")
-            foreach (string field in new[] { "decision", "estimateTokens", "investmentTokens" })
-                if (!prior.ContainsKey(field))
-                    fields.Remove(field);
+        string[] optional = id switch
+        {
+            "interest" => ["decision", "estimateTokens", "investmentTokens"],
+            "predict" => ["procedure", "intention", "intendedCommand", "desiredOutcome"],
+            "explore" => ["offset"],
+            _ => [],
+        };
+        foreach (string name in optional)
+            if (!prior.ContainsKey(name))
+                fields.Remove(name);
+        // These pairs were released together. Reject partially installed contracts.
         if (id == "interest" && !prior.ContainsKey("priority") && !prior.ContainsKey("opportunity"))
         {
             fields.Remove("priority");
@@ -157,18 +164,6 @@ internal sealed partial class BrainApi
             fields.Remove("search");
             fields.Remove("offset");
         }
-        if (id == "predict")
-            MatchForecastFields(fields, prior);
-        if (id == "explore" && !prior.ContainsKey("offset"))
-            fields.Remove("offset");
-    }
-
-    private static void MatchForecastFields(JsonObject fields, JsonObject prior)
-    {
-        string[] optional = ["procedure", "intention", "intendedCommand", "desiredOutcome"];
-        foreach (string name in optional)
-            if (!prior.ContainsKey(name))
-                fields.Remove(name);
     }
 
     private static void RemoveSourceHelp(JsonNode? schema)
