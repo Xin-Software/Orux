@@ -66,6 +66,14 @@ python3 tests/developer_continuity.py --model gpt-6-luna
 python3 tests/developer_continuity.py --model gpt-6-sol
 ```
 
+To test beyond the six recent turns, add `--beyond` to each command.
+Run `python3 tests/developer_continuity.py --beyond` first without credentials.
+For the dialogue-only control, restore `src` from `05ccf71`, rebuild and use `--dialogue-control` instead.
+Check `outsideWindow`, each `probe` entry and the final answer separately.
+The probe checks all identifiers in recent dialogue, all messages and tool results.
+It also checks the corrected identifier specifically. Inspect `selection` to see if the preference caused reductions.
+Run `python3 tests/brain_sections.py` for forced pressure, restart and 201 Host commands.
+
 Save `summary.json` before the next run. Review individual checks even when the process succeeds.
 Use `--baseline` only with the old service build. The flag labels the trial and changes synthetic expectations.
 For the original comparison, restore the complete `src` tree from `aa78ff5` in a separate clean worktree.

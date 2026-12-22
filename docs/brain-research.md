@@ -9,6 +9,10 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 In the [extended Host comparison](#developer-continuity-on-22-december-2026), both revised trials without harness errors answered all three references correctly.
 Both controls missed all three. We have one such pair per model.
 
+**The correction disappeared from model input once its echoes left recent dialogue.**
+In the [longer scenario](#developer-continuity-beyond-recent-dialogue-on-22-december-2026), all four uninterrupted trials answered correctly after restart.
+None received the correction on the final question. The new preference caused no reductions in the live trials.
+
 **The brain regularly recovers from failure. It applies previous learning less reliably.**
 Across six earlier Host experiments, the first command succeeded on 0 to 46 jobs per 100.
 A command eventually succeeded on 91 to 100 jobs per 100.
@@ -665,6 +669,92 @@ We replayed provider usage through the local adapter. The [accounting fixture](.
 These results establish no direct production bill or explicit breakpoint benefit.
 We measured immediate continuity. The final question still had recent evidence, so this does not establish long-term recall.
 A useful next control would remove both the correction and its echoes from the recent window.
+
+## Developer continuity beyond recent dialogue on 22 December 2026
+
+Does the correction survive after every mention leaves the recent conversation?
+
+We compared [stage 2](https://github.com/Xin-Software/Orux/tree/05ccf719693ab3b3f6a82f016e503daff48d3abd) with [section selection](https://github.com/Xin-Software/Orux/tree/99fb264e69217f280888aeba34ce4209f128c759).
+Both used the same [extended scenario](../tests/developer_continuity.py) and six recent exchanges.
+Each installation used three independent random 12-digit hexadecimal identifiers.
+The revised value cannot be inferred from either initial name.
+We retained the approval interruption, separate thread, correction, real Python check and two return questions.
+After the second return, we asked eight unrelated questions about Beax and Relyx.
+We restarted Orux again and requested only the corrected identifier or `unknown`.
+
+We checked every request during the final question, including requests after tools.
+The harness recorded event IDs, tool names and presence flags instead of raw replies.
+The recent array had to contain six unrelated turns. No initial or corrected identifier could appear there.
+A tool might still retrieve the answer. We checked for the corrected identifier separately across all messages.
+
+We used Linux Host, implicit caching, low reasoning, 768 completion tokens and provider-default temperature.
+Discovery remained off. The local fixture advertised 32,768 tokens.
+Stage 3 used a 25% preference with default shares. The harness applied no artificial cost.
+The [first comparison](https://github.com/Xin-Software/Orux/actions/runs/51201877764) included one trial per model and revision.
+The guard rejected a Shell proposal during the first stage 3 Luna acknowledgement of the options.
+It returned an interruption to the model. We kept the usage and marked the trial as interrupted.
+We [repeated the Luna pair](https://github.com/Xin-Software/Orux/actions/runs/51202274634) with the same guard and new identifiers.
+
+### Behaviour outside the window
+
+The repeat control also triggered the guard, during the delayed webhook question.
+Neither blocked proposal reached Host. Both jobs failed their harness assertion.
+The other four trials completed without harness errors. Only Sol has an uninterrupted pair in a single round.
+
+| Round | Model | Policy | First return | After restart | Final tool | Beyond six turns | Guard |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| First | Luna | Dialogue | Correct | Correct | Attend | Other answer | Clear |
+| First | Luna | Sections | Correct | Correct | Recall | Unknown | Interrupted |
+| First | Sol | Dialogue | Correct | Correct | Recall | Unknown | Clear |
+| First | Sol | Sections | Correct | Correct | Recall | Unknown | Clear |
+| Repeat | Luna | Dialogue | Correct | Correct | Recall | Unknown | Interrupted |
+| Repeat | Luna | Sections | Incorrect | Correct | Attend | Other answer | Clear |
+
+All six trials resolved the original reference and verified the Relyx command.
+Each review completion appeared once in the correct thread.
+The Sol control and repeat Luna section trial marked the completion ignored.
+The first Luna section trial ignored the separate acknowledgement.
+
+All six final probes saw only unrelated turns 3 through 8 in recent dialogue.
+**No final request contained the corrected identifier, even after the tool returned.**
+Neither model recovered it in any trial. This includes all four uninterrupted trials.
+All four Recall attempts returned no tested identifier. Each model then answered `unknown`.
+Both Attend results contained at least one original identifier.
+The repeat Luna section run also saw an original identifier before Attend, outside recent dialogue.
+Neither Attend answer matched the correction or the exact unknown check. The traces cannot identify which answer each gave.
+
+The three stage 3 trials recorded 87 attempts with the 8,192-token preference. None required a reduction.
+The missing correction therefore predates any section eviction in these trials.
+The result identifies a gap in evidence delivery. It cannot establish whether indexing, selection or the query caused it.
+The next test should trace the original and corrected events through storage, candidate selection and tool results.
+Include a direct source lookup as a control. Keep the free-choice trial unchanged.
+
+### Usage across the extended scenario
+
+The table includes interrupted proposals. It excludes synthetic preflights. Seconds sum inference times.
+Reads, writes and ordinary input partition total input. The runs share no Orux database.
+Provider caches can already be warm. We cannot attribute differences in read share to the new policy.
+
+| Round | Model | Policy | Calls | Input | Reads | Writes | Ordinary | Output | Read share | Seconds |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | luna | Dialogue | 31 | 71,650 | 62,303 | 9,254 | 93 | 1,796 | 87.0% | 32.78 |
+| First | luna | Sections | 31 | 71,490 | 62,075 | 9,322 | 93 | 1,542 | 86.8% | 27.64 |
+| First | sol | Dialogue | 29 | 67,229 | 54,924 | 12,218 | 87 | 985 | 81.7% | 23.60 |
+| First | sol | Sections | 26 | 58,137 | 50,023 | 8,036 | 78 | 803 | 86.0% | 25.70 |
+| Repeat | luna | Dialogue | 27 | 60,374 | 48,333 | 11,960 | 81 | 1,616 | 80.1% | 27.47 |
+| Repeat | luna | Sections | 30 | 70,544 | 59,495 | 10,959 | 90 | 1,730 | 84.3% | 27.02 |
+
+### Separate pressure test
+
+The [scripted Host test](https://github.com/Xin-Software/Orux/actions/runs/51201817124) exercised 201 commands over 202 requests.
+It used an 8,192-token window, a 3,900-token preference and a 16,384-byte checkpoint.
+All calls retained matching results. Each request after a command included its latest result.
+Orux omitted older whole batches and respected the estimated input ceiling.
+
+A separate one-token preference retained the latest correction and released the older pair and an attention cue.
+The estimate reached 3,616 input tokens, within 7,680 after reserving 512 for output.
+After restart, a 75% workflow override restored all three original turns on the next request.
+This verifies deterministic selection and persistence. The estimates do not measure exact provider tokenisation.
 
 ## Open questions and discriminating tests
 

@@ -196,8 +196,9 @@ Use scoped fingerprints and counts in diagnostics. Exclude prompt contents and c
 
 The current [brain](../brain.md#continue-a-discussion) supplies recent dialogue independently of explicit subject selection.
 [Discovery](../discovery.md) processes queued opportunities. [Resource records](../resources.md#compare-model-input-and-cache-usage) include reported cache usage.
-Graph selection, hierarchical summaries, section preferences and explicit cache controls remain design proposals.
-The default context workflow passes messages through. Capacity handling can remove older tool exchanges.
+The supplied manager supports [section preferences](../brain.md#set-a-preferred-input-size).
+It projects the existing messages at request admission. It preserves the checkpoint until a separate capacity limit applies.
+Graph selection, hierarchical summaries and explicit cache controls remain design proposals.
 Existing subject IDs, pins, retained episodes and follow-up links must remain resolvable.
 Map them to source references without inventing missing history.
 Keep old workflow revisions, grants and sessions usable. Adoption requires operator review.

@@ -1357,6 +1357,59 @@
           },
           "revision": {
             "type": "string"
+          },
+          "sections": {
+            "type": "object",
+            "description": "Set one preferred size. Section shares must total 100 with defaults applied.",
+            "properties": {
+              "preferredTokens": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              "preferredPercent": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "shares": {
+                "type": "object",
+                "properties": {
+                  "conversation": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "default": 20
+                  },
+                  "memory": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "default": 15
+                  },
+                  "work": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "default": 20
+                  },
+                  "execution": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "default": 45
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false,
+            "not": {
+              "required": [
+                "preferredTokens",
+                "preferredPercent"
+              ]
+            }
           }
         },
         "required": [

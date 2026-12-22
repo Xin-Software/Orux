@@ -59,6 +59,45 @@ It adds no model request, child execution or tool charge.
 Under capacity pressure, Orux can omit older complete exchanges from the request or checkpoint.
 A single oversized exchange can still exceed capacity.
 
+### Set a preferred input size
+
+On **Reason and act**, expand **Input sections**. Enable section preferences for the supplied manager.
+Set a token count or a whole percentage of the model window. Leave both blank to inherit the model setting.
+Publish and activate the parent workflow. Discovery can use a different preference.
+
+For a model default, add this property to the model profile in `ORUX_MODEL_PROFILES`.
+
+```json
+{
+  "Sections": {
+    "preferredPercent": 25,
+    "shares": { "conversation": 20, "memory": 15, "work": 20, "execution": 45 }
+  }
+}
+```
+
+Use `preferredTokens` instead for an absolute preference. A percentage requires a known window.
+Without a size setting, Orux tries 25% on windows of at least one million tokens.
+Smaller or unknown windows use only applicable hard limits by default.
+A workflow can override size and shares independently. Shares must total 100.
+A supplied shares object uses the example defaults for omitted entries.
+
+New templates set `contextWorkflow.sections` to `{}` to inherit preferences.
+Older assignments without that property keep their previous behaviour.
+Changing a model profile changes its revision. Review affected workflow pins before adoption.
+
+Orux deducts fixed instructions and tools before applying the shares. Sections can borrow unused space.
+A healthy request retains the original messages. Under pressure, Orux first considers sections above their share.
+It can release whole older dialogue pairs, optional cues and complete tool batches.
+Memory-only batches contain Recall, Investigate or Explore calls. Mixed batches stay together under execution.
+Orux preserves the newest dialogue pair at the preferred size. A hard limit can remove that pair.
+The current request and latest tool batch can exceed the preference.
+Orux rejects input that still exceeds a hard limit after reduction and output reservation.
+Selection leaves stored dialogue unchanged. It cannot recover turns outside the recent window.
+See [request diagnostics](resources.md#compare-model-input-and-cache-usage).
+
+### Replace the context manager
+
 To change the policy, open `manage-context` in **Workflows**.
 For example, insert **Select Context** between the input and return activities.
 Return its Context and keep tool calls together with their results.

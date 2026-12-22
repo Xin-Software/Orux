@@ -125,6 +125,21 @@ The following fields can be absent for older records and unsupported providers.
   The comparison starts fresh after restart or intervening work. It excludes provider rendering and hidden tokens.
   Only the latest sample remains in memory. The database stores counts and section names without prompt fingerprints.
 
+For the supplied [section policy](brain.md#set-a-preferred-input-size), inspect `sections` on each attempt.
+
+- `managerRevision` identifies the pinned manager. The execution identifies the owning workflow revision.
+- `preferred` and `ceiling` give the input preference and the hard token limit after output reservation when known.
+  Byte limits still apply. `fixedTokens` covers instructions and declarations.
+- `before` and `after` contain estimates by section. Add `fixedTokens` once to either set.
+- `sources.firstTurn` and `turnCount` locate the selected range within this activation's original recent array.
+  The model receives the retained event IDs. `releasedFields` lists omitted cue fields.
+- `omittedBatches` counts omitted tool batches. `sources.skippedRecall` counts the memory-only subset.
+  Count from the oldest batch of each kind in the checkpoint. Retained messages keep their original call IDs.
+
+Offsets apply to that checkpoint only. They cannot reconstruct deleted content.
+A changed tool grant or schema can change the tools prefix. Revised instructions can change identity.
+The comparison identifies a changed boundary. It cannot determine why the underlying configuration changed.
+
 The Chat Completions adapter reads write counts from supported non-streaming provider responses.
 Other responses can lack write details. Use provider-reported reads to measure cache use.
 For a token hit rate, divide total reported reads by corresponding total input. Report missing samples separately.
