@@ -21,7 +21,7 @@
   ],
   "$defs": {
     "PredictionStatus": {
-      "description": "Additional fields on brain/promises records. Internal review never replaces the original delivery.",
+      "description": "Additional fields on brain/promises records. A background review waits for Discovery. Its run ID identifies the Discovery execution. Internal review never replaces the original delivery.",
       "type": "object",
       "properties": {
         "reviewState": {"type": ["string", "null"]},

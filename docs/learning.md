@@ -189,7 +189,8 @@ Treat similar requests and cited events as separate samples that can overlap.
 
 Discovery receives `comparableEffort.historicalExpectation` when earlier comparable work exists and fits.
 It can weigh deviations against sample size and variation without requiring an explicit forecast.
-Orux preserves explicit forecasts and their review rules.
+Use **Predict** for deliberate experiments. [Discovery evaluates the forecast](commitments.md#inspect-a-review)
+separately from routine comparisons. An unusual result alone cannot contradict an explicit prediction.
 The agent can compare the expected consequences with the intended action before committing a [forecast](commitments.md#forecast-a-command-or-a-delegated-task).
 A reminder supplies evidence. It cannot execute a command or change permissions.
 

@@ -61,6 +61,36 @@ public sealed partial class RunStore
         return decision;
     }
 
+    // A manual verdict supersedes queued work. Do not race an admitted review.
+    private void FinishManualExperiment(string id)
+    {
+        string first = ReviewPrefix + id;
+        string late = ReconsiderPrefix + id;
+        if (writer.Scalar(
+            """
+            SELECT state FROM discovery_items WHERE reason='prediction'
+                AND reference IN ($0,$1) AND state IN ('running','uncertain')
+            """,
+            first,
+            late
+        ) is string)
+            throw new ApiError(409, "promise_conflict");
+        writer.Exec(
+            """
+            UPDATE discovery_items SET state='discarded',detail='manual_evaluation'
+            WHERE reason='prediction' AND reference IN ($0,$1)
+                AND state IN ('pending','backlog','failed');
+            UPDATE brain_promises SET state='reviewed',closed=$2
+            WHERE id=$3 AND state='queued' AND EXISTS(
+                SELECT 1 FROM discovery_items WHERE reference=$0 AND reason='prediction');
+            """,
+            first,
+            late,
+            Now(),
+            id
+        );
+    }
+
     private void CloseExperiment(string? reference, string state, BrainDisposition? verdict)
     {
         if (reference == null || state != "done" || verdict == null)

@@ -95,28 +95,36 @@ internal sealed partial class RecordOperations(
             return Integration(method, input, item, settings);
         if (RunStore.IsDiscovery(item.EventId))
         {
-            if (method == "settle" && store.ExperimentReference(item) != null)
-                return await Settle(item, input, "prediction");
-            if (method == "settle" || !RunStore.DiscoveryMethod(method))
-                throw new ApiError(403, "discovery_forbidden");
-            if (method is "discovery" or "history")
-            {
-                JsonObject view = Object(Encode(store.DiscoveryView(item)));
-                AddPressureCues(view);
-                string situation = $"{view["subject"]} {view["interest"]?["topic"]} "
-                    + view["message"];
-                AddReminders(view, item, situation);
-                AddEffort(view, item);
-                if ((string?)view["message"] is { } message)
-                    AddComparison(view, item, message);
-                return view.ToJsonString();
-            }
+            string? result = await DiscoveryRecord(item, method, input);
+            if (result != null)
+                return result;
         }
         if (method is "orient" or "orientExperiment")
             return Orient(item, settings);
         if (method == "settle")
             return await Settle(item, input, store.StimulusKind(item));
         return await ExecuteLocal(run, item, settings, method, input, evidenceOrder, cancellation);
+    }
+
+    private async Task<string?> DiscoveryRecord(BrainReceipt item, string method, string input)
+    {
+        if (method == "settle" && store.ExperimentReference(item) != null)
+            return await Settle(item, input, "prediction");
+        if (method == "settle" || !RunStore.DiscoveryMethod(method))
+            throw new ApiError(403, "discovery_forbidden");
+        if (method is "discovery" or "history")
+        {
+            JsonObject view = Object(Encode(store.DiscoveryView(item)));
+            AddPressureCues(view);
+            string situation = $"{view["subject"]} {view["interest"]?["topic"]} "
+                + view["message"];
+            AddReminders(view, item, situation);
+            AddEffort(view, item);
+            if ((string?)view["message"] is { } message)
+                AddComparison(view, item, message);
+            return view.ToJsonString();
+        }
+        return null;
     }
 
     private async Task<string> ExecuteLocal(

@@ -212,6 +212,7 @@ public sealed partial class RunStore
         () =>
         {
             EvaluatePrediction(id, outcome);
+            FinishManualExperiment(id);
             return Promises(id).Single();
         }
     );

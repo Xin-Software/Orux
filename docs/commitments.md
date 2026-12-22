@@ -288,6 +288,7 @@ The host rejects release during a running or uncertain review.
 Compare the observation with the original criteria.
 Send `{"id":"tests-42","outcome":"contradicted"}` to `brain/evaluate` if every test passed without the cache.
 Use `confirmed` if the observation supports the prediction.
+A manual evaluation discards a pending background review. Resolve any running or uncertain review first.
 
 The host accepts one evaluation after an exact match.
 A new matching observation after a deadline report triggers one internal reconsideration.

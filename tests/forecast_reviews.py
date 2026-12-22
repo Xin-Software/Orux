@@ -131,6 +131,11 @@ def experiment_deadline(root):
             api("brain/release", id="cancel")
             item = next(x for x in api("brain/discovery")["items"] if x["origin"] == "after")
             assert item["state"] == "discarded"
+            api("brain/promise", id="manual", sourceEventId="after", promise=proposal)
+            until(lambda: api("brain/promises", id="manual")[0]["observation"])
+            result = api("brain/evaluate", id="manual", outcome="confirmed")
+            assert result["state"] == "reviewed" and result["evaluation"] == "confirmed"
+            assert result["reviewState"] == "discarded" and not result["reviewRunId"]
 
 
 def late(root):
