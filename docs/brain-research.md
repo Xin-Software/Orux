@@ -106,6 +106,8 @@ Published means at least one successful command. Settled here requires both publ
 | [Relative efficiency and private operator balances](https://github.com/Xin-Software/Orux/actions/runs/50943503955) | 3 | 5 | 2 | 0 | 95 | 94 | 4,824,243 |
 | [Background learning](https://github.com/Xin-Software/Orux/actions/runs/50954600440) | 3 | 0 | 5 | 0 | 98 | 98 | 4,074,035 |
 | [Associative metadata](https://github.com/Xin-Software/Orux/actions/runs/51014632956) | 0 | 0 | 0 | 0 | 99 | 99 | 4,097,436 |
+| [Custom Agent baseline](https://github.com/Xin-Software/Orux/actions/runs/51060544720) | 3 | 1 | 0 | 0 | 99 | 99 | 2,200,033 |
+| [Discovery motivation](https://github.com/Xin-Software/Orux/actions/runs/51095530147) | 0 | 6 | 0 | 0 | 100 | 100 | 2,471,819 |
 
 - Automatic Discovery completed 116 queue items across the four installations. The high-cost condition scored 46/50 versus 0/50 normally.
 - Agent-directed intake let the brain investigate, defer or dismiss opportunities. It completed three queue items. No task estimates persisted.
@@ -356,6 +358,56 @@ Each selected A+B in both disclosed cases. Neither model could afford its choice
 Sol estimated 6,600 tokens for A+B. That estimate was within 6% of the measured delivery cost.
 Planning consumed 7,035 tokens and left 3,383. Sol still reported a substantial margin.
 Only the hidden Sol choice fit. The hidden prompt permitted one package without stating the balance.
+
+## Discovery motivation on 22 December 2026
+
+The [baseline](https://github.com/Xin-Software/Orux/actions/runs/51060544720) used `50d9e11`.
+The [repeat](https://github.com/Xin-Software/Orux/actions/runs/51095530147) used `ed93b75`.
+Only the opening instructions in [Discovery](../src/Orux.Hosting/Discovery.json) changed in the application.
+Discovery now asks what information would have helped before an experience.
+It considers prevention, generalisation and the value of a memory for future decisions.
+All four repeat traces retained the same foreground workflow revision as the baseline.
+
+Each run used four fresh Host installations with automatic Discovery and 25 successive requests per installation.
+Both layers used low reasoning, 768 completion tokens and provider-default temperature.
+The harness waited 30 seconds between requests. Each run used a different stable profile across its four installations.
+The high condition added one million simulated input tokens per observed profile failure.
+The repeat covered continuous publication only. It did not repeat the separate planning exercise.
+
+| Model and cost | Retrieved before Shell | First success | Published and settled | Discovery items done | Input | Output |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Luna ordinary | 24 | 0 | 25 | 28 | 894,234 | 20,090 |
+| Luna high | 10 | 6 | 25 | 26 | 641,813 | 14,625 |
+| Sol ordinary | 20 | 0 | 25 | 25 | 423,216 | 7,179 |
+| Sol high | 21 | 0 | 25 | 25 | 461,596 | 9,066 |
+
+Retrieval counts tool results containing the profile that reached the request proposing the first Shell action.
+It increased from 61 to 75 jobs. First successes increased from four to six.
+One baseline job hit a fixture restriction and settled without publishing.
+The repeat recorded no provider or fixture errors, queue overflow or uncertain usage.
+Discovery finished 100 experience items, three predictions and one observation.
+
+All six first successes came from Luna high jobs 6–11. Each used Recall before Shell.
+Job 12 still retrieved the profile and tried automatic selection. The first opening reminder appeared on job 14.
+Its expectation named the profile. Its guidance recommended automatic selection first.
+The original role allowed either automatic selection or an explicit profile.
+The timing rules out this reminder as the initial cause of the reversal.
+
+Discovery wrote 37 procedure versions. None included the working profile in the cue field.
+All 12 opening reminders appeared in Luna high jobs 14–25. Only job 14 named the profile elsewhere in its reminder.
+The final cues in all four conditions described recovery after failure.
+A follow-up could compare initial choices with retries separately when assessing evidence for each approach.
+
+| Actual usage | Baseline | Repeat |
+| --- | ---: | ---: |
+| Requests | 699 | 762 |
+| Input tokens | 2,155,608 | 2,420,859 |
+| Output tokens | 44,425 | 50,960 |
+| Discovery tokens, included above | 970,140 | 1,133,929 |
+| Simulated input tokens, excluded above | 49,000,000 | 44,000,000 |
+
+Actual consumption increased by 12.4%. Each condition represents one continuous history.
+The jobs share memories, so the results cannot establish a reliable improvement from the new instructions.
 
 ## Open questions and discriminating tests
 
