@@ -112,7 +112,7 @@ def rejected_batch(root):
             report, = api("brain/resources", runId=result["runId"])["items"]
             pressure = report["usage"]["pressure"]
             assert pressure["reason"] == "tool_limit", pressure
-            assert pressure["failedActivity"] == "reason" and pressure["lastFinish"] == "tool_calls"
+            assert pressure["failedActivity"] == "reason" and pressure["lastFinish"] == "tool_calls", pressure
             assert pressure["lastProposal"]["names"] == ["recall", "recall"], pressure
             assert pressure["tools"] == dict(limit=1, used=0, remaining=1)
             assert pressure["lastAdmission"] is None
@@ -325,8 +325,10 @@ if __name__ == "__main__":
     for profile in (("host",) if args.host_only else ("host", "sandbox")):
         with tempfile.TemporaryDirectory() as folder:
             interrupted(Path(folder), profile)
-    for check in (judgement, rejected_batch, lambda p: development(p, "host"), limits, stuck,
-                  progress, iterations,
-                  *((lambda p: development(p, "sandbox"),) if not args.host_only else ())):
+    checks = [judgement, rejected_batch, lambda p: development(p, "host"), limits, stuck,
+              progress, iterations]
+    if not args.host_only:
+        checks.append(lambda p: development(p, "sandbox"))
+    for check in checks:
         with tempfile.TemporaryDirectory() as folder:
             check(Path(folder))

@@ -81,24 +81,7 @@ internal static class CustomRequest
     )
     {
         if (c.GetProperty<string>("customPhase") == "tool")
-        {
-            FunctionCallContent call =
-                JsonSerializer.Deserialize<FunctionCallContent>(input, WorkflowDesign.Json)!;
-            string? binding = c.GetProperty<string>("customToolBinding");
-            AIFunction function = binding == null
-                ? ModelTools.Shell(c, row) ?? throw new InvalidDataException("shell_unavailable")
-                : c.GetRequiredService<WorkflowModel>().Bind(binding, c) as AIFunction
-                    ?? throw new InvalidDataException("tool_unavailable");
-            if (function.Name != call.Name)
-                throw new InvalidDataException("tool_unavailable");
-            using var correlation =
-                new ToolInvocationScope(c.GetProperty<string>("customApproval"));
-            object? value = await function.InvokeAsync(
-                new AIFunctionArguments(call.Arguments ?? new Dictionary<string, object?>()),
-                OperationTokens.Token(c)
-            );
-            return new(JsonSerializer.Serialize(value, WorkflowDesign.Json), "$custom-tool");
-        }
+            return await CustomFunction.Invoke(c, row, input);
         using GuardedClient client =
             c.GetRequiredService<WorkflowModel>().OpenClient(row, c.ExecutionRunId(), c);
         client.AuthoritativeContext = true;
@@ -130,6 +113,8 @@ internal static class CustomRequest
             || response.Messages.Any(m => m.Role != ChatRole.Assistant))
             throw ValueSchema.Error("response", "Expected assistant response messages.");
         JsonElement reply = ContextMessages.Write(response.Messages);
+        BrainContext.Correlate(c, row, response.Messages.ToArray());
+        reply = ContextMessages.Write(response.Messages);
         return new(
             JsonSerializer.Serialize(
                 new CustomResponse(reply, response.FinishReason?.Value),
@@ -137,5 +122,57 @@ internal static class CustomRequest
             ),
             "$custom-model"
         );
+    }
+}
+
+internal static class CustomFunction
+{
+    internal static IEnumerable<string> Allowed(ActivityExecutionContext c, WorkflowRow row)
+    {
+        var brain = c.GetRequiredService<IResourceUse>() as IBrainGuidance;
+        if (brain?.RestrictedIntegration(c.ExecutionRunId()) == true)
+            throw new InvalidDataException("integration_tool_forbidden");
+        return (row.Tools ?? []).Where(
+            key => row.ChildSessions?.GetValueOrDefault(key)?.Delegate != true
+                || brain?.AllowsDelegation(c.ExecutionRunId()) != false
+        );
+    }
+
+    internal static string? Binding(
+        ActivityExecutionContext c,
+        WorkflowRow row,
+        FunctionCallContent call,
+        IEnumerable<string> bindings
+    )
+    {
+        if (ModelTools.Shell(c, row)?.Name == call.Name)
+            return null;
+        WorkflowModel model = c.GetRequiredService<WorkflowModel>();
+        return bindings.SingleOrDefault(key => model.Bind(key, c).Name == call.Name)
+            ?? throw ValueSchema.Error("tool", "The response selected an unassigned tool.");
+    }
+
+    internal static async ValueTask<OperationOutput> Invoke(
+        ActivityExecutionContext c,
+        WorkflowRow row,
+        string input
+    )
+    {
+        FunctionCallContent call =
+            JsonSerializer.Deserialize<FunctionCallContent>(input, WorkflowDesign.Json)!;
+        string? binding = c.GetProperty<string>("customToolBinding");
+        AIFunction function = binding == null
+            ? ModelTools.Shell(c, row) ?? throw new InvalidDataException("shell_unavailable")
+            : c.GetRequiredService<WorkflowModel>().Bind(binding, c) as AIFunction
+                ?? throw new InvalidDataException("tool_unavailable");
+        if (function.Name != call.Name)
+            throw new InvalidDataException("tool_unavailable");
+        using var correlation =
+            new ToolInvocationScope(c.GetProperty<string>("customApproval"));
+        object? value = await function.InvokeAsync(
+            new AIFunctionArguments(call.Arguments ?? new Dictionary<string, object?>()),
+            OperationTokens.Token(c)
+        );
+        return new(JsonSerializer.Serialize(value, WorkflowDesign.Json), "$custom-tool");
     }
 }

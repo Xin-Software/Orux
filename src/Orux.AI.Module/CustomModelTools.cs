@@ -31,9 +31,7 @@ public abstract partial class CustomModelActivity
             return;
         }
         FunctionCallContent call = calls[index];
-        var brain = c.GetRequiredService<IResourceUse>() as IBrainGuidance;
-        if (brain?.RestrictedIntegration(c.ExecutionRunId()) == true)
-            throw new InvalidDataException("integration_tool_forbidden");
+        IEnumerable<string> allowed = CustomFunction.Allowed(c, row);
         if (ContextMessages.SkillResult(c, row, call) is { } result)
         {
             Append(c, [result]);
@@ -42,10 +40,7 @@ public abstract partial class CustomModelActivity
             return;
         }
         Catalog catalog = c.GetRequiredService<Catalog>();
-        var selected = (row.Tools ?? []).Where(
-            key => row.ChildSessions?.GetValueOrDefault(key)?.Delegate != true
-                || brain?.AllowsDelegation(c.ExecutionRunId()) != false
-        ).Select(
+        var selected = allowed.Select(
             binding => new
             {
                 Binding = binding,
@@ -98,13 +93,7 @@ public abstract partial class CustomModelActivity
         IEnumerable<string> bindings
     )
     {
-        string? binding = null;
-        if (ModelTools.Shell(c, row)?.Name != call.Name)
-        {
-            WorkflowModel model = c.GetRequiredService<WorkflowModel>();
-            binding = bindings.SingleOrDefault(key => model.Bind(key, c).Name == call.Name)
-                ?? throw ValueSchema.Error("tool", "The response selected an unassigned tool.");
-        }
+        string? binding = CustomFunction.Binding(c, row, call, bindings);
         c.SetProperty("customToolBinding", binding);
         if (binding != null && CustomTools.StageApproval(c, row, call, binding, index))
         {

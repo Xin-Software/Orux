@@ -137,7 +137,6 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
             JsonSerializer.Deserialize<CustomResponse>(output.Value, WorkflowDesign.Json)!;
         IReadOnlyList<ChatMessage> response =
             ContextMessages.Read(receipt.Context, forRequest: false);
-        BrainContext.Correlate(c, row, response);
         Append(c, response);
         FunctionCallContent[] calls =
             response.SelectMany(m => m.Contents).OfType<FunctionCallContent>().ToArray();
@@ -185,7 +184,8 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
     {
         WorkflowRow row = Row(c);
         JsonElement prior = WorkflowValues.WorkingContext(c, row.Id);
-        WorkflowValues.WorkingContext(c, row.Id, ContextMessages.Append(prior, messages));
+        JsonElement combined = ContextMessages.Append(prior, messages);
+        WorkflowValues.WorkingContext(c, row.Id, BrainContext.Fit(c, prior, combined));
     }
 
 }

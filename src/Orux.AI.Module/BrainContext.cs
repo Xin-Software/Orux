@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Elsa.Workflows;
 using Microsoft.Extensions.AI;
@@ -50,6 +51,44 @@ internal static class BrainContext
                 Value: { Kind: "reference", Source: string source },
             }
             && source == $"ports.{input.Id}.{route.Id}";
+    }
+
+    // A full checkpoint can fail before the next manager invocation. Only the
+    // default pass-through policy permits automatic eviction at this boundary.
+    internal static JsonElement Fit(
+        ActivityExecutionContext c,
+        JsonElement prior,
+        JsonElement combined
+    )
+    {
+        int limit = Capacity.Current.ContextBytes;
+        int before = JsonMarshal.GetRawUtf8Value(combined).Length;
+        if (before <= limit || !c.GetProperty<bool>("contextRecorded"))
+            return combined;
+        ChatMessage[] history = ContextMessages.Read(prior, forRequest: false).ToArray();
+        JsonElement[] messages = combined.GetProperty("messages").EnumerateArray().ToArray();
+        int bytes = before;
+        var omitted = new HashSet<int>();
+        foreach (Range exchange in RequestCost.Removable(history, compactTools: true))
+        {
+            for (int i = exchange.Start.Value; i < exchange.End.Value; i++)
+                if (history[i].Role != ChatRole.System && omitted.Add(i))
+                    bytes -= JsonMarshal.GetRawUtf8Value(messages[i]).Length + 1;
+            if (bytes <= limit)
+                break;
+        }
+        if (bytes > limit)
+            return combined;
+        JsonElement reduced = JsonSerializer.SerializeToElement(
+            new { messages = messages.Where((_, i) => !omitted.Contains(i)) }
+        );
+        c.GetRequiredService<IResourceAccounting>().RecordCompaction(
+            c.ExecutionRunId(),
+            omitted.Count,
+            before,
+            bytes
+        );
+        return ContextMessages.WithSkills(combined, reduced);
     }
 
     // A provider can reuse a call ID in a later response. Context identities must
