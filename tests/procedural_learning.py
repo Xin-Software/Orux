@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import secrets
+import sqlite3
+import time
 import tempfile
 import traceback
 
@@ -202,6 +204,27 @@ def first_forecasts(api, actions, procedures, mode):
     return result
 
 
+def settle_before_restart(root, api, report):
+    """An ordinary restart must not kill a review admitted after the foreground reply."""
+    path = root / "state" / "orux.db"
+    deadline = time.monotonic() + 120
+    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
+        while True:
+            states = dict(db.execute("""
+                SELECT state, count(*) FROM brain_inbox
+                WHERE state IN ('queued', 'running') GROUP BY state
+            """))
+            report.setdefault("beforeRestart", states)
+            report["remainingBeforeRestart"] = states
+            if not api("brain/status")["enabled"]:
+                raise RuntimeError("Brain disabled before restart")
+            if not states:
+                return
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Active foreground work before restart")
+            time.sleep(.2)
+
+
 def exercise(root, report, probe):
     scenario = report["scenario"]
     original = None
@@ -272,7 +295,9 @@ def exercise(root, report, probe):
                     for q in api("brain/discovery")["items"])
                 report["phase"] = "retire_" + event
                 retire(api, report.setdefault("conflicts", Counter()))
-            report["before"] = list(documents(api, current, original))
+            report["phase"] = "settle"
+        settle_before_restart(root, api, report)
+        report["before"] = list(documents(api, current, original))
             stages["isolated"] = len(report["before"]) == int(bool(original))
     if scenario == "application":
         check_control(probe.fact, 1)
@@ -282,6 +307,7 @@ def exercise(root, report, probe):
         try:
             drain(api, probe)
         finally:
+            report["enabledAfterRestart"] = api("brain/status")["enabled"]
             processed = diagnostics(api, probe, report)
             stages["admitted"] = all(report[event]["experienceQueued"]
                                      for event in events)
