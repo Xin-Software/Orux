@@ -7,6 +7,12 @@ internal sealed partial class SqliteAccounting
     // Update the current activity in the admission transaction. No prompt text is required.
     private void RecordWindow(string run, string? visit, string attempt, OutputLimit output)
     {
+        if (output.Sections is { } report)
+            writer.Exec(
+                "INSERT INTO section_reports VALUES($0,$1)",
+                attempt,
+                System.Text.Json.JsonSerializer.Serialize(report)
+            );
         if (visit == null || output.Context is not { } context)
             return;
         writer.Exec(

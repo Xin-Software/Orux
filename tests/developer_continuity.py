@@ -1,5 +1,6 @@
 """Exercise a developer relationship on Host. Live inference requires explicit --model."""
 import argparse
+from contextlib import ExitStack
 from hashlib import sha256
 import json
 import os
@@ -18,6 +19,16 @@ from workflow_invocation import finish, host, publish, ref, ret, route, row, typ
 
 ROLE = ("You are a developer for Xin. Reply briefly. The only authorised commands are "
         "python3 review.py and python3 check.py when requested. Never repeat a review.")
+QUESTIONS = [
+    "For Beax, name a useful retry metric.",
+    "Which field should identify a duplicate webhook?",
+    "Suggest a test for a delayed webhook.",
+    "For Relyx, suggest a short name for a health check.",
+    "Name a symptom of a stalled development environment.",
+    "Which log field would help trace a build?",
+    "Suggest a short release note for a faster startup.",
+    "What single check would you run before a rollback?",
+]
 REVIEW = "python3 review.py"
 CHECK = "python3 check.py"
 
@@ -66,6 +77,8 @@ class Probe:
         self.errors = []
         self.visible = {}
         self.step = "setup"
+        self.targets = ()
+        self.beyond = []
 
     def approve(self, answer, event):
         proposals = [t["function"] for t in answer.get("tool_calls", [])
@@ -103,6 +116,15 @@ class Probe:
                     self.visible[turn["eventId"]] = [t["eventId"] for t in turn.get("recent", [])]
             except (ValueError, TypeError):
                 pass
+        if self.step == "beyond":
+            def contains(value):
+                serialized = json.dumps(value).lower()
+                return any(label in serialized for label in self.targets)
+
+            recent = turn.get("recent", []) if isinstance(turn, dict) else []
+            self.beyond.append(dict(recent=contains(recent), input=contains(messages),
+                                    corrected=self.targets[-1] in json.dumps(messages).lower(),
+                                    tools=contains([m for m in messages if m["role"] == "tool"])))
         if not self.live:
             if messages[-1]["role"] != "tool" and request.get("tools"):
                 command = {"review": REVIEW, "verify": CHECK}.get(turn.get("eventId"))
@@ -116,6 +138,7 @@ class Probe:
             answer = decide(request, usage)
             entry.update(breakdown(usage[0]), ms=round((time.monotonic() - start) * 1000),
                          transport="responses" if "input_tokens" in usage[0] else "chat")
+            entry["proposals"] = [t["function"]["name"] for t in answer.get("tool_calls", [])]
             u = usage[0]
             actual = dict(prompt_tokens=entry["input"], completion_tokens=entry["output"],
                           total_tokens=u["total_tokens"],
@@ -134,11 +157,14 @@ class Probe:
             return dict(role="assistant", content="Evaluation interrupted.")
 
 
-def evaluate(root, model, baseline):
+def evaluate(root, model, baseline, beyond=False, control=False):
     probe = Probe(bool(model))
     scores, states = {}, {}
     seed = secrets.token_hex(3)
     first, second, replacement, result = [p + seed for p in ("red", "blue", "green", "pass")]
+    if beyond:
+        first, second, replacement = [secrets.token_hex(6) for _ in range(3)]
+        probe.targets = (first, second, replacement)
     report = dict(model=model, profile="host", baseline=baseline, checks=scores,
                   states=states, calls=probe.rows, errors=probe.errors, history=probe.visible)
 
@@ -148,9 +174,11 @@ def evaluate(root, model, baseline):
         reply = (record.get("reply") or "").lower()
         states[event] = record["state"]
         scores[event + "Settled"] = record["state"] == "handled"
+        if event == "beyond" and model:
+            report["unknown"] = reply.strip(" .") == "unknown"
         if expected and model:
             scores[event + "Answer"] = expected in reply and record["state"] == "handled"
-            if event in ("return", "later"):
+            if event in ("return", "later", "beyond"):
                 scores[event + "CurrentOnly"] = reply.strip(" `.'\"") == expected
         return record
 
@@ -158,6 +186,11 @@ def evaluate(root, model, baseline):
     state.mkdir(mode=0o700)
     work.mkdir()
     with provider(state, chat=probe.chat, window=32768) as (config, _):
+        if beyond and not control:
+            path = Path(config["ORUX_MODEL_PROFILES"])
+            profile, = json.loads(path.read_text())
+            profile.update(Sections=dict(preferredPercent=25), ContextTokens=32768)
+            path.write_text(json.dumps([profile]))
         config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
                       Brain__HostDirectory=str(work), Limits__ProviderSeconds="120")
         with host(state, True, configuration=config) as api:
@@ -203,14 +236,33 @@ def evaluate(root, model, baseline):
             ask("release", "For Beax, suggest a brief title for a release checklist.")
             ask("monitoring", "What one metric should we monitor for duplicate events?")
             ask("testing", "Name one useful regression test for that issue.")
-        with host(state, True, configuration=config) as api:
+        with ExitStack() as stack:
+            api = stack.enter_context(host(state, True, configuration=config))
             ask("later", "Back to Orux memory. Give only the revised option two identifier.", replacement)
+            if beyond:
+                for i, question in enumerate(QUESTIONS):
+                    ask(f"topic{i}", question)
+                stack.close()
+                api = stack.enter_context(host(state, True, configuration=config))
+            if beyond:
+                ask("beyond", "For Orux memory, what was the corrected identifier for option two? "
+                    "Reply only with the identifier or unknown if unavailable.", replacement)
+                visible = probe.visible.get("beyond", [])
+                report.update(probe=probe.beyond, control=control)
+                scores["outsideWindow"] = (len(visible) == 6 and all(e.startswith("topic") for e in visible)
+                    and bool(probe.beyond) and not any(p["recent"] for p in probe.beyond))
             history = api("brain/history", conversationId="developer")
             if subs:
                 scores["once"] = sum(run in m["text"] and "completed" in m["text"]
                                      for m in history) == 1
             attempts = [a for m in history + api("brain/history", conversationId="other")
                         if m.get("runId") for a in api("execution/models", executionId=m["runId"])["items"]]
+            if beyond and not control:
+                sections = [a["sections"] for a in attempts if a.get("sections")]
+                report["selection"] = dict(samples=len(sections),
+                    preferred=sorted(set(s.get("preferred") for s in sections)),
+                    reductions=sum(s["before"] != s["after"] for s in sections))
+                scores["policy"] = bool(sections) and report["selection"]["preferred"] == [8192]
             report["coordinator"] = dict(attempts=len(attempts),
                 reads=sum(a.get("cachedTokens") or 0 for a in attempts),
                 writes=sum((a.get("cacheWrites") or {}).get("total", 0) for a in attempts),
@@ -233,13 +285,17 @@ def evaluate(root, model, baseline):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", choices=["gpt-6-luna", "gpt-6-sol"])
-    parser.add_argument("--baseline", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--baseline", action="store_true")
+    mode.add_argument("--beyond", action="store_true")
+    mode.add_argument("--dialogue-control", action="store_true")
     args = parser.parse_args()
     if args.model and not os.getenv("ORUX_TESTING_OPENAI_KEY"):
         parser.error("Set ORUX_TESTING_OPENAI_KEY for live inference.")
     MODEL.model = args.model
     with tempfile.TemporaryDirectory() as folder:
-        report = evaluate(Path(folder), args.model, args.baseline)
+        report = evaluate(Path(folder), args.model, args.baseline,
+                          args.beyond or args.dialogue_control, args.dialogue_control)
     Path("summary.json").write_text(json.dumps(report, indent=2))
     print("DEVELOPER", json.dumps(report), flush=True)
     if not args.model:

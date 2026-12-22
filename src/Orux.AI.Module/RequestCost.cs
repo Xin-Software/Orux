@@ -88,7 +88,10 @@ internal readonly record struct RequestCost(int Bytes, int Tokens)
 
     // A coordinator can make many calls within a single turn. Remove only complete
     // older batches. Keep the user input, system messages and newest batch together.
-    private static IEnumerable<Range> Exchanges(ChatMessage[] messages)
+    internal static IEnumerable<Range> Exchanges(
+        ChatMessage[] messages,
+        bool includeLatest = false
+    )
     {
         int start = Array.FindLastIndex(messages, m => m.Role == ChatRole.User);
         Range? prior = null;
@@ -105,6 +108,8 @@ internal readonly record struct RequestCost(int Bytes, int Tokens)
                 yield return prior.Value;
             prior = i..end;
         }
+        if (includeLatest && prior.HasValue)
+            yield return prior.Value;
     }
 
     // A malformed or incomplete batch cannot be safely removed.

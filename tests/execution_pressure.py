@@ -12,7 +12,7 @@ from workflow_invocation import host
 
 
 def exercise(root, commands, profile="host", window=65536, operating=None, timeout=40,
-             checkpoint=None, **limits):
+             checkpoint=None, preference=None, **limits):
     work = root / "work"
     work.mkdir()
     policy = root / "limits.json"
@@ -35,6 +35,11 @@ def exercise(root, commands, profile="host", window=65536, operating=None, timeo
         return answer
 
     with provider(root, chat=chat, window=window) as (config, _):
+        if preference:
+            path = Path(config["ORUX_MODEL_PROFILES"])
+            model, = json.loads(path.read_text())
+            model.update(Sections=dict(preferredTokens=preference), ContextTokens=window)
+            path.write_text(json.dumps([model]))
         if checkpoint:
             config["ORUX_CONTEXT_BYTES"] = str(checkpoint)
         config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
@@ -61,6 +66,12 @@ def exercise(root, commands, profile="host", window=65536, operating=None, timeo
                 cursor = page.get("nextCursor")
             assert len({a["id"] for a in attempts}) == len(requests) == usage["totals"]["calls"]
             assert api("brain/budget")["usedTokens"] == 16 * len(attempts)
+            if preference:
+                reports = [a["sections"] for a in attempts]
+                assert all(s["preferred"] == preference for s in reports)
+                assert all(s["fixedTokens"] + sum(s["after"].values()) <= s["ceiling"]
+                           for s in reports)
+                assert any(s["omittedBatches"] for s in reports)
             pressure = usage["pressure"]
             assert pressure["attempts"]["used"] == len(requests)
             assert pressure["tools"]["used"] == len(observations)
@@ -195,9 +206,9 @@ def judgement(root):
             assert after["progress"]["context"]["estimatedInput"] > 0
 
 
-def iterations(root):
-    requests, results = exercise(root, [f"echo {i}" for i in range(65)], window=8192,
-                                 checkpoint=16384, operating=100)
+def iterations(root, count=65, preference=None):
+    requests, results = exercise(root, [f"echo {i}" for i in range(count)], window=8192,
+                                 checkpoint=16384, operating=100, timeout=360, preference=preference)
     for i, request in enumerate(requests):
         messages = request["messages"]
         assert "Fix, test and review." in str(messages)
@@ -206,8 +217,8 @@ def iterations(root):
         assert proposed == received
         if i:
             assert json.loads(messages[-1]["content"])["stdout"].strip() == str(i-1)
-    assert 0 < len(received) < 65
-    assert [r["stdout"].strip() for r in results] == [str(i) for i in range(65)]
+    assert 0 < len(received) < count
+    assert [r["stdout"].strip() for r in results] == [str(i) for i in range(count)]
 
 
 def long_build(root):

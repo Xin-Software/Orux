@@ -26,6 +26,7 @@ public sealed record Usage(
 public sealed record OutputLimit(int? Tokens, string Source)
 {
     // Preserve the request estimate separately from any guaranteed billing bound.
+    internal SectionReport? Sections { get; init; }
     internal (int Estimate, int? Window)? Context { get; init; }
 
     /// <summary>Applies a stricter ceiling when available.</summary>

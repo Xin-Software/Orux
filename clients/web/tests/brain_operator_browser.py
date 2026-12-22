@@ -258,6 +258,8 @@ def check_library(page, api, screenshots):
     manager = page.get_by_label("Context management workflow", exact=True)
     pin = "workflow:manage-context@" + api("workflow/manage/get", id="manage-context")["published"]
     expect(manager).to_have_value(pin)
+    expect(page.get_by_label("Use section preferences", exact=True)).to_be_checked()
+    expect(page.get_by_label("Preferred input tokens", exact=True)).to_have_value("")
     expect(page.get_by_label("Brain Shell", exact=True)).to_be_checked()
     if screenshots:
         page.screenshot(path=screenshots / "brain-callable.png")
