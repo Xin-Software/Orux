@@ -82,6 +82,10 @@ The foreground can finish without calling a learning tool. Settlement records el
 Discovery decides whether to stop, investigate, consolidate, revise knowledge or leave a topic dormant.
 It can use earlier comparable work as a provisional expectation. A deviation alone does not establish a fault.
 It can compare outcomes, verification and effort before deciding whether a recurring pattern warrants a reminder or procedure.
+Use [historical expectations](learning.md#historical-expectations) to judge surprise alongside explicit forecasts.
+Preserve verified details in the cue and use phrases from the original request for matching.
+Review and publish both the coordinator and Discovery templates to adopt the revised guidance.
+Orux computes the new optional evidence fields directly from receipts. No database migration is necessary.
 Only material conclusions warrant a Signal. Background work cannot issue commands or contact users.
 
 | Reason | Evidence available to Discovery |

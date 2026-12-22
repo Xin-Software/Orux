@@ -130,7 +130,8 @@ It checks the first 128 words of each situation.
 Use several phrases for different word orders.
 The schema accepts up to 16 phrases of 96 characters each.
 Keep the scope within 128 characters and the cue within 256 characters.
-Use a short cue. Keep the verified action and its required arguments in the guidance.
+Include the verified action and essential nonsecret arguments in the short cue.
+Keep detailed instructions and evidence in the guidance. Preserve verified specifics across revisions.
 Explain the expected outcome. Include earlier failures and the successful alternative when evidence supports the comparison.
 State which changes would make the expectation unreliable.
 
@@ -147,7 +148,48 @@ Orux favours more matches, longer phrases, profile matches and recent revisions.
 Each reminder identifies the document, revision, scope and cue.
 A procedure reminder also includes `expectation` and `reconsiderWhen` when both fit.
 Orux omits both fields together under pressure. It never truncates a qualification.
-Factual cues keep their original format. Full guidance remains available through **Recall**.
+Full guidance remains available through **Recall**.
+When space permits, Orux attaches `citedExperience` to factual and procedural reminders.
+Under pressure, Orux drops the optional expectation pair first, then the statistics, then the whole reminder.
+If no reminder matches or fits, Orient can supply `similarRequests` when history and recall are enabled.
+
+#### Historical expectations
+
+For example, an action succeeded after one failed attempt. Its reminder could include these illustrative values.
+
+```json
+{
+  "cue": "Atlas build succeeded with ./build.sh from the repository root.",
+  "citedExperience": {
+    "experiences": 1,
+    "commands": 2,
+    "commandSuccessRate": 0.5,
+    "meanInputTokens": 3200,
+    "meanOutputTokens": 180,
+    "meanSeconds": 4.2,
+    "tokenVariation": null,
+    "timeVariation": null
+  }
+}
+```
+
+Each reminder uses up to 24 distinct earlier operator requests cited by its current revision.
+The fallback compares up to 24 matching requests among the last 256 eligible messages.
+Both use the same execution profile and exclude the current request and later requests.
+Only handled requests with measured work, settled work usage and complete Shell results contribute.
+A linked operational receipt can supply statistics without exposing discarded dialogue.
+
+Orux computes means per request. It includes foreground descendants and excludes forecast reviews and Discovery.
+Variation divides sample standard deviation by the mean for combined tokens or elapsed seconds.
+Missing variation means fewer than two samples or a zero mean. Equal positive measurements give zero variation.
+The command success rate counts zero exits across all Shell attempts in the sample.
+With no commands, the rate is unknown. A successful retry contributes one success and retains the earlier failure.
+A citation does not establish which procedure ran. The rate cannot establish task completion or the reliability of a specific action.
+Treat similar requests and cited events as separate samples that can overlap.
+
+Discovery receives `comparableEffort.historicalExpectation` when earlier comparable work exists and fits.
+It can weigh deviations against sample size and variation without requiring an explicit forecast.
+Orux preserves explicit forecasts and their review rules.
 The agent can compare the expected consequences with the intended action before committing a [forecast](commitments.md#forecast-a-command-or-a-delegated-task).
 A reminder supplies evidence. It cannot execute a command or change permissions.
 

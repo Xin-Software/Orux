@@ -78,7 +78,7 @@ Older Predict pins may omit procedure citations, intention text or command compa
 Review and activate Discovery independently. Restore earlier published revisions to roll back.
 For background-led learning, select **Automatic review** under **Discovery intake**. Resume Discovery when ready.
 Without Discovery, the foreground can still call learning tools. Orux does not schedule retrospective learning on installation.
-The runtime supplies routine effort observations to Discovery only. Custom foreground workflows can call Progress or search Task.
+The runtime sends live effort updates to Discovery only. Orient can supply compact [historical expectations](learning.md#historical-expectations). Custom foreground workflows can call Progress or search Task.
 Keep the same database for sessions, knowledge, obligations and [spending history](weekly.md).
 
 The management equivalent for a coordinator draft is `brain/template` with `{"install":true}`.
@@ -487,7 +487,7 @@ The operator can set weekly admission limits independently. The supplied workflo
 A low balance does not shorten associative reminders. Explicit operator instructions and recovery evidence still apply.
 
 During tool use, Discovery receives updated request counts and reported input and output tokens for this activation.
-The foreground can request these figures through Progress. It receives no routine effort updates.
+The foreground can request these figures through Progress. Historical reminders do not include live spending updates.
 Counts include child calls. Unsettled usage can change. Use Progress to inspect prior activations and command results.
 Compare new evidence, verification and outcomes with the effort spent. Harder work can justify more effort.
 Discovery can inspect recent investigations separately. Their topics and costs are examples, not equivalent workloads.
@@ -501,11 +501,11 @@ A task record grants no authority and schedules no work.
 Search by part of an objective before estimating. The tool returns up to four recently updated tracked tasks.
 A text search can also return a separate `comparableEffort` summary. It does not create or link a task.
 Discovery receives this summary automatically when a retained message, relevant history and space are available.
-The foreground can request the comparison through Task.
+The foreground can request the full comparison through Task. Orient can supply a compact summary automatically.
 Use estimates before choosing between alternatives, committing work, delegating or deciding how much to investigate.
 
 Orux compares words in recent handled operator requests from the same execution profile.
-It scans up to 256 requests and samples up to 24 matches. It excludes the originating request, later arrivals and unsettled usage.
+It scans up to 256 requests and samples up to 24 matches. It excludes the originating request, later arrivals and unsettled work usage.
 The summary includes implicit work even when the agent did not create a task. It contains no earlier messages.
 Disable recall to omit these comparisons. A match does not prove the workloads are equivalent.
 Medians cover foreground work and descendants. Compare input, output, requests, commands and elapsed time separately.
