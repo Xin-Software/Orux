@@ -280,6 +280,11 @@ public sealed partial class RunStore
                 item.EventId
             ) == 0)
                 throw new ApiError(409, "context_changed");
+            if (!retain && IsOperatorEvent(item.EventId))
+                writer.Exec(
+                    "INSERT OR IGNORE INTO dialogue_exclusions VALUES($0)",
+                    item.EventId
+                );
             return Attention(item, limit);
         }
     );

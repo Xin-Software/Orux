@@ -31,7 +31,7 @@
   <div class="split">
     <aside class="panelbox">
       <h2>Conversations</h2>
-      <a href="{{ .Base }}/brain" class="primary">New conversation</a>
+      <a href="{{ .Base }}/brain?new=1" class="primary">New conversation</a>
       <nav aria-label="Recent conversations">
       {{ range .Detail.conversations }}
         <a class="listrow" href="{{ $.Base }}/brain?id={{ .conversationId }}" {{ if eq .conversationId $.Heading }}aria-current="page"{{ end }}>{{ .title }}</a>

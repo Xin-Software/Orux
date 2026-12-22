@@ -250,7 +250,8 @@ public sealed partial class RunStore
 
     private static readonly HashSet<string> IntegrationMethods =
         [
-            "orient", "orientExperiment", "settle", "catalogue", "recall", "history",
+            "orient", "orientExperiment", "orientDialogue", "settle", "catalogue",
+            "recall", "history",
             "replace", "learn", "checkpoint",
         ];
 
