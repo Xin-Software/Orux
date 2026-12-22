@@ -8,6 +8,10 @@ on:
         options: [gpt-6-luna, gpt-6-sol]
         default: gpt-6-luna
         required: true
+      include_sandbox:
+        description: Also test MXC Sandbox
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -21,7 +25,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        profile: [host, sandbox]
+        profile: ${{ fromJSON(inputs.include_sandbox && '["host","sandbox"]' || '["host"]') }}
         scenario: [application, formation, adaptation]
     steps:
       - uses: actions/checkout@v4

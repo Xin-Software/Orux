@@ -26,6 +26,34 @@ The script stores configuration, credentials and data under `~/.local/share/orux
 Set `ORUX_DEV_HOME` to another absolute directory for a separate development instance.
 The script ignores `ORUX_STATE` to protect installed data.
 
+## Iterate on the brain
+
+During research on `feature/brain`, run the checks that exercise the change.
+Use a disposable Linux runner with a non-root Host account for commands.
+See the [brain research log](brain-research.md) for experiments and interpretation.
+
+For C# changes, build the AI service, run lint and run the unit tests.
+
+```sh
+dotnet build src/Orux.AI
+python3 scripts/lint.py
+dotnet test tests/Orux.Tests -c Release
+```
+
+Install `websocket-client` for Python integration tests. Select relevant checks from this table.
+
+| Change | Focused checks |
+| --- | --- |
+| Coordinator or workflow wiring | `python3 tests/callable_brain.py` |
+| Discovery and learning | `python3 tests/discovery.py` and `python3 tests/learning_loop.py --profile host` |
+| Effort, recall and estimation | `python3 tests/task_effort.py`, `python3 tests/effort_checks.py` and `python3 tests/estimation_checks.py` |
+| Operator limits or progress | `python3 tests/weekly.py`, `python3 tests/operating.py` and `python3 tests/brain_resources.py` |
+
+These checks use fixtures. Use live inference to assess model behaviour.
+Run only the relevant live scenarios. Keep the test conditions identical when comparing revisions.
+Skip Sandbox, packaging, installers and full qualification during these iterations.
+Restore Sandbox coverage and run full qualification before merge or release.
+
 ## Run the qualification suite
 
 Install the exact Linux SDK in `global.json`, Python 3.12 and Node.js for Pyright. From a clean checkout:
@@ -390,7 +418,7 @@ The harness attributes serial model requests to execution receipts. Ambiguous re
 The procedural memory workflow uses paid inference. Configure the repository secret `ORUX_TESTING_OPENAI_KEY`.
 Select `gpt-6-luna` (default) or `gpt-6-sol` for a manual run.
 Orux uses the selected model for foreground requests, Discovery and clean controls.
-Each run executes each experiment once on Host and once in MXC Sandbox.
+The manual workflow runs all three experiments on Host by default. Select **Also test MXC Sandbox** to include Sandbox.
 Different models can run in parallel. The trials use independent random profiles.
 To run one experiment locally, set the same environment variable and select a profile and scenario.
 

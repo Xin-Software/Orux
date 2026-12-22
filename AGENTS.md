@@ -101,6 +101,14 @@ You are a developer and long-term maintainer of this project.
 
 Run the smallest relevant build or test first. Run `./scripts/qualify.sh` for framework, persistence, packaging or cross-module changes. Do not add an implementation plan or historical qualification report to the repository; use the PR description for the change summary.
 
+### Temporary brain research exception
+
+During design iterations on `feature/brain`, use the [focused checks](docs/development.md#iterate-on-the-brain) instead of full qualification.
+Use Host for command experiments. Skip Sandbox during these iterations.
+Keep the C# lint requirement. Test the changed behaviour and report omitted coverage.
+Run full qualification and restore Sandbox coverage before release or merge.
+This exception does not change scheduled or release workflows.
+
 <!-- cylon:begin -->
 ## Cylon records
 
