@@ -23,7 +23,6 @@ public sealed partial class RunStore
     private void InitializeBrain()
     {
         InitializePromises();
-        InitializeDiscovery();
         writer.Exec(
             """
             CREATE TABLE IF NOT EXISTS workflow_subscriptions(
@@ -63,6 +62,7 @@ public sealed partial class RunStore
             CREATE INDEX IF NOT EXISTS brain_thread ON brain_inbox(thread,seq);
             """
         );
+        InitializeDiscovery();
         InitializeStimulusState();
         InitializeTasks();
         if (Config() is { ImplicitRecallVersions: null } installed)

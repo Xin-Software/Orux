@@ -31,6 +31,10 @@ python3 clients/orux.py brain/discovery-control '{"action":"resume"}'
 python3 clients/orux.py brain/resources '{"layer":"discovery"}'
 ```
 
+[Experiment reviews](brain.md#deliberate-experiments) can wait in the queue before installation or while processing is paused.
+They require a revision with **Route experiment**. This branch evaluates the prediction without tools.
+Normal Discovery still decides whether a retained experience warrants further investigation.
+
 Installation does not queue earlier experiences. Raise an interest to revisit older findings.
 
 The supplied workflow uses the foreground model settings at installation.
@@ -77,7 +81,7 @@ Use Recall for earlier assessments. No separate model request is necessary to sc
 
 ## Automatic intake
 
-Automatic intake adds the first three triggers below. Both modes support Interest.
+Automatic intake adds the first three triggers below. Both modes support Interest and deliberate predictions.
 The foreground can finish without calling a learning tool. Settlement records eligible experiences in the durable queue.
 Discovery decides whether to stop, investigate, consolidate, revise knowledge or leave a topic dormant.
 It can use earlier comparable work as a provisional expectation. A deviation alone does not establish a fault.
@@ -93,6 +97,7 @@ Only material conclusions warrant a Signal. Background work cannot issue command
 | `experience` | A handled, retained operator turn, its subject, run and bounded excerpts. Reduction can also enqueue an unprocessed retained turn. |
 | `observation` | A contradiction or late review for a retained originating experience. The original review and prediction remain independent. |
 | `finding` | A newly saved foreground discovery, pinned by ID and revision. Forgetting or replacing the document invalidates that cue. |
+| `prediction` | A [deliberate experiment](commitments.md#inspect-a-review), its criteria and any available observation. |
 | `interest` | A topic, motivation and optional questions. A background item can request one related follow-up. |
 
 A handled operator turn without a retained subject can still produce an `experience`.

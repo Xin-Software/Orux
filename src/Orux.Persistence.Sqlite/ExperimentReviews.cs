@@ -46,7 +46,9 @@ public sealed partial class RunStore
     {
         bool commitment = decision.Promise != null || decision.Obligations != null
             || decision.ResolvePromise != null;
-        if (decision.State != "handled" || commitment || decision.Reply == output
+        if (decision.Reply == output)
+            throw new ApiError(422, "invalid_prediction_output");
+        if (decision.State != "handled" || commitment
             || decision.Reason is not (null or "improvement")
             || decision.Evaluation is not (null or "confirmed" or "contradicted"))
             throw new ApiError(422, "invalid_prediction_output");

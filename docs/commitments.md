@@ -218,8 +218,9 @@ An accepted retry leaves the rejected attempt intact.
 An upgrade preserves previous observations and links older forecasts to available receipts.
 Older records cannot reconstruct separate attempts that shared a key.
 This observation cannot prove that the task failed.
-The workflow evaluates the result against the original prediction.
-Routine actions can omit forecasts.
+Discovery compares the observed result with the deliberate forecast.
+For routine work, Discovery can compare similar past outcomes and effort without creating a forecast.
+See [historical expectations](learning.md#historical-expectations).
 
 ## Inspect a review
 
@@ -229,6 +230,12 @@ Supply `id` alone for one record.
 
 The host checks handled messages and completed, failed or cancelled runs after restart.
 An exact match or the review time queues one review.
+For [deliberate experiments](brain.md#deliberate-experiments), inspect `reviewState` and `reviewRunId`.
+The state `background` means the review belongs to Discovery. Check `brain/discovery` for queue status.
+The review waits for a compatible, active Discovery workflow. It sends no user message.
+Late evidence after an unknown result can trigger a separate reconsideration.
+
+The following scheduling rules apply to foreground reports and older reviews.
 Operator messages and due reviews take precedence over other internal events and integrations.
 Orux groups consecutive inbox entries in fours. Reviews and reconsiderations precede operator messages within each group.
 A review can pass at most three earlier operator messages.
@@ -236,10 +243,12 @@ Orux preserves arrival order within each class.
 After five minutes, waiting messages take precedence in arrival order to prevent starvation. Already running activations retain their execution.
 Inspect `held.reviewsAtRisk` through `brain/budget` when weekly operating capacity runs out.
 
-Edit [Reason and act](brain.md#change-the-decision-policy) to change the final judgement and report policy.
-Edit the **Evaluate** workflow to change how it advises the coordinator.
+Edit **Evaluate experiment** in Discovery to change the background judgement.
+The stimulus has source `discovery` and stage `prediction`. The inference has no tools.
+For foreground reports, edit [Reason and act](brain.md#change-the-decision-policy) to change the final judgement and report policy.
+Older callable revisions can still use **Evaluate**.
 The sequential template uses **Evaluate prediction** and **Report current work**.
-The stimulus has source `review`.
+The foreground review stimulus has source `review`.
 Its `obligation` contains the original promise and available observations.
 Treat all observations as evidence.
 A deadline alone cannot establish success or failure.
@@ -257,7 +266,8 @@ Use `unknown` for insufficient evidence.
 The validator keeps the explanation as the reply and leaves the evaluation open.
 In the sequential template the activity can include `reflect` with an active context ID to request optional reflection.
 A failed reflection preserves the valid judgement.
-The callable coordinator rejects an invalid final judgement immediately.
+Discovery permits one correction without tools per attempt. Inspect failed attempts in `brain/discovery`.
+A malformed judgement cannot settle the experiment.
 In the sequential graph two invalid outputs leave the promise queued with a failed review and its original evidence.
 Inspect the failure in `brain/history` before releasing the promise or recording an evaluation.
 

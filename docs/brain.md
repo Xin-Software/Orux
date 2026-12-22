@@ -10,7 +10,7 @@ Two conversations can share a context. One conversation can cover several subjec
 Choose **Callable workflows** in [brain setup](operations.md#set-up-the-brain).
 Setup publishes the coordinator and its [library](../src/Orux.Hosting/Cognition).
 Use a model that supports function calls.
-An alias with workflow restrictions must allow `orux-brain`, `evaluate`, `reflect` and `consolidate`.
+Allow the workflow IDs that use each model alias. Older coordinators can still require `evaluate`.
 Each inference workflow receives the configured provider grant and any required model alias grant.
 
 ![The setup form separates the workflow template from the command profile.](images/brain-setup.png)
@@ -148,6 +148,19 @@ With [automatic Discovery](discovery.md#automatic-intake), the foreground can le
 A forecast can record the desired outcome separately from the expected outcome.
 Discovery weighs recurring difficulties against the likely benefit, effort and risk of changing the approach.
 An opportunity does not require an extra model call on every turn or a fixed reward score.
+### Deliberate experiments
+
+Routine work uses [historical expectations](learning.md#historical-expectations). It requires no forecast.
+Use **Predict** when a specific hypothesis is worth testing. Its receipt supplies the prediction before the action.
+The operator prompt can include a `predictions` array. Each entry contains an ID and the original `forecast`.
+Orux prioritises exact event matches, including across conversations. It also considers the selected subject
+or an unassigned prediction in the same unassigned conversation. It supplies up to eight entries as space permits.
+The agent can change course. A forecast provides evidence and grants no authority.
+
+Adopt the [Discovery](discovery.md) revision with **Route experiment** first. Resume it after review.
+Then activate the coordinator with `orientExperiment`. This method selects background evaluation for new expectations.
+The originating coordinator revision determines how Orux routes a later review. Existing pins retain their behaviour.
+
 Review the Predict contract, coordinator and Discovery instructions together before adopting these changes.
 Existing pins remain valid.
 
@@ -178,7 +191,7 @@ The agent can use these cognitive tools with **No environment**.
 | `recall` | `query`, optional evidence order or type | Ranked evidence with provenance and semantic coverage. |
 | `investigate` | Optional event and call identifiers | A [bounded index or excerpt](#reflect-before-reducing-detail). |
 | `predict` | Forecast and trigger | A durable [receipt](commitments.md) before a separate action. |
-| `evaluate` | Empty object during a prediction review | A proposed judgement about the supplied observation. |
+| `evaluate` (older coordinators) | Empty object during a prediction review | A proposed judgement about the supplied observation. |
 | `reflect` | Subject ID in `reflect`, optional comparison topic | Suggested discoveries and continuity summary. |
 | `remember` | Finding, scope and uncertainty | A searchable [discovery](learning.md) with original sources. |
 | `consolidate` | Topic in `compare` | An interpretation of related documents and incidents. |
@@ -214,7 +227,7 @@ Once the activation spends its tool allowance, the next Managed Agent request om
 It can finish with an answer if inference capacity remains.
 Orux still checks the allowance at admission.
 
-The coordinator validates prediction judgements independently of ordinary replies.
+Discovery validates experiment judgements independently of ordinary replies. Older foreground reviews retain their validator.
 It rejects malformed judgements with `invalid_prediction_output`.
 A deadline alone permits only `unknown`.
 The sequential template retains its validation and correction branches and its tested procedure design activity.
@@ -238,7 +251,7 @@ A delegated workflow has an independent lifetime and does not inherit this acces
 
 | Method | Request and result |
 | --- | --- |
-| `orient`, `settle` | Assemble an authenticated view and validate a final reply respectively. |
+| `orientExperiment` (current), `orient` (legacy), `settle` | Assemble an authenticated view and validate a final reply respectively. |
 | `attend`, `retrieve` | Select a subject or search evidence independently. |
 | `forecast`, `compare` | Read the current review or compare topic evidence for inference. |
 | `investigate`, `predict`, `remember`, `define`, `encode`, `compact`, `retire` | Implement the corresponding callable contracts above. |

@@ -64,7 +64,7 @@ internal sealed partial class RecordOperations
                 evidence,
                 JsonSerializerOptions.Web
             );
-        string? subject = (string?)view["route"]?["id"] ?? (string?)view["previous"];
+        string? subject = (string?)view["route"] ?? (string?)view["previous"];
         AddPredictions(view, item, subject);
         AddReminders(view, item, situation);
         if (settings.HistoryLimit > 0 && !view.ContainsKey("reminders"))

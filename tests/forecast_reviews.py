@@ -34,7 +34,8 @@ def callable_prediction(root, invalid=False):
         if messages[-1]["role"] == "tool":
             receipt = json.loads(messages[-1]["content"])
             assert receipt["outcome"] == "done"
-            assert json.loads(receipt["value"])["id"] == "planned"
+            saved = json.loads(receipt["value"])
+            assert saved["id"] == "planned" and saved["promise"]["prediction"] == "Build succeeds"
             return dict(role="assistant", content="Waiting")
         turn = json.loads(messages[-1]["content"])
         if turn.get("stage") in ("prediction", "correction"):
@@ -107,6 +108,7 @@ def experiment_deadline(root):
                             reviewAt="2020-01-01T00:00:00Z")
             api("brain/promise", id="trial", sourceEventId="start", promise=proposal)
             until(lambda: api("brain/promises", id="trial")[0]["reviewState"] == "background")
+            api("brain/focus", conversationId="garden", contextId="plants", objective="Plants")
             send(api, "garden", "Other subject", "garden")
             assert not prompts["garden"] and not reviews
             api("brain/discovery-control", action="resume")
