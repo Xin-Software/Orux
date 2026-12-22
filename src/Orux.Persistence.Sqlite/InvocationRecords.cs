@@ -21,8 +21,12 @@ public sealed partial class RunStore
                 """
                 SELECT a.id,a.run,a.visit,a.block,a.state,a.started,a.settled,a.provider,a.model,
                     a.input_cap,a.output_cap,a.input,a.output,d.cached,d.reasoning,
-                    a.duration,a.finish,p.availability,q.availability,l.source
+                    a.duration,a.finish,p.availability,q.availability,l.source,
+                    c.total,c.brief,c.extended,h.previous,h.section,h.bytes,w.price
                 FROM attempts a
+                LEFT JOIN prompt_changes h ON h.attempt=a.id
+                LEFT JOIN weekly_charges w ON w.attempt=a.id
+                LEFT JOIN cache_writes c ON c.attempt=a.id
                 LEFT JOIN output_limits l ON l.attempt=a.id
                 LEFT JOIN usage_detail d ON d.attempt=a.id
                 LEFT JOIN model_evidence p ON p.attempt=a.id AND p.direction='request'
@@ -102,7 +106,20 @@ public sealed partial class RunStore
                         18
                     ) ?? "unavailable"
                 )
-                { OutputLimitSource = Text(r, 19) },
+                {
+                    OutputLimitSource = Text(r, 19),
+                    PrefixComparison = r.IsDBNull(23) ? null : new PromptComparison(
+                        r.GetString(23),
+                        r.GetString(24),
+                        r.GetInt64(25)
+                    ),
+                    PriceVersion = Text(r, 26),
+                    CacheWrites = r.IsDBNull(20) ? null : new CacheWrites(
+                        r.GetInt64(20),
+                        Integer(r, 21),
+                        Integer(r, 22)
+                    ),
+                },
                 run,
                 cursor,
                 limit + 1
