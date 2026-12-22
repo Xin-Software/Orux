@@ -5,7 +5,7 @@ An individual **discovery** is a personal document that records a finding.
 [Explore](explore.md) is a callable workflow for consulting approved references.
 
 The [foreground](brain.md) can answer an operator without waiting for Discovery.
-A routine response without retention, a finding or an interest creates no background job.
+A routine response without retention, command receipts, a finding or an interest creates no background job.
 An empty Discovery queue causes no model requests.
 
 ## Adopt Discovery
@@ -52,7 +52,9 @@ Increase the configured database limit before upgrading if the ledger has insuff
 
 ## Choose who starts an investigation
 
-New installations use **Agent decides**. Existing installations keep automatic intake.
+New Discovery installations use **Automatic review**. Upgrades and reinstalls preserve the selected intake.
+An operator must still install and resume Discovery. Each dispatched assessment can consume inference even when nothing merits storage.
+Check the hourly allowance before resuming. To adopt automatic review on a previous agent-led installation, select **Automatic review**.
 Select **Discovery intake** under **Workflow and limits** or use the operator client.
 
 ```sh
@@ -76,6 +78,11 @@ Use Recall for earlier assessments. No separate model request is necessary to sc
 ## Automatic intake
 
 Automatic intake adds the first three triggers below. Both modes support Interest.
+The foreground can finish without calling a learning tool. Settlement records eligible experiences in the durable queue.
+Discovery decides whether to stop, investigate, consolidate, revise knowledge or leave a topic dormant.
+It can use earlier comparable work as a provisional expectation. A deviation alone does not establish a fault.
+It can compare outcomes, verification and effort before deciding whether a recurring pattern warrants a reminder or procedure.
+Only material conclusions warrant a Signal. Background work cannot issue commands or contact users.
 
 | Reason | Evidence available to Discovery |
 | --- | --- |
@@ -85,9 +92,9 @@ Automatic intake adds the first three triggers below. Both modes support Interes
 | `interest` | A topic, motivation and optional questions. A background item can request one related follow-up. |
 
 A handled operator turn without a retained subject can still produce an `experience`.
-A nonzero Shell exit qualifies, even if a later command succeeds.
+A recorded Shell result qualifies, including a successful first attempt or a recovery after failure.
 Discovery can inspect that run's receipts. The queue does not add a conversational episode or expose the unretained message.
-Successful commands alone do not trigger this fallback.
+Without a retained message, Discovery receives no automatic text-based comparison for that origin.
 
 Settlement and learning writes record opportunities in their own SQLite transactions.
 Orux groups up to four ordinary turns on one active subject before claiming the item.

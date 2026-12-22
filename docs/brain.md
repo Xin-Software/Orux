@@ -18,7 +18,7 @@ Each inference workflow receives the configured provider grant and any required 
 **Orient** reads trusted records. **Reason and act** can request tools repeatedly or reply immediately.
 **Settle** checks the response. The inbox commits the result to the original conversation.
 Changing the execution profile leaves these steps intact.
-For ordinary operator messages, supply `contextId` to **Attend** unless an explicit route selects the subject.
+To retain or resume a subject, supply `contextId` to **Attend** unless an explicit route selects the subject.
 Use `consult` to inspect another subject without retaining the current turn there.
 
 ![The designer shows the coordinator with its callable workflows.](images/brain-callable.png)
@@ -76,6 +76,9 @@ Merge any local edits in the designer. Publish the callable revisions before cre
 Existing pins keep their original contracts. Older Attend pins lack search. Older Interest pins lack priority and opportunity.
 Older Predict pins may omit procedure citations, intention text or command comparison. Review Predict before rebinding the coordinator.
 Review and activate Discovery independently. Restore earlier published revisions to roll back.
+For background-led learning, select **Automatic review** under **Discovery intake**. Resume Discovery when ready.
+Without Discovery, the foreground can still call learning tools. Orux does not schedule retrospective learning on installation.
+The runtime supplies routine effort observations to Discovery only. Custom foreground workflows can call Progress or search Task.
 Keep the same database for sessions, knowledge, obligations and [spending history](weekly.md).
 
 The management equivalent for a coordinator draft is `brain/template` with `{"install":true}`.
@@ -139,7 +142,9 @@ Set **Maximum contexts** to zero to remove the count limit.
 The recent turn setting controls automatic loading. It does not delete retained turns.
 Orux loads complete recent exchanges within one third of the smaller request and value byte limits.
 The model context window still applies.
-The supplied brain considers reliability, effort and delays when it chooses how to fulfil its responsibilities.
+The foreground handles the immediate request. Relevant reminders and subject cues are evidence for its judgement.
+Forecasts, estimates, memory writes and explicit investigations remain optional tools.
+With [automatic Discovery](discovery.md#automatic-intake), the foreground can leave routine learning to the background workflow.
 A forecast can record the desired outcome separately from the expected outcome.
 Discovery weighs recurring difficulties against the likely benefit, effort and risk of changing the approach.
 An opportunity does not require an extra model call on every turn or a fixed reward score.
@@ -481,7 +486,8 @@ The supplied coordinator and Discovery use **Progress**. It reports work, comman
 The operator can set weekly admission limits independently. The supplied workflows receive no automatic weekly balance warning.
 A low balance does not shorten associative reminders. Explicit operator instructions and recovery evidence still apply.
 
-During tool use, the coordinator receives updated request counts and reported input and output tokens for this activation.
+During tool use, Discovery receives updated request counts and reported input and output tokens for this activation.
+The foreground can request these figures through Progress. It receives no routine effort updates.
 Counts include child calls. Unsettled usage can change. Use Progress to inspect prior activations and command results.
 Compare new evidence, verification and outcomes with the effort spent. Harder work can justify more effort.
 Discovery can inspect recent investigations separately. Their topics and costs are examples, not equivalent workloads.
@@ -494,11 +500,12 @@ A task record grants no authority and schedules no work.
 
 Search by part of an objective before estimating. The tool returns up to four recently updated tracked tasks.
 A text search can also return a separate `comparableEffort` summary. It does not create or link a task.
-The coordinator receives this summary automatically when relevant history and space are available.
+Discovery receives this summary automatically when a retained message, relevant history and space are available.
+The foreground can request the comparison through Task.
 Use estimates before choosing between alternatives, committing work, delegating or deciding how much to investigate.
 
 Orux compares words in recent handled operator requests from the same execution profile.
-It scans up to 256 requests and samples up to 24 matches. It excludes the current request and unsettled usage.
+It scans up to 256 requests and samples up to 24 matches. It excludes the originating request, later arrivals and unsettled usage.
 The summary includes implicit work even when the agent did not create a task. It contains no earlier messages.
 Disable recall to omit these comparisons. A match does not prove the workloads are equivalent.
 Medians cover foreground work and descendants. Compare input, output, requests, commands and elapsed time separately.
@@ -555,7 +562,7 @@ The post-failure figure includes subsequent productive work. It measures timing 
 Do not add it to the work total. Do not sum shared investigations across episodes.
 Use the installation ledger for actual budget decisions.
 
-The coordinator can receive `procedureEffort` with reminders when space permits.
+Discovery can receive `procedureEffort` with reminders when space permits.
 Progress exposes the same comparison under `progress.procedureEffort` after presentation or recall.
 Each sample describes a retained experience cited by a visible procedure in the same execution profile.
 The comparison includes up to three recent samples. A citation does not prove that the procedure ran.

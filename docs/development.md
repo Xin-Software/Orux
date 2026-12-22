@@ -519,10 +519,12 @@ This changes the local test ledger only. It adds no prompt padding and sends no 
 The test checks receipt coverage and reconciles reported totals against the isolated database.
 Compare actual `input` and `output` separately from `synthetic`. The installation totals include the surcharge.
 Inspect the `seen` records for delivery, `history` for procedure revisions and `jobs` for observed outcomes.
-An experiment can complete even when publications fail. The final queue snapshot can include unfinished work.
+An experiment can complete even when publications fail. The final queue snapshot includes every stored item and can include unfinished work.
 
 The paired trials use weekly admission defaults without the earlier eight-tool override.
-Inspect `effortUpdates` for refreshed observations, `comparisons` for delivered medians and `taskCalls` for arguments and returned results.
+Inspect `effortUpdates` and `comparisons` by Discovery item ID for background effort updates and historical comparisons.
+Use `items` to link each assessment to its originating event. Inspect `taskCalls` for explicit foreground queries and writes.
+Earlier trials measured automatic comparisons by foreground event ID. Keep those counts separate.
 Compare first-command success, eventual publication and settlement separately.
 
 ### Estimate competing development work
