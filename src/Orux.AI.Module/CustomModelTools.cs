@@ -81,25 +81,32 @@ public abstract partial class CustomModelActivity
             );
             return;
         }
-        if (row.BrainShell && CustomTools.Shell(c, row)?.Name == call.Name)
-        {
-            c.SetProperty("customToolBinding", (string?)null);
-            c.SetProperty("customApproval", (string?)null);
-            c.SetProperty("customPhase", "tool");
-            await StartOperation(c, row, JsonSerializer.Serialize(call, WorkflowDesign.Json));
-            return;
-        }
-        var functions = selected.Where(t => t.Callable == null).Select(
-            t => new
-            {
-                t.Binding,
-                Function = c.GetRequiredService<WorkflowModel>().Bind(t.Binding, c)
-            }
+        await StartFunction(
+            c,
+            row,
+            call,
+            index,
+            selected.Where(t => t.Callable == null).Select(t => t.Binding)
         );
-        var tool = functions.SingleOrDefault(t => t.Function.Name == call.Name)
-            ?? throw ValueSchema.Error("tool", "The response selected an unassigned tool.");
-        c.SetProperty("customToolBinding", tool.Binding);
-        if (CustomTools.StageApproval(c, row, call, tool.Binding, index))
+    }
+
+    private async ValueTask StartFunction(
+        ActivityExecutionContext c,
+        WorkflowRow row,
+        FunctionCallContent call,
+        int index,
+        IEnumerable<string> bindings
+    )
+    {
+        string? binding = null;
+        if (ModelTools.Shell(c, row)?.Name != call.Name)
+        {
+            WorkflowModel model = c.GetRequiredService<WorkflowModel>();
+            binding = bindings.SingleOrDefault(key => model.Bind(key, c).Name == call.Name)
+                ?? throw ValueSchema.Error("tool", "The response selected an unassigned tool.");
+        }
+        c.SetProperty("customToolBinding", binding);
+        if (binding != null && CustomTools.StageApproval(c, row, call, binding, index))
         {
             c.CreateBookmark(ResumeApproval);
             return;

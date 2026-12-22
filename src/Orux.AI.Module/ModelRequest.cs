@@ -114,6 +114,16 @@ internal static class ModelTools
             );
     }
 
+    internal static RegisteredFunction? Shell(ActivityExecutionContext c, WorkflowRow row)
+    {
+        if (row is { Kind: "Managed Agent" or "Custom Agent", BrainShell: true }
+            && c.GetRequiredService<IResourceUse>() is IBrainGuidance brain
+            && !brain.RestrictedIntegration(c.ExecutionRunId())
+            && brain.ShellFor(c.ExecutionRunId()) is { } shell)
+            return new RegisteredFunction(shell, c);
+        return null;
+    }
+
     private static string Description(CallableWorkflow target, bool independent) =>
         independent ? "Delegate and return an acceptance receipt. " + target.Description
             : target.Description;
@@ -131,9 +141,8 @@ internal static class ModelTools
         var tools = new List<AITool>();
         if (access?.RestrictedIntegration(run) == true)
             return tools;
-        if (row is { BrainShell: true, Kind: "Managed Agent" or "Custom Agent" }
-            && access?.ShellFor(run) is { } shell)
-            tools.Add(new RegisteredFunction(shell, c));
+        if (Shell(c, row) is { } shell)
+            tools.Add(shell);
         foreach (string grant in row.Tools ?? [])
         {
             if (catalog.TryCallable(grant, out CallableWorkflow? target))

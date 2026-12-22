@@ -1,0 +1,89 @@
+using System.Text.Json;
+using Elsa.Workflows;
+using Microsoft.Extensions.AI;
+using Orux.Core;
+using Orux.Workflows;
+
+namespace Orux.AI;
+
+internal static class BrainContext
+{
+    // The supplied manager is a wire. Do not allocate a child execution and copy
+    // the transcript for each tool round. Edited graphs use ordinary durable calls.
+    internal static bool PassThrough(
+        ActivityExecutionContext c,
+        Catalog catalog,
+        ContextWorkflowAssignment manager
+    )
+    {
+        IResourceUse resources = c.GetRequiredService<IResourceUse>();
+        string run = c.ExecutionRunId();
+        if (resources is not IBrainGuidance brain || brain.InstructionsFor(run) == null)
+            return false;
+        if (!catalog.TryCallable(manager.Binding, out CallableWorkflow? target)
+            || !catalog.Available(target) || target.Grants.Length != 0)
+            return false;
+        if (!Identity(catalog.DesignFor(target.Version), manager.Outcome))
+            return false;
+        if (c.GetProperty<bool>("contextRecorded"))
+            return true;
+        resources.RecordResource(
+            run,
+            new("workflow", target.Name, 1, target.Revision, target.Description)
+        );
+        c.SetProperty("contextRecorded", true);
+        return true;
+    }
+
+    private static bool Identity(WorkflowDesign? graph, string outcome)
+    {
+        if (graph is not { Rows: [var input, var result], Data.Variables.Length: 0 })
+            return false;
+        if (input.Kind != "Workflow Input" || input.Id != graph.Start
+            || input.Routes is not [{ Output: null, Grants: null } route])
+            return false;
+        return route.To == result.Id && result.Outcome == outcome
+            && result is
+            {
+                Kind: "Return",
+                Routes: [{ To: "$finish", Output: null, Grants: null }],
+                Value: { Kind: "reference", Source: string source },
+            }
+            && source == $"ports.{input.Id}.{route.Id}";
+    }
+
+    // A provider can reuse a call ID in a later response. Context identities must
+    // be unique throughout the transcript. The response itself was validated first.
+    internal static void Correlate(JsonElement prior, IReadOnlyList<ChatMessage> response)
+    {
+        HashSet<string> used = prior.GetProperty("messages").EnumerateArray()
+            .SelectMany(m => m.GetProperty("content").EnumerateArray())
+            .Where(p => p.GetProperty("kind").GetString() == "call")
+            .Select(p => p.GetProperty("callId").GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (ChatMessage message in response)
+            for (int i = 0; i < message.Contents.Count; i++)
+            {
+                if (message.Contents[i] is not FunctionCallContent call || used.Add(call.CallId))
+                    continue;
+                string key = "orux_" + used.Count;
+                while (!used.Add(key))
+                    key += "_";
+                message.Contents[i] = new FunctionCallContent(key, call.Name, call.Arguments);
+            }
+    }
+
+    internal static async Task<JsonElement> Inherit(ActivityExecutionContext c, JsonElement value)
+    {
+        Dictionary<string, string> files = await LoadText.ReadFiles(c, null);
+        if (files.Count == 0)
+            return value;
+        List<ChatMessage> messages = ContextMessages.Read(value).ToList();
+        if (files.Remove("AGENTS.md", out string? guidance))
+            messages.Insert(0, new(ChatRole.System, guidance));
+        SkillDefinition[] skills = SkillLoading.FromContext(value)
+            .Concat(files.Values.Select(LoadSkill.Parse)).DistinctBy(s => s.Name).ToArray();
+        JsonElement source = JsonSerializer.SerializeToElement(new { skills }, WorkflowDesign.Json);
+        return ContextMessages.WithSkills(source, ContextMessages.Write(messages));
+    }
+}

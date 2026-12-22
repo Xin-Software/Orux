@@ -250,12 +250,15 @@ def check_library(page, api, screenshots):
 
     def pins():
         design = api("workflow/manage/get", id="orux-brain")["draft"]["design"]
-        return next(row["tools"] for row in design["rows"] if row["kind"] == "Managed Agent")
+        return next(row["tools"] for row in design["rows"] if row["kind"] == "Custom Agent")
 
     before = pins()
     select("Reason and act")
     instructions = page.get_by_label("Instructions", exact=True)
-    policy = instructions.input_value()
+    manager = page.get_by_label("Context management workflow", exact=True)
+    pin = "workflow:manage-context@" + api("workflow/manage/get", id="manage-context")["published"]
+    expect(manager).to_have_value(pin)
+    expect(page.get_by_label("Brain Shell", exact=True)).to_be_checked()
     if screenshots:
         page.screenshot(path=screenshots / "brain-callable.png")
     page.goto(coordinator.split("?")[0] + "?id=reflect")
@@ -279,7 +282,7 @@ def check_library(page, api, screenshots):
                for key in before]
     assert updated != before
     tools.select_option(updated)
-    assert instructions.input_value() == policy
+    expect(manager).to_have_value(pin)
     publish()
     assert sorted(pins()) == sorted(updated)
     assert api("brain/status")["version"] == original

@@ -31,16 +31,6 @@ internal static class CustomTools
         )
         : tool;
 
-    internal static RegisteredFunction? Shell(ActivityExecutionContext c, WorkflowRow row)
-    {
-        if (row is { Kind: "Custom Agent", BrainShell: true }
-            && c.GetRequiredService<IResourceUse>() is IBrainGuidance brain
-            && !brain.RestrictedIntegration(c.ExecutionRunId())
-            && brain.ShellFor(c.ExecutionRunId()) is { } shell)
-            return new RegisteredFunction(shell, c);
-        return null;
-    }
-
     internal static bool StageApproval(
         ActivityExecutionContext c,
         WorkflowRow row,
@@ -94,7 +84,7 @@ public abstract partial class CustomModelActivity
                 JsonSerializer.Deserialize<FunctionCallContent>(input, WorkflowDesign.Json)!;
             string? binding = c.GetProperty<string>("customToolBinding");
             AIFunction function = binding == null
-                ? CustomTools.Shell(c, row) ?? throw new InvalidDataException("shell_unavailable")
+                ? ModelTools.Shell(c, row) ?? throw new InvalidDataException("shell_unavailable")
                 : c.GetRequiredService<WorkflowModel>().Bind(binding, c) as AIFunction
                     ?? throw new InvalidDataException("tool_unavailable");
             if (function.Name != call.Name)

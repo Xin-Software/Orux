@@ -21,8 +21,12 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
         string input
     )
     {
-        WorkflowValues.WorkingContext(c, row.Id, JsonSerializer.Deserialize<JsonElement>(input));
+        JsonElement initial = JsonSerializer.Deserialize<JsonElement>(input);
+        if (ModelTools.Shell(c, row) != null && c.GetServices<IEnvironmentFiles>().Any())
+            initial = await BrainContext.Inherit(c, initial);
+        WorkflowValues.WorkingContext(c, row.Id, initial);
         c.SetProperty("customRound", 0);
+        c.SetProperty("contextRecorded", false);
         await BeforeRequest(c);
         return true;
     }
@@ -42,6 +46,11 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
             Catalog catalog = c.GetRequiredService<Catalog>();
             if (manager.Revision != catalog.ToolRevision(manager.Binding))
                 throw new InvalidDataException("context_workflow_revision_changed");
+            if (BrainContext.PassThrough(c, catalog, manager))
+            {
+                await Request(c);
+                return;
+            }
             int round = c.GetProperty<int>("customRound");
             string bookmark = WorkflowCall.WaitId(c.ExecutionRunId(), c.Id, round * 1024);
             string context = WorkflowValues.WorkingContext(c, row.Id).GetRawText();
@@ -126,6 +135,9 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
             JsonSerializer.Deserialize<ResponseReceipt>(output.Value, WorkflowDesign.Json)!;
         IReadOnlyList<ChatMessage> response =
             ContextMessages.Read(receipt.Context, forRequest: false);
+        if (c.GetRequiredService<IResourceUse>() is IBrainGuidance guidance
+            && guidance.InstructionsFor(c.ExecutionRunId()) != null)
+            BrainContext.Correlate(WorkflowValues.WorkingContext(c, row.Id), response);
         Append(c, response);
         FunctionCallContent[] calls =
             response.SelectMany(m => m.Contents).OfType<FunctionCallContent>().ToArray();
