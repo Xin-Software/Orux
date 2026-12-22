@@ -5,6 +5,26 @@ The operator can change each step, use different models or replace the whole wor
 A conversation identifies the reply destination. A working context identifies a subject.
 Two conversations can share a context. One conversation can cover several subjects.
 
+## Continue a discussion
+
+Open **Brain** to return to the operator conversation. You can change subject without selecting a context.
+Use **New conversation** for a separate thread. Existing conversation links still work.
+The default thread ID is `operator`. It belongs to the installation, so operators with shared access see the same discussion.
+A separate thread isolates immediate dialogue. Authorised knowledge and subject recall can still span threads.
+
+The supplied coordinator uses `orientDialogue`. It includes recent operator exchanges in `recent`, oldest first.
+Each entry has `eventId`, `message` and `reply`. The model can reply without calling Attend.
+An explicit route limits this history to that route. Background notifications and integration messages do not enter it.
+Recent turns preserve conversation independently of subject selection or retirement.
+
+**Recent turns per conversation** defaults to six. Zero disables automatic dialogue.
+Only complete exchanges that fit the orientation allowance appear. An oversized exchange stops the search.
+Attend with `retain:false` excludes the exchange from subsequent dialogue. The inbox keeps its receipt.
+
+[Adopt the revised template](#upgrade-or-roll-back) to enable this behaviour on an existing installation.
+Older pins keep their existing orientation. Orux starts collecting dialogue with the new revision.
+It does not infer retention consent from earlier inbox records.
+
 ## Edit the strategies
 
 [Brain setup](operations.md#set-up-the-brain) supplies one editable brain.
@@ -189,7 +209,7 @@ or an unassigned prediction in the same unassigned conversation. It supplies up 
 The agent can change course. A forecast provides evidence and grants no authority.
 
 Adopt the [Discovery](discovery.md) revision with **Route experiment** first. Resume it after review.
-Then activate the coordinator with `orientExperiment`. This method selects background evaluation for new expectations.
+Then activate the coordinator with `orientDialogue` or `orientExperiment`. This method selects background evaluation for new expectations.
 The originating coordinator revision determines how Orux routes a later review. Existing pins retain their behaviour.
 
 Review the Predict contract, coordinator and Discovery instructions together before adopting these changes.
@@ -282,7 +302,7 @@ A delegated workflow has an independent lifetime and does not inherit this acces
 
 | Method | Request and result |
 | --- | --- |
-| `orientExperiment` (current), `orient` (legacy), `settle` | Assemble an authenticated view and validate a final reply respectively. |
+| `orientDialogue` (current), `orientExperiment` and `orient` (legacy), `settle` | Assemble an authenticated view and validate a final reply respectively. |
 | `attend`, `retrieve` | Select a subject or search evidence independently. |
 | `forecast`, `compare` | Read the current review or compare topic evidence for inference. |
 | `investigate`, `predict`, `remember`, `define`, `encode`, `compact`, `retire` | Implement the corresponding callable contracts above. |

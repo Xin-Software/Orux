@@ -7,7 +7,7 @@ namespace Orux.Hosting;
 
 internal sealed partial class RecordOperations
 {
-    private string Orient(BrainReceipt item, BrainSettings settings)
+    private string Orient(BrainReceipt item, BrainSettings settings, bool dialogue)
     {
         JsonObject view = Object(store.ActivationView(item));
         string kind = store.StimulusKind(item);
@@ -48,8 +48,21 @@ internal sealed partial class RecordOperations
         ).Select(pair => pair.Key).ToList())
             view.Remove(key);
         if (kind == "operator")
+        {
             AddExperience(view, item, situation, settings);
+            if (dialogue && settings.HistoryLimit > 0)
+                AddDialogue(view, item, settings.HistoryLimit);
+        }
         return view.ToJsonString();
+    }
+
+    private void AddDialogue(JsonObject view, BrainReceipt item, int turns)
+    {
+        int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
+        int remaining = Math.Min(limit / 3, limit - Capacity.SerializedSize(view) - 64);
+        object[] recent = store.RecentTurns(item, turns, remaining);
+        if (recent.Length > 0)
+            view["recent"] = JsonSerializer.SerializeToNode(recent, JsonSerializerOptions.Web);
     }
 
     private void AddExperience(

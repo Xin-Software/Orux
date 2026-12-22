@@ -108,6 +108,30 @@ public interface IResourceAccounting
         IReadOnlyList<PromptPart>? prompt = null
     );
 
+    /// <summary>Settles a provider response with optional cache write accounting.</summary>
+    bool SettleReported(
+        string run,
+        string attempt,
+        long? input,
+        long? output,
+        long? cached,
+        long? reasoning,
+        double? elapsedMs,
+        string? finish,
+        bool estimatedInput,
+        CacheWrites? writes
+    ) => Settle(
+        run,
+        attempt,
+        input,
+        output,
+        cached,
+        reasoning,
+        elapsedMs,
+        finish,
+        estimatedInput
+    );
+
     /// <summary>
     /// Settles a reserved attempt using the available usage and outcome information.
     /// </summary>

@@ -108,3 +108,23 @@ Use the operator resource listing for detailed charge history. Avoid adding over
 
 With an operating allowance, identical failed calls produce a warning. The model can still investigate or change approach.
 Strict-only policies keep their previous tool cutoff. Operator restrictions continue to bind both policies.
+
+## Compare model input and cache usage
+
+Read individual attempts through `execution/models` or the attempts in `brain/resources`.
+The following fields can be absent for older records and unsupported providers.
+
+- `cachedTokens` counts reported cache reads. `cacheWrites.total` counts writes.
+  Optional `short` and `extended` counts split those writes into 30-minute and 12-hour lifetimes.
+- `ordinaryInputTokens` subtracts reads and writes from input. It requires all three counts.
+  Never add reads or writes to total input. A missing write count differs from a reported zero.
+- `priceVersion` identifies the optional weekly tariff. These diagnostics leave policy enforcement unchanged.
+- `prefixComparison` compares consecutive reservations in the same run, model and provider.
+  It reports the previous attempt, first changed section and matching complete parts in JSON bytes.
+  Orux compares tool definitions first, then instructions and message content.
+  The comparison starts fresh after restart or intervening work. It excludes provider rendering and hidden tokens.
+  Only the latest sample remains in memory. The database stores counts and section names without prompt fingerprints.
+
+The Chat Completions adapter reads write counts from supported non-streaming provider responses.
+Other responses can lack write details. Use provider-reported reads to measure cache use.
+For a token hit rate, divide total reported reads by corresponding total input. Report missing samples separately.
