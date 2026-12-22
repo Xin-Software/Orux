@@ -132,6 +132,8 @@ internal sealed partial class SqliteAccounting(
     internal void InitializeUsage() => writer.Write(
         () => writer.Exec(
         """
+        CREATE TABLE IF NOT EXISTS section_reports(
+            attempt TEXT PRIMARY KEY,report TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS prompt_changes(
             attempt TEXT PRIMARY KEY,previous TEXT,section TEXT,bytes INTEGER);
         CREATE TABLE IF NOT EXISTS cache_writes(

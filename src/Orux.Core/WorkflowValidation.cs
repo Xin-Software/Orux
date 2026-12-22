@@ -328,6 +328,8 @@ internal sealed class WorkflowRowValidation(
 
     private bool ValidContext(ContextWorkflowAssignment management)
     {
+        if (management.Sections is { } policy && !policy.Valid())
+            return false;
         if (!row.IsCustomAi || !catalog.TryCallable(
             management.Binding,
             out CallableWorkflow? manager

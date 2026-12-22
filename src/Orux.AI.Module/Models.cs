@@ -18,6 +18,8 @@ internal sealed record Model(
     Func<CancellationToken, Task<InferenceCapabilities>> Discover
 )
 {
+    internal ContextSections? Sections { get; init; }
+
     internal int? OutputLimit(WorkflowRow row) =>
         OutputCap.HasValue && row.MaxOutputTokens.HasValue
             ? Math.Min(OutputCap.Value, row.MaxOutputTokens.Value)
@@ -44,7 +46,8 @@ internal sealed record Model(
                 OutputLimit(row),
                 InputCap,
                 ContextLimit(row),
-                Discover
+                Discover,
+                Sections
             )
         );
     }
@@ -75,7 +78,12 @@ public sealed record ModelConfig(
         Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
     )]
         int? ContextTokens = null
-);
+)
+{
+    /// <summary>Gets preferred brain input size and soft section shares.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ContextSections? Sections { get; init; }
+}
 
 internal sealed class Models : IDisposable
 {
@@ -157,6 +165,8 @@ internal sealed class Models : IDisposable
         string identity = p.Id is "default" or "review"
             ? $"{p.Provider}/{p.Model}/{p.OutputCap}/v1"
             : JsonSerializer.Serialize(p);
+        if (p.Sections != null && p.Id is "default" or "review")
+            identity += JsonSerializer.Serialize(p.Sections);
         identity += binding;
         string revision = Convert.ToHexStringLower(
             SHA256.HashData(Encoding.UTF8.GetBytes(identity))
@@ -195,6 +205,7 @@ internal sealed class Models : IDisposable
                 capabilities.EffectiveBytes(),
                 Discover
             )
+            { Sections = p.Sections }
         );
         if (!catalog.Resources.Any(r => r.Type == "provider" && r.Id == p.Provider))
             catalog.AddResource(
@@ -225,6 +236,8 @@ internal sealed class Models : IDisposable
 
     private static bool ValidLimits(ModelConfig p)
     {
+        if (p.Sections is { } policy && !policy.Valid())
+            return false;
         if (p.InputCap is < 512 or > 1048576 || p.OutputCap is < 1)
             return false;
         return p.ContextBytes is not (< 256 or > Capacity.MaxRequest)
