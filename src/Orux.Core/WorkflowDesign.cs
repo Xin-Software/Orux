@@ -47,7 +47,12 @@ public sealed record ContextWorkflowAssignment(
     string Binding,
     string Outcome,
     string? Revision = null
-);
+)
+{
+    /// <summary>Gets the optional brain section policy for the supplied context manager.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ContextSections? Sections { get; init; }
+}
 
 /// <summary>Defines how a workflow assigns a session to a child invocation.</summary>
 public sealed record ChildSession(

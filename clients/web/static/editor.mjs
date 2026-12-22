@@ -107,6 +107,46 @@ function field(
   };
   return n;
 }
+function sectionFields(panel, manager, changed, inspect) {
+  const area = el("details");
+  area.append(el("summary", "Input sections"));
+  panel.append(area);
+  field(area, "Use section preferences", !!manager.sections, enabled => {
+    if (enabled) manager.sections = {};
+    else delete manager.sections;
+    changed();
+    inspect();
+  }, {type: "checkbox"});
+  const policy = manager.sections;
+  if (!policy) return;
+  area.append(el("p", "The supplied pass-through manager uses these preferences. Leave both sizes blank to inherit the model setting."));
+  for (const [key, title, max] of [
+    ["preferredTokens", "Preferred input tokens", 2147483647],
+    ["preferredPercent", "Preferred window percentage", 100],
+  ]) {
+    field(area, title, policy[key], value => {
+      if (value === "") delete policy[key];
+      else {
+        delete policy.preferredPercent;
+        delete policy.preferredTokens;
+        policy[key] = value;
+      }
+      changed();
+      inspect();
+    }, {type: "number", min: 1, max});
+  }
+  const shares = {conversation: 20, memory: 15, work: 20, execution: 45};
+  area.append(el("p", "Blank shares inherit the model policy. Set all four to total 100%."));
+  for (const key of Object.keys(shares)) {
+    field(area, key + " share (%)", policy.shares?.[key], value => {
+      if (value === "") {
+        if (policy.shares) delete policy.shares[key];
+        if (!Object.keys(policy.shares || {}).length) delete policy.shares;
+      } else (policy.shares ??= {})[key] = value;
+      changed();
+    }, {type: "number", min: 0, max: 100});
+  }
+}
 export function schemaFields(parent, node, redraw, fixedObject = false) {
   const area = el("div", null, { class: "schema-fields" });
   parent.append(area);
@@ -1147,8 +1187,10 @@ export async function editor(root, base) {
         changed();inspect();
       },{options:[["Use supplied Context unchanged",""],...candidates.map(([key,c])=>[c.name+" · "+c.version.slice(0,8),key])]});
       if (r.contextWorkflow) field(panel,"Context replacement outcome",r.contextWorkflow.outcome,outcome=>{
-        r.contextWorkflow={binding:r.contextWorkflow.binding,outcome};changed();
+        r.contextWorkflow={...r.contextWorkflow,outcome};changed();
       },{options:(catalog.callables[r.contextWorkflow.binding]?.outcomes || []).filter(o=>o.schema?.type==="context").map(o=>[o.label,o.id])});
+      if (r.kind === "Custom Agent" && r.contextWorkflow?.binding.startsWith("workflow:manage-context@"))
+        sectionFields(panel, r.contextWorkflow, changed, inspect);
       panel.append(el("p","The selected workflow replaces Context before each model request. Only skills in the resulting Context reach the model."));
     }
     if (["Managed Agent", "Custom Agent"].includes(r.kind) && root.hasAttribute("data-brain-profiles")) {

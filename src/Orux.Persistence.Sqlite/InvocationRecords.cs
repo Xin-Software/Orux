@@ -22,8 +22,9 @@ public sealed partial class RunStore
                 SELECT a.id,a.run,a.visit,a.block,a.state,a.started,a.settled,a.provider,a.model,
                     a.input_cap,a.output_cap,a.input,a.output,d.cached,d.reasoning,
                     a.duration,a.finish,p.availability,q.availability,l.source,
-                    c.total,c.brief,c.extended,h.previous,h.section,h.bytes,w.price
+                    c.total,c.brief,c.extended,h.previous,h.section,h.bytes,w.price,s.report
                 FROM attempts a
+                LEFT JOIN section_reports s ON s.attempt=a.id
                 LEFT JOIN prompt_changes h ON h.attempt=a.id
                 LEFT JOIN weekly_charges w ON w.attempt=a.id
                 LEFT JOIN cache_writes c ON c.attempt=a.id
@@ -114,6 +115,9 @@ public sealed partial class RunStore
                         r.GetInt64(25)
                     ),
                     PriceVersion = Text(r, 26),
+                    Sections = r.IsDBNull(27) ? null : JsonSerializer.Deserialize<SectionReport>(
+                        r.GetString(27)
+                    ),
                     CacheWrites = r.IsDBNull(20) ? null : new CacheWrites(
                         r.GetInt64(20),
                         Integer(r, 21),

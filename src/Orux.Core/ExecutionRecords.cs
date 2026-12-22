@@ -320,6 +320,9 @@ public sealed record ModelInvocationRecord(
     /// <summary>Gets the constraint that selected the output allowance.</summary>
     public string? OutputLimitSource { get; init; }
 
+    /// <summary>Gets the context selection estimates for this request.</summary>
+    public SectionReport? Sections { get; init; }
+
     /// <summary>Gets the price version from the optional weekly policy.</summary>
     public string? PriceVersion { get; init; }
 
