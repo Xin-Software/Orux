@@ -96,7 +96,9 @@ public sealed partial class RunStore
         lock (writer.Sync)
             return writer.Rows(
                 InboxColumns + """
-                WHERE thread=$0 AND (($1 IS NULL AND event NOT LIKE ' reconsider %')
+                WHERE thread=$0 AND (($1 IS NULL AND event NOT LIKE ' reconsider %'
+                    AND NOT EXISTS(SELECT 1 FROM discovery_items
+                        WHERE reason='prediction' AND reference=brain_inbox.event))
                     OR event=$1) ORDER BY seq DESC LIMIT 32
                 """,
                 Receipt,

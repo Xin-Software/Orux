@@ -239,7 +239,10 @@ public sealed partial class RunStore
             if (writer.Exec(
                 """
                 UPDATE brain_promises SET state='released',closed=coalesce(closed,$0)
-                WHERE id=$1 AND (state='open' OR (state='queued' AND EXISTS(
+                WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM discovery_items
+                    WHERE reason='prediction' AND reference IN ($2,$3)
+                    AND state IN ('running','uncertain'))
+                AND (state='open' OR (state='queued' AND EXISTS(
                     SELECT 1 FROM brain_inbox WHERE event=$2 AND state NOT IN
                     ('running','uncertain'))) OR (state IN ('reviewed','delivered')
                     AND evaluation IS NULL AND json_extract(proposal,'$.prediction') IS NOT NULL

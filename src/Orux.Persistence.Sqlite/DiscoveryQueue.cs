@@ -51,6 +51,14 @@ public sealed partial class RunStore
             UNIQUE(origin,reason,reference,revision)
         );
         CREATE INDEX IF NOT EXISTS discovery_due ON discovery_items(state,due);
+        CREATE UNIQUE INDEX IF NOT EXISTS experiment_reference ON discovery_items(reference)
+            WHERE reason='prediction';
+        CREATE TRIGGER IF NOT EXISTS experiment_status AFTER UPDATE OF state ON discovery_items
+        WHEN NEW.reason='prediction' AND NEW.state!='done' BEGIN
+            UPDATE brain_inbox SET state=CASE WHEN NEW.state IN ('failed','uncertain','discarded')
+                THEN NEW.state ELSE 'background' END
+            WHERE event=NEW.reference AND state!='ignored';
+        END;
         CREATE TRIGGER IF NOT EXISTS discovery_abandon AFTER UPDATE OF state ON discovery_items
         WHEN NEW.state IN ('discarded','expired','failed','uncertain') BEGIN
             UPDATE discovery_items SET state='discarded',interest=NULL

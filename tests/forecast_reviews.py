@@ -10,6 +10,7 @@ import time
 from brain import provider, wait
 from brain_profiles import Scenario, SETUP
 from commitments import delivered, send
+from discovery import until
 from workflow_invocation import host, publish, typed_graph, ret
 
 
@@ -75,9 +76,59 @@ def callable_prediction(root, invalid=False):
             queued = api("brain/discovery")["items"]
             checks = [q for q in queued if q["reason"] == "prediction"]
             assert len(checks) == 1 and checks[0]["runId"] == final["reviewRunId"], queued
+            resource, = api("brain/resources", runId=final["reviewRunId"])["items"]
+            assert resource["execution"]["layer"] == "discovery"
+            assert resource["usage"]["toolCalls"] == 0
             assert final["promise"] == first["promise"] and not final["delivery"]
             assert len(review) == 1 and review[0]["observation"]["eventId"] == "result"
             assert repairs == (["invalid_prediction_output"] if invalid else [])
+
+
+def experiment_deadline(root):
+    reviews = []
+    prompts = {}
+
+    def respond(turn):
+        if turn.get("stage") == "prediction":
+            assert turn["source"] == "discovery"
+            reviews.append(turn["obligation"])
+            outcome = "confirmed" if reviews[-1].get("observation") else "unknown"
+            return json.dumps(dict(evaluation=outcome, explanation="Checked evidence"))
+        prompts[turn["eventId"]] = turn.get("predictions", [])
+        return "OK"
+
+    with provider(root, respond=respond) as (config, _):
+        with host(root, True, configuration=config) as api:
+            api("brain/setup", profile="none", **SETUP)
+            api("brain/discovery-install", intake="agent")
+            send(api, "start", "Check build")
+            proposal = dict(kind="expectation", objective="Build", criteria="Tests pass",
+                            prediction="Success", confidence=90, eventId="outcome",
+                            reviewAt="2020-01-01T00:00:00Z")
+            api("brain/promise", id="trial", sourceEventId="start", promise=proposal)
+            until(lambda: api("brain/promises", id="trial")[0]["reviewState"] == "background")
+            send(api, "garden", "Other subject", "garden")
+            assert not prompts["garden"] and not reviews
+            api("brain/discovery-control", action="resume")
+            until(lambda: api("brain/promises", id="trial")[0]["state"] == "reviewed")
+            assert not api("brain/promises", id="trial")[0].get("evaluation")
+            assert len(reviews) == 1 and not reviews[0].get("observation")
+        with host(root, True, configuration=config) as api:
+            send(api, "outcome", "Tests passed", "other")
+            assert [p["id"] for p in prompts["outcome"]] == ["trial"]
+            final = settled(api, "trial", "confirmed")
+            assert final["reviewRunId"] != final["reconsiderationRunId"]
+            assert not final["delivery"] and len(reviews) == 2
+            send(api, "after", "Continue")
+            assert not prompts["after"]
+            assert [e["eventId"] for e in api("brain/history", conversationId="original")] == [
+                "start", "after"]
+            api("brain/discovery-control", action="pause")
+            api("brain/promise", id="cancel", sourceEventId="after", promise=proposal)
+            until(lambda: api("brain/promises", id="cancel")[0]["reviewState"] == "background")
+            api("brain/release", id="cancel")
+            item = next(x for x in api("brain/discovery")["items"] if x["origin"] == "after")
+            assert item["state"] == "discarded"
 
 
 def late(root):
@@ -332,6 +383,8 @@ if __name__ == "__main__":
         callable_prediction(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
         callable_prediction(Path(folder), True)
+    with tempfile.TemporaryDirectory() as folder:
+        experiment_deadline(Path(folder))
     with tempfile.TemporaryDirectory() as folder:
         late(Path(folder))
     if sys.platform == "linux" and os.getuid():

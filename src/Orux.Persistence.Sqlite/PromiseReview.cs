@@ -50,7 +50,7 @@ public sealed partial class RunStore
     private void QueueReviews()
     {
         string now = Now();
-        var due = writer.Rows(
+        List<DueReview> due = writer.Rows(
             ReviewCandidates,
             row => new DueReview(
                 row.GetString(0),
@@ -70,7 +70,7 @@ public sealed partial class RunStore
         writer.Write(
             () =>
             {
-                foreach (var item in due)
+                foreach (DueReview item in due)
                     QueueReview(item, now);
                 return due.Count;
             }

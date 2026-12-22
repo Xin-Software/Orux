@@ -179,12 +179,13 @@ public sealed partial class RunStore
                     "SELECT updated FROM runs WHERE id=$0",
                     run.RunId
                 )!;
+                string output = run.TypedResult.GetString()!;
                 BrainDisposition decision = BrainDisposition.Read(
-                    run.TypedResult.GetString()!,
+                    output,
                     DateTimeOffset.Parse(completed, CultureInfo.InvariantCulture)
                 );
                 if (reference != null)
-                    verdict = CheckVerdict(decision, reference);
+                    verdict = CheckVerdict(decision, reference, output);
                 state = decision.State switch
                 {
                     "handled" or "ignored" => "done",

@@ -38,11 +38,15 @@ public sealed partial class RunStore
         OfferDiscovery(new(origin, "prediction", reference));
     }
 
-    private BrainDisposition CheckVerdict(BrainDisposition decision, string reference)
+    private BrainDisposition CheckVerdict(
+        BrainDisposition decision,
+        string reference,
+        string output
+    )
     {
         bool commitment = decision.Promise != null || decision.Obligations != null
             || decision.ResolvePromise != null;
-        if (decision.State != "handled" || commitment
+        if (decision.State != "handled" || commitment || decision.Reply == output
             || decision.Reason is not (null or "improvement")
             || decision.Evaluation is not (null or "confirmed" or "contradicted"))
             throw new ApiError(422, "invalid_prediction_output");
@@ -57,18 +61,9 @@ public sealed partial class RunStore
 
     private void CloseExperiment(string? reference, string state, BrainDisposition? verdict)
     {
-        if (reference == null || state is "deferred" or "capacity")
+        if (reference == null || state != "done" || verdict == null)
             return;
         string id = ReviewId(reference);
-        if (state != "done" || verdict == null)
-        {
-            writer.Exec(
-                "UPDATE brain_inbox SET state=$1 WHERE event=$0 AND state='background'",
-                reference,
-                state
-            );
-            return;
-        }
         BrainReceipt review = writer.Rows(
             InboxColumns + "WHERE event=$0",
             Receipt,
@@ -99,14 +94,13 @@ public sealed partial class RunStore
         lock (writer.Sync)
             return writer.Rows<object>(
                 """
-                SELECT p.id,p.proposal FROM pending_obligations p
-                JOIN brain_promises b ON b.id=p.id
-                WHERE b.evaluation IS NULL AND b.observation IS NULL
-                  AND json_extract(p.proposal,'$.prediction') IS NOT NULL
-                  AND (json_extract(p.proposal,'$.eventId')=$0
-                    OR (p.focus=$2 AND $2 IS NOT NULL)
-                    OR (p.thread=$1 AND p.focus IS NULL AND $2 IS NULL))
-                ORDER BY json_extract(p.proposal,'$.eventId')=$0 DESC,p.seq DESC LIMIT 8
+                SELECT b.id,b.proposal FROM brain_promises b
+                LEFT JOIN pending_obligations p ON p.id=b.id
+                WHERE b.evaluation IS NULL AND b.observation IS NULL AND b.state!='released'
+                  AND json_extract(b.proposal,'$.prediction') IS NOT NULL
+                  AND (json_extract(b.proposal,'$.eventId')=$0
+                    OR p.focus=$2 OR (p.thread=$1 AND p.focus IS NULL AND $2 IS NULL))
+                ORDER BY json_extract(b.proposal,'$.eventId')=$0 DESC,b.rowid DESC LIMIT 8
                 """,
                 row => new
                 {

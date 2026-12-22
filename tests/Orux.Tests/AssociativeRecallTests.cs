@@ -388,7 +388,8 @@ public sealed class AssociativeRecallTests : IDisposable
         Assert.Equal("procedure_unavailable", unseen.Message);
         Assert.Empty(store.Promises("build"));
         Assert.Single(store.Reminders(job, "compile", 4096));
-        store.Predict(job.RunId!, first);
+        JsonElement receipt = JsonSerializer.SerializeToElement(store.Predict(job.RunId!, first));
+        Assert.Equal("Local settings succeed", receipt.GetProperty("prediction").GetString());
         Save(store, author, Procedure("Changed") with { Id = doc.Id, ExpectedRevision = 1 });
         JsonElement stale = Forecast("retry");
         Assert.Throws<ApiError>(() => store.Predict(job.RunId!, stale));
