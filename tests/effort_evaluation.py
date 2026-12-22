@@ -100,6 +100,14 @@ def totals(path):
                 for l, e, n, i, o, u in rows]
 
 
+def check_inference_errors(errors, report):
+    # Rejected commands are behavioural outcomes. The fixture still blocks execution.
+    counts = Counter(e["kind"] for e in errors)
+    report["errors"] = counts
+    if sum(counts.values()) - counts["fixture_restriction"] >= 5:
+        raise RuntimeError("Repeated inference errors")
+
+
 def exercise(path, args, report):
     profile = "z" + hashlib.sha256(args.pair.encode()).hexdigest()[:8]
     probe = Meter(args.surcharge)
@@ -120,8 +128,7 @@ def exercise(path, args, report):
             print(n, job["first"], job["exits"], job["usedTokens"], flush=True)
             if job["state"] == "uncertain":
                 break
-            if len(probe.errors) >= 5:
-                raise RuntimeError("Repeated inference errors")
+            check_inference_errors(probe.errors, report)
         report["overflow"] = api("brain/discovery")["overflow"]
     with sqlite3.connect((path / "state/orux.db").as_uri() + "?mode=ro", uri=True) as db:
         report["items"] = [dict(id=i, origin=o, reason=r, state=s, attempts=n)
