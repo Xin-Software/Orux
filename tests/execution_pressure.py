@@ -182,7 +182,11 @@ def judgement(root):
             assert len(set(o["callId"] for o in outcomes)) == 4
             assert [o["exitCode"] for o in outcomes] == [17] * 4
             assert after["progress"]["commands"][0]["exitCode"] == 0
-            assert after["operatingRemainingTokens"] < before["operatingRemainingTokens"]
+            for snapshot in (before, after):
+                assert "operatingRemainingTokens" not in snapshot and "resetAt" not in snapshot
+            for key in ("inputTokens", "outputTokens"):
+                assert after["progress"]["cumulative"][key] > before["progress"]["cumulative"][key]
+            assert api("brain/budget")["operatingRemainingTokens"] == 200000 - len(requests) * 16
             assert after["progress"]["context"]["limit"] == 65536
             assert after["progress"]["context"]["estimatedInput"] > 0
 
