@@ -113,7 +113,7 @@ def planning_prompt(remaining, explicit):
 
 def experiment(root, report):
     seed = root / "seed"
-    seed.mkdir()
+    seed.mkdir(mode=0o700)
     probe = Meter(0)
     with installation(seed, probe, 5000000, True) as api:
         report["version"] = api("brain/status")["version"]
