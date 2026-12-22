@@ -34,7 +34,12 @@ def foreground(turn, replies):
 
 def background(turn, replies):
     tools = turn["observation"]["tools"]
-    assert [t["exitCode"] for t in tools] == [3, 0], tools
+    exits = [t["exitCode"] for t in tools]
+    if turn.get("origin") == "later":
+        # The learned procedure worked. No correction or revision is necessary.
+        assert exits == [0], tools
+        return dict(content="Done")
+    assert exits == [3, 0], tools
     mode = re.search(r"requires profile (\w+)", tools[0]["excerpt"])[1]
     if "recall" not in replies:
         return call("recall", query="Zephyr")
@@ -58,7 +63,7 @@ class Probe(Trace):
         usage = len(self.usage)
         event = turn.get("stage", "comparison" if "documents" in turn else "inference")
         record = dict(boundary=self.models, layer=self.phase, stage=event,
-                      item=turn.get("itemId"), origin=turn.get("origin"))
+                      item=turn.get("itemId"), origin=turn.get("origin"), tools=[])
         self.requests.append(record)
         if self.live:
             answer = super().answer(request, turn, replies)
