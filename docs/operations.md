@@ -69,6 +69,10 @@ Select **Operator memory** to [edit or forget the note](#reuse-a-note-across-ses
 Test the change in a new conversation.
 Previous messages can still contain the old preference.
 
+Open **Brain** to resume the default operator discussion. Existing conversation links still open their original thread.
+The [revised coordinator](brain.md#continue-a-discussion) can receive recent exchanges without a memory search.
+Set **Recent turns per conversation** to zero to disable automatic dialogue history.
+
 The conversation list shows up to 100 recent conversations.
 Each conversation shows up to 32 recent messages with their results.
 For an uncertain result, inspect **Execution** before you send another message.

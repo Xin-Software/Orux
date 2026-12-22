@@ -5,6 +5,10 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 
 ## What we know
 
+**Recent dialogue helped both models resume a discussion after a restart.**
+In the [extended Host comparison](#developer-continuity-on-22-december-2026), both revised trials without harness errors answered all three references correctly.
+Both controls missed all three. We have one such pair per model.
+
 **The brain regularly recovers from failure. It applies previous learning less reliably.**
 Across six earlier Host experiments, the first command succeeded on 0 to 46 jobs per 100.
 A command eventually succeeded on 91 to 100 jobs per 100.
@@ -559,6 +563,108 @@ Trial 2 job 21 and trial 3 job 1 had no command. Both trials recorded one fixtur
 The workflow marked all four requests handled. We counted 146 successful publications across 150 requests.
 Discovery completed 150 items without overflow. No provider errors or uncertain usage appeared.
 The models made 1,050 requests and used 3,198,256 input tokens and 60,868 output tokens.
+
+## Developer continuity on 22 December 2026
+
+Can the agent follow a reference after an interruption and apply a correction after changing subjects?
+We compared the [previous coordinator](https://github.com/Xin-Software/Orux/tree/aa78ff56c9bac68d333eacfaed93d87a94b44c0a) with `orientDialogue`.
+The new coordinator receives recent operator exchanges independently of Attend. Its instructions explain the new field.
+The comparison includes both changes.
+
+The [Host scenario](../tests/developer_continuity.py) uses an isolated workspace and a real approval workflow.
+The agent can start a Relyx review through a fixed Python utility.
+The user then supplies two randomly named Orux options. Another thread receives an unrelated message.
+We restart Orux, approve the review and request reconciliation twice.
+We ask for the second option without naming it. The user then replaces that option.
+After a real Python check on Relyx, we ask for the current identifier.
+
+Each revision ran once per model in each round. Each trial used a fresh installation.
+We used `gpt-6-luna` and `gpt-6-sol`, low reasoning, 768 completion tokens and provider-default temperature.
+The local fixture advertised 32,768 tokens. We used six recent turns, implicit caching and no synthetic costs.
+We left Discovery off to isolate foreground continuity. The measurements exclude scripted preflights.
+The tests simulate interleaved development work. They do not measure elapsed weeks or autonomous code development.
+
+### First interruption
+
+[First comparison](https://github.com/Xin-Software/Orux/actions/runs/51196243244) used [d590eca](https://github.com/Xin-Software/Orux/tree/d590ecadc3ecdf6132b17d228c0bb0344769fa14).
+All four live jobs finished. A separate lint job flagged orientation complexity.
+We extracted dialogue preparation before the extended comparison.
+
+Both revised trials included the original options and the correction at the appropriate turns.
+Both answered both questions correctly. Neither control answered either question correctly.
+The baseline Luna reference request did not settle as handled.
+The revised Luna trial also missed the unrelated acknowledgement.
+All four trials submitted a review, routed its completion once and reported the Host verification result.
+Only revised Luna marked the completion handled. This round did not distinguish other terminal dispositions.
+
+### Extended interruption
+
+[Extended comparison](https://github.com/Xin-Software/Orux/actions/runs/51196878149) used [493e0fd](https://github.com/Xin-Software/Orux/tree/493e0fd2bf78239818d7b443a2c164d10f7764ec).
+We added three Beax questions, another restart and a final Orux question.
+The original options should leave the six-turn dialogue window while the correction remains available.
+We recorded actual disposition states separately from delivery. A matching identifier alone cannot establish the source of an answer.
+
+Sol completed both trials. The control missed all three identifiers. The revised version supplied all three correctly.
+Both Sol trials recorded a single completion in the correct thread and marked it ignored.
+The revised Sol ledger matched all 15 provider calls, 24,930 cache reads and 7,715 writes.
+
+Both extended Luna jobs failed their harness error check. Each recorded a ValueError after a provider response.
+The control hit the error during verification. The revised trial hit it during the correction.
+The revised model identified the original option, missed the first correction check and answered correctly after restart.
+These trials are compromised. We retain the measurements below but exclude both from clean behavioural comparisons.
+
+The harness had substituted fixture usage for rejected proposals.
+This omitted one call's cache counts from each Luna ledger. The raw provider measurements remained available.
+The [diagnostic update](https://github.com/Xin-Software/Orux/tree/05a1f0b42c473fc410b9b2fea3ef95a4b1caeed9) preserves reported usage and distinguishes rejected commands from malformed arguments.
+It also checks the originating event before allowing a fixture command. We kept the same two authorised commands.
+
+The [Luna repeat](https://github.com/Xin-Software/Orux/actions/runs/51197324341) completed both trials without harness errors.
+The control missed all three identifiers. The revised model answered all three correctly.
+Both handled the review completion once. Revised Luna ignored the unrelated acknowledgement.
+The revised ledger matched all 17 provider calls, 33,334 reads and 4,474 writes.
+
+| Extended trial without harness errors | First reference | Correction after Host check | After second restart | Review completion | Unrelated message |
+| --- | --- | --- | --- | --- | --- |
+| Luna control, repeat | Miss | Miss | Miss | Handled | Handled |
+| Luna dialogue, repeat | Correct | Exact | Exact | Handled | Ignored |
+| Sol control | Miss | Miss | Miss | Ignored | Handled |
+| Sol dialogue | Correct | Exact | Exact | Ignored | Handled |
+
+All four verified the Host result. Each recorded exactly one completion in the original thread.
+An ignored event does not establish that the operator received a reply.
+The two dialogue trials retained the correction and the intervening answer after the original options left the window.
+Neither included the other thread in recent dialogue. This check covers dialogue membership only.
+
+### Provider usage
+
+Each row covers one installation. Seconds sum provider call times and exclude service startup and waiting for approval.
+Reads, writes and ordinary input sum to total input. All writes reported the 30-minute lifetime.
+The extended Luna rows include the two interrupted proposals. We use the original API usage for those rows.
+
+| Round | Model | Coordinator | Calls | Input | Reads | Writes | Ordinary | Output | Read share | Seconds |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | luna | Control | 18 | 39,758 | 32,522 | 7,182 | 54 | 956 | 81.8% | 20.09 |
+| First | luna | Dialogue | 14 | 31,770 | 24,136 | 7,592 | 42 | 727 | 76.0% | 15.65 |
+| First | sol | Control | 16 | 35,480 | 28,707 | 6,725 | 48 | 719 | 80.9% | 17.26 |
+| First | sol | Dialogue | 13 | 26,660 | 19,477 | 6,887 | 296 | 448 | 73.1% | 12.70 |
+| Extended | luna | Control | 23 | 49,341 | 41,338 | 7,934 | 69 | 1,140 | 83.8% | 21.64 |
+| Extended | luna | Dialogue | 18 | 40,416 | 31,874 | 8,488 | 54 | 838 | 78.9% | 17.07 |
+| Extended | sol | Control | 23 | 50,173 | 43,089 | 7,015 | 69 | 952 | 85.9% | 22.78 |
+| Extended | sol | Dialogue | 15 | 32,690 | 24,930 | 7,715 | 45 | 453 | 76.3% | 12.94 |
+| Repeat | luna | Control | 23 | 49,309 | 44,749 | 4,491 | 69 | 1,009 | 90.8% | 20.00 |
+| Repeat | luna | Dialogue | 17 | 37,859 | 33,334 | 4,474 | 51 | 735 | 88.0% | 16.25 |
+
+The extended pairs without harness errors used 46 control calls and 32 dialogue calls.
+Input fell from 99,482 to 70,549 tokens. The read share fell for both models.
+This small sample cannot establish a cost saving or a reliable effect size.
+A fresh Orux installation can still encounter a warm provider cache.
+The first revised Luna request in the repeat already reported 1,886 reads.
+
+The production adapter uses Chat Completions. The evaluation bridge uses Responses for tool-enabled calls and Chat Completions otherwise.
+We replayed provider usage through the local adapter. The [accounting fixture](../tests/dialogue.py) also checks disjoint counts and unavailable data.
+These results establish no direct production bill or explicit breakpoint benefit.
+We measured immediate continuity. The final question still had recent evidence, so this does not establish long-term recall.
+A useful next control would remove both the correction and its echoes from the recent window.
 
 ## Open questions and discriminating tests
 

@@ -44,6 +44,7 @@ Install `websocket-client` for Python integration tests. Select relevant checks 
 
 | Change | Focused checks |
 | --- | --- |
+| Immediate dialogue and cache usage | `python3 tests/dialogue.py`, `python3 tests/developer_continuity.py` and `python3 tests/brain_resources.py` |
 | Coordinator or workflow wiring | `python3 tests/callable_brain.py` and `python3 tests/brain_context.py` |
 | Discovery and learning | `python3 tests/discovery.py` and `python3 tests/learning_loop.py --profile host` |
 | Effort, recall and estimation | `python3 tests/task_effort.py`, `python3 tests/effort_checks.py` and `python3 tests/estimation_checks.py` |
@@ -53,6 +54,23 @@ These checks use fixtures. Use live inference to assess model behaviour.
 Run only the relevant live scenarios. Keep the test conditions identical when comparing revisions.
 Skip Sandbox, packaging, installers and full qualification during these iterations.
 Restore Sandbox coverage and run full qualification before merge or release.
+
+### Reproduce developer continuity on Host
+
+Use a disposable Linux runner with Host prerequisites. Keep the API key in the runner secret store.
+The [scenario](../tests/developer_continuity.py) runs synthetic checks without a model flag.
+For authorised live inference, set `ORUX_TESTING_OPENAI_KEY` and choose one model per run.
+
+```sh
+python3 tests/developer_continuity.py --model gpt-6-luna
+python3 tests/developer_continuity.py --model gpt-6-sol
+```
+
+Save `summary.json` before the next run. Review individual checks even when the process succeeds.
+Use `--baseline` only with the old service build. The flag labels the trial and changes synthetic expectations.
+For the original comparison, restore the complete `src` tree from `aa78ff5` in a separate clean worktree.
+Keep the current harness in both builds. Rebuild the AI executable before testing.
+The harness rejects Shell proposals outside the fixture commands. Each trial uses new workspace data.
 
 ## Run the qualification suite
 

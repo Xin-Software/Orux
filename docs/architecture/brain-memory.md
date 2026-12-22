@@ -194,7 +194,9 @@ Use scoped fingerprints and counts in diagnostics. Exclude prompt contents and c
 
 ## Compatibility and evidence of success
 
-The current [brain](../brain.md) uses explicit subject selection and [Discovery](../discovery.md) processes queued opportunities.
+The current [brain](../brain.md#continue-a-discussion) supplies recent dialogue independently of explicit subject selection.
+[Discovery](../discovery.md) processes queued opportunities. [Resource records](../resources.md#compare-model-input-and-cache-usage) include reported cache usage.
+Graph selection, hierarchical summaries, section preferences and explicit cache controls remain design proposals.
 The default context workflow passes messages through. Capacity handling can remove older tool exchanges.
 Existing subject IDs, pins, retained episodes and follow-up links must remain resolvable.
 Map them to source references without inventing missing history.
