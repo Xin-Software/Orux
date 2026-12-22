@@ -74,33 +74,40 @@ public sealed partial class RunStore
             throw new ApiError(422, "invalid_intake");
         if (hourly is < -1 or > 1000)
             throw new ApiError(422, "invalid_discovery_budget");
-        writer.Write(
-            () =>
-            {
-                RequireBrain();
-                if (Catalog.DesignFor(version) is not { } graph || graph.Id != workflow
-                    || !DiscoveryAllowed(graph, []))
-                    throw new ApiError(422, "unsafe_discovery_workflow");
-                BrainRevision revision = DiscoveryRevision() is { } prior
-                    && prior.Version == version
-                    ? prior : PinBrain(workflow, version, "none");
-                return writer.Exec(
-                    """
-                    INSERT INTO discovery_config(singleton,revision,paused,hourly,intake)
-                    VALUES(1,$0,1,$1,coalesce($2,'automatic'))
-                    ON CONFLICT(singleton) DO UPDATE SET
-                        revision=excluded.revision,paused=1,hourly=excluded.hourly,
-                        intake=coalesce($2,discovery_config.intake)
-                    """,
-                    JsonSerializer.Serialize(revision),
-                    hourly == -1 ? writer.Scalar("SELECT hourly FROM discovery_config") ?? 24
-                        : hourly,
-                    intake
-                );
-            }
-        );
+        writer.Write(() => SaveDiscovery(workflow, version, hourly, intake, true));
         discoveryReady.TrySetResult();
         return DiscoveryStatus();
+    }
+
+    private int SaveDiscovery(
+        string workflow,
+        string version,
+        long hourly,
+        string? intake,
+        bool paused
+    )
+    {
+        RequireBrain();
+        if (Catalog.DesignFor(version) is not { } graph || graph.Id != workflow
+            || !DiscoveryAllowed(graph, []))
+            throw new ApiError(422, "unsafe_discovery_workflow");
+        BrainRevision revision = DiscoveryRevision() is { } prior
+            && prior.Version == version
+            ? prior : PinBrain(workflow, version, "none");
+        return writer.Exec(
+            """
+            INSERT INTO discovery_config(singleton,revision,paused,hourly,intake)
+            VALUES(1,$0,$3,$1,coalesce($2,'automatic'))
+            ON CONFLICT(singleton) DO UPDATE SET
+                revision=excluded.revision,paused=excluded.paused,hourly=excluded.hourly,
+                intake=coalesce($2,discovery_config.intake)
+            """,
+            JsonSerializer.Serialize(revision),
+            hourly == -1 ? writer.Scalar("SELECT hourly FROM discovery_config") ?? 24
+                : hourly,
+            intake,
+            paused ? 1 : 0
+        );
     }
 
     private static readonly HashSet<string> DiscoveryMethods =

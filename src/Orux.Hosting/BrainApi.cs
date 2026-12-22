@@ -334,6 +334,7 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
             "historyLimit",
             "recallLimit",
             "profile",
+            "discovery",
             "template"
         );
         string profile = Fields.Text(data, "profile", 16) ?? "none";
@@ -360,7 +361,11 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
                 store.Catalog.Secrets.Reject(field);
         if (store.BrainInstalled())
             throw new ApiError(409, "brain_already_configured");
-        JsonElement design = Fields.Text(data, "template", 16) switch
+        string? template = Fields.Text(data, "template", 16);
+        bool learn = SetupDiscovery(data);
+        if (learn && template == "sequential")
+            throw new ApiError(422, "invalid_template");
+        JsonElement design = template switch
         {
             null or "callable" => await Template(settings, true),
             "sequential" => JsonSerializer.SerializeToElement(
@@ -369,16 +374,30 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
             ),
             _ => throw new ApiError(422, "invalid_template"),
         };
+        (string Workflow, string Version)? discovery = learn ? await PrepareDiscovery(settings)
+            : null;
+        string version = await PublishCoordinator(id, design);
+        store.ConfigureBrain(settings, id, version, profile, discovery);
+    }
+
+    private static bool SetupDiscovery(JsonElement data)
+    {
+        if (!data.TryGetProperty("discovery", out JsonElement enabled))
+            return false;
+        if (enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new ApiError(422, "invalid_discovery");
+        return enabled.GetBoolean();
+    }
+
+    private async Task<string> PublishCoordinator(string id, JsonElement design)
+    {
         JsonElement request = JsonSerializer.SerializeToElement(
             new { id, dataVersion = 2, design }
         );
         WorkflowDraft draft = store.ReserveBrainSetup(id, design)
             ?? (WorkflowDraft)await library.Manage("save", request, Protocol.Owner);
         if (draft.Basis is { } version)
-        {
-            store.ConfigureBrain(settings, id, version, profile);
-            return;
-        }
+            return version;
         JsonElement publish = JsonSerializer.SerializeToElement(
             new { id, revision = draft.Revision }
         );
@@ -392,6 +411,6 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
             await library.Manage("discard", publish, Protocol.Owner);
             throw;
         }
-        store.ConfigureBrain(settings, id, published.Basis!, profile);
+        return published.Basis!;
     }
 }

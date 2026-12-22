@@ -26,6 +26,7 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 	p.Brain = slices.Contains(s.Caps.Features, "brain-v1")
 	p.BrainProfiles = slices.Contains(s.Caps.Features, "brain-profiles")
 	p.BrainCallables = slices.Contains(s.Caps.Features, "brain-callables")
+	p.BrainSetupDiscovery = slices.Contains(s.Caps.Features, "brain-setup-discovery")
 	p.BrainDiscovery = slices.Contains(s.Caps.Features, "brain-discovery")
 	p.ContextStructure = s.Caps.ContextStructure
 	p.Author = slices.Contains(s.Caps.Features, "workflow-authoring")

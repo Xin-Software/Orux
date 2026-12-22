@@ -4,25 +4,25 @@
   {{ if not .Detail.configured }}
   <form id="brain-setup" class="panelbox" method="post">
     <h2>Set up your agent</h2>
-    <p>All operators share one identity. Setup publishes the editable orux-brain workflow.</p>
-    {{ if .BrainCallables }}
-    <label>Brain template
-      <select name="template">
-        <option value="callable">Callable workflows</option>
-        <option value="sequential">Sequential workflow</option>
-      </select>
-    </label>
-    <p class="muted">Callable workflows let the agent choose when to recall, investigate and learn. The sequential workflow follows the earlier fixed stages.</p>
-    {{ end }}
+    <p>All operators share one agent. You can customise its workflows in the designer after setup.</p>
     <label>Identity<input name="identity" required maxlength="96" placeholder="Atlas"></label>
-    <label>Instructions<textarea name="instructions" required maxlength="2048" placeholder="Coordinate incident reviews."></textarea></label>
+    <label>Instructions<textarea name="instructions" required maxlength="2048" placeholder="Describe the agent’s role, responsibilities and working style."></textarea></label>
     <div class="columns2">
       <label>Provider ID<input name="provider" maxlength="128" placeholder="Server default"></label>
       <label>Model<input name="model" required maxlength="256" value="default"></label>
-      <label>Recent turns per conversation<input name="historyLimit" required type="number" min="0" max="2147483647" value="6"></label>
-      <label>Memories per message<input name="recallLimit" required type="number" min="0" max="8" value="3"></label>
     </div>
-    <p class="muted">The model can receive matching operator memories from other conversations. Set memories to zero to stop recall.</p>
+    {{ if .BrainSetupDiscovery }}
+    <label class="check"><input type="checkbox" name="discovery" checked> Learn in the background</label>
+    <p class="muted">Discovery reviews experience between conversations. It can make up to 24 additional model requests per hour. Provider charges may apply. You can pause it or change the limit later.</p>
+    {{ end }}
+    <details>
+      <summary>Advanced memory settings</summary>
+      <div class="columns2">
+        <label>Recent turns per conversation<input name="historyLimit" required type="number" min="0" max="2147483647" value="6"></label>
+        <label>Memories per message<input name="recallLimit" required type="number" min="0" max="8" value="3"></label>
+      </div>
+      <p class="muted">The model can receive matching operator memories from other conversations. Set memories to zero to stop recall.</p>
+    </details>
     {{ template "brain-profile" . }}
     <button class="primary" disabled>Set up brain</button>
   </form>

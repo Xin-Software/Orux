@@ -60,10 +60,19 @@ def check_memory(page, workflow):
 def check_brain(page):
     """Share one corrected preference across independent conversations."""
     page.get_by_role("link", name="Brain", exact=True).click()
-    page.get_by_label("Identity", exact=True).fill("Atlas")
-    page.get_by_label("Instructions", exact=True).fill("Coordinate incident reviews.")
-    page.get_by_label("Brain template").select_option("sequential")
-    page.get_by_role("button", name="Set up brain").click()
+    # This fixture uses the earlier automatic recall behaviour.
+    page.evaluate(r"""async () => {
+        const base = location.pathname.replace(/\/brain$/, "");
+        const result = await fetch(base + "/editor/brain-setup", {
+            method: "POST",
+            headers: {"Content-Type": "application/json",
+                      "X-CSRF-Token": document.querySelector("meta[name=csrf-token]").content},
+            body: JSON.stringify({identity: "Atlas", instructions: "Coordinate incident reviews.",
+                                  model: "default", template: "sequential"})
+        });
+        if (!result.ok) throw Error(await result.text());
+    }""")
+    page.reload()
     message = page.get_by_label("Message", exact=True)
     history = page.get_by_role("log")
 

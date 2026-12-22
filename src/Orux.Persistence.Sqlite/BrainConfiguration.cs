@@ -285,7 +285,8 @@ public sealed partial class RunStore
         BrainSettings settings,
         string workflow,
         string version,
-        string profile
+        string profile,
+        (string Workflow, string Version)? discovery = null
     ) =>
         writer.Write(
             () =>
@@ -294,7 +295,15 @@ public sealed partial class RunStore
                     throw new ApiError(409, "brain_already_configured");
                 BrainRevision original = PinBrain(workflow, version, profile);
                 writer.Exec("DELETE FROM brain_install");
-                return StoreBrain(new(settings, original, original, ImplicitRecallVersions: []));
+                int saved = StoreBrain(
+                    new(settings, original, original, ImplicitRecallVersions: [])
+                );
+                if (discovery is { } learning)
+                {
+                    SaveDiscovery(learning.Workflow, learning.Version, 24, "automatic", false);
+                    writer.AfterCommit(() => discoveryReady.TrySetResult());
+                }
+                return saved;
             }
         );
 

@@ -321,9 +321,9 @@ def check_discovery(page, api, screenshots):
             panel.screenshot(path=screenshots / ("discovery-" + name + ".png"))
 
     panel.locator(":scope > summary").click()
-    expect(panel.locator("[data-install]")).to_be_visible()
-    capture("install")
-    click("Install Discovery")
+    expect(panel.locator("[data-install]")).to_be_hidden()
+    assert not api("brain/discovery")["paused"]
+    click("Pause Discovery")
     expect(panel.locator("[data-state]")).to_contain_text("Paused")
     version = api("brain/discovery")["version"]
     assert api("brain/discovery")["intake"] == "automatic"
@@ -431,27 +431,41 @@ def main():
         page.get_by_role("button", name="Save and connect").click()
         page.on("dialog", lambda dialog: dialog.accept())
         page.get_by_role("link", name="Brain", exact=True).click()
-        page.get_by_label("Identity", exact=True).fill("Atlas")
-        page.get_by_label("Instructions", exact=True).fill("Coordinate incident reviews.")
-        page.get_by_label("Model", exact=True).fill("check")
-        profile = page.get_by_label("Execution profile", exact=True)
-        available = [p["profile"] for p in api("brain/profiles") if p["available"]]
-        expect(profile).to_have_value("host" if "host" in available else "none")
-        if args.host_profile:
-            expect(profile).to_have_value("host")
-            details = page.locator("#brain-profile-details")
-            expect(details).to_contain_text(str(project))
-            expect(details).to_contain_text(configuration["Brain__HostAccount"])
-        profile.select_option("none")
-        expect(page.locator("#brain-profile-details")).to_contain_text("No Shell")
-        if args.screenshots:
-            page.locator("#brain-setup").screenshot(path=args.screenshots / "brain-setup.png")
-        template = page.get_by_label("Brain template")
-        expect(template).to_have_value("callable")
         if not args.callable and not args.discovery:
-            template.select_option("sequential")
-        with page.expect_navigation():
-            page.get_by_role("button", name="Set up brain").click()
+            # Exercise adoption from an existing installation.
+            api("brain/setup", template="sequential", identity="Atlas", model="check",
+                instructions="Coordinate incident reviews.", profile="none")
+            page.reload()
+            assert not api("brain/discovery")["configured"]
+        else:
+            expect(page.get_by_label("Brain template")).to_have_count(0)
+            expect(page.get_by_label("Memories per message")).to_be_hidden()
+            learning = page.get_by_label("Learn in the background")
+            expect(learning).to_be_checked()
+            if args.callable:
+                learning.uncheck()
+                page.get_by_text("Advanced memory settings").click()
+                page.get_by_label("Memories per message").fill("2")
+            page.get_by_label("Identity", exact=True).fill("Atlas")
+            page.get_by_label("Instructions", exact=True).fill("Coordinate incident reviews.")
+            page.get_by_label("Model", exact=True).fill("check")
+            profile = page.get_by_label("Execution profile", exact=True)
+            available = [p["profile"] for p in api("brain/profiles") if p["available"]]
+            expect(profile).to_have_value("host" if "host" in available else "none")
+            if args.host_profile:
+                expect(profile).to_have_value("host")
+                details = page.locator("#brain-profile-details")
+                expect(details).to_contain_text(str(project))
+                expect(details).to_contain_text(configuration["Brain__HostAccount"])
+            profile.select_option("none")
+            expect(page.locator("#brain-profile-details")).to_contain_text("No Shell")
+            if args.screenshots:
+                page.locator("#brain-setup").screenshot(path=args.screenshots / "brain-setup.png")
+            with page.expect_navigation():
+                page.get_by_role("button", name="Set up brain").click()
+            status = api("brain/status")
+            assert status["configured"] and status["recallLimit"] == (2 if args.callable else 3)
+            assert api("brain/discovery")["configured"] == args.discovery
         if args.discovery:
             check_discovery(page, api, args.screenshots)
             return

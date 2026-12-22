@@ -9,19 +9,24 @@ internal sealed partial class BrainApi
     private async Task<object> InstallDiscovery(JsonElement data)
     {
         Fields.Object(data, "hourly", "intake");
-        BrainSettings settings = store.InstalledSettings();
+        (string workflow, string version) = await PrepareDiscovery(store.InstalledSettings());
+        return store.InstallDiscovery(
+            workflow,
+            version,
+            Fields.Number(data, "hourly", -1),
+            Fields.Text(data, "intake", 16)
+        );
+    }
+
+    private async Task<(string Workflow, string Version)> PrepareDiscovery(BrainSettings settings)
+    {
         JsonElement definition = await Template(settings, true, "Discovery");
         WorkflowDesign design = definition.Deserialize<WorkflowDesign>(WorkflowDesign.Json)!;
         string version = store.Catalog.Active.GetValueOrDefault(design.Id)
             ?? await InstallCallable(design);
         if (store.Catalog.DesignFor(version) is not { } current || !SameDesign(design, current))
             throw new ApiError(409, "review_existing_discovery_revision");
-        return store.InstallDiscovery(
-            design.Id,
-            version,
-            Fields.Number(data, "hourly", -1),
-            Fields.Text(data, "intake", 16)
-        );
+        return (design.Id, version);
     }
 
     private async Task<JsonElement> PreviewTemplate(JsonElement data)
