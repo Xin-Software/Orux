@@ -119,6 +119,7 @@ public sealed partial class RunStore
     private static readonly HashSet<string> DiscoveryActivities =
     [
         "Route experiment", "Validate settlement",
+        "Create Context", "Custom Agent", "Append Context", "Select Context",
         "Workflow Input", "Managed Agent", "Managed Inference", "Call workflow", "Return",
         "Branch", "Transform",
     ];

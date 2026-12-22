@@ -10,43 +10,35 @@ internal static class CustomTools
 {
     internal static List<AITool> Declarations(ActivityExecutionContext c, WorkflowRow row)
     {
-        Catalog catalog = c.GetRequiredService<Catalog>();
-        var result = new List<AITool>();
-        foreach (string binding in row.Tools ?? [])
-        {
-            if (catalog.TryCallable(binding, out CallableWorkflow? callable))
-            {
-                c.GetRequiredService<IResourceUse>().DemandResource(
-                    c.ExecutionRunId(),
-                    "workflow",
-                    callable.Name
-                );
-                result.Add(
-                    AIFunctionFactory.CreateDeclaration(
-                        callable.Name,
-                        callable.Description,
-                        row.CallableParameters(binding, callable.Input),
-                        null
-                    )
-                );
-            }
-            else
-            {
-                AITool function = c.GetRequiredService<WorkflowModel>().Bind(binding, c);
-                // Declarations are data only. The owner selects tools in the execution phase.
-                result.Add(
-                    AIFunctionFactory.CreateDeclaration(
-                        function.Name,
-                        function.Description,
-                        ((AIFunctionDeclaration)function).JsonSchema,
-                        null
-                    )
-                );
-            }
-        }
-        if (result.Select(t => t.Name).Distinct().Count() != result.Count)
-            throw ValueSchema.Error("tools", "Duplicate tool names.");
-        return result;
+        List<AITool> tools = ModelTools.Bind(
+            row,
+            c,
+            c.GetRequiredService<Catalog>(),
+            c.GetRequiredService<IResourceUse>(),
+            c.GetRequiredService<WorkflowModel>(),
+            c.ExecutionRunId()
+        );
+        // Custom activities own execution. Expose only declarations to the provider.
+        return tools.Select(Declaration).ToList();
+    }
+
+    private static AITool Declaration(AITool tool) => tool is AIFunction function
+        ? AIFunctionFactory.CreateDeclaration(
+            function.Name,
+            function.Description,
+            function.JsonSchema,
+            null
+        )
+        : tool;
+
+    internal static RegisteredFunction? Shell(ActivityExecutionContext c, WorkflowRow row)
+    {
+        if (row is { Kind: "Custom Agent", BrainShell: true }
+            && c.GetRequiredService<IResourceUse>() is IBrainGuidance brain
+            && !brain.RestrictedIntegration(c.ExecutionRunId())
+            && brain.ShellFor(c.ExecutionRunId()) is { } shell)
+            return new RegisteredFunction(shell, c);
+        return null;
     }
 
     internal static bool StageApproval(
@@ -100,9 +92,13 @@ public abstract partial class CustomModelActivity
         {
             FunctionCallContent call =
                 JsonSerializer.Deserialize<FunctionCallContent>(input, WorkflowDesign.Json)!;
-            AIFunction function = c.GetRequiredService<WorkflowModel>()
-                .Bind(c.GetProperty<string>("customToolBinding")!, c) as AIFunction
-                ?? throw new InvalidDataException("tool_unavailable");
+            string? binding = c.GetProperty<string>("customToolBinding");
+            AIFunction function = binding == null
+                ? CustomTools.Shell(c, row) ?? throw new InvalidDataException("shell_unavailable")
+                : c.GetRequiredService<WorkflowModel>().Bind(binding, c) as AIFunction
+                    ?? throw new InvalidDataException("tool_unavailable");
+            if (function.Name != call.Name)
+                throw new InvalidDataException("tool_unavailable");
             using var correlation =
                 new ToolInvocationScope(c.GetProperty<string>("customApproval"));
             object? value = await function.InvokeAsync(
@@ -117,12 +113,24 @@ public abstract partial class CustomModelActivity
         client.CompactHistory = false;
         List<AITool> tools = CustomTools.Declarations(c, row);
         List<ChatMessage> messages = ContextMessages.Request(input, row, tools);
+        var options = new ChatOptions { Tools = tools };
         if (c.GetRequiredService<IResourceUse>() is IBrainGuidance guidance
             && guidance.InstructionsFor(c.ExecutionRunId()) is { } identity)
-            messages.Insert(0, new(ChatRole.System, identity));
+        {
+            client.CompactTools = row.Kind == "Custom Agent";
+            ToolPressure.Apply(
+                guidance,
+                c.ExecutionRunId(),
+                c.GetRequiredService<Catalog>().Limits,
+                options,
+                messages.ToArray()
+            );
+            messages.Insert(0, new(ChatRole.System, identity + options.Instructions));
+            options.Instructions = null;
+        }
         ChatResponse response = await client.GetResponseAsync(
             messages,
-            new ChatOptions { Tools = tools },
+            options,
             OperationTokens.Token(c)
         );
         if (response.Messages.Count == 0

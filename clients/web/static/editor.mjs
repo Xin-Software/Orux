@@ -1151,7 +1151,7 @@ export async function editor(root, base) {
       },{options:(catalog.callables[r.contextWorkflow.binding]?.outcomes || []).filter(o=>o.schema?.type==="context").map(o=>[o.label,o.id])});
       panel.append(el("p","The selected workflow replaces Context before each model request. Only skills in the resulting Context reach the model."));
     }
-    if (r.kind === "Managed Agent" && root.hasAttribute("data-brain-profiles")) {
+    if (["Managed Agent", "Custom Agent"].includes(r.kind) && root.hasAttribute("data-brain-profiles")) {
       field(panel, "Brain Shell", r.brainShell, (v) => set("brainShell", v), { type: "checkbox" });
       panel.append(el("p", "Only an authorised brain activation with a command profile can use this Shell."));
     }

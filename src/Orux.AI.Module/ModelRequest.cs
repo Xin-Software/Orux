@@ -131,7 +131,7 @@ internal static class ModelTools
         var tools = new List<AITool>();
         if (access?.RestrictedIntegration(run) == true)
             return tools;
-        if (row is { BrainShell: true, Kind: "Managed Agent" }
+        if (row is { BrainShell: true, Kind: "Managed Agent" or "Custom Agent" }
             && access?.ShellFor(run) is { } shell)
             tools.Add(new RegisteredFunction(shell, c));
         foreach (string grant in row.Tools ?? [])

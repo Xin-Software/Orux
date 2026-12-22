@@ -78,7 +78,7 @@ internal sealed partial class BrainApi
         WorkflowDesign graph = ReadDesign(template, settings);
         bool fresh = !store.BrainInstalled();
         var bindings = new Dictionary<string, string>();
-        foreach (string name in graph.Rows.SelectMany(row => row.Tools ?? []).Distinct())
+        foreach (string name in graph.Rows.SelectMany(Dependencies).Distinct())
         {
             WorkflowDesign target = ReadDesign("Cognition." + name, settings);
             if (target.Rows.Any(r => r.IsAi))
@@ -95,10 +95,19 @@ internal sealed partial class BrainApi
             bindings.Add(name, $"workflow:{name}@{version}");
         }
         WorkflowRow[] rows = graph.Rows.Select(
-            row => row with { Tools = row.Tools?.Select(name => bindings[name]).ToArray() }
+            row => row with
+            {
+                Tools = row.Tools?.Select(name => bindings[name]).ToArray(),
+                ContextWorkflow = row.ContextWorkflow is { } manager
+                    ? manager with { Binding = bindings[manager.Binding] } : null,
+            }
         ).ToArray();
         return JsonSerializer.SerializeToElement(graph with { Rows = rows }, WorkflowDesign.Json);
     }
+
+    private static IEnumerable<string> Dependencies(WorkflowRow row) =>
+        row.ContextWorkflow is { } manager
+            ? (row.Tools ?? []).Append(manager.Binding) : row.Tools ?? [];
 
     private bool SameDesign(WorkflowDesign template, WorkflowDesign existing) =>
         JsonElement.DeepEquals(

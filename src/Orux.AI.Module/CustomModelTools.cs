@@ -31,6 +31,9 @@ public abstract partial class CustomModelActivity
             return;
         }
         FunctionCallContent call = calls[index];
+        var brain = c.GetRequiredService<IResourceUse>() as IBrainGuidance;
+        if (brain?.RestrictedIntegration(c.ExecutionRunId()) == true)
+            throw new InvalidDataException("integration_tool_forbidden");
         if (ContextMessages.SkillResult(c, row, call) is { } result)
         {
             Append(c, [result]);
@@ -39,7 +42,10 @@ public abstract partial class CustomModelActivity
             return;
         }
         Catalog catalog = c.GetRequiredService<Catalog>();
-        var selected = (row.Tools ?? []).Select(
+        var selected = (row.Tools ?? []).Where(
+            key => row.ChildSessions?.GetValueOrDefault(key)?.Delegate != true
+                || brain?.AllowsDelegation(c.ExecutionRunId()) != false
+        ).Select(
             binding => new
             {
                 Binding = binding,
@@ -73,6 +79,14 @@ public abstract partial class CustomModelActivity
             c.CreateBookmark(
                 new CreateBookmarkArgs { BookmarkId = bookmark, Callback = ResumeTool }
             );
+            return;
+        }
+        if (row.BrainShell && CustomTools.Shell(c, row)?.Name == call.Name)
+        {
+            c.SetProperty("customToolBinding", (string?)null);
+            c.SetProperty("customApproval", (string?)null);
+            c.SetProperty("customPhase", "tool");
+            await StartOperation(c, row, JsonSerializer.Serialize(call, WorkflowDesign.Json));
             return;
         }
         var functions = selected.Where(t => t.Callable == null).Select(

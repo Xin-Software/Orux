@@ -118,7 +118,9 @@ def choices(state):
         assert send(api, "pinned", "b", "Deploy?")["reply"] == "Wait"
         updated = api("brain/template")
         before, after = [next(r for r in g["rows"] if r["id"] == "reason") for g in (original, updated)]
-        assert before["instructions"] == after["instructions"]
+        assert before["contextWorkflow"] == after["contextWorkflow"]
+        assert before["kind"] == after["kind"] == "Custom Agent"
+        assert original["rows"][2]["value"] == updated["rows"][2]["value"]
         delta = set(before["tools"]) ^ set(after["tools"])
         assert len(delta) == 2 and all(t.startswith("workflow:reflect@") for t in delta)
         draft = api("workflow/manage/get", id="orux-brain")["draft"]
