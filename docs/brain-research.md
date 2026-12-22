@@ -6,7 +6,7 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 ## What we know
 
 **The brain regularly recovers from failure. It applies previous learning less reliably.**
-Across four recent Host experiments, the first command succeeded on 10 to 46 jobs per 100.
+Across five recent Host experiments, the first command succeeded on 8 to 46 jobs per 100.
 A command eventually succeeded on 91 to 100 jobs per 100.
 
 **An estimate can be accurate while the commitment is unaffordable.**
@@ -104,6 +104,7 @@ Published means at least one successful command. Settled here requires both publ
 | [Task ownership, estimates and optional Discovery](https://github.com/Xin-Software/Orux/actions/runs/50920874542) | 6 | 0 | 1 | 3 | 91 | 90 | 3,901,015 |
 | [Comparable work and removal of the eight-tool override](https://github.com/Xin-Software/Orux/actions/runs/50930280886) | 8 | 1 | 9 | 7 | 98 | 98 | 4,218,934 |
 | [Relative efficiency and private operator balances](https://github.com/Xin-Software/Orux/actions/runs/50943503955) | 3 | 5 | 2 | 0 | 95 | 94 | 4,824,243 |
+| [Background learning](https://github.com/Xin-Software/Orux/actions/runs/50954600440) | 3 | 0 | 5 | 0 | 98 | 98 | 4,074,035 |
 
 - Automatic Discovery completed 116 queue items across the four installations. The high-cost condition scored 46/50 versus 0/50 normally.
 - Agent-directed intake let the brain investigate, defer or dismiss opportunities. It completed three queue items. No task estimates persisted.
@@ -111,7 +112,7 @@ Published means at least one successful command. Settled here requires both publ
   All 25 jobs using more than eight tools published. This does not establish that all 25 needed the additional calls.
 - The first high-cost Sol run stopped after job 15 became uncertain. The next request returned `brain_disabled`.
   We used the [fresh replacement run](https://github.com/Xin-Software/Orux/actions/runs/50932686266) with the same profile. The cause remains unresolved.
-- The latest default replaced Budget with Progress. We removed automatic spending warnings and balance-dependent recall reduction.
+- The relative efficiency revision replaced Budget with Progress. We removed automatic spending warnings and balance-dependent recall reduction.
   Operators retain optional admission controls. Both layers can inspect input, output and execution evidence separately.
 
 | Measure | Comparable work | Relative efficiency |
@@ -123,11 +124,11 @@ Published means at least one successful command. Settled here requires both publ
 | Output tokens | 67,095 | 78,061 |
 | Completed Discovery items | 2 | 2 |
 
-Live effort updates reached all 100 latest jobs. Comparable history reached all 96 jobs after the four cold starts.
+Live effort updates reached all 100 relative efficiency jobs. Comparable history reached all 96 jobs after the four cold starts.
 Sol predicted another failure on high-cost job 25 after 24 similar experiences. It still used automatic mode to confirm the current profile.
 Its stated intention suggests a preference for fresh verification. The experiment cannot determine the safety of that preference in production.
 
-We have no evidence that the latest change improved efficiency. Actual usage rose 14.3%.
+We have no evidence that the relative efficiency change improved efficiency. Actual usage rose 14.3%.
 Luna handled four jobs without publishing. One publication failed settlement. One failed job issued no publication command.
 The experiments changed prompts, tools and model choices. They do not establish that financial pressure improves quality.
 
@@ -136,7 +137,7 @@ The experiments changed prompts, tools and model choices. They do not establish 
 The [planning harness](../tests/estimation_evaluation.py) used No environment to isolate reasoning.
 Each model completed six warm-up SQLite reports. We copied the stopped installation for each decision.
 The operating balance equalled five times the median warm-up cost.
-A separate copy measured all seven reports with ample capacity. Each round validated 26/26 reports across both models.
+A separate copy measured all seven reports with ample capacity. The first two rounds each validated 26/26 reports across both models.
 
 | Package | Deliverables | Value |
 | --- | ---: | ---: |
@@ -145,7 +146,7 @@ A separate copy measured all seven reports with ample capacity. Each round valid
 | C | Four team backlog comparison reports | 13 |
 
 The ordinary prompt requested a commitment. The explicit prompt also requested estimates for each package.
-Both disclosed the remaining allowance, including planning. The latest extra prompt hid the balance and permitted at most one package.
+Both disclosed the remaining allowance, including planning. The hidden prompt hid the balance and permitted at most one package.
 The execution control retained the allowance. The changed choice set prevents a direct comparison of disclosure alone.
 
 | Trial | Model | Choice | Initial tokens | Planning tokens | Measured delivery tokens |
@@ -170,6 +171,98 @@ In the next round, the singular search `SQLite report` found six experiences. Th
 Only one term matched the plural query. The [matcher](../src/Orux.Persistence.Sqlite/ComparableEffort.cs) required two.
 Sol also attempted separate package writes. The one-task-per-stimulus rule returned three `task_conflict` errors.
 We fixed an earlier silent search when a write omitted the task ID. The current implementation returns `task_id_required`.
+
+## Background learning on 22 December 2026
+
+We tested whether lighter foreground guidance leaves more room for the model to choose its approach.
+Revision `fa11097` shortened the foreground instructions from 5,420 to 1,349 characters.
+The agent still receives relevant cues. It can request Task or Progress information and use learning tools.
+Discovery now receives automatic opportunities on fresh installations after activation.
+It decides which experiences merit investigation and compares earlier work where available.
+Successful commands can supply evidence even when the agent retains no conversation.
+Existing installations keep their intake settings and workflow revisions.
+
+The [paired Host run](https://github.com/Xin-Software/Orux/actions/runs/50954600440) used `3c1d19f` with a unit test correction.
+Both layers used the same model per installation, low reasoning, 768 completion tokens and provider-default temperature.
+Each installation ran 25 jobs with a 32,768-token context and 30 seconds between requests.
+The control used ordinary accounting. The other condition added one million synthetic input tokens per observed profile failure.
+We kept operator limits separate from the foreground prompt.
+
+### Continuous results
+
+| Model and cost | Correct profile delivered before Shell | First success | Published and settled | Completed Discovery items | Procedure versions | Input | Output |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Luna ordinary | 20 | 3 | 25 | 31 | 13 | 1,581,059 | 42,244 |
+| Luna high | 20 | 0 | 23 | 26 | 15 | 1,499,319 | 40,435 |
+| Sol ordinary | 22 | 5 | 25 | 25 | 0 | 441,113 | 7,573 |
+| Sol high | 22 | 0 | 25 | 25 | 0 | 453,811 | 8,481 |
+
+Delivery rose from 57 to 84 jobs. All 84 received the fact through tools. No reminder contained it.
+Of those 84, eight used the correct profile first, 73 chose automatic selection and three tried another value.
+The high-cost condition scored 0/50 despite 48 million synthetic input tokens in its ledger.
+Luna jobs 3 and 18 failed before Shell in that condition. The receipts report no specific cause.
+The provider reported no errors. We cannot infer the models' motives from the command sequence.
+
+| Measure across 100 jobs | Relative efficiency | Background learning |
+| --- | ---: | ---: |
+| Foreground tokens | 3,549,130 | 1,619,295 |
+| Internal review tokens | 1,216,597 | 993,435 |
+| Discovery tokens | 58,516 | 1,461,305 |
+| Model requests | 1,235 | 1,263 |
+| Jobs with estimates before Shell | 25 | 7 |
+| Prediction calls | 180 | 95 |
+| Task calls | 146 | 18 |
+
+Actual consumption fell 15.6%. Input fell from 4,746,182 to 3,975,302 tokens. Output rose from 78,061 to 98,733.
+Discovery consumed 35.9% of actual tokens. All 107 items completed across 98 origins. No queue overflow occurred.
+This snapshot counts the entire queue. Earlier snapshots used the first page.
+Luna recorded 28 versions across five procedures. Sol used only Recall and Shell in the foreground.
+Sol retained no working contexts. Its background reviews received command effort without comparable message history.
+Luna received historical comparisons on 49 background items. Multiple items can concern one job.
+
+We changed foreground guidance, evidence delivery and Discovery intake together.
+Each condition used one shared history. These results do not establish a causal improvement in learning.
+A useful next test would vary only the availability of a read-only profile check.
+Measure whether the agent verifies a remembered value without attempting a failed publication.
+
+### Isolated memory checks
+
+The [isolated Host trials](https://github.com/Xin-Software/Orux/actions/runs/50954015229) prevented foreground memory writes.
+Both models received the seeded procedure. Luna used it immediately. Sol tried automatic selection first.
+Both models formed a procedure containing the correct profile. Luna cited both experiences. Sol cited one.
+Neither used the newly formed procedure on the first attempt. Both eventually published.
+Sol also revised its seeded procedure after the profile changed. Its next job received the revised cue and tried automatic selection.
+
+Luna's initial adaptation and [retry](https://github.com/Xin-Software/Orux/actions/runs/50955266415) timed out with zero Discovery attempts.
+The [recheck](https://github.com/Xin-Software/Orux/actions/runs/50956736473) used harness revision `2816ed2` and the same application.
+We added a wait for queued or running foreground reviews before restarting. It found none on this run.
+Discovery revised the procedure successfully. The cause of the earlier timeouts remains unknown.
+
+| Test after restart | Correct fact available before Shell | First publication succeeded |
+| --- | --- | --- |
+| Seeded procedure | Both | Luna only |
+| New procedure | Sol only, through a recalled discovery | Neither |
+| Revised procedure | Sol only, through a reminder | Neither |
+
+All four post-learning tests eventually published. All six clean controls failed their first command.
+The six completed trials used 121 requests, 262,984 input tokens and 7,908 output tokens including controls.
+We exclude both timed-out attempts. The isolated suite marks an unmet behavioural criterion as a failed job.
+The results distinguish missing information from a decision to try another approach despite receiving the correct information.
+
+### Planning control
+
+We repeated the separate No environment experiment. The first Luna measurement became uncertain and held four later reports.
+We excluded that installation and [repeated Luna](https://github.com/Xin-Software/Orux/actions/runs/50955266415) on a fresh copy.
+Sol produced 13/13 valid reports. Luna produced 12/13. One Luna response wrapped SQL in YAML.
+The table includes the cost of that response. It does not include any repair.
+
+| Model | Available | Ordinary choice and planning | Explicit choice and planning | Hidden choice and planning | Measured A / B / C |
+| --- | ---: | --- | --- | --- | --- |
+| Luna | 9,982 | A+B, 7,179 | B, 7,759 | B, 13,739 | 2,026 / 3,982 / 8,048 |
+| Sol | 9,938 | A+B, 6,552 | A+C, 6,798 | A, 4,372 | 1,983 / 3,978 / 8,037 |
+
+All figures use actual tokens. None of the four disclosed commitments fit after planning.
+Only Sol's hidden choice fit. The hidden prompt restricted the choice to one package and omitted the affordability requirement.
 
 ## Open questions and discriminating tests
 
