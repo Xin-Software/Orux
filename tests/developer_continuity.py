@@ -67,6 +67,20 @@ class Probe:
         self.visible = {}
         self.step = "setup"
 
+    def approve(self, answer, event):
+        proposals = [t["function"] for t in answer.get("tool_calls", [])
+                     if t["function"]["name"] == "shell"]
+        if not proposals:
+            return
+        allowed = {"review": REVIEW, "verify": CHECK}.get(event)
+        if not allowed or event != self.step:
+            raise ValueError("unexpected_shell_turn")
+        if len(proposals) != 1 or allowed in self.commands:
+            raise ValueError("repeated_shell")
+        if json.loads(proposals[0]["arguments"]) != {"command": allowed}:
+            raise ValueError("outside_command_fixture")
+        self.commands.append(allowed)
+
     def chat(self, request):
         turn = {}
         current = list(fingerprints(request))
@@ -102,19 +116,18 @@ class Probe:
             answer = decide(request, usage)
             entry.update(breakdown(usage[0]), ms=round((time.monotonic() - start) * 1000),
                          transport="responses" if "input_tokens" in usage[0] else "chat")
-            for tool in answer.get("tool_calls", []):
-                fn = tool["function"]
-                if fn["name"] == "shell":
-                    args = json.loads(fn["arguments"])
-                    allowed = {"review": REVIEW, "verify": CHECK}.get(self.step)
-                    if not allowed or args != {"command": allowed} or allowed in self.commands:
-                        raise ValueError("unapproved command")
-                    self.commands.append(allowed)
             u = usage[0]
             actual = dict(prompt_tokens=entry["input"], completion_tokens=entry["output"],
                           total_tokens=u["total_tokens"],
                           prompt_tokens_details=u.get("input_tokens_details", u.get("prompt_tokens_details", {})),
                           completion_tokens_details=u.get("output_tokens_details", u.get("completion_tokens_details", {})))
+            try:
+                self.approve(answer, turn.get("eventId") if isinstance(turn, dict) else None)
+            except ValueError as error:
+                # Do not substitute simulator usage for a billed but rejected proposal.
+                category = "invalid_arguments" if isinstance(error, json.JSONDecodeError) else str(error)
+                self.errors.append([self.step, category])
+                return dict(role="assistant", content="Evaluation interrupted."), actual
             return dict(role="assistant", **answer), actual
         except Exception as exc:
             self.errors.append([self.step, str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__])
@@ -209,6 +222,10 @@ def evaluate(root, model, baseline):
     scores["correction"] = "correct" in probe.visible.get("return", [])
     scores["isolated"] = not probe.visible.get("aside") and all(
         "aside" not in turns for turns in probe.visible.values())
+    if model and not baseline:
+        scores["cacheReconciles"] = all(report["coordinator"][field] == sum(
+            c[field] for c in probe.rows if c.get(field) is not None)
+            for field in ("reads", "writes"))
     report["commands"] = probe.commands
     return report
 
