@@ -18,11 +18,18 @@ public sealed partial class RunStore
     }
 
     // Keep the sample bounded. Read the ledger at recall time so late receipts count once.
-    internal object? ComparableEffort(BrainReceipt item, string query, bool search = false)
+    internal object? ComparableEffort(
+        BrainReceipt item,
+        string query,
+        bool search = false,
+        bool compact = false
+    )
     {
         lock (writer.Sync)
         {
             if (!CanCompareEffort(item) || RequireBrain().Settings.RecallLimit <= 0)
+                return null;
+            if (compact && Activation(item.RunId!).Item3)
                 return null;
             HashSet<string> terms = EffortTerms(query);
             if (terms.Count == 0)
@@ -39,11 +46,11 @@ public sealed partial class RunStore
                 .OrderByDescending(w => w.Score)
                 .Take(24)
                 .Select(w => ExperienceEffort(w.Event))
-                .Where(e => e.Unsettled == 0 && e.InputTokens + e.OutputTokens > 0)
+                .Where(HasMeasuredWork)
                 .ToArray();
             if (samples.Length == 0)
                 return null;
-            return DescribeEffort(samples);
+            return compact ? SummariseExperience(samples) : DescribeEffort(samples);
         }
     }
 
@@ -98,6 +105,7 @@ public sealed partial class RunStore
         return new
         {
             requests = samples.Length,
+            historicalExpectation = SummariseExperience(samples),
             medianWorkTokens = Median(samples.Select(Tokens)),
             medianInputTokens = Median(samples.Select(e => e.InputTokens)),
             medianOutputTokens = Median(samples.Select(e => e.OutputTokens)),

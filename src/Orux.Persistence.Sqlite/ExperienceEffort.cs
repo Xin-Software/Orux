@@ -8,6 +8,8 @@ public sealed partial class RunStore
     // may still be running. The post-failure count is a subset, not an additional charge.
     private sealed record Effort
     {
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool WorkComplete { get; init; }
         public long Requests { get; init; }
         public long Commands { get; init; }
         public long NonzeroExits { get; init; }
@@ -66,7 +68,9 @@ public sealed partial class RunStore
             (SELECT coalesce(max(finish)-min(start),0) FROM spans),
             (SELECT coalesce(sum(max(0,finish-max(start,coalesce(prior,start)))),0)
                 FROM intervals),
-            (SELECT count(*) FROM events),count(*) FILTER (WHERE layer='work')
+            (SELECT count(*) FROM events),count(*) FILTER (WHERE layer='work'),
+            count(*) FILTER (WHERE layer='work' AND state!='settled')=0
+                AND NOT EXISTS(SELECT 1 FROM commands WHERE exit_code IS NULL)
         FROM usage
         """,
         row => new Effort
@@ -83,6 +87,7 @@ public sealed partial class RunStore
             ExecutionSpanSeconds = row.GetDouble(9),
             Stimuli = row.GetInt64(10),
             Requests = row.GetInt64(11),
+            WorkComplete = row.GetBoolean(12),
         },
         origin,
         ReviewPrefix,

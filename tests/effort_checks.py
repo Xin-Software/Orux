@@ -51,6 +51,12 @@ def check(path, surcharge):
         api("brain/discovery-control", action="pause")
         repeat = observe(api, probe, "again", "z123", 2, directory, None)
         assert repeat["exits"] == [3, 0], repeat
+        assert probe.metadata["work"]["similar"] is None
+        sample = probe.metadata["again"]["similar"]
+        assert sample["experiences"] == 1 and sample["commands"] == 2, sample
+        assert sample["commandSuccessRate"] == 0.5, sample
+        assert sample["meanInputTokens"] == 40 + surcharge and sample["meanOutputTokens"] == 24
+        assert sample.get("tokenVariation") is None
         assert not probe.comparisons_seen and not probe.effort_seen
         success = observe(api, probe, "success", "z123", 3, directory, None)
         assert success["exits"] == [0] and success["tools"] == ["shell"], success
@@ -62,6 +68,7 @@ def check(path, surcharge):
         key, = [k for k, v in probe.seen.items() if v["origin"] == "again"]
         assert probe.effort_seen == {key: 1}, probe.effort_seen
         comparison = probe.comparisons_seen[key]
+        assert comparison["historicalExpectation"] == sample, comparison
         assert comparison["requests"] == 1, comparison
         assert comparison["medianInputTokens"] == 40 + surcharge
         assert comparison["medianOutputTokens"] == 24

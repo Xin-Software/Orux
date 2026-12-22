@@ -55,6 +55,8 @@ internal sealed partial class RecordOperations
                     JsonSerializerOptions.Web
                 );
             AddReminders(view, item, situation);
+            if (settings.HistoryLimit > 0 && !view.ContainsKey("reminders"))
+                AddComparison(view, item, item.Text, compact: true);
         }
         return view.ToJsonString();
     }
@@ -70,13 +72,18 @@ internal sealed partial class RecordOperations
         return page.ToJsonString();
     }
 
-    private void AddComparison(JsonObject view, BrainReceipt item, string situation)
+    private void AddComparison(
+        JsonObject view,
+        BrainReceipt item,
+        string situation,
+        bool compact = false
+    )
     {
-        object? sample = store.ComparableEffort(item, situation);
+        object? sample = store.ComparableEffort(item, situation, compact: compact);
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
         if (sample != null && Capacity.SerializedSize(view)
             + Capacity.SerializedSize(sample) + 32 <= limit)
-            view["comparableEffort"] = JsonSerializer.SerializeToNode(
+            view[compact ? "similarRequests" : "comparableEffort"] = JsonSerializer.SerializeToNode(
                 sample,
                 JsonSerializerOptions.Web
             );

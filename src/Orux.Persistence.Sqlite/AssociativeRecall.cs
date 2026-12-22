@@ -14,12 +14,18 @@ public sealed partial class RunStore
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ReconsiderWhen { get; init; }
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ExperienceSummary? CitedExperience { get; init; }
+
         internal Reminder Fit(int bytes)
         {
-            if (Expectation == null || Capacity.SerializedSize(this) <= bytes)
+            if (Capacity.SerializedSize(this) <= bytes)
                 return this;
             // Do not truncate a condition or strip a qualification from an expectation.
-            return this with { Expectation = null, ReconsiderWhen = null };
+            Reminder compact = this with { Expectation = null, ReconsiderWhen = null };
+            if (Capacity.SerializedSize(compact) <= bytes)
+                return compact;
+            return compact with { CitedExperience = null };
         }
     }
 
@@ -44,8 +50,17 @@ public sealed partial class RunStore
             List<Reminder> matches = Associated(words, profile, item.RunId);
             if (matches.Count == 0)
                 return [];
+            string? origin = IsDiscovery(item.EventId)
+                ? DiscoveryOrigin(item.EventId) : item.EventId;
             return writer.Write(
-                () => Present(matches, item.RunId, settings.RecallLimit, allowance, available)
+                () => Present(
+                    matches,
+                    item.RunId,
+                    settings.RecallLimit,
+                    allowance,
+                    available,
+                    cue => CitedHistory(cue, origin, profile)
+                )
             );
         }
     }
@@ -97,7 +112,8 @@ public sealed partial class RunStore
         string run,
         int limit,
         int allowance,
-        int available
+        int available,
+        Func<Reminder, ExperienceSummary?> history
     )
     {
         (int count, int spent) = writer.Rows(
@@ -115,7 +131,8 @@ public sealed partial class RunStore
         {
             if (count + selected.Count >= limit)
                 break;
-            Reminder match = candidate.Fit(remaining - 1);
+            Reminder enriched = candidate with { CitedExperience = history(candidate) };
+            Reminder match = enriched.Fit(remaining - 1);
             int bytes = Capacity.SerializedSize(match);
             if (bytes + 1 > remaining)
                 continue;

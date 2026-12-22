@@ -29,6 +29,7 @@ class Meter(Trace):
         self.local = threading.local()
         self.seen = {}
         self.comparisons_seen = {}
+        self.metadata = {}
         self.effort_seen = Counter()
         self.lock = threading.Lock()
 
@@ -65,6 +66,9 @@ class Meter(Trace):
         if key and any("Activation effort so far:" in str(m["content"]) for m in messages
                        if m["role"] in ("system", "developer")):
             self.effort_seen[key] += 1
+        if turn.get("stage") == "operator" and key:
+            self.metadata.setdefault(key, dict(similar=turn.get("similarRequests"),
+                                               reminders=turn.get("reminders", [])))
         if key and turn.get("comparableEffort"):
             self.comparisons_seen[key] = turn["comparableEffort"]
         if key and (turn.get("procedureEffort") or turn.get("originEffort")):
@@ -133,7 +137,7 @@ def exercise(path, args, report):
                   synthetic=len(probe.failures) * args.surcharge, receipts=len(probe.failures),
                   comparisons=probe.comparisons_seen, effortUpdates=probe.effort_seen,
                   taskCalls=[e for e in probe.trace if e["tool"] == "task"],
-                  seen=probe.seen, history=history(path), reviews=reviews(path), totals=totals(path))
+                  metadata=probe.metadata, seen=probe.seen, history=history(path), reviews=reviews(path), totals=totals(path))
     assert len(report["jobs"]) == 25
     assert len(probe.failures) == sum(j["exits"].count(3) for j in report["jobs"])
     assert sum(t["inputs"] + t["outputs"] for t in report["totals"]) == (

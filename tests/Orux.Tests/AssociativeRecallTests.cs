@@ -13,6 +13,17 @@ namespace Orux.Tests;
 /// <summary>Tests learning and recall without inference.</summary>
 public sealed class AssociativeRecallTests : IDisposable
 {
+    /// <summary>Checks relative swing and insufficient observations.</summary>
+    [Fact]
+    public void HistoricalSpread()
+    {
+        Assert.Null(RunStore.Variation([]));
+        Assert.Null(RunStore.Variation([12]));
+        Assert.Null(RunStore.Variation([0, 0]));
+        Assert.Equal(0d, RunStore.Variation([4, 4]));
+        Assert.Equal(0.5d, RunStore.Variation([10, 20, 30]));
+    }
+
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
     private string Path => System.IO.Path.Combine(root.FullName, "brain.db");
 
