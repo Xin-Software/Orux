@@ -1,32 +1,12 @@
-name: Procedural memory
+name: Brain context designer
 on:
-  workflow_dispatch:
-    inputs:
-      model:
-        description: Model for foreground, Discovery and controls
-        type: choice
-        options: [gpt-6-luna, gpt-6-sol]
-        default: gpt-6-luna
-        required: true
-      include_sandbox:
-        description: Also test MXC Sandbox
-        type: boolean
-        default: false
+  push:
+    branches: [evaluation/designer-53a04047e]
 permissions:
   contents: read
-concurrency:
-  group: procedural-learning-${{ inputs.model }}
-  cancel-in-progress: false
 jobs:
-  evaluate:
+  onboarding:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      max-parallel: 3
-      matrix:
-        profile: ${{ fromJSON(inputs.include_sandbox && '["host","sandbox"]' || '["host"]') }}
-        scenario: [application, formation, adaptation]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,37 +14,38 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-go@v6
         with:
-          python-version: '3.12'
-      - name: Prepare MXC
-        if: matrix.profile == 'sandbox'
-        run: bash .github/scripts/qualify-sandbox.sh
-      - name: Build Orux
-        run: |
-          python -m pip install websocket-client==1.9.0
-          dotnet build src/Orux.AI
-      - name: Evaluate procedural memory
-        env:
-          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
-          MODEL: ${{ inputs.model }}
-          PROFILE: ${{ matrix.profile }}
-          SCENARIO: ${{ matrix.scenario }}
-        run: |
-          if [[ -z "$ORUX_TESTING_OPENAI_KEY" ]]; then
-            echo "::error::Missing ORUX_TESTING_OPENAI_KEY"
-            exit 2
-          fi
-          umask 077
-          python tests/procedural_learning.py --model "$MODEL" --profile "$PROFILE" --scenario "$SCENARIO" > summary.json
-      - name: Summarise evidence
-        if: always()
-        run: |
-          cat summary.json
-      - uses: actions/upload-artifact@v4
-        if: always()
+          go-version-file: clients/web/go.mod
+          cache-dependency-path: clients/web/go.sum
+      - run: cd clients/web && go test ./... && go build -o /tmp/orux-web .
+      - run: dotnet build src/Orux.AI
+      - run: |
+          python -m pip install websocket-client==1.9.0 playwright==1.59.0
+          python -m playwright install chromium --only-shell
+          mkdir /tmp/shots
+      - run: PYTHONPATH=tests python clients/web/tests/brain_operator_browser.py /tmp/orux-web src/Orux.AI/bin/Debug/net11.0/Orux.AI --callable --host-profile --screenshots /tmp/shots
+      - if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.model }}-${{ matrix.profile }}-${{ matrix.scenario }}
-          path: summary.json
-          retention-days: 7
-          if-no-files-found: error
+          name: setup
+          path: /tmp/shots/brain-callable.png
+          retention-days: 1
+      - run: PYTHONPATH=tests python clients/web/tests/brain_operator_browser.py /tmp/orux-web src/Orux.AI/bin/Debug/net11.0/Orux.AI --discovery
+        if: always()
+      - run: PYTHONPATH=tests python clients/web/tests/brain_operator_browser.py /tmp/orux-web src/Orux.AI/bin/Debug/net11.0/Orux.AI --host-profile
+        if: always()
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet test tests/Orux.Tests -c Release
+      - run: dotnet build src/Orux.AI
+      - run: python -m pip install websocket-client==1.9.0
+      - run: python tests/workflow_context.py
+      - run: python tests/context_faults.py
