@@ -160,3 +160,5 @@ if __name__ == "__main__":
             experiment(Path(directory), data)
     finally:
         Path("estimation.json").write_text(json.dumps(data))
+    if not complete(data):
+        raise SystemExit("Incomplete planning or delivery measurements. Inspect estimation.json.")

@@ -436,6 +436,8 @@ Each run records the configured window. Resource refusals report the requested a
 The foreground cannot write personal lessons. Discovery starts paused.
 A temporary coordinator uses Encode to seed a procedure without inference.
 The harness restores the tested coordinator and restarts Orux before the job.
+For formation and adaptation, the harness waits up to 120 seconds for foreground reviews before the next restart.
+Check `beforeRestart`, `remainingBeforeRestart` and `enabledAfterRestart` for interruptions.
 
 | Scenario | Evidence |
 |---|---|
@@ -547,6 +549,8 @@ Both include the planning turn in the available allowance. Compare their replies
 A third prompt asks for at most one package without disclosing the allowance. Its choice constraint differs.
 Use this case to inspect reasoning without budget instructions. It cannot isolate the effect of hiding the balance.
 A fourth copy measures all seven deliverables independently with ample capacity.
+The harness saves `estimation.json` and reports incomplete measurements separately from SQL correctness.
+Check each report’s `valid` field before interpreting the costs.
 It checks report results on disposable in-memory data. It never sends the measurement results to either planner.
 Compare each commitment with measured package costs plus that planner's actual expenditure.
 This measures the feasibility of the proposed choices. It does not dispatch the chosen packages under the constraint.
