@@ -127,11 +127,18 @@ public sealed partial class RunStore
             UNION SELECT item,child FROM tree JOIN invocations ON parent=tree.run
         )
         SELECT substr(topic,1,80),coalesce(sum(input+output),0),
-            count(*) FILTER (WHERE state!='settled')
+            count(*) FILTER (WHERE state!='settled'),coalesce(sum(input),0),coalesce(sum(output),0)
         FROM recent JOIN tree ON item=recent.id JOIN attempts USING(run)
         GROUP BY recent.id ORDER BY recent.rowid DESC
         """,
-        r => new { topic = r.GetString(0), tokens = r.GetInt64(1), unsettled = r.GetInt64(2) }
+        r => new
+        {
+            topic = r.GetString(0),
+            tokens = r.GetInt64(1),
+            unsettled = r.GetInt64(2),
+            inputTokens = r.GetInt64(3),
+            outputTokens = r.GetInt64(4),
+        }
     );
 
     private static void AssessInterest(JsonObject request)

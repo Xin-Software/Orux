@@ -94,6 +94,10 @@ public sealed partial class RunStore
         {
             requests = samples.Length,
             medianWorkTokens = Median(samples.Select(Tokens)),
+            medianInputTokens = Median(samples.Select(e => e.InputTokens)),
+            medianOutputTokens = Median(samples.Select(e => e.OutputTokens)),
+            medianRequests = Median(samples.Select(e => e.Requests)),
+            medianCommands = Median(samples.Select(e => e.Commands)),
             medianElapsedSeconds = Median(samples.Select(e => (long)Math.Round(e.ElapsedSeconds))),
             cleanCommandRuns = clean.Length,
             medianCleanTokens = Median(clean.Select(Tokens)),

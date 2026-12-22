@@ -25,7 +25,7 @@ def verify():
     report = {}
     with tempfile.TemporaryDirectory() as folder, patch("estimation_evaluation.Meter", Check):
         experiment(Path(folder), report)
-    for phase in ("unprompted", "explicit"):
+    for phase in ("unprompted", "explicit", "blind"):
         decision = report[phase]
         assert decision["remainingBefore"] == 80 and decision["tokens"] == 16, decision
     assert report["warmup"][3]["comparison"]["medianWorkTokens"] == 16

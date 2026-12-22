@@ -43,6 +43,9 @@ def check(path, surcharge):
         repeat = observe(api, probe, "again", "z123", 2, directory, None)
         assert repeat["exits"] == [3, 0], repeat
         comparison = probe.comparisons_seen["again"]
+        assert comparison["medianInputTokens"] == 40 + surcharge
+        assert comparison["medianOutputTokens"] == 24
+        assert comparison["medianRequests"] == 4 and comparison["medianCommands"] == 2
         assert comparison["runsWithNonzeroExit"] == 1
         assert comparison["medianNonzeroTokens"] == 64 + surcharge, comparison
     assert sum(t["inputs"] + t["outputs"] for t in totals(path)) == 144 + 2 * surcharge

@@ -18,6 +18,8 @@ internal static class ToolPressure
     {
         if (options.Tools is not { Count: > 0 })
             return;
+        if (brain.EffortFor(run) is { } effort)
+            options.Instructions += "\n" + effort;
         string reason;
         if (brain.ToolBudgetSpent(run))
             reason = $"Tool allowance exhausted ({limits.Tools} admissions, zero remaining).";

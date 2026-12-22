@@ -6,18 +6,16 @@ namespace Orux.Hosting;
 
 internal sealed partial class RecordOperations
 {
-    private void AddPressureCues(JsonObject view)
+    private static void AddPressureCues(JsonObject view)
     {
-        if (store.BudgetCue() is { } cue)
-            view["allowance"] = cue;
         if (GC.GetGCMemoryInfo() is { HighMemoryLoadThresholdBytes: > 0 } memory
             && memory.MemoryLoadBytes >= memory.HighMemoryLoadThresholdBytes)
             view["runtimePressure"] = "Orux runtime reported high memory load at last GC.";
     }
 
-    private string InspectResources(BrainReceipt item)
+    private string InspectResources(BrainReceipt item, bool includeBudget)
     {
-        JsonObject snapshot = Object(Encode(store.WeeklyUsage()));
+        JsonObject snapshot = includeBudget ? Object(Encode(store.WeeklyUsage())) : new();
         DateTimeOffset observed = DateTimeOffset.UtcNow;
         snapshot["observedAt"] = observed;
         if (snapshot["resetAt"] is { } reset)

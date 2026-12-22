@@ -84,6 +84,7 @@ def check(root):
             send(api, "audit", "d", "Costs")
             costs, = observed["audit_view"]["opportunities"]["recentInvestigations"]
             assert costs["tokens"] == 16, costs
+            assert costs["inputTokens"] == 10 and costs["outputTokens"] == 6
             assert api("brain/discovery-control", action="automatic")["intake"] == "automatic"
             assert api("brain/discovery-control", action="agent")["intake"] == "agent"
 

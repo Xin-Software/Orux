@@ -149,7 +149,7 @@ def judgement(root):
         if not request.get("tools") or index == 7:
             return dict(role="assistant", content="Finished")
         if index in (4, 6):
-            answer = call("budget")
+            answer = call("progress")
         else:
             command = "exit 17"
             if index == 5:

@@ -40,7 +40,7 @@ public sealed partial class RunStore
                 return [];
             string profile = IsDiscovery(item.EventId)
                 ? OriginProfile(item.RunId) : CommandProfile(item.RunId) ?? "none";
-            int allowance = Math.Min(EvidenceBudget / 8, BudgetCue() == null ? 1024 : 512);
+            int allowance = Math.Min(EvidenceBudget / 8, 1024);
             List<Reminder> matches = Associated(words, profile, item.RunId);
             if (matches.Count == 0)
                 return [];

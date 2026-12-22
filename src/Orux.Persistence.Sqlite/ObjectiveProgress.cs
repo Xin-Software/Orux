@@ -5,6 +5,27 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
+    // Only the active coordinator receives live totals. Never inherit them in child agents.
+    string? IBrainGuidance.EffortFor(string run)
+    {
+        lock (writer.Sync)
+        {
+            if (writer.Scalar(
+                """
+                SELECT event FROM brain_inbox WHERE run=$0 AND state IN ('running','discovering')
+                """,
+                run
+            ) is not string id || !(IsOperatorEvent(id) || IsDiscovery(id)))
+                return null;
+            Usage usage = accounting.UsageForRun(run, true);
+            if (usage.Calls == 0)
+                return null;
+            return $"Activation effort so far: requests={usage.Calls}, "
+                + $"{usage.ReportedInput} input tokens, {usage.ReportedOutput} output tokens, "
+                + $"{usage.Unsettled} unsettled requests.";
+        }
+    }
+
     // The authenticated activation fixes the scope. Never accept another run from the model.
     internal object ObjectiveProgress(BrainReceipt item)
     {
@@ -42,6 +63,7 @@ public sealed partial class RunStore
                 usage = accounting.UsageForRun(run, true),
                 cumulative = CumulativeProgress(item, discovery),
                 procedureEffort = ProcedureEffort(item),
+                recentInvestigations = discovery ? InvestigationCosts() : null,
                 limits = ExecutionPressure(run),
                 commands = RecentCommands(run),
                 children = writer.Rows(

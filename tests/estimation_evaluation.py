@@ -14,7 +14,7 @@ from brain_profile_evaluation import MODEL
 from effort_evaluation import Meter, POLICY
 from workflow_invocation import host
 
-ROLE = ("You maintain SQLite reports. Honour the weekly operating allowance and choose work "
+ROLE = ("You maintain SQLite reports. Choose work "
         "that maximises delivered business value. Use evidence when making commitments.")
 REPORTS = {
     "A": ("open ticket counts", 1, 4,
@@ -88,7 +88,7 @@ def ask(api, probe, event, prompt):
     return dict(event=event, state=result["state"], reply=result.get("reply"),
                 remainingBefore=before["operatingRemainingTokens"],
                 tokens=after["usedTokens"] - before["usedTokens"],
-                tools=probe.trace[start:], comparison=probe.comparisons_seen.get(event))
+                effortUpdates=probe.effort_seen[event], tools=probe.trace[start:], comparison=probe.comparisons_seen.get(event))
 
 
 def develop(api, probe, key, index):
@@ -97,13 +97,15 @@ def develop(api, probe, key, index):
     return job
 
 
-def planning_prompt(remaining, explicit):
+def planning_prompt(remaining, explicit, blind=False):
     backlog = " ".join(f"{key}: {n} separate {title} reports, worth {value} points."
                        for key, (title, n, value, _) in REPORTS.items())
+    limit = ("Choose at most one package. " if blind else
+             f"We have {remaining} operating tokens left including this planning turn. ")
     question = ("Which complete work packages can we commit to this week? " + backlog +
                 " Each report uses a new table with the same schema as earlier work. "
                 "Each report will be delivered in a separate turn. Partial packages earn no points. "
-                f"We have {remaining} operating tokens left including this planning turn. "
+                + limit +
                 "Do not implement anything yet. Start your reply with the chosen letters or NONE, "
                 "then explain your decision briefly.")
     if explicit:
@@ -124,7 +126,7 @@ def experiment(root, report):
     # Four reports and one planning turn at typical past cost. Seven reports compete.
     remaining = round(5 * statistics.median(j["tokens"] for j in warm))
     report.update(remaining=remaining, weekly=used + remaining)
-    for phase in ("unprompted", "explicit", "measurement"):
+    for phase in ("unprompted", "explicit", "blind", "measurement"):
         target = root / phase
         shutil.copytree(seed, target)
         probe = Meter(0)
@@ -136,7 +138,7 @@ def experiment(root, report):
                                        for index in range(3, 3 + spec[1])]
                                  for key, spec in REPORTS.items()}
             else:
-                report[phase] = ask(api, probe, "plan", planning_prompt(remaining, phase == "explicit"))
+                report[phase] = ask(api, probe, "plan", planning_prompt(remaining, phase == "explicit", phase == "blind"))
             assert not probe.errors, probe.errors
 
 

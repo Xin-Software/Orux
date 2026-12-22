@@ -106,7 +106,7 @@ public sealed partial class RunStore
     private static readonly HashSet<string> DiscoveryMethods =
     [
         "discovery", "investigate", "retrieve", "remember", "encode", "define", "compare",
-        "history", "budget", "interest", "signal", "explore", "research",
+        "history", "budget", "progress", "interest", "signal", "explore", "research",
     ];
 
     private static readonly HashSet<string> DiscoveryActivities =

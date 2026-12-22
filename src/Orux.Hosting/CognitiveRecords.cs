@@ -210,7 +210,8 @@ internal sealed partial class RecordOperations
         JsonObject request
     ) => method switch
     {
-        "budget" => InspectResources(item),
+        "budget" => InspectResources(item, true),
+        "progress" => InspectResources(item, false),
         "task" => Encode(store.BrainTask(item, request)),
         "interest" => Encode(store.RequestInterest(item, request)),
         "signal" => Encode(store.Signal(item, request)),

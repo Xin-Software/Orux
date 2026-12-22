@@ -25,7 +25,7 @@ def exercise(root):
         dispatched.append(request)
         messages = request["messages"]
         if "inspect" in str(messages) and messages[-1]["role"] != "tool":
-            return call("budget")
+            return call("progress")
         return dict(role="assistant", content="OK")
 
     with provider(root, chat=chat) as (config, requests):
@@ -33,7 +33,9 @@ def exercise(root):
             api("brain/setup", model="check", identity="Atlas", instructions="Answer.")
             assert send(api, "question", "a", "inspect")["reply"] == "OK"
             assert len(requests) == 2
-            assert "resetAt" in str(requests[-1])
+            assert "resetAt" not in str(dispatched[-1]) and "allowance" not in str(dispatched[-1])
+            assert "resetAt" in api("brain/budget")
+            assert api("brain/template", capability="budget")["id"] == "budget"
             usage = api("brain/budget")
             assert usage["usedTokens"] == 32 and usage["remainingTokens"] == 49968, usage
             assert usage["calculatedGbp"] == 0.000136

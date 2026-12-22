@@ -52,16 +52,6 @@ internal sealed partial class SqliteAccounting
                 ? null : "weekly_budget_exhausted";
         }
 
-        internal bool FullRequestFits(BudgetModel model, WeeklyBudget policy)
-        {
-            if (Available(model, policy) < model.OutputBound)
-                return false;
-            long cost = Rate(model.InputPerMillion) * model.InputBound
-                + Rate(model.OutputPerMillion) * model.OutputBound;
-            return !(policy.OperatingTokens - Used - Held < model.InputBound + model.OutputBound
-                || policy.OperatingGbp * Scale - Cost - Reserved < cost);
-        }
-
         internal int Available(BudgetModel model, WeeklyBudget policy)
         {
             long count = model.OutputBound;
@@ -115,21 +105,6 @@ internal sealed partial class SqliteAccounting
         ),
         period
     ).Single();
-
-    internal string? BudgetCue()
-    {
-        lock (writer.Sync)
-        {
-            if (Limits.Weekly is not { } policy)
-                return null;
-            Balance b = ReadBalance(Period());
-            if (b.Unknown == 0 && b.Restriction(policy) == null && policy.Models!.All(
-                m => b.FullRequestFits(m, policy)
-            ))
-                return null;
-            return "Shared allowance constrained or unsettled. Check budget before costly work.";
-        }
-    }
 
     internal object Budget()
     {
@@ -246,7 +221,6 @@ public sealed partial class RunStore
 {
     internal long WeeklyReset() => accounting.Period() + 604800;
     internal bool WeeklyAvailable() => accounting.WeeklyAvailable();
-    internal string? BudgetCue() => accounting.BudgetCue();
     internal object WeeklyUsage() => accounting.Budget();
 
     internal object VerifyUsage(string attempt, long input, long output) =>

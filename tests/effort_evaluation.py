@@ -29,6 +29,7 @@ class Meter(Trace):
         self.local = threading.local()
         self.seen = {}
         self.comparisons_seen = {}
+        self.effort_seen = Counter()
         self.lock = threading.Lock()
 
     def answer(self, request, turn, replies):
@@ -61,6 +62,9 @@ class Meter(Trace):
         messages = request["messages"]
         turn = parse(next(m["content"] for m in reversed(messages) if m["role"] == "user"))
         key = turn.get("eventId") if turn.get("stage") == "operator" else turn.get("itemId")
+        if key and any("Activation effort so far:" in str(m["content"]) for m in messages
+                       if m["role"] in ("system", "developer")):
+            self.effort_seen[key] += 1
         if key and turn.get("comparableEffort"):
             self.comparisons_seen[key] = turn["comparableEffort"]
         if key and (turn.get("procedureEffort") or turn.get("originEffort")):
@@ -107,6 +111,8 @@ def exercise(path, args, report):
             time.sleep(30)
             job["usedTokens"] = api("brain/budget")["usedTokens"]
             print(n, job["first"], job["exits"], job["usedTokens"], flush=True)
+            if job["state"] == "uncertain":
+                break
             if len(probe.errors) >= 5:
                 raise RuntimeError("Repeated inference errors")
         report["queue"] = Counter(q["state"] for q in api("brain/discovery")["items"])
@@ -120,9 +126,10 @@ def exercise(path, args, report):
     report.update(input=metrics["inputTokens"], output=metrics["outputTokens"],
                   requests=probe.models, errors=Counter(e["kind"] for e in probe.errors),
                   synthetic=len(probe.failures) * args.surcharge, receipts=len(probe.failures),
-                  comparisons=probe.comparisons_seen,
+                  comparisons=probe.comparisons_seen, effortUpdates=probe.effort_seen,
                   taskCalls=[e for e in probe.trace if e["tool"] == "task"],
                   seen=probe.seen, history=history(path), reviews=reviews(path), totals=totals(path))
+    assert len(report["jobs"]) == 25
     assert len(probe.failures) == sum(j["exits"].count(3) for j in report["jobs"])
     assert sum(t["inputs"] + t["outputs"] for t in report["totals"]) == (
         report["input"] + report["output"] + report["synthetic"])

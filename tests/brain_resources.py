@@ -189,14 +189,14 @@ def inspect_pressure(root):
         if turn.get("eventId") == "question" and messages[-1]["role"] != "tool":
             return call("attend", contextId="work")
         if messages[-1].get("tool_call_id") == "call_attend":
-            return call("budget")
+            return call("progress")
         if messages[-1]["role"] == "tool":
             value = json.loads(json.loads(messages[-1]["content"])["value"])
             probes[turn["stage"]] = turn, value
             return dict(role="assistant", content="Done")
         if turn.get("eventId") == "routine":
             return dict(role="assistant", content="OK")
-        return call("budget")
+        return call("progress")
 
     with provider(root, chat=chat, window=16384) as (config, messages):
         config["DOTNET_GCHighMemPercent"] = "1"
@@ -213,6 +213,8 @@ def inspect_pressure(root):
             assert probes["operator"][1]["progress"]["runId"] == foreground["runId"]
             for stage, layer in [("operator", "foreground"), ("discovery", "discovery")]:
                 turn, value = probes[stage]
+                assert "allowance" not in turn and "resetAt" not in value
+                assert "operatingTokens" not in value
                 assert value["progress"]["layer"] == layer
                 assert value["progress"]["environment"] == "none"
                 assert value["progress"]["context"]["limit"] == 16384

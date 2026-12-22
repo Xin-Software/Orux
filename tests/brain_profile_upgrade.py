@@ -50,7 +50,8 @@ def exercise(state, previous, config):
         assert not api("brain/discovery")["configured"]
         if any(t.startswith("workflow:budget@") for row in draft["design"]["rows"]
                for t in row.get("tools") or []):
-            preview = api("brain/template")
+            rejected("missing_or_incompatible_callable: progress", api, "brain/template")
+            preview = api("brain/template", install=True)
             for capability, field in (("attend", "search"), ("interest", "priority")):
                 graph = api("brain/template", capability=capability)
                 assert field in graph["callable"]["input"]["contract"]["properties"]
@@ -62,7 +63,7 @@ def exercise(state, previous, config):
                 assert pin not in str(api("brain/template"))
         elif any(t.startswith("workflow:interest@") for row in draft["design"]["rows"]
                for t in row.get("tools") or []):
-            rejected("missing_or_incompatible_callable: budget", api, "brain/template")
+            rejected("missing_or_incompatible_callable: progress", api, "brain/template")
         elif any(row.get("tools") for row in draft["design"]["rows"]):
             rejected("missing_or_incompatible_callable: interest", api, "brain/template")
         else:
