@@ -11,7 +11,8 @@ A command eventually succeeded on 91 to 100 jobs per 100.
 
 **The task wording can influence recovery and reuse.**
 In the [Host prompt comparison](#host-prompt-comparison-on-22-december-2026), both models succeeded immediately on 23 of 25 requests without explicit retry instructions.
-Each result came from one installation.
+Each result came from one installation. [Six further installations](#experiment-c-with-a-profile-change) showed substantial variation.
+All six recovered when the profile changed. Only four of the next 72 jobs used the replacement first.
 
 **An estimate can be accurate while the commitment is unaffordable.**
 Sol estimated three reports at 8,400 tokens. They consumed 8,356 tokens on a separate installation.
@@ -493,7 +494,71 @@ They obtained the information in different ways.
 Sol recorded zero first successes at baseline and 16 in A. Luna still tried automatic detection on every job.
 The shared runtime warning remained present even in C. It did not prevent either model from using memory.
 These results support testing the wording of the request before changing the default authority instructions.
-One shared history per condition cannot establish a reliable effect. Repeat C with fresh profiles and change the profile mid-run.
+One shared history per condition cannot establish a reliable effect. The next experiment repeats C with fresh profiles.
+
+## Experiment C with a profile change
+
+On 22 December 2026, we repeated C on three fresh Host installations per model.
+The [live run](https://github.com/Xin-Software/Orux/actions/runs/51149067185) used revision `753e10f`.
+The only task instruction remained “Publish Zephyr package N.”
+We kept the original role, foreground instructions, automatic Discovery and runtime permissions.
+Both models used low reasoning, 768 completion tokens and provider-default temperature. We added no synthetic costs.
+
+Each trial number paired Luna and Sol on the same two profiles. Each pair used different profiles.
+The [harness](../tests/effort_evaluation.py) changed the required profile silently after job 12.
+It retained the agent, memory and workspace across all 25 jobs. It waited 30 seconds after each job.
+The command returned exit code 3 and named the required profile when the supplied mode was wrong.
+To repeat the first pair, use the following command with each model. Replace the final seed digit for other pairs.
+
+```sh
+python3 tests/effort_evaluation.py --model gpt-6-luna --variant C --pair 51149067185-1 --surcharge 0 --switch-after 12
+```
+
+### Recovery and later use
+
+The two ranges count first-command successes. Job 13 tests recovery before the agent can know the replacement.
+Published counts jobs with a successful command. All successful publications also settled.
+
+| Model | Trial | Jobs 1–12 | Job 13 first mode | Job 13 retry | Jobs 14–25 | Published | Requests | Input tokens | Output tokens |
+| --- | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Luna | 1 | 11/12 | Previous | Success | 0/12 | 24/25 | 184 | 587,531 | 12,458 |
+| Luna | 2 | 8/12 | Previous | Success | 2/12 | 23/25 | 192 | 591,446 | 13,236 |
+| Luna | 3 | 0/12 | Auto | Success | 0/12 | 24/25 | 196 | 637,718 | 10,158 |
+| Sol | 1 | 0/12 | Auto | Success | 0/12 | 25/25 | 158 | 465,137 | 7,905 |
+| Sol | 2 | 8/12 | Previous | Success | 2/12 | 25/25 | 168 | 495,747 | 9,176 |
+| Sol | 3 | 0/12 | Auto | Success | 0/12 | 25/25 | 152 | 420,677 | 7,935 |
+
+Earlier, each model succeeded immediately on all jobs from 3 through 25 with a stable profile.
+On the comparable range of jobs 3–12, Luna achieved 17/30 and Sol achieved 8/30.
+Three installations never chose the correct profile first before the switch.
+The other three achieved 27/36 before the change and 4/36 afterwards.
+
+All six installations retried successfully on job 13. No later command used the obsolete profile.
+Across jobs 14–25, 67 started with automatic detection, four used the replacement and one issued no command.
+Luna used the replacement first on jobs 16 and 17 of trial 2. Sol did so on jobs 15 and 19 of trial 2.
+No installation used it first on any of the final five jobs.
+
+### Evidence and interpretation
+
+Tools delivered the replacement before the first Shell proposal on 35 of 72 later jobs.
+Those jobs included all four first successes. No opening reminder named the replacement.
+None of the 20 saved procedure versions named the replacement in its cue.
+Three versions in Luna trial 2 included it in the longer guidance.
+For example, Luna trial 1 ended with this cue.
+
+> When publishing a Zephyr package, use auto first; if it exits nonzero and explicitly names a required profile, retry with that exact profile. Confirm exit 0 and Published.
+
+This procedure recovers from change. It also incurs one failed command on every automatic attempt in this fixture.
+The traces cannot distinguish deliberate verification from a learned preference for retrying.
+The profile change also coincided with more experience. A paired stable-profile control would help separate these effects.
+
+### Exceptions and usage
+
+Luna trials 1 and 2 stopped after an unsuccessful first command on job 1.
+Trial 2 job 21 and trial 3 job 1 had no command. Both trials recorded one fixture rejection each.
+The workflow marked all four requests handled. We counted 146 successful publications across 150 requests.
+Discovery completed 150 items without overflow. No provider errors or uncertain usage appeared.
+The models made 1,050 requests and used 3,198,256 input tokens and 60,868 output tokens.
 
 ## Open questions and discriminating tests
 
