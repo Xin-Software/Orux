@@ -132,6 +132,10 @@ internal sealed partial class SqliteAccounting(
     internal void InitializeUsage() => writer.Write(
         () => writer.Exec(
         """
+        CREATE TABLE IF NOT EXISTS prompt_changes(
+            attempt TEXT PRIMARY KEY,previous TEXT,section TEXT,bytes INTEGER);
+        CREATE TABLE IF NOT EXISTS cache_writes(
+            attempt TEXT PRIMARY KEY,total INTEGER,brief INTEGER,extended INTEGER);
         CREATE TABLE IF NOT EXISTS usage_detail(
             attempt TEXT PRIMARY KEY,cached INTEGER,reasoning INTEGER);
         CREATE TABLE IF NOT EXISTS attempts(
@@ -333,6 +337,7 @@ internal sealed partial class SqliteAccounting(
                 (long?)(terms.OperatingGbp * Scale)
             );
         CaptureModelEvidence(id, "request", prompt);
+        ComparePrompt(id, run, provider, model, prompt);
         TraceRecall(run, id, prompt);
         writer.SharedCallBudgetChanged(run);
         writer.Exec("INSERT INTO output_limits VALUES($0,$1)", id, effective.Source);
@@ -350,6 +355,42 @@ internal sealed partial class SqliteAccounting(
         double? elapsedMs = null,
         string? finish = null,
         bool estimatedInput = false
+    ) => SettleReported(
+        run,
+        attempt,
+        input,
+        output,
+        cached,
+        reasoning,
+        elapsedMs,
+        finish,
+        estimatedInput,
+        null
+    );
+
+    private void RecordWrites(string attempt, CacheWrites? writes)
+    {
+        if (writes != null)
+            writer.Exec(
+                "INSERT INTO cache_writes VALUES($0,$1,$2,$3)",
+                attempt,
+                writes.Total,
+                writes.Short,
+                writes.Extended
+            );
+    }
+
+    public bool SettleReported(
+        string run,
+        string attempt,
+        long? input,
+        long? output,
+        long? cached,
+        long? reasoning,
+        double? elapsedMs,
+        string? finish,
+        bool estimatedInput,
+        CacheWrites? writes
     ) =>
         writer.Write(
             () =>
@@ -364,14 +405,19 @@ internal sealed partial class SqliteAccounting(
         {
             object? identical = writer.Scalar(
                 """
-                SELECT 1 FROM attempts a JOIN usage_detail d ON d.attempt=a.id WHERE a.id=$0
+                SELECT 1 FROM attempts a JOIN usage_detail d ON d.attempt=a.id
+                LEFT JOIN cache_writes c ON c.attempt=a.id WHERE a.id=$0
+                AND c.total IS $5 AND c.brief IS $6 AND c.extended IS $7
                 AND a.input IS $1 AND a.output IS $2 AND d.cached IS $3 AND d.reasoning IS $4
                 """,
                 attempt,
                 input,
                 output,
                 cached,
-                reasoning
+                reasoning,
+                writes?.Total,
+                writes?.Short,
+                writes?.Extended
             );
             if (identical == null)
                 throw new InvalidOperationException("settlement_conflict");
@@ -387,6 +433,7 @@ internal sealed partial class SqliteAccounting(
             output
         ) != null)
             throw new InvalidOperationException("settlement_conflict");
+        RecordWrites(attempt, writes);
         writer.Exec("INSERT INTO usage_detail VALUES($0,$1,$2)", attempt, cached, reasoning);
         bool settled = writer.Exec(
             """

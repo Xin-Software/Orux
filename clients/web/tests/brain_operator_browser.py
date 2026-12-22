@@ -475,6 +475,17 @@ def main():
             check_discovery(page, api, args.screenshots)
             return
         if args.callable:
+            landing = page.url
+            page.get_by_label("Message", exact=True).fill("First Aurora, second Beacon.")
+            with page.expect_navigation():
+                page.get_by_role("button", name="Send", exact=True).click()
+            expect(page.get_by_role("log")).to_contain_text("handled", timeout=15000)
+            page.goto(landing)
+            expect(page.get_by_role("log")).to_contain_text("second Beacon")
+            page.get_by_role("link", name="New conversation").click()
+            expect(page.get_by_role("log")).to_be_empty()
+            page.goto(landing)
+            expect(page.get_by_role("log")).to_contain_text("second Beacon")
             check_library(page, api, args.screenshots)
             return
         version = api("brain/status")["version"]

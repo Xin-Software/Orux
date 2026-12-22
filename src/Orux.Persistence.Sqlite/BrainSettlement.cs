@@ -177,6 +177,9 @@ public sealed partial class RunStore
                 BrainConfig config = RequireBrain();
                 if (disposition.Reply is { } answer && RetainEpisode(pending, run, config))
                     RecordEpisode(pending, answer, run.State == "completed");
+                if (disposition.State == "handled" && disposition.Reply != null
+                    && config.Settings.HistoryLimit > 0 && IsOperatorEvent(pending.EventId))
+                    RecordDialogue(pending, run.WorkflowVersion);
                 if (!ProcedureCommitted(run.RunId))
                     ApplyCommitments(pending, disposition);
                 if (disposition.State == "deferred")

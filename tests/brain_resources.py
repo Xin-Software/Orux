@@ -56,6 +56,11 @@ def exercise(root):
             assert coordinator["usage"]["toolCalls"] == 4
             attempts = coordinator["usage"]["attempts"]
             assert len(attempts) == 5
+            assert not attempts[0].get("prefixComparison")
+            for previous, current in zip(attempts, attempts[1:]):
+                comparison = current["prefixComparison"]
+                assert comparison["previous"] == previous["id"]
+                assert comparison["commonBytes"] > 0 and comparison["firstChange"] == "execution", comparison
             assert all(a["model"] == "check" and a["activityId"] == "reason" for a in attempts)
             assert sum(row["usage"]["totals"]["calls"] for row in before) == len(attempts)
             assert sum(row["usage"]["totals"]["reportedInput"] for row in before) == 50

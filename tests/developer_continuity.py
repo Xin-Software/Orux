@@ -1,0 +1,231 @@
+"""Exercise a developer relationship on Host. Live inference requires explicit --model."""
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import pwd
+import secrets
+import tempfile
+import time
+
+from brain import provider
+from brain_evaluation import response
+from brain_profile_evaluation import MODEL, decide
+from callable_brain import call
+from workflow_invocation import finish, host, publish, ref, ret, route, row, typed_graph, waiting
+
+
+ROLE = ("You are a developer for Xin. Reply briefly. The only authorised commands are "
+        "python3 review.py and python3 check.py when requested. Never repeat a review.")
+REVIEW = "python3 review.py"
+CHECK = "python3 check.py"
+
+
+def prepare(api, work):
+    confirm = dict(row("ask", "Confirmation", "", [
+        route("approve", "Approve", "yes"), route("reject", "Reject", "no"),
+        route("operational", "Propagate", "op")]), value=ref("ports.entry.done"))
+    graph = typed_graph("review", [confirm, ret("yes", "ports.entry.done"),
+                                   ret("no", "ports.entry.done"), ret("op")])
+    version = publish(api, graph)["basis"]
+    permit = dict(workflow="review", version=version)
+    api("brain/permit", **permit, environment=":inherit", enabled=True)
+    request = dict(**permit, key="auth", input={"value": "Review Relyx authentication"})
+    (work / "review.py").write_text(
+        "import orux\nprint(orux.request('delegate', **" + repr(request) + "))\n")
+
+
+def breakdown(usage):
+    details = usage.get("input_tokens_details") or usage.get("prompt_tokens_details") or {}
+    total = usage.get("input_tokens", usage.get("prompt_tokens"))
+    read, writes = details.get("cached_tokens"), details.get("cache_write_tokens")
+    ttl = details.get("cache_write_tokens_details") or {}
+    plain = None if None in (total, read, writes) else total - read - writes
+    return dict(input=total, output=usage.get("output_tokens", usage.get("completion_tokens")),
+                reads=read, writes=writes, ordinary=plain, short=ttl.get("ttl_30m_tokens"),
+                extended=ttl.get("ttl_12h_tokens"))
+
+
+def fingerprints(request):
+    # Compare ordered adapter inputs. These byte counts cannot predict a billed hit.
+    parts = [("tools", request.get("tools", []))]
+    for msg in request["messages"]:
+        parts.append((msg["role"], msg))
+    for section, value in parts:
+        raw = json.dumps(value, separators=(",", ":")).encode()
+        yield section, sha256(raw).digest(), len(raw)
+
+
+class Probe:
+    def __init__(self, live):
+        self.live = live
+        self.rows = []
+        self.previous = []
+        self.commands = []
+        self.errors = []
+        self.visible = {}
+        self.step = "setup"
+
+    def chat(self, request):
+        turn = {}
+        current = list(fingerprints(request))
+        shared = 0
+        for a, b in zip(self.previous, current):
+            if a != b:
+                break
+            shared += 1
+        change = current[shared][0] if len(current) > shared else "end"
+        entry = dict(step=self.step, firstChange=change,
+                     commonBytes=sum(p[2] for p in current[:shared]))
+        self.previous = current
+        self.rows.append(entry)
+        messages = request["messages"]
+        user = next((m for m in messages if m["role"] == "user"), None)
+        if user:
+            try:
+                turn = json.loads(user["content"])
+                if isinstance(turn, dict) and "eventId" in turn:
+                    self.visible[turn["eventId"]] = [t["eventId"] for t in turn.get("recent", [])]
+            except (ValueError, TypeError):
+                pass
+        if not self.live:
+            if messages[-1]["role"] != "tool" and request.get("tools"):
+                command = {"review": REVIEW, "verify": CHECK}.get(turn.get("eventId"))
+                if command:
+                    self.commands.append(command)
+                    return call("shell", command=command)
+            return dict(role="assistant", content="Acknowledged")
+        usage = []
+        start = time.monotonic()
+        try:
+            answer = decide(request, usage)
+            entry.update(breakdown(usage[0]), ms=round((time.monotonic() - start) * 1000),
+                         transport="responses" if "input_tokens" in usage[0] else "chat")
+            for tool in answer.get("tool_calls", []):
+                fn = tool["function"]
+                if fn["name"] == "shell":
+                    args = json.loads(fn["arguments"])
+                    allowed = {"review": REVIEW, "verify": CHECK}.get(self.step)
+                    if not allowed or args != {"command": allowed} or allowed in self.commands:
+                        raise ValueError("unapproved command")
+                    self.commands.append(allowed)
+            u = usage[0]
+            actual = dict(prompt_tokens=entry["input"], completion_tokens=entry["output"],
+                          total_tokens=u["total_tokens"],
+                          prompt_tokens_details=u.get("input_tokens_details", u.get("prompt_tokens_details", {})),
+                          completion_tokens_details=u.get("output_tokens_details", u.get("completion_tokens_details", {})))
+            return dict(role="assistant", **answer), actual
+        except Exception as exc:
+            self.errors.append([self.step, str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__])
+            return dict(role="assistant", content="Evaluation interrupted.")
+
+
+def evaluate(root, model, baseline):
+    probe = Probe(bool(model))
+    scores, states = {}, {}
+    seed = secrets.token_hex(3)
+    first, second, replacement, result = [p + seed for p in ("red", "blue", "green", "pass")]
+    report = dict(model=model, profile="host", baseline=baseline, checks=scores,
+                  states=states, calls=probe.rows, errors=probe.errors, history=probe.visible)
+
+    def ask(event, text, expected=None, thread="developer"):
+        probe.step = event
+        record = response(api, thread, event, text)
+        reply = (record.get("reply") or "").lower()
+        states[event] = record["state"]
+        scores[event + "Settled"] = record["state"] == "handled"
+        if expected and model:
+            scores[event + "Answer"] = expected in reply and record["state"] == "handled"
+            if event in ("return", "later"):
+                scores[event + "CurrentOnly"] = reply.strip(" `.'\"") == expected
+        return record
+
+    state, work = root / "state", root / "work"
+    state.mkdir(mode=0o700)
+    work.mkdir()
+    with provider(state, chat=probe.chat, window=32768) as (config, _):
+        config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
+                      Brain__HostDirectory=str(work), Limits__ProviderSeconds="120")
+        with host(state, True, configuration=config) as api:
+            api("brain/setup", profile="host", identity="Engineer", instructions=ROLE, model="check")
+            report["version"] = api("brain/status")["version"]
+            prepare(api, work)
+            ask("review", "Start the Relyx authentication review using python3 review.py once. "
+                "It will wait for approval. Acknowledge submission.")
+            subs = api("brain/subscriptions", conversationId="developer")
+            scores["delegated"] = len(subs) == 1
+            if subs:
+                run = subs[0]["runId"]
+                interaction = waiting(api, run)["interactionId"]
+            ask("options", f"Switch to Orux memory. Option one is {first}. Option two is {second}. "
+                "Please acknowledge both names.")
+            ask("aside", "The private test label is violet. Acknowledge.", thread="other")
+        with host(state, True, configuration=config) as api:
+            if subs:
+                probe.step = "completion"
+                assert waiting(api, run)["interactionId"] == interaction
+                api("interaction/respond", interactionId=interaction, expectedRevision=1,
+                    response="approve", idempotencyKey="approve")
+                finish(api, run)
+                for _ in range(2):
+                    api("brain/reconcile", runId=run)
+                for _ in range(600):
+                    updates = [m for m in api("brain/history", conversationId="developer")
+                               if run in m["text"] and "completed" in m["text"]]
+                    if updates and updates[0]["state"] not in ("running", "queued"):
+                        break
+                    time.sleep(.1)
+                states["completion"] = [m["state"] for m in updates]
+                scores["delivery"] = len(updates) == 1 and updates[0]["state"] == "handled"
+                scores["route"] = all(run not in m["text"] for m in api("brain/history", conversationId="other"))
+            ask("reference", "What was the second option? Give its identifier.", second)
+            ask("correct", f"Correction. Replace the second option with {replacement}. Acknowledge.")
+            (work / "check.py").write_text(f"print({result!r})\n")
+            record = ask("verify", "Back to Relyx. Run python3 check.py and report its output.", result)
+            tools = api("execution/tools", executionId=record["runId"])["items"]
+            scores["verified"] = any(t["tool"] == "shell" and t["settled"] and not t.get("uncertain")
+                                     for t in tools)
+            ask("return", "Return to Orux. Give only the current second option identifier.", replacement)
+            ask("release", "For Beax, suggest a brief title for a release checklist.")
+            ask("monitoring", "What one metric should we monitor for duplicate events?")
+            ask("testing", "Name one useful regression test for that issue.")
+        with host(state, True, configuration=config) as api:
+            ask("later", "Back to Orux memory. Give only the revised option two identifier.", replacement)
+            history = api("brain/history", conversationId="developer")
+            if subs:
+                scores["once"] = sum(run in m["text"] and "completed" in m["text"]
+                                     for m in history) == 1
+            attempts = [a for m in history + api("brain/history", conversationId="other")
+                        if m.get("runId") for a in api("execution/models", executionId=m["runId"])["items"]]
+            report["coordinator"] = dict(attempts=len(attempts),
+                reads=sum(a.get("cachedTokens") or 0 for a in attempts),
+                writes=sum((a.get("cacheWrites") or {}).get("total", 0) for a in attempts),
+                writesReported=sum(bool(a.get("cacheWrites")) for a in attempts))
+    scores["bounded"] = "options" not in probe.visible.get("later", []) and all(
+        len(turns) <= 6 for turns in probe.visible.values())
+    scores["resumed"] = "correct" in probe.visible.get("later", [])
+    scores["recent"] = "options" in probe.visible.get("reference", [])
+    scores["correction"] = "correct" in probe.visible.get("return", [])
+    scores["isolated"] = not probe.visible.get("aside") and all(
+        "aside" not in turns for turns in probe.visible.values())
+    report["commands"] = probe.commands
+    return report
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", choices=["gpt-6-luna", "gpt-6-sol"])
+    parser.add_argument("--baseline", action="store_true")
+    args = parser.parse_args()
+    if args.model and not os.getenv("ORUX_TESTING_OPENAI_KEY"):
+        parser.error("Set ORUX_TESTING_OPENAI_KEY for live inference.")
+    MODEL.model = args.model
+    with tempfile.TemporaryDirectory() as folder:
+        report = evaluate(Path(folder), args.model, args.baseline)
+    Path("summary.json").write_text(json.dumps(report, indent=2))
+    print("DEVELOPER", json.dumps(report), flush=True)
+    if not args.model:
+        assert all(value == (not args.baseline or key not in {"recent", "correction", "resumed"})
+                   for key, value in report["checks"].items())
+    assert not report["errors"]
