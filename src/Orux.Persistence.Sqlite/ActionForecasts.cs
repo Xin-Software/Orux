@@ -57,7 +57,7 @@ public sealed partial class RunStore
                     prediction = promise.Prediction,
                     desiredOutcome = promise.DesiredOutcome,
                 };
-            return new { id, callId = call, key };
+            return new { id, callId = call, key, prediction = promise.Prediction };
         }
     );
 

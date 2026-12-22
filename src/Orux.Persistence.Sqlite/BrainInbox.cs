@@ -205,6 +205,8 @@ public sealed partial class RunStore
 
     internal string StimulusKind(BrainReceipt item)
     {
+        if (ExperimentReference(item) != null)
+            return "prediction";
         if (IsLearning(item.EventId))
             return "consolidation";
         if (IsReview(item.EventId))
@@ -222,10 +224,13 @@ public sealed partial class RunStore
     internal bool HasObservation(BrainReceipt item)
     {
         lock (writer.Sync)
-            return IsReview(item.EventId) && writer.Scalar(
+        {
+            string key = ExperimentReference(item) ?? item.EventId;
+            return IsReview(key) && writer.Scalar(
                 "SELECT observation FROM brain_promises WHERE id=$0",
-                ReviewId(item.EventId)
+                ReviewId(key)
             ) is string;
+        }
     }
 
     private object? CurrentWork(BrainReceipt item)

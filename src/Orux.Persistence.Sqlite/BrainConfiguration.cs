@@ -235,7 +235,10 @@ public sealed partial class RunStore
     }
 
     private static readonly HashSet<string> IntegrationMethods =
-        ["orient", "settle", "catalogue", "recall", "history", "replace", "learn", "checkpoint"];
+        [
+            "orient", "orientExperiment", "settle", "catalogue", "recall", "history",
+            "replace", "learn", "checkpoint",
+        ];
 
     private static bool IntegrationAllowed(WorkflowRow row)
     {

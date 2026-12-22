@@ -28,7 +28,7 @@ public sealed partial class RunStore
                 """
             ) is not long limit || Config() is not { Enabled: true })
                 return null;
-            string? id = EligibleOpportunity();
+            string? id = EligibleOpportunity(revision);
             if (id == null || !DiscoveryBudgetAvailable((int)limit) || !accounting.CanDiscover(id))
                 return null;
             try
@@ -64,7 +64,7 @@ public sealed partial class RunStore
     private static string DiscoveryItem(string activation) =>
         activation[DiscoveryPrefix.Length..].Split('/')[0];
 
-    private string? EligibleOpportunity()
+    private string? EligibleOpportunity(BrainRevision revision)
     {
         string? id = writer.Scalar(
             """
@@ -72,6 +72,7 @@ public sealed partial class RunStore
             JOIN brain_inbox b ON b.event=d.origin
             WHERE d.state IN ('pending','backlog') AND d.due<=unixepoch()
                 AND b.state NOT IN ('queued','running','deferred')
+                AND ($1 OR d.reason!='prediction')
                 AND ($0 OR EXISTS(SELECT 1 FROM active_admissions
                     WHERE stimulus='discovery:'||d.id))
             ORDER BY due<=unixepoch()-3600 DESC,
@@ -80,7 +81,8 @@ public sealed partial class RunStore
                     WHEN 'high' THEN 1 WHEN 'low' THEN -1 ELSE 0 END DESC,
                 due,d.rowid LIMIT 1
             """,
-            accounting.OpenForNewWork()
+            accounting.OpenForNewWork(),
+            CanReviewExperiments(revision)
         ) as string;
         if (id == null)
             return null;
@@ -141,6 +143,8 @@ public sealed partial class RunStore
             throw new ApiError(409, "brain_changed");
         writer.Exec(
             """
+            UPDATE brain_inbox SET attempts=attempts+1
+            WHERE event=(SELECT reference FROM discovery_items WHERE id=$1 AND reason='prediction');
             INSERT INTO discovery_runs VALUES($0,$1);
             INSERT INTO brain_inbox(event,thread,message,remember,created,state,run)
             VALUES($2,' discovery ',$1,0,$3,'discovering',$0)
@@ -161,6 +165,11 @@ public sealed partial class RunStore
         string state = "failed";
         string? detail = run.Reason ?? run.State;
         long? wake = null;
+        string? reference = writer.Scalar(
+            "SELECT reference FROM discovery_items WHERE run=$0 AND reason='prediction'",
+            run.RunId
+        ) as string;
+        BrainDisposition? verdict = null;
         if (run.State == "completed" && run.TypedResult.ValueKind == JsonValueKind.String)
         {
             try
@@ -174,6 +183,8 @@ public sealed partial class RunStore
                     run.TypedResult.GetString()!,
                     DateTimeOffset.Parse(completed, CultureInfo.InvariantCulture)
                 );
+                if (reference != null)
+                    verdict = CheckVerdict(decision, reference);
                 state = decision.State switch
                 {
                     "handled" or "ignored" => "done",
@@ -195,7 +206,14 @@ public sealed partial class RunStore
         }
         if (run.State is "uncertain" or "interrupted")
             state = "uncertain";
-        writer.Write(() => CompleteDiscovery(run.RunId, state, detail, wake));
+        writer.Write(
+            () =>
+            {
+                if (reference != null)
+                    CloseExperiment(reference, state, verdict);
+                return CompleteDiscovery(run.RunId, state, detail, wake);
+            }
+        );
     }
 
     // Queue times use whole seconds. Never run a deferred continuation before its deadline.

@@ -15,8 +15,10 @@ public sealed partial class RunStore
                 'reported',json(CASE WHEN f.reported IS NOT NULL THEN 'true' ELSE 'false' END),
                 'error',f.error,'commandComparison',f.command_comparison) END,
             p.state IN ('delivered','reviewed') AND p.evaluation IS NULL
-                AND json_extract(p.proposal,'$.prediction') IS NOT NULL
-        FROM brain_promises p
+                AND json_extract(p.proposal,'$.prediction') IS NOT NULL,
+            src.version,json_extract(p.proposal,'$.kind'),o.event
+        FROM brain_promises p JOIN runs src ON src.id=p.source
+        JOIN brain_origins o ON o.run=p.source
         LEFT JOIN brain_inbox e ON e.event=json_extract(p.proposal,'$.eventId')
             AND e.state='handled'
         LEFT JOIN runs r ON r.id=json_extract(p.proposal,'$.runId')
@@ -46,6 +48,9 @@ public sealed partial class RunStore
                 Objective = row.GetString(2),
                 Observation = Text(row, 3),
                 Reconsider = row.GetBoolean(4),
+                Version = row.GetString(5),
+                Kind = Text(row, 6),
+                Origin = row.GetString(7),
             },
             now,
             ReviewPrefix
@@ -68,17 +73,21 @@ public sealed partial class RunStore
                         "UPDATE brain_promises SET state='queued' WHERE id=$0 AND state='open'",
                         item.Id
                     ) == 1;
-                    if (initial || item.Reconsider)
-                        writer.Exec(
-                            """
-                            INSERT INTO brain_inbox(event,thread,message,remember,created)
-                            VALUES($0,$1,$2,0,$3)
-                            """,
-                            (initial ? ReviewPrefix : ReconsiderPrefix) + item.Id,
-                            item.Thread,
-                            item.Objective,
-                            now
-                        );
+                    if (!initial && !item.Reconsider)
+                        continue;
+                    string reference = (initial ? ReviewPrefix : ReconsiderPrefix) + item.Id;
+                    writer.Exec(
+                        """
+                        INSERT INTO brain_inbox(event,thread,message,remember,created)
+                        VALUES($0,$1,$2,0,$3)
+                        """,
+                        reference,
+                        item.Thread,
+                        item.Objective,
+                        now
+                    );
+                    if (BackgroundExperiment(item.Version, item.Kind))
+                        QueueExperiment(item.Origin, reference);
                 }
                 return due.Count;
             }

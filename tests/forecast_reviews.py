@@ -38,6 +38,7 @@ def callable_prediction(root, invalid=False):
         turn = json.loads(messages[-1]["content"])
         if turn.get("stage") in ("prediction", "correction"):
             if turn["stage"] == "prediction":
+                assert turn["source"] == "discovery" and not request.get("tools")
                 review.append(turn["obligation"])
                 if invalid:
                     return dict(role="assistant", content="Maybe")
@@ -50,6 +51,10 @@ def callable_prediction(root, invalid=False):
         if turn["eventId"] == "start":
             return call("predict", id="planned", eventId="result", objective="Build",
                         prediction="Build succeeds", criteria="Green tests", confidence=80)
+        if turn["eventId"] == "result":
+            prediction, = turn["predictions"]
+            assert prediction["id"] == "planned"
+            assert prediction["forecast"]["prediction"] == "Build succeeds"
         return dict(role="assistant", content="Received")
 
     with provider(root, chat=chat) as (config, _):
@@ -61,7 +66,15 @@ def callable_prediction(root, invalid=False):
         with host(root, True, configuration=config) as api:
             for _ in range(2):
                 send(api, "result", "Build failed", "another")
+            assert not review
+            api("brain/discovery-install")
+            assert not review
+            api("brain/discovery-control", action="resume")
             final = settled(api, "planned", "contradicted")
+            assert final["state"] == "reviewed" and final["reviewRunId"]
+            queued = api("brain/discovery")["items"]
+            checks = [q for q in queued if q["reason"] == "prediction"]
+            assert len(checks) == 1 and checks[0]["runId"] == final["reviewRunId"], queued
             assert final["promise"] == first["promise"] and not final["delivery"]
             assert len(review) == 1 and review[0]["observation"]["eventId"] == "result"
             assert repairs == (["invalid_prediction_output"] if invalid else [])

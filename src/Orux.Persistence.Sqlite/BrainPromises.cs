@@ -161,11 +161,15 @@ public sealed partial class RunStore
             return writer.Rows<object>(
                 """
                 SELECT p.id,p.thread,p.source,p.proposal,p.created,p.state,p.delivery,p.closed,
-                    p.observation,p.observed,p.evaluation,p.evaluated,i.state,i.run,o.event,
-                    l.state,l.run,f.call,f.task_key,f.child,f.state,f.command_comparison
+                    p.observation,p.observed,p.evaluation,p.evaluated,i.state,
+                    coalesce(i.run,d.run),o.event,
+                    l.state,coalesce(l.run,t.run),
+                    f.call,f.task_key,f.child,f.state,f.command_comparison
                 FROM brain_promises p LEFT JOIN brain_inbox i ON i.event=$0||p.id
                 LEFT JOIN brain_origins o ON o.run=p.source
                 LEFT JOIN brain_inbox l ON l.event=$3||p.id
+                LEFT JOIN discovery_items d ON d.reason='prediction' AND d.reference=i.event
+                LEFT JOIN discovery_items t ON t.reason='prediction' AND t.reference=l.event
                 LEFT JOIN action_observations f ON f.id=p.id
                 WHERE $1 IS NULL OR p.id=$1 ORDER BY p.rowid LIMIT 100 OFFSET $2
                 """,
@@ -251,7 +255,9 @@ public sealed partial class RunStore
             writer.Exec(
                 """
                 UPDATE brain_inbox SET state='ignored',reason='released'
-                WHERE event IN ($0,$1) AND state IN ('queued','deferred')
+                WHERE event IN ($0,$1) AND state IN ('queued','deferred','background');
+                UPDATE discovery_items SET state='discarded' WHERE reason='prediction'
+                  AND reference IN ($0,$1) AND state IN ('pending','backlog','failed')
                 """,
                 ReviewPrefix + id,
                 ReconsiderPrefix + id

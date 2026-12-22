@@ -64,9 +64,27 @@ internal sealed partial class RecordOperations
                 evidence,
                 JsonSerializerOptions.Web
             );
+        string? subject = (string?)view["route"]?["id"] ?? (string?)view["previous"];
+        AddPredictions(view, item, subject);
         AddReminders(view, item, situation);
         if (settings.HistoryLimit > 0 && !view.ContainsKey("reminders"))
             AddComparison(view, item, item.Text, compact: true);
+    }
+
+    private void AddPredictions(JsonObject view, BrainReceipt item, string? subject)
+    {
+        object[] pending = store.ActivePredictions(item, subject);
+        int available = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes)
+            - Capacity.SerializedSize(view) - 32;
+        var predictions = new JsonArray();
+        foreach (object record in pending)
+        {
+            JsonNode? value = JsonSerializer.SerializeToNode(record, JsonSerializerOptions.Web);
+            if (Capacity.SerializedSize(predictions) + Capacity.SerializedSize(record) < available)
+                predictions.Add(value);
+        }
+        if (predictions.Count > 0)
+            view["predictions"] = predictions;
     }
 
     private string Investigate(BrainReceipt item, JsonObject request)
@@ -149,6 +167,7 @@ internal sealed partial class RecordOperations
         if (attention == null)
             return Encode(null);
         JsonObject view = Object(Encode(attention));
+        AddPredictions(view, item, (string?)view["id"]);
         AddReminders(view, item, $"{view["id"]} {view["objective"]}");
         return view.ToJsonString();
     }

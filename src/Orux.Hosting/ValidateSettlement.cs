@@ -33,7 +33,9 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
                     kind,
                     reason = error.Message,
                     proposal = string.Concat(input.EnumerateRunes().Take(4096)),
-                    obligation = kind == "prediction" ? store.ReviewDetails(item.EventId) : null,
+                    obligation = kind == "prediction" ? store.ReviewDetails(
+                        store.ExperimentReference(item) ?? item.EventId
+                    ) : null,
                 }
             );
             return (request, "invalid");

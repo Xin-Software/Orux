@@ -91,7 +91,8 @@ public sealed partial class RunStore
     // The settlement transaction owns delivery. Terminal rows retain deduplication keys.
     private string? OfferDiscovery(Opportunity work)
     {
-        if (writer.Scalar("SELECT 1 FROM discovery_config") == null)
+        if (work.Reason != "prediction"
+            && writer.Scalar("SELECT 1 FROM discovery_config") == null)
             return null;
         // Store the original deduplication key even when all dispatch slots are occupied.
         bool full = writer.Scalar(

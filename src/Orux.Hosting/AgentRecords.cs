@@ -95,7 +95,9 @@ internal sealed partial class RecordOperations(
             return Integration(method, input, item, settings);
         if (RunStore.IsDiscovery(item.EventId))
         {
-            if (!RunStore.DiscoveryMethod(method))
+            if (method == "settle" && store.ExperimentReference(item) != null)
+                return await Settle(item, input, "prediction");
+            if (method == "settle" || !RunStore.DiscoveryMethod(method))
                 throw new ApiError(403, "discovery_forbidden");
             if (method is "discovery" or "history")
             {
@@ -110,7 +112,7 @@ internal sealed partial class RecordOperations(
                 return view.ToJsonString();
             }
         }
-        if (method == "orient")
+        if (method is "orient" or "orientExperiment")
             return Orient(item, settings);
         if (method == "settle")
             return await Settle(item, input, store.StimulusKind(item));
@@ -156,7 +158,8 @@ internal sealed partial class RecordOperations(
     ) => method switch
     {
         "catalogue" or "history" => "",
-        "orient" or "recall" => store.IntegrationStimulus(item, settings.HistoryLimit),
+        "orient" or "orientExperiment" or "recall" =>
+            store.IntegrationStimulus(item, settings.HistoryLimit),
         "learn" or "checkpoint" => input,
         _ => throw new ApiError(403, "forbidden"),
     };

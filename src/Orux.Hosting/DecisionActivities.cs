@@ -13,6 +13,9 @@ internal static class DecisionActivities
     internal static void Register(IModule elsa)
     {
         elsa.AddWorkflowActivity<AgentRecords>(AgentRecords.Descriptor());
+        elsa.AddWorkflowActivity<RouteExperiment>(
+            Descriptor("Route experiment", "review", "ordinary")
+        );
         elsa.AddWorkflowActivity<AgentStimulus>(
             Descriptor(
                 "Agent stimulus",
@@ -92,5 +95,32 @@ public sealed class ValidateJudgement : ModuleActivity<string, string>
         RunStore store = context.GetRequiredService<RunStore>();
         BrainReceipt item = store.Activation(context.ExecutionRunId()).Item;
         return DecisionContracts.Judgement(input, store.HasObservation(item));
+    }
+}
+
+/// <summary>Isolates a queued experiment from ordinary Discovery tools.</summary>
+[Activity("Orux")]
+public sealed class RouteExperiment : ModuleActivity<string, string>
+{
+    /// <inheritdoc/>
+    protected override ValueTask<(string Result, string Outcome)> Evaluate(
+        ActivityExecutionContext context,
+        string input
+    )
+    {
+        RunStore store = context.GetRequiredService<RunStore>();
+        BrainReceipt item = store.Activation(context.ExecutionRunId()).Item;
+        if (store.ExperimentReference(item) is not string reference)
+            return ValueTask.FromResult((input, "ordinary"));
+        string evidence = JsonSerializer.Serialize(
+            new
+            {
+                stage = "prediction",
+                source = "discovery",
+                eventId = reference,
+                obligation = store.ReviewDetails(reference),
+            }
+        );
+        return ValueTask.FromResult((evidence, "review"));
     }
 }
