@@ -6,7 +6,8 @@ export function brain(root, base, signal) {
   const panel = root.querySelector("#brain");
   const alert = panel.querySelector("[role=alert]");
   const history = panel.querySelector("#brain-history");
-  const thread = panel.dataset.conversation;
+  const fresh = new URLSearchParams(location.search).has("new");
+  const thread = panel.dataset.conversation || (fresh ? "" : "operator");
   const conversation = thread || crypto.randomUUID();
   const call = (action, data) => rpc(base, "brain-" + action, data);
   if (history) brainOperator(panel, base, conversation, call, signal);

@@ -99,8 +99,8 @@ internal sealed partial class RecordOperations(
             if (result != null)
                 return result;
         }
-        if (method is "orient" or "orientExperiment")
-            return Orient(item, settings);
+        if (method is "orient" or "orientExperiment" or "orientDialogue")
+            return Orient(item, settings, method == "orientDialogue");
         if (method == "settle")
             return await Settle(item, input, store.StimulusKind(item));
         return await ExecuteLocal(run, item, settings, method, input, evidenceOrder, cancellation);
@@ -166,7 +166,7 @@ internal sealed partial class RecordOperations(
     ) => method switch
     {
         "catalogue" or "history" => "",
-        "orient" or "orientExperiment" or "recall" =>
+        "orient" or "orientExperiment" or "orientDialogue" or "recall" =>
             store.IntegrationStimulus(item, settings.HistoryLimit),
         "learn" or "checkpoint" => input,
         _ => throw new ApiError(403, "forbidden"),

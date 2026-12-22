@@ -115,7 +115,7 @@ internal sealed class GuardedClient(
 
     private void Settle(ChatResponse response, string attempt, long started)
     {
-        if (!store.Settle(
+        if (!store.SettleReported(
             run,
             attempt,
             response.Usage?.InputTokenCount,
@@ -124,7 +124,8 @@ internal sealed class GuardedClient(
             response.Usage?.ReasoningTokenCount,
             Stopwatch.GetElapsedTime(started).TotalMilliseconds,
                 response.FinishReason?.Value,
-                estimatedInput: admission.EstimatedInput
+                admission.EstimatedInput,
+                CacheReporting.Read(response)
             )
         )
         {
