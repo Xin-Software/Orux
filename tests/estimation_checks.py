@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 from unittest.mock import patch
 
-from estimation_evaluation import experiment, valid_sql
+from estimation_evaluation import complete, experiment, valid_sql
 from effort_evaluation import Meter
 
 
@@ -30,6 +30,9 @@ def verify():
         assert decision["remainingBefore"] == 80 and decision["tokens"] == 16, decision
     assert all(job["comparison"] is None for job in report["warmup"])
     assert sum(len(jobs) for jobs in report["measurement"].values()) == 7
+    assert complete(report)
+    report["measurement"]["B"][1]["state"] = "uncertain"
+    assert not complete(report)
 
 
 if __name__ == "__main__":

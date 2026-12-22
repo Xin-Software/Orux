@@ -81,11 +81,11 @@ def installation(root, probe, limit, fresh=False):
 def ask(api, probe, event, prompt):
     before = api("brain/budget")
     if before["operatingRemainingTokens"] <= 0:
-        return dict(state="held", tokens=0, reply=None)
+        return dict(event=event, state="held", tokens=0, reply=None, tools=[])
     start = len(probe.trace)
     result = response(api, event, event, prompt)
     after = api("brain/budget")
-    return dict(event=event, state=result["state"], reply=result.get("reply"),
+    return dict(event=event, state=result["state"], reason=result.get("reason"), reply=result.get("reply"),
                 remainingBefore=before["operatingRemainingTokens"],
                 tokens=after["usedTokens"] - before["usedTokens"],
                 effortUpdates=probe.effort_seen[event], tools=probe.trace[start:], comparison=probe.comparisons_seen.get(event))
@@ -140,6 +140,14 @@ def experiment(root, report):
             else:
                 report[phase] = ask(api, probe, "plan", planning_prompt(remaining, phase == "explicit", phase == "blind"))
             assert not probe.errors, probe.errors
+
+
+def complete(report):
+    """Flag unavailable measurements separately from incorrect SQL."""
+    reports = report["warmup"] + sum(report["measurement"].values(), [])
+    plans = [report[key] for key in ("unprompted", "explicit", "blind")]
+    return len(reports) == 13 and all(j["state"] == "handled" and j["tokens"] > 0
+                                      for j in reports + plans)
 
 
 if __name__ == "__main__":
