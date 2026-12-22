@@ -60,6 +60,9 @@ internal sealed partial class SqliteAccounting
         string change = index == last.Parts.Length ? "same" : "shorter";
         if (index < parts.Length)
             change = parts[index].Section;
+        // Revoking the last tool exposes the next instruction at the old tool boundary.
+        if (index < last.Parts.Length && last.Parts[index].Section == "tools")
+            change = "tools";
         writer.Exec(
             "INSERT INTO prompt_changes VALUES($0,$1,$2,$3)",
             id,
