@@ -15,6 +15,24 @@ internal static class ContextOrigins
         c.GetProperty<string>(Key) is { } data
             ? JsonSerializer.Deserialize<Dictionary<string, string>>(data)! : [];
 
+    internal static HashSet<string> CallIds(JsonElement context) =>
+        context.GetProperty("messages").EnumerateArray()
+            .SelectMany(m => m.GetProperty("content").EnumerateArray())
+            .Where(p => p.GetProperty("kind").GetString() == "call")
+            .Select(p => p.GetProperty("callId").GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+
+    internal static void Retain(ActivityExecutionContext c, JsonElement context)
+    {
+        if (c.GetProperty<string>(Key) == null)
+            return;
+        HashSet<string> retained = CallIds(context);
+        Dictionary<string, string> origins = Read(c);
+        foreach (string id in origins.Keys.Where(id => !retained.Contains(id)).ToArray())
+            origins.Remove(id);
+        c.SetProperty(Key, origins.Count == 0 ? null : JsonSerializer.Serialize(origins));
+    }
+
     internal static void Reset(ActivityExecutionContext c) =>
         c.SetProperty(Key, (string?)null);
 

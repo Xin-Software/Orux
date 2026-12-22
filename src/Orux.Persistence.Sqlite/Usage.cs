@@ -29,6 +29,15 @@ internal sealed partial class SqliteAccounting(
         int limit,
         int requested,
         string unit
+    ) => RecordRefusal(run, reason, limit, requested, unit, 0);
+
+    internal void RecordRefusal(
+        string run,
+        string reason,
+        int limit,
+        int requested,
+        string unit,
+        long remaining
     ) => writer.Write(
         () =>
         {
@@ -38,14 +47,15 @@ internal sealed partial class SqliteAccounting(
                     """
                     UPDATE activity_occurrences SET provenance=json_set(
                         coalesce(provenance,'{}'),'$.refusal',
-                        json_object('limit',$2,'requested',$3,'unit',$4,'remaining',0))
+                        json_object('limit',$2,'requested',$3,'unit',$4,'remaining',$5))
                     WHERE run=$0 AND visit=$1
                     """,
                     run,
                     block.Visit,
                     limit,
                     requested,
-                    unit
+                    unit,
+                    remaining
                 );
             writer.Changed(run);
             return added;

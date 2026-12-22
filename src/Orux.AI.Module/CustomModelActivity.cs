@@ -24,7 +24,7 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
         string input
     )
     {
-        JsonElement initial = await BrainContext.Initial(c, row, input);
+        JsonElement initial = await CustomContext.Initial(c, row, input);
         WorkflowValues.WorkingContext(c, row.Id, initial);
         c.SetProperty("customRound", 0);
         ContextOrigins.Reset(c);
@@ -99,6 +99,7 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
                 // Replacement, not append. The old Context has no independent session copy.
                 JsonElement context = JsonSerializer.Deserialize<JsonElement>(receipt.Output!);
                 WorkflowValues.WorkingContext(c, row.Id, context);
+                ContextOrigins.Retain(c, context);
                 await Request(c);
             }
         );
@@ -107,10 +108,9 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
     private async ValueTask Request(ActivityExecutionContext c)
     {
         WorkflowRow row = Row(c);
-        JsonElement current = WorkflowValues.WorkingContext(c, row.Id);
-        ContextContract.Validate(current, allowPendingCalls: false, policy: Capacity.Current);
+        string input = CustomContext.RequestInput(c, row);
         c.SetProperty("customPhase", "model");
-        await StartOperation(c, row, current.GetRawText());
+        await StartOperation(c, row, input);
     }
 
     internal override async ValueTask CompleteOperation(
@@ -170,7 +170,7 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
         WorkflowRow row = Row(c);
         JsonElement prior = WorkflowValues.WorkingContext(c, row.Id);
         JsonElement combined = ContextMessages.Append(prior, messages);
-        WorkflowValues.WorkingContext(c, row.Id, BrainContext.Fit(c, prior, combined));
+        WorkflowValues.WorkingContext(c, row.Id, CustomContext.Fit(c, prior, combined));
     }
 
 }

@@ -86,9 +86,10 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            if (TreeToolAdmissions(run) + count <= Limits.Tools)
+            long remaining = Math.Max(0, Limits.Tools - TreeToolAdmissions(run));
+            if (count <= remaining)
                 return;
-            accounting.SetReason(run, "tool_limit");
+            accounting.RecordRefusal(run, "tool_limit", Limits.Tools, count, "tools", remaining);
             throw new InvalidOperationException("tool_limit");
         }
     }

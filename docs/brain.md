@@ -47,6 +47,9 @@ Publish and activate each changed parent. You can select different managers for 
 A custom transformation owns context reduction. Its output must fit the configured limits.
 Orux still supplies the agent identity and enforces tool permissions. Discovery has no Shell access.
 
+If validation rejects a disposition, **Prepare correction** creates a separate Context.
+**Correct disposition** uses Custom Inference once, without tools or another management pass.
+
 Existing installations keep their published revisions. Review the [upgrade instructions](#upgrade-or-roll-back)
 before adopting the new coordinator and Discovery.
 
@@ -75,7 +78,7 @@ The child cannot access personal records through its parent's activation.
 ### Upgrade or roll back
 
 An upgrade preserves the installed coordinator, drafts, sessions, documents, obligations and grants.
-The earlier [sequential workflow](../src/Orux.Hosting/SequentialBrain.json) remains available during setup.
+New installations use the supplied coordinator. An upgrade keeps the active workflow until you replace it.
 
 1. Open **Brain**.
 2. Expand **Workflow and recovery**.
@@ -96,6 +99,7 @@ python3 clients/orux.py brain/template '{"capability":"task"}'
 python3 clients/orux.py brain/template '{"capability":"interest"}'
 python3 clients/orux.py brain/template '{"capability":"predict"}'
 python3 clients/orux.py brain/template '{"capability":"budget"}'
+python3 clients/orux.py brain/template '{"capability":"manage-context"}'
 python3 clients/orux.py brain/template '{"capability":"discovery"}'
 ```
 
@@ -516,7 +520,7 @@ Waiting between activations does not consume execution time.
 A yield occurs at a workflow boundary. An urgent message cannot safely interrupt an arbitrary command in progress.
 Operator cancellation remains available.
 
-When a managed brain request approaches its window, Orux can omit older turns and then earlier complete tool exchanges.
+When the default brain request approaches its window, Orux can omit older turns and then earlier complete tool exchanges.
 The user input, system messages and newest batch stay together. An oversized indispensable batch can still prevent inference.
 Use Investigate to recover authorised evidence from retained receipts.
 

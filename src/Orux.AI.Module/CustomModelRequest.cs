@@ -136,7 +136,7 @@ internal static class CustomRequest
         if (response.Messages.Count == 0
             || response.Messages.Any(m => m.Role != ChatRole.Assistant))
             throw ValueSchema.Error("response", "Expected assistant response messages.");
-        JsonElement reply = BrainContext.Correlate(c, row, response.Messages.ToArray());
+        JsonElement reply = CustomContext.Correlate(c, row, response.Messages.ToArray());
         return new(
             JsonSerializer.Serialize(
                 new CustomResponse(reply, response.FinishReason?.Value),

@@ -38,7 +38,8 @@ internal static class BrainManager
 
     private static bool Identity(WorkflowDesign? graph, string outcome)
     {
-        if (graph is not { Rows: [var input, var result], Data.Variables.Length: 0 })
+        if (graph is not { Id: "manage-context", Rows: [var input, var result] }
+            || graph.Data?.Variables.Length != 0)
             return false;
         if (input.Kind != "Workflow Input" || input.Id != graph.Start
             || input.Routes is not [{ Output: null, Grants: null } route])
@@ -52,11 +53,17 @@ internal static class BrainManager
             }
             && source == $"ports.{input.Id}.{route.Id}";
     }
-
 }
 
-internal static class BrainContext
+internal static class CustomContext
 {
+    internal static string RequestInput(ActivityExecutionContext c, WorkflowRow row)
+    {
+        JsonElement current = WorkflowValues.WorkingContext(c, row.Id);
+        ContextContract.Validate(current, allowPendingCalls: false, policy: Capacity.Current);
+        return current.GetRawText();
+    }
+
     // A full checkpoint can fail before the next manager invocation. Only the
     // default pass-through policy permits automatic eviction at this boundary.
     internal static JsonElement Fit(
@@ -94,6 +101,7 @@ internal static class BrainContext
             before,
             bytes
         );
+        ContextOrigins.Retain(c, reduced);
         return ContextMessages.WithSkills(combined, reduced);
     }
 
@@ -115,11 +123,7 @@ internal static class BrainContext
             return reply;
         guidance.RequireToolCapacity(c.ExecutionRunId(), calls);
         JsonElement prior = WorkflowValues.WorkingContext(c, row.Id);
-        HashSet<string> used = prior.GetProperty("messages").EnumerateArray()
-            .SelectMany(m => m.GetProperty("content").EnumerateArray())
-            .Where(p => p.GetProperty("kind").GetString() == "call")
-            .Select(p => p.GetProperty("callId").GetString()!)
-            .ToHashSet(StringComparer.Ordinal);
+        HashSet<string> used = ContextOrigins.CallIds(prior);
         bool changed = false;
         foreach (ChatMessage message in response)
             for (int i = 0; i < message.Contents.Count; i++)
@@ -127,9 +131,11 @@ internal static class BrainContext
                 if (message.Contents[i] is not FunctionCallContent call || used.Add(call.CallId))
                     continue;
                 changed = true;
-                string key = "orux_" + used.Count;
-                while (!used.Add(key))
-                    key += "_";
+                int next = used.Count;
+                string key;
+                do
+                    key = "orux_" + next++;
+                while (!used.Add(key));
                 message.Contents[i] = new FunctionCallContent(key, call.Name, call.Arguments);
             }
         return changed ? ContextMessages.Write(response) : reply;

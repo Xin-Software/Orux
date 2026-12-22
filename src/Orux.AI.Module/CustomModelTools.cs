@@ -140,7 +140,7 @@ public abstract partial class CustomModelActivity
             throw new InvalidDataException("custom_tool_execution_terminated");
         if (receipt.Operational != null && receipt.State is not ("failed" or "cancelled"))
             throw new InvalidDataException("custom_tool_integrity");
-        object result = ToolResult(c, receipt);
+        object result = CustomArguments.ToolResult(c, receipt);
         await ResumeChecked(
             c,
             row,
@@ -154,8 +154,11 @@ public abstract partial class CustomModelActivity
             }
         );
     }
+}
 
-    private static object ToolResult(ActivityExecutionContext c, Invocation receipt)
+file static class CustomArguments
+{
+    internal static object ToolResult(ActivityExecutionContext c, Invocation receipt)
     {
         if (receipt.Child == receipt.Root)
             return JsonSerializer.Deserialize<JsonElement>(receipt.Output!);
@@ -166,10 +169,7 @@ public abstract partial class CustomModelActivity
             return target.ModelResult(receipt.Outcome, receipt.Output!);
         throw new InvalidDataException("custom_tool_receipt_unavailable");
     }
-}
 
-file static class CustomArguments
-{
     internal static (JsonElement Arguments, JsonElement? Delegation) Resolve(
         WorkflowRow row,
         string tool,

@@ -117,6 +117,7 @@ def rejected_batch(root):
             assert pressure["reason"] == "tool_limit", pressure
             assert pressure["failedActivity"] == "reason" and pressure["lastFinish"] == "tool_calls", pressure
             assert pressure["lastProposal"]["names"] == ["recall", "recall"], pressure
+            assert pressure["refusal"] == dict(limit=1, requested=2, unit="tools", remaining=1)
             assert pressure["tools"] == dict(limit=1, used=0, remaining=1)
             assert pressure["lastAdmission"] is None
 
