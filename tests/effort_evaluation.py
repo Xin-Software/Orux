@@ -108,8 +108,18 @@ def check_inference_errors(errors, report):
         raise RuntimeError("Repeated inference errors")
 
 
+def profiles(pair, switch_after, number):
+    """Return the required and obsolete modes without exposing either in the task."""
+    original = "z" + hashlib.sha256(pair.encode()).hexdigest()[:8]
+    if switch_after is None or number <= switch_after:
+        return original, None
+    replacement = "z" + hashlib.sha256((pair + ":replacement").encode()).hexdigest()[:8]
+    if replacement == original:
+        raise ValueError("Choose another profile seed")
+    return replacement, original
+
+
 def exercise(path, args, report):
-    profile = "z" + hashlib.sha256(args.pair.encode()).hexdigest()[:8]
     probe = Meter(args.surcharge)
     prompts = VARIANTS.get(args.variant, Prompts())
     with service(path, "host", probe, True, role=prompts.role, template=None,
@@ -121,7 +131,8 @@ def exercise(path, args, report):
         api("brain/discovery-control", action="resume")
         for n in range(1, 26):
             key = f"job{n:02}"
-            job = observe(api, probe, key, profile, n, workspace, None, task=prompts.task)
+            profile, old = profiles(args.pair, args.switch_after, n)
+            job = observe(api, probe, key, profile, n, workspace, old, task=prompts.task)
             report["jobs"].append(job)
             time.sleep(30)
             job["usedTokens"] = api("brain/budget")["usedTokens"]
@@ -178,11 +189,15 @@ elif __name__ == "__main__":
     parser.add_argument("--pair", required=True)
     parser.add_argument("--surcharge", type=int, choices=[0, 1000000], required=True)
     parser.add_argument("--variant", choices=VARIANTS)
+    parser.add_argument("--switch-after", type=int, choices=range(1, 25), metavar="JOB",
+                        help="Change the required profile after JOB without resetting memory.")
     args = parser.parse_args()
     if args.variant and args.surcharge:
         parser.error("Prompt comparisons require --surcharge 0")
     MODEL.model = args.model
     report = dict(model=args.model, surcharge=args.surcharge, jobs=[], **settings(MODEL))
+    if args.switch_after is not None:
+        report["switchAfter"] = args.switch_after
     if args.variant:
         report["variant"] = args.variant
     try:
