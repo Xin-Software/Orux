@@ -78,7 +78,41 @@ def check(path, surcharge):
     assert sum(t["inputs"] + t["outputs"] for t in totals(path)) == 224 + 2 * surcharge
 
 
+class CueProbe(ReceiptProbe):
+    def answer(self, request, turn, replies):
+        if turn["stage"] == "discovery" and "encode" not in replies:
+            self.local.usage = dict(input_tokens=10, output_tokens=6)
+            return call("encode", name="orux.cue", version=1, payload=dict(
+                associations=["Zephyr package"], scope="Zephyr",
+                cue="Profile z123 succeeded after automatic selection failed."))
+        return super().answer(request, turn, replies)
+
+
+def check_citation(path):
+    probe = CueProbe(0)
+    with service(path, "host", probe, True, role=SHARED, template=None,
+                 window=32768, policy=POLICY) as (api, directory):
+        api("brain/discovery-install")
+        observe(api, probe, "work", "z123", 1, directory, None)
+        api("brain/discovery-control", action="resume")
+        until(lambda: api("brain/discovery")["items"][0]["state"] == "done")
+    with service(path, "host", probe, False, role=SHARED, template=None,
+                 window=32768, policy=POLICY) as (api, directory):
+        api("brain/discovery-control", action="pause")
+        observe(api, probe, "success", "z123", 2, directory, None)
+        metadata = probe.metadata["success"]
+        assert metadata["similar"] is None
+        cue, = metadata["reminders"]
+        assert "z123" in cue["cue"]
+        sample = cue["citedExperience"]
+        assert sample["experiences"] == 1 and sample["commandSuccessRate"] == 0.5
+        assert sample["meanInputTokens"] == 40 and sample["meanOutputTokens"] == 24
+        assert sample.get("timeVariation") is None
+
+
 if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        check_citation(Path(folder))
     for extra in (0, 1_000_000):
         with tempfile.TemporaryDirectory() as folder:
             check(Path(folder), extra)

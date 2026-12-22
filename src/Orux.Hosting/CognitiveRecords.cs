@@ -48,17 +48,25 @@ internal sealed partial class RecordOperations
         ).Select(pair => pair.Key).ToList())
             view.Remove(key);
         if (kind == "operator")
-        {
-            if (store.Opportunities(item) is { } evidence)
-                view["opportunities"] = JsonSerializer.SerializeToNode(
-                    evidence,
-                    JsonSerializerOptions.Web
-                );
-            AddReminders(view, item, situation);
-            if (settings.HistoryLimit > 0 && !view.ContainsKey("reminders"))
-                AddComparison(view, item, item.Text, compact: true);
-        }
+            AddExperience(view, item, situation, settings);
         return view.ToJsonString();
+    }
+
+    private void AddExperience(
+        JsonObject view,
+        BrainReceipt item,
+        string situation,
+        BrainSettings settings
+    )
+    {
+        if (store.Opportunities(item) is { } evidence)
+            view["opportunities"] = JsonSerializer.SerializeToNode(
+                evidence,
+                JsonSerializerOptions.Web
+            );
+        AddReminders(view, item, situation);
+        if (settings.HistoryLimit > 0 && !view.ContainsKey("reminders"))
+            AddComparison(view, item, item.Text, compact: true);
     }
 
     private string Investigate(BrainReceipt item, JsonObject request)
