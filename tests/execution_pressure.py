@@ -316,15 +316,17 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("--long-build", action="store_true")
-    if parser.parse_args().long_build:
+    parser.add_argument("--host-only", action="store_true")
+    args = parser.parse_args()
+    if args.long_build:
         with tempfile.TemporaryDirectory() as folder:
             long_build(Path(folder))
         raise SystemExit(0)
-    for profile in ("host", "sandbox"):
+    for profile in (("host",) if args.host_only else ("host", "sandbox")):
         with tempfile.TemporaryDirectory() as folder:
             interrupted(Path(folder), profile)
     for check in (judgement, rejected_batch, lambda p: development(p, "host"), limits, stuck,
                   progress, iterations,
-                  lambda p: development(p, "sandbox")):
+                  *((lambda p: development(p, "sandbox"),) if not args.host_only else ())):
         with tempfile.TemporaryDirectory() as folder:
             check(Path(folder))

@@ -54,8 +54,21 @@ internal static class BrainContext
 
     // A provider can reuse a call ID in a later response. Context identities must
     // be unique throughout the transcript. The response itself was validated first.
-    internal static void Correlate(JsonElement prior, IReadOnlyList<ChatMessage> response)
+    internal static void Correlate(
+        ActivityExecutionContext c,
+        WorkflowRow row,
+        IReadOnlyList<ChatMessage> response
+    )
     {
+        if (row.Kind != "Custom Agent"
+            || c.GetRequiredService<IResourceUse>() is not IBrainGuidance guidance
+            || guidance.InstructionsFor(c.ExecutionRunId()) == null)
+            return;
+        int calls = response.Sum(m => m.Contents.OfType<FunctionCallContent>().Count());
+        if (calls == 0)
+            return;
+        guidance.RequireToolCapacity(c.ExecutionRunId(), calls);
+        JsonElement prior = WorkflowValues.WorkingContext(c, row.Id);
         HashSet<string> used = prior.GetProperty("messages").EnumerateArray()
             .SelectMany(m => m.GetProperty("content").EnumerateArray())
             .Where(p => p.GetProperty("kind").GetString() == "call")
@@ -73,8 +86,15 @@ internal static class BrainContext
             }
     }
 
-    internal static async Task<JsonElement> Inherit(ActivityExecutionContext c, JsonElement value)
+    internal static async Task<JsonElement> Initial(
+        ActivityExecutionContext c,
+        WorkflowRow row,
+        string input
+    )
     {
+        JsonElement value = JsonSerializer.Deserialize<JsonElement>(input);
+        if (ModelTools.Shell(c, row) == null || !c.GetServices<IEnvironmentFiles>().Any())
+            return value;
         Dictionary<string, string> files = await LoadText.ReadFiles(c, null);
         if (files.Count == 0)
             return value;

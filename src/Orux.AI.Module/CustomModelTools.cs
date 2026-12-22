@@ -158,6 +158,7 @@ public abstract partial class CustomModelActivity
             async () =>
             {
                 var content = new FunctionResultContent(CurrentCall(c).CallId, result);
+                ContextOrigins.Remember(c, content.CallId, receipt);
                 Append(c, [new(ChatRole.Tool, [content])]);
                 c.SetProperty("customToolIndex", c.GetProperty<int>("customToolIndex") + 1);
                 await ExecuteNextTool(c);

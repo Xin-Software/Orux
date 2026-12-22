@@ -80,6 +80,19 @@ public sealed partial class RunStore
             return FindInitiator(run) != null && TreeToolAdmissions(run) >= Limits.Tools;
     }
 
+    // Custom Agent dispatches calls serially. Reject an oversized proposal before
+    // executing its first effect. Admission still checks every individual call.
+    void IBrainGuidance.RequireToolCapacity(string run, int count)
+    {
+        lock (writer.Sync)
+        {
+            if (TreeToolAdmissions(run) + count <= Limits.Tools)
+                return;
+            accounting.SetReason(run, "tool_limit");
+            throw new InvalidOperationException("tool_limit");
+        }
+    }
+
     bool IBrainGuidance.RestrictedIntegration(string run)
     {
         lock (writer.Sync)

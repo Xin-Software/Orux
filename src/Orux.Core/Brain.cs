@@ -51,6 +51,7 @@ internal interface IBrainGuidance
     IRegisteredTool? ShellFor(string run);
     string? EffortFor(string run);
     bool ToolBudgetSpent(string run);
+    void RequireToolCapacity(string run, int count);
     bool RestrictedIntegration(string run);
     bool AllowsDelegation(string run);
 }

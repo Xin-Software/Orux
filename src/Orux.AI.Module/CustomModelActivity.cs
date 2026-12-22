@@ -12,7 +12,10 @@ namespace Orux.AI;
 /// <summary>Runs a custom model turn using the owning workflow context.</summary>
 public abstract partial class CustomModelActivity : DynamicModuleActivity
 {
-    private sealed record ResponseReceipt(JsonElement Context, string? FinishReason);
+    internal override ValueTask<OperationOutput> ExecuteOperation(
+        ActivityExecutionContext c,
+        string input
+    ) => CustomRequest.Execute(c, Row(c), input);
 
     /// <inheritdoc />
     protected override async ValueTask<bool> Defer(
@@ -21,11 +24,10 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
         string input
     )
     {
-        JsonElement initial = JsonSerializer.Deserialize<JsonElement>(input);
-        if (ModelTools.Shell(c, row) != null && c.GetServices<IEnvironmentFiles>().Any())
-            initial = await BrainContext.Inherit(c, initial);
+        JsonElement initial = await BrainContext.Initial(c, row, input);
         WorkflowValues.WorkingContext(c, row.Id, initial);
         c.SetProperty("customRound", 0);
+        ContextOrigins.Reset(c);
         c.SetProperty("contextRecorded", false);
         await BeforeRequest(c);
         return true;
@@ -131,13 +133,11 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
         }
         if (output.Outcome != "$custom-model")
             throw new InvalidDataException("invalid_custom_receipt");
-        ResponseReceipt receipt =
-            JsonSerializer.Deserialize<ResponseReceipt>(output.Value, WorkflowDesign.Json)!;
+        CustomResponse receipt =
+            JsonSerializer.Deserialize<CustomResponse>(output.Value, WorkflowDesign.Json)!;
         IReadOnlyList<ChatMessage> response =
             ContextMessages.Read(receipt.Context, forRequest: false);
-        if (c.GetRequiredService<IResourceUse>() is IBrainGuidance guidance
-            && guidance.InstructionsFor(c.ExecutionRunId()) != null)
-            BrainContext.Correlate(WorkflowValues.WorkingContext(c, row.Id), response);
+        BrainContext.Correlate(c, row, response);
         Append(c, response);
         FunctionCallContent[] calls =
             response.SelectMany(m => m.Contents).OfType<FunctionCallContent>().ToArray();

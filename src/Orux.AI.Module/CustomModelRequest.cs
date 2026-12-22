@@ -70,14 +70,16 @@ internal static class CustomTools
     }
 }
 
-public abstract partial class CustomModelActivity
+internal sealed record CustomResponse(JsonElement Context, string? FinishReason);
+
+internal static class CustomRequest
 {
-    internal override async ValueTask<OperationOutput> ExecuteOperation(
+    internal static async ValueTask<OperationOutput> Execute(
         ActivityExecutionContext c,
+        WorkflowRow row,
         string input
     )
     {
-        WorkflowRow row = Row(c);
         if (c.GetProperty<string>("customPhase") == "tool")
         {
             FunctionCallContent call =
@@ -103,11 +105,12 @@ public abstract partial class CustomModelActivity
         client.CompactHistory = false;
         List<AITool> tools = CustomTools.Declarations(c, row);
         List<ChatMessage> messages = ContextMessages.Request(input, row, tools);
+        ContextOrigins.Restore(c, messages);
         var options = new ChatOptions { Tools = tools };
         if (c.GetRequiredService<IResourceUse>() is IBrainGuidance guidance
             && guidance.InstructionsFor(c.ExecutionRunId()) is { } identity)
         {
-            client.CompactTools = row.Kind == "Custom Agent";
+            client.CompactTools = c.GetProperty<bool>("contextRecorded");
             ToolPressure.Apply(
                 guidance,
                 c.ExecutionRunId(),
@@ -129,7 +132,7 @@ public abstract partial class CustomModelActivity
         JsonElement reply = ContextMessages.Write(response.Messages);
         return new(
             JsonSerializer.Serialize(
-                new ResponseReceipt(reply, response.FinishReason?.Value),
+                new CustomResponse(reply, response.FinishReason?.Value),
                 WorkflowDesign.Json
             ),
             "$custom-model"
