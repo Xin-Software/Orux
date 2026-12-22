@@ -6,6 +6,8 @@ Start at Cylon `concept:engineering/overview` for the durable invariants and the
 
 See [execution environments and session state](architecture/execution-environments.md) and [capacity accounting](architecture/capacity.md).
 
+See the proposed [persistent memory and context architecture](architecture/brain-memory.md) for the brain design.
+
 ## Implemented architecture
 
 The base and AI executables each compose one local service. Both use the same HTTP and RPC host, Elsa runtime and application ledger. The AI executable adds the AI module. The server reopens the paired Elsa and Orux databases on restart.

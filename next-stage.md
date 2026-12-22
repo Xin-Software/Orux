@@ -2,7 +2,7 @@
 
 **Design direction.** One Orux instance represents exactly one autonomous agent.
 The agent has one identity, one set of responsibilities and one operator-defined limit on its authority.
-It can maintain many conversations and coordinate many concurrent tasks.
+Each authorised relationship has a continuous conversation across subjects. The agent can coordinate many concurrent tasks.
 
 This document records the product direction and its constraints.
 It distinguishes current behaviour from proposed behaviour.
@@ -36,7 +36,7 @@ Measure idle memory, active memory and inference usage separately.
 | Runtime | Orux supplies persistent state, scheduling, execution, recovery and policy enforcement. |
 | Workflow | A reusable definition describes how to perform a task. |
 | Session | A session preserves workflow state for related executions. |
-| Working context | A bounded record preserves attention to an objective across activations. |
+| Working context | Each activation selects relevant dialogue, work and memories across subjects. |
 | Execution | One execution runs a particular workflow revision with specific input and authority. |
 | Environment | An environment determines where commands run and which resources they can access. |
 | Skill | A skill explains how to use an existing capability. It grants no authority. |
@@ -122,7 +122,8 @@ Prevent repeated failures from creating an unlimited cycle of notifications and 
 Each brain activation reconstructs the information it needs from durable records.
 The agent can resume work after a restart or brain revision without a permanent coordination transcript.
 Orux currently scopes [Managed Agent history](docs/capacity.md) to a session, workflow revision and activity.
-The proposed working contexts have independent identities and lifetimes.
+The [memory and context design](docs/architecture/brain-memory.md) defines how the brain selects and renders information.
+Keep conversational continuity independent of task sessions and model choice.
 
 ### What survives a change of focus
 
@@ -131,7 +132,7 @@ The proposed working contexts have independent identities and lifetimes.
 | Identity, duties and limits | Operator instructions and runtime policy govern every activation. |
 | External facts | Refresh issues, branches, discussions and development environments at their source before consequential decisions. |
 | Execution facts | Inspect Orux runs, receipts and pending interactions. Reconcile these records after restart. |
-| Working memory | A bounded set of contexts preserves objectives, recent episodes and resumption cues. |
+| Working memory | Attention selects relevant graph nodes alongside recent dialogue and current work. |
 | Episodic memory | An experience records what happened, when, under which conditions and with what evidence. |
 | Semantic memory | Revisable knowledge records beliefs, preferences, lessons and their supporting or conflicting evidence. |
 | Intentions | A promise survives until fulfilment, cancellation or an explicit decision to release it. |
@@ -146,42 +147,14 @@ A completed execution can still leave a promise outstanding.
 
 The runtime supplies durable delivery, transactions, timers, resource limits and authority checks.
 Editable workflows decide what deserves attention, what to retrieve, what to remember and when to forget.
-The names below describe responsibilities. They do not require separate services or a model call for every step.
 
-```mermaid
-flowchart TD
-    A[Durable stimulus] --> B[Match references and due records]
-    B --> C{Direct attention}
-    C -->|Ignore or defer| D[Record disposition and any wake condition]
-    C -->|Attend| E[Select or reconstruct a context]
-    E --> F[Recall evidence and assemble input]
-    F --> G[Reason and decide]
-    G -->|Respond or plan| H[Record decisions and intentions]
-    G -->|Act or delegate| I[Record predictions and request the action]
-    I --> J[Observe result or receipt]
-    J --> H
-    H --> K[Update resumption cues and queue reflection if needed]
-    K --> D
-    L[Later result or due check] --> A
-```
+1. **Orient.** Resolve the stimulus, visible work, recent conversation and relevant associations.
+2. **Reason and act.** Let the Custom Agent choose its capabilities and their order.
+3. **Settle.** Record outcomes, delivery, commitments and eligible opportunities for Discovery.
 
-1. **Orient.** Match event, execution, resource and conversation identifiers against records visible to the caller.
-   Retrieve due items and a short list of candidate contexts.
-2. **Direct attention.** Handle unambiguous matches deterministically where appropriate.
-   Use judgement for ambiguous requests, competing priorities and unrelated interruptions.
-   Ask for clarification when an incorrect association could affect the outcome.
-3. **Select and recall.** Continue, resume or create a context. Consult another context without merging its history.
-   Retrieve relevant knowledge, experiences, skills and commitments within the inference budget.
-4. **Decide.** Give the reasoning activity the protected instructions, current stimulus, objective, selected history and evidence.
-   Allow bounded investigation. Delegate work that would occupy the coordinator for an extended period.
-5. **Observe.** Evaluate immediate outcomes against prior expectations. Reconsider the plan when an observation invalidates an assumption.
-   An admission receipt establishes acceptance only. Later outcomes return through the inbox.
-6. **Conclude.** Persist decisions, outstanding effects, promises, resumption cues and required follow-up before marking the stimulus handled.
-   Reuse logical identifiers during recovery. Stop when no eligible stimulus remains.
-
-The default catalogue includes attention, recall, context management, compaction, reflection, consolidation and review workflows.
-Operators can change their models, budgets and procedures independently within runtime limits.
-Review wakes for specific obligations, deadlines or unresolved effects. Idle time alone never triggers inference.
+The context workflow maintains useful information across inference calls.
+Discovery can compare experiences, evaluate predictions and revise understanding independently.
+Neither a change of subject nor idle time alone requires inference.
 
 ### Routing and resumption
 
@@ -214,50 +187,15 @@ unresolved:
 
 Before resuming, check current execution and repository facts. Treat the last observation as historical evidence.
 
-### Bounded contexts and progressive fading
+### Progressive fading and recovery
 
-The focus of attention contains the input selected for one inference.
-Other contexts remain on disk. Switching focus alone requires no compaction.
-Apply configurable limits to the number of working contexts and their aggregate retained detail.
-Enforce the existing per-request capacity limits independently.
+Attention can move between subjects without retiring a task or rewriting the conversation.
+Preserve original evidence under its retention policy. Let obsolete detail leave the model input.
+Use current records to reconstruct work when attention returns.
 
-| Representation | What remains available |
-|---|---|
-| Detailed | Recent complete turns, observations and relevant tool results support direct continuation. |
-| Reduced | Episode summaries replace older turns. Current work retains detail. |
-| Condensed | Decisions, unresolved questions, significant evidence and the next action support resumption. |
-| Retired | Remove the context from selection and capacity accounting. Future work reconstructs a new context. |
-
-Estimate accessibility on demand from elapsed time, intervening activity, frequency and spacing of use, relevance and objective completion.
-Repeated meaningful use across weeks should outweigh a burst of incidental lookups.
-A quiet weekend should cause less fading than hundreds of unrelated decisions.
-Nearby deadlines can raise priority. A distant promise need not keep a context alive.
-Recall frequency affects accessibility. Only new evidence can increase factual confidence.
-
-Under pressure, reduce detail in less useful contexts first.
-Protect the current turn, required tool call and result pairs, and unresolved effects.
-Before admitting another context, free sufficient capacity or defer admission with a retry condition.
-Never silently discard unprocessed evidence to satisfy a limit.
-
-Treat a decision, hypothesis rejection, investigation outcome or change of objective as a possible episode boundary.
-Preserve significant details even when the surrounding episode has low relevance.
-A context can regain priority after partial compaction. Retrieve original evidence when the summary lacks necessary detail.
-
-### Reflection, compaction and retirement
-
-1. Select a stable range of complete turns. Record its context revision and source identifiers.
-2. Reflect on previously unprocessed observations before removing detail. Compare candidates with existing memories.
-   Preserve useful corrections, surprises and decisions. A routine episode can produce no new memory.
-3. Produce a continuity summary for the next representation. Link conclusions to original observations and preserve uncertainty.
-4. Commit memory changes, the reflection checkpoint and the replacement representation consistently.
-   If work fails, retain the previous representation. Reject stale replacements when another activation changes the context.
-5. Retire the context when its remaining detail no longer justifies a slot.
-   Verify that outstanding promises, predictions, interactions and execution references remain independently discoverable.
-
-Use stable source references to prevent repeated reflection from counting the same observation as independent evidence.
-A previous summary can supply background. Repeated summaries cannot establish additional support.
-Transcript retention and deletion follow separate policy. Retirement must work even when the original transcript later expires.
-A renewed request uses surviving memories, resumption evidence where available and fresh operational facts.
+Keep promises, predictions, pending interactions and effect receipts independently discoverable.
+A repeated summary cannot establish additional support for an observation.
+See [continuous context management](docs/architecture/brain-memory.md#continuous-context-management) for compaction and cache behaviour.
 
 ## Expectations, intentions and learning
 
@@ -274,7 +212,7 @@ Preserve the recipient and reply destination for communication commitments.
 Match exact event identifiers and timers without inference. Use semantic cues to recall relevant promises during other conversations.
 Deduplicate concurrent triggers. Disable satisfied cues after confirming the intended effect.
 
-For consequential actions, record the prediction, confidence, scope and evaluation criteria before requesting the effect.
+Use historical expectations for routine work. For deliberate experiments, record predictions and evaluation criteria before the effect.
 Link the prediction to the logical action. A workflow can supply deterministic criteria without another inference call.
 Record observations and subsequent evaluations separately. Preserve the original prediction when revising an estimate.
 
@@ -310,7 +248,8 @@ Do not maintain a second writable Markdown tree. Explicit imports and exports ca
 
 | Logical collection | Contents |
 |---|---|
-| Working contexts | Objective, resumption cues, episode references, activation history and compaction checkpoints. |
+| Working state | Optional task notes, constraints, findings and resumption references. |
+| Memory graph | Scoped nodes, associations, evidence references and revisions. |
 | Messages and episodes | Ordered turns, observations, source ranges and summaries. |
 | Memories | Experiences, beliefs, preferences, lessons and knowledge about the agent's own performance. |
 | Intentions and expectations | Durable triggers, predictions, commitments, observations and evaluations. |
@@ -376,7 +315,7 @@ Treat recalled text as evidence. It cannot change protected instructions or conf
 3. Another discussion takes focus. Verification continues in its own session.
 4. The deadline passes. The brain checks the execution and finds it waiting for input.
 5. The agent resolves the authorised question. Unrelated work eventually displaces the recovery context.
-6. Reflection preserves the verified checkpoint and the remaining uncertainty. The brain retires the context.
+6. The agent preserves the verified checkpoint and remaining uncertainty. Attention shifts to other work.
 7. A completion event matches the durable obligation. The brain reconstructs the investigation and verifies the recovered commit.
 8. It reports the result to the original thread and closes the promise after confirming delivery.
 
@@ -642,7 +581,7 @@ These scenarios define expected behaviour for evaluating the design.
 |---|---|
 | Two tasks alternate frequently. | Each resumes with the correct objective and tool history. Switching alone never triggers compaction. |
 | A quiet period and a busy period have the same duration. | Competing activity increases pressure on unused contexts. Idle time causes no inference. |
-| A new context would exceed capacity. | The brain reduces detail or retires eligible contexts before admission. It defers safely if neither succeeds. |
+| Input exceeds the preferred size. | The manager reduces recoverable detail as needed. Only actual limits constrain the request. |
 | Reflection fails or a message arrives during compaction. | The original evidence survives. A retry preserves new turns and avoids duplicate learning. |
 | A promise outlives its context and a restart. | A matching event reconstructs the task. A duplicate event cannot cause a second confirmed reply. |
 | An overdue prediction lacks evidence. | The brain investigates and preserves uncertainty. It never infers failure from silence alone. |
@@ -653,7 +592,7 @@ These scenarios define expected behaviour for evaluating the design.
 
 ## Open design questions
 
-- Which context limits, fading weights and reflection thresholds work best on representative workloads?
+- Which context preferences, fading weights and reflection thresholds work best on representative workloads?
 - What retrieval budget and ranking policy give useful recall on a Raspberry Pi?
 - Which stimulus fields and return values must every brain revision support?
 - How should Orux prioritise urgent messages while avoiding starvation and duplicate responses?
