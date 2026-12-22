@@ -144,6 +144,34 @@ public sealed class ExecutionRecordTests : IDisposable
         Assert.Null(without.EvidenceValue("owner", next, "other", "output", "result").Value);
         Assert.Throws<ApiError>(() => without.ExpireEvidence("owner", next));
     }
+    /// <summary>Tracks declaration and identity changes without capture of prompt text.</summary>
+    [Fact]
+    public void PrefixChangesIncludeRemovedToolsAndRevisedSchemas()
+    {
+        using RunStore store = Store(false);
+        string run = Admit(store);
+        void Record(params PromptPart[] parts)
+        {
+            string id = store.Accounting.Reserve(run, 20, 10, prompt: parts);
+            Assert.True(store.Settle(run, id, 10, 5));
+        }
+
+        var first = new PromptPart("system", "Review");
+        var revised = new PromptPart("system", "Test");
+        var tool = new PromptPart("tool definition", "read", JsonSerializer.SerializeToElement(1));
+        Record(tool, first);
+        Record(tool, revised);
+        Record(tool with { Data = JsonSerializer.SerializeToElement(2) }, revised);
+        Record(revised);
+        var rows = store.ModelInvocations("owner", run).Items;
+        Assert.Null(rows[0].PrefixComparison);
+        Assert.Equal("identity", rows[1].PrefixComparison?.FirstChange);
+        Assert.True(rows[1].PrefixComparison?.CommonBytes > 0);
+        Assert.Equal("tools", rows[2].PrefixComparison?.FirstChange);
+        Assert.Equal("tools", rows[3].PrefixComparison?.FirstChange);
+        Assert.Equal(0L, rows[3].PrefixComparison?.CommonBytes);
+    }
+
     /// <summary>Verifies model evidence size limits, redaction, and separate accounting.</summary>
     [Fact]
     public void ModelEvidenceIsBoundedRedactedAndIndependentOfAccounting()

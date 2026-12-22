@@ -57,6 +57,9 @@ def exercise(root):
             attempts = coordinator["usage"]["attempts"]
             assert len(attempts) == 5
             assert not attempts[0].get("prefixComparison")
+            sizes = [a["sections"]["after"]["memory"] for a in attempts]
+            assert all(a < b for a, b in zip(sizes, sizes[1:])), sizes
+            assert all(a["sections"]["omittedBatches"] == 0 for a in attempts)
             for previous, current in zip(attempts, attempts[1:]):
                 comparison = current["prefixComparison"]
                 assert comparison["previous"] == previous["id"]
