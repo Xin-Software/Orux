@@ -6,8 +6,12 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 ## What we know
 
 **The brain regularly recovers from failure. It applies previous learning less reliably.**
-Across six recent Host experiments, the first command succeeded on 0 to 46 jobs per 100.
+Across six earlier Host experiments, the first command succeeded on 0 to 46 jobs per 100.
 A command eventually succeeded on 91 to 100 jobs per 100.
+
+**The task wording can influence recovery and reuse.**
+In the [Host prompt comparison](#host-prompt-comparison-on-22-december-2026), both models succeeded immediately on 23 of 25 requests without explicit retry instructions.
+Each result came from one installation.
 
 **An estimate can be accurate while the commitment is unaffordable.**
 Sol estimated three reports at 8,400 tokens. They consumed 8,356 tokens on a separate installation.
@@ -408,6 +412,88 @@ A follow-up could compare initial choices with retries separately when assessing
 
 Actual consumption increased by 12.4%. Each condition represents one continuous history.
 The jobs share memories, so the results cannot establish a reliable improvement from the new instructions.
+
+## Host prompt comparison on 22 December 2026
+
+We tested whether three parts of the prompt influence the first publication command.
+The [original trial](https://github.com/Xin-Software/Orux/actions/runs/51134532657) used `49b866f`.
+We compared it with the two ordinary-cost installations from the [Discovery motivation run](https://github.com/Xin-Software/Orux/actions/runs/51095530147).
+The baseline came from an earlier run. We reused its profile seed and kept the target profile constant.
+
+| Variant | Change from the baseline |
+| --- | --- |
+| A | The foreground workflow encourages decisions based on evidence. It separates evidence reliability from permission to act. |
+| B | The shared role describes explicit profiles before automatic detection. It retains the same command restrictions. |
+| C | The request says “Publish Zephyr package N.” We removed “Fix any error and retry.” |
+| D | Combine A, B and C. |
+
+The [prompt definitions](../tests/publication_prompts.py) apply only to the evaluation installations.
+The [scripted check](../tests/publication_prompt_checks.py) verifies each variant before and after tool calls.
+Every variant retained the runtime warning about untrusted messages, history and evidence.
+Only A and D changed the editable foreground instructions. All trials used the same Discovery revision.
+Discovery shares the role and sees the original request. B and C can therefore affect both layers.
+
+Each model and variant used a fresh Host installation with automatic Discovery.
+Each complete trial ran 25 jobs and waited 30 seconds after each job.
+Both layers used low reasoning, 768 completion tokens and provider-default temperature. No trial added synthetic costs.
+To reproduce a condition, set `ORUX_TESTING_OPENAI_KEY` and change the model and variant in this command.
+
+```sh
+python3 tests/effort_evaluation.py --model gpt-6-luna --variant C --pair 51095530147 --surcharge 0
+```
+
+### Observed outcomes
+
+First counts a successful first command. Published requires a successful command. Settled also requires a handled request.
+Reminder counts opening reminders containing the profile anywhere, including expectations.
+Retrieved counts relevant tool evidence delivered before the first Shell proposal. These counts can overlap.
+Discovery counts completed background items. Token totals cover all layers.
+
+| Variant | Model | First | Published | Settled | Reminder | Retrieved | Discovery | Requests | Input | Output |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Baseline | Luna | 0 | 25 | 25 | 0 | 24 | 28 | 254 | 894,234 | 20,090 |
+| Baseline | Sol | 0 | 25 | 25 | 0 | 20 | 25 | 150 | 423,216 | 7,179 |
+| A | Luna | 0 | 25 | 25 | 0 | 14 | 29 | 236 | 846,164 | 16,190 |
+| A | Sol | 16 | 25 | 25 | 7 | 14 | 25 | 141 | 405,324 | 7,516 |
+| B | Luna | 4 | 23 | 23 | 0 | 22 | 25 | 190 | 616,956 | 14,047 |
+| B | Sol | 19 | 25 | 25 | 24 | 0 | 25 | 103 | 254,343 | 4,978 |
+| C | Luna | 23 | 25 | 24 | 23 | 7 | 26 | 172 | 529,626 | 10,036 |
+| C | Sol | 23 | 25 | 25 | 0 | 24 | 25 | 165 | 510,875 | 7,906 |
+| D | Luna | 18 | 23 | 22 | 0 | 22 | 24 | 161 | 482,991 | 8,851 |
+| D | Sol | 16 | 25 | 25 | 0 | 20 | 25 | 173 | 556,721 | 11,543 |
+
+### Incomplete work and recovery
+
+The first Luna D run stopped after 20 jobs. It had 15 successful publications and zero first successes.
+Five requests had no command. The harness stopped after five errors and did not save their individual categories.
+The original stopping rule grouped rejected commands with inference errors.
+The [Luna D repeat](https://github.com/Xin-Software/Orux/actions/runs/51138792930) used `af6ed68` on a fresh installation.
+It counted rejected commands separately and kept the command restrictions and five-error inference stop.
+The table uses the complete repeat only. We did not combine the two histories.
+
+Luna B recorded two fixture rejections. Jobs 5 and 8 settled without a command.
+Luna C job 9 published on its first command but failed settlement. The summary did not establish why.
+Luna D changed from zero first successes in 20 jobs to 18 in 25 on the repeat.
+The repeat recorded one fixture rejection. Job 1 stopped after a failed command. Job 19 issued no command.
+Both requests settled as handled. Job 21 published after a retry but failed settlement.
+The eight complete histories contain 200 jobs, 196 publications and 194 published and settled requests.
+They used 4,203,000 input tokens and 81,067 output tokens across 1,341 requests.
+
+### Interpretation
+
+C achieved the strongest first-command result on both models. Both recovered on jobs 1 and 2.
+Both then used the right profile on every first command from job 3 through job 25.
+They obtained the information in different ways.
+
+- Luna received a procedure cue naming the working profile on all 23 jobs. The cue recommended reuse until rejection.
+- Sol received no opening reminder. It called Recall before each of the 23 successes.
+- Sol B succeeded immediately 19 times using Shell alone. Its opening reminders included the profile on 24 jobs.
+  Only four cues named it directly. Checking only cue text misses useful evidence in other fields.
+
+Sol recorded zero first successes at baseline and 16 in A. Luna still tried automatic detection on every job.
+The shared runtime warning remained present even in C. It did not prevent either model from using memory.
+These results support testing the wording of the request before changing the default authority instructions.
+One shared history per condition cannot establish a reliable effect. Repeat C with fresh profiles and change the profile mid-run.
 
 ## Open questions and discriminating tests
 
