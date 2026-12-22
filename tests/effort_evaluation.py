@@ -15,7 +15,7 @@ from brain_profile_evaluation import MODEL, decide
 from brain_evaluation import settings
 from full_brain import history, observe, reviews
 from learning_loop import service
-from procedural_learning import SHARED
+from publication_prompts import Prompts, VARIANTS
 
 POLICY = dict(weekly=dict(operatingTokens=60_000_000, models=[
     dict(provider="openai", model="check", inputBound=8_100_000, outputBound=8192)]))
@@ -103,15 +103,17 @@ def totals(path):
 def exercise(path, args, report):
     profile = "z" + hashlib.sha256(args.pair.encode()).hexdigest()[:8]
     probe = Meter(args.surcharge)
-    with service(path, "host", probe, True, role=SHARED, template=None,
+    prompts = VARIANTS.get(args.variant, Prompts())
+    with service(path, "host", probe, True, role=prompts.role, template=None,
                  window=32768, policy=POLICY) as (api, workspace):
+        prompts.configure(api)
         report["version"] = api("brain/status")["version"]
         discovery = api("brain/discovery-install", hourly=1000)
         report.update(intake=discovery["intake"], discoveryVersion=discovery["version"])
         api("brain/discovery-control", action="resume")
         for n in range(1, 26):
             key = f"job{n:02}"
-            job = observe(api, probe, key, profile, n, workspace, None)
+            job = observe(api, probe, key, profile, n, workspace, None, task=prompts.task)
             report["jobs"].append(job)
             time.sleep(30)
             job["usedTokens"] = api("brain/budget")["usedTokens"]
@@ -168,9 +170,14 @@ elif __name__ == "__main__":
     parser.add_argument("--model", required=True, choices=["gpt-6-luna", "gpt-6-sol"])
     parser.add_argument("--pair", required=True)
     parser.add_argument("--surcharge", type=int, choices=[0, 1000000], required=True)
+    parser.add_argument("--variant", choices=VARIANTS)
     args = parser.parse_args()
+    if args.variant and args.surcharge:
+        parser.error("Prompt comparisons require --surcharge 0")
     MODEL.model = args.model
     report = dict(model=args.model, surcharge=args.surcharge, jobs=[], **settings(MODEL))
+    if args.variant:
+        report["variant"] = args.variant
     try:
         with tempfile.TemporaryDirectory() as folder:
             exercise(Path(folder), args, report)

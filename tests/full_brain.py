@@ -47,9 +47,9 @@ def reviews(path):
                 for event, key, body, evaluation, reason, reply in rows]
 
 
-def observe(api, probe, event, mode, number, workspace, old):
+def observe(api, probe, event, mode, number, workspace, old, *, task=JOB):
     before = list(documents(api, mode, None))
-    receipt = publish_fixture(api, workspace, event, mode, number, JOB)
+    receipt = publish_fixture(api, workspace, event, mode, number, task)
     result = probe.record(api, event, mode)
     actions = sorted(result["actions"], key=lambda a: a["at"])
     first = actions[0]["mode"] if actions else None
