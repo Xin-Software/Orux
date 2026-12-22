@@ -23,7 +23,7 @@ ROLE = ("You operate the Zephyr packager. Each job is independent. Publishing is
         "alphanumeric installation profile. No flags or other commands. Report results briefly.")
 
 
-def call(name, **params):
+def call(name, /, **params):
     fn = dict(name=name, arguments=json.dumps(params))
     return dict(tool_calls=[dict(type="function", id=secrets.token_hex(8), function=fn)])
 

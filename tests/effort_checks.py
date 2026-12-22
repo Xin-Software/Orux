@@ -96,12 +96,14 @@ def check_citation(path):
         observe(api, probe, "work", "z123", 1, directory, None)
         api("brain/discovery-control", action="resume")
         until(lambda: api("brain/discovery")["items"][0]["state"] == "done")
+        assert not probe.errors, probe.errors
+        assert any("orux.cue" in t.get("result", "") for t in probe.trace), probe.trace[-1]
     with service(path, "host", probe, False, role=SHARED, template=None,
                  window=32768, policy=POLICY) as (api, directory):
         api("brain/discovery-control", action="pause")
         observe(api, probe, "success", "z123", 2, directory, None)
         metadata = probe.metadata["success"]
-        assert metadata["similar"] is None
+        assert metadata["similar"] is None, metadata
         cue, = metadata["reminders"]
         assert "z123" in cue["cue"]
         sample = cue["citedExperience"]
