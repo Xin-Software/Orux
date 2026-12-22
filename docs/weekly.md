@@ -1,9 +1,9 @@
 # Share a weekly inference allowance
 
-The operator sets one allowance for the Orux installation. The agent chooses how to spend it.
+The operator can set an allowance for the Orux installation.
 Foreground work and Discovery compete for the same remaining tokens and money.
-Both workflows can call **Budget** without granting access to configuration or credentials.
-The runtime never requires this call before an action.
+The default workflows use **Progress** to inspect effort without weekly balances or reset times.
+Operators can explicitly add **Budget** to expose that information. Execution controls apply independently.
 
 ## Choose when work must stop
 
@@ -98,7 +98,7 @@ Earlier unpriced admissions in the current week prevent enabling a reliable GBP 
 
 Without a weekly policy, existing installations retain their previous limits.
 Adoption raises only omitted execution counts. Keep explicit values to retain tighter controls.
-Existing published workflows retain their pins. Follow [template adoption](brain.md#upgrade-or-roll-back) to add Budget.
+Existing published workflows retain their pins. Follow [template adoption](brain.md#upgrade-or-roll-back) to adopt Progress.
 Review and publish Discovery separately. You can add the pinned Budget workflow in the designer.
 Leave Discovery paused or keep its hourly throttle if required. A zero throttle blocks new background requests.
 The operator can remove the throttle explicitly. No layer has a fixed spending share.

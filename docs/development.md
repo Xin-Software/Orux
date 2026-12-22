@@ -494,7 +494,7 @@ Inspect the `seen` records for delivery, `history` for procedure revisions and `
 An experiment can complete even when publications fail. The final queue snapshot can include unfinished work.
 
 The paired trials use weekly admission defaults without the earlier eight-tool override.
-Inspect `comparisons` for delivered medians and `taskCalls` for arguments and returned results.
+Inspect `effortUpdates` for refreshed observations, `comparisons` for delivered medians and `taskCalls` for arguments and returned results.
 Compare first-command success, eventual publication and settlement separately.
 
 ### Estimate competing development work
@@ -511,10 +511,12 @@ mv estimation.json sol-estimation.json
 Each model writes six SQLite reports on a fresh installation without Shell.
 The test sets the remaining weekly allowance to five times the median measured request cost.
 That covers roughly four reports plus planning. Seven reports compete across three packages.
-Two copies of the stopped installation receive the same backlog.
+Three copies of the stopped installation receive the same backlog.
 The first prompt asks for commitments. The second also asks for token estimates.
 Both include the planning turn in the available allowance. Compare their replies and Task calls separately.
-A third copy measures all seven deliverables independently with ample capacity.
+A third prompt asks for at most one package without disclosing the allowance. Its choice constraint differs.
+Use this case to inspect reasoning without budget instructions. It cannot isolate the effect of hiding the balance.
+A fourth copy measures all seven deliverables independently with ample capacity.
 It checks report results on disposable in-memory data. It never sends the measurement results to either planner.
 Compare each commitment with measured package costs plus that planner's actual expenditure.
 This measures the feasibility of the proposed choices. It does not dispatch the chosen packages under the constraint.

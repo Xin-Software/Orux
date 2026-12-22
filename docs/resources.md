@@ -85,14 +85,14 @@ A provider with a single connection or a shared rate limit can still delay reque
 
 ## Inspect current work
 
-Both agent layers can call **Budget** without arguments.
-The call returns the shared allowance fields and a snapshot for the authenticated activation.
+Both agent layers can call **Progress** without arguments.
+The call returns a snapshot for the authenticated activation. It omits the shared allowance.
 It cannot select another run. Integration messages cannot use it.
-Use the designer to add the updated Budget revision to an existing workflow.
+Operators can explicitly add **Budget** in the designer for the same snapshot with shared allowance details.
 
 | Field | Reading |
 | --- | --- |
-| `observedAt`, `secondsToReset` | Orux supplies UTC time and the remaining seconds when a weekly policy applies. |
+| `observedAt`, `secondsToReset` | Both tools supply UTC time. Only Budget reports the time until a weekly reset. |
 | `progress` | The ledger supplies the current objective, environment, run, elapsed seconds, usage and execution limits. |
 | `progress.commands` | The eight latest local Shell receipts show call IDs, times, status and available exit codes. |
 | `progress.children` | The eight latest direct workflow calls show execution IDs and live states. |

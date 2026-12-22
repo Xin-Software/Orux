@@ -463,7 +463,7 @@ Use authorised delegation for independent work.
 With an operating allowance, an operator task can return a deferred disposition with a future UTC wake.
 Use a brief progress note as the reason. The next activation receives this note and bounded prior execution evidence.
 Review receipts before continuing. A deferral keeps the original objective and gives the worker time for other stimuli.
-Use `budget` to compare current usage with `progress.cumulative` across activations of this event or Discovery item.
+Use **Progress** to compare current usage with `progress.cumulative` across activations of this event or Discovery item.
 The totals include model requests, reported tokens, unsettled requests, shell commands and nonzero exits.
 Check `pressure.waitingOperators` before deciding whether to yield.
 At the end of the cumulative execution lease, Orux saves the deferral and checks the operating allowance again before resuming.
@@ -474,6 +474,17 @@ Operator cancellation remains available.
 When a managed brain request approaches its window, Orux can omit older turns and then earlier complete tool exchanges.
 The user input, system messages and newest batch stay together. An oversized indispensable batch can still prevent inference.
 Use Investigate to recover authorised evidence from retained receipts.
+
+### Compare effort with progress
+
+The supplied coordinator and Discovery use **Progress**. It reports work, command receipts, commitments and runtime load.
+The operator can set weekly admission limits independently. The supplied workflows receive no automatic weekly balance warning.
+A low balance does not shorten associative reminders. Explicit operator instructions and recovery evidence still apply.
+
+During tool use, the coordinator receives updated request counts and reported input and output tokens for this activation.
+Counts include child calls. Unsettled usage can change. Use Progress to inspect prior activations and command results.
+Compare new evidence, verification and outcomes with the effort spent. Harder work can justify more effort.
+Discovery can inspect recent investigations separately. Their topics and costs are examples, not equivalent workloads.
 
 ### Estimate and track an objective
 
@@ -490,7 +501,8 @@ Orux compares words in recent handled operator requests from the same execution 
 It scans up to 256 requests and samples up to 24 matches. It excludes the current request and unsettled usage.
 The summary includes implicit work even when the agent did not create a task. It contains no earlier messages.
 Disable recall to omit these comparisons. A match does not prove the workloads are equivalent.
-Medians cover foreground work and descendants. A nonzero exit can be an informative probe.
+Medians cover foreground work and descendants. Compare input, output, requests, commands and elapsed time separately.
+The median total can differ from the sum of the input and output medians. A nonzero exit can be an informative probe.
 A handled request does not guarantee delivery. Compare costs with actual outcomes before changing a procedure.
 Use an ID alone to read one task. Reads do not charge the current request to that task.
 
@@ -544,8 +556,8 @@ Do not add it to the work total. Do not sum shared investigations across episode
 Use the installation ledger for actual budget decisions.
 
 The coordinator can receive `procedureEffort` with reminders when space permits.
-Budget exposes the same comparison under `progress.procedureEffort` after presentation or recall.
+Progress exposes the same comparison under `progress.procedureEffort` after presentation or recall.
 Each sample describes a retained experience cited by a visible procedure in the same execution profile.
 The comparison includes up to three recent samples. A citation does not prove that the procedure ran.
 Consider likely recurrence, uncertainty, effort and risk before changing a procedure or investigating further.
-Review the coordinator, Budget and Discovery templates before adopting the new instructions.
+Review the coordinator, Progress and Discovery templates before adopting the new instructions.

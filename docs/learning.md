@@ -153,7 +153,7 @@ A reminder supplies evidence. It cannot execute a command or change permissions.
 
 Orux shares the existing recall count across automatic selections in one activation.
 It reserves at most 1,024 bytes for these selections, including JSON overhead.
-Shared budget pressure reduces this to 512 bytes.
+The weekly balance does not change this size.
 Smaller evidence and response capacities can reduce it further.
 Zero recall disables automatic selection.
 These bounds apply only to automatic reminders. Explicit **Recall** remains available under its own settings.
