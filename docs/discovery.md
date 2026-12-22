@@ -10,10 +10,12 @@ An empty Discovery queue causes no model requests.
 
 ## Adopt Discovery
 
-Follow the [operator instructions](discovery-ui.md) to install, review and resume the workflow.
-An upgrade leaves Discovery unconfigured. A new installation also requires explicit adoption.
+The web client enables **Learn in the background** during [brain setup](operations.md#set-up-the-brain) by default.
+This starts automatic review with an hourly allowance of 24 model requests. Upgrades preserve the existing configuration.
+
+If you skipped background learning, follow the [operator instructions](discovery-ui.md) to install, review and resume the workflow.
 Installation publishes missing dependencies and pins the background workflow in a separate protected session.
-It leaves processing paused. Review the grants, models and instructions before enabling inference.
+Separate installation leaves processing paused. Review the grants, models and instructions before enabling inference.
 
 ![Review the background workflow and hourly limit.](images/discovery-limits.png)
 

@@ -22,6 +22,7 @@ export function discovery(brain, base, call, signal) {
   async function perform(fn) {
     if (busy || signal.aborted) return;
     busy = true;
+    get("intake").disabled = true;
     panel.setAttribute("aria-busy", "true");
     status.textContent = "";
     try {
@@ -31,6 +32,7 @@ export function discovery(brain, base, call, signal) {
       status.scrollIntoView({ block: "nearest" });
     } finally {
       panel.removeAttribute("aria-busy");
+      get("intake").disabled = false;
       busy = false;
     }
   }

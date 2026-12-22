@@ -276,6 +276,28 @@ def evaluation_integrity():
     assert not any(e["tool"] == "consolidate" for e in trace.trace)
 
 
+def onboarding(state):
+    from operator_memory import rejected
+
+    settings = dict(identity="Atlas", model="default", instructions="Coordinate reviews.")
+    with host(state, True) as api:
+        rejected("invalid_discovery", api, "brain/setup", discovery="false", **settings)
+        rejected("invalid_template", api, "brain/setup", discovery=True,
+                 template="sequential", **settings)
+        assert not api("brain/status")["configured"]
+        status = api("brain/setup", discovery=True, **settings)
+        learning = api("brain/discovery")
+        assert status["workflow"] == "orux-brain" and status["enabled"]
+        assert learning["workflow"] == "orux-discovery" and not learning["paused"]
+        assert learning["hourly"] == 24 and learning["intake"] == "automatic"
+        api("brain/discovery-control", action="pause")
+    with host(state, True) as api:
+        rejected("brain_already_configured", api, "brain/setup", discovery=True, **settings)
+        assert api("brain/status")["version"] == status["version"]
+        assert api("brain/discovery")["version"] == learning["version"]
+        assert api("brain/discovery")["paused"]
+
+
 def restricted_discovery(state):
     from operator_memory import rejected
     from workflow_invocation import caller, row, route, typed_graph, ret
@@ -300,6 +322,7 @@ def restricted_discovery(state):
 
 if __name__ == "__main__":
     evaluation_integrity()
-    for test in (exercise, choices, interrupted_setup, settlement, pending, tool_budget, restricted_discovery):
+    for test in (exercise, choices, interrupted_setup, onboarding, settlement, pending,
+                 tool_budget, restricted_discovery):
         with tempfile.TemporaryDirectory() as folder:
             test(Path(folder))

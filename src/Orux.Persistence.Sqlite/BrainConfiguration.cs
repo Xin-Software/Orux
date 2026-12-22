@@ -300,7 +300,7 @@ public sealed partial class RunStore
                 );
                 if (discovery is { } learning)
                 {
-                    SaveDiscovery(learning.Workflow, learning.Version, 24, "automatic", false);
+                    SaveDiscovery(learning.Workflow, learning.Version, -1, null, paused: false);
                     writer.AfterCommit(() => discoveryReady.TrySetResult());
                 }
                 return saved;

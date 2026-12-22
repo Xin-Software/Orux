@@ -28,17 +28,21 @@ You can continue to use existing sessions independently.
 
 1. [Connect a model provider](first-ai-conversation.md#connect-a-model-provider).
 2. Open **Brain**.
-3. Choose **Callable workflows** and enter an identity and instructions.
-4. Enter your provider ID and model name.
-5. Set the maximum number of recent turns and recalled memories for each message.
-6. Select an [execution profile](environments.md#brain-execution-profiles).
-7. Check the account, directory, tools and network access.
+3. Enter the agent’s identity and instructions. Describe its role and responsibilities.
+4. Select a model that supports tool calls. Enter the provider ID if you use a specific connection.
+5. Review **Learn in the background**. The default allows up to 24 additional model requests per hour. Provider charges can apply.
+6. If necessary, change the history and recall limits under **Advanced memory settings**.
+7. Review the [execution profile](environments.md#brain-execution-profiles), account, directory, tools and network access.
 8. Select **Set up brain**.
 
-![An operator configures Atlas with a test provider, six recent turns and three memories.](images/brain-setup.png)
+![An operator configures Atlas with background learning enabled.](images/brain-setup.png)
 
-Setup publishes the **orux-brain** workflow.
-The callable template also publishes the [cognitive library](brain.md#edit-the-strategies).
+Orux provides one editable brain. Setup publishes **orux-brain** and its [cognitive workflows](brain.md#edit-the-strategies).
+With background learning enabled, setup also starts [Discovery](discovery-ui.md) with automatic intake.
+Open **Brain** and expand **Discovery** to pause learning or change the hourly limit.
+If you clear the checkbox, you can install Discovery later. Upgrades preserve existing settings.
+If the server predates combined setup, install Discovery separately.
+
 For new brains the web client selects **Host** when policy and prerequisites allow it.
 Otherwise it selects **No environment**.
 To change the selection, open **Workflow and recovery**.

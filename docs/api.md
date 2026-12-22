@@ -33,7 +33,7 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | brain/resources | Optional eventId, itemId, runId, layer and cursor | [Direct execution usage and recall attribution](resources.md) |
 | brain/permits | Optional offset | Up to eight permits with workflow, version, environment, revision and expiresAt |
 | brain/permit | workflow, version, enabled, optional environment and expiresAt | Grant or revoke [delegation](environments.md#delegate-from-shell). Returns brain, workflow, version, environment, expiresAt and enabled. |
-| brain/setup | identity, instructions, model, optional provider, historyLimit, recallLimit, profile (defaults to `none`), template (`callable` by default or `sequential`) | [Brain configuration](operations.md#set-up-the-brain) |
+| brain/setup | identity, instructions, model, optional provider, historyLimit, recallLimit, profile (defaults to `none`), discovery (set to `true` to start background learning with the default brain), template (`callable` by default or legacy `sequential`) | [Brain configuration](operations.md#set-up-the-brain) |
 | brain/template | optional install (boolean, defaults to false) or capability name | [Coordinator design](brain.md#upgrade-or-roll-back) with pinned library revisions. Set install to true to publish missing dependencies. |
 | brain/authority | version, optional grantId | [Bind or clear publication authority](managed-publication.md#let-the-brain-improve-a-procedure) for the active brain version. |
 | brain/activate | workflow, version | Active revision and recovery targets |

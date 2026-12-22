@@ -322,6 +322,7 @@ def check_discovery(page, api, screenshots):
 
     panel.locator(":scope > summary").click()
     expect(panel.locator("[data-install]")).to_be_hidden()
+    expect(panel.locator("[data-state]")).to_contain_text("Enabled · 24 requests per hour")
     assert not api("brain/discovery")["paused"]
     click("Pause Discovery")
     expect(panel.locator("[data-state]")).to_contain_text("Paused")
@@ -332,6 +333,7 @@ def check_discovery(page, api, screenshots):
     until(lambda: api("brain/discovery")["intake"] == "agent")
     panel.get_by_label("Discovery intake").select_option("automatic")
     until(lambda: api("brain/discovery")["intake"] == "automatic")
+    expect(panel.get_by_label("Discovery intake")).to_be_enabled()
     panel.get_by_label("Requests per hour").fill("0")
     click("Apply limit")
     expect(panel.locator("[data-state]")).to_contain_text("0 requests")
@@ -431,6 +433,8 @@ def main():
         page.get_by_role("button", name="Save and connect").click()
         page.on("dialog", lambda dialog: dialog.accept())
         page.get_by_role("link", name="Brain", exact=True).click()
+        profile = page.get_by_label("Execution profile", exact=True)
+        available = [p["profile"] for p in api("brain/profiles") if p["available"]]
         if not args.callable and not args.discovery:
             # Exercise adoption from an existing installation.
             api("brain/setup", template="sequential", identity="Atlas", model="check",
@@ -449,8 +453,6 @@ def main():
             page.get_by_label("Identity", exact=True).fill("Atlas")
             page.get_by_label("Instructions", exact=True).fill("Coordinate incident reviews.")
             page.get_by_label("Model", exact=True).fill("check")
-            profile = page.get_by_label("Execution profile", exact=True)
-            available = [p["profile"] for p in api("brain/profiles") if p["available"]]
             expect(profile).to_have_value("host" if "host" in available else "none")
             if args.host_profile:
                 expect(profile).to_have_value("host")

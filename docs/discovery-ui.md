@@ -5,13 +5,16 @@ One agent uses a separate workflow to review background opportunities.
 Discovery can change personal knowledge. It cannot send user messages or run Shell commands.
 The foreground can continue when you pause Discovery.
 
-## Install and review
+If you kept **Learn in the background** selected during setup, Discovery is already active.
+Use **Pause Discovery** to stop new background work. Change the hourly allowance under **Workflow and limits**.
+
+## Install separately
 
 Select **Install Discovery** to publish the supplied workflow and any missing dependencies.
 Installation leaves the queue paused. New installations select **Automatic review**.
 Check **Discovery intake** under **Workflow and limits** before resuming.
 Choose **Agent decides** to require an explicit Interest from the foreground. Existing installations keep their selection.
-An existing installation needs explicit adoption before background requests can start.
+An upgrade preserves existing workflows and settings.
 
 ![The Discovery panel offers installation and resource inspection.](images/discovery-install.png)
 

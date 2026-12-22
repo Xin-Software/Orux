@@ -7,13 +7,14 @@ Two conversations can share a context. One conversation can cover several subjec
 
 ## Edit the strategies
 
-Choose **Callable workflows** in [brain setup](operations.md#set-up-the-brain).
+[Brain setup](operations.md#set-up-the-brain) supplies one editable brain.
 Setup publishes the coordinator and its [library](../src/Orux.Hosting/Cognition).
+Open **Workflow and recovery** and select **Open workflow designer** to customise the coordinator.
 Use a model that supports function calls.
 Allow the workflow IDs that use each model alias. Older coordinators can still require `evaluate`.
 Each inference workflow receives the configured provider grant and any required model alias grant.
 
-![The setup form separates the workflow template from the command profile.](images/brain-setup.png)
+![The setup form shows the background learning option and execution profile.](images/brain-setup.png)
 
 **Orient** reads trusted records. **Reason and act** can request tools repeatedly or reply immediately.
 **Settle** checks the response. The inbox commits the result to the original conversation.

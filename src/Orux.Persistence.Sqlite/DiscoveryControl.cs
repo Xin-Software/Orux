@@ -74,7 +74,7 @@ public sealed partial class RunStore
             throw new ApiError(422, "invalid_intake");
         if (hourly is < -1 or > 1000)
             throw new ApiError(422, "invalid_discovery_budget");
-        writer.Write(() => SaveDiscovery(workflow, version, hourly, intake, true));
+        writer.Write(() => SaveDiscovery(workflow, version, hourly, intake, paused: true));
         discoveryReady.TrySetResult();
         return DiscoveryStatus();
     }
