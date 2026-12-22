@@ -465,7 +465,7 @@ def opportunities(state):
         turn = json.loads(next(m["content"] for m in messages if m["role"] == "user"))
         if messages[-1]["role"] == "tool":
             results.append(json.loads(json.loads(messages[-1]["content"])["value"]))
-            return dict(content="Done")
+            return dict(role="assistant", content="Done")
         if turn["stage"] == "discovery":
             visits.append(turn)
             topic = turn["interest"]["topic"]
@@ -474,7 +474,7 @@ def opportunities(state):
             if tangent:
                 return call("interest", topic=tangent, motivation="Related protocol",
                             opportunity="Build friction")
-            return dict(content="Done")
+            return dict(role="assistant", content="Done")
         if turn["eventId"] in ("scratch", "drop"):
             return call("interest", topic="Old report", motivation=turn["message"],
                         priority="dormant" if turn["eventId"] == "drop" else "normal",

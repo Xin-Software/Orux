@@ -24,6 +24,32 @@ Use `consult` to inspect another subject without retaining the current turn ther
 
 ![The designer shows the coordinator with its callable workflows.](images/brain-callable.png)
 
+### Manage inference context
+
+Both the coordinator and Discovery use **Custom Agent** for **Reason and act**.
+Each activation starts with **Prepare context**. Edit that activity to change the initial instructions or input.
+The agent appends its responses and tool results to this Context.
+The **Context management workflow** receives it before the first model request and again after each tool batch.
+Its output replaces the working Context. There is no second conversation history.
+This affects the current activation only. **Attend**, **Compact** and **Retire** still manage persistent subjects.
+
+Both layers pin a revision of [Manage context](../src/Orux.Hosting/Cognition/manage-context.json).
+The supplied workflow returns its input unchanged. Orux handles this direct connection inline.
+It adds no model request, child execution or tool charge.
+Under capacity pressure, Orux can omit older complete exchanges from the request or checkpoint.
+A single oversized exchange can still exceed capacity.
+
+To change the policy, open `manage-context` in **Workflows**.
+For example, insert **Select Context** between the input and return activities.
+Return its Context and keep tool calls together with their results.
+Publish the workflow. Select the new revision under **Reason and act** in each layer that should use it.
+Publish and activate each changed parent. You can select different managers for the two layers.
+A custom transformation owns context reduction. Its output must fit the configured limits.
+Orux still supplies the agent identity and enforces tool permissions. Discovery has no Shell access.
+
+Existing installations keep their published revisions. Review the [upgrade instructions](#upgrade-or-roll-back)
+before adopting the new coordinator and Discovery.
+
 ### Replace reflection
 
 1. Open **Workflows**.
@@ -109,7 +135,7 @@ Compare **Reason and act** and the **Reflect** workflow with your current instru
 Adopt the new instructions explicitly to request pre-action forecasts and cross-subject comparisons.
 Approve delegated revisions separately for each newly activated brain.
 The revised template enables **Brain Shell** on **Reason and act**.
-You can also select that checkbox on a Managed Agent in your own draft.
+You can also select that checkbox on a Custom Agent or Managed Agent in your own draft.
 Review, publish and activate the revision before you [select a command profile](operations.md#set-up-the-brain).
 Leave **Conversation history** off.
 The workflow selects retained evidence explicitly.
@@ -224,7 +250,7 @@ The workflow never repeats the action to correct the answer.
 Inspect the validation output in execution details to diagnose a rejection.
 A second invalid answer fails the decision.
 
-Once the activation spends its tool allowance, the next Managed Agent request omits tools.
+Once the activation spends its tool allowance, the next model request omits tools.
 It can finish with an answer if inference capacity remains.
 Orux still checks the allowance at admission.
 

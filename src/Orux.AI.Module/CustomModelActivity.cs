@@ -48,7 +48,7 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
             Catalog catalog = c.GetRequiredService<Catalog>();
             if (manager.Revision != catalog.ToolRevision(manager.Binding))
                 throw new InvalidDataException("context_workflow_revision_changed");
-            if (BrainContext.PassThrough(c, catalog, manager))
+            if (BrainManager.PassThrough(c, catalog, manager))
             {
                 await Request(c);
                 return;
@@ -157,22 +157,7 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
             await Follow(c, row, result, ["done"]);
             return;
         }
-        // Check the entire batch before admitting even its first effect.
-        Catalog catalog = c.GetRequiredService<Catalog>();
-        var callableNames = (row.Tools ?? [])
-            .Select(
-                binding =>
-                    catalog.TryCallable(binding, out CallableWorkflow? target) ? target.Name : null
-            )
-            .ToHashSet();
-        foreach (FunctionCallContent call in calls)
-            Capacity.Check(
-                "tool arguments",
-                Capacity.Size(JsonSerializer.SerializeToElement(call.Arguments)),
-                callableNames.Contains(call.Name)
-                    ? Capacity.Current.EnvelopeBytes
-                    : Capacity.ToolArgumentBytes
-            );
+        CustomTools.CheckBatch(c, row, calls);
         // Only this settled, newly received response establishes actionable calls.
         // Historical calls in author-supplied Context are never scanned for execution.
         c.SetProperty("customCalls", JsonSerializer.Serialize(calls, WorkflowDesign.Json));

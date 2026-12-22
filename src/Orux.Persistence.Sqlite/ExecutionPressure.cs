@@ -38,6 +38,7 @@ public sealed partial class RunStore
                 """
                 SELECT block FROM activity_occurrences
                 WHERE run=$0 AND (status='faulted'
+                    OR (result_case='failure' AND behavior='produced')
                     OR json_extract(provenance,'$.refusal') IS NOT NULL)
                 ORDER BY rowid DESC LIMIT 1
                 """,

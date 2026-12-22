@@ -11,7 +11,8 @@ from discovery import until
 from workflow_invocation import host
 
 
-def exercise(root, commands, profile="host", window=65536, operating=None, timeout=40, **limits):
+def exercise(root, commands, profile="host", window=65536, operating=None, timeout=40,
+             checkpoint=None, **limits):
     work = root / "work"
     work.mkdir()
     policy = root / "limits.json"
@@ -34,6 +35,8 @@ def exercise(root, commands, profile="host", window=65536, operating=None, timeo
         return answer
 
     with provider(root, chat=chat, window=window) as (config, _):
+        if checkpoint:
+            config["ORUX_CONTEXT_BYTES"] = str(checkpoint)
         config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
                       Brain__HostDirectory=str(work), ORUX_LIMITS=str(policy))
         with host(root, True, configuration=config) as api:
@@ -192,7 +195,8 @@ def judgement(root):
 
 
 def iterations(root):
-    requests, results = exercise(root, [f"echo {i}" for i in range(65)], window=8192, operating=100)
+    requests, results = exercise(root, [f"echo {i}" for i in range(65)], window=8192,
+                                 checkpoint=16384, operating=100)
     for i, request in enumerate(requests):
         messages = request["messages"]
         assert "Fix, test and review." in str(messages)

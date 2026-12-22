@@ -31,6 +31,30 @@ internal static class CustomTools
         )
         : tool;
 
+    internal static void CheckBatch(
+        ActivityExecutionContext c,
+        WorkflowRow row,
+        FunctionCallContent[] calls
+    )
+    {
+        // Check the entire batch before admitting even its first effect.
+        Catalog catalog = c.GetRequiredService<Catalog>();
+        var callableNames = (row.Tools ?? [])
+            .Select(
+                binding =>
+                    catalog.TryCallable(binding, out CallableWorkflow? target) ? target.Name : null
+            )
+            .ToHashSet();
+        foreach (FunctionCallContent call in calls)
+            Capacity.Check(
+                "tool arguments",
+                Capacity.Size(JsonSerializer.SerializeToElement(call.Arguments)),
+                callableNames.Contains(call.Name)
+                    ? Capacity.Current.EnvelopeBytes
+                    : Capacity.ToolArgumentBytes
+            );
+    }
+
     internal static bool StageApproval(
         ActivityExecutionContext c,
         WorkflowRow row,
@@ -112,9 +136,7 @@ internal static class CustomRequest
         if (response.Messages.Count == 0
             || response.Messages.Any(m => m.Role != ChatRole.Assistant))
             throw ValueSchema.Error("response", "Expected assistant response messages.");
-        JsonElement reply = ContextMessages.Write(response.Messages);
-        BrainContext.Correlate(c, row, response.Messages.ToArray());
-        reply = ContextMessages.Write(response.Messages);
+        JsonElement reply = BrainContext.Correlate(c, row, response.Messages.ToArray());
         return new(
             JsonSerializer.Serialize(
                 new CustomResponse(reply, response.FinishReason?.Value),

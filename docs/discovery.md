@@ -8,6 +8,9 @@ The [foreground](brain.md) can answer an operator without waiting for Discovery.
 A routine response without retention, command receipts, a finding or an interest creates no background job.
 An empty Discovery queue causes no model requests.
 
+Discovery uses the same [editable context manager](brain.md#manage-inference-context) as the foreground by default.
+Each layer pins its own revision and starts with its own Context.
+
 ## Adopt Discovery
 
 The web client enables **Learn in the background** during [brain setup](operations.md#set-up-the-brain) by default.

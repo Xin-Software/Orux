@@ -44,7 +44,7 @@ Install `websocket-client` for Python integration tests. Select relevant checks 
 
 | Change | Focused checks |
 | --- | --- |
-| Coordinator or workflow wiring | `python3 tests/callable_brain.py` |
+| Coordinator or workflow wiring | `python3 tests/callable_brain.py` and `python3 tests/brain_context.py` |
 | Discovery and learning | `python3 tests/discovery.py` and `python3 tests/learning_loop.py --profile host` |
 | Effort, recall and estimation | `python3 tests/task_effort.py`, `python3 tests/effort_checks.py` and `python3 tests/estimation_checks.py` |
 | Operator limits or progress | `python3 tests/weekly.py`, `python3 tests/operating.py` and `python3 tests/brain_resources.py` |

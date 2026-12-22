@@ -7,7 +7,7 @@ using Orux.Workflows;
 
 namespace Orux.AI;
 
-internal static class BrainContext
+internal static class BrainManager
 {
     // The supplied manager is a wire. Do not allocate a child execution and copy
     // the transcript for each tool round. Edited graphs use ordinary durable calls.
@@ -53,6 +53,10 @@ internal static class BrainContext
             && source == $"ports.{input.Id}.{route.Id}";
     }
 
+}
+
+internal static class BrainContext
+{
     // A full checkpoint can fail before the next manager invocation. Only the
     // default pass-through policy permits automatic eviction at this boundary.
     internal static JsonElement Fit(
@@ -63,7 +67,9 @@ internal static class BrainContext
     {
         int limit = Capacity.Current.ContextBytes;
         int before = JsonMarshal.GetRawUtf8Value(combined).Length;
-        if (before <= limit || !c.GetProperty<bool>("contextRecorded"))
+        int count = combined.GetProperty("messages").GetArrayLength();
+        if (!c.GetProperty<bool>("contextRecorded")
+            || (before <= limit && count <= ContextContract.MaximumMessages))
             return combined;
         ChatMessage[] history = ContextMessages.Read(prior, forRequest: false).ToArray();
         JsonElement[] messages = combined.GetProperty("messages").EnumerateArray().ToArray();
@@ -74,10 +80,10 @@ internal static class BrainContext
             for (int i = exchange.Start.Value; i < exchange.End.Value; i++)
                 if (history[i].Role != ChatRole.System && omitted.Add(i))
                     bytes -= JsonMarshal.GetRawUtf8Value(messages[i]).Length + 1;
-            if (bytes <= limit)
+            if (bytes <= limit && count - omitted.Count <= ContextContract.MaximumMessages)
                 break;
         }
-        if (bytes > limit)
+        if (bytes > limit || count - omitted.Count > ContextContract.MaximumMessages)
             return combined;
         JsonElement reduced = JsonSerializer.SerializeToElement(
             new { messages = messages.Where((_, i) => !omitted.Contains(i)) }
@@ -93,19 +99,20 @@ internal static class BrainContext
 
     // A provider can reuse a call ID in a later response. Context identities must
     // be unique throughout the transcript. The response itself was validated first.
-    internal static void Correlate(
+    internal static JsonElement Correlate(
         ActivityExecutionContext c,
         WorkflowRow row,
         IReadOnlyList<ChatMessage> response
     )
     {
+        JsonElement reply = ContextMessages.Write(response);
         if (row.Kind != "Custom Agent"
             || c.GetRequiredService<IResourceUse>() is not IBrainGuidance guidance
             || guidance.InstructionsFor(c.ExecutionRunId()) == null)
-            return;
+            return reply;
         int calls = response.Sum(m => m.Contents.OfType<FunctionCallContent>().Count());
         if (calls == 0)
-            return;
+            return reply;
         guidance.RequireToolCapacity(c.ExecutionRunId(), calls);
         JsonElement prior = WorkflowValues.WorkingContext(c, row.Id);
         HashSet<string> used = prior.GetProperty("messages").EnumerateArray()
@@ -113,16 +120,19 @@ internal static class BrainContext
             .Where(p => p.GetProperty("kind").GetString() == "call")
             .Select(p => p.GetProperty("callId").GetString()!)
             .ToHashSet(StringComparer.Ordinal);
+        bool changed = false;
         foreach (ChatMessage message in response)
             for (int i = 0; i < message.Contents.Count; i++)
             {
                 if (message.Contents[i] is not FunctionCallContent call || used.Add(call.CallId))
                     continue;
+                changed = true;
                 string key = "orux_" + used.Count;
                 while (!used.Add(key))
                     key += "_";
                 message.Contents[i] = new FunctionCallContent(key, call.Name, call.Arguments);
             }
+        return changed ? ContextMessages.Write(response) : reply;
     }
 
     internal static async Task<JsonElement> Initial(
