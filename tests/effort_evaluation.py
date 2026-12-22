@@ -102,7 +102,8 @@ def exercise(path, args, report):
     with service(path, "host", probe, True, role=SHARED, template=None,
                  window=32768, policy=POLICY) as (api, workspace):
         report["version"] = api("brain/status")["version"]
-        api("brain/discovery-install", hourly=1000)
+        discovery = api("brain/discovery-install", hourly=1000)
+        report.update(intake=discovery["intake"], discoveryVersion=discovery["version"])
         api("brain/discovery-control", action="resume")
         for n in range(1, 26):
             key = f"job{n:02}"
@@ -115,8 +116,12 @@ def exercise(path, args, report):
                 break
             if len(probe.errors) >= 5:
                 raise RuntimeError("Repeated inference errors")
-        report["queue"] = Counter(q["state"] for q in api("brain/discovery")["items"])
+        report["overflow"] = api("brain/discovery")["overflow"]
     with sqlite3.connect((path / "state/orux.db").as_uri() + "?mode=ro", uri=True) as db:
+        report["items"] = [dict(id=i, origin=o, reason=r, state=s, attempts=n)
+                           for i, o, r, s, n in db.execute(
+                               "SELECT id,origin,reason,state,attempts FROM discovery_items ORDER BY rowid")]
+        report["queue"] = Counter(q["state"] for q in report["items"])
         report["assessments"] = [dict(origin=o, state=s, assessment=json.loads(a))
                                  for o, s, a in db.execute(
             "SELECT origin,state,interest FROM discovery_items WHERE interest IS NOT NULL")]

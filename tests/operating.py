@@ -42,13 +42,14 @@ def exercise(root):
             return call("attend", contextId="fixture")
         if len(calls) == 2:
             assert request["tools"]
-            assert "Activation effort so far: requests=1" in str(request["messages"])
+            assert "Activation effort so far:" not in str(request["messages"])
             return call("progress")
         if len(calls) == 3:
             value = json.loads(request["messages"][-1]["content"])["value"]
             assert "overdrawnTokens" not in json.loads(value)
+            assert json.loads(value)["progress"]["usage"]["calls"] == 2
             assert "allowance" not in str(request["messages"])
-            assert "Activation effort so far: requests=2" in str(request["messages"])
+            assert "Activation effort so far:" not in str(request["messages"])
         return dict(role="assistant", content="Done")
 
     with provider(root, chat=chat) as (base, _):

@@ -105,6 +105,8 @@ internal sealed partial class RecordOperations(
                     + view["message"];
                 AddReminders(view, item, situation);
                 AddEffort(view, item);
+                if ((string?)view["message"] is { } message)
+                    AddComparison(view, item, message);
                 return view.ToJsonString();
             }
         }

@@ -22,14 +22,18 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            if (!IsOperatorEvent(item.EventId) || !CanCompareEffort(item)
-                || RequireBrain().Settings.RecallLimit <= 0)
+            if (!CanCompareEffort(item) || RequireBrain().Settings.RecallLimit <= 0)
                 return null;
             HashSet<string> terms = EffortTerms(query);
             if (terms.Count == 0)
                 return null;
-            string profile = CommandProfile(item.RunId!) ?? "none";
-            Effort[] samples = RecentWork(item.EventId, profile)
+            bool discovery = IsDiscovery(item.EventId);
+            string? origin = discovery ? DiscoveryOrigin(item.EventId) : item.EventId;
+            if (origin == null)
+                return null;
+            string profile = discovery
+                ? OriginProfile(item.RunId!) : CommandProfile(item.RunId!) ?? "none";
+            Effort[] samples = RecentWork(origin, profile)
                 .Select(w => new { w.Event, Score = Similarity(terms, w.Text, search) })
                 .Where(w => w.Score > 0)
                 .OrderByDescending(w => w.Score)
@@ -48,7 +52,8 @@ public sealed partial class RunStore
         SELECT b.event,substr(b.message,1,1024)
         FROM brain_inbox b JOIN runs r ON r.id=b.run
         LEFT JOIN session_environments s ON s.session=r.session
-        WHERE b.event!=$0 AND instr(b.event,' ')=0 AND b.state='handled'
+        WHERE b.seq<(SELECT seq FROM brain_inbox WHERE event=$0)
+            AND instr(b.event,' ')=0 AND b.state='handled'
             AND coalesce(substr(s.environment,2),'none')=$1
         ORDER BY b.seq DESC LIMIT 256
         """,

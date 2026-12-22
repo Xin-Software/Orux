@@ -46,16 +46,18 @@ def check(root):
     with provider(root, chat=chat) as (config, _):
         with host(root, True, configuration=config) as api:
             api("brain/setup", model="check", identity="Atlas", instructions="Answer.")
+            assert api("brain/discovery-install", intake="agent")["intake"] == "agent"
             assert api("brain/discovery-install")["intake"] == "agent"
             send(api, "first", "a", "Handle the integration")
             send(api, "routine", "a", "Release bundle 1")
             assert not api("brain/discovery")["items"]
         with host(root, True, configuration=config) as api:
             send(api, "repeat", "new", "Release bundle 2")
-            comparable = observed["repeat_view"]["comparableEffort"]
-            assert comparable["requests"] == 1 and comparable["medianWorkTokens"] == 32
+            assert "comparableEffort" not in observed["repeat_view"]
             match, = json.loads(json.loads(observed["repeat"])["value"])
-            assert match["comparableEffort"] == comparable
+            comparable = match["comparableEffort"]
+            assert comparable["requests"] == 1 and comparable["medianWorkTokens"] == 32
+            assert comparable["medianInputTokens"] == 20 and comparable["medianOutputTokens"] == 12
             for key in ("missing", "mixed"):
                 send(api, key, "a", "Record an incomplete estimate")
                 assert "task_id_required" in observed[key], observed[key]

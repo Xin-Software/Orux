@@ -55,8 +55,6 @@ internal sealed partial class RecordOperations
                     JsonSerializerOptions.Web
                 );
             AddReminders(view, item, situation);
-            AddEffort(view, item);
-            AddComparison(view, item, situation);
         }
         return view.ToJsonString();
     }

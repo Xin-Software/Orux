@@ -160,7 +160,7 @@ public sealed partial class RunStore
             item.EventId
         ) != null)
             QueueEpisode(item.EventId);
-        else if (FailedCommand(item))
+        else if (HasCommand(item))
             OfferDiscovery(new(item.EventId, "experience", item.RunId!));
         writer.Exec(
             """
@@ -174,12 +174,13 @@ public sealed partial class RunStore
     }
 
     // Preserve the operational receipt without inventing a subject or retaining the dialogue.
-    private bool FailedCommand(BrainReceipt item) => writer.Scalar(
+    private bool HasCommand(BrainReceipt item, bool failedOnly = false) => writer.Scalar(
         """
         SELECT 1 FROM local_calls c JOIN process_results p ON p.call=c.id
-        WHERE c.run=$0 AND c.tool='shell' AND p.exit_code!=0 LIMIT 1
+        WHERE c.run=$0 AND c.tool='shell' AND (NOT $1 OR p.exit_code!=0) LIMIT 1
         """,
-        item.RunId
+        item.RunId,
+        failedOnly
     ) != null;
 
     // Combine up to four ordinary turns before admission. Never append to a claimed page.

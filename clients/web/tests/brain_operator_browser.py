@@ -326,8 +326,10 @@ def check_discovery(page, api, screenshots):
     click("Install Discovery")
     expect(panel.locator("[data-state]")).to_contain_text("Paused")
     version = api("brain/discovery")["version"]
-    assert api("brain/discovery")["intake"] == "agent"
+    assert api("brain/discovery")["intake"] == "automatic"
     panel.get_by_text("Workflow and limits").click()
+    panel.get_by_label("Discovery intake").select_option("agent")
+    until(lambda: api("brain/discovery")["intake"] == "agent")
     panel.get_by_label("Discovery intake").select_option("automatic")
     until(lambda: api("brain/discovery")["intake"] == "automatic")
     panel.get_by_label("Requests per hour").fill("0")

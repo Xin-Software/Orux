@@ -28,7 +28,7 @@ def verify():
     for phase in ("unprompted", "explicit", "blind"):
         decision = report[phase]
         assert decision["remainingBefore"] == 80 and decision["tokens"] == 16, decision
-    assert report["warmup"][3]["comparison"]["medianWorkTokens"] == 16
+    assert all(job["comparison"] is None for job in report["warmup"])
     assert sum(len(jobs) for jobs in report["measurement"].values()) == 7
 
 

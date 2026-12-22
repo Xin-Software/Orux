@@ -14,6 +14,14 @@ class ReceiptProbe(Meter):
     def answer(self, request, turn, replies):
         self.local.usage = dict(input_tokens=10, output_tokens=6)
         if turn["stage"] == "discovery":
+            if turn["origin"] == "again" and "progress" not in replies:
+                return call("progress")
+            if turn["origin"] == "success":
+                self.unretained = turn
+            return dict(content="Done")
+        if turn["eventId"] == "success":
+            if "shell" not in replies:
+                return call("shell", command="python3 pack.py z123")
             return dict(content="Done")
         if "attend" not in replies:
             return call("attend", contextId="work")
@@ -28,7 +36,8 @@ def check(path, surcharge):
     probe = ReceiptProbe(surcharge)
     with service(path, "host", probe, True, role=SHARED, template=None,
                  window=32768, policy=POLICY) as (api, directory):
-        api("brain/discovery-install", intake="automatic")
+        installed = api("brain/discovery-install")
+        assert installed["paused"] and installed["intake"] == "automatic"
         job = observe(api, probe, "work", "z123", 1, directory, None)
         assert job["exits"] == [3, 0], job
         assert len(probe.failures) == 1
@@ -42,13 +51,24 @@ def check(path, surcharge):
         api("brain/discovery-control", action="pause")
         repeat = observe(api, probe, "again", "z123", 2, directory, None)
         assert repeat["exits"] == [3, 0], repeat
-        comparison = probe.comparisons_seen["again"]
+        assert not probe.comparisons_seen and not probe.effort_seen
+        success = observe(api, probe, "success", "z123", 3, directory, None)
+        assert success["exits"] == [0] and success["tools"] == ["shell"], success
+        api("brain/discovery-control", action="resume")
+        until(lambda: sum(i["state"] == "done" for i in api("brain/discovery")["items"]) == 3)
+        assert not probe.unretained.get("message") and not probe.unretained.get("reply")
+        assert probe.unretained["originEffort"]["commands"] == 1
+        assert probe.unretained["observation"]
+        key, = [k for k, v in probe.seen.items() if v["origin"] == "again"]
+        assert probe.effort_seen == {key: 1}, probe.effort_seen
+        comparison = probe.comparisons_seen[key]
+        assert comparison["requests"] == 1, comparison
         assert comparison["medianInputTokens"] == 40 + surcharge
         assert comparison["medianOutputTokens"] == 24
         assert comparison["medianRequests"] == 4 and comparison["medianCommands"] == 2
         assert comparison["runsWithNonzeroExit"] == 1
         assert comparison["medianNonzeroTokens"] == 64 + surcharge, comparison
-    assert sum(t["inputs"] + t["outputs"] for t in totals(path)) == 144 + 2 * surcharge
+    assert sum(t["inputs"] + t["outputs"] for t in totals(path)) == 224 + 2 * surcharge
 
 
 if __name__ == "__main__":

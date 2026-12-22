@@ -87,7 +87,7 @@ public sealed partial class RunStore
                 return writer.Exec(
                     """
                     INSERT INTO discovery_config(singleton,revision,paused,hourly,intake)
-                    VALUES(1,$0,1,$1,coalesce($2,'agent'))
+                    VALUES(1,$0,1,$1,coalesce($2,'automatic'))
                     ON CONFLICT(singleton) DO UPDATE SET
                         revision=excluded.revision,paused=1,hourly=excluded.hourly,
                         intake=coalesce($2,discovery_config.intake)

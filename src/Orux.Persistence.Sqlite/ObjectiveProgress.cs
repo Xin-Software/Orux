@@ -5,7 +5,7 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-    // Only the active coordinator receives live totals. Never inherit them in child agents.
+    // Only Discovery receives routine updates. Foreground work can request Progress.
     string? IBrainGuidance.EffortFor(string run)
     {
         lock (writer.Sync)
@@ -15,7 +15,7 @@ public sealed partial class RunStore
                 SELECT event FROM brain_inbox WHERE run=$0 AND state IN ('running','discovering')
                 """,
                 run
-            ) is not string id || !(IsOperatorEvent(id) || IsDiscovery(id)))
+            ) is not string id || !IsDiscovery(id))
                 return null;
             Usage usage = accounting.UsageForRun(run, true);
             if (usage.Calls == 0)

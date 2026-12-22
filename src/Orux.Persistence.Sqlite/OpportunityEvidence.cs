@@ -14,7 +14,7 @@ public sealed partial class RunStore
 
     private void RecordOpportunity(BrainReceipt item)
     {
-        if (FailedCommand(item))
+        if (HasCommand(item, failedOnly: true))
             writer.Exec(
                 """
                 INSERT OR IGNORE INTO opportunity_cues(origin,reason)
