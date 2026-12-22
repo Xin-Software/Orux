@@ -118,6 +118,8 @@ internal static class CustomRequest
             && guidance.InstructionsFor(c.ExecutionRunId()) is { } identity)
         {
             client.CompactTools = c.GetProperty<bool>("contextRecorded");
+            if (client.CompactTools)
+                client.UseSections(row.ContextWorkflow?.Sections);
             ToolPressure.Apply(
                 guidance,
                 c.ExecutionRunId(),

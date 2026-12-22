@@ -117,6 +117,7 @@
       ],
       "contextWorkflow": {
         "binding": "manage-context",
+        "sections": {},
         "outcome": "done"
       },
       "value": {

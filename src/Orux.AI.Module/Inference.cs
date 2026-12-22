@@ -22,6 +22,8 @@ internal sealed class GuardedClient(
     internal Action<ChatOptions, ChatMessage[]>? PrepareTools { get; set; }
     internal ExecutionPreviews? Previews { get; set; }
     internal JsonElement? ResponseSchema { get; set; }
+    internal void UseSections(ContextSections? sections) => admission.Sections = sections;
+
     internal bool CompactTools { get; set; }
     internal bool CompactHistory { get; set; }
     internal bool AuthoritativeContext { get; set; }
@@ -262,9 +264,12 @@ internal sealed class RequestAdmission(
     int? outputCap,
     int? inputCap,
     int contextBytes,
-    Func<CancellationToken, Task<InferenceCapabilities>> discover
+    Func<CancellationToken, Task<InferenceCapabilities>> discover,
+    ContextSections? profile = null
 )
 {
+    internal ContextSections? Sections { get; set; }
+
     internal bool EstimatedInput => inputCap == null;
 
     internal async Task<(string, ChatMessage[], int, int)> ReserveAsync(
@@ -293,7 +298,8 @@ internal sealed class RequestAdmission(
             contextTokens,
             outputCap == null ? 1 : output.Tokens ?? 1,
             compactTools
-        );
+        )
+        { Sections = Sections?.Resolve(profile, contextTokens) };
         int estimate = request.Prepare(
             ref history,
             options,
@@ -307,7 +313,7 @@ internal sealed class RequestAdmission(
         if (remaining < model.MaxOutputTokens || model.MaxOutputTokens == null)
             output = output.Narrow(remaining, "context");
         ModelReservation reserved = Reserve(
-            output with { Context = (estimate, contextTokens) },
+            output with { Context = (estimate, contextTokens), Sections = request.Report },
             reservation,
             ModelEvidence.Prompt(history, options)
         );
@@ -379,6 +385,9 @@ file sealed class RequestContext(
     bool compactTools = false
 )
 {
+    internal ContextSections? Sections { get; init; }
+    internal SectionReport? Report { get; private set; }
+
     internal static InvalidDataException TokenLimit(string message)
     {
         InvalidDataException error = ValueSchema.Error("inference", message);
@@ -408,7 +417,21 @@ file sealed class RequestContext(
         var cost = RequestCost.Declarations(options, providerSchema);
         foreach (ChatMessage message in history)
             cost += RequestCost.Message(message);
-        if (compact || compactTools)
+        if (Sections != null)
+        {
+            int count = history.Length;
+            int prior = cost.Bytes;
+            var plan = new SectionPlan(history, cost, Sections);
+            int ceiling = Math.Min(
+                inputCap ?? int.MaxValue,
+                contextTokens - outputCap ?? int.MaxValue
+            );
+            history = plan.Render(byteLimit, ceiling, ref cost);
+            Report = plan.Report();
+            if (history.Length < count)
+                store.RecordCompaction(run, count - history.Length, prior, cost.Bytes);
+        }
+        else if (compact || compactTools)
         {
             RequestCost before = cost;
             int count = history.Length;
@@ -450,7 +473,8 @@ file sealed class RequestContext(
                 $"Estimated input {estimate} exceeds profile input cap {cap} tokens."
             );
         }
-        if (contextTokens is { } window && estimate >= window)
+        int reserve = Sections == null ? 1 : outputCap;
+        if (contextTokens is { } window && estimate > window - reserve)
         {
             store.RecordRefusal(run, "token_window_limit", window, estimate, "tokens");
             throw RequestContext.TokenLimit(
