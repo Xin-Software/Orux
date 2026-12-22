@@ -14,6 +14,8 @@ def check(root):
     observed = {}
     work = {
         "repeat": ("task", dict(search="release bundle")),
+        "missing": ("task", dict(objective="Deliver webhook", state="open", tokens=8500)),
+        "mixed": ("task", dict(search="release", tokens=1000)),
         "negative": ("task", dict(id="hook", state="open", tokens=-1)),
         "rename": ("task", dict(id="hook", state="open", objective="Different work")),
         "first": ("task", dict(id="hook", objective="Deliver webhook", state="open",
@@ -54,6 +56,9 @@ def check(root):
             assert comparable["requests"] == 1 and comparable["medianWorkTokens"] == 32
             match, = json.loads(json.loads(observed["repeat"])["value"])
             assert match["comparableEffort"] == comparable
+            for key in ("missing", "mixed"):
+                send(api, key, "a", "Record an incomplete estimate")
+                assert "task_id_required" in observed[key], observed[key]
             send(api, "negative", "a", "Invalid estimate")
             assert "comparableEffort" not in observed["negative_view"]
             assert "invalid_task" in observed["negative"], observed

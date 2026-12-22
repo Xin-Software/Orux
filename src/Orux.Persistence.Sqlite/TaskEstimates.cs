@@ -31,7 +31,11 @@ public sealed partial class RunStore
                     throw new ApiError(409, "brain_changed");
                 string? id = (string?)request["id"];
                 if (id == null)
+                {
+                    if (request.Any(field => field.Key != "search"))
+                        throw new ApiError(422, "task_id_required");
                     return SearchTasks(item, (string?)request["search"] ?? "");
+                }
                 string task = Fields.Key(id);
                 if (request.Count > 1)
                     TrackTask(item, task, request);
