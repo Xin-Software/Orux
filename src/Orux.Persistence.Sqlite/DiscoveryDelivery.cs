@@ -209,9 +209,9 @@ public sealed partial class RunStore
         writer.Write(
             () =>
             {
-                if (reference != null)
-                    CloseExperiment(reference, state, verdict);
-                return CompleteDiscovery(run.RunId, state, detail, wake);
+                int changed = CompleteDiscovery(run.RunId, state, detail, wake);
+                CloseExperiment(reference, state, verdict);
+                return changed;
             }
         );
     }

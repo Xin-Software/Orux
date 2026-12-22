@@ -333,7 +333,10 @@ def exercise(root, profile, live, report, trace, control):
 
     with start(root, trace, True) as (api, work):
         report["version"] = api("brain/status")["version"]
+        api("brain/discovery-install", intake="agent")
+        api("brain/discovery-control", action="resume")
         execute("first", mode, 1)
+        events["first"]["forecasts"] = predictions(api, "first", await_background=True)
         initial = report["initial"] = snapshot(api)
         execute("second", mode, 2)
         accumulated = report["accumulated"] = snapshot(api)

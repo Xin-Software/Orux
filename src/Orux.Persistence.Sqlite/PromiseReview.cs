@@ -34,6 +34,17 @@ public sealed partial class RunStore
         ORDER BY p.rowid LIMIT 32
         """;
 
+    private sealed record DueReview(
+        string Id,
+        string Thread,
+        string Objective,
+        string? Observation,
+        bool Reconsider,
+        string Version,
+        string? Kind,
+        string Origin
+    );
+
     // A deadline can prompt a report without proving or disproving the prediction.
     // Keep collecting evidence after delivery, without sending another report.
     private void QueueReviews()
@@ -41,17 +52,16 @@ public sealed partial class RunStore
         string now = Now();
         var due = writer.Rows(
             ReviewCandidates,
-            row => new
-            {
-                Id = row.GetString(0),
-                Thread = row.GetString(1),
-                Objective = row.GetString(2),
-                Observation = Text(row, 3),
-                Reconsider = row.GetBoolean(4),
-                Version = row.GetString(5),
-                Kind = Text(row, 6),
-                Origin = row.GetString(7),
-            },
+            row => new DueReview(
+                row.GetString(0),
+                row.GetString(1),
+                row.GetString(2),
+                Text(row, 3),
+                row.GetBoolean(4),
+                row.GetString(5),
+                Text(row, 6),
+                row.GetString(7)
+            ),
             now,
             ReviewPrefix
         );
@@ -61,36 +71,39 @@ public sealed partial class RunStore
             () =>
             {
                 foreach (var item in due)
-                {
-                    if (item.Observation != null)
-                        writer.Exec(
-                            "UPDATE brain_promises SET observation=$0,observed=$1 WHERE id=$2",
-                            item.Observation,
-                            now,
-                            item.Id
-                        );
-                    bool initial = writer.Exec(
-                        "UPDATE brain_promises SET state='queued' WHERE id=$0 AND state='open'",
-                        item.Id
-                    ) == 1;
-                    if (!initial && !item.Reconsider)
-                        continue;
-                    string reference = (initial ? ReviewPrefix : ReconsiderPrefix) + item.Id;
-                    writer.Exec(
-                        """
-                        INSERT INTO brain_inbox(event,thread,message,remember,created)
-                        VALUES($0,$1,$2,0,$3)
-                        """,
-                        reference,
-                        item.Thread,
-                        item.Objective,
-                        now
-                    );
-                    if (BackgroundExperiment(item.Version, item.Kind))
-                        QueueExperiment(item.Origin, reference);
-                }
+                    QueueReview(item, now);
                 return due.Count;
             }
         );
+    }
+
+    private void QueueReview(DueReview item, string now)
+    {
+        if (item.Observation != null)
+            writer.Exec(
+                "UPDATE brain_promises SET observation=$0,observed=$1 WHERE id=$2",
+                item.Observation,
+                now,
+                item.Id
+            );
+        bool initial = writer.Exec(
+            "UPDATE brain_promises SET state='queued' WHERE id=$0 AND state='open'",
+            item.Id
+        ) == 1;
+        if (!initial && !item.Reconsider)
+            return;
+        string reference = (initial ? ReviewPrefix : ReconsiderPrefix) + item.Id;
+        writer.Exec(
+            """
+            INSERT INTO brain_inbox(event,thread,message,remember,created)
+            VALUES($0,$1,$2,0,$3)
+            """,
+            reference,
+            item.Thread,
+            item.Objective,
+            now
+        );
+        if (BackgroundExperiment(item.Version, item.Kind))
+            QueueExperiment(item.Origin, reference);
     }
 }

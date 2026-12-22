@@ -197,10 +197,11 @@ def job(api, directory, event, mode, number, task=JOB):
     return predictions(api, event)
 
 
-def predictions(api, event):
+def predictions(api, event, *, await_background=False):
     for _ in range(600):
         forecasts = [p for p in api("brain/promises") if p["sourceEventId"] == event]
-        if all(p["reviewState"] in ("handled", "failed") for p in forecasts):
+        states = ("handled", "failed") if await_background else ("handled", "failed", "background")
+        if all(p["reviewState"] in states for p in forecasts):
             break
         time.sleep(.2)
     else:

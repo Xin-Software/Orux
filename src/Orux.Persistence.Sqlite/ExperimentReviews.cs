@@ -40,25 +40,26 @@ public sealed partial class RunStore
 
     private BrainDisposition CheckVerdict(BrainDisposition decision, string reference)
     {
-        if (decision.State != "handled" || decision.Promise != null
-            || decision.Obligations != null || decision.ResolvePromise != null
+        bool commitment = decision.Promise != null || decision.Obligations != null
+            || decision.ResolvePromise != null;
+        if (decision.State != "handled" || commitment
             || decision.Reason is not (null or "improvement")
             || decision.Evaluation is not (null or "confirmed" or "contradicted"))
             throw new ApiError(422, "invalid_prediction_output");
         if ((decision.Evaluation != null || decision.Reason != null) && writer.Scalar(
             "SELECT observation FROM brain_promises WHERE id=$0",
             ReviewId(reference)
-        ) == null)
+        ) is not string)
             throw new ApiError(422, "unobserved_prediction");
         Catalog.Secrets.Reject(decision.Reply ?? "");
         return decision;
     }
 
-    private void CloseExperiment(string reference, string state, BrainDisposition? verdict)
+    private void CloseExperiment(string? reference, string state, BrainDisposition? verdict)
     {
-        string id = ReviewId(reference);
-        if (state is "deferred" or "capacity")
+        if (reference == null || state is "deferred" or "capacity")
             return;
+        string id = ReviewId(reference);
         if (state != "done" || verdict == null)
         {
             writer.Exec(
@@ -80,7 +81,7 @@ public sealed partial class RunStore
         if (verdict.Evaluation != null && writer.Scalar(
             "SELECT evaluation FROM brain_promises WHERE id=$0",
             id
-        ) == null)
+        ) is not string)
             EvaluatePrediction(id, verdict.Evaluation);
         writer.Exec(
             "UPDATE brain_inbox SET state='handled',reply=$1,reason=$2 WHERE event=$0",
