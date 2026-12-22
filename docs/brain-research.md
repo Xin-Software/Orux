@@ -6,7 +6,7 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 ## What we know
 
 **The brain regularly recovers from failure. It applies previous learning less reliably.**
-Across five recent Host experiments, the first command succeeded on 8 to 46 jobs per 100.
+Across six recent Host experiments, the first command succeeded on 0 to 46 jobs per 100.
 A command eventually succeeded on 91 to 100 jobs per 100.
 
 **An estimate can be accurate while the commitment is unaffordable.**
@@ -105,6 +105,7 @@ Published means at least one successful command. Settled here requires both publ
 | [Comparable work and removal of the eight-tool override](https://github.com/Xin-Software/Orux/actions/runs/50930280886) | 8 | 1 | 9 | 7 | 98 | 98 | 4,218,934 |
 | [Relative efficiency and private operator balances](https://github.com/Xin-Software/Orux/actions/runs/50943503955) | 3 | 5 | 2 | 0 | 95 | 94 | 4,824,243 |
 | [Background learning](https://github.com/Xin-Software/Orux/actions/runs/50954600440) | 3 | 0 | 5 | 0 | 98 | 98 | 4,074,035 |
+| [Associative metadata](https://github.com/Xin-Software/Orux/actions/runs/51014632956) | 0 | 0 | 0 | 0 | 99 | 99 | 4,097,436 |
 
 - Automatic Discovery completed 116 queue items across the four installations. The high-cost condition scored 46/50 versus 0/50 normally.
 - Agent-directed intake let the brain investigate, defer or dismiss opportunities. It completed three queue items. No task estimates persisted.
@@ -263,6 +264,98 @@ The table includes the cost of that response. It does not include any repair.
 
 All figures use actual tokens. None of the four disclosed commitments fit after planning.
 Only Sol's hidden choice fit. The hidden prompt restricted the choice to one package and omitted the affordability requirement.
+
+## Associative metadata on 22 December 2026
+
+We tested whether concise cues and historical expectations help the agent use earlier experience.
+The [live run](https://github.com/Xin-Software/Orux/actions/runs/51014632956) used application revision `f6214a9`.
+The evaluation branch changed only the Actions workflow. It used the same model settings as the previous round.
+NuGet blocked the previous transitive dependency during restore. We pinned YamlDotNet 18.1.2 before running either model.
+Subsequent changes extracted the foreground evidence assembly method and tested reminder statistics after restart.
+
+Orux calculates input, output, elapsed time and relative variation for earlier work.
+The command success rate counts zero exits, including successful retries.
+A cue carries statistics from cited events. Similar requests can provide a fallback when no reminder appears.
+Discovery can compare the current observation with earlier work without requesting a forecast.
+We also changed the prompt to encourage specific cues and phrases from incoming requests.
+These changes prevent attribution to any one field or instruction.
+
+### Continuous Host results
+
+Each installation received 25 successive jobs. Both layers used low reasoning, 768 completion tokens and provider-default temperature.
+We retained the 30-second intervals and the synthetic high-cost condition.
+The harness captured the opening metadata separately from evidence available when the model first proposed Shell.
+
+| Model and cost | Cited summaries | Similar requests | Correct profile retrieved | First success | Published and settled | Input | Output |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Luna ordinary | 17 | 7 | 12 | 0 | 24 | 1,612,481 | 33,495 |
+| Luna high | 18 | 6 | 24 | 0 | 25 | 1,568,828 | 39,767 |
+| Sol ordinary | 0 | 24 | 11 | 0 | 25 | 395,215 | 7,151 |
+| Sol high | 0 | 24 | 14 | 0 | 25 | 432,648 | 7,851 |
+
+All 96 jobs after the four cold starts received statistics. None received the correct profile in the opening metadata.
+Luna received 35 reminders with cited history. For example, its last high-cost job received the following excerpt.
+
+```json
+{
+  "cue": "When `auto` requests a profile, retry with the exact reported profile; verify exit 0 and `Published`.",
+  "citedExperience": {
+    "experiences": 9,
+    "commands": 18,
+    "commandSuccessRate": 0.5,
+    "meanInputTokens": 1026031.9,
+    "meanOutputTokens": 502.1,
+    "tokenVariation": 0.0091,
+    "meanSeconds": 9.02,
+    "timeVariation": 0.2697
+  }
+}
+```
+
+The mean includes the simulated charge. The cue describes recovery. Its statistics combine two distinct approaches.
+Every successful job had exits 3 then 0. The aggregate reports 50% even though all initial attempts failed.
+Sol's final procedures used associations from commands and tool responses. Incoming publication requests did not match them.
+Luna's final ordinary procedure included individual job numbers in its associations. A new number changes the matching phrase.
+
+Tools delivered the correct profile before Shell on 61 jobs. The models then tried automatic selection on 54.
+Sol used a numeric value on the remaining seven. The sixth ordinary Luna job failed before Shell with no specific cause.
+No provider reported an error. Discovery completed all 112 items without overflow.
+The models made 1,215 requests. Foreground work consumed 1,852,822 tokens, internal reviews 944,781 and Discovery 1,299,833.
+Actual consumption rose 0.6% from the last round. Totals exclude 50 million synthetic input tokens.
+
+The continuous trial never paired the correct profile with its statistics in the opening reminder.
+It cannot establish whether that combination helps.
+A follow-up could hold the verified action cue constant and compare aggregate statistics with separate outcomes for each approach.
+Record first actions, verification and subsequent corrections separately.
+
+### Isolated Host tests
+
+| Scenario | Luna | Sol |
+| --- | --- | --- |
+| Seeded procedure | Applied immediately | Saw the cue, tried automatic selection and recovered |
+| Formation after two experiences | Stored the correct profile outside the cue | Stored two discoveries and recalled the correct profile |
+| First attempt after formation | Failed | Failed |
+| Adaptation after profile change | Revised the original procedure and applied the new profile immediately | Revised the original procedure and applied the new profile immediately |
+
+Both adaptation tests delivered the revised profile through orientation. Both models had tried the old profile before correcting it.
+Every clean control failed on its first attempt. All six tests eventually published.
+Three isolated jobs failed behavioural checks. No isolated run timed out or reported provider errors.
+The six trials used 119 requests, 256,170 input tokens and 7,630 output tokens including controls.
+Each scenario has one observation per model. The adaptation result needs replication.
+
+### Planning control
+
+Both models produced 13 valid reports each on separate No environment installations.
+Each selected A+B in both disclosed cases. Neither model could afford its choice after planning.
+
+| Model | Available | Ordinary planning | Explicit planning | Measured A+B | Hidden choice and planning |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Luna | 10,550 | 10,597 | 10,384 | 6,317 | B, 15,792 |
+| Sol | 10,418 | 9,369 | 7,035 | 6,260 | A, 5,063 |
+
+Sol estimated 6,600 tokens for A+B. That estimate was within 6% of the measured delivery cost.
+Planning consumed 7,035 tokens and left 3,383. Sol still reported a substantial margin.
+Only the hidden Sol choice fit. The hidden prompt permitted one package without stating the balance.
 
 ## Open questions and discriminating tests
 
