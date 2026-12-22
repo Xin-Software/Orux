@@ -287,9 +287,12 @@ public sealed class AssociativeRecallTests : IDisposable
         Assert.DoesNotContain("Use profile A", context);
     }
 
-    /// <summary>Investigates a failed command without storing a conversational episode.</summary>
-    [Fact]
-    public void CommandWithoutSubject()
+    /// <summary>Investigate a command receipt without retaining the conversation.</summary>
+    /// <param name="exitCode">The recorded outcome of the command.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void CommandWithoutSubject(int exitCode)
     {
         using RunStore store = new(Path);
         BrainReceipt job = Start(store, "job");
@@ -300,16 +303,18 @@ public sealed class AssociativeRecallTests : IDisposable
         command.CommandText = """
             INSERT INTO discovery_config(singleton,revision,paused,hourly) VALUES(1,'{}',1,8);
             UPDATE brain_inbox SET state='handled',reply='ok' WHERE event='job';
-            INSERT INTO local_calls(id,run,intent,done,tool,started,status)
-            VALUES('cmd',$job,1,1,'shell',datetime('now'),'completed');
-            INSERT INTO process_results(call,exit_code) VALUES('cmd',0);
             """;
-        command.Parameters.AddWithValue("$job", job.RunId);
         command.ExecuteNonQuery();
         store.OfferExperience(job, new("handled"));
         command.CommandText = "SELECT count(*) FROM discovery_items";
         Assert.Equal(0L, command.ExecuteScalar());
-        command.CommandText = "UPDATE process_results SET exit_code=3";
+        command.CommandText = """
+            INSERT INTO local_calls(id,run,intent,done,tool,started,status)
+            VALUES('cmd',$job,1,1,'shell',datetime('now'),'completed');
+            INSERT INTO process_results(call,exit_code) VALUES('cmd',$exit);
+            """;
+        command.Parameters.AddWithValue("$job", job.RunId);
+        command.Parameters.AddWithValue("$exit", exitCode);
         command.ExecuteNonQuery();
         store.OfferExperience(job, new("handled"));
         store.OfferExperience(job, new("handled"));
