@@ -19,6 +19,7 @@ internal sealed record Model(
 )
 {
     internal ContextSections? Sections { get; init; }
+    internal string? Reasoning { get; init; }
 
     internal int? OutputLimit(WorkflowRow row) =>
         OutputCap.HasValue && row.MaxOutputTokens.HasValue
@@ -48,7 +49,8 @@ internal sealed record Model(
                 ContextLimit(row),
                 Discover,
                 Sections
-            )
+            ),
+            reasoning: row.ReasoningEffort ?? Reasoning
         );
     }
 }
@@ -80,6 +82,14 @@ public sealed record ModelConfig(
         int? ContextTokens = null
 )
 {
+    /// <summary>Sets the default reasoning effort for an OpenAI profile.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReasoningEffort { get; init; }
+
+    /// <summary>Uses the legacy Chat Completions fixture at a loopback simulator.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ChatSimulator { get; init; }
+
     /// <summary>Requests stable prefix breakpoints where the adapter supports them.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool CacheBreakpoints { get; init; }
@@ -171,6 +181,8 @@ internal sealed class Models : IDisposable
             : JsonSerializer.Serialize(p);
         if (p.Sections != null && p.Id is "default" or "review")
             identity += JsonSerializer.Serialize(p.Sections);
+        if (p.ReasoningEffort != null && p.Id is "default" or "review")
+            identity += "/" + p.ReasoningEffort;
         identity += binding;
         string revision = Convert.ToHexStringLower(
             SHA256.HashData(Encoding.UTF8.GetBytes(identity))
@@ -209,7 +221,7 @@ internal sealed class Models : IDisposable
                 capabilities.EffectiveBytes(),
                 Discover
             )
-            { Sections = p.Sections }
+            { Sections = p.Sections, Reasoning = p.ReasoningEffort }
         );
         if (!catalog.Resources.Any(r => r.Type == "provider" && r.Id == p.Provider))
             catalog.AddResource(
@@ -240,6 +252,10 @@ internal sealed class Models : IDisposable
 
     private static bool ValidLimits(ModelConfig p)
     {
+        if (p.ReasoningEffort is not (null or "none" or "low" or "medium" or "high"))
+            return false;
+        if (p.ReasoningEffort != null && p.Provider != "openai")
+            return false;
         if (p.Sections is { } policy && !policy.Valid())
             return false;
         if (p.InputCap is < 512 or > 1048576 || p.OutputCap is < 1)

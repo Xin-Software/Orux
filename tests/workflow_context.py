@@ -74,7 +74,7 @@ def provider_replacement(extra_text=""):
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),Provider) as server:
         state=Path(tmp);Thread(target=server.serve_forever,daemon=True).start()
         profiles=state/'models.json'
-        profiles.write_text(json.dumps([dict(Id=alias,Provider='openai',Model=model,Workflows=workflows,SimulatorPort=server.server_port)
+        profiles.write_text(json.dumps([dict(Id=alias,Provider='openai',Model=model,Workflows=workflows,ChatSimulator=True, SimulatorPort=server.server_port)
             for alias,model,workflows in [('custom','custom',['context-durable']),('manage','manage',['context-manager'])]]))
         limits=state/'limits.json';limits.write_text(json.dumps(dict(Calls=12,CumulativeInput=1048576 if extra_text else 262144,CumulativeOutput=8192,Activities=512,Tools=8)))
         configuration={'ORUX_MODEL_PROFILES':str(profiles),'ORUX_LIMITS':str(limits),'ORUX_CAPTURE_EVIDENCE':'false'}
@@ -136,7 +136,7 @@ def selection_contracts():
             self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(value)));self.end_headers();self.wfile.write(value)
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),Provider) as server:
         state=Path(tmp);Thread(target=server.serve_forever,daemon=True).start()
-        profiles=state/'models.json';profiles.write_text(json.dumps([dict(Id=mode,Provider='openai',Model=mode,Workflows=['dispatch-'+mode,'custom-request'],SimulatorPort=server.server_port) for mode in ['none','multiple','unknown','request']]+[dict(Id='schema-budget',Provider='openai',Model='schema-budget',Workflows=['schema-budget'],SimulatorPort=server.server_port,ContextBytes=500)]))
+        profiles=state/'models.json';profiles.write_text(json.dumps([dict(Id=mode,Provider='openai',Model=mode,Workflows=['dispatch-'+mode,'custom-request'],ChatSimulator=True, SimulatorPort=server.server_port) for mode in ['none','multiple','unknown','request']]+[dict(Id='schema-budget',Provider='openai',Model='schema-budget',Workflows=['schema-budget'],ChatSimulator=True, SimulatorPort=server.server_port,ContextBytes=500)]))
         with host(state,True,configuration={'ORUX_MODEL_PROFILES':str(profiles),'ORUX_CAPTURE_EVIDENCE':'false'}) as api:
             child=typed_graph('selection-child',[ret('ret','ports.entry.done')]);version=publish(api,child)['basis'];binding='workflow:selection-child@'+version
             for mode in ['none','multiple','unknown']:
@@ -201,7 +201,7 @@ def interrupted_request():
             except (BrokenPipeError,ConnectionResetError):pass
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',0),Provider) as server:
         state=Path(tmp);Thread(target=server.serve_forever,daemon=True).start()
-        profile=state/'models.json';profile.write_text(json.dumps([dict(Id='blocked',Provider='openai',Model='blocked',Workflows=['interrupted-context'],SimulatorPort=server.server_port)]))
+        profile=state/'models.json';profile.write_text(json.dumps([dict(Id='blocked',Provider='openai',Model='blocked',Workflows=['interrupted-context'],ChatSimulator=True, SimulatorPort=server.server_port)]))
         config={'ORUX_MODEL_PROFILES':str(profile),'ORUX_CAPTURE_EVIDENCE':'false'}
         with host(state,True,configuration=config) as api:
             design=graph(api,'interrupted-context','Custom Agent',model='blocked');publish(api,design)
@@ -322,7 +322,7 @@ def skill_requests(prepare_environment=None, *, binary=None):
             cases = [("Managed Agent", None), ("Managed Agent", "alwaysInclude")]
         workflows = ['skill-test-' + str(i) for i in range(len(cases))]
         profiles.write_text(json.dumps([dict(Id='check', Provider='openai', Model='check',
-            Workflows=workflows, SimulatorPort=server.server_port)]))
+            Workflows=workflows, ChatSimulator=True, SimulatorPort=server.server_port)]))
         directory = state/'skills'/'review'
         directory.mkdir(parents=True)
         (directory/'SKILL.md').write_text('---\nname: review\ndescription: Review changes\n---\nSECRET-BODY')

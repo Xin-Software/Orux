@@ -152,7 +152,7 @@ public static class ContextMessages
     // must not silently lose an opaque protocol carrier at this boundary.
     internal static bool PortableRaw(object? value) => value switch
     {
-        null => true,
+        null or StatelessResponses.Receipt => true,
         OpenAI.Chat.ChatCompletion completion => PortableCompletion(
             JsonSerializer.Deserialize<JsonElement>(ModelReaderWriter.Write(completion).ToString())
         ),
@@ -183,8 +183,12 @@ public static class ContextMessages
             || !value.TryGetProperty("function", out JsonElement function)
         )
             return false;
-        if (!Fields(function, "name", "arguments")
-            || !function.TryGetProperty("arguments", out JsonElement arguments)
+        return Fields(function, "name", "arguments") && PortableArguments(function);
+    }
+
+    internal static bool PortableArguments(JsonElement function)
+    {
+        if (!function.TryGetProperty("arguments", out JsonElement arguments)
             || arguments.ValueKind != JsonValueKind.String)
             return false;
 

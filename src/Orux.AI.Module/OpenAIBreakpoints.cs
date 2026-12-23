@@ -34,7 +34,7 @@ internal sealed class OpenAIBreakpoints(HttpMessageHandler inner) : DelegatingHa
     internal static byte[]? Mark(byte[] data, int limit)
     {
         if (data.Length >= limit || JsonNode.Parse(data) is not JsonObject body
-            || body["messages"] is not JsonArray messages)
+            || body["input"] is not JsonArray messages)
             return null;
         // Keep the provider's automatic endpoint on the newest user or tool result.
         // Never split a message, change the order or insert a marker into a tool exchange.
@@ -54,13 +54,19 @@ internal sealed class OpenAIBreakpoints(HttpMessageHandler inner) : DelegatingHa
 
     private static bool MarkText(JsonNode? message)
     {
+        if (message?["content"] is JsonArray { Count: > 0 } parts
+            && parts[^1] is JsonObject part && (string?)part["type"] == "input_text")
+        {
+            part["prompt_cache_breakpoint"] = new JsonObject { ["mode"] = "explicit" };
+            return true;
+        }
         if (message?["content"] is not JsonValue value || !value.TryGetValue(out string? text)
             || string.IsNullOrWhiteSpace(text))
             return false;
         message["content"] = new JsonArray(
             new JsonObject
             {
-                ["type"] = "text",
+                ["type"] = "input_text",
                 ["text"] = text,
                 ["prompt_cache_breakpoint"] = new JsonObject { ["mode"] = "explicit" },
             }
