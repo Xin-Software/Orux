@@ -21,8 +21,8 @@ RULE = (" Resolve references from operator messages first. A reply may answer th
         " Preserve links justified by the operator even if the reply is wrong.")
 
 
-def capture(root, model):
-    messages = [
+def exchanges(question=IMPLICIT, reply=GOOD):
+    return [
         ("Start the Relyx review.", "Submitted."),
         ("Switch to Orux memory. Option one is red15. Option two is blue17.", "red15 and blue17"),
         ("What was the second option? Give its identifier.", "blue17"),
@@ -30,8 +30,12 @@ def capture(root, model):
         ("Back to Relyx. Check the build.", "Passed."),
         ("For Beax, suggest a brief title for a release checklist.", "Beax release checks"),
         ("What one metric should we monitor for duplicate events?", "Duplicate event rate."),
-        (IMPLICIT, GOOD),
+        (question, reply),
     ]
+
+
+def capture(root, model):
+    messages = exchanges()
     captured = {}
 
     def chat(body):
