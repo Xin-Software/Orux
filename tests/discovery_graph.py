@@ -20,7 +20,7 @@ def exercise(root):
                    ("change", "base", "supersedes", "contradicts"),
                    ("change", "base", "supersedes", "contradicts"),
                    ("change", "extra", "none", "related")],
-        "again": [("change", "extra", "related", "supports")],
+        "again": [("change", "extra", "related", "supports")] * 4,
         "last": [("change", "extra", "supports", "none")],
     }
     results = []
@@ -39,9 +39,12 @@ def exercise(root):
         if pending:
             newer, older, previous, kind = pending.pop(0)
             revision = {"change": 0, "again": 1, "last": 2}[turn["origin"]]
-            answer = call("relate", newer=newer, older=older, previous=previous, kind=kind,
-                          expectedRevision=revision, evidence=[older, newer], confidence=72,
-                          basis="The verification applies to this release.")
+            details = dict(expectedRevision=revision, evidence=[older, newer], confidence=72,
+                           basis="The verification applies to this release.")
+            if turn["origin"] == "again":
+                details.update([dict(confidence=91), dict(evidence=[older, newer, "base"]),
+                                dict(expectedRevision=0), dict(evidence=["foreign"])][len(pending)])
+            answer = call("relate", newer=newer, older=older, previous=previous, kind=kind, **details)
             answer["tool_calls"][0]["id"] += str(len(results))
             return answer
         return dict(role="assistant", content="Done")
@@ -58,25 +61,46 @@ def exercise(root):
             api("brain/associate", newer="change", older="locked", kind="related", active=False)
             api("brain/discovery-control", action="resume")
             until(lambda: len(results) >= 6)
-            for event, count in [("again", 7), ("last", 8)]:
+            for event, count in [("again", 10), ("last", 11)]:
                 send(api, event, "team", "Correction. Atlas release uses red.")
                 until(lambda: len(results) >= count)
             until(lambda: all(q["state"] == "done" for q in api("brain/discovery")["items"]))
         assert "foreign" not in json.dumps(views)
         reviews = [r for r in views[-1]["history"] if r["older"] == "extra"]
         assert [r["revision"] for r in reviews] == [2, 1], reviews
-        assert reviews[0]["confidence"] == 72 and reviews[0]["evidence"] == ["change", "extra"]
+        assert reviews[0]["confidence"] == 72 and reviews[0]["evidence"] == ["base", "change", "extra"]
         assert [r.get("error") for r in results[:3]] == [
             "invalid_relationship", "operator_relationship", "relationship_conflict"], results
-        assert [r["replay"] for r in results[3:]] == [False, True, False, False, False]
+        assert [r["replay"] for r in results[3:6]] == [False, True, False]
+        assert results[6]["error"] == "invalid_relationship_evidence"
+        assert results[7]["error"] == results[9]["error"] == "relationship_conflict"
+        assert results[8]["revision"] == 2 and results[10]["revision"] == 3
         with host(root, True, configuration=config) as api:
-            assert api("brain/discovery")["configured"]
+            pair = dict(newer="change", older="extra")
+            history = api("brain/relationship-history", **pair)
+            assert [r["revision"] for r in history] == [3, 2, 1], history
+            assert history[0]["kind"] == "none" and history[1]["confidence"] == 72
+            assert api("brain/relationship-history", before=2, **pair) == history[2:]
+            assert not api("brain/relationship-history", newer="change", older="foreign")
         with sqlite3.connect(state_directory(root) / "orux.db") as db:
             assert db.execute("SELECT previous,kind FROM relationship_changes ORDER BY rowid").fetchall() == [
                 ("supersedes", "contradicts"), ("none", "related"),
                 ("related", "supports"), ("supports", "none")]
             assert db.execute("SELECT kind FROM exchange_links WHERE active AND origin='discovery'").fetchall() == [
                 ("contradicts",)]
+            db.execute("INSERT INTO dialogue_exclusions VALUES('base')")
+        with host(root, True, configuration=config) as api:
+            history = api("brain/relationship-history", **pair)
+            assert history[0]["confidence"] == 72
+            assert not any(history[1].get(k) for k in ["confidence", "basis", "evidence"]), history
+            assert not api("brain/relationship-history", newer="change", older="base")
+        # Rebuild a pre-assessment store. Preserve withdrawals without inventing judgements.
+        with sqlite3.connect(state_directory(root) / "orux.db") as db:
+            db.executescript("DROP TRIGGER record_relationship; DROP TABLE relationship_reviews;")
+        with host(root, True, configuration=config) as api:
+            history = api("brain/relationship-history", **pair)
+            assert [r["revision"] for r in history] == [3, 2, 1]
+            assert all(r.get("confidence") is None for r in history)
 
 
 if __name__ == "__main__":

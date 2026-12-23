@@ -52,6 +52,11 @@ public sealed partial class RunStore
         if (string.IsNullOrWhiteSpace(basis) || basis.Length > 256)
             throw new ApiError(422, "invalid_relationship_basis");
         Catalog.Secrets.Reject(basis);
+        return new(expected, confidence, basis, LinkSources(request, turns));
+    }
+
+    private static string LinkSources(JsonObject request, List<LinkTurn> turns)
+    {
         if (request["evidence"] is not JsonArray { Count: > 0 and <= 8 } sources)
             throw new ApiError(422, "invalid_relationship_evidence");
         var ids = new SortedSet<string>(StringComparer.Ordinal);
@@ -59,7 +64,7 @@ public sealed partial class RunStore
             if (id is not JsonValue value || !value.TryGetValue(out string? key)
                 || !turns.Exists(t => t.Event == key) || !ids.Add(key!))
                 throw new ApiError(422, "invalid_relationship_evidence");
-        return new(expected, confidence, basis, JsonSerializer.Serialize(ids));
+        return JsonSerializer.Serialize(ids);
     }
 
     private long LatestReview(long newer, long older) => (long)writer.Scalar(
@@ -96,13 +101,59 @@ public sealed partial class RunStore
         string[]? Evidence
     );
 
-    private List<LinkReview> RecentReviews(LinkTurn newer, LinkTurn older, List<LinkTurn> turns)
+    private List<LinkReview> RecentReviews(LinkTurn newer, LinkTurn older, List<LinkTurn> turns) =>
+        ReadReviews(newer, older, id => turns.Exists(t => t.Event == id), long.MaxValue, 3);
+
+    internal object RelationshipHistory(string newer, string older, long before)
+    {
+        lock (writer.Sync)
+        {
+            var pair = writer.Rows(
+                """
+                SELECT n.seq,o.seq,n.thread,n.route FROM dialogue_turns n,dialogue_turns o
+                WHERE n.event=$0 AND o.event=$1 AND n.thread=o.thread
+                    AND n.route IS o.route AND n.seq>o.seq
+                """,
+                r => new
+                {
+                    A = new LinkTurn(r.GetInt64(0), newer, "", null),
+                    B = new LinkTurn(r.GetInt64(1), older, "", null),
+                    Thread = r.GetString(2),
+                    Route = Text(r, 3),
+                },
+                newer,
+                older
+            ).SingleOrDefault();
+            if (pair == null)
+                return Array.Empty<LinkReview>();
+            bool Visible(string id) => writer.Scalar(
+                $"""
+                SELECT 1 FROM dialogue_turns d JOIN brain_inbox b USING(event)
+                WHERE {EligibleDialogue} AND d.event=$2
+                """,
+                pair.Thread,
+                pair.Route,
+                id
+            ) != null;
+            if (!Visible(newer) || !Visible(older))
+                return Array.Empty<LinkReview>();
+            return ReadReviews(pair.A, pair.B, Visible, before, 16);
+        }
+    }
+
+    private List<LinkReview> ReadReviews(
+        LinkTurn newer,
+        LinkTurn older,
+        Func<string, bool> visible,
+        long before,
+        int limit
+    )
     {
         List<LinkReview> reviews = writer.Rows(
             """
             SELECT revision,previous,kind,confidence,basis,evidence FROM relationship_reviews
             JOIN relationship_changes USING(item,newer,older)
-            WHERE newer=$0 AND older=$1 ORDER BY revision DESC LIMIT 3
+            WHERE newer=$0 AND older=$1 AND revision<$2 ORDER BY revision DESC LIMIT $3
             """,
             r => new LinkReview(
                 newer.Event,
@@ -115,10 +166,12 @@ public sealed partial class RunStore
                 r.IsDBNull(5) ? null : JsonSerializer.Deserialize<string[]>(r.GetString(5))
             ),
             newer.Seq,
-            older.Seq
+            older.Seq,
+            before,
+            limit
         );
         return reviews.Select(
-            review => review.Evidence?.All(id => turns.Exists(t => t.Event == id)) == true
+            review => review.Evidence?.All(visible) == true
                 ? review : review with { Basis = null, Confidence = null, Evidence = null }
         ).ToList();
     }

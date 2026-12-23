@@ -122,6 +122,13 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
     {
         switch (method)
         {
+            case "brain/relationship-history":
+                Fields.Object(data, "newer", "older", "before");
+                return store.RelationshipHistory(
+                    Fields.Key(Required(data, "newer", 128)),
+                    Fields.Key(Required(data, "older", 128)),
+                    Fields.Number(data, "before", long.MaxValue)
+                );
             case "brain/associate":
                 Fields.Object(data, "newer", "older", "kind", "active");
                 if (!data.TryGetProperty("active", out JsonElement active)
