@@ -10,7 +10,7 @@ public sealed partial class RunStore
         if (Catalog.DesignFor(version)?.Rows.Any(
             row => row.Kind == "Agent records"
                 && row.Configuration?.TryGetValue("method", out JsonElement method) == true
-                && method.GetString() == "orientDialogue"
+                && method.GetString() is "orientDialogue" or "orientSubject"
         ) != true)
             return;
         writer.Exec(

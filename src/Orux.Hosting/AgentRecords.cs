@@ -99,6 +99,10 @@ internal sealed partial class RecordOperations(
             if (result != null)
                 return result;
         }
+        if (method == "subjectInput")
+            return SubjectInput(item, settings);
+        if (method == "orientSubject")
+            return Orient(item, settings, true, input);
         if (method is "orient" or "orientExperiment" or "orientDialogue")
             return Orient(item, settings, method == "orientDialogue");
         if (method == "settle")
