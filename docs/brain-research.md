@@ -5,6 +5,11 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 
 ## What we know
 
+**[Discovery received prior assessments](#evidence-for-discovery-revisions-on-23-december-2026) in all three Host trials.**
+Sol preserved the first option in its explanation. Luna confirmed one link in both trials.
+All three answered correctly. One Luna trial also triggered the command guard on an unrelated question.
+None of the live trials produced a second revision for the same pair.
+
 **Recent dialogue helped both models resume a discussion after a restart.**
 In the [extended Host comparison](#developer-continuity-on-22-december-2026), both revised trials without harness errors answered all three references correctly.
 Both controls missed all three. We have one such pair per model.
@@ -1035,6 +1040,94 @@ After live evaluation, `19544a0` limited ranking to indexed recent and linked ca
 A local SQLite comparison selected the same six events from 100,000 synthetic turns.
 [Focused checks](https://github.com/Xin-Software/Orux/actions/runs/51218119709) covered the final query with scripted inference.
 We did not repeat live inference after this optimisation.
+
+## Evidence for Discovery revisions on 23 December 2026
+
+In the [previous run](#discovery-edits-the-memory-graph-on-23-december-2026), Sol withdrew a link and restored it during another opportunity.
+Would it reconsider that link differently if it could see the evidence and scope of its previous judgement?
+
+### Method
+
+We added [versioned assessments](discovery.md#review-memory-relationships) to Relate.
+Discovery saw up to three reviews per visible pair, including withdrawals.
+Each proposed change required the previous kind, expected revision, supporting event IDs, confidence and a short factual basis.
+The runtime checked citations against eligible exchanges. It did not verify the semantic claim or calibrate the score.
+The foreground received the same Recall output format as before.
+
+We repeated the previous Host scenario on fresh installations with random identifiers.
+The correction requested an acknowledgement. We omitted both intermediate questions that would have repeated the new identifier.
+We queued automatic opportunities and resumed Discovery after eight unrelated questions.
+We paused Discovery before the final restart. The final question followed six unrelated recent exchanges.
+The harness applied no synthetic costs. It allowed 96 background requests per hour.
+Both models used low reasoning, 768 completion tokens, provider-default temperature and an 8,192-token preferred input.
+We used the earlier trials as a historical comparison. We did not run a simultaneous control.
+
+- [Initial Luna and Sol trials](https://github.com/Xin-Software/Orux/actions/runs/51219151946) used `f0fd947`.
+- [Luna repeat](https://github.com/Xin-Software/Orux/actions/runs/51219654037) used `a76bd64` after adding operator history and refactoring validation.
+- Foreground revision `local-2a764a518b488370054c8bbcf5f7654a3242cce35cec070f8b937251fd50b281` stayed unchanged.
+- Discovery used `local-5f97ff36365a73e219ad41ccf1509d85ef1ca26fefd28fc192069a61ac276e3b`.
+
+### What Discovery recorded
+
+The event `options` contains the original list. The event `reference` contains a question and answer about option two.
+The operator replaced that identifier in `correct`. The heuristic initially linked `correct` to `reference` only.
+All rows below describe committed Discovery assessments. The source of each link is `correct`.
+
+| Trial | Target | Action | Revision | Confidence | Cited events |
+| --- | --- | --- | ---: | ---: | --- |
+| Sol | `reference` | Confirm supersession | 1 | 96 | `correct`, `options`, `reference` |
+| Sol | `options` | Add supersession | 1 | 98 | `correct`, `options` |
+| Luna first | `reference` | Confirm supersession | 1 | 100 | `correct`, `reference` |
+| Luna repeat | `reference` | Confirm supersession | 1 | 100 | `correct`, `reference` |
+
+**Sol distinguished historical accuracy from current validity.** It recorded that the earlier answer was accurate when given.
+A later opportunity received the first assessment. Sol then linked the correction to the original list.
+It explicitly preserved option one and limited the change to option two.
+The earlier trial recorded four edits. This trial recorded two, with no withdrawal or restoration.
+The trace establishes delivery of the earlier review. It cannot establish why Sol made a different choice.
+
+**Luna's first trial confirmed the existing link.** It recorded that the new identifier replaced the earlier answer.
+A later opportunity received this assessment and made no further edit.
+The harness blocked a Shell proposal on the first unrelated topic and substituted an interruption reply.
+Luna also ignored the separate conversation's acknowledgement request. The command guard failed the job.
+We repeated Luna once without relaxing the guard. Both Luna records remain in the results.
+
+**Luna repeated the same assessment without a guard interruption.** Later calls saw that review and left it unchanged.
+Luna again ignored the separate acknowledgement request. Sol received the Relyx review completion once but marked it ignored.
+Both Luna trials handled that completion once.
+
+All 11 Discovery experiences completed across three installations. Sol completed three, Luna first completed three and Luna repeat completed five.
+Each trial ran both authorised commands. Each called foreground Recall once on the final question.
+All three retrieved the original options, the reference and the operator correction. All returned only the revised identifier.
+Both Luna trials saw one Discovery link. Sol saw two. All three acknowledgements echoed the correction.
+We cannot distinguish the effect of the original correction, the echoed reply and the links on the final answer.
+
+### Model usage
+
+These figures exclude scripted preflights. The Discovery figures include all opportunities.
+
+| Trial | Layer | Calls | Input | Reads | Writes | Ordinary | Output | Inference seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sol | Foreground | 23 | 51,907 | 44,847 | 6,991 | 69 | 672 | 19.70 |
+| Sol | Discovery | 5 | 13,714 | 3,912 | 9,787 | 15 | 308 | 5.28 |
+| Luna first | Foreground | 29 | 66,101 | 58,429 | 7,585 | 87 | 1,374 | 31.71 |
+| Luna first | Discovery | 5 | 14,340 | 3,912 | 10,413 | 15 | 435 | 5.75 |
+| Luna repeat | Foreground | 43 | 108,559 | 93,081 | 15,349 | 129 | 1,636 | 40.52 |
+| Luna repeat | Discovery | 9 | 24,614 | 7,824 | 15,839 | 951 | 633 | 8.83 |
+
+Foreground cache counts reconciled. No foreground request required section reduction.
+
+### Interpretation
+
+All three traces show a later Discovery request receiving a prior assessment.
+Each pair reached only revision one. None of these live trials tested revision after new contradictory evidence.
+The [focused checks](https://github.com/Xin-Software/Orux/actions/runs/51219363776) covered multiple revisions, withdrawal, stale writes, redaction and migration.
+Luna's 100 described confidence in one link. It did not measure coverage of all relevant links.
+The sample cannot establish calibration or a causal improvement over the previous implementation.
+
+A useful next comparison would repeat the same evidence in one condition and introduce a second operator correction in another.
+Track whether Discovery distinguishes a new decision from a revision to its understanding of the original pair.
+
 
 ## Open questions and discriminating tests
 

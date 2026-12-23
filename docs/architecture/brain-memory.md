@@ -204,6 +204,9 @@ Existing document links bind to the revisions available at migration. Earlier ta
 New links bind when the source revision is saved. The graph checks both revisions at lookup.
 [Discovery](../discovery.md#review-memory-relationships) can assess and edit exchange links through Relate.
 It compares eligible recent and linked excerpts at the originating turn. It checks access again before writing.
+Each Discovery receipt has a pair revision. Its optional assessment records evidence IDs, confidence and the basis for the decision.
+The operator can page through past reviews. Discovery receives up to three per visible pair, including withdrawals.
+A missing citation suppresses the assessment. Review history stays out of the foreground prompt.
 An edit and its receipt commit together. Later opportunities can revise a tentative relationship.
 An operator edit or withdrawal protects that pair. Repeated confirmation does not increase evidential support.
 The exchange index advances with settlement. Startup also processes exchanges from older versions.

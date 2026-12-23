@@ -85,6 +85,9 @@ Run `python3 tests/discovery_graph.py` to check automatic correction review, pro
 Use `python3 tests/developer_continuity.py --unprompted --discovery` for the delayed Discovery experiment.
 Add `--model gpt-6-luna` or `--model gpt-6-sol` for live inference.
 The harness queues automatic opportunities, resumes processing before the final restart and pauses before Recall.
+Compare `discovery.changes` and `discovery.reviews` by position for committed edits.
+Each background call lists the prior review revisions and scores visible to the model in `reviews`.
+The harness masks the three random identifiers in assessment text. Use only synthetic fixture data.
 It records relationship changes separately from proposals and final delivery. The test allowance is 96 background requests per hour.
 Run `python3 tests/memory_graph.py` to check migration, correction chains, scope, revisions and withdrawal after replay.
 The developer probe records relationships between fixture exchanges as ordered arrays of source, target, kind and origin.

@@ -75,6 +75,16 @@ Discovery can revise inferred links. Its changes have `origin: discovery`.
 An operator action protects that pair against further Discovery edits, including after withdrawal.
 Operator links have `origin: operator`. Source records use `record` and document links use `link`.
 
+Operators can inspect [Discovery reviews](discovery.md#review-memory-relationships) without changing the link.
+
+```sh
+python3 clients/orux.py brain/relationship-history '{"newer":"b","older":"a"}'
+```
+
+The result contains up to 16 reviews, newest first. Pass the lowest returned revision as `before` for the next page.
+The query omits unavailable pairs and hides assessment details when a citation becomes unavailable.
+This history covers Discovery changes to exchange links. Operator overrides and heuristic suggestions remain separate.
+
 Recall also follows links between current personal documents, including procedures.
 Changing either revision invalidates the old connection. Save a new link after reviewing the change.
 A document name filter or `follow: false` disables graph expansion.

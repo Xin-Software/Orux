@@ -149,7 +149,16 @@ Use event IDs from `graph.turns`. Read the direction and origin of links in `gra
 For example, this request revises a tentative link after comparing two decisions.
 
 ```json
-{"newer":"release-b","older":"release-a","previous":"related","kind":"supersedes"}
+{
+  "newer": "release-b",
+  "older": "release-a",
+  "previous": "related",
+  "kind": "supersedes",
+  "expectedRevision": 1,
+  "evidence": ["release-a", "release-b"],
+  "confidence": 95,
+  "basis": "The operator changed the release channel from beta to stable for this build."
+}
 ```
 
 - Use the higher sequence number as `newer`.
@@ -158,14 +167,26 @@ For example, this request revises a tentative link after comparing two decisions
 - Review the scope of each change. A correction can apply to only part of an exchange.
 - Use Recall and Encode for links between personal documents. Supply the current document revision when editing.
 
-Orux checks eligibility and the previous kind at write time. Operator decisions protect the entire pair.
+Check `graph.history` for the three most recent Discovery reviews per visible pair, including withdrawals.
+Use the latest revision as `expectedRevision`. Use zero for a pair without reviews, including a new heuristic link.
+A withdrawn link has no active kind but keeps its revision.
+
+Cite one to eight distinct event IDs from the current graph. Give a factual explanation within 256 characters.
+Record confidence in the proposed change as an integer from 0 to 100.
+The score represents the agent's judgement. Orux does not calibrate it or use it to grant authority.
+An assistant echo or another review of the same event adds no independent evidence.
+If any citation falls outside the current view, Orux hides all citations, the explanation and confidence for that revision.
+
+Orux checks eligibility, the previous kind and the expected revision at write time. Operator decisions protect the entire pair.
 Each opportunity can change a pair once. Orux records the transition and run in the same transaction.
 A later opportunity can reconsider it. The change survives a restart and does not start a new opportunity.
 Check `progress.relationships` for the number of recorded changes. Foreground Recall identifies Discovery links by their origin.
 
-For an existing installation, review and publish Relate before binding it to Discovery.
+For an existing installation, review and publish Relate with the `reviewLink` method and its updated schema.
+Bind this revision to Discovery. Pinned `relate` calls retain their original inputs.
+Older receipts receive revision numbers in insertion order. Missing assessments stay unknown.
 Update Orient to use `discoveryGraph`. Review the additional excerpts and the **Reason and act** instructions.
-Publish and activate the reviewed Discovery revision. Older revisions keep their previous evidence view.
+Publish and activate the reviewed Discovery revision. Workflows that already use `discoveryGraph` receive the history field on upgrade.
 Agent intake still requires an explicit interest. Automatic intake can spend requests reviewing inferred corrections.
 
 ## Control attention and follow-ups
