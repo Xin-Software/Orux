@@ -112,9 +112,11 @@ internal sealed partial class RecordOperations(
             return await Settle(item, input, "prediction");
         if (method == "settle" || !RunStore.DiscoveryMethod(method))
             throw new ApiError(403, "discovery_forbidden");
-        if (method is "discovery" or "history")
+        if (method is "discovery" or "history" or "discoveryGraph")
         {
             JsonObject view = Object(Encode(store.DiscoveryView(item)));
+            if (method == "discoveryGraph" && store.LinkView(item) is { } graph)
+                view["graph"] = Object(Encode(graph));
             AddPressureCues(view);
             string situation = $"{view["subject"]} {view["interest"]?["topic"]} "
                 + view["message"];

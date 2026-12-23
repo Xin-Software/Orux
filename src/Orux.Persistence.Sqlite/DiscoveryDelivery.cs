@@ -261,6 +261,7 @@ public sealed partial class RunStore
                 AND NOT EXISTS(SELECT 1 FROM learning_receipts l JOIN brain_origins o
                     ON o.event=l.activation WHERE o.run=$0)
                 AND NOT EXISTS(SELECT 1 FROM discovery_signals WHERE item=discovery_items.id)
+                AND NOT EXISTS(SELECT 1 FROM relationship_changes WHERE item=discovery_items.id)
                 AND NOT EXISTS(SELECT 1 FROM discovery_items c WHERE c.parent=discovery_items.id)
                 THEN 'pending' ELSE $1 END,detail=$2,
                 checkpoint=CASE WHEN $1='deferred' THEN $2 ELSE checkpoint END,

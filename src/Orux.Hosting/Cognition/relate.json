@@ -1,0 +1,117 @@
+{
+  "id": "relate",
+  "title": "Relate",
+  "start": "entry",
+  "scheduling": "explicit",
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "Set one graph edge per pair for this opportunity. Use event IDs from graph.turns, higher seq first. Give previous kind from graph.edges or none. Repeat kind to confirm, change to revise, or set none to withdraw. Operator choices are protected.",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "object",
+        "properties": {
+          "newer": {
+            "type": "string"
+          },
+          "older": {
+            "type": "string"
+          },
+          "previous": {
+            "type": "string",
+            "enum": [
+              "none",
+              "supersedes",
+              "supports",
+              "contradicts",
+              "related"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "none",
+              "supersedes",
+              "supports",
+              "contradicts",
+              "related"
+            ]
+          }
+        },
+        "required": [
+          "newer",
+          "older",
+          "previous",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "grants": []
+  },
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Receive request",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "records"
+        }
+      ]
+    },
+    {
+      "id": "records",
+      "title": "Relate",
+      "kind": "Agent records",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "reply"
+        }
+      ],
+      "configuration": {
+        "method": "relate"
+      },
+      "value": {
+        "kind": "template",
+        "value": "{{ports.entry.done}}"
+      }
+    },
+    {
+      "id": "reply",
+      "title": "Return result",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.records.done"
+      }
+    }
+  ]
+}
