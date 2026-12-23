@@ -81,6 +81,8 @@ The probe checks all identifiers in recent dialogue, all messages and tool resul
 It also checks the corrected identifier specifically. Inspect `selection` to see if the preference caused reductions.
 The `dialogue` list identifies fixture events delivered through Recall. Check for the correction itself and later echoes separately.
 Use `obsolete` to detect the original identifier in the final reply.
+Run `python3 tests/memory_graph.py` to check migration, correction chains, scope, revisions and withdrawal after replay.
+The developer probe records relationships between fixture exchanges as ordered arrays of source, target, kind and origin.
 Run `python3 tests/dialogue_recall.py` for index rebuilding, keyword retrieval, source order, route isolation and exclusions.
 Run `python3 tests/brain_sections.py` for forced pressure, restart and 201 Host commands.
 

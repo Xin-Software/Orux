@@ -34,8 +34,9 @@ The usual permissions for notes, documents, beliefs and subject history still ap
 
 For example, the agent can request `{"query":"Orux memory second option","evidenceOrder":"dialogue"}`.
 The tool returns selected exchanges in settlement order. Each contains the original message, reply, event ID, run ID and sequence.
-If space remains, the next eligible exchange after the strongest match can supply context.
-The field `matched: false` identifies that neighbouring exchange.
+Recall follows links in both directions. It gives priority to corrections when the results compete for space.
+A single match can also bring in the next eligible exchange. The field `matched: false` identifies additional context.
+Use `{"query":"event:release-12","follow":false,"evidenceOrder":"dialogue"}` to inspect one exchange without expansion.
 Check the sequence and the source of each assertion before relying on an earlier reply.
 
 SQLite indexes retained dialogue on upgrade. The index uses the existing records as its source.
@@ -45,8 +46,36 @@ The search skips excluded exchanges and sources whose operator note was revised 
 Searching leaves the recent window, subject selection and personal knowledge unchanged.
 
 For an existing installation, review [the supplied Recall revision](#upgrade-or-roll-back).
-Include `dialogue` in the **retrieve** activity's **evidenceOrder** and review the tool description.
+Set the **Agent records** method to `retrieveGraph`. Include `dialogue` in **evidenceOrder**.
+Review the description and input schema, including the optional boolean `follow`. Existing pins keep the previous behaviour.
 Publish Recall, rebind the coordinator and activate the reviewed version.
+
+### Interpret and correct memory links
+
+Read `relationships` from `from` to `to`. For example, `event:b supersedes event:a` means that b revises a.
+Both exchanges remain available. Check the messages to see which part changed.
+A link describes evidence. It cannot grant permission or change protected knowledge.
+
+Orux looks for English messages that start with “Correction”, “Replace” or “Supersedes”.
+It compares up to 32 earlier eligible operator messages and requires at least two shared terms after filtering.
+The strongest match wins. The most recent wins a tie.
+These links have `origin: inferred`. They can miss paraphrases or connect unrelated requests.
+
+An operator can confirm a link with this RPC call.
+
+```json
+{"method":"brain/associate","params":{"newer":"b","older":"a","kind":"supersedes","active":true}}
+```
+
+Use event IDs in settlement order within the same conversation and route.
+Other kinds are `supports`, `contradicts` and `related`.
+Set `active` to false to withdraw that link. Rebuilding the index preserves withdrawals.
+Operator links have `origin: operator`. Source records use `record` and document links use `link`.
+
+Recall also follows links between current personal documents, including procedures.
+Changing either revision invalidates the old connection. Save a new link after reviewing the change.
+A document name filter or `follow: false` disables graph expansion.
+The agent chooses when to search. The graph adds no standing transcript to the prompt.
 
 ## Edit the strategies
 

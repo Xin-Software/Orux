@@ -198,7 +198,16 @@ The current [brain](../brain.md#continue-a-discussion) supplies recent dialogue 
 [Discovery](../discovery.md) processes queued opportunities. [Resource records](../resources.md#compare-model-input-and-cache-usage) include reported cache usage.
 The supplied manager supports [section preferences](../brain.md#set-a-preferred-input-size).
 It projects the existing messages at request admission. It preserves the checkpoint until a separate capacity limit applies.
-Graph selection, hierarchical summaries and explicit cache controls remain design proposals.
+[Recall](../brain.md#interpret-and-correct-memory-links) now traverses indexed dialogue and document relationships on demand.
+The SQLite projection uses existing source rows as nodes. It builds the initial links in one transaction.
+Existing document links bind to the revisions available at migration. Earlier target revisions cannot be reconstructed.
+New links bind when the source revision is saved. The graph checks both revisions at lookup.
+The exchange index advances with settlement. Startup also processes exchanges from older versions.
+Recall resolves references to active subjects, tasks, promises and follow-up work from existing records.
+These references identify sources. Only exchanges and documents support neighbour expansion.
+Each lookup considers up to eight neighbours per node and follows correction chains to a bounded depth.
+Document traversal visits at most 24 records. The existing evidence limits still apply.
+Independent concept nodes, activation scores, hierarchical summaries and explicit cache controls remain design proposals.
 Existing subject IDs, pins, retained episodes and follow-up links must remain resolvable.
 Map them to source references without inventing missing history.
 Keep old workflow revisions, grants and sessions usable. Adoption requires operator review.

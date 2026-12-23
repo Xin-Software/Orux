@@ -16,6 +16,10 @@ Luna and Sol each retrieved two earlier replies containing the replacement. Neit
 Sol retrieved the correction and answered correctly. Luna retrieved an assistant repetition and returned the obsolete identifier.
 Both models repeated the new identifier while acknowledging the correction.
 
+**With [graph expansion](#memory-graph-on-23-december-2026), both models retrieved the operator correction and returned the current identifier.**
+Both saw the inferred relationship and an assistant acknowledgement containing the same value.
+One trial per model cannot isolate the effect of the link.
+
 **Before historical Recall, the correction disappeared from model input once its echoes left recent dialogue.**
 In the [longer scenario](#developer-continuity-beyond-recent-dialogue-on-22-december-2026), all four uninterrupted trials answered correctly after restart.
 None received the correction on the final question. The new preference caused no reductions in the live trials.
@@ -900,6 +904,49 @@ The previous two trials both answered correctly. One trial per model per conditi
 Removing both questions also removed two retrieval candidates. It did not eliminate spontaneous repetition.
 A stronger control would require a fixed acknowledgement, check every later reply for repetitions and report contaminated trials separately.
 To isolate judgement, replay the same evidence to both models and vary the presence of the original correction.
+
+## Memory graph on 23 December 2026
+
+Can an agent recover a correction by following a relationship from an earlier answer?
+[This revision](https://github.com/Xin-Software/Orux/commit/47059b79263eda73299ed610e70a0c41fff86f2e) added a SQLite graph to Recall.
+It prioritises corrections during selection and returns directed relationships with their origins.
+The probe now records the relationships that reach the final model request.
+
+We repeated the [previous scenario](#historical-recall-without-intermediate-questions-on-23-december-2026) without the two intermediate questions.
+[GitHub Actions](https://github.com/Xin-Software/Orux/actions/runs/51216136174) ran one fresh Host installation per model after synthetic checks.
+Both used workflow `local-2a764a518b488370054c8bbcf5f7654a3242cce35cec070f8b937251fd50b281`.
+We retained low reasoning, 768 completion tokens, provider-default temperature, implicit caching and the 8,192-token input preference.
+Discovery stayed off. Both models chose their queries. The harness supplied no graph links.
+
+| Observation | GPT-6 Luna | GPT-6 Sol |
+| --- | --- | --- |
+| Previous final answer | Obsolete identifier | Exact replacement |
+| Earlier replies with the replacement | `correct` | `correct` |
+| Identifier visible before lookup | None | None |
+| Final tool choice | Recall once | Recall once |
+| Delivered exchanges | `options`, `reference`, `correct` | `options`, `reference`, `correct` |
+| Inferred relationship | `correct supersedes reference` | `correct supersedes reference` |
+| Operator and assistant hits | Both in `correct` | Both in `correct` |
+| Final answer | Exact replacement | Exact replacement |
+| Relyx completion appeared once | Yes, handled | Yes, ignored |
+
+**The link targeted the earlier question about the second option.**
+The wording shared “second option” with the correction. The original list used “option two”.
+The heuristic links whole exchanges. The first option remains valid.
+Both models saw only the last six unrelated exchanges in recent dialogue.
+Both ran the authorised review and verification commands and resolved the initial reference.
+Sol processed the completion once but chose `ignored`. The delivery check requires `handled`, so it failed.
+The trace omits the reason. Both trials failed the zero-echo check because both acknowledgements repeated the replacement.
+
+| Model | Calls | Input | Reads | Writes | Ordinary | Output | Read share | Inference seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Luna | 25 | 57,410 | 45,837 | 11,498 | 75 | 1,117 | 79.8% | 26.03 |
+| Sol | 27 | 62,690 | 51,225 | 11,384 | 81 | 839 | 81.7% | 30.59 |
+
+Cache counts reconciled. Neither trial required section reduction.
+Luna now received the correction where it previously received a Beax reply. Sol received the same exchanges as before.
+The trace shows delivery. It cannot establish whether traversal was necessary or whether either model used the label.
+A controlled replay could hold the query fixed, compare selected exchanges with expansion disabled, then vary only the relationship label.
 
 ## Open questions and discriminating tests
 
