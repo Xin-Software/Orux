@@ -97,7 +97,7 @@ class Probe:
             raise ValueError("outside_command_fixture")
         self.commands.append(allowed)
 
-    def chat(self, request):
+    def observe(self, request):
         turn = {}
         current = list(fingerprints(request))
         shared = 0
@@ -126,13 +126,6 @@ class Probe:
             entry["reviews"] = [[r["newer"], r["older"], r["revision"], r.get("confidence")]
                                 for r in graph.get("history", [])
                                 if r["newer"] in self.visible and r["older"] in self.visible]
-            if not self.live:
-                if turn.get("origin") == "correct" and messages[-1]["role"] != "tool":
-                    return call("relate", newer="correct", older="options",
-                                previous="none", kind="supersedes", expectedRevision=0,
-                                evidence=["options", "correct"], confidence=95,
-                                basis="The correction replaces the second option.")
-                return dict(role="assistant", content="Done")
         if self.step == "beyond":
             def contains(value):
                 serialized = json.dumps(value).lower()
@@ -164,6 +157,20 @@ class Probe:
                                     recent=contains(recent), input=contains(messages),
                                     corrected=self.targets[-1] in json.dumps(messages).lower(),
                                     tools=contains([m for m in messages if m["role"] == "tool"])))
+        return turn
+
+    def chat(self, request):
+        turn = self.observe(request)
+        entry = self.rows[-1]
+        messages = request["messages"]
+        if self.step == "discovery" and isinstance(turn, dict):
+            if not self.live:
+                if turn.get("origin") == "correct" and messages[-1]["role"] != "tool":
+                    return call("relate", newer="correct", older="options",
+                                previous="none", kind="supersedes", expectedRevision=0,
+                                evidence=["options", "correct"], confidence=95,
+                                basis="The correction replaces the second option.")
+                return dict(role="assistant", content="Done")
         if not self.live:
             if messages[-1]["role"] != "tool" and request.get("tools"):
                 if self.unprompted and turn.get("eventId") == "beyond":
@@ -227,7 +234,7 @@ def discover(api, state, probe):
     return dict(version=status["version"], items=items, changes=edits, reviews=reviews)
 
 
-def evaluate(root, model, baseline, beyond=False, control=False, unprompted=False, discovery=False):
+def evaluate(root, model, baseline, beyond=False, control=False, unprompted=False, discovery=False, cache=None):
     probe = Probe(bool(model), unprompted)
     beyond = beyond or unprompted
     scores, states = {}, {}
@@ -263,11 +270,27 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
     state, work = root / "state", root / "work"
     state.mkdir(mode=0o700)
     work.mkdir()
-    with provider(state, chat=probe.chat, window=32768) as (config, _):
+    def send(request):
+        if cache is None:
+            return probe.chat(request)
+        from responses_probe import measure
+        if probe.errors:
+            raise RuntimeError("Evaluation stopped")
+        try:
+            return measure(probe, request, breakdown)
+        except Exception as exc:
+            probe.errors.append([probe.step, str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__])
+            raise
+
+    with provider(state, chat=send, window=32768) as (config, _):
         if beyond and not control:
             path = Path(config["ORUX_MODEL_PROFILES"])
             profile, = json.loads(path.read_text())
             profile.update(Sections=dict(preferredPercent=25), ContextTokens=32768)
+            if cache:
+                report["cache"] = cache
+                profile.update(Model=model, ChatSimulator=False, CacheBreakpoints=cache == "stable",
+                               ReasoningEffort="low", OutputCap=768)
             path.write_text(json.dumps([profile]))
         config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
                       Brain__HostDirectory=str(work), Limits__ProviderSeconds="120")
@@ -383,7 +406,10 @@ if __name__ == "__main__":
     mode.add_argument("--unprompted", action="store_true",
                       help="Run beyond the recent window without either intermediate identifier question.")
     parser.add_argument("--discovery", action="store_true", help="Process opportunities before the final restart.")
+    parser.add_argument("--cache", choices=["implicit", "stable"], help="Use the production Responses adapter.")
     args = parser.parse_args()
+    if args.cache and not (args.model and args.unprompted):
+        parser.error("--cache requires --model and --unprompted")
     if args.discovery and not args.unprompted:
         parser.error("--discovery requires --unprompted")
     if args.model and not os.getenv("ORUX_TESTING_OPENAI_KEY"):
@@ -391,7 +417,7 @@ if __name__ == "__main__":
     MODEL.model = args.model
     with tempfile.TemporaryDirectory() as folder:
         report = evaluate(Path(folder), args.model, args.baseline,
-                          args.beyond or args.dialogue_control, args.dialogue_control, args.unprompted, args.discovery)
+                          args.beyond or args.dialogue_control, args.dialogue_control, args.unprompted, args.discovery, args.cache)
     Path("summary.json").write_text(json.dumps(report, indent=2))
     print("DEVELOPER", json.dumps(report), flush=True)
     if not args.model:

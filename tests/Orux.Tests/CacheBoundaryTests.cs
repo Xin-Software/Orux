@@ -13,13 +13,13 @@ public sealed class CacheBoundaryTests
             new
             {
                 tools = new[] { new { type = "function", function = new { name = "lookup" } } },
-                messages = new object[]
+                input = new object[]
                 {
                     new { role = "system", content = "Identity" },
                     new { role = "developer", content = instruction },
                     new { role = "user", content = "Check the decision" },
-                    new { role = "assistant", tool_calls = new[] { new { id = "call" } } },
-                    new { role = "tool", tool_call_id = "call", content = evidence },
+                    new { type = "function_call", call_id = "call", name = "lookup" },
+                    new { type = "function_call_output", call_id = "call", output = evidence },
                 },
             }
         );
@@ -35,9 +35,9 @@ public sealed class CacheBoundaryTests
             OpenAIBreakpoints.Mark(Request("Read only", "Correction"), 4096)!
         )!;
         Assert.Equal(original["tools"]!.ToJsonString(), marked["tools"]!.ToJsonString());
-        JsonArray messages = marked["messages"]!.AsArray();
+        JsonArray messages = marked["input"]!.AsArray();
         for (int i = 0; i < 4; i++)
-            Assert.True(JsonNode.DeepEquals(messages[i], revised["messages"]![i]));
+            Assert.True(JsonNode.DeepEquals(messages[i], revised["input"]![i]));
         Assert.DoesNotContain("Old decision", revised.ToJsonString());
         foreach (int index in new[] { 1, 2 })
         {
@@ -54,6 +54,6 @@ public sealed class CacheBoundaryTests
     {
         byte[] bytes = Request("Instructions", "Result");
         Assert.Null(OpenAIBreakpoints.Mark(bytes, bytes.Length + 1));
-        Assert.Null(OpenAIBreakpoints.Mark("""{"messages":[]}"""u8.ToArray(), 4096));
+        Assert.Null(OpenAIBreakpoints.Mark("""{"input":[]}"""u8.ToArray(), 4096));
     }
 }

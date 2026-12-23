@@ -57,6 +57,10 @@ internal sealed record Connection(
     bool Profile = false
 )
 {
+    private string Protocol => Adapter is OpenAIProvider && Endpoint == Adapter.DefaultEndpoint
+        ? "/responses/v1"
+        : string.Empty;
+
     internal bool Authenticated => Credential == null || Secret != null;
     internal Resource Resource => new(
         "provider",
@@ -64,7 +68,7 @@ internal sealed record Connection(
         1,
         Convert.ToHexStringLower(
             SHA256.HashData(
-                Encoding.UTF8.GetBytes($"{Adapter.Id}/{Endpoint.AbsoluteUri}/{Credential}")
+                Encoding.UTF8.GetBytes($"{Adapter.Id}/{Endpoint.AbsoluteUri}/{Credential}{Protocol}")
             )
         ),
         "Named inference connection"

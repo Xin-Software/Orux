@@ -125,7 +125,7 @@ def provider(state):
         Thread(target=server.serve_forever, daemon=True).start()
         profiles = state / "models.json"
         names = ("length", "unknown", "error", "encoded", "malformed", "interrupted", "window")
-        profiles.write_text(json.dumps([dict(Id=k, Model=k, Provider="openai", SimulatorPort=server.server_port,
+        profiles.write_text(json.dumps([dict(Id=k, Model=k, Provider="openai", ChatSimulator=True, SimulatorPort=server.server_port,
             Workflows=[k], ContextTokens=300 if k == "window" else None) for k in (*names, "large", "overflow")]))
         limits = state / "limits.json"
         limits.write_text(json.dumps(dict(CumulativeInput=262144)))
@@ -208,7 +208,7 @@ def planning(state):
                         cached=dict(OutputCap=500), discovered=dict(OutputCap=500), activity={},
                         underestimate={}, conversation={}, windowed=dict(ContextTokens=512))
         settings["long-answer"] = {}
-        profiles.write_text(json.dumps([dict(Id=k, Model=k, Provider="openai", SimulatorPort=server.server_port,
+        profiles.write_text(json.dumps([dict(Id=k, Model=k, Provider="openai", ChatSimulator=True, SimulatorPort=server.server_port,
             Workflows=[k], **v) for k, v in settings.items()]))
         config = {"ORUX_MODEL_PROFILES": str(profiles), "Connections__local__type": "ollama",
                   "Connections__local__base_url": f"http://127.0.0.1:{server.server_port}/v1"}
