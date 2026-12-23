@@ -28,10 +28,12 @@ def exercise(root):
         elif event == "resume":
             return call("recall", query="event:t2", evidenceOrder="dialogue")
         elif event == "ignored":
-            return call("attend", checkpoint="Discard this draft.")
+            return call("attend", checkpoint="Discard this draft.",
+                        expectedRevision=turn["workingState"]["revision"])
         elif event in ("t0", "clear", "large"):
             note = {"t0": "Decision A. Verify B next.", "clear": "", "large": "x" * 2049}
-            return call("attend", checkpoint=note[event])
+            return call("attend", checkpoint=note[event],
+                        expectedRevision=turn.get("workingState", {}).get("revision", 0))
         if event == "ignored":
             return dict(role="assistant", content=json.dumps(dict(disposition="ignored", reason="Test")))
         return dict(role="assistant", content="OK")
@@ -85,7 +87,8 @@ def exercise(root):
             send("clear")
             assert views["clear"]["workingState"] == view["workingState"]
             send("after")
-            assert "workingState" not in views["after"]
+            cleared = views["after"]["workingState"]
+            assert set(cleared) == {"revision"} and cleared["revision"] > view["workingState"]["revision"]
             api("brain/focus", conversationId="team", contextId="route", objective="Test")
             send("route")
             for event in ("foreign", "route"):

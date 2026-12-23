@@ -4,7 +4,20 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-    internal object DraftCheckpoint(BrainReceipt item, string body)
+    private void InitializeCheckpointRevision() => writer.Write(
+        () =>
+        {
+            if (writer.Scalar(
+                "SELECT 1 FROM pragma_table_info('work_drafts') WHERE name='expected'"
+            ) != null)
+                return false;
+            // A pre-upgrade draft has no verified base. Keep its turn and skip the note.
+            writer.Exec("ALTER TABLE work_drafts ADD COLUMN expected INTEGER");
+            return true;
+        }
+    );
+
+    internal object DraftCheckpoint(BrainReceipt item, string body, long expected)
     {
         if (!IsOperatorEvent(item.EventId) || EventGrant(item.EventId) != null)
             throw new ApiError(403, "operator_required");
@@ -14,16 +27,20 @@ public sealed partial class RunStore
         return writer.Write(
             () =>
             {
+                if (expected != (CurrentCheckpoint(item)?.Revision ?? 0))
+                    return (object)new { staged = false, conflict = true };
                 int changed = writer.Exec(
                     """
-                    INSERT INTO work_drafts(run,body)
-                    SELECT run,$1 FROM brain_inbox WHERE run=$0 AND state='running'
+                    INSERT INTO work_drafts(run,body,expected)
+                    SELECT run,$1,$3 FROM brain_inbox WHERE run=$0 AND state='running'
                     AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions WHERE event=$2)
-                    ON CONFLICT(run) DO UPDATE SET body=excluded.body
+                    ON CONFLICT(run) DO UPDATE SET
+                        body=excluded.body,expected=excluded.expected
                     """,
                     item.RunId,
                     body.Trim(),
-                    item.EventId
+                    item.EventId,
+                    expected
                 );
                 return new { staged = changed == 1 };
             }
@@ -32,8 +49,16 @@ public sealed partial class RunStore
 
     private void CommitCheckpoint(BrainReceipt item)
     {
-        if (writer.Scalar("SELECT 1 FROM work_drafts WHERE run=$0", item.RunId) == null)
-            return;
+        if (writer.Scalar(
+            "SELECT expected FROM work_drafts WHERE run=$0",
+            item.RunId
+        ) is long expected && expected == (CurrentCheckpoint(item)?.Revision ?? 0))
+            SaveCheckpoint(item);
+        writer.Exec("DELETE FROM work_drafts WHERE run=$0", item.RunId);
+    }
+
+    private void SaveCheckpoint(BrainReceipt item)
+    {
         writer.Exec(
             """
             INSERT OR IGNORE INTO work_checkpoints
@@ -43,27 +68,38 @@ public sealed partial class RunStore
             """,
             item.EventId
         );
-        writer.Exec("DELETE FROM work_drafts WHERE run=$0", item.RunId);
     }
 
     internal object? WorkingCheckpoint(BrainReceipt item)
     {
         lock (writer.Sync)
         {
-            string? route = HasExplicitRoute(item.EventId) ? RouteFocus(item).Item1 : null;
-            return writer.Rows(
-                $"""
-                WITH latest AS (
-                    SELECT seq,body FROM work_checkpoints WHERE thread=$0 AND route IS $1
-                    ORDER BY seq DESC LIMIT 1
-                )
-                SELECT d.event,w.body FROM latest w JOIN dialogue_turns d USING(seq)
-                JOIN brain_inbox b USING(event) WHERE w.body!='' AND {EligibleDialogue}
-                """,
-                r => new { eventId = r.GetString(0), text = r.GetString(1) },
-                item.ConversationId,
-                route
-            ).SingleOrDefault();
+            if (CurrentCheckpoint(item) is not { } note)
+                return null;
+            if (note.Body.Length == 0)
+                return new { revision = note.Revision };
+            return new { eventId = note.EventId, text = note.Body, revision = note.Revision };
         }
+    }
+
+    private sealed record CheckpointNote(string EventId, string Body, long Revision);
+
+    private CheckpointNote? CurrentCheckpoint(BrainReceipt item)
+    {
+        string? route = HasExplicitRoute(item.EventId) ? RouteFocus(item).Item1 : null;
+        return writer.Rows(
+            $"""
+            WITH latest AS (
+                SELECT seq,body FROM work_checkpoints WHERE thread=$0 AND route IS $1
+                ORDER BY seq DESC LIMIT 1
+            )
+            SELECT d.event,w.body,p.position FROM latest w JOIN dialogue_turns d USING(seq)
+            JOIN dialogue_positions p USING(seq)
+            JOIN brain_inbox b USING(event) WHERE {EligibleDialogue}
+            """,
+            r => new CheckpointNote(r.GetString(0), r.GetString(1), r.GetInt64(2)),
+            item.ConversationId,
+            route
+        ).SingleOrDefault();
     }
 }
