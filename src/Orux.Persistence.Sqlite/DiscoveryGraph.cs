@@ -30,16 +30,29 @@ public sealed partial class RunStore
         int limit = Math.Min(8, RequireBrain().Settings.HistoryLimit);
         var scope = writer.Rows(
             """
-            SELECT t.thread,t.route,t.seq FROM discovery_items i
-            JOIN dialogue_turns t ON t.event=i.origin
+            SELECT t.thread,t.route,t.seq,substr(b.message,1,384) FROM discovery_items i
+            JOIN dialogue_turns t ON t.event=i.origin JOIN brain_inbox b ON b.event=t.event
             WHERE i.run=$0 AND i.state='running'
                 AND i.reason IN ('experience','interest')
             """,
-            r => new { Thread = r.GetString(0), Route = Text(r, 1), Seq = r.GetInt64(2) },
+            r => new
+            {
+                Thread = r.GetString(0),
+                Route = Text(r, 1),
+                Seq = r.GetInt64(2),
+                Message = r.GetString(3),
+            },
             item.RunId
         ).SingleOrDefault();
         if (scope == null || limit < 2)
             return [];
+        DialogueMatch? related = ActivateDialogue(
+            scope.Thread,
+            scope.Route,
+            scope.Message,
+            scope.Seq,
+            limit - 1
+        );
         List<LinkTurn> turns = writer.Rows(
             $"""
             WITH recent AS (
@@ -53,14 +66,16 @@ public sealed partial class RunStore
             )
             SELECT d.seq,d.event,substr(b.message,1,384),substr(b.reply,1,256)
             FROM dialogue_turns d JOIN brain_inbox b USING(event)
-            WHERE d.seq IN (SELECT seq FROM recent UNION SELECT seq FROM linked)
-            ORDER BY d.seq=$2 DESC,d.seq IN (SELECT seq FROM linked) DESC,d.seq DESC LIMIT $3
+            WHERE d.seq=$4 OR d.seq IN (SELECT seq FROM recent UNION SELECT seq FROM linked)
+            ORDER BY d.seq=$2 DESC,d.seq IN (SELECT seq FROM linked) DESC,d.seq=$4 DESC,d.seq DESC
+            LIMIT $3
             """,
             r => new LinkTurn(r.GetInt64(0), r.GetString(1), r.GetString(2), Text(r, 3)),
             scope.Thread,
             scope.Route,
             scope.Seq,
-            limit
+            limit,
+            related?.Seq ?? scope.Seq
         );
         return turns.FirstOrDefault()?.Seq == scope.Seq ? turns : [];
     }

@@ -125,6 +125,10 @@ class Probe:
                     self.visible[turn["eventId"]] = [t["eventId"] for t in turn.get("recent", [])]
             except (ValueError, TypeError):
                 pass
+        if isinstance(turn, dict) and turn.get("memoryLink"):
+            cue = turn["memoryLink"]
+            entry["activation"] = {k: cue[k] for k in ("kind", "origin", "strength")}
+            entry["activation"]["corrected"] = bool(self.targets and self.targets[-1] in cue["source"].lower())
         if self.step == "discovery" and isinstance(turn, dict):
             graph = turn.get("graph") or {}
             entry["blockSources"] = [s["eventId"] for s in graph.get("block") or []

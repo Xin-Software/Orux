@@ -51,7 +51,16 @@ internal sealed partial class RecordOperations
         {
             AddExperience(view, item, situation, settings);
             if (dialogue && settings.HistoryLimit > 0)
+            {
+                if (store.DialogueAttention(item, settings) is { } cue
+                    && Capacity.SerializedSize(view) + Capacity.SerializedSize(cue) + 128
+                        < Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes))
+                    view["memoryLink"] = JsonSerializer.SerializeToNode(
+                        cue,
+                        JsonSerializerOptions.Web
+                    );
                 AddDialogue(view, item, settings.HistoryLimit);
+            }
         }
         return view.ToJsonString();
     }
