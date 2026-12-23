@@ -78,6 +78,11 @@ For live comparisons, supply ORUX_TESTING_OPENAI_KEY to the test process and app
 Repeat with `--reverse` and substitute `gpt-6-sol` for Sol.
 The fixture records synthetic subject phrases, delivered replies and token counts. Review the subject and answer independently.
 
+Use `--strict-subjects` instead of `--subjects` to compare two prompts with the subject stage active.
+The stricter variant requests a label without answer values, thresholds or proposed solutions.
+It preserves field positions and project names. This is a prompt instruction. No output filter enforces it.
+Inspect the raw hint even when the final reply passes.
+
 ### Reproduce developer continuity on Host
 
 Use a fresh GitHub-hosted Ubuntu 24.04 runner for each live trial. Keep the API key in the runner secret store.

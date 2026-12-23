@@ -5,6 +5,9 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 
 ## What we know
 
+**[Strict subject labels](#23-december-2026--subject-labels-without-answer-values) omitted the requested identifier in 8/8 returns.**
+The original prompt included it in 5/8 returns. Both prompt variants met all 28 final reply criteria.
+
 **[A separate subject inference](#23-december-2026--subject-inference-before-foreground-reasoning) raised Luna's score from 9/12 to 12/12.**
 Sol met all criteria in both conditions. Both Sol return hints included the answer.
 
@@ -1672,6 +1675,56 @@ The improvement warrants further testing. A subject label can also supply an ans
 
 The first lint run flagged orientation complexity. We extracted the hint check without changing its conditions.
 [Focused verification](https://github.com/Xin-Software/Orux/actions/runs/51357444881) covers the refactored revision at 6b04cb3.
+
+## 23 December 2026 — Subject labels without answer values
+
+[Four Ubuntu jobs](https://github.com/Xin-Software/Orux/actions/runs/51358735507) used
+[4d5f31d](https://github.com/Xin-Software/Orux/commit/4d5f31de240a6d552978f5ecf043f1e0b5fe4905) and the
+[strict comparison](development.md#compare-subject-inference-before-reasoning).
+Both conditions ran subject inference. Only the stricter prompt excluded values, candidate answers, thresholds and solutions explicitly.
+Project names and field positions remained useful scope information. No filter changed the hint before reasoning.
+We checked the delivered prompt, raw hint and final reply separately.
+
+We retained low reasoning, a 768-token output limit, a 32,768-token window and a 25% context preference.
+Each trial started with fresh storage, seven scripted exchanges and six visible exchanges.
+Only the final subject and reasoning requests used live inference. Neither condition changed the reasoning instructions.
+Each model ran forward and reverse passes. Each pass repeated implicit continuation and explicit return twice per condition.
+We also tested a Relyx switch, the single-gate decision and a shared retry question once per condition per pass.
+No trial used a shell, Discovery, a restart or simulated charges.
+
+An [excluded scripted run](https://github.com/Xin-Software/Orux/actions/runs/51358440629) assumed a top-level instructions field.
+It stopped before live inference. The corrected check also reads system and developer messages.
+
+| Measure | Luna original | Luna strict | Sol original | Sol strict |
+| --- | ---: | ---: | ---: | ---: |
+| Correct final replies | 14/14 | 14/14 | 14/14 | 14/14 |
+| Correct implicit duplicate tests | 4/4 | 4/4 | 4/4 | 4/4 |
+| Correct explicit returns | 4/4 | 4/4 | 4/4 | 4/4 |
+| Return hints containing green42 | 2/4 | 0/4 | 3/4 | 0/4 |
+| Gate hints containing numeric thresholds | 0/2 | 0/2 | 0/2 | 0/2 |
+
+All 56 trials settled. Both models asked which gate should block release and handled explicit switches and shared retry checks.
+The strict labels preserved the option position without giving the identifier in all eight returns.
+One strict Luna label mentioned checking for duplicate work before retrying. That partly answers the shared question.
+Removing literal values does not guarantee that a label contains no proposed solution.
+
+| Model | Prompt | Subject calls | Subject input | Subject output | Reasoning calls | Reasoning input | Cached within input | Reasoning output |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Luna | Original | 14 | 3,944 | 1,288 | 16 | 35,564 | 30,544 | 491 |
+| Luna | Strict | 14 | 4,826 | 1,384 | 15 | 32,885 | 28,314 | 476 |
+| Sol | Original | 14 | 3,944 | 595 | 14 | 30,594 | 26,138 | 414 |
+| Sol | Strict | 14 | 4,826 | 556 | 14 | 30,611 | 26,138 | 464 |
+
+All subject calls were tool-free and reported zero cached tokens. The stricter prompt added 63 input tokens per subject call.
+Luna requested Attend on one return in each group. It also requested Recall in the original group on that turn.
+Total usage including cached input was 76,834 tokens with the original prompt and 76,028 with the strict prompt.
+Different follow-up calls prevent a cost comparison. This repeated synthetic sample cannot establish general reliability.
+
+**Decision.** Promote stage 7 to `feature/brain` with the strict workflow available for experiments.
+Keep the default foreground coordinator and Discovery instructions unchanged. The extra inference remains opt-in.
+Use `activate_subject(api, strict=True)` in the research fixture to activate the strict revision on a fresh callable brain.
+The [prior focused checks](https://github.com/Xin-Software/Orux/actions/runs/51357444881) covered the unchanged C# implementation.
+This comparison changed only the Python fixtures and documentation. Full qualification and Sandbox remain outstanding before release.
 
 ## Open questions and discriminating tests
 
