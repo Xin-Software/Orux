@@ -52,18 +52,23 @@ Use Recall to check original evidence. Compaction never rewrites the inbox or th
 Orux can omit blocks under pressure before it removes recent exchanges.
 
 The supplied Attend workflow accepts a separate `checkpoint` request for unfinished work.
-For example, an agent can send the following argument.
+Copy the current `workingState.revision` into `expectedRevision`. Use zero for the first note.
 
 ```json
-{"checkpoint":"Keep the public API unchanged. The parser tests passed. Next check the import path."}
+{"expectedRevision":7,"checkpoint":"Keep the public API unchanged. The parser tests passed. Next check the import path."}
 ```
 
-The last checkpoint from a successfully handled, retained exchange replaces the previous working note.
+Attend checks the revision before staging a draft. A mismatch returns `{"staged":false,"conflict":true}`.
+Do not retry a stale note without reading the latest working state.
+Orux checks again when it settles the retained exchange. A conflict discards only the draft.
+A successful update replaces the previous note.
 Orux supplies it as `workingState` in the same conversation and route, independently of the recent window.
 The note can use up to 2,048 UTF-16 code units. Send an empty checkpoint to clear it.
+After a clear, `workingState` contains only the new revision. Use that revision for the next write.
 A checkpoint is a working note. Check any claimed outcome against the underlying evidence.
 It can drop out of a request under pressure without changing the saved note.
-Zero history disables these features. Existing Attend revisions need the updated contract to write checkpoints.
+Zero history disables these features. Older Attend contracts without `expectedRevision` can only create the first note.
+Update Attend to replace or clear notes. Upgrades preserve settled notes and ignore drafts without a verified revision.
 
 ### Search older exchanges
 

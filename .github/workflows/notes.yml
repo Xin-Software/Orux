@@ -1,0 +1,35 @@
+name: Checkpoint recovery
+on:
+  push:
+    branches: [evaluation/checkpoints-c35bf73c2]
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: python3 scripts/lint.py
+  context:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [checkpoint_recovery, conversation_blocks, callable_brain]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet build src/Orux.AI
+      - run: python -m pip install websocket-client==1.9.0
+      - run: python tests/${{ matrix.suite }}.py
+      - if: matrix.suite == 'callable_brain'
+        run: dotnet test tests/Orux.Tests -c Release
