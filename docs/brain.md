@@ -29,7 +29,8 @@ It does not infer retention consent from earlier inbox records.
 
 [Recall](../src/Orux.Hosting/Cognition/recall.json) can search earlier operator messages and replies without prior Attend or Remember calls.
 Only a foreground operator request can retrieve dialogue from its own conversation and route.
-An unrouted request sees only unrouted exchanges. Integration and Discovery requests cannot read this history.
+An unrouted request sees only unrouted exchanges. Integration and Discovery requests cannot search dialogue through Recall.
+[Discovery](discovery.md#review-memory-relationships) can receive a scoped set of excerpts for an eligible opportunity.
 The usual permissions for notes, documents, beliefs and subject history still apply.
 
 For example, the agent can request `{"query":"Orux memory second option","evidenceOrder":"dialogue"}`.
@@ -70,6 +71,8 @@ An operator can confirm a link with this RPC call.
 Use event IDs in settlement order within the same conversation and route.
 Other kinds are `supports`, `contradicts` and `related`.
 Set `active` to false to withdraw that link. Rebuilding the index preserves withdrawals.
+Discovery can revise inferred links. Its changes have `origin: discovery`.
+An operator action protects that pair against further Discovery edits, including after withdrawal.
 Operator links have `origin: operator`. Source records use `record` and document links use `link`.
 
 Recall also follows links between current personal documents, including procedures.

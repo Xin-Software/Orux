@@ -5,7 +5,7 @@ An individual **discovery** is a personal document that records a finding.
 [Explore](explore.md) is a callable workflow for consulting approved references.
 
 The [foreground](brain.md) can answer an operator without waiting for Discovery.
-A routine response without retention, command receipts, a finding or an interest creates no background job.
+A routine acknowledgement creates no background job unless another trigger applies.
 An empty Discovery queue causes no model requests.
 
 Discovery uses the same [editable context manager](brain.md#manage-inference-context) as the foreground by default.
@@ -107,7 +107,9 @@ Only material conclusions warrant a Signal. Background work cannot issue command
 
 A handled operator turn without a retained subject can still produce an `experience`.
 A recorded Shell result qualifies, including a successful first attempt or a recovery after failure.
-Discovery can inspect that run's receipts. The queue does not add a conversational episode or expose the unretained message.
+With graph review enabled, an inferred correction also qualifies. It gets a separate opportunity even without a Shell command.
+Discovery can inspect that run's receipts. The queue does not create a subject episode.
+The graph can supply excerpts of eligible exchanges that already exist in dialogue history.
 Without a retained message, Discovery receives no automatic text-based comparison for that origin.
 
 Settlement and learning writes record opportunities in their own SQLite transactions.
@@ -129,6 +131,42 @@ The agent can save an interpretation with **Remember**, design a personal type w
 A revision conflict requires reconsideration against current evidence.
 Reading a finding or finishing a queue item does not promote the finding.
 An agent can leave it unconsolidated. The operator retains belief approval.
+
+## Review memory relationships
+
+The supplied **Orient** activity uses `discoveryGraph`. It supplies a small graph for experiences and interests.
+The [Relate workflow](../src/Orux.Hosting/Cognition/relate.json) lets Discovery edit relationships between exchanges.
+An agent can leave the graph unchanged. The foreground does not need to request an edit.
+
+The graph includes the origin and earlier turns from the same conversation and route.
+It prioritises linked turns and then recent turns. The history setting controls the count, up to eight turns.
+Each excerpt contains up to 384 message characters and 256 reply characters.
+Orux omits the graph when the origin is unavailable or fewer than two turns qualify.
+Excluded exchanges and exchanges with revised or forgotten operator notes cannot participate.
+Discovery cannot use Recall to search arbitrary conversations.
+
+Use event IDs from `graph.turns`. Read the direction and origin of links in `graph.edges`.
+For example, this request revises a tentative link after comparing two decisions.
+
+```json
+{"newer":"release-b","older":"release-a","previous":"related","kind":"supersedes"}
+```
+
+- Use the higher sequence number as `newer`.
+- Use `previous: "none"` to create a link. Other choices are `related`, `supports`, `contradicts` and `supersedes`.
+- Repeat the current kind to confirm an inference. Use `kind: "none"` to withdraw a link.
+- Review the scope of each change. A correction can apply to only part of an exchange.
+- Use Recall and Encode for links between personal documents. Supply the current document revision when editing.
+
+Orux checks eligibility and the previous kind at write time. Operator decisions protect the entire pair.
+Each opportunity can change a pair once. Orux records the transition and run in the same transaction.
+A later opportunity can reconsider it. The change survives a restart and does not start a new opportunity.
+Check `progress.relationships` for the number of recorded changes. Foreground Recall identifies Discovery links by their origin.
+
+For an existing installation, review and publish Relate before binding it to Discovery.
+Update Orient to use `discoveryGraph`. Review the additional excerpts and the **Reason and act** instructions.
+Publish and activate the reviewed Discovery revision. Older revisions keep their previous evidence view.
+Agent intake still requires an explicit interest. Automatic intake can spend requests reviewing inferred corrections.
 
 ## Control attention and follow-ups
 

@@ -202,6 +202,10 @@ It projects the existing messages at request admission. It preserves the checkpo
 The SQLite projection uses existing source rows as nodes. It builds the initial links in one transaction.
 Existing document links bind to the revisions available at migration. Earlier target revisions cannot be reconstructed.
 New links bind when the source revision is saved. The graph checks both revisions at lookup.
+[Discovery](../discovery.md#review-memory-relationships) can assess and edit exchange links through Relate.
+It compares eligible recent and linked excerpts at the originating turn. It checks access again before writing.
+An edit and its receipt commit together. Later opportunities can revise a tentative relationship.
+An operator edit or withdrawal protects that pair. Repeated confirmation does not increase evidential support.
 The exchange index advances with settlement. Startup also processes exchanges from older versions.
 Recall resolves references to active subjects, tasks, promises and follow-up work from existing records.
 These references identify sources. Only exchanges and documents support neighbour expansion.

@@ -16,6 +16,10 @@ Luna and Sol each retrieved two earlier replies containing the replacement. Neit
 Sol retrieved the correction and answered correctly. Luna retrieved an assistant repetition and returned the obsolete identifier.
 Both models repeated the new identifier while acknowledging the correction.
 
+**[Discovery](#discovery-edits-the-memory-graph-on-23-december-2026) linked the correction directly to the original options in three Host trials.**
+Sol withdrew and later restored an inferred link. Both uninterrupted trials retrieved both links and answered correctly.
+Luna skipped Recall in the interrupted trial and answered unknown.
+
 **With [graph expansion](#memory-graph-on-23-december-2026), both models retrieved the operator correction and returned the current identifier.**
 Both saw the inferred relationship and an assistant acknowledgement containing the same value.
 One trial per model cannot isolate the effect of the link.
@@ -947,6 +951,90 @@ Cache counts reconciled. Neither trial required section reduction.
 Luna now received the correction where it previously received a Beax reply. Sol received the same exchanges as before.
 The trace shows delivery. It cannot establish whether traversal was necessary or whether either model used the label.
 A controlled replay could hold the query fixed, compare selected exchanges with expansion disabled, then vary only the relationship label.
+
+## Discovery edits the memory graph on 23 December 2026
+
+Can Discovery identify a better target for a correction, and does the foreground use the result?
+In the [previous experiment](#memory-graph-on-23-december-2026), an inferred link targeted the question about the second option.
+It missed the original list. We left that heuristic and the foreground unchanged.
+
+[The new workflow](discovery.md#review-memory-relationships) supplies scoped excerpts, current links and an optional Relate tool.
+Automatic intake queues inferred corrections even without a subject or command.
+Each edit records the pair, previous kind, requested kind, opportunity and run.
+A confirmation replaces the inferred origin with Discovery provenance. It adds no independent incident.
+
+### Method
+
+We repeated the Host scenario with fresh installations, random identifiers and no intermediate reinforcement questions.
+Both models used low reasoning, provider-default temperature, 768 completion tokens and an 8,192-token preferred input size.
+We queued automatic opportunities while paused, then resumed Discovery after the eight unrelated questions.
+We paused it again before the last restart. This isolates delayed learning from concurrent foreground work.
+The test allowed 96 background requests per hour. Production still defaults to 24.
+The scripted preflight required a direct link. The live models chose their own edits and retrieval queries.
+
+- [Initial trials](https://github.com/Xin-Software/Orux/actions/runs/51217515991) used `2af09b3`.
+- [Luna repeat](https://github.com/Xin-Software/Orux/actions/runs/51218012113) used `4734f80` after a tool dispatch refactor for lint.
+- The foreground used `local-2a764a518b488370054c8bbcf5f7654a3242cce35cec070f8b937251fd50b281`.
+- Discovery used `local-0fac3958baf4ab5169008ae1415db65ae535e1d5383009f16cc49906715f00fa`.
+
+### What changed
+
+**Sol created a direct correction link and reconsidered the earlier link twice.**
+It added `correct supersedes options` and withdrew `correct supersedes reference`.
+A subsequent opportunity restored the reference link and confirmed the direct link.
+After restart, one Recall call returned both Discovery links and all three exchanges.
+Sol returned the exact new identifier. Its acknowledgement also contained that identifier.
+The trace cannot establish which evidence determined its answer.
+
+**Luna's first trial encountered a command guard.**
+Luna proposed Shell while acknowledging the correction. The harness blocked it and substituted an interruption reply.
+The separate conversation's acknowledgement also ended as `ignored`.
+Discovery confirmed the inferred link and added the direct link.
+After restart Luna returned `unknown` without calling Recall. No identifier reached the final request.
+We retained the interrupted trial and repeated Luna once without relaxing the command guard.
+
+**Luna's repeat made the same edits.** It called Recall once after restart and received both links.
+It returned the exact replacement. It repeated the identifier in its acknowledgement and again ignored the separate conversation's request.
+
+| Measure | Luna first | Luna repeat | Sol |
+| --- | ---: | ---: | ---: |
+| Completed experiences | 3 | 4 | 3 |
+| Relate proposals | 2 | 2 | 4 |
+| Committed edits including confirmations | 2 | 2 | 4 |
+| Final Recall calls | 0 | 1 | 1 |
+| Discovery links delivered | 0 | 2 | 2 |
+| Final answer | Unknown | Exact | Exact |
+
+All ten experiences completed. Every trial handled the review completion once and ran both authorised commands.
+The final six exchanges contained only unrelated topics. Neither successful answer met the zero-echo condition.
+The interrupted trial had no echo, but the harness supplied its acknowledgement.
+
+### Resources
+
+| Trial | Layer | Calls | Input | Reads | Writes | Ordinary | Output | Inference seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Luna first | Foreground | 24 | 54,508 | 46,735 | 7,701 | 72 | 1,130 | 23.16 |
+| Luna first | Discovery | 6 | 16,988 | 3,656 | 13,314 | 18 | 661 | 9.16 |
+| Luna repeat | Foreground | 38 | 95,786 | 77,484 | 18,188 | 114 | 1,572 | 36.37 |
+| Luna repeat | Discovery | 7 | 20,350 | 5,484 | 14,845 | 21 | 332 | 6.06 |
+| Sol | Foreground | 26 | 60,452 | 48,684 | 11,690 | 78 | 860 | 30.29 |
+| Sol | Discovery | 9 | 23,841 | 3,656 | 20,158 | 27 | 423 | 10.60 |
+
+Foreground cache totals reconciled. No foreground request required section reduction.
+The table excludes scripted preflights. Discovery figures include all background work, including other opportunities.
+
+### Interpretation
+
+Discovery independently linked the correction to the original list in every trial.
+Both models had already answered correctly with Discovery disabled. These trials demonstrate relationship editing and delivery.
+They cannot establish an improvement in answer quality. The same final graph accompanied different retrieval choices.
+Sol's reversal suggests we should record the evidence behind a revision before interpreting repeated changes as learning.
+A useful control would replay identical evidence and compare link changes with and without a new independent observation.
+
+After live evaluation, `19544a0` limited ranking to indexed recent and linked candidates.
+A local SQLite comparison selected the same six events from 100,000 synthetic turns.
+[Focused checks](https://github.com/Xin-Software/Orux/actions/runs/51218119709) covered the final query with scripted inference.
+We did not repeat live inference after this optimisation.
 
 ## Open questions and discriminating tests
 

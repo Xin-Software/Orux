@@ -81,6 +81,11 @@ The probe checks all identifiers in recent dialogue, all messages and tool resul
 It also checks the corrected identifier specifically. Inspect `selection` to see if the preference caused reductions.
 The `dialogue` list identifies fixture events delivered through Recall. Check for the correction itself and later echoes separately.
 Use `obsolete` to detect the original identifier in the final reply.
+Run `python3 tests/discovery_graph.py` to check automatic correction review, protected links, stale edits and durable receipts.
+Use `python3 tests/developer_continuity.py --unprompted --discovery` for the delayed Discovery experiment.
+Add `--model gpt-6-luna` or `--model gpt-6-sol` for live inference.
+The harness queues automatic opportunities, resumes processing before the final restart and pauses before Recall.
+It records relationship changes separately from proposals and final delivery. The test allowance is 96 background requests per hour.
 Run `python3 tests/memory_graph.py` to check migration, correction chains, scope, revisions and withdrawal after replay.
 The developer probe records relationships between fixture exchanges as ordered arrays of source, target, kind and origin.
 Run `python3 tests/dialogue_recall.py` for index rebuilding, keyword retrieval, source order, route isolation and exclusions.
