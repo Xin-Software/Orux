@@ -259,13 +259,17 @@ internal sealed partial class RecordOperations(
         JsonObject request,
         string evidenceOrder,
         CancellationToken cancellation,
-        bool retrieve = false
+        bool retrieve = false,
+        bool graph = false
     )
     {
         if (!retrieve && request["contextId"] is { } id)
             store.SelectFocus(item, id.GetValue<string>(), (string?)request["objective"]);
         string query = Query((string?)request["query"] ?? item.Text);
         request["query"] = query;
+        bool expand = graph && FollowGraph(request);
+        if (expand)
+            request["follow"] = false;
         DocumentMatches matches = settings.RecallLimit == 0 ? new([], false)
             : await Search(request, cancellation);
         int turns = (int?)request["turns"] ?? settings.HistoryLimit;
@@ -279,7 +283,8 @@ internal sealed partial class RecordOperations(
             (bool?)request["retain"] ?? true,
             order,
             retrieve,
-            retrieve && SearchDialogue(request, evidenceOrder, order)
+            retrieve && SearchDialogue(request, evidenceOrder, order),
+            expand
         );
         JsonObject evidence = Object(stimulus);
         OrderEvidence(evidence, order);
@@ -287,7 +292,10 @@ internal sealed partial class RecordOperations(
         if (retrieve)
         {
             string[] keep =
-                ["memories", "beliefs", "documents", "ranking", "semanticComplete", "dialogue"];
+            [
+                "memories", "beliefs", "documents", "ranking",
+                "semanticComplete", "dialogue", "relationships",
+            ];
             foreach (string key in evidence.Select(p => p.Key).Except(keep).ToArray())
                 evidence.Remove(key);
         }
@@ -305,6 +313,9 @@ internal sealed partial class RecordOperations(
         store.RecordRecall(item, result, sources);
         return result;
     }
+
+    private static bool FollowGraph(JsonObject request) =>
+        request["name"] == null && ((bool?)request["follow"] ?? true);
 
     // A request may narrow the pinned search scope. It cannot enable older workflow pins.
     private static bool SearchDialogue(JsonObject request, string policy, string order)
