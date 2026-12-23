@@ -223,8 +223,16 @@ internal sealed partial class RecordOperations
             if (method is "remember" or "encode" or "define")
                 return Encode(documents.PersonalChange(item, run, method, input));
             JsonObject request = Object(input);
-            if (method == "retrieve")
-                return await Recall(item, settings, request, evidenceOrder, cancellation, true);
+            if (method is "retrieve" or "retrieveGraph")
+                return await Recall(
+                    item,
+                    settings,
+                    request,
+                    evidenceOrder,
+                    cancellation,
+                    true,
+                    method == "retrieveGraph"
+                );
             return InvokeRecordTool(run, item, settings, method, request);
         }
         catch (ApiError e) when (method == "encode" && ShapeErrors.Contains(e.Message))

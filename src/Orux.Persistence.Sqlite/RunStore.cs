@@ -235,6 +235,7 @@ public sealed partial class RunStore
         InitializeLearning();
         InitializeDocuments();
         InitializeReferences();
+        InitializeMemoryGraph();
         InitializeWorkflows();
         accounting.InitializeUsage();
         InitializeCheckouts();

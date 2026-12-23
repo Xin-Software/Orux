@@ -58,7 +58,12 @@ public sealed partial class RunStore
         row.GetBoolean(5)
     );
 
-    private Candidate[] DialogueMatches(BrainReceipt item, string query, int limit)
+    private Candidate[] DialogueMatches(
+        BrainReceipt item,
+        string query,
+        int limit,
+        bool graph
+    )
     {
         if (limit == 0 || !IsOperatorEvent(item.EventId))
             return [];
@@ -83,7 +88,21 @@ public sealed partial class RunStore
             string.Join(" OR ", terms),
             limit
         );
-        if (matches.Count > 0 && matches.Count < limit)
+        if (graph && query.StartsWith("event:", StringComparison.Ordinal))
+            matches = writer.Rows(
+                $"""
+                SELECT d.seq,d.event,b.run,b.message,b.reply,1
+                FROM dialogue_turns d JOIN brain_inbox b USING(event)
+                WHERE {EligibleDialogue} AND d.event=$2
+                """,
+                ReadExchange,
+                item.ConversationId,
+                route,
+                query[6..]
+            );
+        if (graph && matches.Count > 0)
+            matches = ExpandExchanges(item.ConversationId, route, matches, limit).ToList();
+        if (matches.Count > 0 && matches.Count < limit && (!graph || matches.Count == 1))
             matches.AddRange(
                 FollowingTurn(item.ConversationId, route, matches[0].Sequence)
                     .ExceptBy(matches.Select(m => m.Sequence), m => m.Sequence)
@@ -110,14 +129,23 @@ public sealed partial class RunStore
         after
     );
 
-    private static string WithDialogue(string stimulus, Candidate[] selected)
+    private string WithDialogue(string stimulus, Candidate[] selected, bool graph)
     {
         Exchange[] turns = selected.Select(c => c.Content).OfType<Exchange>()
             .OrderBy(t => t.Sequence).ToArray();
-        if (turns.Length == 0)
+        List<Relationship> links = graph ? ExchangeEdges(turns) : [];
+        if (graph)
+            AddDocumentEdges(links, selected, turns);
+        if (turns.Length == 0 && links.Count == 0)
             return stimulus;
         JsonObject view = JsonNode.Parse(stimulus)!.AsObject();
-        view["dialogue"] = JsonSerializer.SerializeToNode(turns, JsonSerializerOptions.Web);
+        if (turns.Length > 0)
+            view["dialogue"] = JsonSerializer.SerializeToNode(turns, JsonSerializerOptions.Web);
+        if (links.Count > 0)
+            view["relationships"] = JsonSerializer.SerializeToNode(
+                links.Distinct().Take(24),
+                JsonSerializerOptions.Web
+            );
         return view.ToJsonString();
     }
 }

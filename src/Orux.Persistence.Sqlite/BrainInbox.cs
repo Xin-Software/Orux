@@ -408,14 +408,21 @@ public sealed partial class RunStore
         bool retain = true,
         string evidenceOrder = "",
         bool retrieve = false,
-        bool dialogue = false
+        bool dialogue = false,
+        bool graph = false
     )
     {
         lock (writer.Sync)
         {
+            if (graph)
+                matches = ExpandDocuments(matches, settings.RecallLimit);
             Candidate[] candidates = RankedEvidence(query, matches, settings.RecallLimit);
             if (dialogue && settings.HistoryLimit > 0)
-                candidates = [.. candidates, .. DialogueMatches(item, query, settings.RecallLimit)];
+                candidates =
+                [
+                    .. candidates,
+                    .. DialogueMatches(item, query, settings.RecallLimit, graph),
+                ];
             Candidate[] selected = SelectEvidence(
                 candidates,
                 settings.RecallLimit,
@@ -439,7 +446,7 @@ public sealed partial class RunStore
                     )
                 );
             RecordLearningReads(item, selected.Select(c => c.Content).OfType<StoredDocument>());
-            return (WithDialogue(stimulus, selected), sources);
+            return (WithDialogue(stimulus, selected, graph), sources);
         }
     }
 

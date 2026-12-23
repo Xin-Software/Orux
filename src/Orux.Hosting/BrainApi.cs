@@ -122,6 +122,17 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
     {
         switch (method)
         {
+            case "brain/associate":
+                Fields.Object(data, "newer", "older", "kind", "active");
+                if (!data.TryGetProperty("active", out JsonElement active)
+                    || active.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    throw new ApiError(422, "invalid_relationship");
+                return store.Associate(
+                    Fields.Key(Required(data, "newer", 128)),
+                    Fields.Key(Required(data, "older", 128)),
+                    Required(data, "kind", 32),
+                    active.GetBoolean()
+                );
             case "brain/contexts":
                 Fields.Object(data, "offset", "limit");
                 return store.WorkingContexts(

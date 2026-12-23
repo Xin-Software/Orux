@@ -123,12 +123,16 @@ class Probe:
                 return any(label in serialized for label in self.targets)
 
             recent = turn.get("recent", []) if isinstance(turn, dict) else []
-            sources, user_hits, reply_hits = [], [], []
+            sources, user_hits, reply_hits, links = [], [], [], []
             for message in messages:
                 if message["role"] != "tool":
                     continue
                 try:
                     payload = json.loads(json.loads(message["content"])["value"])
+                    for edge in payload.get("relationships", []):
+                        pair = [edge[key].removeprefix("event:") for key in ("from", "to")]
+                        if all(e in self.visible for e in pair):
+                            links.append([*pair, edge["kind"], edge["origin"]])
                     for exchange in payload.get("dialogue", []):
                         event = exchange["eventId"]
                         if event in self.visible:
@@ -140,6 +144,7 @@ class Probe:
                 except (KeyError, ValueError, AttributeError, TypeError):
                     continue
             self.beyond.append(dict(dialogue=sources, userHits=user_hits, replyHits=reply_hits,
+                                    relationships=links,
                                     recent=contains(recent), input=contains(messages),
                                     corrected=self.targets[-1] in json.dumps(messages).lower(),
                                     tools=contains([m for m in messages if m["role"] == "tool"])))
