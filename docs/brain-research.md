@@ -5,6 +5,10 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 
 ## What we know
 
+**[Stage 8](#23-december-2026--stage-8-long-lived-operation-and-adoption) preserved continuity in both directions between preconfigured models.**
+The current policy answered four identifier questions correctly. The stage 1 control missed all four.
+Replacing an installed model profile during an open review left the review uncertain.
+
 **[The strict callable template](#23-december-2026--strict-subject-inference-in-the-callable-template) returned the final correction in all four Host trials.**
 Three answered the immediate reference correctly. One Luna trial lacked the preceding options exchange in recent dialogue.
 
@@ -1773,6 +1777,70 @@ It exposed an outdated task token expectation and a scripted forecast callback t
 [The focused rerun](https://github.com/Xin-Software/Orux/actions/runs/51360967870) passed both corrected fixtures.
 The upgrade check preserved the previous coordinator across restart, adopted the new template and restored the previous revision.
 Full qualification and Sandbox remain outstanding before release.
+
+## 23 December 2026 — Stage 8 long-lived operation and adoption
+
+**Model replacement.** [Four dedicated Host trials](https://github.com/Xin-Software/Orux/actions/runs/51377267076)
+tested [6441752](https://github.com/Xin-Software/Orux/commit/6441752b8c79a287772d2be36309e5c51540cf3c).
+Each installed gpt-6-luna and gpt-6-sol before admission. We restarted with a delegated Relyx review awaiting approval.
+We activated a new foreground revision and verified the model IDs on the provider requests.
+Discovery kept the initial model. The approval retained its original interaction ID.
+We approved once, reconciled twice, changed an Orux requirement and interleaved unrelated work.
+We omitted both reminders, restarted before eight distractions and restarted again after Discovery.
+
+We used low reasoning, a 768-token output limit, a 32,768-token window, a 25% preference and implicit caching.
+The control reconstructed the stage 1 foreground policy at aa78ff5 on today's runtime, adapter and callable grants.
+It restored orientExperiment and the previous prompt without recent dialogue or subject inference.
+The comparison includes several changes. It cannot isolate subject inference or reproduce historical provider pricing.
+
+| Foreground switch | Policy | Immediate identifier | Final correction | Calls | Input | Output | Discovery tokens included | Provider seconds | Simulated GBP |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Luna to Sol | Stage 1 | Miss | Unknown | 30 | 65,512 | 1,163 | 9,075 | 28.887 | 0.140328 |
+| Luna to Sol | Current | Correct | Correct | 50 | 91,223 | 2,295 | 28,276 | 46.332 | 0.200806 |
+| Sol to Luna | Stage 1 | Miss | Unknown | 29 | 63,605 | 985 | 8,157 | 26.729 | 0.135090 |
+| Sol to Luna | Current | Correct | Correct | 55 | 102,139 | 3,299 | 31,528 | 66.726 | 0.230670 |
+
+All four routed one completion correctly, verified the Host command, reconciled foreground cache counts and passed the conversation marker check.
+Sol ignored both completion notifications after delivery. Luna handled both. Luna ignored the aside in one current trial.
+Neither policy returned a stale final identifier or echoed the correction on the Beax question.
+Both current trials received a Discovery supersedes cue and returned only the current identifier without Recall.
+Both controls called Recall and answered unknown. The marker and echo checks cannot establish universal isolation or semantic relevance.
+
+The [scorer](../tests/handoff_metrics.py) sums provider request times, excluding local execution and restart time.
+It applies fixture-1 rates of £2 per million input tokens and £8 per million output tokens.
+Input includes cached tokens once. These simulated charges are independent of actual provider prices.
+The current pair used 56.7% more simulated spend and 103.3% more provider time.
+Each current trial included 16 subject calls. Discovery also used substantially more tokens.
+We retained the current defaults for continuity. One pair per direction cannot establish a general efficiency ranking.
+
+**Revisions.** Both directions used the same aliases with reversed model assignments.
+The original coordinator changed from `local-634da2311709837670c1afe6b587dc6742499fb47731c4f6b0a2c424caf0058b`
+to `local-cfc58a83671735fda4c002295f0aded93fb87188696872c67baf83e1fb0f3627`.
+The current coordinator changed from `local-07c36da8ce9ec1cd0eedb4c662a5230937869281c583d2db3bd31b6e039a6aa1`
+to `local-3171ca4258331e080448bf2cb64cec0adde3c616c9d169a1f0e17ba9a8761097`.
+Discovery used `local-5f97ff36365a73e219ad41ccf1509d85ef1ca26fefd28fc192069a61ac276e3b`.
+
+**Boundary.** [Four earlier trials](https://github.com/Xin-Software/Orux/actions/runs/51376719910) replaced the installed model profile during shutdown.
+All four reviews became uncertain before approval. These incomplete attempts used 70,865 reported tokens outside the table.
+Orux checks the admission policy and pinned provider revisions during recovery. We left those protections intact.
+Use preconfigured models for this handoff. The successful results do not cover in-place profile changes.
+
+**Controlled time.** [Two scripted Host installations](https://github.com/Xin-Software/Orux/actions/runs/51377631375)
+ran [274d450](https://github.com/Xin-Software/Orux/commit/274d450537be4b0431f41d29e5a8eee7ebfea3de) with a service clock advanced in seven-day increments.
+The clean installation made 56 scripted calls. The edited installation made 36. No live calls entered these counts.
+Both interleaved Atlas and Iris for 28 simulated days, checked weekly allowance resets and preserved the separate conversation marker.
+Each retried the same publication after four restarts. The receipt stayed stable and the Host file contained exactly one entry.
+Each obligation stayed open through day 14. It reached Atlas once after its day 16 deadline and remained delivered on day 28.
+
+The edited installation started with a customised one-pass revision. A SQLite trigger aborted the graph rebuild before cursor advancement.
+The transaction rolled back. Restart completed the projection, and adoption preserved the edited title.
+Rollback restored the earlier workflow. The operator link survived and both databases passed SQLite integrity checks.
+This exercises graph projection recovery, not every schema migration. The separate memory graph check also passed.
+
+[The initial offline run](https://github.com/Xin-Software/Orux/actions/runs/51376973871) passed 343 unit tests and focused recovery, upgrade and operating checks.
+Its clock fixture used a numeric UTC offset. Orux requires a trailing Z. We corrected the fixture for the successful rerun.
+The [earlier Host findings](#23-december-2026--strict-subject-inference-in-the-callable-template) remain open.
+Run full qualification and restore Sandbox coverage before merge or release.
 
 ## Open questions and discriminating tests
 
