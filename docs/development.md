@@ -55,6 +55,29 @@ Run only the relevant live scenarios. Keep the test conditions identical when co
 Skip Sandbox, packaging, installers and full qualification during these iterations.
 Restore Sandbox coverage and run full qualification before merge or release.
 
+### Compare subject inference before reasoning
+
+The [experimental coordinator](../tests/subject_stage.py) derives an editable revision from the callable brain.
+Use it only on a fresh research installation. The default coordinator stays unchanged.
+The fixture publishes and activates the revision in a temporary store.
+
+1. The subjectInput operation selects recent exchanges for the current conversation and route.
+   It removes event IDs. It skips non-operator stimuli and turns without prior dialogue.
+2. A separate Custom Inference receives only the current message and the earlier messages and replies.
+   It has no tools. It can report ambiguity or a shared subject.
+3. The workflow stores the phrase in a run variable. The orientSubject operation includes it as subjectHint in the operator input.
+   It omits blank hints and hints over 256 characters. The hint does not change routing or create a memory link.
+
+Build the Debug AI service and install websocket-client. Run the scripted check first.
+
+```sh
+python3 tests/topic_foreground.py --subjects --model gpt-6-luna
+```
+
+For live comparisons, supply ORUX_TESTING_OPENAI_KEY to the test process and append `--live`.
+Repeat with `--reverse` and substitute `gpt-6-sol` for Sol.
+The fixture records synthetic subject phrases, delivered replies and token counts. Review the subject and answer independently.
+
 ### Reproduce developer continuity on Host
 
 Use a fresh GitHub-hosted Ubuntu 24.04 runner for each live trial. Keep the API key in the runner secret store.

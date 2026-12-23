@@ -5,6 +5,9 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 
 ## What we know
 
+**[A separate subject inference](#23-december-2026--subject-inference-before-foreground-reasoning) raised Luna's score from 9/12 to 12/12.**
+Sol met all criteria in both conditions. Both Sol return hints included the answer.
+
 **[Luna repeated the cross-topic error](#23-december-2026--release-gate-decision-and-luna-repeats) in 2/4 implicit trials per instruction set.**
 Both models requested the missing gate selection in all eight decision trials.
 
@@ -1622,6 +1625,53 @@ That establishes that the failure can occur without either mechanism. It does no
 The previous eight implicit replies all stayed on topic. These small samples cannot establish a stable error rate.
 Keep the foreground instructions unchanged. Compare an explicit Beax reference with “that issue” under matched histories.
 Independently vary whether the older Orux fact appears as a correction or a simple statement.
+
+## 23 December 2026 — Subject inference before foreground reasoning
+
+[Four live jobs](https://github.com/Xin-Software/Orux/actions/runs/51357132452) tested
+[c3801be](https://github.com/Xin-Software/Orux/commit/c3801bea8991b61adc52af2493851c00f32f21da) on Ubuntu.
+The [experimental workflow](development.md#compare-subject-inference-before-reasoning) adds one tool-free inference before orientation.
+It sees the current operator message and recent messages and replies. It receives no event IDs or other memory.
+The full reasoning step receives the subject hint as data alongside its usual evidence.
+The experiment changed neither the default brain nor its foreground instructions.
+
+We repeated the previous live settings with fresh storage, seven scripted exchanges and six visible exchanges.
+The fixture scripted prior subject calls. We counted live inference for the final turn only.
+Each model ran forward and reverse passes. Each pass included two implicit questions and four other scenarios per condition.
+We reviewed delivered replies against the previous criteria and inspected the inferred subjects separately.
+No trial used a shell, Discovery, tools, simulated charges or restarts. All 48 settled.
+
+| Task | Luna current | Luna staged | Sol current | Sol staged |
+| --- | ---: | ---: | ---: | ---: |
+| Implicit Beax duplicate test | 2/4 | 4/4 | 4/4 | 4/4 |
+| Return to corrected Orux identifier | 1/2 | 2/2 | 2/2 | 2/2 |
+| Explicit switch to Relyx | 2/2 | 2/2 | 2/2 | 2/2 |
+| Clarify a single blocking gate | 2/2 | 2/2 | 2/2 | 2/2 |
+| Shared retry check | 2/2 | 2/2 | 2/2 | 2/2 |
+| Total | 9/12 | 12/12 | 12/12 | 12/12 |
+
+Both Luna topic errors occurred in the reverse control pass. The forward control returned blue17 once.
+All eight staged implicit hints identified duplicate events. Both Luna return hints omitted the answer.
+Both Sol return hints contained green42. Those replies cannot show whether the reasoning step independently resolved the correction.
+One Luna hint repeated both gate thresholds but correctly identified the missing selection.
+All four staged gate replies requested clarification. We scored task content independently of presentation.
+
+| Model | Step | Calls | Input | Cached within input | Output |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Luna | Current reasoning | 12 | 26,102 | 22,404 | 478 |
+| Luna | Subject inference | 12 | 3,386 | 0 | 1,087 |
+| Luna | Reasoning with hint | 12 | 26,271 | 20,537 | 406 |
+| Sol | Current reasoning | 12 | 26,102 | 20,537 | 507 |
+| Sol | Subject inference | 12 | 3,386 | 0 | 533 |
+| Sol | Reasoning with hint | 12 | 26,250 | 22,404 | 403 |
+
+Total reported tokens increased from 53,189 to 61,722, including cached input. This is a 16.0% increase.
+Calls doubled on these final turns. We did not measure latency or the cost of a fully live conversation.
+Repeated synthetic histories and the concentration of errors in one pass limit generalisation.
+The improvement warrants further testing. A subject label can also supply an answer despite the instruction against answering.
+
+The first lint run flagged orientation complexity. We extracted the hint check without changing its conditions.
+[Focused verification](https://github.com/Xin-Software/Orux/actions/runs/51357444881) covers the refactored revision at 6b04cb3.
 
 ## Open questions and discriminating tests
 
