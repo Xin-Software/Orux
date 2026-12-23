@@ -259,13 +259,17 @@ internal sealed partial class RecordOperations(
         JsonObject request,
         string evidenceOrder,
         CancellationToken cancellation,
-        bool retrieve = false
+        bool retrieve = false,
+        bool graph = false
     )
     {
         if (!retrieve && request["contextId"] is { } id)
             store.SelectFocus(item, id.GetValue<string>(), (string?)request["objective"]);
         string query = Query((string?)request["query"] ?? item.Text);
         request["query"] = query;
+        GraphMode mode = graph ? SearchMode(request) : GraphMode.Legacy;
+        if (mode == GraphMode.Expand)
+            request["follow"] = false;
         DocumentMatches matches = settings.RecallLimit == 0 ? new([], false)
             : await Search(request, cancellation);
         int turns = (int?)request["turns"] ?? settings.HistoryLimit;
@@ -279,23 +283,11 @@ internal sealed partial class RecordOperations(
             (bool?)request["retain"] ?? true,
             order,
             retrieve,
-            retrieve && SearchDialogue(request, evidenceOrder, order)
+            retrieve && SearchDialogue(request, evidenceOrder, order),
+            mode
         );
         JsonObject evidence = Object(stimulus);
-        OrderEvidence(evidence, order);
-        evidence["suggestedReflection"] = request["reflect"]?.DeepClone();
-        if (retrieve)
-        {
-            string[] keep =
-                ["memories", "beliefs", "documents", "ranking", "semanticComplete", "dialogue"];
-            foreach (string key in evidence.Select(p => p.Key).Except(keep).ToArray())
-                evidence.Remove(key);
-        }
-        else if (store.IsOperatorEvent(item.EventId))
-            evidence["procedures"] = JsonSerializer.SerializeToNode(
-                procedures.Available(item),
-                WorkflowDesign.Json
-            );
+        PrepareEvidence(item, request, order, retrieve, evidence);
         if (retrieve && settings.RecallLimit > 0)
             evidence["assessments"] = JsonSerializer.SerializeToNode(
                 store.FindAssessments(query),
@@ -305,6 +297,37 @@ internal sealed partial class RecordOperations(
         store.RecordRecall(item, result, sources);
         return result;
     }
+
+    private void PrepareEvidence(
+        BrainReceipt item,
+        JsonObject request,
+        string order,
+        bool retrieve,
+        JsonObject evidence
+    )
+    {
+        OrderEvidence(evidence, order);
+        evidence["suggestedReflection"] = request["reflect"]?.DeepClone();
+        if (retrieve)
+        {
+            string[] keep =
+            [
+                "memories", "beliefs", "documents", "ranking",
+                "semanticComplete", "dialogue", "relationships",
+            ];
+            foreach (string key in evidence.Select(p => p.Key).Except(keep).ToArray())
+                evidence.Remove(key);
+        }
+        else if (store.IsOperatorEvent(item.EventId))
+            evidence["procedures"] = JsonSerializer.SerializeToNode(
+                procedures.Available(item),
+                WorkflowDesign.Json
+            );
+    }
+
+    private static GraphMode SearchMode(JsonObject request) =>
+        request["name"] == null && ((bool?)request["follow"] ?? true)
+            ? GraphMode.Expand : GraphMode.Direct;
 
     // A request may narrow the pinned search scope. It cannot enable older workflow pins.
     private static bool SearchDialogue(JsonObject request, string policy, string order)

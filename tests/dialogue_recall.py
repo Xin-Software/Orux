@@ -66,7 +66,7 @@ def exercise(state):
             send("context")
             assert [t["matched"] for t in results["context"]["dialogue"]] == [True, False]
             send("exact")
-            assert results["exact"]["dialogue"][0]["eventId"] == "update"
+            assert any(t["eventId"] == "update" and t["matched"] for t in results["exact"]["dialogue"])
             for event in ("excluded", "notes"):
                 send(event)
                 assert not results[event].get("dialogue"), results[event]

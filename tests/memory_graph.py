@@ -1,0 +1,93 @@
+"""Check graph migration, visibility, supersession and revision handling through Recall."""
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
+
+from brain import provider, wait
+from callable_brain import call
+from operator_memory import rejected
+from workflow_invocation import host, state_directory
+
+
+def exercise(root):
+    results = {}
+    requests = {}
+
+    def chat(request):
+        messages = request["messages"]
+        event = json.loads(next(m["content"] for m in messages if m["role"] == "user"))["eventId"]
+        if messages[-1]["role"] == "tool":
+            results[event] = json.loads(json.loads(messages[-1]["content"])["value"])
+        elif event in requests:
+            return call("recall", **requests[event])
+        return dict(role="assistant", content="Understood")
+
+    def send(event, message, thread="team"):
+        api("brain/send", conversationId=thread, eventId=event, text=message)
+        return wait(api, thread, event)
+
+    def lookup(event, query, category="dialogue", **extra):
+        requests[event] = dict(query=query, evidenceOrder=category, **extra)
+        send(event, "Check records.")
+        return results[event]
+
+    def ids(view):
+        return [t["eventId"] for t in view.get("dialogue", [])]
+
+    with provider(root, chat=chat, window=32768) as (config, _):
+        with host(root, True, configuration=config) as api:
+            api("brain/setup", identity="Engineer", instructions="Help.", model="check",
+                historyLimit=2, recallLimit=3)
+            run = send("first", "For the Atlas release use sapphire31.")["runId"]
+            send("interruption", "A separate question about gardens.")
+            send("other", "Atlas release: private token.", "another")
+            send("second", "Correction. Replace the Atlas release setting with amber42.")
+            send("third", "Use cobalt85 going forward.")
+            send("filler", "Another topic.")
+            send("filler2", "Thanks.")
+            api("document/define", name="report", version=1, schema=dict(type="object",
+                properties={"body": dict(type="string")}, required=["body"]))
+            base = dict(name="report", version=1, runId=run, personal=True, expectedRevision=0)
+            old = api("document/save", **base, payload=dict(body="previous plan"))["id"]
+            new = api("document/save", **base, payload=dict(body="new plan"),
+                      links=[dict(kind="supersedes", id=old)])["id"]
+        # Rebuild both projections over legacy records.
+        with sqlite3.connect(state_directory(root) / "orux.db") as db:
+            db.executescript("DROP TABLE exchange_links; DROP TABLE graph_cursor; "
+                             "DROP TRIGGER index_document_edge; DROP VIEW document_adjacency; "
+                             "DROP TABLE document_edges;")
+        with host(root, True, configuration=config) as api:
+            view = lookup("check", "sapphire31")
+            assert "second" in ids(view) and "first" in ids(view)
+            assert dict(kind="supersedes", origin="inferred", **{"from": "event:second"},
+                        to="event:first") in view["relationships"]
+            assert "other" not in ids(view)
+            assert not ids(lookup("private", "event:other"))
+            assert not lookup("plain", "sapphire31", follow=False).get("relationships")
+            link = dict(newer="third", older="second", kind="supersedes", active=True)
+            for field in [dict(older="other"), dict(older="third"), dict(newer="first")]:
+                rejected("invalid_relationship", api, "brain/associate", **(link | field))
+            for _ in range(2):
+                api("brain/associate", **link)
+            assert ids(lookup("chain", "event:first")) == ["first", "second", "third"]
+            assert ids(lookup("direct", "event:first", follow=False)) == ["first"]
+            docs = lookup("doc", old, "document")
+            assert [d["id"] for d in docs["documents"]] == [new, old]
+            assert docs["relationships"][0]["kind"] == "supersedes"
+            api("document/save", **(base | dict(id=new, expectedRevision=1)),
+                payload=dict(body="revised without link"))
+            assert len(lookup("revision", old, "document")["documents"]) == 1
+            api("document/forget", id=new, expectedRevision=2)
+            api("brain/associate", **(link | dict(active=False)))
+            api("brain/associate", newer="second", older="first", kind="supersedes", active=False)
+        with sqlite3.connect(state_directory(root) / "orux.db") as db:
+            db.execute("UPDATE graph_cursor SET seq=0")
+        with host(root, True, configuration=config) as api:
+            assert ids(lookup("withdrawn", "event:first")) == ["first"]
+            assert not lookup("unlinked", old, "document").get("relationships")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        exercise(Path(folder))

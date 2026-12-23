@@ -22,6 +22,7 @@ public sealed partial class RunStore
             item.EventId,
             item.ConversationId
         );
+        IndexDialogueLinks();
     }
 
     internal object[] RecentTurns(BrainReceipt item, int limit, int remaining)
