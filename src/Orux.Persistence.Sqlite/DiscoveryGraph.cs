@@ -73,10 +73,14 @@ public sealed partial class RunStore
             if (turns.Count < 2)
                 return null;
             var edges = new List<Relationship>();
+            var history = new List<LinkReview>();
             foreach (LinkTurn newer in turns)
                 foreach (LinkTurn older in turns.Where(t => t.Seq < newer.Seq))
+                {
                     edges.AddRange(PairLinks(newer, older));
-            return new { turns = turns.OrderBy(t => t.Seq), edges };
+                    history.AddRange(RecentReviews(newer, older, turns));
+                }
+            return new { turns = turns.OrderBy(t => t.Seq), edges, history };
         }
     }
 
@@ -89,7 +93,11 @@ public sealed partial class RunStore
         older.Seq
     );
 
-    internal object Relate(BrainReceipt item, JsonObject request) => writer.Write<object>(
+    internal object Relate(
+        BrainReceipt item,
+        JsonObject request,
+        bool assessed = false
+    ) => writer.Write<object>(
         () =>
         {
             List<LinkTurn> turns = LinkTurns(item);
@@ -101,7 +109,8 @@ public sealed partial class RunStore
             string previous = (string?)request["previous"] ?? "";
             if (kind != "none" && !RelationshipKind(kind))
                 throw new ApiError(422, "invalid_relationship");
-            return ChangeLink(item, newer, older, previous, kind);
+            LinkAssessment? review = assessed ? Assessment(request, turns) : null;
+            return ChangeLink(item, newer, older, previous, kind, review);
         }
     );
 
@@ -110,7 +119,8 @@ public sealed partial class RunStore
         LinkTurn newer,
         LinkTurn older,
         string previous,
-        string kind
+        string kind,
+        LinkAssessment? review
     )
     {
         long a = newer.Seq;
@@ -121,16 +131,13 @@ public sealed partial class RunStore
             b
         ) != null)
             throw new ApiError(409, "operator_relationship");
-        string? receipt = writer.Scalar(
-            "SELECT kind FROM relationship_changes WHERE item=$0 AND newer=$1 AND older=$2",
-            item.Text,
-            a,
-            b
-        ) as string;
-        if (receipt == kind)
-            return new { recorded = kind, replay = true };
+        long? receipt = ReplayLink(item.Text, a, b, previous, kind, review);
+        if (receipt != null)
+            return new { recorded = kind, revision = receipt, replay = true };
+        if (review != null && review.ExpectedRevision != LatestReview(a, b))
+            throw new ApiError(409, "relationship_conflict");
         string current = PairLinks(newer, older).SingleOrDefault()?.Kind ?? "none";
-        if (receipt != null || current != previous)
+        if (current != previous)
             throw new ApiError(409, "relationship_conflict");
         if (kind == "none" && current == "none")
             throw new ApiError(422, "invalid_relationship");
@@ -151,6 +158,8 @@ public sealed partial class RunStore
             kind,
             item.RunId
         );
-        return new { recorded = kind, replay = false };
+        if (review != null)
+            SaveAssessment(item.Text, a, b, review);
+        return new { recorded = kind, revision = LatestReview(a, b), replay = false };
     }
 }

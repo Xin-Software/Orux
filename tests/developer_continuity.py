@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import secrets
 import sqlite3
 import tempfile
@@ -122,10 +123,15 @@ class Probe:
             graph = turn.get("graph") or {}
             entry["candidates"] = [t["event"] for t in graph.get("turns", [])
                                    if t["event"] in self.visible]
+            entry["reviews"] = [[r["newer"], r["older"], r["revision"], r.get("confidence")]
+                                for r in graph.get("history", [])
+                                if r["newer"] in self.visible and r["older"] in self.visible]
             if not self.live:
                 if turn.get("origin") == "correct" and messages[-1]["role"] != "tool":
                     return call("relate", newer="correct", older="options",
-                                previous="none", kind="supersedes")
+                                previous="none", kind="supersedes", expectedRevision=0,
+                                evidence=["options", "correct"], confidence=95,
+                                basis="The correction replaces the second option.")
                 return dict(role="assistant", content="Done")
         if self.step == "beyond":
             def contains(value):
@@ -207,8 +213,18 @@ def discover(api, state, probe):
         edits = list(db.execute("""SELECT a.event,b.event,c.previous,c.kind FROM relationship_changes c
             JOIN dialogue_turns a ON a.seq=c.newer JOIN dialogue_turns b ON b.seq=c.older
             ORDER BY c.rowid"""))
+        reviews = []
+        for rev, confidence, evidence, basis in db.execute("""
+                SELECT r.revision,r.confidence,r.evidence,r.basis FROM relationship_changes c
+                JOIN relationship_reviews r USING(item,newer,older) ORDER BY c.rowid"""):
+            # Keep the operator's random identifiers out of the research trace.
+            text = basis or ""
+            for label, value in zip(("first", "second", "replacement"), probe.targets):
+                text = re.sub(re.escape(value), f"[{label}]", text, flags=re.I)
+            reviews.append(dict(revision=rev, confidence=confidence,
+                                evidence=json.loads(evidence or "[]"), basis=text))
         items = list(db.execute("SELECT reason,state,count(*) FROM discovery_items GROUP BY reason,state"))
-    return dict(version=status["version"], items=items, changes=edits)
+    return dict(version=status["version"], items=items, changes=edits, reviews=reviews)
 
 
 def evaluate(root, model, baseline, beyond=False, control=False, unprompted=False, discovery=False):

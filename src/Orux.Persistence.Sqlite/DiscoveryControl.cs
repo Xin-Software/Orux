@@ -114,7 +114,7 @@ public sealed partial class RunStore
     [
         "settle", "discovery", "investigate", "retrieve", "retrieveGraph", "remember",
         "encode", "define", "compare",
-        "discoveryGraph", "relate",
+        "discoveryGraph", "relate", "reviewLink",
         "history", "budget", "progress", "interest", "signal", "explore", "research",
     ];
 

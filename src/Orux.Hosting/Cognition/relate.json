@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Set one graph edge per pair for this opportunity. Use event IDs from graph.turns, higher seq first. Give previous kind from graph.edges or none. Repeat kind to confirm, change to revise, or set none to withdraw. Operator choices are protected.",
+    "description": "Review one pair from graph.turns. Use event IDs, higher seq first. Give previous active kind from edges or none. Use latest pair revision from history, zero if absent. Repeat kind to confirm, change to revise, none to withdraw. Cite relevant event IDs. Give confidence in this assessment (0–100) and a short factual basis. Operator pairs are protected.",
     "input": {
       "type": "schema",
       "contract": {
@@ -39,13 +39,37 @@
               "contradicts",
               "related"
             ]
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "basis": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "confidence": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8
           }
         },
         "required": [
           "newer",
           "older",
           "previous",
-          "kind"
+          "kind",
+          "expectedRevision",
+          "basis",
+          "confidence",
+          "evidence"
         ],
         "additionalProperties": false
       }
@@ -88,7 +112,7 @@
         }
       ],
       "configuration": {
-        "method": "relate"
+        "method": "reviewLink"
       },
       "value": {
         "kind": "template",
