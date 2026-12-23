@@ -756,6 +756,44 @@ The estimate reached 3,616 input tokens, within 7,680 after reserving 512 for ou
 After restart, a 75% workflow override restored all three original turns on the next request.
 This verifies deterministic selection and persistence. The estimates do not measure exact provider tokenisation.
 
+## Where the correction went on 23 December 2026
+
+**Ordinary dialogue survives restart, but Recall and Attend search different records.**
+We inspected all six [extended trials](#developer-continuity-beyond-recent-dialogue-on-22-december-2026), including the two interrupted trials.
+None proposed a tool on the correction turn. Both trials that later used Attend had proposed Attend on the original options.
+The harness sent ordinary messages without the operator note flag. Discovery was off.
+The traces omit tool arguments and database snapshots. We therefore isolated the paths with controlled inputs.
+
+The [four Host controls](https://github.com/Xin-Software/Orux/actions/runs/51204088473) used [d2736e0](https://github.com/Xin-Software/Orux/tree/d2736e069e9542a5bcb8f9a48d8a3435bf033e17) and scripted model responses.
+Each used a separate installation. We sent an option, its correction and eight unrelated messages.
+We inspected SQLite after shutdown, restarted Orux and read the correction by event ID through the operator API.
+All four retained both dialogue records. All four showed only the last six unrelated turns in recent dialogue.
+We checked tool results in the subsequent model requests. The acknowledgements contained neither identifier.
+
+| Treatment | Operator history | Recall by wording | Recall by exact replacement | Attend or consult |
+| --- | --- | --- | --- | --- |
+| Ordinary dialogue | Correction | Neither | Neither | Neither |
+| Attend on original only | Correction | Neither | Neither | Original only |
+| Attend on both turns, same subject | Correction | Neither | Neither | Both |
+| Attend on original, operator note on correction | Correction | Correction | Correction | Original only |
+
+The wording query was `Orux memory corrected second option identifier`.
+Both note searches returned the correction at rank one. The exact query was a diagnostic control.
+Investigate returned `unknown_experience` without a retained episode. With one, it returned execution evidence without the correction text.
+
+- [Dialogue](../src/Orux.Persistence.Sqlite/Dialogue.cs) reads recent handled exchanges by thread and route.
+- [Settlement](../src/Orux.Persistence.Sqlite/BrainSettlement.cs) checks subject selection for the individual run.
+  Selecting a subject on one turn does not retain subsequent turns automatically.
+- [Attend](../src/Orux.Persistence.Sqlite/BrainAttention.cs) reads retained subject episodes.
+  [Consult](../src/Orux.Persistence.Sqlite/ContextHistory.cs) pages through the same episode store.
+- [Recall](../src/Orux.Persistence.Sqlite/RecallCandidates.cs) ranks notes, documents and beliefs.
+  [The callable](../src/Orux.Hosting/AgentRecords.cs) also returns assessments. It excludes dialogue and subject history.
+
+The correction could not enter ranking as ordinary dialogue. Changing the query alone cannot resolve that gap.
+A useful next control would give the agent scoped access to older dialogue on demand.
+Measure whether it retrieves both statements in order, identifies the correction and respects exclusions and route boundaries.
+Keep the recent window and free choice of tools unchanged.
+
 ## Open questions and discriminating tests
 
 1. **Verification.** Compare stable and changing installations. Offer a cheap read-only profile check alongside automatic and remembered modes.
