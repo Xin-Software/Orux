@@ -1191,6 +1191,40 @@ We cannot rank cache policies from these runs. Keep implicit caching and the exi
 Capture response item types, validation outcomes and cache counters per turn before repeating the comparison.
 Do not record private reasoning, provider payloads or credentials.
 
+## 23 December 2026 — Responses validation and Host repeat
+
+The [control](https://github.com/Xin-Software/Orux/actions/runs/51323993059) tested the previous validator at `b10daf1`.
+Adding encrypted content to a reasoning item changed a handled response into a failure.
+The failed attempt lost all five reported cache writes. This reproduces a failure mechanism.
+The previous live run lacks the item diagnostics needed to attribute each failure.
+
+At `ab0d23f`, Orux discards reasoning items and retains usage when validation rejects a response.
+The relay reports item types and counters without recording reasoning or command arguments.
+The harness flushes turn outcomes before the next admission.
+[Focused checks](https://github.com/Xin-Software/Orux/actions/runs/51324117718) passed lint, 343 unit tests and the offline Host checks.
+Incomplete responses and duplicate argument keys both retained usage and executed no tools.
+
+The [Host repeat](https://github.com/Xin-Software/Orux/actions/runs/51324179647) used the same settings, restarts and policy order as the previous comparison.
+Each complete arm had 18 operator turns and one background completion notification.
+These totals cover foreground model attempts, including the notification. They exclude Discovery.
+
+| Model | Policy | Handled operator turns | Notification | Attempts | Input | Reads | Writes | Output |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Luna | Implicit | 18/18 | Handled | 26 | 57,912 | 47,673 | 9,923 | 1,346 |
+| Luna | Explicit | 9/10 | Handled | 13 | 26,532 | 23,419 | 3,077 | 621 |
+| Sol | Explicit | 18/18 | Ignored | 22 | 50,005 | 41,083 | 8,856 | 627 |
+| Sol | Implicit | 18/18 | Ignored | 22 | 49,769 | 42,975 | 6,728 | 613 |
+
+Luna's explicit arm stopped at the first retry metric question. The relay blocked a shell proposal outside the authorised turns.
+Orux received no response, marked usage uncertain and disabled further admissions.
+The partial row includes that attempt but excludes its missing counters.
+The relay separately observed 2,271 input tokens, 1,916 reads, 352 writes and 20 output tokens for that request.
+
+All three complete arms reconciled cache reads and writes. Each returned only the corrected identifier after restart.
+Each repeated the identifier in the correction acknowledgement, which failed the strict no-echo check.
+Sol ignored both completion notifications and failed the delivery check in both arms.
+Keep implicit caching. This incomplete comparison cannot establish a policy advantage.
+
 ## Open questions and discriminating tests
 
 1. **Verification.** Compare stable and changing installations. Offer a cheap read-only profile check alongside automatic and remembered modes.

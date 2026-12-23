@@ -149,6 +149,8 @@ For a token hit rate, divide total reported reads by corresponding total input. 
 OpenAI model profiles and named connections to `https://api.openai.com/v1/` use the Responses API.
 Orux sends `store: false` and rebuilds each request from local context.
 It keeps tool call identifiers and results together. It does not rely on a remote conversation or previous response ID.
+Orux excludes reasoning items from local history, including encrypted reasoning.
+A rejected tool call can still incur provider charges. Check the finish reason and the reported usage together.
 Custom base URLs and Ollama retain Chat Completions compatibility.
 
 A profile can set `ReasoningEffort` to `none`, `low`, `medium` or `high` when the model supports it.
