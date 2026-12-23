@@ -278,14 +278,17 @@ internal sealed partial class RecordOperations(
             (string?)request["consult"],
             (bool?)request["retain"] ?? true,
             order,
-            retrieve
+            retrieve,
+            retrieve && request["name"] == null && IncludesDialogue(evidenceOrder)
+                && IncludesDialogue(order)
         );
         JsonObject evidence = Object(stimulus);
         OrderEvidence(evidence, order);
         evidence["suggestedReflection"] = request["reflect"]?.DeepClone();
         if (retrieve)
         {
-            string[] keep = ["memories", "beliefs", "documents", "ranking", "semanticComplete"];
+            string[] keep =
+                ["memories", "beliefs", "documents", "ranking", "semanticComplete", "dialogue"];
             foreach (string key in evidence.Select(p => p.Key).Except(keep).ToArray())
                 evidence.Remove(key);
         }
@@ -304,6 +307,9 @@ internal sealed partial class RecordOperations(
         return result;
     }
 
+    private static bool IncludesDialogue(string order) =>
+        order.Split(',', StringSplitOptions.TrimEntries).Contains("dialogue");
+
     private static void OrderEvidence(JsonObject evidence, string order)
     {
         // Keep the category arrays and expose them to the model in the requested order.
@@ -314,6 +320,7 @@ internal sealed partial class RecordOperations(
                 "document" => "documents",
                 "note" => "memories",
                 "belief" => "beliefs",
+                "dialogue" => "dialogue",
                 _ => "",
             };
             if (evidence.Remove(field, out JsonNode? records))

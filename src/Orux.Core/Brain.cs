@@ -23,7 +23,7 @@ public sealed record BrainMessage(
     bool Remember
 );
 
-/// <summary>Identifies an operator note, personal document or approved belief by source.</summary>
+/// <summary>Identifies a dialogue exchange, note, document or belief by source.</summary>
 public sealed record BrainEvidence(
     string RunId,
     long Revision,
@@ -31,7 +31,12 @@ public sealed record BrainEvidence(
     string? DocumentId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? BeliefId = null
-);
+)
+{
+    /// <summary>Gets the originating event for a historical conversation exchange.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EventId { get; init; }
+}
 
 /// <summary>Reports an inbox receipt and its confirmed local outcome.</summary>
 public sealed record BrainReceipt(
