@@ -68,6 +68,13 @@ python3 tests/developer_continuity.py --model gpt-6-sol
 
 To test beyond the six recent turns, add `--beyond` to each command.
 Run `python3 tests/developer_continuity.py --beyond` first without credentials.
+To omit the two intermediate questions, use `--unprompted` instead of `--beyond`.
+This mode keeps the original acknowledgement request. The scripted preflight calls Recall with `second option`.
+The live models choose their own tools and queries. Check `omitted`, `outsideWindow`, `sourceDelivered` and `noEcho` independently.
+The `echoes` list records earlier replies containing the replacement. Each final probe separates `userHits` from `replyHits`.
+Both can contain the same event when the acknowledgement repeats the identifier.
+A correct answer alone cannot establish which source the model used.
+
 For the dialogue-only control, restore `src` from `05ccf71`, rebuild and use `--dialogue-control` instead.
 Check `outsideWindow`, each `probe` entry and the final answer separately.
 The probe checks all identifiers in recent dialogue, all messages and tool results.

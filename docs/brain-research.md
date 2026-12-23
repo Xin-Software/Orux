@@ -1,6 +1,6 @@
 # Brain research log
 
-Last updated 22 December 2026. This log records experiments on `feature/brain`.
+Last updated 23 December 2026. This log records experiments on `feature/brain`.
 Use the [brain guide](brain.md) for current behaviour and the [developer guide](development.md#iterate-on-the-brain) to run checks.
 
 ## What we know
@@ -11,6 +11,10 @@ Both controls missed all three. We have one such pair per model.
 
 **Historical Recall recovered a revised identifier in both [new Host trials](#historical-recall-on-23-december-2026).**
 Luna and Sol each retrieved two earlier replies containing the replacement. Neither retrieved the user correction itself.
+
+**Removing the [two intermediate questions](#historical-recall-without-intermediate-questions-on-23-december-2026) produced different outcomes.**
+Sol retrieved the correction and answered correctly. Luna retrieved an assistant repetition and returned the obsolete identifier.
+Both models repeated the new identifier while acknowledging the correction.
 
 **Before historical Recall, the correction disappeared from model input once its echoes left recent dialogue.**
 In the [longer scenario](#developer-continuity-beyond-recent-dialogue-on-22-december-2026), all four uninterrupted trials answered correctly after restart.
@@ -848,6 +852,54 @@ These differences include the tool proposal and response. They do not isolate th
 This sample demonstrates retrieval beyond recent dialogue. It cannot establish reliability or resolve conflicting evidence.
 For the next control, omit the two return questions and check that the acknowledgement contains no identifier.
 Then test whether an incorrect assistant reply can outweigh a direct user correction.
+
+## Historical Recall without intermediate questions on 23 December 2026
+
+In the [previous comparison](#historical-recall-on-23-december-2026), both models retrieved replies that repeated the corrected identifier.
+We removed the `return` and `later` questions in [the harness](https://github.com/Xin-Software/Orux/commit/246e865546c5ec2f7ee2736cc75549a074863f0b).
+We left the correction and its acknowledgement request unchanged so either model could repeat the value spontaneously.
+The Relyx check, three Beax questions, eight unrelated prompts and restarts remained in place.
+We kept the original final question and the six-exchange window.
+
+[The Host run](https://github.com/Xin-Software/Orux/actions/runs/51209187075) used one fresh installation per model.
+We kept low reasoning, 768 completion tokens, provider-default temperature, implicit caching and the 8,192-token preference.
+Discovery remained off. The live models chose their own tools and queries.
+The scripted preflight tested delivery with the query `second option`. We excluded it from the live figures.
+
+The probe checks the replacement separately in each retrieved operator message and assistant reply.
+It also checks earlier replies for the replacement, including the immediate acknowledgement.
+
+| Observation | Luna | Sol |
+| --- | --- | --- |
+| Earlier assistant replies containing the replacement | `correct`, `testing` | `correct` |
+| Identifier visible before the final lookup | None | None |
+| Final tool choice | Recall once | Recall once |
+| Exchanges delivered in settlement order | `options`, `reference`, `testing` | `options`, `reference`, `correct` |
+| Retrieved operator message containing the replacement | None | `correct` |
+| Retrieved assistant reply containing the replacement | `testing` | `correct` |
+| Final answer | Obsolete identifier present, replacement absent | Exact replacement |
+
+Both models resolved the initial reference, ran the two authorised commands and handled the review completion once.
+The guard rejected no proposals. The last six turns contained only unrelated questions and replies.
+The tool supplied the replacement in both trials. Neither trial met the stricter condition of zero earlier assistant repetitions.
+
+**Luna repeated the replacement in an unrelated Beax reply.**
+The question asked for a regression test for duplicate events. The trace identifies the value but omits the surrounding reply.
+Luna retrieved that reply alongside the original options and the earlier reference.
+The final answer contained the original identifier and omitted the replacement.
+Sol retrieved the operator's correction and its own acknowledgement in the same exchange.
+We cannot identify which part Sol relied on. The trace omits query text and unselected candidates.
+
+| Model | Calls | Input | Reads | Writes | Ordinary | Output | Read share | Inference seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Luna | 24 | 53,673 | 42,649 | 10,952 | 72 | 1,166 | 79.5% | 19.20 |
+| Sol | 23 | 51,346 | 40,576 | 10,701 | 69 | 693 | 79.0% | 23.23 |
+
+Provider cache counts reconciled with the coordinator. No request required section reduction.
+The previous two trials both answered correctly. One trial per model per condition cannot establish a model difference.
+Removing both questions also removed two retrieval candidates. It did not eliminate spontaneous repetition.
+A stronger control would require a fixed acknowledgement, check every later reply for repetitions and report contaminated trials separately.
+To isolate judgement, replay the same evidence to both models and vary the presence of the original correction.
 
 ## Open questions and discriminating tests
 
