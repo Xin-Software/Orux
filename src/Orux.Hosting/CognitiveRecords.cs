@@ -267,6 +267,7 @@ internal sealed partial class RecordOperations
         "progress" => InspectResources(item, false),
         "task" => Encode(store.BrainTask(item, request)),
         "interest" => Encode(store.RequestInterest(item, request)),
+        "relate" => Encode(store.Relate(item, request)),
         "signal" => Encode(store.Signal(item, request)),
         "explore" => Encode(store.Explore(run, item, request)),
         "attend" => Attend(item, settings, request),

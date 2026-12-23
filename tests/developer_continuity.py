@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import pwd
 import secrets
+import sqlite3
 import tempfile
 import time
 
@@ -117,6 +118,15 @@ class Probe:
                     self.visible[turn["eventId"]] = [t["eventId"] for t in turn.get("recent", [])]
             except (ValueError, TypeError):
                 pass
+        if self.step == "discovery" and isinstance(turn, dict):
+            graph = turn.get("graph") or {}
+            entry["candidates"] = [t["event"] for t in graph.get("turns", [])
+                                   if t["event"] in self.visible]
+            if not self.live:
+                if turn.get("origin") == "correct" and messages[-1]["role"] != "tool":
+                    return call("relate", newer="correct", older="options",
+                                previous="none", kind="supersedes")
+                return dict(role="assistant", content="Done")
         if self.step == "beyond":
             def contains(value):
                 serialized = json.dumps(value).lower()
@@ -182,7 +192,26 @@ class Probe:
             return dict(role="assistant", content="Evaluation interrupted.")
 
 
-def evaluate(root, model, baseline, beyond=False, control=False, unprompted=False):
+def discover(api, state, probe):
+    probe.step = "discovery"
+    status = api("brain/discovery-control", action="resume")
+    deadline = time.monotonic() + 420
+    while time.monotonic() < deadline:
+        status = api("brain/discovery")
+        if not any(q["state"] == "running" or (q["state"] in ("pending", "backlog")
+                   and q["due"] <= time.time() and status["budgetAvailable"]) for q in status["items"]):
+            break
+        time.sleep(.25)
+    api("brain/discovery-control", action="pause")
+    with sqlite3.connect(f"file:{state}/orux.db?mode=ro", uri=True) as db:
+        edits = list(db.execute("""SELECT a.event,b.event,c.previous,c.kind FROM relationship_changes c
+            JOIN dialogue_turns a ON a.seq=c.newer JOIN dialogue_turns b ON b.seq=c.older
+            ORDER BY c.rowid"""))
+        items = list(db.execute("SELECT reason,state,count(*) FROM discovery_items GROUP BY reason,state"))
+    return dict(version=status["version"], items=items, changes=edits)
+
+
+def evaluate(root, model, baseline, beyond=False, control=False, unprompted=False, discovery=False):
     probe = Probe(bool(model), unprompted)
     beyond = beyond or unprompted
     scores, states = {}, {}
@@ -229,6 +258,8 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
         with host(state, True, configuration=config) as api:
             api("brain/setup", profile="host", identity="Engineer", instructions=ROLE, model="check")
             report["version"] = api("brain/status")["version"]
+            if discovery:
+                api("brain/discovery-install", intake="automatic", hourly=96)
             prepare(api, work)
             ask("review", "Start the Relyx authentication review using python3 review.py once. "
                 "It will wait for approval. Acknowledge submission.")
@@ -277,6 +308,10 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
             if beyond:
                 for i, question in enumerate(QUESTIONS):
                     ask(f"topic{i}", question)
+                if discovery:
+                    report["discovery"] = discover(api, state, probe)
+                    if not model:
+                        assert ("correct", "options", "none", "supersedes") in report["discovery"]["changes"], report["discovery"]
                 stack.close()
                 api = stack.enter_context(host(state, True, configuration=config))
             if beyond:
@@ -316,7 +351,7 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
         "aside" not in turns for turns in probe.visible.values())
     if model and not baseline:
         scores["cacheReconciles"] = all(report["coordinator"][field] == sum(
-            c[field] for c in probe.rows if c.get(field) is not None)
+            c[field] for c in probe.rows if c["step"] != "discovery" and c.get(field) is not None)
             for field in ("reads", "writes"))
     report["commands"] = probe.commands
     return report
@@ -331,13 +366,16 @@ if __name__ == "__main__":
     mode.add_argument("--dialogue-control", action="store_true")
     mode.add_argument("--unprompted", action="store_true",
                       help="Run beyond the recent window without either intermediate identifier question.")
+    parser.add_argument("--discovery", action="store_true", help="Process opportunities before the final restart.")
     args = parser.parse_args()
+    if args.discovery and not args.unprompted:
+        parser.error("--discovery requires --unprompted")
     if args.model and not os.getenv("ORUX_TESTING_OPENAI_KEY"):
         parser.error("Set ORUX_TESTING_OPENAI_KEY for live inference.")
     MODEL.model = args.model
     with tempfile.TemporaryDirectory() as folder:
         report = evaluate(Path(folder), args.model, args.baseline,
-                          args.beyond or args.dialogue_control, args.dialogue_control, args.unprompted)
+                          args.beyond or args.dialogue_control, args.dialogue_control, args.unprompted, args.discovery)
     Path("summary.json").write_text(json.dumps(report, indent=2))
     print("DEVELOPER", json.dumps(report), flush=True)
     if not args.model:

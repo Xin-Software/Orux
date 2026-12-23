@@ -114,6 +114,7 @@ public sealed partial class RunStore
     [
         "settle", "discovery", "investigate", "retrieve", "retrieveGraph", "remember",
         "encode", "define", "compare",
+        "discoveryGraph", "relate",
         "history", "budget", "progress", "interest", "signal", "explore", "research",
     ];
 
@@ -200,6 +201,7 @@ public sealed partial class RunStore
                         UPDATE discovery_items SET state='pending',due=unixepoch(),failures=0
                         WHERE id=$0 AND state='failed'
                         AND NOT EXISTS(SELECT 1 FROM discovery_signals WHERE item=$0)
+                        AND NOT EXISTS(SELECT 1 FROM relationship_changes WHERE item=$0)
                         AND NOT EXISTS(SELECT 1 FROM discovery_items WHERE parent=$0)
                         AND NOT EXISTS (
                             SELECT 1 FROM learning_receipts l JOIN brain_origins o

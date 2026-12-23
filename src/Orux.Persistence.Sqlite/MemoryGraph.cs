@@ -18,6 +18,10 @@ public sealed partial class RunStore
                     kind TEXT NOT NULL,origin TEXT NOT NULL,active INTEGER NOT NULL,
                     CHECK(newer>older),PRIMARY KEY(newer,older,kind));
                 CREATE INDEX IF NOT EXISTS incoming_exchange ON exchange_links(older,kind,newer);
+                CREATE TABLE IF NOT EXISTS relationship_changes(
+                    item TEXT,newer INTEGER REFERENCES dialogue_turns(seq) ON DELETE CASCADE,
+                    older INTEGER REFERENCES dialogue_turns(seq) ON DELETE CASCADE,
+                    previous TEXT,kind TEXT,run TEXT,PRIMARY KEY(item,newer,older));
                 CREATE TABLE IF NOT EXISTS graph_cursor(id INTEGER PRIMARY KEY,seq INTEGER);
                 INSERT OR IGNORE INTO graph_cursor VALUES(1,0);
                 CREATE INDEX IF NOT EXISTS followup_origin ON followup_subjects(source);
@@ -94,11 +98,14 @@ public sealed partial class RunStore
             );
     }
 
+    private static bool RelationshipKind(string kind) =>
+        kind is "supersedes" or "supports" or "contradicts" or "related";
+
     internal object Associate(string newer, string older, string kind, bool active) =>
         writer.Write<object>(
             () =>
             {
-                if (kind is not ("supersedes" or "supports" or "contradicts" or "related"))
+                if (!RelationshipKind(kind))
                     throw new ApiError(422, "invalid_relationship");
                 int count = writer.Exec(
                     """
