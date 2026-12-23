@@ -7,7 +7,7 @@ namespace Orux.AI;
 
 internal sealed class StatelessResponses(IChatClient inner) : DelegatingChatClient(inner)
 {
-    internal sealed record Receipt(JsonElement Usage);
+    internal sealed record Receipt(JsonElement Usage, string? Rejection);
 
     private static BinaryData? Wire(object? value)
     {
@@ -16,16 +16,29 @@ internal sealed class StatelessResponses(IChatClient inner) : DelegatingChatClie
 #pragma warning restore OPENAI001
     }
 
-    private static bool Portable(JsonElement item) => item.GetProperty("type").GetString() switch
+    // Stateless history deliberately excludes all reasoning, including encrypted items.
+    private static string? Reject(JsonElement item) => item.GetProperty("type").GetString() switch
     {
-        "reasoning" => !item.TryGetProperty("encrypted_content", out JsonElement encrypted)
-            || encrypted.ValueKind == JsonValueKind.Null,
+        "reasoning" => null,
         "message" => item.GetProperty("content").EnumerateArray().All(
             part => part.GetProperty("type").GetString() == "output_text"
-        ),
-        "function_call" => ContextMessages.PortableArguments(item),
-        _ => false,
+        ) ? null : "unsupported_response_content",
+        "function_call" => ContextMessages.PortableArguments(item)
+            ? null : "invalid_response_arguments",
+        _ => "unsupported_response_item",
     };
+
+    private static string? Validate(JsonElement root)
+    {
+        if (root.GetProperty("status").GetString() != "completed")
+            return "incomplete_completion";
+        foreach (JsonElement item in root.GetProperty("output").EnumerateArray())
+        {
+            if (Reject(item) is { } rejection)
+                return rejection;
+        }
+        return null;
+    }
 
     // Reasoning items can carry response-local IDs. Never replay them as local dialogue.
     private static void KeepDialogue(ChatResponse response)
@@ -69,14 +82,11 @@ internal sealed class StatelessResponses(IChatClient inner) : DelegatingChatClie
         {
             using var data = JsonDocument.Parse(wire.ToMemory());
             JsonElement root = data.RootElement;
-            if (root.GetProperty("status").GetString() != "completed")
-                response.FinishReason ??= ChatFinishReason.Length;
-            else if (root.GetProperty("output").EnumerateArray().All(Portable))
-            {
-                root.TryGetProperty("usage", out JsonElement usage);
-                response.RawRepresentation = new Receipt(usage.Clone());
+            root.TryGetProperty("usage", out JsonElement usage);
+            string? rejection = Validate(root);
+            response.RawRepresentation = new Receipt(usage.Clone(), rejection);
+            if (rejection == null)
                 KeepDialogue(response);
-            }
         }
         return response;
     }

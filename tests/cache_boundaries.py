@@ -44,7 +44,11 @@ def exercise(root, model, enabled):
         assert all(tool["strict"] is False for tool in request["tools"])
         marks = inspect(request)
         requests.append((request, marks))
-        return answer(request, len(requests) == 1)
+        response = answer(request, len(requests) == 1)
+        if model != "check":
+            response["output"][0]["encrypted_content"] = "private-marker"
+        assert "private-marker" not in json.dumps(request)
+        return response
 
     with provider(root, chat=chat, window=32768) as (config, _):
         path = Path(config["ORUX_MODEL_PROFILES"])
@@ -77,7 +81,35 @@ def exercise(root, model, enabled):
     return first["tools"], first["input"][:-1]
 
 
+def rejected(root, incomplete):
+    def chat(request):
+        result = answer(request, True)
+        if incomplete:
+            result.update(status="incomplete", incomplete_details=dict(reason="max_output_tokens"))
+        else:
+            result["output"][-1]["arguments"] = '{"id":1,"id":2}'
+        return result
+
+    with provider(root, chat=chat, window=32768) as (config, requests):
+        path = Path(config["ORUX_MODEL_PROFILES"])
+        profile, = json.loads(path.read_text())
+        profile.update(ChatSimulator=False, ContextTokens=32768)
+        path.write_text(json.dumps([profile]))
+        with host(root, True, configuration=config) as api:
+            api("brain/setup", model="check", identity="Developer", instructions="Check progress.")
+            api("brain/send", conversationId="team", eventId="bad", text="Check work.")
+            record = wait(api, "team", "bad", "failed")
+            run = record["runId"]
+            row, = api("execution/models", executionId=run)["items"]
+            assert len(requests) == 1 and not api("execution/tools", executionId=run)["items"]
+            assert row["cacheWrites"]["total"] == 5
+            assert ("incomplete_completion" if incomplete else "invalid_response_arguments") in str(row), row
+
+
 if __name__ == "__main__":
+    for incomplete in (True, False):
+        with tempfile.TemporaryDirectory() as folder:
+            rejected(Path(folder), incomplete)
     for name in ("check", "gpt-6-luna", "gpt-6-sol"):
         results = []
         for policy in (False, True):

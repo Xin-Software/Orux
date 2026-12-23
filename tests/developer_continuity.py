@@ -252,7 +252,14 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
 
     def ask(event, text, expected=None, thread="developer"):
         probe.step = event
-        record = response(api, thread, event, text)
+        try:
+            record = response(api, thread, event, text)
+        except Exception as exc:
+            print("STOP", event, type(exc).__name__, flush=True)
+            raise
+        if cache:
+            from responses_probe import trace_turn
+            report.setdefault("turns", []).append(trace_turn(api, event, record, cache))
         reply = (record.get("reply") or "").lower()
         states[event] = record["state"]
         scores[event + "Settled"] = record["state"] == "handled"
@@ -325,6 +332,10 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
                     if updates and updates[0]["state"] not in ("running", "queued"):
                         break
                     time.sleep(.1)
+                if cache:
+                    from responses_probe import trace_turn
+                    for update in updates:
+                        report.setdefault("turns", []).append(trace_turn(api, "completion", update, cache))
                 states["completion"] = [m["state"] for m in updates]
                 scores["delivery"] = len(updates) == 1 and updates[0]["state"] == "handled"
                 scores["route"] = all(run not in m["text"] for m in api("brain/history", conversationId="other"))
@@ -424,3 +435,6 @@ if __name__ == "__main__":
         assert all(value == (not args.baseline or key not in {"recent", "correction", "resumed"})
                    for key, value in report["checks"].items())
     assert not report["errors"]
+    if args.cache:
+        assert report["checks"]["cacheReconciles"]
+        assert all(turn["state"] not in {"failed", "uncertain"} for turn in report["turns"])

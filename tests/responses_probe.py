@@ -37,7 +37,26 @@ def measure(probe, body, breakdown):
     result = forward(body)
     row.update(breakdown(result["usage"]), ms=round((time.monotonic() - start) * 1000),
                transport="responses", model=result["model"])
+    kinds = {"function_call", "reasoning", "message"}
+    row["items"] = [i["type"] if i["type"] in kinds else "other" for i in result["output"]]
+    row["encryptedReasoning"] = any(i["type"] == "reasoning" and i.get("encrypted_content") is not None
+                                    for i in result["output"])
+    row["completed"] = result.get("status") == "completed"
+    print("WIRE", json.dumps({k: row[k] for k in (
+        "step", "items", "encryptedReasoning", "completed", "reads", "writes", "input", "output")}), flush=True)
     calls = [dict(function=item) for item in result["output"] if item["type"] == "function_call"]
     row["proposals"] = [c["function"]["name"] for c in calls]
     probe.approve(dict(tool_calls=calls), turn.get("eventId") if isinstance(turn, dict) else None)
     return result
+
+
+def trace_turn(api, event, record, policy):
+    """Flush only selected counters and state codes before the next admission."""
+    rows = (api("execution/models", executionId=record["runId"])["items"]
+            if record.get("runId") else [])
+    details = dict(event=event, policy=policy, state=record["state"],
+                   attempts=[{k: row.get(k) for k in (
+                       "status", "finishReason", "inputTokens", "outputTokens",
+                       "cachedTokens", "cacheWrites", "responseEvidence")} for row in rows])
+    print("TURN", json.dumps(details), flush=True)
+    return details
