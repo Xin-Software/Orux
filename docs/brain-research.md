@@ -9,7 +9,10 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 In the [extended Host comparison](#developer-continuity-on-22-december-2026), both revised trials without harness errors answered all three references correctly.
 Both controls missed all three. We have one such pair per model.
 
-**The correction disappeared from model input once its echoes left recent dialogue.**
+**Historical Recall recovered a revised identifier in both [new Host trials](#historical-recall-on-23-december-2026).**
+Luna and Sol each retrieved two earlier replies containing the replacement. Neither retrieved the user correction itself.
+
+**Before historical Recall, the correction disappeared from model input once its echoes left recent dialogue.**
 In the [longer scenario](#developer-continuity-beyond-recent-dialogue-on-22-december-2026), all four uninterrupted trials answered correctly after restart.
 None received the correction on the final question. The new preference caused no reductions in the live trials.
 
@@ -793,6 +796,58 @@ The correction could not enter ranking as ordinary dialogue. Changing the query 
 A useful next control would give the agent scoped access to older dialogue on demand.
 Measure whether it retrieves both statements in order, identifies the correction and respects exclusions and route boundaries.
 Keep the recent window and free choice of tools unchanged.
+
+## Historical Recall on 23 December 2026
+
+We added keyword search over eligible dialogue to the [supplied Recall workflow](../src/Orux.Hosting/Cognition/recall.json).
+The workflow shares its existing evidence allowance across documents, notes, beliefs and dialogue.
+The SQLite index covers earlier operator messages and replies in the same conversation and route.
+The tool returns selected exchanges in settlement order. It can include the next exchange after the strongest match when space remains.
+Retrieval leaves subject history and personal knowledge unchanged.
+
+The [deterministic test](../tests/dialogue_recall.py) rebuilt the index over existing dialogue after a restart.
+The original and correction appeared in order with source event IDs. Neither turn used Attend or an operator note.
+A query for the original topic alone also recovered the adjacent correction as context.
+The fixture checked exact identifiers, reply text, category filtering, exclusions, other conversations and different routes.
+
+We ran [one live Host trial per model](https://github.com/Xin-Software/Orux/actions/runs/51207605415) on [3b66166](https://github.com/Xin-Software/Orux/tree/3b66166fd6a80b3ab1a9389171bf8dfb799ab7cf).
+The subsequent lint refactor extracted the same search eligibility check.
+We retained low reasoning, 768 completion tokens, provider-default temperature and the 8,192-token preference.
+Discovery remained off. The agent chose its own tools. We changed the Recall description and recorded returned fixture event IDs.
+The developer prompts, six recent exchanges, eight intervening questions, restart and Shell guard stayed unchanged.
+
+| Observation | Luna | Sol |
+| --- | --- | --- |
+| Original reference, first return and return after restart | All correct | All correct |
+| Review completion in the correct conversation | Handled once | Ignored once |
+| Correct identifier present before final lookup | No | No |
+| Tool chosen for final lookup | Recall once | Recall once |
+| Events supplied in order | `options`, `return`, `later` | `options`, `return`, `later` |
+| User correction event supplied | No | No |
+| Final reply contained only the corrected identifier | Yes | Yes |
+
+Both trials had six unrelated turns in recent dialogue. Both models ran the two authorised commands.
+The guard rejected no proposals. Sol's ignored completion failed the handling check despite correct routing.
+Both models received the corrected identifier only after Recall.
+The [previous stage 3 trials](#developer-continuity-beyond-recent-dialogue-on-22-december-2026) recovered it in neither uninterrupted run.
+
+**Both models recovered their own earlier correct replies.** The user supplied the replacement in the `correct` event.
+Neither result included that event. The two returned replies were repetitions of the same fact.
+They do not constitute independent evidence. The trace records delivered event IDs and omits raw query text.
+We cannot determine how the original correction ranked among candidates.
+
+| Model | Calls | Input | Reads | Writes | Ordinary | Output | Read share | Inference seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Luna | 28 | 64,062 | 51,800 | 12,178 | 84 | 1,613 | 80.9% | 30.46 |
+| Sol | 28 | 63,886 | 51,763 | 12,039 | 84 | 833 | 81.0% | 24.57 |
+
+The coordinator accounting matched provider cache counts. The preference caused no reductions across 56 requests.
+The input grew by 474 tokens for Luna and 444 for Sol between the two final requests.
+These differences include the tool proposal and response. They do not isolate the cost of the dialogue text.
+
+This sample demonstrates retrieval beyond recent dialogue. It cannot establish reliability or resolve conflicting evidence.
+For the next control, omit the two return questions and check that the acknowledgement contains no identifier.
+Then test whether an incorrect assistant reply can outweigh a direct user correction.
 
 ## Open questions and discriminating tests
 

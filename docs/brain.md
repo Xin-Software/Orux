@@ -17,13 +17,36 @@ Each entry has `eventId`, `message` and `reply`. The model can reply without cal
 An explicit route limits this history to that route. Background notifications and integration messages do not enter it.
 Recent turns preserve conversation independently of subject selection or retirement.
 
-**Recent turns per conversation** defaults to six. Zero disables automatic dialogue.
+**Recent turns per conversation** defaults to six. Zero disables automatic dialogue and historical dialogue search.
 Only complete exchanges that fit the orientation allowance appear. An oversized exchange stops the search.
 Attend with `retain:false` excludes the exchange from subsequent dialogue. The inbox keeps its receipt.
 
 [Adopt the revised template](#upgrade-or-roll-back) to enable this behaviour on an existing installation.
 Older pins keep their existing orientation. Orux starts collecting dialogue with the new revision.
 It does not infer retention consent from earlier inbox records.
+
+### Search older exchanges
+
+[Recall](../src/Orux.Hosting/Cognition/recall.json) can search earlier operator messages and replies without prior Attend or Remember calls.
+Only a foreground operator request can retrieve dialogue from its own conversation and route.
+An unrouted request sees only unrouted exchanges. Integration and Discovery requests cannot read this history.
+The usual permissions for notes, documents, beliefs and subject history still apply.
+
+For example, the agent can request `{"query":"Orux memory second option","evidenceOrder":"dialogue"}`.
+The tool returns selected exchanges in settlement order. Each contains the original message, reply, event ID, run ID and sequence.
+If space remains, the next eligible exchange after the strongest match can supply context.
+The field `matched: false` identifies that neighbouring exchange.
+Check the sequence and the source of each assertion before relying on an earlier reply.
+
+SQLite indexes retained dialogue on upgrade. The index uses the existing records as its source.
+It searches keywords in both roles and gives operator text more weight. It does not require embeddings.
+A document name filter disables dialogue search. A zero recall limit also disables it.
+The search skips excluded exchanges and sources whose operator note was revised or forgotten.
+Searching leaves the recent window, subject selection and personal knowledge unchanged.
+
+For an existing installation, review [the supplied Recall revision](#upgrade-or-roll-back).
+Include `dialogue` in the **retrieve** activity's **evidenceOrder** and review the tool description.
+Publish Recall, rebind the coordinator and activate the reviewed version.
 
 ## Edit the strategies
 
@@ -93,7 +116,7 @@ Memory-only batches contain Recall, Investigate or Explore calls. Mixed batches 
 Orux preserves the newest dialogue pair at the preferred size. A hard limit can remove that pair.
 The current request and latest tool batch can exceed the preference.
 Orux rejects input that still exceeds a hard limit after reduction and output reservation.
-Selection leaves stored dialogue unchanged. It cannot recover turns outside the recent window.
+Selection leaves stored dialogue unchanged. Use [Recall](#search-older-exchanges) for older turns.
 See [request diagnostics](resources.md#compare-model-input-and-cache-usage).
 
 ### Replace the context manager
@@ -154,6 +177,7 @@ Use these read-only previews to compare installed definitions with supplied defi
 
 ```sh
 python3 clients/orux.py brain/template '{"capability":"attend"}'
+python3 clients/orux.py brain/template '{"capability":"recall"}'
 python3 clients/orux.py brain/template '{"capability":"task"}'
 python3 clients/orux.py brain/template '{"capability":"interest"}'
 python3 clients/orux.py brain/template '{"capability":"predict"}'
@@ -382,7 +406,10 @@ Edit the **evidenceOrder** field.
 
 ![The recall activity shows the editable evidence order in the workflow designer.](images/brain-evidence-order.png)
 
-The supplied value, `document,note,belief`, takes one item from each category in turn until the allowance runs out.
+The supplied callable uses `document,note,belief,dialogue`. The sequential template retains `document,note,belief`.
+Orux takes one item from each category in turn until the shared allowance runs out.
+With the default three places, three other matching categories can fill the request before dialogue.
+The agent can request dialogue first or alone when the published callable enables it.
 Use `note` to retrieve only operator notes.
 Use `belief,document` to put approved beliefs first and exclude notes.
 An empty field preserves the original category order and fills each category before moving to the next.
@@ -390,7 +417,7 @@ A custom `recall` request can override the field with `evidenceOrder`.
 The response presents the category arrays in the requested order.
 
 The stimulus includes a `ranking` list in selection order.
-Each entry identifies the category, position within that category, source execution, revision and applicable document or belief ID.
+Each entry identifies the category, position within that category, source execution, revision and applicable document, belief or event ID.
 A note and a document from the same execution remain separate evidence.
 
 For a custom strategy, pass `{"query":"compiler"}` to `candidates`.
