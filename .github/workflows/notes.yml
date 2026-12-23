@@ -1,0 +1,23 @@
+name: Checkpoint recovery
+on:
+  push:
+    branches: [evaluation/checkpoints-bcf55ef0e]
+permissions:
+  contents: read
+jobs:
+  context:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [checkpoint_recovery]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet build src/Orux.AI
+      - run: python -m pip install websocket-client==1.9.0
+      - run: python tests/${{ matrix.suite }}.py

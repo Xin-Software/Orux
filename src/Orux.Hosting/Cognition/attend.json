@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Resume or create contextId. Set retain false to omit this turn. Use search alone to find subjects or list with empty text. Increase offset by 12 while more. Use consult with optional after and archive to inspect without switching. Use checkpoint alone to replace working notes for this conversation and route on settlement (2048 characters, empty clears). Include goals, constraints, decisions, progress and next steps.",
+    "description": "Resume or create contextId. Set retain false to omit this turn. Use search alone to find subjects or list with empty text. Increase offset by 12 while more. Use consult with optional after and archive to inspect without switching. Send checkpoint with expectedRevision from workingState.revision (0 for first write) to replace route notes on settlement. Empty clears. Limit 2048 characters. On conflict preserve newer notes.",
     "input": {
       "type": "schema",
       "contract": {
@@ -16,6 +16,9 @@
         "properties": {
           "checkpoint": {
             "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer"
           },
           "contextId": {
             "type": "string"
