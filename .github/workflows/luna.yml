@@ -1,32 +1,16 @@
-name: Procedural memory
+name: Conversation verification
 on:
-  workflow_dispatch:
-    inputs:
-      model:
-        description: Model for foreground, Discovery and controls
-        type: choice
-        options: [gpt-6-luna, gpt-6-sol]
-        default: gpt-6-luna
-        required: true
-      include_sandbox:
-        description: Also test MXC Sandbox
-        type: boolean
-        default: false
+  push:
+    branches: [evaluation/block-check-935bdaa54]
 permissions:
   contents: read
-concurrency:
-  group: procedural-learning-${{ inputs.model }}
-  cancel-in-progress: false
 jobs:
-  evaluate:
+  checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 3
       matrix:
-        profile: ${{ fromJSON(inputs.include_sandbox && '["host","sandbox"]' || '["host"]') }}
-        scenario: [application, formation, adaptation]
+        suite: [unit, lint, dialogue, host]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,37 +18,21 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Prepare MXC
-        if: matrix.profile == 'sandbox'
-        run: bash .github/scripts/qualify-sandbox.sh
-      - name: Build Orux
+      - if: matrix.suite == 'unit'
+        run: dotnet test tests/Orux.Tests -c Release
+      - if: matrix.suite == 'lint'
+        run: python3 scripts/lint.py
+      - if: matrix.suite == 'dialogue' || matrix.suite == 'host'
         run: |
-          python -m pip install websocket-client==1.9.0
+          python3 -m pip install websocket-client==1.9.0
           dotnet build src/Orux.AI
-      - name: Evaluate procedural memory
-        env:
-          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
-          MODEL: ${{ inputs.model }}
-          PROFILE: ${{ matrix.profile }}
-          SCENARIO: ${{ matrix.scenario }}
+      - if: matrix.suite == 'dialogue'
         run: |
-          if [[ -z "$ORUX_TESTING_OPENAI_KEY" ]]; then
-            echo "::error::Missing ORUX_TESTING_OPENAI_KEY"
-            exit 2
-          fi
-          umask 077
-          python tests/procedural_learning.py --model "$MODEL" --profile "$PROFILE" --scenario "$SCENARIO" > summary.json
-      - name: Summarise evidence
-        if: always()
+          python3 tests/dialogue.py
+          python3 tests/dialogue_recall.py
+          python3 tests/discovery_graph.py
+          python3 tests/memory_graph.py
+      - if: matrix.suite == 'host'
         run: |
-          cat summary.json
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ${{ inputs.model }}-${{ matrix.profile }}-${{ matrix.scenario }}
-          path: summary.json
-          retention-days: 7
-          if-no-files-found: error
+          python3 tests/cache_boundaries.py
+          python3 tests/developer_continuity.py --unprompted --discovery
