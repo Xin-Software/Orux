@@ -114,13 +114,13 @@ def provider(state, controls=None, respond=None, *, chat=None, window=8192, live
             turn = {} if chat else json.loads(messages[-1][-1]["content"])
             # Script the isolated subject call separately from the task-specific chat fixture.
             # Keep the request and its usage in the trace. Live evaluations handle both calls.
-            if (chat and not live_subjects and not request.get("tools")
+            if (not live_subjects and not request.get("tools")
                     and any("Identify the subject of the current message" in str(m["content"])
                             for m in messages[-1] if m["role"] in ("system", "developer"))):
                 view = json.loads(messages[-1][-1]["content"])
                 assert set(view) == {"message", "recent"} and view["recent"]
                 assert all(set(t) == {"message", "reply"} for t in view["recent"])
-                content = dict(role="assistant", content="Synthetic subject")
+                content = dict(role="assistant", content="Synthetic subject") if chat else "Synthetic subject"
             elif chat:
                 content = chat(request)
             elif respond:

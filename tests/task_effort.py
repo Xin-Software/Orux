@@ -56,8 +56,8 @@ def check(root):
             assert "comparableEffort" not in observed["repeat_view"]
             match, = json.loads(json.loads(observed["repeat"])["value"])
             comparable = match["comparableEffort"]
-            assert comparable["requests"] == 1 and comparable["medianWorkTokens"] == 32
-            assert comparable["medianInputTokens"] == 20 and comparable["medianOutputTokens"] == 12
+            assert comparable["requests"] == 1 and comparable["medianWorkTokens"] == 48
+            assert comparable["medianInputTokens"] == 30 and comparable["medianOutputTokens"] == 18
             for key in ("missing", "mixed"):
                 send(api, key, "a", "Record an incomplete estimate")
                 assert "task_id_required" in observed[key], observed[key]
@@ -72,7 +72,7 @@ def check(root):
             assert task["state"] == "completed" and task["id"] == "hook", task
             assert [x["estimate"]["tokens"] for x in task["estimates"]] == [3000, 2000]
             effort = task["effort"]
-            assert effort["stimuli"] == 2 and effort["inputTokens"] == 40, effort
+            assert effort["stimuli"] == 2 and effort["inputTokens"] == 50, effort
             assert effort["elapsedSeconds"] >= effort["executionSpanSeconds"] > 0
             send(api, "later", "a", "Consider")
             assert api("brain/discovery")["items"][0]["state"] == "done"
