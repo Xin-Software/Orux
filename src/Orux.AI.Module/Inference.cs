@@ -83,7 +83,13 @@ internal sealed class GuardedClient(
             store.SetReason(run, reason);
             throw new InvalidOperationException("provider_outcome_uncertain");
         }
-        Settle(response, attempt, started);
+        string? rejection = (response.RawRepresentation as StatelessResponses.Receipt)?.Rejection;
+        Settle(response, attempt, started, rejection);
+        if (rejection != null)
+        {
+            store.SetReason(run, rejection);
+            throw new InvalidOperationException(rejection);
+        }
         span?.SetTag("orux.input.reported", response.Usage?.InputTokenCount);
         if (AuthoritativeContext)
             RequestContext.Validate(response);
@@ -115,7 +121,12 @@ internal sealed class GuardedClient(
             options.Reasoning = new() { Effort = Enum.Parse<ReasoningEffort>(effort, true) };
     }
 
-    private void Settle(ChatResponse response, string attempt, long started)
+    private void Settle(
+        ChatResponse response,
+        string attempt,
+        long started,
+        string? rejection
+    )
     {
         if (!store.SettleReported(
             run,
@@ -125,7 +136,7 @@ internal sealed class GuardedClient(
             response.Usage?.CachedInputTokenCount,
             response.Usage?.ReasoningTokenCount,
             Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-                response.FinishReason?.Value,
+                rejection ?? response.FinishReason?.Value,
                 admission.EstimatedInput,
                 CacheReporting.Read(response)
             )
