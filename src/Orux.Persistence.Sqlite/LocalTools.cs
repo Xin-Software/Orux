@@ -22,7 +22,7 @@ public sealed partial class RunStore
                 writer.Scalar(
                     "SELECT CASE WHEN r.workflow=s.workflow THEN r.session WHEN r.session "
                         + "IS NOT NULL THEN r.session||'-'||hex(r.workflow) ELSE r.id END FROM "
-                        + "runs r LEFT JOIN sessions s ON s.id=r.session WHERE r. id=$0",
+                        + "runs r LEFT JOIN sessions s ON s.id=r.session WHERE r.id=$0",
                 run
             )!;
     }
@@ -114,7 +114,10 @@ public sealed partial class RunStore
 
     /// <summary>Records that a local tool call is being dispatched.</summary>
     public void LocalIntent(string run, string call) => writer.Write(
-        () =>
+        () => DispatchLocalCall(run, call)
+    );
+
+    private int DispatchLocalCall(string run, string call)
     {
         if (!OperationAdmitted(run) || writer.Exec(
             "UPDATE local_calls SET intent=1,status='dispatched' "
@@ -126,7 +129,6 @@ public sealed partial class RunStore
         writer.Changed(run);
         return 0;
     }
-    );
 
     /// <summary>Settles a local tool call and records permitted evidence.</summary>
     public void EndLocalCall(
@@ -190,15 +192,7 @@ public sealed partial class RunStore
             bytes
         ) != 1)
             throw new InvalidOperationException("workspace_write_quota");
-        if (!OperationAdmitted(run) || writer.Exec(
-            "UPDATE local_calls SET intent=1,status='dispatched' "
-                + "WHERE run=$0 AND id=$1 AND done=0 AND intent=0",
-            run,
-            call
-        ) != 1)
-            throw new InvalidOperationException("local_operation_uncertain");
-        writer.Changed(run);
-        return 0;
+        return DispatchLocalCall(run, call);
     }
     );
 

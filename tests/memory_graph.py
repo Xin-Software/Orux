@@ -70,7 +70,12 @@ def exercise(root):
                 rejected("invalid_relationship", api, "brain/associate", **(link | field))
             for _ in range(2):
                 api("brain/associate", **link)
-            assert ids(lookup("chain", "event:first")) == ["first", "second", "third"]
+            chain = lookup("chain", "event:first")
+            assert ids(chain) == ["first", "second", "third"]
+            assert [t["matched"] for t in chain["dialogue"]] == [True, False, False]
+            assert [(e["from"], e["to"]) for e in chain["relationships"]
+                    if e["kind"] == "supersedes"] == [
+                        ("event:second", "event:first"), ("event:third", "event:second")]
             assert ids(lookup("direct", "event:first", follow=False)) == ["first"]
             docs = lookup("doc", old, "document")
             assert [d["id"] for d in docs["documents"]] == [new, old]
@@ -94,6 +99,9 @@ def exercise(root):
             assert ids(triangle) == ["first", "second", "third"]
             assert {edge["kind"] for edge in triangle["relationships"] if edge["origin"] == "operator"} == {
                 "related", "supports", "contradicts"}
+            # A direct match can also arrive as a neighbour of another match.
+            overlap = lookup("overlap", "sapphire31 amber42")
+            assert [t["eventId"] for t in overlap["dialogue"] if t["matched"]] == ["first", "second"]
             hidden = api("document/save", **dict(base, personal=False),
                          payload=dict(body="private report"))["id"]
             safe = api("document/save", **base, payload=dict(body="public report"),
@@ -103,7 +111,11 @@ def exercise(root):
                 api("document/save", **base, payload=dict(body=f"review {number}"),
                     links=[dict(kind="supports", id=old)])
             crowded = lookup("crowded", old, "document")
-            assert len({doc["id"] for doc in crowded["documents"]}) == 3
+            selected = [doc["id"] for doc in crowded["documents"]]
+            assert len(set(selected)) == 3
+            assert [(e["from"], e["to"]) for e in crowded["relationships"]
+                    if e["kind"] == "supports"] == [
+                        ("document:" + source, "document:" + old) for source in selected if source != old]
             api("document/save", **dict(base, id=old, expectedRevision=1),
                 payload=dict(body="updated plan"))
             assert len(lookup("changed", old, "document")["documents"]) == 1

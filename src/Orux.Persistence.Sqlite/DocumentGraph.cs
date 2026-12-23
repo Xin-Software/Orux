@@ -101,35 +101,24 @@ public sealed partial class RunStore
                 VisitDocument(child, visited, ordered, depth + 1);
     }
 
-    private void AddDocumentEdges(
+    private static void AddDocumentEdges(
         List<Relationship> links,
         Candidate[] selected,
         Exchange[] turns
     )
     {
         StoredDocument[] docs = selected.Select(c => c.Content).OfType<StoredDocument>().ToArray();
+        var order = docs.Select((doc, index) => (doc.Id, index)).ToDictionary(
+            item => item.Id,
+            item => item.index
+        );
         foreach (StoredDocument doc in docs)
         {
             string source = "document:" + doc.Id;
-            foreach (StoredDocument dest in docs)
-                links.AddRange(
-                    writer.Rows(
-                        """
-                        SELECT kind FROM document_edges
-                        WHERE src=$0 AND rev=$1 AND dst=$2 AND target_rev=$3
-                        """,
-                        r => new Relationship(
-                            source,
-                            r.GetString(0),
-                            "document:" + dest.Id,
-                            "link"
-                        ),
-                        doc.Id,
-                        doc.Revision,
-                        dest.Id,
-                        dest.Revision
-                    )
-                );
+            // ScopeLinks already checked target revisions and visibility. Keep selection order.
+            foreach (DocumentLink link in doc.Links.Where(l => order.ContainsKey(l.Id))
+                .OrderBy(l => order[l.Id]).ThenBy(l => l.Kind, StringComparer.Ordinal))
+                links.Add(new(source, link.Kind, "document:" + link.Id, "link"));
             foreach (Exchange turn in turns)
                 if (doc.EvidenceEvents?.Contains(turn.EventId) == true)
                     links.Add(new(source, "derivedFrom", "event:" + turn.EventId, "record"));

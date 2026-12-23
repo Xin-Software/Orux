@@ -89,7 +89,7 @@ public sealed partial class RunStore
 
     private CheckpointNote? CurrentCheckpoint(BrainReceipt item)
     {
-        string? route = HasExplicitRoute(item.EventId) ? RouteFocus(item).Item1 : null;
+        string? route = DialogueRoute(item.EventId);
         return writer.Rows(
             $"""
             WITH latest AS (

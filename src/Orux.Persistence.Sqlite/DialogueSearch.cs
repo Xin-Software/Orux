@@ -67,7 +67,7 @@ public sealed partial class RunStore
     {
         if (limit == 0 || !IsOperatorEvent(item.EventId))
             return [];
-        string? route = HasExplicitRoute(item.EventId) ? RouteFocus(item).Item1 : null;
+        string? route = DialogueRoute(item.EventId);
         string thread = item.ConversationId;
         bool exact = mode != GraphMode.Legacy
             && query.StartsWith("event:", StringComparison.Ordinal);
@@ -75,7 +75,7 @@ public sealed partial class RunStore
         if (matches.Count == 0)
             return [];
         if (mode == GraphMode.Expand)
-            matches = ExpandExchanges(thread, route, matches, limit).ToList();
+            matches = ExpandExchanges(thread, route, matches, limit);
         if (UseNeighbour(mode, exact, matches.Count, limit))
             matches.AddRange(
                 FollowingTurn(thread, route, matches[0].Sequence)

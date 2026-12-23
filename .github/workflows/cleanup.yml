@@ -1,0 +1,42 @@
+name: Focused maintenance checks
+on:
+  push:
+    branches: [evaluation/cleanup-8d9d34761]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [lint, unit, graph, dialogue, recovery, host]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - if: matrix.suite == 'lint'
+        run: python3 scripts/lint.py
+      - if: matrix.suite == 'unit'
+        run: dotnet test tests/Orux.Tests -c Release
+      - if: matrix.suite != 'lint' && matrix.suite != 'unit'
+        run: |
+          python -m pip install websocket-client==1.9.0
+          dotnet build src/Orux.AI
+      - if: matrix.suite == 'graph'
+        run: |
+          python tests/memory_graph.py
+          python tests/discovery_graph.py
+      - if: matrix.suite == 'dialogue'
+        run: |
+          python tests/dialogue_recall.py
+          python tests/dialogue_attention.py
+      - if: matrix.suite == 'recovery'
+        run: |
+          python tests/checkpoint_recovery.py
+          python tests/conversation_blocks.py
+      - if: matrix.suite == 'host'
+        run: PYTHONPATH=tests python -c 'import brain_profiles as b, tempfile, pathlib; b.exercise(pathlib.Path(tempfile.mkdtemp()),"host")'
