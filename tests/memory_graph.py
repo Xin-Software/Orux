@@ -86,6 +86,27 @@ def exercise(root):
         with host(root, True, configuration=config) as api:
             assert ids(lookup("withdrawn", "event:first")) == ["first"]
             assert not lookup("unlinked", old, "document").get("relationships")
+            for newer, older, kind in [("third", "first", "related"),
+                                       ("third", "second", "supports"),
+                                       ("second", "first", "contradicts")]:
+                api("brain/associate", newer=newer, older=older, kind=kind, active=True)
+            triangle = lookup("triangle", "event:first")
+            assert ids(triangle) == ["first", "second", "third"]
+            assert {edge["kind"] for edge in triangle["relationships"] if edge["origin"] == "operator"} == {
+                "related", "supports", "contradicts"}
+            hidden = api("document/save", **dict(base, personal=False),
+                         payload=dict(body="private report"))["id"]
+            safe = api("document/save", **base, payload=dict(body="public report"),
+                       links=[dict(kind="supports", id=hidden)])["id"]
+            assert hidden not in json.dumps(lookup("safe", safe, "document"))
+            for number in range(10):
+                api("document/save", **base, payload=dict(body=f"review {number}"),
+                    links=[dict(kind="supports", id=old)])
+            crowded = lookup("crowded", old, "document")
+            assert len({doc["id"] for doc in crowded["documents"]}) == 3
+            api("document/save", **dict(base, id=old, expectedRevision=1),
+                payload=dict(body="updated plan"))
+            assert len(lookup("changed", old, "document")["documents"]) == 1
 
 
 if __name__ == "__main__":
