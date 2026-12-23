@@ -19,7 +19,7 @@ internal sealed class ProviderTransport(HttpMessageHandler inner) : DelegatingHa
         var transport = new ProviderTransport(
             new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }
         );
-        return breakpoints ? new OpenAIBreakpoints(transport) : transport;
+        return new OpenAIBreakpoints(transport, breakpoints);
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(
