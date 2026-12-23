@@ -51,14 +51,18 @@ internal sealed partial class RecordOperations
         {
             AddExperience(view, item, situation, settings);
             if (dialogue && settings.HistoryLimit > 0)
-                AddDialogue(view, item, settings.HistoryLimit);
+                AddDialogue(view, item, settings);
         }
         return view.ToJsonString();
     }
 
-    private void AddDialogue(JsonObject view, BrainReceipt item, int turns)
+    private void AddDialogue(JsonObject view, BrainReceipt item, BrainSettings settings)
     {
+        int turns = settings.HistoryLimit;
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
+        if (store.DialogueAttention(item, settings) is { } cue
+            && Capacity.SerializedSize(view) + Capacity.SerializedSize(cue) + 128 < limit)
+            view["memoryLink"] = JsonSerializer.SerializeToNode(cue, JsonSerializerOptions.Web);
         int remaining = Math.Min(limit / 3, limit - Capacity.SerializedSize(view) - 64);
         object[] recent = store.RecentTurns(item, turns, remaining);
         if (recent.Length > 0)

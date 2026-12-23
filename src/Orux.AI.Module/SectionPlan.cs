@@ -102,7 +102,7 @@ internal sealed class SectionPlan
                     },
                     i == recent.Count - 1
                 );
-        Optional(memory, "similarRequests", "procedureEffort", "reminders");
+        Optional(memory, "memoryLink", "similarRequests", "procedureEffort", "reminders");
         Optional(work, "attention", "discoveries", "attentionSignals", "workingState");
         work.Tokens = RequestCost.Message(messages[current]).Tokens
             - conversation.Tokens - memory.Tokens;
