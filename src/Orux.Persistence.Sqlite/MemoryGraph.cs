@@ -28,6 +28,7 @@ public sealed partial class RunStore
                 CREATE INDEX IF NOT EXISTS episode_event ON focus_episodes(event);
                 """
             );
+            InitializeRelationshipHistory();
             InitializeDocumentGraph();
             while (IndexDialogueLinks())
             {

@@ -38,7 +38,10 @@ def exercise(root):
         pending = operations.get(turn["origin"], [])
         if pending:
             newer, older, previous, kind = pending.pop(0)
-            answer = call("relate", newer=newer, older=older, previous=previous, kind=kind)
+            revision = {"change": 0, "again": 1, "last": 2}[turn["origin"]]
+            answer = call("relate", newer=newer, older=older, previous=previous, kind=kind,
+                          expectedRevision=revision, evidence=[older, newer], confidence=72,
+                          basis="The verification applies to this release.")
             answer["tool_calls"][0]["id"] += str(len(results))
             return answer
         return dict(role="assistant", content="Done")
@@ -60,6 +63,9 @@ def exercise(root):
                 until(lambda: len(results) >= count)
             until(lambda: all(q["state"] == "done" for q in api("brain/discovery")["items"]))
         assert "foreign" not in json.dumps(views)
+        reviews = [r for r in views[-1]["history"] if r["older"] == "extra"]
+        assert [r["revision"] for r in reviews] == [2, 1], reviews
+        assert reviews[0]["confidence"] == 72 and reviews[0]["evidence"] == ["change", "extra"]
         assert [r.get("error") for r in results[:3]] == [
             "invalid_relationship", "operator_relationship", "relationship_conflict"], results
         assert [r["replay"] for r in results[3:]] == [False, True, False, False, False]

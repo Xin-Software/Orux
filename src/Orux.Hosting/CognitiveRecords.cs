@@ -286,6 +286,7 @@ internal sealed partial class RecordOperations
     ) => method switch
     {
         "interest" => Encode(store.RequestInterest(item, request)),
+        "reviewLink" => Encode(store.Relate(item, request, assessed: true)),
         "relate" => Encode(store.Relate(item, request)),
         "signal" => Encode(store.Signal(item, request)),
         "explore" => Encode(store.Explore(run, item, request)),
