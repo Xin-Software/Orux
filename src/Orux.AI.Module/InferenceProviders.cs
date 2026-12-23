@@ -199,6 +199,8 @@ internal sealed class OllamaProvider(IConfiguration config)
 internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration config)
     : ChatCompletionsProvider, INamedInferenceProvider
 {
+    private static readonly HttpClient Stable = ProviderTransport.Create(true);
+
     public Uri DefaultEndpoint => new("https://api.openai.com/v1/");
     public bool UsesApiKey => true;
     public bool SupportsReasoning => true;
@@ -233,11 +235,17 @@ internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration con
     public (Func<IChatClient>, string) Prepare(ModelConfig profile)
     {
         Connection connection = ProfileConnection(profile);
-        return (CreateClient, "");
+        bool stable = profile.CacheBreakpoints && OpenAIBreakpoints.Supported(profile.Model);
+        return (CreateClient, stable ? "/breakpoints/v1" : "");
 
         IChatClient CreateClient()
         {
-            IChatClient client = Client(profile.Model, connection.Secret!, connection.Endpoint);
+            IChatClient client = Client(
+                profile.Model,
+                connection.Secret!,
+                connection.Endpoint,
+                stable ? Stable : null
+            );
             if (profile.Model == "gpt-6-luna")
                 client = client.AsBuilder().ConfigureOptions(
                     options =>

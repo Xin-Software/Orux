@@ -6,15 +6,21 @@ namespace Orux.AI;
 // the SDK, including error bodies, chunked transfer and event streams.
 internal sealed class ProviderTransport(HttpMessageHandler inner) : DelegatingHandler(inner)
 {
-    internal static HttpClient Create() =>
-        new(
-            new ProviderTransport(
-                new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }
-            )
-        )
+    internal static HttpClient Create() => Create(false);
+
+    internal static HttpClient Create(bool breakpoints) =>
+        new(Chain(breakpoints))
         {
             Timeout = Timeout.InfiniteTimeSpan,
         };
+
+    private static HttpMessageHandler Chain(bool breakpoints)
+    {
+        var transport = new ProviderTransport(
+            new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }
+        );
+        return breakpoints ? new OpenAIBreakpoints(transport) : transport;
+    }
 
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,

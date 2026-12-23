@@ -80,6 +80,10 @@ public sealed record ModelConfig(
         int? ContextTokens = null
 )
 {
+    /// <summary>Requests stable prefix breakpoints where the adapter supports them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CacheBreakpoints { get; init; }
+
     /// <summary>Gets preferred brain input size and soft section shares.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ContextSections? Sections { get; init; }
