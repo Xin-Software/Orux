@@ -5,6 +5,9 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 
 ## What we know
 
+**[The strict callable template](#23-december-2026--strict-subject-inference-in-the-callable-template) returned the final correction in all four Host trials.**
+Three answered the immediate reference correctly. One Luna trial lacked the preceding options exchange in recent dialogue.
+
 **[Strict subject labels](#23-december-2026--subject-labels-without-answer-values) omitted the requested identifier in 8/8 returns.**
 The original prompt included it in 5/8 returns. Both prompt variants met all 28 final reply criteria.
 
@@ -1725,6 +1728,51 @@ Keep the default foreground coordinator and Discovery instructions unchanged. Th
 Use `activate_subject(api, strict=True)` in the research fixture to activate the strict revision on a fresh callable brain.
 The [prior focused checks](https://github.com/Xin-Software/Orux/actions/runs/51357444881) covered the unchanged C# implementation.
 This comparison changed only the Python fixtures and documentation. Full qualification and Sandbox remain outstanding before release.
+
+## 23 December 2026 — Strict subject inference in the callable template
+
+[Four dedicated Host jobs](https://github.com/Xin-Software/Orux/actions/runs/51360089011)
+tested [9d6f3d9](https://github.com/Xin-Software/Orux/commit/9d6f3d96cef00c3718e2cff3cc6d0921684184fc).
+The callable template now runs strict subject inference before orientation when eligible recent dialogue exists.
+The reasoning instructions, Discovery workflow and sequential template remain unchanged.
+The subject step has no tools. It supplies a temporary hint and cannot set the route.
+The coordinator revision was `local-07c36da8ce9ec1cd0eedb4c662a5230937869281c583d2db3bd31b6e039a6aa1`.
+
+We ran one developer scenario per model and cache policy on separate Ubuntu runners with dedicated accounts.
+We kept low reasoning, 768 output tokens, a 32,768-token window and a 25% context preference.
+We omitted both intermediate reminders, restarted after the aside and ran automatic Discovery before the final restart.
+All trials used live Responses calls and no simulated charges.
+
+| Model | Cache | Immediate option | Final correction | Subject calls | Subject tokens | Input | Cached within input | Output | All tokens including Discovery |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Luna | Implicit | Correct | Correct | 16 | 7,784 | 95,010 | 52,952 | 2,973 | 97,983 |
+| Luna | Explicit | Missed | Correct | 16 | 7,809 | 100,076 | 64,941 | 3,624 | 103,700 |
+| Sol | Implicit | Correct | Correct | 16 | 7,199 | 118,953 | 73,223 | 2,601 | 121,554 |
+| Sol | Explicit | Correct | Correct | 16 | 7,351 | 98,251 | 56,123 | 2,105 | 100,356 |
+
+All four trials verified command output and reconciled foreground cache counters.
+Subject inference used 30,143 of 423,593 reported tokens, including cached input.
+This share does not measure incremental cost. The trials had no simultaneous one-pass control.
+
+Luna with explicit caching requested Attend during the options exchange.
+Only the review appeared in recent dialogue on the immediate follow-up. Luna missed the identifier.
+The trace does not establish why the exchange was absent. The other three trials included both exchanges.
+Sol with implicit caching proposed four shell calls while acknowledging the options.
+The trace omitted command text. Extra shell proposals also appeared during verification in both explicit trials.
+These proposals came from reasoning. No subject request included tools.
+
+All four returned only the corrected identifier after eight unrelated questions and the final restart.
+Each received a Discovery supersedes cue. None used Recall on the final question.
+No trial repeated the identifier in the Beax test response. That check alone cannot establish topical correctness.
+All echoed the correction in their acknowledgement. Both Sol trials ignored the workflow notification.
+Luna with explicit caching ignored the aside. One trial per condition cannot establish a model or cache advantage.
+
+**Verification.** Initial lint flagged a long integration condition. We shared orientation selection across both paths.
+[The regression run](https://github.com/Xin-Software/Orux/actions/runs/51360586870) passed lint and 343 unit tests.
+It exposed an outdated task token expectation and a scripted forecast callback that expected event IDs.
+[The focused rerun](https://github.com/Xin-Software/Orux/actions/runs/51360967870) passed both corrected fixtures.
+The upgrade check preserved the previous coordinator across restart, adopted the new template and restored the previous revision.
+Full qualification and Sandbox remain outstanding before release.
 
 ## Open questions and discriminating tests
 
