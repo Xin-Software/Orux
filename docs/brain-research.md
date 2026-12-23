@@ -1389,6 +1389,64 @@ The total was 352,208, down 2.0% from 359,509 in the original four stage 5 trial
 We excluded the separate Luna retry. Counts include cached input and do not measure cost.
 One trial per condition and different first-request cache reads preclude a policy ranking.
 
+## 23 December 2026 — When a reply changes the apparent subject
+
+**Trace review.** The stage 7 Luna implicit trial included the Orux correction in recent history.
+The operator then switched to Relyx, requested a Beax release title and asked about duplicate events.
+The next question asked for a regression test for “that issue”. Luna's reply contained the corrected Orux identifier.
+The evaluator recorded identifier presence, not the full reply. It cannot establish every claim Luna made.
+No memory link or tool call appeared in that request. Discovery had not started.
+
+Discovery later saw the same six exchanges and a four-exchange block that repeated the testing reply.
+It linked testing to the correction with confidence 95. Its explanation relied on the test checking the replacement.
+Both Sol trials linked testing to monitoring instead. The other Luna trial made neither link.
+The association could influence later retrieval. It could not have caused the earlier reply.
+
+**Why Orux accepted the link.** The Discovery instructions already discount assistant echoes.
+Relate checks event eligibility, revision, kind, operator protection, confidence range and citation IDs.
+An event ID identifies a whole exchange. It does not identify which speaker supplied the evidence.
+Orux cannot tell whether a cited reply answered the intended question. A high confidence score cannot establish that.
+A reply may genuinely describe the wrong subject. That is evidence about the agent's behaviour.
+It is insufficient evidence that the operator intended a topic switch.
+
+**Controlled replay.** [The paired run](https://github.com/Xin-Software/Orux/actions/runs/51345710115)
+used [the synthetic fixture](../tests/topic_evidence.py) at `7a6818b`.
+We captured requests from the stage 7 Responses adapter with a scripted conversation and no execution account.
+We retained the six visible events and a four-event block. Operator messages and replies were synthetic.
+Luna and Sol each ran the cases twice, in forward and reverse order, with low reasoning and 768 output tokens.
+We scored only the first response. The fixture did not execute proposals or persist model decisions.
+A missing link can mean abstention, another proposal or an investigation that would have continued.
+The two foreground variants tested identifier repetition only. Neither repeated the identifier in four attempts each.
+
+Each cell counts first responses proposing the intended target, out of four.
+The intended target is the preceding duplicate-event metric for Beax and the correction for Orux.
+Guidance asks the reviewer to resolve operator intent first and check whether the answer fits it.
+Masking removes the last reply from both the graph and the block. The two implicit masked cases are identical and share one sample.
+
+| Operator reference and synthetic reply | Current | Guidance | Masked |
+| --- | ---: | ---: | ---: |
+| “That issue” with a duplicate-event test | 4/4 | 3/4 | 2/4 |
+| “That issue” with an identifier test | 0/4 | 2/4 | Same 2/4 |
+| Explicit Beax with an identifier test | 1/4 | 1/4 | 0/4 |
+| Explicit return to Orux with an identifier test | 1/4 | 4/4 | 2/4 |
+
+The first two current cases differed only in the synthetic reply.
+Both models stopped proposing the intended Beax link when the reply switched topics.
+Neither proposed the incorrect Orux target on those trials. Three of the eight current mismatched cases requested other tools.
+The replay shows sensitivity to the reply. It does not reproduce the original false association.
+Four observations per condition cannot establish stable rates or model superiority.
+
+The corrected comparison used 137,041 reported tokens across 52 calls, including cached input.
+An [excluded preliminary run](https://github.com/Xin-Software/Orux/actions/runs/51345606740) used another 136,735 tokens.
+Its longer reply exceeded the block excerpt length. Replacing only the full reply left inconsistent evidence.
+The corrected fixture checks both copies before live inference.
+
+**Recommendation.** Resolve ambiguous references using operator messages before judging the reply.
+Separate an off-topic answer from evidence of an operator-directed relationship.
+Retain a possible mistake as an observation for review. Do not automatically reinforce it as shared intent.
+Test the guidance through complete investigations, including follow-up tool calls and actual committed links.
+Measure wrong links, missed links and abstentions separately. Keep genuine topic returns as positive controls.
+
 ## Open questions and discriminating tests
 
 1. **Verification.** Compare stable and changing installations. Offer a cheap read-only profile check alongside automatic and remembered modes.
