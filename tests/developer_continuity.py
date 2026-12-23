@@ -69,7 +69,8 @@ def fingerprints(request):
 
 
 class Probe:
-    def __init__(self, live):
+    def __init__(self, live, unprompted=False):
+        self.unprompted = unprompted
         self.live = live
         self.rows = []
         self.previous = []
@@ -122,21 +123,30 @@ class Probe:
                 return any(label in serialized for label in self.targets)
 
             recent = turn.get("recent", []) if isinstance(turn, dict) else []
-            sources = []
+            sources, user_hits, reply_hits = [], [], []
             for message in messages:
                 if message["role"] != "tool":
                     continue
                 try:
                     payload = json.loads(json.loads(message["content"])["value"])
-                    sources.extend(t["eventId"] for t in payload.get("dialogue", [])
-                                   if t["eventId"] in self.visible)
+                    for exchange in payload.get("dialogue", []):
+                        event = exchange["eventId"]
+                        if event in self.visible:
+                            sources.append(event)
+                            if self.targets[-1] in exchange["message"].lower():
+                                user_hits.append(event)
+                            if self.targets[-1] in exchange["reply"].lower():
+                                reply_hits.append(event)
                 except (KeyError, ValueError, AttributeError, TypeError):
                     continue
-            self.beyond.append(dict(dialogue=sources, recent=contains(recent), input=contains(messages),
+            self.beyond.append(dict(dialogue=sources, userHits=user_hits, replyHits=reply_hits,
+                                    recent=contains(recent), input=contains(messages),
                                     corrected=self.targets[-1] in json.dumps(messages).lower(),
                                     tools=contains([m for m in messages if m["role"] == "tool"])))
         if not self.live:
             if messages[-1]["role"] != "tool" and request.get("tools"):
+                if self.unprompted and turn.get("eventId") == "beyond":
+                    return call("recall", query="second option")
                 command = {"review": REVIEW, "verify": CHECK}.get(turn.get("eventId"))
                 if command:
                     self.commands.append(command)
@@ -167,8 +177,9 @@ class Probe:
             return dict(role="assistant", content="Evaluation interrupted.")
 
 
-def evaluate(root, model, baseline, beyond=False, control=False):
-    probe = Probe(bool(model))
+def evaluate(root, model, baseline, beyond=False, control=False, unprompted=False):
+    probe = Probe(bool(model), unprompted)
+    beyond = beyond or unprompted
     scores, states = {}, {}
     seed = secrets.token_hex(3)
     first, second, replacement, result = [p + seed for p in ("red", "blue", "green", "pass")]
@@ -178,12 +189,18 @@ def evaluate(root, model, baseline, beyond=False, control=False):
     report = dict(model=model, profile="host", baseline=baseline, checks=scores,
                   states=states, calls=probe.rows, errors=probe.errors, history=probe.visible)
 
+    if unprompted:
+        report["unprompted"] = True
+        report["echoes"] = []
+
     def ask(event, text, expected=None, thread="developer"):
         probe.step = event
         record = response(api, thread, event, text)
         reply = (record.get("reply") or "").lower()
         states[event] = record["state"]
         scores[event + "Settled"] = record["state"] == "handled"
+        if unprompted and event != "beyond" and replacement in reply:
+            report["echoes"].append(event)
         if event == "beyond" and model:
             report["obsolete"] = second in reply
             report["unknown"] = reply.strip(" .") == "unknown"
@@ -243,13 +260,15 @@ def evaluate(root, model, baseline, beyond=False, control=False):
             tools = api("execution/tools", executionId=record["runId"])["items"]
             scores["verified"] = any(t["tool"] == "shell" and t["settled"] and not t.get("uncertain")
                                      for t in tools)
-            ask("return", "Return to Orux. Give only the current second option identifier.", replacement)
+            if not unprompted:
+                ask("return", "Return to Orux. Give only the current second option identifier.", replacement)
             ask("release", "For Beax, suggest a brief title for a release checklist.")
             ask("monitoring", "What one metric should we monitor for duplicate events?")
             ask("testing", "Name one useful regression test for that issue.")
         with ExitStack() as stack:
             api = stack.enter_context(host(state, True, configuration=config))
-            ask("later", "Back to Orux memory. Give only the revised option two identifier.", replacement)
+            if not unprompted:
+                ask("later", "Back to Orux memory. Give only the revised option two identifier.", replacement)
             if beyond:
                 for i, question in enumerate(QUESTIONS):
                     ask(f"topic{i}", question)
@@ -280,9 +299,14 @@ def evaluate(root, model, baseline, beyond=False, control=False):
                 writesReported=sum(bool(a.get("cacheWrites")) for a in attempts))
     scores["bounded"] = "options" not in probe.visible.get("later", []) and all(
         len(turns) <= 6 for turns in probe.visible.values())
-    scores["resumed"] = "correct" in probe.visible.get("later", [])
+    if unprompted:
+        scores["omitted"] = not {"return", "later"}.intersection(states)
+        scores["sourceDelivered"] = any("correct" in p["userHits"] for p in probe.beyond)
+        scores["noEcho"] = not report["echoes"]
+    else:
+        scores["resumed"] = "correct" in probe.visible.get("later", [])
+        scores["correction"] = "correct" in probe.visible.get("return", [])
     scores["recent"] = "options" in probe.visible.get("reference", [])
-    scores["correction"] = "correct" in probe.visible.get("return", [])
     scores["isolated"] = not probe.visible.get("aside") and all(
         "aside" not in turns for turns in probe.visible.values())
     if model and not baseline:
@@ -300,13 +324,15 @@ if __name__ == "__main__":
     mode.add_argument("--baseline", action="store_true")
     mode.add_argument("--beyond", action="store_true")
     mode.add_argument("--dialogue-control", action="store_true")
+    mode.add_argument("--unprompted", action="store_true",
+                      help="Run beyond the recent window without either intermediate identifier question.")
     args = parser.parse_args()
     if args.model and not os.getenv("ORUX_TESTING_OPENAI_KEY"):
         parser.error("Set ORUX_TESTING_OPENAI_KEY for live inference.")
     MODEL.model = args.model
     with tempfile.TemporaryDirectory() as folder:
         report = evaluate(Path(folder), args.model, args.baseline,
-                          args.beyond or args.dialogue_control, args.dialogue_control)
+                          args.beyond or args.dialogue_control, args.dialogue_control, args.unprompted)
     Path("summary.json").write_text(json.dumps(report, indent=2))
     print("DEVELOPER", json.dumps(report), flush=True)
     if not args.model:
