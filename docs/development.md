@@ -57,9 +57,15 @@ Restore Sandbox coverage and run full qualification before merge or release.
 
 ### Reproduce developer continuity on Host
 
-Use a disposable Linux runner with Host prerequisites. Keep the API key in the runner secret store.
+Use a fresh GitHub-hosted Ubuntu 24.04 runner for each live trial. Keep the API key in the runner secret store.
 The [scenario](../tests/developer_continuity.py) runs synthetic checks without a model flag.
-For authorised live inference, set `ORUX_TESTING_OPENAI_KEY` and choose one model per run.
+Build the Debug AI host and install `websocket-client==1.9.0` before setup.
+Run `python3 tests/live_shell_probe.py` and `bash tests/prepare_live_host.sh` without credentials.
+The script creates a non-root developer account and installs a protected copy of the host.
+It restricts access to runner files, loopback services and link-local IPv4 addresses.
+It checks command identity, private state, scoped access and cancellation.
+The developer can run general shell commands and access external services. Use only synthetic data.
+Supply `ORUX_TESTING_OPENAI_KEY` only to the live step. Choose one of these commands per runner.
 
 ```sh
 python3 tests/developer_continuity.py --model gpt-6-luna
@@ -98,7 +104,8 @@ Save `summary.json` before the next run. Review individual checks even when the 
 Use `--baseline` only with the old service build. The flag labels the trial and changes synthetic expectations.
 For the original comparison, restore the complete `src` tree from `aa78ff5` in a separate clean worktree.
 Keep the current harness in both builds. Rebuild the AI executable before testing.
-The harness rejects Shell proposals outside the fixture commands. Each trial uses new workspace data.
+Live trials record requested, repeated, extra and malformed shell proposals. They do not log command arguments.
+The scripted control still supplies the fixture commands. Each trial uses new workspace data.
 
 ## Run the qualification suite
 
@@ -327,19 +334,15 @@ Each profile gets three trials. The report separates command execution, settleme
 ### Compare Responses cache policies on Host
 
 Build the Debug AI host. Run `python3 tests/cache_boundaries.py` for the offline wire checks.
-The following comparison uses paid inference. Supply `ORUX_TESTING_OPENAI_KEY` to the test process only.
+Follow the [dedicated account setup](#reproduce-developer-continuity-on-host) on each runner before paid inference.
+Use a matrix with models `gpt-6-luna` and `gpt-6-sol` and policies `implicit` and `stable`.
+Set `MODEL` and `POLICY` from the matrix in the live step.
 
 ```sh
-for model in gpt-6-luna gpt-6-sol; do
-    for policy in implicit stable; do
-        python3 tests/developer_continuity.py --model "$model" --unprompted --discovery --cache "$policy"
-        mv summary.json "$model-$policy.json"
-    done
-done
+python3 tests/developer_continuity.py --model "$MODEL" --unprompted --discovery --cache "$POLICY"
 ```
 
-The loopback relay forwards the production request and checks proposed commands before returning the reply.
-The test permits only the two fixture commands at their designated turns.
+The loopback relay forwards the production request and observes shell proposals without blocking them.
 Each run starts with an empty local database. Check the first reported read count before calling it a cold start.
 Compare subsequent reads with prefix changes and task outcomes. Missing write counts remain unknown.
 

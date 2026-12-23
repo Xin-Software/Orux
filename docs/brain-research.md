@@ -1225,6 +1225,40 @@ Each repeated the identifier in the correction acknowledgement, which failed the
 Sol ignored both completion notifications and failed the delivery check in both arms.
 Keep implicit caching. This incomplete comparison cannot establish a policy advantage.
 
+## 23 December 2026 — Dedicated Host account and general shell access
+
+The [four live trials](https://github.com/Xin-Software/Orux/actions/runs/51330267198) used `899befe` on separate Ubuntu 24.04 runners.
+Each runner passed the scripted continuity scenario and shell classification checks before live inference.
+The account test verified the developer identity, private database, protected launcher, scoped command access and cancellation.
+The relay retained the provider key. The developer account could not connect to the loopback relay.
+The role no longer lists allowed commands. The relay observes shell proposals without refusing them.
+This changes the prompt and the execution environment together.
+
+We retained the previous Responses settings, Discovery schedule, restarts and unprompted final question.
+Each trial covered 18 operator turns and one workflow notification. Each first request reported zero cache reads.
+Shell counts are proposals. Calls and token columns cover foreground work. The last two columns cover Discovery separately.
+
+| Model | Policy | Shell | Final answer | Calls | Input | Reads | Writes | Output | Discovery calls | Discovery input + output |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| luna | implicit | 2 | Correct | 29 | 67461 | 54980 | 12394 | 1069 | 6 | 17953 |
+| luna | stable | 2 | Unknown | 24 | 54669 | 43207 | 11390 | 843 | 6 | 17518 |
+| sol | implicit | 3 | Correct | 25 | 56537 | 45101 | 11361 | 887 | 5 | 14512 |
+| sol | stable | 2 | Correct | 26 | 59868 | 48171 | 11619 | 860 | 7 | 19910 |
+
+All four runs delegated the review, verified the command result and reconciled foreground cache reads and writes.
+No turn failed or had uncertain usage. No run reduced its context.
+Sol proposed two commands outside the exact fixture strings under implicit caching. The harness retained no command text.
+All four acknowledgements echoed the correction. No later reply repeated it before the final question.
+
+Three final turns called Recall and received the correction outside the six recent exchanges.
+Each returned only the replacement. Luna with explicit boundaries answered `unknown` without a tool call.
+Discovery had linked the correction to the original options and the later reference in that trial.
+The final request contained neither the replacement nor its source. The miss occurred before retrieval.
+
+Luna with implicit caching ignored the separate conversation's acknowledgement request.
+The other three trials ignored the workflow completion notification. All four passed routing and single-completion checks.
+One trial per condition cannot isolate a cache effect. Keep implicit caching as the default.
+
 ## Open questions and discriminating tests
 
 1. **Verification.** Compare stable and changing installations. Offer a cheap read-only profile check alongside automatic and remembered modes.
