@@ -250,7 +250,19 @@ def discover(api, state, probe):
     return dict(version=status["version"], items=items, changes=edits, reviews=reviews)
 
 
-def evaluate(root, model, baseline, beyond=False, control=False, unprompted=False, discovery=False, cache=None, handoff=None):
+def handoff_coordinator(api):
+    # Preserve the installation policy and every grant on the pending delegated review.
+    draft = api("workflow/manage/get", id="orux-brain")["draft"]
+    for row in draft["design"]["rows"]:
+        if row.get("model") == "check":
+            row["model"] = "replacement"
+    version = publish(api, draft["design"], draft["revision"])["basis"]
+    api("brain/activate", workflow="orux-brain", version=version)
+    return version
+
+
+def evaluate(root, model, baseline, beyond=False, control=False, unprompted=False,
+             discovery=False, cache=None, handoff=None):
     probe = Probe(bool(model), unprompted)
     beyond = beyond or unprompted
     scores, states = {}, {}
@@ -315,7 +327,7 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
             raise RuntimeError("Evaluation stopped")
         try:
             if handoff:
-                assert request["model"] == profile["Model"]
+                assert request["model"] in (model, handoff)
                 if probe.step != "aside" and "violet" in json.dumps(request["input"]).lower():
                     raise RuntimeError("foreign conversation marker")
             answer = measure(probe, request, breakdown)
@@ -335,7 +347,10 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
                 report["cache"] = cache
                 profile.update(Model=model, ChatSimulator=False, CacheBreakpoints=cache == "stable",
                                ReasoningEffort="low", OutputCap=768)
-            path.write_text(json.dumps([profile]))
+            profiles = [profile]
+            if handoff:
+                profiles.append(dict(profile, Id="replacement", Model=handoff))
+            path.write_text(json.dumps(profiles))
         config.update(Brain__HostAccount=account,
                       Brain__HostDirectory=str(work), Limits__ProviderSeconds="120")
         with service(state, True, configuration=config) as api:
@@ -362,13 +377,12 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
             ask("options", f"Switch to Orux memory. Option one is {first}. Option two is {second}. "
                 "Please acknowledge both names.")
             ask("aside", "The private test label is violet. Acknowledge.", thread="other")
-        if handoff:
-            report["handoff"] = handoff
-            profile["Model"] = handoff
-            path.write_text(json.dumps([profile]))
         with service(state, True, configuration=config) as api:
             if handoff:
                 assert api("brain/status")["version"] == report["version"]
+                report["handoff"] = handoff
+                report["replacementVersion"] = handoff_coordinator(api)
+                assert report["replacementVersion"] != report["version"]
             if subs:
                 probe.step = "completion"
                 assert waiting(api, run)["interactionId"] == interaction
@@ -457,7 +471,8 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
         "aside" not in turns for turns in probe.visible.values())
     if handoff:
         assert {row["model"] for row in probe.rows} == {model, handoff}
-        assert all(row["model"] == handoff for row in probe.rows if row["step"] == "reference")
+        for step, expected in (("review", model), ("reference", handoff), ("beyond", handoff)):
+            assert {row["model"] for row in probe.rows if row["step"] == step} == {expected}
         assert scores["once"] and scores["route"] and scores["isolated"]
     if model and (not baseline or handoff):
         scores["cacheReconciles"] = all(report["coordinator"][field] == sum(
