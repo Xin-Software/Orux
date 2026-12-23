@@ -14,6 +14,14 @@ public sealed partial class RunStore
 
     private void RecordOpportunity(BrainReceipt item)
     {
+        if (ClosedBlock(item.EventId))
+            writer.Exec(
+                """
+                INSERT OR IGNORE INTO opportunity_cues(origin,reason)
+                VALUES($0,'conversation block')
+                """,
+                item.EventId
+            );
         if (HasCommand(item, failedOnly: true))
             writer.Exec(
                 """

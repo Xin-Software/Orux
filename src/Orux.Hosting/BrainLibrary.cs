@@ -162,6 +162,7 @@ internal sealed partial class BrainApi
             "interest" => ["decision", "estimateTokens", "investmentTokens"],
             "predict" => ["procedure", "intention", "intendedCommand", "desiredOutcome"],
             "explore" => ["offset"],
+            "attend" => ["checkpoint"],
             _ => [],
         };
         foreach (string name in optional)
