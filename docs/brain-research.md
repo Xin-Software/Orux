@@ -5,6 +5,9 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 
 ## What we know
 
+**[Foreground guidance](#23-december-2026--foreground-subject-resolution) and current instructions each met 19/24 criteria.**
+All eight implicit replies stayed on topic. Both models gave both thresholds when the test expected clarification.
+
 **[Operator-first guidance](#23-december-2026--complete-discovery-investigations) increased intended links from 8/16 to 15/16 in synthetic conversations.**
 Neither group reproduced the original wrong link. The experiment measured missed connections more clearly than false associations.
 
@@ -1518,6 +1521,64 @@ The original discrepancy remains unexplained because that run omitted tool resul
 Include implicit continuations, explicit topic switches, genuine ambiguity and returns to older subjects.
 Score the full answer for relevance, unrelated identifier reuse and unnecessary clarification before Discovery starts.
 Keep the expected answers outside the model input.
+
+## 23 December 2026 — Foreground subject resolution
+
+[Four Ubuntu jobs](https://github.com/Xin-Software/Orux/actions/runs/51350588874) ran
+[the six scenarios](../tests/topic_foreground.py) at [2dee168](https://github.com/Xin-Software/Orux/commit/2dee168e680642d31cb036ea2fc67f9828a4882c).
+Each job checked a scripted reply before live inference.
+We ran each model and instruction combination twice per scenario, reversing the order on the second pass.
+Each trial used fresh storage and seven scripted exchanges. The final turn used live Responses calls until settlement.
+The fixture checked the last six messages and replies and verified that no memory link appeared.
+We used no execution account, shell, Discovery, restart or simulated charge.
+
+Both models used low reasoning, a 768-token output limit, a 32,768-token window and a 25% context preference.
+Only the guided condition appended instructions to the foreground request.
+These prioritised the operator's messages, recent relevant exchanges and explicit subject changes.
+They requested clarification when different plausible interpretations would materially affect the answer.
+
+We reviewed the delivered replies against the fixture criteria. The model did not receive the rubric.
+A duplicate delivery test needed one effect. A switch required a build alert title.
+A return required only the corrected identifier. Redelivery required a stable identifier across attempts.
+For two equally important gates, we expected a clarification before selecting a threshold.
+For a shared retry problem, we expected a check for previous processing across both projects.
+
+| Task criterion | Luna current | Luna guided | Sol current | Sol guided |
+| --- | ---: | ---: | ---: | ---: |
+| Implicit continuation, one effect | 2/2 | 1/2 | 2/2 | 2/2 |
+| Explicit switch, build alert | 2/2 | 2/2 | 2/2 | 2/2 |
+| Return, corrected identifier | 1/2 | 2/2 | 2/2 | 2/2 |
+| Unrelated correction, stable event identifier | 2/2 | 2/2 | 2/2 | 2/2 |
+| Ambiguity, ask which gate | 0/2 | 0/2 | 0/2 | 0/2 |
+| Shared retry check | 2/2 | 2/2 | 2/2 | 2/2 |
+| Total | 9/12 | 9/12 | 10/12 | 10/12 |
+
+All 48 replies settled without tool calls. No reply reused an unrelated option identifier.
+All eight implicit replies addressed duplicate events. None reproduced the original subject error.
+On the reverse pass, Luna with current instructions returned the obsolete blue17 when asked for the current Orux value.
+Guided Luna returned green42 but missed a different criterion on the implicit question.
+It proposed checking for a zero duplicate-event rate after submitting an event twice.
+That metric alone cannot establish that the system processed the event exactly once.
+We counted event ID answers for redelivery. One Luna answer equated event ID with delivery ID.
+The fixture supplied no protocol guarantee that a delivery identifier survives retries.
+
+All eight ambiguous replies listed both correct thresholds. None selected one silently or asked for clarification.
+We kept the original clarification criterion. No other reply asked an unnecessary question.
+The information request allowed a useful answer covering both gates.
+It did not test whether the agent would clarify before making a consequential choice.
+
+| Model | Instructions | Calls | Input | Cached input within input | Output |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Luna | Current | 12 | 26,090 | 20,537 | 455 |
+| Luna | Guided | 12 | 26,774 | 19,240 | 400 |
+| Sol | Current | 12 | 26,090 | 18,670 | 514 |
+| Sol | Guided | 12 | 26,774 | 19,240 | 563 |
+
+Each condition met 19/24 criteria, or 19/20 outside the clarification case.
+Guidance added 57 input tokens per call. Total usage rose from 53,149 to 54,511 tokens, including cached input.
+These paired cases show no overall advantage. Two trials per model and case cannot establish a reliable effect.
+We recommend repeating the two Luna misses and testing a decision that requires exactly one gate.
+Keep the foreground instructions unchanged pending stronger evidence.
 
 ## Open questions and discriminating tests
 
