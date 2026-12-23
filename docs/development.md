@@ -346,6 +346,10 @@ python3 tests/developer_continuity.py --model "$MODEL" --unprompted --discovery 
 ```
 
 The loopback relay forwards the production request and observes shell proposals without blocking them.
+For verification and failed or uncertain turns, inspect the `TURN` record.
+It includes recognised status codes, tool settlement flags, process exit codes and a process error flag.
+Unknown reason codes appear as `other`. The trace omits free text, arguments, output and working directories.
+Verification requires a settled shell receipt, a zero exit without a process error and the expected answer.
 Each run starts with an empty local database. Check the first reported read count before calling it a cold start.
 Compare subsequent reads with prefix changes and task outcomes. Missing write counts remain unknown.
 

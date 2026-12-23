@@ -1306,6 +1306,36 @@ Discovery rose from 69,893 to 110,552 tokens. Overall usage rose from 312,087 to
 These totals include cached input. They do not measure monetary cost.
 One run per condition cannot separate the effects of changed tools, automatic intake and model variation.
 
+## 23 December 2026 — Block admission and explicit Luna repeat
+
+At `f56f126`, automatic Discovery reuses an unstarted root investigation for the same closing event.
+The [offline suite](https://github.com/Xin-Software/Orux/actions/runs/51337030223) passed all seven jobs, including lint and 343 unit tests.
+The priority investigation received all four block sources without a second experience job.
+The remaining Discovery scenarios ran to completion. The separate block test covered admission without a pending investigation.
+Stage 6 already included SQLite graph traversal, correction inference, relationship review and withdrawal.
+The graph tests passed with compaction enabled, including migration, scope, revision checks, cycles and withdrawal after replay.
+This change does not introduce independent concept nodes or activation decay.
+
+We repeated [Luna with explicit cache boundaries](https://github.com/Xin-Software/Orux/actions/runs/51337130998) once on a fresh Host runner.
+We retained low reasoning, 768 output tokens, the 32,768-token context, the 8,192-token preference and delayed Discovery.
+The harness now checks the process outcome and answer. It records selected status codes without raw error messages.
+The verification turn used Shell directly. Both model attempts settled. The command exited with zero and no process error.
+Luna returned the expected output. The earlier failed turn used Attend first and proposed a different shell command.
+The repeat did not reproduce that failure. Its cause remains unknown. Keep the earlier result in the comparison.
+
+All 18 operator turns and the completion notification were handled.
+Two blocks supplied the correction outside recent history. Luna returned only the current identifier without Recall.
+The acknowledgement repeated the identifier. The strict no-echo and Recall-only delivery checks therefore remain false.
+All other scenario checks passed. No section reductions occurred.
+
+| Layer | Calls | Input | Reads | Writes | Output |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Foreground | 23 | 53,842 | 40,881 | 12,892 | 806 |
+| Discovery | 10 | 27,708 | 9,695 | 17,983 | 683 |
+
+Foreground cache counters reconciled. Discovery completed six experiences without an interest job.
+The offline regression establishes the scheduling fix. This live run cannot measure savings from reuse.
+
 ## Open questions and discriminating tests
 
 1. **Verification.** Compare stable and changing installations. Offer a cheap read-only profile check alongside automatic and remembered modes.

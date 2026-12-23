@@ -146,7 +146,9 @@ Excluded exchanges and exchanges with revised or forgotten operator notes cannot
 Discovery cannot use Recall to search arbitrary conversations.
 
 A complete four-exchange conversation block creates an opportunity when Discovery is installed.
-Automatic intake reuses the closing exchange as the experience. Agent intake presents a cue instead.
+Automatic intake checks the closing exchange for a pending investigation.
+An unstarted root investigation in the queue or backlog receives the block in its graph.
+Otherwise, Orux offers the closing exchange as an experience. Agent intake presents a cue instead.
 For eligible graph reviews, `graph.block` supplies excerpts from the completed block.
 The same access checks apply. Only `graph.turns` defines the endpoints available to Relate.
 
