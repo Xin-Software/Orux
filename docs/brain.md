@@ -25,6 +25,33 @@ Attend with `retain:false` excludes the exchange from subsequent dialogue. The i
 Older pins keep their existing orientation. Orux starts collecting dialogue with the new revision.
 It does not infer retention consent from earlier inbox records.
 
+### Resume work after conversation compaction
+
+Orux numbers retained exchanges separately for each conversation and explicit route.
+After four exchanges leave the recent window, Orux can supply their excerpts in `conversationBlocks`.
+Each excerpt includes an event ID, up to 96 characters from the operator and 64 from the reply.
+The newest complete block keeps all four sources. Older blocks combine in aligned pairs.
+Each combined block keeps the first and last source from each half. Orux supplies up to six blocks.
+
+These are excerpts. A correction or qualification can fall outside an excerpt.
+The conversation can also contain up to three older exchanges waiting for a complete block.
+Use Recall to check original evidence. Compaction never rewrites the inbox or the search index.
+Orux can omit blocks under pressure before it removes recent exchanges.
+
+The supplied Attend workflow accepts a separate `checkpoint` request for unfinished work.
+For example, an agent can send the following argument.
+
+```json
+{"checkpoint":"Keep the public API unchanged. The parser tests passed. Next check the import path."}
+```
+
+The last checkpoint from a successfully handled, retained exchange replaces the previous working note.
+Orux supplies it as `workingState` in the same conversation and route, independently of the recent window.
+The note can use up to 2,048 UTF-16 code units. Send an empty checkpoint to clear it.
+A checkpoint is a working note. Check any claimed outcome against the underlying evidence.
+It can drop out of a request under pressure without changing the saved note.
+Zero history disables these features. Existing Attend revisions need the updated contract to write checkpoints.
+
 ### Search older exchanges
 
 [Recall](../src/Orux.Hosting/Cognition/recall.json) can search earlier operator messages and replies without prior Attend or Remember calls.

@@ -1259,6 +1259,53 @@ Luna with implicit caching ignored the separate conversation's acknowledgement r
 The other three trials ignored the workflow completion notification. All four passed routing and single-completion checks.
 One trial per condition cannot isolate a cache effect. Keep implicit caching as the default.
 
+## 23 December 2026 — Independent conversation compaction and resumable work
+
+[Stage 5 candidate](https://github.com/Xin-Software/Orux/commit/e32f13899021c20260cac279c12f83c7f0af8ecb)
+groups retained exchanges by conversation and explicit route. It projects short source excerpts without another model call.
+Every four exchanges close a block. Older pairs combine using the endpoints of each half.
+The supplied Attend contract now accepts a separate working checkpoint.
+
+[Offline checks](https://github.com/Xin-Software/Orux/actions/runs/51332839563) passed six of seven jobs.
+Lint, 343 unit tests, 201 Host commands, offline Responses, dialogue, graph and checkpoint tests passed.
+The tests covered migration, restart, scoped retrieval, clearing, ignored drafts, pressure and original source recovery.
+The wider Discovery suite stopped in `opportunities`. The fourth exchange in thread A already requested a high-priority investigation.
+Automatic block intake queued another experience. The fixture expected only interest jobs and failed on the extra experience.
+The later scenarios in that job did not run.
+
+The [live Host comparison](https://github.com/Xin-Software/Orux/actions/runs/51333247641) used four fresh Ubuntu runners.
+We retained the previous dedicated account, policies, models, unprompted questions, restarts and delayed automatic Discovery.
+Each run used low reasoning, 768 output tokens, a 32,768-token context and an 8,192-token preference.
+All used coordinator `local-1fb9aca759892e8ad1d9acc2341cc5ab87ec4c8f82234d69acf13020415757ed`.
+All first requests reported zero cache reads. The section manager made no pressure reductions.
+Conversation compaction occurred before that manager received each request.
+
+| Model | Policy | Job | Shell proposals | Foreground calls | Input | Reads | Writes | Output | Discovery calls | Discovery input + output |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Luna | Implicit | Passed | 2 | 25 | 59,644 | 45,718 | 13,851 | 1,106 | 9 | 26,162 |
+| Luna | Explicit | Failed | 2 | 24 | 53,475 | 40,890 | 12,289 | 986 | 7 | 20,574 |
+| Sol | Implicit | Passed | 2 | 25 | 59,030 | 45,746 | 13,209 | 877 | 12 | 34,898 |
+| Sol | Explicit | Passed | 6 | 31 | 72,666 | 58,474 | 13,851 | 1,173 | 10 | 28,918 |
+
+All four final requests contained two blocks. The first included the correction and its acknowledgement.
+The replacement was absent from recent exchanges and working notes. All four answered correctly without a tool call.
+The previous comparison produced three correct answers in four trials. This comparison measures automatic evidence delivery.
+It cannot establish improved voluntary Recall, distinguish the acknowledgement from the correction or demonstrate spontaneous checkpoint use.
+The Recall-only `sourceDelivered` and strict `noEcho` checks stayed false in all four runs.
+
+All foreground cache totals reconciled. Sol ignored both workflow notifications and proposed four extra commands under explicit caching.
+Luna with explicit caching failed the verification turn, before the first block could appear outside the recent window.
+Both model responses settled. The first proposed Attend and the second proposed Shell.
+The shell receipt settled, but the trace cannot establish command success or explain the failed turn.
+The failure assertion remained active. We retained all four trials, including the failed job.
+
+Discovery received four distinct block projections in each successful run and three in the failed run.
+No live trial registered an interest job. The duplicate scheduling case therefore did not occur here.
+Across the four trials, foreground input plus output rose from 242,194 to 248,957 tokens.
+Discovery rose from 69,893 to 110,552 tokens. Overall usage rose from 312,087 to 359,509 tokens.
+These totals include cached input. They do not measure monetary cost.
+One run per condition cannot separate the effects of changed tools, automatic intake and model variation.
+
 ## Open questions and discriminating tests
 
 1. **Verification.** Compare stable and changing installations. Offer a cheap read-only profile check alongside automatic and remembered modes.

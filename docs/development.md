@@ -98,6 +98,9 @@ It records relationship changes separately from proposals and final delivery. Th
 Run `python3 tests/memory_graph.py` to check migration, correction chains, scope, revisions and withdrawal after replay.
 The developer probe records relationships between fixture exchanges as ordered arrays of source, target, kind and origin.
 Run `python3 tests/dialogue_recall.py` for index rebuilding, keyword retrieval, source order, route isolation and exclusions.
+Run `python3 tests/conversation_blocks.py` for checkpoint settlement, historical excerpts, Discovery offers and migration.
+Inspect `blockHits`, `checkpointHit` and `userHits` separately in each final probe.
+The first request can already contain the answer. The `sourceDelivered` check only scores retrieval through Recall.
 Run `python3 tests/brain_sections.py` for forced pressure, restart and 201 Host commands.
 
 Save `summary.json` before the next run. Review individual checks even when the process succeeds.

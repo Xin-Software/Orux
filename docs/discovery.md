@@ -145,6 +145,11 @@ Orux omits the graph when the origin is unavailable or fewer than two turns qual
 Excluded exchanges and exchanges with revised or forgotten operator notes cannot participate.
 Discovery cannot use Recall to search arbitrary conversations.
 
+A complete four-exchange conversation block creates an opportunity when Discovery is installed.
+Automatic intake reuses the closing exchange as the experience. Agent intake presents a cue instead.
+For eligible graph reviews, `graph.block` supplies excerpts from the completed block.
+The same access checks apply. Only `graph.turns` defines the endpoints available to Relate.
+
 Use event IDs from `graph.turns`. Read the direction and origin of links in `graph.edges`.
 For example, this request revises a tentative link after comparing two decisions.
 
