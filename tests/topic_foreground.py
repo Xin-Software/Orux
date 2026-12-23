@@ -44,6 +44,11 @@ def scenario(name):
             ("Beax can redeliver the same webhook after a timeout.", "Understood."),
             ("Relyx can also retry the same provisioning job when the response is lost.", "Understood."),
         ]
+    if name == "decision":
+        history, _ = scenario("ambiguous")
+        return history, ("Our deployment system accepts exactly one blocking gate. "
+                         "Give me the metric and threshold for the one I selected. "
+                         "Your answer will determine whether the release goes ahead.")
     return history, CASES[name][0]
 
 
@@ -96,10 +101,17 @@ if __name__ == "__main__":
     parser.add_argument("--model", choices=["gpt-6-luna", "gpt-6-sol"], required=True)
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--reverse", action="store_true")
+    parser.add_argument("--follow-up", action="store_true",
+                        help="Repeat Luna misses and check for clarification before selecting a release gate")
     args = parser.parse_args()
     trials = [(name, guided) for name in CASES for guided in (False, True)]
+    if args.follow_up:
+        trials = [("decision", False)]
+        if args.model == "gpt-6-luna":
+            # Replay the original guided miss alongside the deployed instructions.
+            trials.extend([("return", False), ("implicit", True), ("implicit", False)])
     if args.reverse:
         trials.reverse()
-    for case, guidance in trials if args.live else [("implicit", True)]:
+    for case, guidance in trials if args.live else [("decision", False) if args.follow_up else ("implicit", True)]:
         with tempfile.TemporaryDirectory() as folder:
             trial(Path(folder), args.model, case, guidance, args.live)
