@@ -279,8 +279,7 @@ internal sealed partial class RecordOperations(
             (bool?)request["retain"] ?? true,
             order,
             retrieve,
-            retrieve && request["name"] == null && IncludesDialogue(evidenceOrder)
-                && IncludesDialogue(order)
+            retrieve && SearchDialogue(request, evidenceOrder, order)
         );
         JsonObject evidence = Object(stimulus);
         OrderEvidence(evidence, order);
@@ -307,8 +306,14 @@ internal sealed partial class RecordOperations(
         return result;
     }
 
-    private static bool IncludesDialogue(string order) =>
-        order.Split(',', StringSplitOptions.TrimEntries).Contains("dialogue");
+    // A request may narrow the pinned search scope. It cannot enable older workflow pins.
+    private static bool SearchDialogue(JsonObject request, string policy, string order)
+    {
+        static bool Includes(string value) =>
+            value.Split(',', StringSplitOptions.TrimEntries).Contains("dialogue");
+
+        return request["name"] == null && Includes(policy) && Includes(order);
+    }
 
     private static void OrderEvidence(JsonObject evidence, string order)
     {
