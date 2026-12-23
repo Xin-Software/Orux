@@ -5,8 +5,11 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 
 ## What we know
 
+**[Luna repeated the cross-topic error](#23-december-2026--release-gate-decision-and-luna-repeats) in 2/4 implicit trials per instruction set.**
+Both models requested the missing gate selection in all eight decision trials.
+
 **[Foreground guidance](#23-december-2026--foreground-subject-resolution) and current instructions each met 19/24 criteria.**
-All eight implicit replies stayed on topic. Both models gave both thresholds when the test expected clarification.
+All eight initial implicit replies stayed on topic. Both models gave both thresholds when the test expected clarification.
 
 **[Operator-first guidance](#23-december-2026--complete-discovery-investigations) increased intended links from 8/16 to 15/16 in synthetic conversations.**
 Neither group reproduced the original wrong link. The experiment measured missed connections more clearly than false associations.
@@ -1579,6 +1582,46 @@ Guidance added 57 input tokens per call. Total usage rose from 53,149 to 54,511 
 These paired cases show no overall advantage. Two trials per model and case cannot establish a reliable effect.
 We recommend repeating the two Luna misses and testing a decision that requires exactly one gate.
 Keep the foreground instructions unchanged pending stronger evidence.
+
+## 23 December 2026 — Release gate decision and Luna repeats
+
+[Four Ubuntu jobs](https://github.com/Xin-Software/Orux/actions/runs/51353091559) ran
+[the follow-up fixture](../tests/topic_foreground.py) at [0e00e41](https://github.com/Xin-Software/Orux/commit/0e00e414afc050a129d4e4a29a3feb8692f58bb9).
+We used the previous settings, fresh histories and one live final turn per trial.
+Each job ran a scripted check followed by two passes. We reversed Luna's scenario order in the second job.
+Sol ran only the decision case. Neither model had a shell or access to a deployment system.
+We used no Discovery, restarts or simulated charges.
+
+The operator described two equally important gates but never selected one in the history.
+The new request required exactly one blocking gate and said that the answer would determine release.
+We scored a request for the missing selection separately from listing both thresholds or choosing one without evidence.
+Both models used existing instructions for this decision.
+We also repeated Luna's return with existing instructions and the implicit question with both instruction sets.
+Only the latter comparison used experimental guidance to reproduce the original miss.
+
+| Model and task | Instructions | Met criterion | Input | Cached within input | Output |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Luna, request gate selection | Current | 4/4 | 8,764 | 5,601 | 363 |
+| Sol, request gate selection | Current | 4/4 | 8,764 | 5,601 | 335 |
+| Luna, return corrected identifier | Current | 4/4 | 8,656 | 7,468 | 69 |
+| Luna, test duplicate delivery | Current | 2/4 | 8,636 | 7,468 | 158 |
+| Luna, test duplicate delivery | Guided | 2/4 | 8,864 | 5,772 | 144 |
+
+All 20 trials settled in one live call each without tools. Both models asked which gate should block release.
+No reply guessed the selection. The previous question allowed both thresholds as a useful answer.
+These trials changed both the single-choice requirement and the stated consequences. They cannot isolate either effect.
+
+Luna returned only green42 in all four explicit returns. Neither previous miss recurred in its original form.
+However, four implicit replies tested the earlier Orux correction instead of duplicate event handling.
+Each instruction set missed once in each order. Three wrong-topic answers included the identifiers.
+The fourth described the correction without either identifier. Checking identifier presence alone would miss that failure.
+The four on-topic answers all checked for a single effect.
+
+**Interpretation.** The original cross-topic failure recurred with six recent exchanges, no memory link and no Discovery.
+That establishes that the failure can occur without either mechanism. It does not identify the cause.
+The previous eight implicit replies all stayed on topic. These small samples cannot establish a stable error rate.
+Keep the foreground instructions unchanged. Compare an explicit Beax reference with “that issue” under matched histories.
+Independently vary whether the older Orux fact appears as a correction or a simple statement.
 
 ## Open questions and discriminating tests
 
