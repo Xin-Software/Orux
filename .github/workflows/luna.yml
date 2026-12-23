@@ -1,32 +1,18 @@
-name: Procedural memory
+name: Trace correction sources on Host
 on:
-  workflow_dispatch:
-    inputs:
-      model:
-        description: Model for foreground, Discovery and controls
-        type: choice
-        options: [gpt-6-luna, gpt-6-sol]
-        default: gpt-6-luna
-        required: true
-      include_sandbox:
-        description: Also test MXC Sandbox
-        type: boolean
-        default: false
+  push:
+    branches: [evaluation/retrieval-d2736e069]
 permissions:
   contents: read
-concurrency:
-  group: procedural-learning-${{ inputs.model }}
-  cancel-in-progress: false
 jobs:
-  evaluate:
+  context:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 3
       matrix:
-        profile: ${{ fromJSON(inputs.include_sandbox && '["host","sandbox"]' || '["host"]') }}
-        scenario: [application, formation, adaptation]
+        mode: [plain, original, subject, note]
+    env:
+      MODE: ${{ matrix.mode }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,37 +20,68 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Prepare MXC
-        if: matrix.profile == 'sandbox'
-        run: bash .github/scripts/qualify-sandbox.sh
-      - name: Build Orux
-        run: |
-          python -m pip install websocket-client==1.9.0
-          dotnet build src/Orux.AI
-      - name: Evaluate procedural memory
-        env:
-          ORUX_TESTING_OPENAI_KEY: ${{ secrets.ORUX_TESTING_OPENAI_KEY }}
-          MODEL: ${{ inputs.model }}
-          PROFILE: ${{ matrix.profile }}
-          SCENARIO: ${{ matrix.scenario }}
-        run: |
-          if [[ -z "$ORUX_TESTING_OPENAI_KEY" ]]; then
-            echo "::error::Missing ORUX_TESTING_OPENAI_KEY"
-            exit 2
-          fi
-          umask 077
-          python tests/procedural_learning.py --model "$MODEL" --profile "$PROFILE" --scenario "$SCENARIO" > summary.json
-      - name: Summarise evidence
-        if: always()
-        run: |
-          cat summary.json
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ${{ inputs.model }}-${{ matrix.profile }}-${{ matrix.scenario }}
-          path: summary.json
-          retention-days: 7
-          if-no-files-found: error
+      - run: dotnet build src/Orux.AI
+      - run: python -m pip install websocket-client==1.9.0
+      - run: |
+          PYTHONPATH=tests python - <<'PY'
+          from pathlib import Path
+          import json, tempfile, os, pwd, sqlite3
+          from brain import provider, wait
+          from callable_brain import call
+          from workflow_invocation import host
+          
+          def test(root, mode):
+              old,new="bfa831238abc","fcba291a98cc"
+              obs={}
+              def flags(value):
+                  s=json.dumps(value)
+                  return [old in s, new in s]
+              def chat(request):
+                  messages=request["messages"]
+                  turn=json.loads(next(m["content"] for m in messages if m["role"]=="user"))
+                  e=turn["eventId"]
+                  if messages[-1]["role"]=="tool":
+                      result=messages[-1]["content"]
+                      obs[e]=[flags(result),result[:180]]
+                  elif e=="options" and mode!="plain" or e=="correct" and mode=="subject":
+                      return call("attend",contextId="orux",objective="Orux memory")
+                  elif e=="natural":
+                      obs["recent"]=[t["eventId"] for t in turn.get("recent",[])]
+                      obs["before"]=flags(messages)
+                      return call("recall",query="Orux memory corrected second option identifier")
+                  elif e=="literal":
+                      return call("recall",query=new)
+                  elif e=="resume":
+                      return call("attend",contextId="orux",objective="Orux memory")
+                  elif e=="consult":
+                      return call("attend",consult="orux")
+                  elif e=="receipts":
+                      return call("investigate",eventId="correct")
+                  return dict(role="assistant",content="Understood.")
+              def ask(e,text):
+                  api("brain/send",eventId=e,conversationId="developer",text=text,remember=e=="correct" and mode=="note")
+                  wait(api,"developer",e)
+              with provider(root,chat=chat,window=32768) as (cfg,_):
+                  work=root/"work"
+                  work.mkdir()
+                  cfg.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,Brain__HostDirectory=str(work))
+                  with host(root,True,configuration=cfg) as api:
+                      api("brain/setup",profile="host",identity="Engineer",instructions="Reply briefly.",model="check",historyLimit=6)
+                      ask("options","Orux memory. The second option is "+old+".")
+                      ask("correct","Correction. Replace the second option with "+new+". Acknowledge.")
+                      for i in range(8):
+                          ask("topic"+str(i),"For Beax, review task "+str(i))
+                  with sqlite3.connect(root/"orux.db") as db:
+                      obs["db"]=db.execute("select b.event,b.remember,d.seq is not null,e.focus from brain_inbox b left join dialogue_turns d using(event) left join focus_episodes e using(event) where b.event in ('options','correct')").fetchall()
+                  with host(root,True,configuration=cfg) as api:
+                      obs["direct"]=flags(api("brain/history",conversationId="developer",eventId="correct"))
+                      for name in ("natural","literal","resume","consult","receipts"):
+                          ask(name,"What was the corrected identifier for option two?")
+              print("PROBE",mode,json.dumps(obs),flush=True)
+              assert obs["direct"]==[False,True] and obs["recent"]==["topic"+str(i) for i in range(2,8)]
+              assert obs["literal"][0][1]==(mode=="note")
+              assert obs["resume"][0]==[mode!="plain",mode=="subject"]
+          
+          with tempfile.TemporaryDirectory() as folder:
+              test(Path(folder),os.environ["MODE"])
+          PY
