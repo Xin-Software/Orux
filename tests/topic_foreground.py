@@ -8,7 +8,7 @@ from brain import provider, wait
 from discovery import until
 from openai_session_smoke import completed, history_item
 from responses_probe import forward
-from subject_stage import INSTRUCTIONS, STRICT, activate_subject
+from subject_stage import INSTRUCTIONS, STRICT, activate_control
 from topic_evidence import exchanges, IMPLICIT
 from workflow_invocation import host
 
@@ -110,8 +110,8 @@ def trial(root, model, name, guided, live, subject=False, strict=False):
         with host(root, True, configuration=config) as api:
             api("brain/setup", identity="Engineer", instructions="You are a developer for Xin. Reply briefly.",
                 model="check", historyLimit=6)
-            if subject:
-                activate_subject(api, strict)
+            if not strict:
+                activate_control(api, subject)
             for n, (text, _) in enumerate(history, 1):
                 api("brain/send", conversationId="team", eventId=f"e{n}", text=text)
                 wait(api, "team", f"e{n}")

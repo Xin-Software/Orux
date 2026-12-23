@@ -138,6 +138,10 @@ class Probe:
             entry["reviews"] = [[r["newer"], r["older"], r["revision"], r.get("confidence")]
                                 for r in graph.get("history", [])
                                 if r["newer"] in self.visible and r["older"] in self.visible]
+        if isinstance(turn, dict) and set(turn) == {"recent", "message"}:
+            assert not request.get("tools")
+            entry["subjectInference"] = True
+            return turn
         if self.step == "beyond":
             def contains(value):
                 serialized = json.dumps(value).lower()

@@ -62,6 +62,8 @@ def investigate(root, model, name, guidance, live):
 
     def chat(body):
         turn = json.loads(next(history_item(i)["content"] for i in body["input"] if i.get("role") == "user"))
+        if set(turn) == {"message", "recent"}:
+            return completed(model, dict(content="Synthetic subject"))
         if turn["stage"] != "discovery":
             return completed(model, dict(content=messages[int(turn["eventId"][1:]) - 1][1]))
         if turn["origin"] != "e8":

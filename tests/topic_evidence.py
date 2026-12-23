@@ -41,6 +41,8 @@ def capture(root, model):
     def chat(body):
         turn = json.loads(next(history_item(i)["content"] for i in body["input"] if i.get("role") == "user"))
         reply = "Done"
+        if set(turn) == {"message", "recent"}:
+            return completed(model, dict(content="Synthetic subject"))
         if turn["stage"] == "discovery":
             if turn["origin"] == "e8":
                 captured["review"] = body

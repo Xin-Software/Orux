@@ -39,10 +39,10 @@ def exercise(root):
                 api("brain/send", eventId=key, conversationId="other", text=key, remember=True)
                 notes.append(wait(api, "other", key)["runId"])
             receipt = send(api, "query", "work", "ProbeAttribution")
-            assert len(messages) == 7, len(messages)
-            same = [m["content"] for m in messages[6] if m["role"] == "tool"]
+            assert len(messages) == 8, len(messages)
+            same = [m["content"] for m in messages[7] if m["role"] == "tool"]
             assert same[-1] == same[-2]
-            assert "Quasar" in str(messages[3]) and "Falcon" in str(messages[4])
+            assert "Quasar" in str(messages[4]) and "Falcon" in str(messages[5])
             assert [s["runId"] for s in receipt["sources"]] == notes, receipt
             token = api("token/create", expiresAt=int(time.time()) + 60,
                         scopes=[scope("brain/history", "work")])
@@ -120,7 +120,7 @@ def overlap(root, slots):
                 if slots == 2:
                     current = api("brain/budget")
                     assert current["reservedTokens"] == active["reservedTokens"]
-                    assert current["remainingTokens"] == active["remainingTokens"] - 16
+                    assert current["remainingTokens"] == active["remainingTokens"] - 32
                 assert api("brain/discovery")["items"][0]["state"] == "running"
             finally:
                 release.set()
@@ -142,7 +142,7 @@ def overlap(root, slots):
                 actual = sum(t["reportedInput"] + t["reportedOutput"] for t in totals)
                 assert settled["usedTokens"] == actual == len(messages) * 16
                 assert settled["remainingTokens"] == 100000 - actual
-                assert settled["calculatedGbp"] == 0.000408
+                assert settled["calculatedGbp"] == 0.000476
 
 
 def exhausted(root):

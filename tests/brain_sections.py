@@ -27,7 +27,7 @@ def dialogue(root):
                 api("brain/send", conversationId="work", eventId=event, text=text)
                 run = wait(api, "work", event)["runId"]
                 assert turns[-1]["message"] == text
-            row, = api("execution/models", executionId=run)["items"]
+            _, row = api("execution/models", executionId=run)["items"]
             s = row["sections"]
             print(s, flush=True)
             assert s["preferred"] == 1 and s["ceiling"] == 7680 and s["managerRevision"]
@@ -38,7 +38,7 @@ def dialogue(root):
                                                   reply="Understood")]
         with host(root, True, configuration=config) as api:
             assert len(api("brain/history", conversationId="work")) == 3
-            assert api("execution/models", executionId=run)["items"][0]["sections"] == s
+            assert api("execution/models", executionId=run)["items"][-1]["sections"] == s
             draft = api("workflow/manage/get", id="orux-brain")["draft"]
             manager = reason(draft["design"])["contextWorkflow"]
             manager["sections"] = dict(preferredPercent=75, shares=dict(
@@ -47,7 +47,7 @@ def dialogue(root):
             api("brain/activate", workflow="orux-brain", version=revision)
             api("brain/send", conversationId="work", eventId="d", text="Continue")
             later = wait(api, "work", "d")["runId"]
-            row, = api("execution/models", executionId=later)["items"]
+            _, row = api("execution/models", executionId=later)["items"]
             assert row["sections"]["preferred"] == 6144
             assert [t["eventId"] for t in turns[-1]["recent"]] == ["a", "b", "c"]
 

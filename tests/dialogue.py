@@ -16,6 +16,7 @@ def exercise(state, limit=2, baseline=False):
         if last["role"] == "tool":
             return dict(role="assistant", content="Excluded")
         turn = json.loads(last["content"])
+        assert turn.get("subjectHint") == ("Synthetic subject" if turn.get("recent") else None)
         turns[turn["eventId"]] = turn.get("recent", [])
         if turn["message"] == "Exclude":
             return call("attend", contextId="private", objective="Private", retain=False)
@@ -41,7 +42,7 @@ def exercise(state, limit=2, baseline=False):
             if baseline:
                 assert not turns["b"]
                 return
-            assert len(messages) == 2 and not api("brain/contexts")
+            assert len(messages) == (3 if limit else 2) and not api("brain/contexts")
             assert turns["b"] == ([dict(eventId="a", message="First A, second B.",
                                          reply="Reply a")] if limit else [])
             send("x", "Private", "other")
@@ -60,7 +61,9 @@ def exercise(state, limit=2, baseline=False):
                 send("different", "Review B")
                 assert not turns["routed"] and not turns["different"]
                 assert [t["eventId"] for t in turns["same"]] == ["routed"]
-            missing, = api("execution/models", executionId=second)["items"]
+            attempts = api("execution/models", executionId=second)["items"]
+            assert len(attempts) == (2 if limit else 1)
+            missing = attempts[-1]
             assert missing.get("cacheWrites") is None and missing.get("ordinaryInputTokens") is None
             row, = api("execution/models", executionId=run)["items"]
             assert row["cachedTokens"] == 3 and row.get("ordinaryInputTokens") == 2, row

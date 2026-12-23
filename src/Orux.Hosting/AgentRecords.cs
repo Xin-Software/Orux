@@ -171,8 +171,8 @@ internal sealed partial class RecordOperations(
         BrainSettings settings
     ) => method switch
     {
-        "catalogue" or "history" => "",
-        "orient" or "orientExperiment" or "orientDialogue" or "recall" =>
+        "catalogue" or "history" or "subjectInput" => "",
+        "orient" or "orientExperiment" or "orientDialogue" or "orientSubject" or "recall" =>
             store.IntegrationStimulus(item, settings.HistoryLimit),
         "learn" or "checkpoint" => input,
         _ => throw new ApiError(403, "forbidden"),

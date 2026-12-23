@@ -89,7 +89,7 @@ def exercise(root):
             wait(api, "a", "second")
             until(lambda: api("brain/discovery")["items"][0]["state"] == "done")
             assert wait(api, "a", "first")["runId"] == first["runId"]
-            until(lambda: api("brain/budget")["usedTokens"] == 8 * 16)
+            until(lambda: api("brain/budget")["usedTokens"] == 9 * 16)
             assert len(calls) == 8
             assert api("brain/promises", id="timed")[0]["state"] == "delivered"
             assert str(calls).index("Notify owner") < str(calls).index("Follow up")
