@@ -50,6 +50,33 @@ def measure(probe, body, breakdown):
     return result
 
 
+def diagnostics(api, record):
+    """Do not copy free text, tool arguments, provider output or process streams."""
+    run = record.get("runId")
+    if not run:
+        return {}
+    detail = api("execution/detail", executionId=run)
+    failure = detail.get("failure") or {}
+    codes = {"failed", "cancelled", "interrupted", "uncertain", "completed", "settled",
+             "invalid_completion", "incomplete_completion", "invalid_response_arguments",
+             "invalid_disposition", "tool_failed", "workflow_failed", "usage_uncertain",
+             "provider_error", "model_failed", "timeout", "budget_exceeded", "unsettled_action",
+             "context_changed", "capacity_exceeded", "success", "failure", "handled"}
+    def code(value):
+        return value if value is None or value in codes else "other"
+
+    receipts = []
+    for tool in api("execution/tools", executionId=run)["items"]:
+        process = tool.get("process") or {}
+        receipts.append(dict(tool=tool["tool"] if tool.get("tool") in {"shell", "attend"} else "other",
+                             status=code(tool.get("status")), settled=tool.get("settled"),
+                             uncertain=tool.get("uncertain"), exitCode=process.get("exitCode"),
+                             processError=bool(process.get("error"))))
+    return dict(reason=code(record.get("reason")), resultCase=code(detail.get("resultCase")),
+                executionStatus=code(detail.get("status")), executionReason=code(detail.get("reason")),
+                failureCode=code(failure.get("code")), receipts=receipts)
+
+
 def trace_turn(api, event, record, policy):
     """Flush only selected counters and state codes before the next admission."""
     rows = (api("execution/models", executionId=record["runId"])["items"]
@@ -58,5 +85,7 @@ def trace_turn(api, event, record, policy):
                    attempts=[{k: row.get(k) for k in (
                        "status", "finishReason", "inputTokens", "outputTokens",
                        "cachedTokens", "cacheWrites", "responseEvidence")} for row in rows])
+    if event == "verify" or record["state"] in {"failed", "uncertain"}:
+        details.update(diagnostics(api, record))
     print("TURN", json.dumps(details), flush=True)
     return details

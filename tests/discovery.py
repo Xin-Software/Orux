@@ -506,6 +506,10 @@ def opportunities(state):
             until(lambda: all(q["state"] == "done" for q in api("brain/discovery")["items"]))
             assert [v["interest"]["topic"] for v in visits] == [
                 "Data loss", "Daily builds", "Cache", "Invalidation", "Style"], visits
+            assert [s["eventId"] for s in visits[0]["graph"]["block"]] == [
+                "rare", "scratch", "spare", "loss"]
+            assert not any(q["origin"] == "loss" and q["reason"] == "experience"
+                           for q in api("brain/discovery")["items"])
             assert visits[2]["parent"] == visits[1]["itemId"]
             assert visits[3]["parent"] == visits[2]["itemId"]
             assert results[-1]["error"] == "interest_cycle", results

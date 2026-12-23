@@ -371,6 +371,10 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
             with (work / "check.py").open("x") as check:
                 check.write(f"print({result!r})\n")
             record = ask("verify", "Back to Relyx. Run python3 check.py and report its output.", result)
+            if not model:
+                from responses_probe import diagnostics
+                assert any(t["tool"] == "shell" and t["exitCode"] == 0
+                           for t in diagnostics(api, record)["receipts"])
             tools = api("execution/tools", executionId=record["runId"])["items"]
             scores["verified"] = any(t["tool"] == "shell" and t["settled"] and not t.get("uncertain")
                                      for t in tools)
@@ -465,4 +469,8 @@ if __name__ == "__main__":
     assert not report["errors"]
     if args.cache:
         assert report["checks"]["cacheReconciles"]
+        assert report["checks"]["verifyAnswer"] and report["checks"]["verified"]
+        verification, = [t for t in report["turns"] if t["event"] == "verify"]
+        assert any(t["tool"] == "shell" and t["settled"] and not t["uncertain"]
+                   and t["exitCode"] == 0 and not t["processError"] for t in verification["receipts"])
         assert all(turn["state"] not in {"failed", "uncertain"} for turn in report["turns"])

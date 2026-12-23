@@ -150,6 +150,15 @@ public sealed partial class RunStore
             OfferDiscovery(new(item.EventId, "finding", document.Id, document.Revision));
     }
 
+    // The inbox settlement trigger activates root interests before we offer the block.
+    private bool PendingInvestigation(string origin) => writer.Scalar(
+        """
+        SELECT 1 FROM discovery_items WHERE origin=$0 AND reason='interest'
+            AND parent IS NULL AND attempts=0 AND state IN ('pending','backlog')
+        """,
+        origin
+    ) != null;
+
     internal void OfferExperience(BrainReceipt item, BrainDisposition disposition)
     {
         if (disposition.State != "handled"
@@ -164,7 +173,12 @@ public sealed partial class RunStore
             return;
         if (AgentIntake())
             RecordOpportunity(item);
-        else if (ReviewRelationship(item.EventId) || ClosedBlock(item.EventId))
+        else if (ClosedBlock(item.EventId))
+        {
+            if (!PendingInvestigation(item.EventId))
+                OfferDiscovery(new(item.EventId, "experience", item.RunId!));
+        }
+        else if (ReviewRelationship(item.EventId))
             OfferDiscovery(new(item.EventId, "experience", item.RunId!));
         else if (writer.Scalar(
             "SELECT 1 FROM focus_episodes WHERE event=$0",
