@@ -80,6 +80,10 @@ public sealed record ModelConfig(
         int? ContextTokens = null
 )
 {
+    /// <summary>Uses the legacy Chat Completions fixture at a loopback simulator.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ChatSimulator { get; init; }
+
     /// <summary>Requests stable prefix breakpoints where the adapter supports them.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool CacheBreakpoints { get; init; }

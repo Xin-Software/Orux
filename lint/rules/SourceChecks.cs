@@ -93,18 +93,31 @@ internal sealed class SourceChecks(SyntaxTree tree)
 
     private bool ApprovedOption(PragmaWarningDirectiveTriviaSyntax pragma)
     {
-        string? option = tree.FilePath.Replace('\\', '/') switch
-        {
-            "src/Orux.AI.Module/ModelRequest.cs" => "EnableInvocableFunctionBypassing = true,",
-            "tests/qualification/HarnessReview/Program.cs" => "DisableCompaction = true,",
-            _ => null
-        };
+        string file = tree.FilePath.Replace('\\', '/');
         int line = text.Lines.IndexOf(pragma.SpanStart);
-        return pragma.ToString().Trim() == "#pragma warning disable MAAI001"
-            && line + 2 < text.Lines.Count
-            && text.Lines[line + 1].ToString().Trim() == option
-            && text.Lines[line + 2].ToString().Trim() == "#pragma warning restore MAAI001";
+        if (line + 2 >= text.Lines.Count)
+            return false;
+        string statement = text.Lines[line + 1].ToString().Trim();
+        string? rule = ApprovedRule(file, statement);
+        return rule != null && pragma.ToString().Trim() == "#pragma warning disable " + rule
+            && text.Lines[line + 2].ToString().Trim() == "#pragma warning restore " + rule;
     }
+
+    private static string? ApprovedRule(string file, string statement) =>
+        (file, statement) switch
+        {
+            ("src/Orux.AI.Module/ModelRequest.cs",
+                "EnableInvocableFunctionBypassing = true,") => "MAAI001",
+            ("tests/qualification/HarnessReview/Program.cs",
+                "DisableCompaction = true,") => "MAAI001",
+            ("src/Orux.AI.Module/InferenceProviders.cs",
+                "IChatClient sdk = api.GetResponsesClient().AsIChatClient(model);"
+            ) => "OPENAI001",
+            ("src/Orux.AI.Module/StatelessResponses.cs",
+                "copy.RawRepresentationFactory = _ => new CreateResponseOptions { " +
+                "StoredOutputEnabled = false };") => "OPENAI001",
+            _ => null,
+        };
 
     private void CheckCondition(IfStatementSyntax condition)
     {
