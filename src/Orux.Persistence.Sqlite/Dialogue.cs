@@ -32,11 +32,14 @@ public sealed partial class RunStore
             string? route = HasExplicitRoute(item.EventId) ? RouteFocus(item).Item1 : null;
             var turns = new List<object>();
             foreach (var turn in writer.ReadRows(
-                """
-                SELECT d.event,b.message,b.reply FROM dialogue_turns d
+                $"""
+                WITH recent AS (
+                    SELECT * FROM dialogue_turns WHERE thread=$0 AND route IS $1
+                    ORDER BY seq DESC LIMIT $2
+                )
+                SELECT d.event,b.message,b.reply FROM recent d
                 JOIN brain_inbox b USING(event)
-                WHERE d.thread=$0 AND d.route IS $1 AND b.state='handled'
-                ORDER BY d.seq DESC LIMIT $2
+                WHERE {EligibleDialogue} ORDER BY d.seq DESC
                 """,
                 row => new
                 {

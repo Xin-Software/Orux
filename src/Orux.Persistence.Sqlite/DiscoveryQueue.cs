@@ -164,7 +164,7 @@ public sealed partial class RunStore
             return;
         if (AgentIntake())
             RecordOpportunity(item);
-        else if (ReviewRelationship(item.EventId))
+        else if (ReviewRelationship(item.EventId) || ClosedBlock(item.EventId))
             OfferDiscovery(new(item.EventId, "experience", item.RunId!));
         else if (writer.Scalar(
             "SELECT 1 FROM focus_episodes WHERE event=$0",

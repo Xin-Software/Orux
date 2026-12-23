@@ -180,6 +180,7 @@ public sealed partial class RunStore
                 if (disposition.State == "handled" && disposition.Reply != null
                     && config.Settings.HistoryLimit > 0 && IsOperatorEvent(pending.EventId))
                     RecordDialogue(pending, run.WorkflowVersion);
+                CommitCheckpoint(pending);
                 if (!ProcedureCommitted(run.RunId))
                     ApplyCommitments(pending, disposition);
                 if (disposition.State == "deferred")

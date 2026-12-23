@@ -232,6 +232,7 @@ public sealed partial class RunStore
         InitializeBrain();
         InitializeAttention();
         InitializeDialogueSearch();
+        InitializeConversationBlocks();
         InitializeLearning();
         InitializeDocuments();
         InitializeReferences();

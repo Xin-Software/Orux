@@ -8,12 +8,15 @@
     "variables": []
   },
   "callable": {
-    "description": "Resume or create contextId for this turn and return recent history. Use search alone to find subjects by text or list with an empty string. Increase offset by 12 while more. Use consult alone to inspect another subject without switching, with optional after sequence and archive flag. Set retain false to omit the turn from subject history.",
+    "description": "Resume or create contextId. Set retain false to omit this turn. Use search alone to find subjects or list with empty text. Increase offset by 12 while more. Use consult with optional after and archive to inspect without switching. Use checkpoint alone to replace working notes for this conversation and route on settlement (2048 characters, empty clears). Include goals, constraints, decisions, progress and next steps.",
     "input": {
       "type": "schema",
       "contract": {
         "type": "object",
         "properties": {
+          "checkpoint": {
+            "type": "string"
+          },
           "contextId": {
             "type": "string"
           },

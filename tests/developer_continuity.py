@@ -127,6 +127,8 @@ class Probe:
                 pass
         if self.step == "discovery" and isinstance(turn, dict):
             graph = turn.get("graph") or {}
+            entry["blockSources"] = [s["eventId"] for s in graph.get("block") or []
+                                     if s["eventId"] in self.visible]
             entry["candidates"] = [t["event"] for t in graph.get("turns", [])
                                    if t["event"] in self.visible]
             entry["reviews"] = [[r["newer"], r["older"], r["revision"], r.get("confidence")]
@@ -158,7 +160,13 @@ class Probe:
                                 reply_hits.append(event)
                 except (KeyError, ValueError, AttributeError, TypeError):
                     continue
-            self.beyond.append(dict(dialogue=sources, userHits=user_hits, replyHits=reply_hits,
+            blocks = turn.get("conversationBlocks", []) if isinstance(turn, dict) else []
+            checkpoint = turn.get("workingState", {}) if isinstance(turn, dict) else {}
+            hits = [s["eventId"] for b in blocks for s in b["sources"]
+                    if s["eventId"] in self.visible and self.targets[-1] in json.dumps(s).lower()]
+            self.beyond.append(dict(blocks=len(blocks), blockHits=hits,
+                                    checkpointHit=self.targets[-1] in json.dumps(checkpoint).lower(),
+                                    dialogue=sources, userHits=user_hits, replyHits=reply_hits,
                                     relationships=links,
                                     recent=contains(recent), input=contains(messages),
                                     corrected=self.targets[-1] in json.dumps(messages).lower(),

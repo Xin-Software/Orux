@@ -80,7 +80,8 @@ public sealed partial class RunStore
                     edges.AddRange(PairLinks(newer, older));
                     history.AddRange(RecentReviews(newer, older, turns));
                 }
-            return new { turns = turns.OrderBy(t => t.Seq), edges, history };
+            IEnumerable<LinkTurn> ordered = turns.OrderBy(t => t.Seq);
+            return new { turns = ordered, edges, history, block = DiscoveryBlock(item) };
         }
     }
 
