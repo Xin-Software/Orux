@@ -8,7 +8,7 @@ from brain import provider, wait
 from discovery import until
 from openai_session_smoke import completed, history_item
 from responses_probe import forward
-from subject_stage import STRICT, activate_subject
+from subject_stage import INSTRUCTIONS, STRICT, activate_subject
 from topic_evidence import exchanges, IMPLICIT
 from workflow_invocation import host
 
@@ -64,7 +64,11 @@ def trial(root, model, name, guided, live, subject=False, strict=False):
         if subject and "eventId" not in turn:
             assert set(turn) == {"recent", "message"} and not body.get("tools")
             assert all(set(t) == {"message", "reply"} for t in turn["recent"])
-            assert (STRICT.strip() in body["instructions"]) == strict
+            instructions = [body.get("instructions") or ""]
+            instructions.extend(history_item(i)["content"] for i in body["input"]
+                                if i.get("role") in ("system", "developer"))
+            prompt = " ".join(instructions)
+            assert INSTRUCTIONS in prompt and (STRICT.strip() in prompt) == strict
             seen.append(turn["message"])
             if turn["message"] != question:
                 return completed(model, dict(content="Prior subject"))
