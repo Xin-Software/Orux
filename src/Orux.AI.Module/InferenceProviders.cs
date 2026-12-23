@@ -148,25 +148,30 @@ internal abstract class ChatCompletionsProvider
             .ToDictionary(m => m.GetProperty("id").GetString()!, ModelLimits.Read);
     }
 
-    public IChatClient Connect(string model, Uri endpoint, string? key, HttpClient transport) =>
+    public virtual IChatClient Connect(
+        string model,
+        Uri endpoint,
+        string? key,
+        HttpClient transport
+    ) =>
         Client(model, key ?? "ollama", endpoint, transport);
 
-    private static readonly HttpClient Shared = ProviderTransport.Create();
+    protected static readonly HttpClient Shared = ProviderTransport.Create();
 
     internal static IChatClient Client(
         string model,
         string key,
         Uri? endpoint,
         HttpClient? http = null
-    )
+    ) => Sdk(key, endpoint, http).GetChatClient(model).AsIChatClient();
+
+    protected static OpenAIClient Sdk(string key, Uri? endpoint, HttpClient? http)
     {
         var options = new OpenAIClientOptions { RetryPolicy = new ClientRetryPolicy(0) };
         options.Transport = new HttpClientPipelineTransport(http ?? Shared);
         if (endpoint != null)
             options.Endpoint = endpoint;
-        return new OpenAIClient(new ApiKeyCredential(key), options)
-            .GetChatClient(model)
-            .AsIChatClient();
+        return new OpenAIClient(new ApiKeyCredential(key), options);
     }
 }
 
@@ -204,10 +209,24 @@ internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration con
     public Uri DefaultEndpoint => new("https://api.openai.com/v1/");
     public bool UsesApiKey => true;
     public bool SupportsReasoning => true;
-    public bool DisableReasoningWithTools(string model) => model == "gpt-6-luna";
+    public override IChatClient Connect(
+        string model,
+        Uri endpoint,
+        string? key,
+        HttpClient transport
+    ) => endpoint == DefaultEndpoint
+        ? Responses(model, key!, endpoint, transport)
+        : base.Connect(model, endpoint, key, transport);
+
+    private static IChatClient Responses(string model, string key, Uri endpoint, HttpClient http)
+    {
+        IChatClient sdk = Sdk(key, endpoint, http).GetResponsesClient().AsIChatClient(model);
+        return new StatelessResponses(sdk);
+    }
+
     public string Id => "openai";
     public InferenceCapabilities Describe(string model) => new(
-        Reasoning: model == "gpt-6-luna" ? "disabled-with-tools" : "model-dependent",
+        Reasoning: "model-dependent",
         Streaming: "supported",
         UsageReporting: "reported"
     );
@@ -236,27 +255,19 @@ internal sealed class OpenAIProvider(ProtectedValues secrets, IConfiguration con
     {
         Connection connection = ProfileConnection(profile);
         bool stable = profile.CacheBreakpoints && OpenAIBreakpoints.Supported(profile.Model);
-        return (CreateClient, stable ? "/breakpoints/v1" : "");
-
-        IChatClient CreateClient()
-        {
-            IChatClient client = Client(
+        if (profile.SimulatorPort != null && profile.ChatSimulator)
+            return (() => Client(profile.Model, connection.Secret!, connection.Endpoint), "");
+        return (
+            () => Responses(
                 profile.Model,
                 connection.Secret!,
                 connection.Endpoint,
-                stable ? Stable : null
-            );
-            if (profile.Model == "gpt-6-luna")
-                client = client.AsBuilder().ConfigureOptions(
-                    options =>
-                    {
-                        if (options.Tools is { Count: > 0 })
-                            options.Reasoning = new() { Effort = ReasoningEffort.None };
-                    }
-                ).Build();
-            return client;
-        }
+                stable ? Stable : Shared
+            ),
+            stable ? "/responses/stable/v1" : "/responses/v1"
+        );
     }
+
     private string Credential(ModelConfig profile)
     {
         string[]? qualified = config["ORUX_QUALIFIED_MODELS"]
