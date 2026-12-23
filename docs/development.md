@@ -324,6 +324,25 @@ The harness uses GPT-6-Luna with low reasoning, a 768-token output cap and the p
 It uses the Responses API for tool turns because Chat Completions rejects this combination.
 Each profile gets three trials. The report separates command execution, settlement and exact answer matching.
 
+### Compare Responses cache policies on Host
+
+Build the Debug AI host. Run `python3 tests/cache_boundaries.py` for the offline wire checks.
+The following comparison uses paid inference. Supply `ORUX_TESTING_OPENAI_KEY` to the test process only.
+
+```sh
+for model in gpt-6-luna gpt-6-sol; do
+    for policy in implicit stable; do
+        python3 tests/developer_continuity.py --model "$model" --unprompted --discovery --cache "$policy"
+        mv summary.json "$model-$policy.json"
+    done
+done
+```
+
+The loopback relay forwards the production request and checks proposed commands before returning the reply.
+The test permits only the two fixture commands at their designated turns.
+Each run starts with an empty local database. Check the first reported read count before calling it a cold start.
+Compare subsequent reads with prefix changes and task outcomes. Missing write counts remain unknown.
+
 ### Check recovery and learning
 
 Build the Debug AI host before running these tests on a non-root Linux account.

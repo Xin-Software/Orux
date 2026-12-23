@@ -140,15 +140,29 @@ Offsets apply to that checkpoint only. They cannot reconstruct deleted content.
 A changed tool grant or schema can change the tools prefix. Revised instructions can change identity.
 The comparison identifies a changed boundary. It cannot determine why the underlying configuration changed.
 
-The Chat Completions adapter reads write counts from supported non-streaming provider responses.
+Orux reads cache write counts from non-streaming Responses and Chat Completions replies when available.
 Other responses can lack write details. Use provider-reported reads to measure cache use.
 For a token hit rate, divide total reported reads by corresponding total input. Report missing samples separately.
+
+### OpenAI conversation state
+
+OpenAI model profiles and named connections to `https://api.openai.com/v1/` use the Responses API.
+Orux sends `store: false` and rebuilds each request from local context.
+It keeps tool call identifiers and results together. It does not rely on a remote conversation or previous response ID.
+Custom base URLs and Ollama retain Chat Completions compatibility.
+
+A profile can set `ReasoningEffort` to `none`, `low`, `medium` or `high` when the model supports it.
+An explicit workflow setting takes precedence. Otherwise, omit the setting to use the provider default.
+Use `ChatSimulator` only with a loopback `SimulatorPort` for old Chat Completions fixtures.
+
+The change of protocol changes the binding revision. Finish active work before upgrading.
+Start a fresh session for work pinned to the previous adapter. Check receipts before repeating any external action.
 
 ### Trial stable cache boundaries
 
 The default policy leaves cache placement to the provider.
 To trial stable boundaries, set `"CacheBreakpoints": true` in a model profile in `ORUX_MODEL_PROFILES`.
-The trial supports the OpenAI Chat Completions adapter with `gpt-6-luna` and `gpt-6-sol`.
+The trial supports the OpenAI Responses adapter with `gpt-6-luna` and `gpt-6-sol`.
 Other models and providers keep their usual request format. Named connections do not use this profile setting.
 
 Orux marks the end of the opening instructions and the first user message when later messages follow it.
