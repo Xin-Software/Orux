@@ -78,7 +78,7 @@ def exercise(root, edited, library):
             first = send(api, "publish", "Publish once.", "atlas")
             assert effect.read_text().splitlines() == ["confirmed"]
             api("brain/promise", id="publish", promise=dict(objective="Review deployment",
-                criteria="Check release", reviewAt=deadline.isoformat()))
+                criteria="Check release", reviewAt=deadline.strftime("%Y-%m-%dT%H:%M:%SZ")))
             send(api, "old", "Atlas release colour is amber.", "atlas")
             send(api, "iris0", marker, "iris")
             send(api, "new", "Correction. Atlas release colour is cobalt.", "atlas")

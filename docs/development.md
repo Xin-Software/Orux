@@ -383,6 +383,35 @@ Verification requires a settled shell receipt, a zero exit without a process err
 Each run starts with an empty local database. Check the first reported read count before calling it a cold start.
 Compare subsequent reads with prefix changes and task outcomes. Missing write counts remain unknown.
 
+### Test long-lived operation and model replacement
+
+Build the Debug AI service on a disposable Ubuntu runner. Install websocket-client and the Ubuntu libfaketime package.
+Use a non-root Linux account. The scripted test advances only the child service clock.
+
+```sh
+python3 tests/long_lived.py
+python3 tests/memory_graph.py
+```
+
+The [four-week test](../tests/long_lived.py) uses temporary Host workspaces and databases.
+It injects a SQLite abort during graph projection on the edited installation.
+It also checks a weekly reset, interleaved projects, a delayed obligation, duplicate submission, upgrade and rollback.
+Keep production data out of this test.
+
+For live comparisons, use the dedicated Host preparation above on four separate runners.
+Configure both models before starting the review. The test changes the foreground workflow while the review awaits approval.
+It keeps the installed profiles and the Discovery workflow intact. Changing an installed profile can invalidate pending work.
+
+```sh
+python3 tests/developer_continuity.py --model gpt-6-luna --handoff gpt-6-sol --unprompted --discovery --cache implicit
+python3 tests/handoff_metrics.py summary.json
+```
+
+Reverse the two model IDs for the other direction. Repeat each direction with `--stage-one`.
+That control restores the earlier foreground orientation and instructions on the same runtime.
+The scorer reports total provider milliseconds and simulated micro-GBP using the fixture-1 rates.
+It prices all input once, including cached input. These figures cannot establish the provider invoice or end-to-end latency.
+
 ### Check recovery and learning
 
 Build the Debug AI host before running these tests on a non-root Linux account.
