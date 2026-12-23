@@ -23,6 +23,7 @@ public sealed partial class RunStore
             item.ConversationId
         );
         IndexDialogueLinks();
+        CommitCheckpoint(item);
     }
 
     internal object[] RecentTurns(BrainReceipt item, int limit, int remaining)

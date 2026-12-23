@@ -87,6 +87,7 @@ internal sealed class SectionPlan
     {
         if (current < 0)
             return;
+        Optional(conversation, "conversationBlocks");
         if (stimulus?["recent"] is JsonArray recent
             && recent.All(item => item is JsonObject turn && turn.ContainsKey("eventId")))
             for (int i = 0; i < recent.Count; i++)
@@ -102,7 +103,7 @@ internal sealed class SectionPlan
                     i == recent.Count - 1
                 );
         Optional(memory, "similarRequests", "procedureEffort", "reminders");
-        Optional(work, "attention", "discoveries", "attentionSignals");
+        Optional(work, "attention", "discoveries", "attentionSignals", "workingState");
         work.Tokens = RequestCost.Message(messages[current]).Tokens
             - conversation.Tokens - memory.Tokens;
     }
