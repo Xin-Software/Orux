@@ -42,12 +42,19 @@ public sealed partial class RunStore
             return [];
         List<LinkTurn> turns = writer.Rows(
             $"""
+            WITH recent AS (
+                SELECT d.seq FROM dialogue_turns d JOIN brain_inbox b USING(event)
+                WHERE {EligibleDialogue} AND d.seq<=$2 ORDER BY d.seq DESC LIMIT $3
+            ), linked AS (
+                SELECT d.seq FROM exchange_links l JOIN dialogue_turns d ON d.seq=l.older
+                JOIN brain_inbox b USING(event)
+                WHERE l.newer=$2 AND l.active AND {EligibleDialogue}
+                ORDER BY l.older DESC LIMIT $3
+            )
             SELECT d.seq,d.event,substr(b.message,1,384),substr(b.reply,1,256)
             FROM dialogue_turns d JOIN brain_inbox b USING(event)
-            WHERE {EligibleDialogue} AND d.seq<=$2
-            ORDER BY d.seq=$2 DESC, EXISTS(
-                SELECT 1 FROM exchange_links WHERE newer=$2 AND older=d.seq AND active
-            ) DESC,d.seq DESC LIMIT $3
+            WHERE d.seq IN (SELECT seq FROM recent UNION SELECT seq FROM linked)
+            ORDER BY d.seq=$2 DESC,d.seq IN (SELECT seq FROM linked) DESC,d.seq DESC LIMIT $3
             """,
             r => new LinkTurn(r.GetInt64(0), r.GetString(1), r.GetString(2), Text(r, 3)),
             scope.Thread,
