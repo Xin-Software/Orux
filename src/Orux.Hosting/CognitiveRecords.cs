@@ -69,14 +69,18 @@ internal sealed partial class RecordOperations
             view.Remove(key);
         if (kind == "operator")
         {
-            if (subjectHint is { Length: > 0 and <= 256 }
-                && !string.IsNullOrWhiteSpace(subjectHint))
-                view["subjectHint"] = subjectHint.Trim();
+            AddSubjectHint(view, subjectHint);
             AddExperience(view, item, situation, settings);
             if (dialogue && settings.HistoryLimit > 0)
                 AddDialogue(view, item, settings);
         }
         return view.ToJsonString();
+    }
+
+    private static void AddSubjectHint(JsonObject view, string? hint)
+    {
+        if (hint is { Length: > 0 and <= 256 } && !string.IsNullOrWhiteSpace(hint))
+            view["subjectHint"] = hint.Trim();
     }
 
     private void AddDialogue(JsonObject view, BrainReceipt item, BrainSettings settings)
