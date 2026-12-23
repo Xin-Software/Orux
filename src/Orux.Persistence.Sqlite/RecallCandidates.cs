@@ -47,7 +47,7 @@ public sealed partial class RunStore
         if (order.Length == 0)
             return FitEvidence(candidates, limit);
         string[] categories = order.Split(',', StringSplitOptions.TrimEntries);
-        if (categories.Any(c => c is not ("document" or "note" or "belief"))
+        if (categories.Any(c => c is not ("document" or "note" or "belief" or "dialogue"))
             || categories.Distinct().Count() != categories.Length)
             throw new ApiError(422, "invalid_evidence_order");
         IEnumerable<Candidate> selection = candidates

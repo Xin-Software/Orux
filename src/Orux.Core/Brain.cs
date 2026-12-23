@@ -23,14 +23,16 @@ public sealed record BrainMessage(
     bool Remember
 );
 
-/// <summary>Identifies an operator note, personal document or approved belief by source.</summary>
+/// <summary>Identifies a dialogue exchange, note, document or belief by source.</summary>
 public sealed record BrainEvidence(
     string RunId,
     long Revision,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? DocumentId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    string? BeliefId = null
+    string? BeliefId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? EventId = null
 );
 
 /// <summary>Reports an inbox receipt and its confirmed local outcome.</summary>

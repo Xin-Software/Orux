@@ -8,7 +8,7 @@
     "variables": []
   },
   "callable": {
-    "description": "Search evidence by query. Use a reminder ID as query to read the full memory. Returns ranked matches, sources, revisions and semantic coverage. Refine the query or filter by document name.",
+    "description": "Search memories and earlier exchanges in this conversation and route. Dialogue uses keywords and returns exchanges in time order with event IDs. A following turn may provide context. Use a reminder ID to read a memory or filter by document name.",
     "input": {
       "type": "schema",
       "contract": {
@@ -75,7 +75,7 @@
       ],
       "configuration": {
         "method": "retrieve",
-        "evidenceOrder": "document,note,belief"
+        "evidenceOrder": "document,note,belief,dialogue"
       },
       "value": {
         "kind": "template",

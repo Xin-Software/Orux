@@ -122,7 +122,17 @@ class Probe:
                 return any(label in serialized for label in self.targets)
 
             recent = turn.get("recent", []) if isinstance(turn, dict) else []
-            self.beyond.append(dict(recent=contains(recent), input=contains(messages),
+            sources = []
+            for message in messages:
+                if message["role"] != "tool":
+                    continue
+                try:
+                    payload = json.loads(json.loads(message["content"])["value"])
+                    sources.extend(t["eventId"] for t in payload.get("dialogue", [])
+                                   if t["eventId"] in self.visible)
+                except (KeyError, ValueError, AttributeError, TypeError):
+                    continue
+            self.beyond.append(dict(dialogue=sources, recent=contains(recent), input=contains(messages),
                                     corrected=self.targets[-1] in json.dumps(messages).lower(),
                                     tools=contains([m for m in messages if m["role"] == "tool"])))
         if not self.live:
@@ -175,6 +185,7 @@ def evaluate(root, model, baseline, beyond=False, control=False):
         states[event] = record["state"]
         scores[event + "Settled"] = record["state"] == "handled"
         if event == "beyond" and model:
+            report["obsolete"] = second in reply
             report["unknown"] = reply.strip(" .") == "unknown"
         if expected and model:
             scores[event + "Answer"] = expected in reply and record["state"] == "handled"
