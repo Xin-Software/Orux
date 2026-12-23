@@ -1143,11 +1143,53 @@ The unsupported model profile received no explicit markers under either policy.
 All six cases kept the tools, instructions, operator message and complete tool exchange.
 Separate tests checked replacement of stale evidence and fallback at the request size limit.
 
-The previous live evaluation used Responses for tool-enabled calls. Production uses Chat Completions.
-With tools, Orux disables reasoning for Luna on this path. Earlier live trials used low reasoning for both models.
+The previous live evaluation used Responses for tool-enabled calls. Production used Chat Completions at that revision.
+With tools, Orux disabled reasoning for Luna on that path. Earlier live trials used low reasoning for both models.
 A comparison across those transports would confound cache policy and reasoning settings.
 This preflight establishes request rendering only. It provides no measured cache hit rate or saving.
 Implicit caching remains the default.
+
+## Stage 4 production Responses trial on 23 December 2026
+
+At `abb45f6`, OpenAI profiles and the official named endpoint use Responses with local history.
+The adapter sets `store: false` and supplies complete calls and results on each request.
+The relay passed the SDK request to Responses without translating it to Chat Completions.
+We retained the two-command Host guard. We used low reasoning, 768 output tokens and provider-default temperature.
+Each arm started with a new database, a 32,768-token context and a 25% preference.
+The scenario schedules Discovery before the final restart. The scenario omitted both intermediate reminders.
+We scheduled implicit caching first for Luna and explicit boundaries first for Sol.
+This order cannot guarantee cold starts or isolate variation in the models' tool choices.
+
+[Offline verification](https://github.com/Xin-Software/Orux/actions/runs/51291842610) passed lint and 343 unit tests.
+Six local cases checked request shape, reasoning, optional arguments, whole tool exchanges and cache accounting.
+The published session test covered restart, local history, access errors and rate limits for OpenAI and Ollama.
+
+[Live Host comparison](https://github.com/Xin-Software/Orux/actions/runs/51292070262)
+
+Luna stopped during the implicit arm. Orux rejected the correction at admission with `brain_disabled`.
+The harness wrote its report only after the final question. It lost the earlier turn diagnostics on this exception.
+Automatic disablement can follow three consecutive operator failures or one uncertain outcome.
+The log cannot distinguish those causes. Luna never started the explicit arm.
+
+Both Sol arms used coordinator `local-2a764a518b488370054c8bbcf5f7654a3242cce35cec070f8b937251fd50b281`.
+GitHub reported success for Sol because the process finished without a relay exception.
+The behavioural checks show failures in both arms. These counts cover foreground work only.
+
+| Sol policy | Failed turns | Calls | Input | Reads | Provider writes | Orux writes | Output | Inference seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Explicit | 7/18 | 19 | 41,358 | 34,858 | 6,443 | 3,321 | 640 | 22.72 |
+| Implicit | 5/18 | 20 | 43,253 | 38,800 | 4,393 | 3,638 | 634 | 18.71 |
+
+The first explicit request read zero cached tokens. The first implicit request read 1,916.
+Orux recorded all reported foreground reads. Neither arm reduced its context.
+The missing writes equal the provider writes on failed turns in each arm, 3,122 and 755 respectively.
+Both review turns failed. Neither run established delegation. Only the implicit arm verified command completion.
+Only the explicit arm returned the corrected identifier. The implicit correction itself failed.
+The explicit arm had no Discovery items. The implicit arm made one background request and left an experience pending.
+
+We cannot rank cache policies from these runs. Keep implicit caching and the existing recovery safeguards.
+Capture response item types, validation outcomes and cache counters per turn before repeating the comparison.
+Do not record private reasoning, provider payloads or credentials.
 
 ## Open questions and discriminating tests
 
