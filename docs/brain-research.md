@@ -1496,6 +1496,29 @@ The sample covers one synthetic conversation with two repetitions per model and 
 Neither group reproduced the original false association. These results cannot establish a reduction in wrong links.
 The foreground answer was fixed. Discovery could not correct that answer or demonstrate better subsequent recall.
 
+## 23 December 2026 — Relate diagnostics for the implicit mismatch
+
+[The focused run](https://github.com/Xin-Software/Orux/actions/runs/51349751941) used
+[56d9057](https://github.com/Xin-Software/Orux/commit/56d9057dad8c56af48a207faf6345ff21bf4cced).
+The fixture now matches each Relate proposal to its returned tool result by call ID.
+It records arguments, errors, replay flags and returned revisions separately from the final stored revision for each pair.
+A scripted check rejected an invalid citation, accepted a valid link and replayed the identical request.
+A changed confidence score then caused a conflict. Only one revision persisted.
+
+We repeated the guided implicit Beax question with the scripted Orux answer in four fresh Ubuntu trials.
+We kept the preceding model settings and used Luna for the final Discovery investigation only.
+All four investigations finished with Done. Each linked the testing question to the duplicate-event metric.
+Each explanation identified the off-topic reply. The first trial also linked the Orux correction to the earlier Orux answer.
+All five proposals returned revision 1 with replay false. All five matched persisted reviews.
+Eight live calls used 22,260 reported tokens. We did not measure input and output separately or simulate charges.
+No trial restarted. We saw no rejection, replay or missing change in the live sample.
+The original discrepancy remains unexplained because that run omitted tool results.
+
+**Next test.** Vary only the foreground guidance while keeping the recent exchanges and retrieval policy fixed.
+Include implicit continuations, explicit topic switches, genuine ambiguity and returns to older subjects.
+Score the full answer for relevance, unrelated identifier reuse and unnecessary clarification before Discovery starts.
+Keep the expected answers outside the model input.
+
 ## Open questions and discriminating tests
 
 1. **Verification.** Compare stable and changing installations. Offer a cheap read-only profile check alongside automatic and remembered modes.
