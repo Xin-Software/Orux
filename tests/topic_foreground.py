@@ -8,7 +8,7 @@ from brain import provider, wait
 from discovery import until
 from openai_session_smoke import completed, history_item
 from responses_probe import forward
-from subject_stage import activate_subject
+from subject_stage import STRICT, activate_subject
 from topic_evidence import exchanges, IMPLICIT
 from workflow_invocation import host
 
@@ -53,7 +53,7 @@ def scenario(name):
     return history, CASES[name][0]
 
 
-def trial(root, model, name, guided, live, subject=False):
+def trial(root, model, name, guided, live, subject=False, strict=False):
     history, question = scenario(name)
     calls = []
     hints = []
@@ -64,6 +64,7 @@ def trial(root, model, name, guided, live, subject=False):
         if subject and "eventId" not in turn:
             assert set(turn) == {"recent", "message"} and not body.get("tools")
             assert all(set(t) == {"message", "reply"} for t in turn["recent"])
+            assert (STRICT.strip() in body["instructions"]) == strict
             seen.append(turn["message"])
             if turn["message"] != question:
                 return completed(model, dict(content="Prior subject"))
@@ -106,7 +107,7 @@ def trial(root, model, name, guided, live, subject=False):
             api("brain/setup", identity="Engineer", instructions="You are a developer for Xin. Reply briefly.",
                 model="check", historyLimit=6)
             if subject:
-                activate_subject(api)
+                activate_subject(api, strict)
             for n, (text, _) in enumerate(history, 1):
                 api("brain/send", conversationId="team", eventId=f"e{n}", text=text)
                 wait(api, "team", f"e{n}")
@@ -114,7 +115,7 @@ def trial(root, model, name, guided, live, subject=False):
             record = until(lambda: next((i for i in api("brain/history", conversationId="team")
                                          if i["eventId"] == "e8" and i["state"] not in ("queued", "running")),
                                         None), timeout=240)
-    print("FOREGROUND", json.dumps(dict(subject=subject, hints=hints, model=model, case=name, guided=guided, calls=calls,
+    print("FOREGROUND", json.dumps(dict(subject=subject, strict=strict, hints=hints, model=model, case=name, guided=guided, calls=calls,
                                          state=record["state"], reply=record.get("reply"))), flush=True)
     assert calls and record["state"] == "handled"
     if not live:
@@ -129,7 +130,11 @@ if __name__ == "__main__":
     parser.add_argument("--follow-up", action="store_true",
                         help="Repeat Luna misses and check for clarification before selecting a release gate")
     parser.add_argument("--subjects", action="store_true", help="Compare the subject stage with the current brain")
+    parser.add_argument("--strict-subjects", action="store_true",
+                        help="Compare original and value-free subject prompts with the same reasoning stage")
     args = parser.parse_args()
+    if sum((args.follow_up, args.subjects, args.strict_subjects)) > 1:
+        parser.error("Select one comparison")
     trials = [(name, guided) for name in CASES for guided in (False, True)]
     if args.follow_up:
         trials = [("decision", False)]
@@ -139,11 +144,15 @@ if __name__ == "__main__":
     if args.subjects:
         trials = [(name, enabled) for name in ("implicit", "return", "switch", "decision", "shared", "implicit")
                   for enabled in (False, True)]
+    if args.strict_subjects:
+        trials = [(name, strict) for name in ("implicit", "return", "switch", "decision", "shared",
+                                             "return", "implicit") for strict in (False, True)]
     if args.reverse:
         trials.reverse()
     if not args.live:
         trials = [("decision", False) if args.follow_up else ("implicit", True)]
-    for case, guidance in trials:
+    for case, variant in trials:
         with tempfile.TemporaryDirectory() as folder:
-            trial(Path(folder), args.model, case, guidance and not args.subjects, args.live,
-                  subject=args.subjects and guidance)
+            subject = args.strict_subjects or (args.subjects and variant)
+            trial(Path(folder), args.model, case, variant and not subject, args.live,
+                  subject=subject, strict=args.strict_subjects and variant)

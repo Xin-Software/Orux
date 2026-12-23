@@ -13,11 +13,19 @@ INSTRUCTIONS = (
 )
 
 
+STRICT = (
+    " Label the topic only. Name the project and the field or issue being discussed. "
+    "Keep scope qualifiers such as an option position. Omit the field's value, all candidate "
+    "answers, old and new identifiers, thresholds, proposed titles, solutions and test outcomes. "
+    "For unresolved choices name only the decision and mark it unclear."
+)
+
+
 def step(key, kind, target, **fields):
     return dict(row(key, kind, "", [route("done", "Done", target)]), **fields)
 
 
-def subject_design(original):
+def subject_design(original, strict=False):
     design = deepcopy(original)
     rows = {r["id"]: r for r in design["rows"]}
     assert rows["orient"]["configuration"]["method"] == "orientDialogue"
@@ -29,7 +37,7 @@ def subject_design(original):
                                                    route("false", "False", "topicContext")])
     branch.update(op="equals", right=dict(kind="literal", value=""), value=ref("ports.dialogue.done"))
     context = dict(kind="object", properties=dict(message=ref("ports.dialogue.done"),
-                                                  instructions=dict(kind="literal", value=INSTRUCTIONS)))
+                                                  instructions=dict(kind="literal", value=INSTRUCTIONS + (STRICT if strict else ""))))
     inference = {k: rows["correct"][k] for k in ("model", "provider") if k in rows["correct"]}
     design["rows"][1:1] = [
         step("dialogue", "Agent records", "hasNoHistory", configuration=dict(method="subjectInput"),
@@ -45,8 +53,8 @@ def subject_design(original):
     return design
 
 
-def activate_subject(api):
+def activate_subject(api, strict=False):
     draft = api("workflow/manage/get", id="orux-brain")["draft"]
-    publish(api, subject_design(draft["design"]), draft["revision"])
+    publish(api, subject_design(draft["design"], strict), draft["revision"])
     version = api("workflow/manage/get", id="orux-brain")["published"]
     api("brain/activate", workflow="orux-brain", version=version)
