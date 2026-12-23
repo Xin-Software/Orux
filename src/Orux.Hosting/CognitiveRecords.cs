@@ -266,10 +266,6 @@ internal sealed partial class RecordOperations
         "budget" => InspectResources(item, true),
         "progress" => InspectResources(item, false),
         "task" => Encode(store.BrainTask(item, request)),
-        "interest" => Encode(store.RequestInterest(item, request)),
-        "relate" => Encode(store.Relate(item, request)),
-        "signal" => Encode(store.Signal(item, request)),
-        "explore" => Encode(store.Explore(run, item, request)),
         "attend" => Attend(item, settings, request),
         "investigate" => Investigate(item, request),
         "compact" or "retire" =>
@@ -279,6 +275,20 @@ internal sealed partial class RecordOperations
         "predict" => Encode(
             store.Predict(item.RunId!, JsonSerializer.SerializeToElement(request))
         ),
+        _ => LearningTool(run, item, method, request),
+    };
+
+    private string LearningTool(
+        string run,
+        BrainReceipt item,
+        string method,
+        JsonObject request
+    ) => method switch
+    {
+        "interest" => Encode(store.RequestInterest(item, request)),
+        "relate" => Encode(store.Relate(item, request)),
+        "signal" => Encode(store.Signal(item, request)),
+        "explore" => Encode(store.Explore(run, item, request)),
         _ => throw new ApiError(422, "invalid_record_method"),
     };
 }
