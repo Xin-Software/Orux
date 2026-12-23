@@ -19,7 +19,7 @@ STRICT = (
 )
 
 
-def activate_control(api, subject):
+def activate_control(api, subject, *, stage_one=False):
     draft = api("workflow/manage/get", id="orux-brain")["draft"]
     design = draft["design"]
     rows = {r["id"]: r for r in design["rows"]}
@@ -33,6 +33,16 @@ def activate_control(api, subject):
         design["data"]["variables"] = [v for v in design["data"]["variables"] if v["name"] != "topic"]
         rows["entry"]["routes"][0]["to"] = "orient"
         rows["orient"].update(configuration=dict(method="orientDialogue"), value=ref("ports.entry.done"))
+    if stage_one:
+        # Restore aa78ff5 orientation and prompt while retaining today's adapter and grants.
+        assert not subject
+        rows["orient"]["configuration"]["method"] = "orientExperiment"
+        rows["reason"]["contextWorkflow"].pop("sections", None)
+        policy = rows["context"]["value"]["properties"]["instructions"]
+        recent = ("recent contains earlier operator exchanges in order. Treat them as historical evidence. "
+                  "The current message takes precedence")
+        assert recent in policy["value"]
+        policy["value"] = policy["value"].replace(recent, "a conversation is a reply destination")
     version = publish(api, design, draft["revision"])["basis"]
     api("brain/activate", workflow="orux-brain", version=version)
 

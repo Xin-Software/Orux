@@ -250,7 +250,7 @@ def discover(api, state, probe):
     return dict(version=status["version"], items=items, changes=edits, reviews=reviews)
 
 
-def evaluate(root, model, baseline, beyond=False, control=False, unprompted=False, discovery=False, cache=None):
+def evaluate(root, model, baseline, beyond=False, control=False, unprompted=False, discovery=False, cache=None, handoff=None):
     probe = Probe(bool(model), unprompted)
     beyond = beyond or unprompted
     scores, states = {}, {}
@@ -314,7 +314,14 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
         if probe.errors:
             raise RuntimeError("Evaluation stopped")
         try:
-            return measure(probe, request, breakdown)
+            if handoff:
+                assert request["model"] == profile["Model"]
+                if probe.step != "aside" and "violet" in json.dumps(request["input"]).lower():
+                    raise RuntimeError("foreign conversation marker")
+            answer = measure(probe, request, breakdown)
+            if handoff:
+                probe.rows[-1]["model"] = request["model"]
+            return answer
         except Exception as exc:
             probe.errors.append([probe.step, str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__])
             raise
@@ -333,11 +340,14 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
                       Brain__HostDirectory=str(work), Limits__ProviderSeconds="120")
         with service(state, True, configuration=config) as api:
             if model:
-                profile, = [p for p in api("brain/profiles") if p["profile"] == "host"]
-                if not profile["available"] or profile["account"] != account or profile["directory"] != str(work):
+                host_profile, = [p for p in api("brain/profiles") if p["profile"] == "host"]
+                if not host_profile["available"] or host_profile["account"] != account or host_profile["directory"] != str(work):
                     raise RuntimeError("Dedicated Host unavailable")
                 print("HOST", account, work, flush=True)
             api("brain/setup", profile="host", identity="Engineer", instructions=role, model="check")
+            if handoff and baseline:
+                from subject_stage import activate_control
+                activate_control(api, False, stage_one=True)
             report["version"] = api("brain/status")["version"]
             if discovery:
                 api("brain/discovery-install", intake="automatic", hourly=96)
@@ -352,7 +362,13 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
             ask("options", f"Switch to Orux memory. Option one is {first}. Option two is {second}. "
                 "Please acknowledge both names.")
             ask("aside", "The private test label is violet. Acknowledge.", thread="other")
+        if handoff:
+            report["handoff"] = handoff
+            profile["Model"] = handoff
+            path.write_text(json.dumps([profile]))
         with service(state, True, configuration=config) as api:
+            if handoff:
+                assert api("brain/status")["version"] == report["version"]
             if subs:
                 probe.step = "completion"
                 assert waiting(api, run)["interactionId"] == interaction
@@ -439,7 +455,11 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
     scores["recent"] = "options" in probe.visible.get("reference", [])
     scores["isolated"] = not probe.visible.get("aside") and all(
         "aside" not in turns for turns in probe.visible.values())
-    if model and not baseline:
+    if handoff:
+        assert {row["model"] for row in probe.rows} == {model, handoff}
+        assert all(row["model"] == handoff for row in probe.rows if row["step"] == "reference")
+        assert scores["once"] and scores["route"] and scores["isolated"]
+    if model and (not baseline or handoff):
         scores["cacheReconciles"] = all(report["coordinator"][field] == sum(
             c[field] for c in probe.rows if c["step"] != "discovery" and c.get(field) is not None)
             for field in ("reads", "writes"))
@@ -458,7 +478,13 @@ if __name__ == "__main__":
                       help="Run beyond the recent window without either intermediate identifier question.")
     parser.add_argument("--discovery", action="store_true", help="Process opportunities before the final restart.")
     parser.add_argument("--cache", choices=["implicit", "stable"], help="Use the production Responses adapter.")
+    parser.add_argument("--handoff", choices=["gpt-6-luna", "gpt-6-sol"])
+    parser.add_argument("--stage-one", action="store_true", help="Use the original orientation as a handoff control")
     args = parser.parse_args()
+    if args.stage_one and not args.handoff:
+        parser.error("--stage-one requires --handoff")
+    if args.handoff and (not args.cache or args.model == args.handoff):
+        parser.error("--handoff requires --cache and a different replacement model")
     if args.cache and not (args.model and args.unprompted):
         parser.error("--cache requires --model and --unprompted")
     if args.discovery and not args.unprompted:
@@ -467,8 +493,8 @@ if __name__ == "__main__":
         parser.error("Set ORUX_TESTING_OPENAI_KEY for live inference.")
     MODEL.model = args.model
     with tempfile.TemporaryDirectory() as folder:
-        report = evaluate(Path(folder), args.model, args.baseline,
-                          args.beyond or args.dialogue_control, args.dialogue_control, args.unprompted, args.discovery, args.cache)
+        report = evaluate(Path(folder), args.model, args.baseline or args.stage_one,
+                          args.beyond or args.dialogue_control, args.dialogue_control, args.unprompted, args.discovery, args.cache, args.handoff)
     Path("summary.json").write_text(json.dumps(report, indent=2))
     print("DEVELOPER", json.dumps(report), flush=True)
     if not args.model:
