@@ -5,6 +5,9 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 
 ## What we know
 
+**[Stage 7](#23-december-2026--attention-and-discovery) delivered a Discovery link in all four final requests.**
+Compacted history also contained the correction. One earlier reply reused it on a different topic before Discovery ran.
+
 **[Discovery received prior assessments](#evidence-for-discovery-revisions-on-23-december-2026) in all three Host trials.**
 Sol preserved the first option in its explanation. Luna confirmed one link in both trials.
 All three answered correctly. One Luna trial also triggered the command guard on an unrelated question.
@@ -1335,6 +1338,56 @@ All other scenario checks passed. No section reductions occurred.
 
 Foreground cache counters reconciled. Discovery completed six experiences without an interest job.
 The offline regression establishes the scheduling fix. This live run cannot measure savings from reuse.
+
+## 23 December 2026 — Attention and Discovery
+
+[Candidate aaecef8](https://github.com/Xin-Software/Orux/commit/aaecef8361933cf0368739b13e7116ae75619756)
+adds a bounded term match to Discovery and a linked excerpt to foreground memory.
+The match loses strength with each newer eligible exchange in the same conversation and route.
+Discovery can examine an older unlinked source. It decides whether to create or revise a link.
+
+[All seven offline jobs and four Host jobs](https://github.com/Xin-Software/Orux/actions/runs/51343623022) passed.
+These included lint, 343 unit tests, the 201-command pressure scenario, Discovery and graph regression tests.
+The new scripted scenario connected an older exchange outside the normal review window.
+It checked delivery after restart, weaker activation, expiry, withdrawal, chained corrections and route isolation.
+The script requested the relationship. It tests the mechanism, not the frequency of autonomous linking.
+
+We repeated the stage 5 scenario once per model and cache policy on separate dedicated Ubuntu Host runners.
+We kept low reasoning, 768 output tokens, a 32,768-token window, an 8,192-token preference and delayed automatic Discovery.
+The coordinator remained `local-1fb9aca759892e8ad1d9acc2341cc5ab87ec4c8f82234d69acf13020415757ed`.
+The two intermediate questions stayed absent. Discovery ran after eight unrelated questions and before the final restart.
+Sol with explicit boundaries read 1,918 cached tokens on its first request. The other three first requests read zero.
+
+| Model | Policy | Foreground calls | Input | Reads | Writes | Output | Discovery calls | Discovery input + output |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Luna | Implicit | 25 | 58,796 | 45,191 | 13,530 | 873 | 10 | 29,306 |
+| Luna | Explicit | 26 | 62,241 | 48,459 | 13,704 | 992 | 8 | 24,149 |
+| Sol | Implicit | 27 | 63,957 | 50,757 | 13,119 | 885 | 9 | 25,626 |
+| Sol | Explicit | 25 | 59,257 | 50,032 | 9,150 | 803 | 9 | 25,323 |
+
+All four verified the command output, reconciled foreground cache counters and completed six Discovery experiences.
+No section reductions occurred. The only foreground cue in each trial appeared on the final question.
+Each cue carried a Discovery `supersedes` relationship with strength 51 and the corrected identifier.
+Two compacted blocks also appeared. One contained the correction. Neither recent dialogue nor a checkpoint supplied the identifier.
+All four returned only the current identifier without calling Recall. Stage 5 also scored four of four.
+This comparison cannot isolate the effect of the cue or demonstrate improved voluntary retrieval.
+
+Both Luna trials ignored the separate conversation's acknowledgement request. Both Sol trials ignored the workflow notification.
+All four echoed the correction in their acknowledgement. The strict no-echo and Recall-only delivery checks remained false.
+
+**Cross-topic reuse.** Luna with implicit caching also repeated the identifier when asked for a regression test.
+The previous two questions concerned Beax and duplicate events. The test question used the phrase “that issue”.
+All four models had the same six recent event IDs, including the Orux correction.
+No attention cue or tool call appeared on that turn. Discovery ran later.
+Luna subsequently related the testing exchange to the correction with confidence 95.
+Both Sol trials linked testing to monitoring. Luna with explicit caching recorded neither testing link.
+The trace supports a topic selection error followed by a link based on the reply.
+It cannot establish the model's reasoning. Compare explicit and implicit topic references before changing graph policy.
+
+Foreground usage was 247,804 tokens and Discovery used 104,404.
+The total was 352,208, down 2.0% from 359,509 in the original four stage 5 trials.
+We excluded the separate Luna retry. Counts include cached input and do not measure cost.
+One trial per condition and different first-request cache reads preclude a policy ranking.
 
 ## Open questions and discriminating tests
 

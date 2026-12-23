@@ -87,6 +87,8 @@ The probe checks all identifiers in recent dialogue, all messages and tool resul
 It also checks the corrected identifier specifically. Inspect `selection` to see if the preference caused reductions.
 The `dialogue` list identifies fixture events delivered through Recall. Check for the correction itself and later echoes separately.
 Use `obsolete` to detect the original identifier in the final reply.
+Run `python3 tests/dialogue_attention.py` to check older matches, Discovery review, restart, fading, corrections and withdrawal.
+The developer probe reports `activation` on requests with a memory link. Check `activation.corrected` separately from `blockHits`.
 Run `python3 tests/discovery_graph.py` to check automatic correction review, protected links, stale edits and durable receipts.
 Use `python3 tests/developer_continuity.py --unprompted --discovery` for the delayed Discovery experiment.
 Add `--model gpt-6-luna` or `--model gpt-6-sol` for live inference.

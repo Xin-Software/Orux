@@ -78,6 +78,23 @@ Set the **Agent records** method to `retrieveGraph`. Include `dialogue` in **evi
 Review the description and input schema, including the optional boolean `follow`. Existing pins keep the previous behaviour.
 Publish Recall, rebind the coordinator and activate the reviewed version.
 
+### How earlier exchanges attract attention
+
+The supplied coordinator can include a single `memoryLink` in an operator request.
+The cue names both events, the relationship, its origin and a short excerpt from the newer operator message.
+It belongs to the memory section. The context manager can remove it under pressure.
+Zero history or zero Recall disables this automatic cue.
+
+Orux compares the current message with up to 64 eligible exchanges in the same conversation and route.
+It skips the recent window and requires a linked exchange with at least two shared terms.
+The score adds 16 points per distinct shared term, up to six terms.
+Each newer eligible exchange subtracts one point. Scores of 16 or less do not qualify.
+The newest match wins a tie. Reading a cue does not refresh it.
+
+Orux follows up to three further corrections. A longer chain can suppress the cue.
+Treat the excerpt as evidence. Check the full source with Recall before relying on a partial correction.
+The score measures relevance to this request. It does not measure the accuracy of a relationship.
+
 ### Interpret and correct memory links
 
 Read `relationships` from `from` to `to`. For example, `event:b supersedes event:a` means that b revises a.

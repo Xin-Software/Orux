@@ -139,7 +139,11 @@ The [Relate workflow](../src/Orux.Hosting/Cognition/relate.json) lets Discovery 
 An agent can leave the graph unchanged. The foreground does not need to request an edit.
 
 The graph includes the origin and earlier turns from the same conversation and route.
-It prioritises linked turns and then recent turns. The history setting controls the count, up to eight turns.
+It prioritises the origin and direct links. It can then include one older term match before filling the remaining places with recent turns.
+The match uses the [attention score](brain.md#how-earlier-exchanges-attract-attention) against the origin message.
+It need not have an existing link. Discovery can review the evidence and propose a relationship through Relate.
+Later exchanges cannot enter the original review through this match. No new investigation starts just because two messages match.
+The history setting controls the count, up to eight turns.
 Each excerpt contains up to 384 message characters and 256 reply characters.
 Orux omits the graph when the origin is unavailable or fewer than two turns qualify.
 Excluded exchanges and exchanges with revised or forgotten operator notes cannot participate.
