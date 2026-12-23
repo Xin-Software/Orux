@@ -100,6 +100,16 @@ def provider(state, controls=None, respond=None, *, chat=None, window=8192):
 
         def do_POST(self):
             request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if self.path == "/v1/responses":
+                messages.append(request["input"])
+                payload = json.dumps(chat(request)).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+            assert self.path == "/v1/chat/completions"
             messages.append(request["messages"])
             turn = {} if chat else json.loads(messages[-1][-1]["content"])
             if chat:
@@ -137,7 +147,7 @@ def provider(state, controls=None, respond=None, *, chat=None, window=8192):
         Thread(target=server.serve_forever, daemon=True).start()
         models = state / "models.json"
         models.write_text(json.dumps([dict(Id="check", Provider="openai", Model="check",
-            Workflows=["orux-brain", "reflect", "evaluate", "consolidate", "orux-discovery", "explore"], SimulatorPort=server.server_port)]))
+            Workflows=["orux-brain", "reflect", "evaluate", "consolidate", "orux-discovery", "explore"], ChatSimulator=True, SimulatorPort=server.server_port)]))
         try:
             yield {"ORUX_MODEL_PROFILES": str(models)}, messages
         finally:

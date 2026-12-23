@@ -183,8 +183,12 @@ public static class ContextMessages
             || !value.TryGetProperty("function", out JsonElement function)
         )
             return false;
-        if (!Fields(function, "name", "arguments")
-            || !function.TryGetProperty("arguments", out JsonElement arguments)
+        return Fields(function, "name", "arguments") && PortableArguments(function);
+    }
+
+    internal static bool PortableArguments(JsonElement function)
+    {
+        if (!function.TryGetProperty("arguments", out JsonElement arguments)
             || arguments.ValueKind != JsonValueKind.String)
             return false;
 

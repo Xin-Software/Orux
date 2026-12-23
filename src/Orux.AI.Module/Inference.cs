@@ -499,11 +499,14 @@ file sealed class RequestContext(
             );
     }
 
+    private static bool Supported(object? raw) =>
+        raw is StatelessResponses.Receipt || ContextMessages.PortableRaw(raw);
+
     internal static void Validate(ChatResponse response)
     {
         if (response.ConversationId != null || response.ContinuationToken != null
             || response.AdditionalProperties is { Count: > 0 }
-            || !ContextMessages.PortableRaw(response.RawRepresentation))
+            || !Supported(response.RawRepresentation))
             throw ValueSchema.Error(
                 "context",
                 "This provider returned unsupported metadata or opaque continuation state."
