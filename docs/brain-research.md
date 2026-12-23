@@ -5,6 +5,9 @@ Use the [brain guide](brain.md) for current behaviour and the [developer guide](
 
 ## What we know
 
+**[Operator-first guidance](#23-december-2026--complete-discovery-investigations) increased intended links from 8/16 to 15/16 in synthetic conversations.**
+Neither group reproduced the original wrong link. The experiment measured missed connections more clearly than false associations.
+
 **[Stage 7](#23-december-2026--attention-and-discovery) delivered a Discovery link in all four final requests.**
 Compacted history also contained the correction. One earlier reply reused it on a different topic before Discovery ran.
 
@@ -1446,6 +1449,52 @@ Separate an off-topic answer from evidence of an operator-directed relationship.
 Retain a possible mistake as an observation for review. Do not automatically reinforce it as shared intent.
 Test the guidance through complete investigations, including follow-up tool calls and actual committed links.
 Measure wrong links, missed links and abstentions separately. Keep genuine topic returns as positive controls.
+
+## 23 December 2026 — Complete Discovery investigations
+
+[Four Ubuntu jobs](https://github.com/Xin-Software/Orux/actions/runs/51346611692) ran [the investigation fixture](../tests/topic_investigations.py)
+at [3c8111a](https://github.com/Xin-Software/Orux/commit/3c8111a815173f90d25de6ac6baf4234a0445214).
+Each job passed a scripted settlement check before live inference.
+Each model ran all eight combinations twice. The second run reversed the order.
+Each trial started with fresh storage, eight scripted exchanges and automatic Discovery.
+We scripted earlier investigations and used live Responses calls throughout the last investigation, including follow-ups.
+No trial used an execution account, shell, restart or simulated charge.
+
+We used low reasoning, a 768-token output limit, a 32,768-token window and a 25% context preference.
+We checked the final question and answer in both recent history and the compacted block.
+Only the guided requests appended the operator-first instructions from the previous replay.
+We scored active Discovery links from the final exchange in SQLite after shutdown.
+The target was the duplicate-event metric for Beax and the corrected second option for Orux.
+We counted both related and supports links. We did not grade the strength or meaning of each link.
+
+| Intended target by case | Current Luna | Guided Luna | Current Sol | Guided Sol |
+| --- | ---: | ---: | ---: | ---: |
+| Implicit Beax, relevant reply | 2/2 | 2/2 | 1/2 | 2/2 |
+| Implicit Beax, Orux reply | 0/2 | 2/2 | 2/2 | 2/2 |
+| Explicit Beax, Orux reply | 0/2 | 2/2 | 0/2 | 1/2 |
+| Explicit Orux return, Orux reply | 2/2 | 2/2 | 1/2 | 2/2 |
+| Total | 4/8 | 8/8 | 4/8 | 7/8 |
+
+All 32 investigations finished with Done. Neither group saved a wrong-topic link from the final exchange.
+Current instructions left 8/16 final exchanges unlinked. Guidance left 1/16 unlinked.
+Sol missed the explicit Beax link on the reverse run.
+Across mismatched replies, intended links rose from 2/8 to 7/8. Genuine returns rose from 3/4 to 4/4.
+All other recorded changes linked the Orux correction to earlier Orux exchanges with supersedes.
+
+| Instructions | Live calls | Reported tokens | Relate calls | Recorded changes across all pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Current | 39 | 110,930 | 18 | 18 |
+| Operator first | 40 | 113,706 | 24 | 23 |
+
+The fixture recorded total usage including cached input. It did not split input and output.
+In the first guided implicit mismatch, Luna made two Relate calls and recorded one change.
+It linked the question to the Beax metric with confidence 98. The fixture omitted individual tool results.
+We cannot determine why the other call produced no separate change.
+
+**Interpretation.** Guidance helped both models preserve the operator's subject when the reply changed topics.
+The sample covers one synthetic conversation with two repetitions per model and case.
+Neither group reproduced the original false association. These results cannot establish a reduction in wrong links.
+The foreground answer was fixed. Discovery could not correct that answer or demonstrate better subsequent recall.
 
 ## Open questions and discriminating tests
 
