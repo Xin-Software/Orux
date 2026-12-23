@@ -37,7 +37,7 @@ def run(binary,destination,probe=False):
         for throttle in map(int, os.environ.get("CONTEXT_THROTTLES", "500,50,10,0").split(",")):
             with tempfile.TemporaryDirectory() as tmp:
                 state=Path(tmp);profiles=state/'models.json';limits=state/'limits.json'
-                profiles.write_text(json.dumps([dict(Id='m'+str(n),Provider='openai',Model='loop-'+str(n),Workflows=['loop-'+str(n)],SimulatorPort=server.server_port,ContextBytes=12000) for n in (1,5,10,20)]+[dict(Id='manager',Provider='openai',Model='manager',Workflows=['identity-manager'],SimulatorPort=server.server_port)]))
+                profiles.write_text(json.dumps([dict(Id='m'+str(n),Provider='openai',Model='loop-'+str(n),Workflows=['loop-'+str(n)],ChatSimulator=True, SimulatorPort=server.server_port,ContextBytes=12000) for n in (1,5,10,20)]+[dict(Id='manager',Provider='openai',Model='manager',Workflows=['identity-manager'],ChatSimulator=True, SimulatorPort=server.server_port)]))
                 limits.write_text(json.dumps(dict(Calls=64,CumulativeInput=1048576,CumulativeOutput=16384,Activities=512,Tools=64,ReuseSettledReservations=True)))
                 config={'ORUX_MODEL_PROFILES':str(profiles),'ORUX_LIMITS':str(limits),'DOTNET_TieredCompilation':'0','ORUX_CAPTURE_EVIDENCE':'false','ORUX_BOOKMARK_THROTTLE_MS':str(throttle),'ORUX_EXECUTION_SLOTS':'4'}
                 with host(state,True,binary=binary,args=('--ai','--completion-probe') if probe else (),configuration=config) as api:

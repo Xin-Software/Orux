@@ -88,6 +88,10 @@ These checks cover repository C# code. Review reflection, native calls and third
     through `EnableInvocableFunctionBypassing`.
   - `tests/qualification/HarnessReview/Program.cs` sets `DisableCompaction` to compare full histories.
 
+- The pinned OpenAI SDK marks its Responses interface experimental. Restore OPENAI001 immediately
+  after client creation in `InferenceProviders.cs` and after each of the two SDK operations in
+  `StatelessResponses.cs` that disable storage and inspect the response.
+
 Lint restores centrally pinned packages and checks formatting across solution and standalone projects.
 It requires exact direct pins and one resolved version per package across all projects.
 It rebuilds one combined graph in separate output directories. It checks compiler inputs against

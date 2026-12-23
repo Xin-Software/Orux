@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["websocket-client==1.9.0"]
 # ///
-"""Exercise the real OpenAI SDK, service and public RPC API against a loopback Chat Completions server."""
+"""Exercise the real OpenAI SDK, service and public RPC API against a loopback Responses and Chat Completions server."""
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -23,20 +23,50 @@ from websocket import WebSocketBadStatusException
 from orux import request
 
 
+def history_item(item):
+    if item["type"] == "function_call_output":
+        return dict(role="tool", content=item["output"], tool_call_id=item["call_id"])
+    if item["type"] == "function_call":
+        return dict(role="assistant", tool_calls=[item])
+    assert item["type"] == "message", (item["type"], list(item))
+    content = item["content"]
+    if isinstance(content, list):
+        content = "".join(part["text"] for part in content)
+    return dict(role=item["role"], content=content)
+
+
+def completed(model, message):
+    if "tool_calls" in message:
+        call, = message["tool_calls"]
+        item = dict(type="function_call", id="fc_read", call_id=call["id"],
+                    status="completed", **call["function"])
+    else:
+        item = dict(type="message", id="msg_answer", role="assistant", status="completed",
+                    content=[dict(type="output_text", text=message["content"], annotations=[])])
+    return dict(id="resp_test", object="response", model=model, created_at=1, status="completed",
+                output=[dict(type="reasoning", id="rs_test", summary=[]), item],
+                usage=dict(input_tokens=21, output_tokens=6, total_tokens=27))
+
+
 class Provider(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
     def do_POST(self):
-        assert self.path == "/v1/chat/completions"
         ollama = self.server.provider == "ollama"
         assert self.headers["Authorization"] == ("Bearer ollama" if ollama else "Bearer offline-simulator")
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        assert body["model"] == self.server.model and body["max_completion_tokens"] == 400
-        assert body.get("reasoning_effort") == (None if ollama else "none")
-        history = body["messages"]
+        assert body["model"] == self.server.model
+        if ollama:
+            assert self.path == "/v1/chat/completions" and body["max_completion_tokens"] == 400
+            history = body["messages"]
+            tools = {tool["function"]["name"] for tool in body["tools"]}
+        else:
+            assert self.path == "/v1/responses" and body["max_output_tokens"] == 400
+            assert body["store"] is False and "previous_response_id" not in body
+            history = [history_item(item) for item in body["input"]]
+            tools = {tool["name"] for tool in body["tools"]}
         self.server.history.append(history)
-        tools = {tool["function"]["name"] for tool in body["tools"]}
         assert {"read_file", "list_files"} <= tools and "write_file" not in tools
         last = history[-1]
         status = 200
@@ -60,6 +90,8 @@ class Provider(BaseHTTPRequestHandler):
                  {"id": "chatcmpl-test", "object": "chat.completion", "created": 1, "model": self.server.model,
                   "choices": [{"index": 0, "message": message, "finish_reason": finish}],
                   "usage": {"prompt_tokens": 21, "completion_tokens": 6, "total_tokens": 27}})
+        if not ollama and status == 200:
+            reply = completed(self.server.model, message)
         data = json.dumps(reply).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
