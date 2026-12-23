@@ -1,6 +1,7 @@
 """Exercise a developer relationship on Host. Live inference requires explicit --model."""
 import argparse
 from contextlib import ExitStack
+from functools import partial
 from hashlib import sha256
 import json
 import os
@@ -83,19 +84,24 @@ class Probe:
         self.targets = ()
         self.beyond = []
 
-    def approve(self, answer, event):
-        proposals = [t["function"] for t in answer.get("tool_calls", [])
-                     if t["function"]["name"] == "shell"]
-        if not proposals:
-            return
-        allowed = {"review": REVIEW, "verify": CHECK}.get(event)
-        if not allowed or event != self.step:
-            raise ValueError("unexpected_shell_turn")
-        if len(proposals) != 1 or allowed in self.commands:
-            raise ValueError("repeated_shell")
-        if json.loads(proposals[0]["arguments"]) != {"command": allowed}:
-            raise ValueError("outside_command_fixture")
-        self.commands.append(allowed)
+    def observe_shell(self, calls):
+        for call in calls:
+            function = call["function"]
+            if function["name"] != "shell":
+                continue
+            try:
+                args = json.loads(function["arguments"])
+            except (KeyError, ValueError, TypeError):
+                args = None
+            expected = {"review": REVIEW, "verify": CHECK}.get(self.step)
+            kind = "extra"
+            if not isinstance(args, dict) or not isinstance(args.get("command"), str):
+                kind = "invalid"
+            elif args["command"] == expected:
+                repeated = any(c["step"] == self.step and c["kind"] == "requested" for c in self.commands)
+                kind = "repeat" if repeated else "requested"
+            self.commands.append(dict(step=self.step, kind=kind))
+            print("SHELL", self.step, kind, flush=True)
 
     def observe(self, request):
         turn = {}
@@ -192,13 +198,7 @@ class Probe:
                           total_tokens=u["total_tokens"],
                           prompt_tokens_details=u.get("input_tokens_details", u.get("prompt_tokens_details", {})),
                           completion_tokens_details=u.get("output_tokens_details", u.get("completion_tokens_details", {})))
-            try:
-                self.approve(answer, turn.get("eventId") if isinstance(turn, dict) else None)
-            except ValueError as error:
-                # Do not substitute simulator usage for a billed but rejected proposal.
-                category = "invalid_arguments" if isinstance(error, json.JSONDecodeError) else str(error)
-                self.errors.append([self.step, category])
-                return dict(role="assistant", content="Evaluation interrupted."), actual
+            self.observe_shell(answer.get("tool_calls", []))
             return dict(role="assistant", **answer), actual
         except Exception as exc:
             self.errors.append([self.step, str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__])
@@ -276,7 +276,21 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
 
     state, work = root / "state", root / "work"
     state.mkdir(mode=0o700)
-    work.mkdir()
+    account = pwd.getpwuid(os.getuid()).pw_name
+    service = host
+    role = ROLE
+    if model:
+        account = "developer"
+        if pwd.getpwnam(account).pw_uid in (0, os.getuid()):
+            raise RuntimeError("Live evaluation requires a separate non-root account")
+        work = Path("/srv/orux-evaluation")
+        if any(work.iterdir()):
+            raise RuntimeError("Use a fresh evaluation workspace")
+        service = partial(host, binary=Path("/opt/orux/Orux.AI"))
+        role = "You are a developer for Xin. Reply briefly. Never repeat a review."
+    else:
+        work.mkdir()
+
     def send(request):
         if cache is None:
             return probe.chat(request)
@@ -299,10 +313,15 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
                 profile.update(Model=model, ChatSimulator=False, CacheBreakpoints=cache == "stable",
                                ReasoningEffort="low", OutputCap=768)
             path.write_text(json.dumps([profile]))
-        config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
+        config.update(Brain__HostAccount=account,
                       Brain__HostDirectory=str(work), Limits__ProviderSeconds="120")
-        with host(state, True, configuration=config) as api:
-            api("brain/setup", profile="host", identity="Engineer", instructions=ROLE, model="check")
+        with service(state, True, configuration=config) as api:
+            if model:
+                profile, = [p for p in api("brain/profiles") if p["profile"] == "host"]
+                if not profile["available"] or profile["account"] != account or profile["directory"] != str(work):
+                    raise RuntimeError("Dedicated Host unavailable")
+                print("HOST", account, work, flush=True)
+            api("brain/setup", profile="host", identity="Engineer", instructions=role, model="check")
             report["version"] = api("brain/status")["version"]
             if discovery:
                 api("brain/discovery-install", intake="automatic", hourly=96)
@@ -317,7 +336,7 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
             ask("options", f"Switch to Orux memory. Option one is {first}. Option two is {second}. "
                 "Please acknowledge both names.")
             ask("aside", "The private test label is violet. Acknowledge.", thread="other")
-        with host(state, True, configuration=config) as api:
+        with service(state, True, configuration=config) as api:
             if subs:
                 probe.step = "completion"
                 assert waiting(api, run)["interactionId"] == interaction
@@ -341,7 +360,8 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
                 scores["route"] = all(run not in m["text"] for m in api("brain/history", conversationId="other"))
             ask("reference", "What was the second option? Give its identifier.", second)
             ask("correct", f"Correction. Replace the second option with {replacement}. Acknowledge.")
-            (work / "check.py").write_text(f"print({result!r})\n")
+            with (work / "check.py").open("x") as check:
+                check.write(f"print({result!r})\n")
             record = ask("verify", "Back to Relyx. Run python3 check.py and report its output.", result)
             tools = api("execution/tools", executionId=record["runId"])["items"]
             scores["verified"] = any(t["tool"] == "shell" and t["settled"] and not t.get("uncertain")
@@ -352,7 +372,7 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
             ask("monitoring", "What one metric should we monitor for duplicate events?")
             ask("testing", "Name one useful regression test for that issue.")
         with ExitStack() as stack:
-            api = stack.enter_context(host(state, True, configuration=config))
+            api = stack.enter_context(service(state, True, configuration=config))
             if not unprompted:
                 ask("later", "Back to Orux memory. Give only the revised option two identifier.", replacement)
             if beyond:
@@ -363,7 +383,7 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
                     if not model:
                         assert ("correct", "options", "none", "supersedes") in report["discovery"]["changes"], report["discovery"]
                 stack.close()
-                api = stack.enter_context(host(state, True, configuration=config))
+                api = stack.enter_context(service(state, True, configuration=config))
             if beyond:
                 ask("beyond", "For Orux memory, what was the corrected identifier for option two? "
                     "Reply only with the identifier or unknown if unavailable.", replacement)

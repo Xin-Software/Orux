@@ -29,7 +29,7 @@ def measure(probe, body, breakdown):
     assert "temperature" not in body
     # This view is for the existing evidence scorer only. Never submit it to the model.
     messages = [history_item(item) for item in body["input"]]
-    turn = probe.observe(dict(messages=messages, tools=body.get("tools", [])))
+    probe.observe(dict(messages=messages, tools=body.get("tools", [])))
     row = probe.rows[-1]
     row["marks"] = sum("prompt_cache_breakpoint" in part for item in body["input"]
                        for part in item.get("content", []) if isinstance(part, dict))
@@ -46,7 +46,7 @@ def measure(probe, body, breakdown):
         "step", "items", "encryptedReasoning", "completed", "reads", "writes", "input", "output")}), flush=True)
     calls = [dict(function=item) for item in result["output"] if item["type"] == "function_call"]
     row["proposals"] = [c["function"]["name"] for c in calls]
-    probe.approve(dict(tool_calls=calls), turn.get("eventId") if isinstance(turn, dict) else None)
+    probe.observe_shell(calls)
     return result
 
 
