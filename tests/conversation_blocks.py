@@ -27,11 +27,16 @@ def exercise(root):
             return call("attend", contextId="omit", objective="Test", retain=False)
         elif event == "resume":
             return call("recall", query="event:t2", evidenceOrder="dialogue")
+        elif event == "after":
+            return call("attend", checkpoint="Stale note",
+                        expectedRevision=views["clear"]["workingState"]["revision"])
         elif event == "ignored":
-            return call("attend", checkpoint="Discard this draft.")
+            return call("attend", checkpoint="Discard this draft.",
+                        expectedRevision=turn["workingState"]["revision"])
         elif event in ("t0", "clear", "large"):
             note = {"t0": "Decision A. Verify B next.", "clear": "", "large": "x" * 2049}
-            return call("attend", checkpoint=note[event])
+            return call("attend", checkpoint=note[event],
+                        expectedRevision=turn.get("workingState", {}).get("revision", 0))
         if event == "ignored":
             return dict(role="assistant", content=json.dumps(dict(disposition="ignored", reason="Test")))
         return dict(role="assistant", content="OK")
@@ -66,9 +71,14 @@ def exercise(root):
         with sqlite3.connect(dbpath) as db:
             assert db.execute("SELECT count(*) FROM work_drafts").fetchone() == (0,)
             assert db.execute("SELECT count(*) FROM dialogue_positions").fetchone() == (15,)
+            # Simulate the previous draft schema while preserving the settled note.
+            db.execute("ALTER TABLE work_drafts DROP COLUMN expected")
+            db.execute("ALTER TABLE work_drafts DROP COLUMN route")
         with host(root, True, configuration=config) as api:
             run = send("resume")
-            row = api("execution/models", executionId=run)["items"][0]
+            # Subject inference precedes the first reasoning request.
+            subject, row, *_ = api("execution/models", executionId=run)["items"]
+            assert subject["sections"] is None
             assert row["sections"]["sources"]["turnCount"] == 2, row["sections"]
             view = views["resume"]
             blocks = view["conversationBlocks"]
@@ -85,7 +95,9 @@ def exercise(root):
             send("clear")
             assert views["clear"]["workingState"] == view["workingState"]
             send("after")
-            assert "workingState" not in views["after"]
+            assert answers["after"] == {"staged": False, "conflict": True}
+            cleared = views["after"]["workingState"]
+            assert set(cleared) == {"revision"} and cleared["revision"] > view["workingState"]["revision"]
             api("brain/focus", conversationId="team", contextId="route", objective="Test")
             send("route")
             for event in ("foreign", "route"):
@@ -96,7 +108,7 @@ def exercise(root):
             # The explicit route has its own history, even under a tiny preference.
             for i in range(6):
                 run = send("pressure" + str(i))
-            row, = api("execution/models", executionId=run)["items"]
+            _, row = api("execution/models", executionId=run)["items"]
             sources = row["sections"]["sources"]
             assert "conversationBlocks" in sources["releasedFields"], sources
             assert sources["turnCount"] == 1 and sources["firstTurn"] == 1, sources

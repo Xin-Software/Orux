@@ -204,10 +204,15 @@ internal sealed partial class RecordOperations
             return Encode(new { history = false });
         if (request["checkpoint"] is { } note)
         {
-            if (request.Count != 1)
+            long? revision = (long?)request["expectedRevision"];
+            if (request.Count != (revision.HasValue ? 2 : 1))
                 throw new ApiError(422, "checkpoint_requires_separate_call");
-            return Encode(store.DraftCheckpoint(item, note.GetValue<string>()));
+            return Encode(
+                store.DraftCheckpoint(item, note.GetValue<string>(), revision ?? 0)
+            );
         }
+        if (request.ContainsKey("expectedRevision"))
+            throw new ApiError(422, "checkpoint_required");
         if (request["search"] is { } search)
             return Encode(
                 store.FindSubjects(search.GetValue<string>(), (long?)request["offset"] ?? 0)
