@@ -143,3 +143,21 @@ The comparison identifies a changed boundary. It cannot determine why the underl
 The Chat Completions adapter reads write counts from supported non-streaming provider responses.
 Other responses can lack write details. Use provider-reported reads to measure cache use.
 For a token hit rate, divide total reported reads by corresponding total input. Report missing samples separately.
+
+### Trial stable cache boundaries
+
+The default policy leaves cache placement to the provider.
+To trial stable boundaries, set `"CacheBreakpoints": true` in a model profile in `ORUX_MODEL_PROFILES`.
+The trial supports the OpenAI Chat Completions adapter with `gpt-6-luna` and `gpt-6-sol`.
+Other models and providers keep their usual request format. Named connections do not use this profile setting.
+
+Orux marks the end of the opening instructions and the first user message when later messages follow it.
+The adapter marks only plain text. It leaves automatic placement enabled for the rolling endpoint.
+It omits explicit marks if the new payload would exceed the request byte limit.
+The marks stay outside stored context. They cannot grant access or restore content removed by the context manager.
+
+Use a separate profile for comparisons. Changing this setting can change the model revision.
+Keep the model, reasoning settings, tools and work identical within each pair.
+Compare provider reads, writes, ordinary input, output and outcomes before adopting the trial.
+A fresh Orux process does not guarantee a cold provider cache.
+See the [provider cache guide](https://developers.openai.com/api/docs/guides/prompt-caching).

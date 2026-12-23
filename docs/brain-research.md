@@ -1129,6 +1129,26 @@ A useful next comparison would repeat the same evidence in one condition and int
 Track whether Discovery distinguishes a new decision from a revision to its understanding of the original pair.
 
 
+## Stage 4 adapter preflight on 23 December 2026
+
+Can Orux mark stable cache boundaries while preserving the evidence available to the model?
+[The offline check](https://github.com/Xin-Software/Orux/actions/runs/51221506623) used the production OpenAI Chat Completions adapter at `89a6da7`.
+The local endpoint supplied scripted answers. No external inference or billing took place.
+
+We ran one implicit and one [opt-in](resources.md#trial-stable-cache-boundaries) case per profile.
+For each case the brain received a request, called Progress and received the result before answering.
+The Luna and Sol profiles each marked the opening instructions on both requests under the opt-in policy.
+They also marked the first user message on the second request.
+The unsupported model profile received no explicit markers under either policy.
+All six cases kept the tools, instructions, operator message and complete tool exchange.
+Separate tests checked replacement of stale evidence and fallback at the request size limit.
+
+The previous live evaluation used Responses for tool-enabled calls. Production uses Chat Completions.
+With tools, Orux disables reasoning for Luna on this path. Earlier live trials used low reasoning for both models.
+A comparison across those transports would confound cache policy and reasoning settings.
+This preflight establishes request rendering only. It provides no measured cache hit rate or saving.
+Implicit caching remains the default.
+
 ## Open questions and discriminating tests
 
 1. **Verification.** Compare stable and changing installations. Offer a cheap read-only profile check alongside automatic and remembered modes.
