@@ -319,7 +319,7 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
             probe.errors.append([probe.step, str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__])
             raise
 
-    with provider(state, chat=send, window=32768) as (config, _):
+    with provider(state, chat=send, window=32768, live_subjects=bool(model)) as (config, _):
         if beyond and not control:
             path = Path(config["ORUX_MODEL_PROFILES"])
             profile, = json.loads(path.read_text())

@@ -57,9 +57,9 @@ Restore Sandbox coverage and run full qualification before merge or release.
 
 ### Compare subject inference before reasoning
 
-The [experimental coordinator](../tests/subject_stage.py) derives an editable revision from the callable brain.
-Use it only on a fresh research installation. The default coordinator stays unchanged.
-The fixture publishes and activates the revision in a temporary store.
+The [callable brain](../src/Orux.Hosting/DefaultBrain.json) includes strict subject inference by default.
+The [comparison fixture](../tests/subject_stage.py) reconstructs previous revisions in temporary stores.
+The strict condition uses the installed template directly.
 
 1. The subjectInput operation selects recent exchanges for the current conversation and route.
    It removes event IDs. It skips non-operator stimuli and turns without prior dialogue.
@@ -71,14 +71,14 @@ The fixture publishes and activates the revision in a temporary store.
 Build the Debug AI service and install websocket-client. Run the scripted check first.
 
 ```sh
-python3 tests/topic_foreground.py --subjects --model gpt-6-luna
+python3 tests/topic_foreground.py --strict-subjects --model gpt-6-luna
 ```
 
 For live comparisons, supply ORUX_TESTING_OPENAI_KEY to the test process and append `--live`.
 Repeat with `--reverse` and substitute `gpt-6-sol` for Sol.
 The fixture records synthetic subject phrases, delivered replies and token counts. Review the subject and answer independently.
 
-Use `--strict-subjects` instead of `--subjects` to compare two prompts with the subject stage active.
+The strict comparison runs both subject prompts. Use `--subjects` for the historical comparison of no stage against the original prompt.
 The stricter variant requests a label without answer values, thresholds or proposed solutions.
 It preserves field positions and project names. This is a prompt instruction. No output filter enforces it.
 Inspect the raw hint even when the final reply passes.

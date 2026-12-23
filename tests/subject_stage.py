@@ -35,3 +35,44 @@ def activate_control(api, subject):
         rows["orient"].update(configuration=dict(method="orientDialogue"), value=ref("ports.entry.done"))
     version = publish(api, design, draft["revision"])["basis"]
     api("brain/activate", workflow="orux-brain", version=version)
+
+
+def exercise_upgrade(root):
+    """A pinned one-pass revision survives restart until the operator adopts the new template."""
+    import json
+    from brain import provider, wait
+    from workflow_invocation import host
+
+    def respond(request):
+        turn = json.loads(request["messages"][-1]["content"])
+        return dict(role="assistant", content=turn.get("subjectHint", "No hint"))
+
+    def send(api, event):
+        api("brain/send", conversationId="team", eventId=event, text="Continue")
+        return wait(api, "team", event)["reply"]
+
+    with provider(root, chat=respond) as (config, _):
+        with host(root, True, configuration=config) as api:
+            api("brain/setup", model="check", identity="Engineer", instructions="Help.")
+            activate_control(api, False)
+            old = api("brain/status")["version"]
+            assert send(api, "one") == "No hint"
+        with host(root, True, configuration=config) as api:
+            preview = api("brain/template")
+            assert api("brain/status")["version"] == old
+            assert send(api, "two") == "No hint"
+            draft = api("workflow/manage/get", id="orux-brain")["draft"]
+            version = publish(api, preview, draft["revision"])["basis"]
+            api("brain/activate", workflow="orux-brain", version=version)
+            assert send(api, "three") == "Synthetic subject"
+            api("brain/restore", target="previous")
+            assert api("brain/status")["version"] == old
+            assert send(api, "four") == "No hint"
+
+
+if __name__ == "__main__":
+    from pathlib import Path
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as folder:
+        exercise_upgrade(Path(folder))

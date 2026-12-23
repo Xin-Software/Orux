@@ -68,7 +68,7 @@ def valid_sql(reply, key, index):
 
 @contextmanager
 def installation(root, probe, limit, fresh=False):
-    with provider(root, chat=probe.chat, window=32768) as (config, _):
+    with provider(root, chat=probe.chat, window=32768, live_subjects=True) as (config, _):
         path = root / "limits.json"
         path.write_text(json.dumps(dict(weekly=dict(POLICY["weekly"], operatingTokens=limit))))
         config.update(ORUX_LIMITS=str(path), Limits__ProviderSeconds="120")

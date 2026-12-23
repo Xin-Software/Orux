@@ -78,9 +78,8 @@ if __name__ == "__main__":
 
 
 @contextmanager
-def provider(state, controls=None, respond=None, *, chat=None, window=8192):
+def provider(state, controls=None, respond=None, *, chat=None, window=8192, live_subjects=False):
     import json
-    import os
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from threading import Event, Thread
 
@@ -115,7 +114,7 @@ def provider(state, controls=None, respond=None, *, chat=None, window=8192):
             turn = {} if chat else json.loads(messages[-1][-1]["content"])
             # Script the isolated subject call separately from the task-specific chat fixture.
             # Keep the request and its usage in the trace. Live evaluations handle both calls.
-            if (chat and not os.getenv("ORUX_TESTING_OPENAI_KEY") and not request.get("tools")
+            if (chat and not live_subjects and not request.get("tools")
                     and any("Identify the subject of the current message" in str(m["content"])
                             for m in messages[-1] if m["role"] in ("system", "developer"))):
                 view = json.loads(messages[-1][-1]["content"])

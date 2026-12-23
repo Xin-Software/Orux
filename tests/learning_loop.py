@@ -165,7 +165,7 @@ def service(root, profile, probe, fresh, *, role=ROLE, template="sequential", wi
     state.mkdir(mode=0o700, exist_ok=True)
     work = root / "work"
     work.mkdir(exist_ok=True)
-    with provider(state, chat=probe.chat, window=window) as (config, _):
+    with provider(state, chat=probe.chat, window=window, live_subjects=probe.live) as (config, _):
         config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
                       Brain__HostDirectory=str(work), Limits__ProviderSeconds="120")
         if policy is not None:

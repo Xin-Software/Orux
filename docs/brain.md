@@ -12,7 +12,7 @@ Use **New conversation** for a separate thread. Existing conversation links stil
 The default thread ID is `operator`. It belongs to the installation, so operators with shared access see the same discussion.
 A separate thread isolates immediate dialogue. Authorised knowledge and subject recall can still span threads.
 
-The supplied coordinator uses `orientDialogue`. It includes recent operator exchanges in `recent`, oldest first.
+The supplied coordinator uses `orientSubject`. It includes recent operator exchanges in `recent`, oldest first.
 Each entry has `eventId`, `message` and `reply`. The model can reply without calling Attend.
 An explicit route limits this history to that route. Background notifications and integration messages do not enter it.
 Recent turns preserve conversation independently of subject selection or retirement.
@@ -24,6 +24,19 @@ Attend with `retain:false` excludes the exchange from subsequent dialogue. The i
 [Adopt the revised template](#upgrade-or-roll-back) to enable this behaviour on an existing installation.
 Older pins keep their existing orientation. Orux starts collecting dialogue with the new revision.
 It does not infer retention consent from earlier inbox records.
+
+### Identify the current subject
+
+With prior dialogue, **Identify subject** makes one additional model request before **Reason and act**.
+It sees the current operator message and recent message and reply text for the same conversation and route.
+It receives no event identifiers, tools, recalled memories or Discovery links.
+It skips first messages, disabled history, empty eligible history, background notifications and integration messages.
+
+The model can name multiple subjects or indicate ambiguity. The instructions ask it to omit answers and candidate values.
+This instruction cannot guarantee that the hint excludes every answer.
+The coordinator passes a nonblank label of up to 256 characters as `subjectHint` for this run.
+The hint cannot select a persistent context, change a route or create a relationship.
+The extra request consumes time and model allowance. Edit **Prepare conversation** to change the subject instructions.
 
 ### Resume work after conversation compaction
 
@@ -156,7 +169,7 @@ Use `consult` to inspect another subject without retaining the current turn ther
 ### Manage inference context
 
 Both the coordinator and Discovery use **Custom Agent** for **Reason and act**.
-Each activation starts with **Prepare context**. Edit that activity to change the initial instructions or input.
+**Prepare context** builds the reasoning input. Edit that activity to change the initial instructions or input.
 The agent appends its responses and tool results to this Context.
 The **Context management workflow** receives it before the first model request and again after each tool batch.
 Its output replaces the working Context. There is no second conversation history.
@@ -358,7 +371,7 @@ or an unassigned prediction in the same unassigned conversation. It supplies up 
 The agent can change course. A forecast provides evidence and grants no authority.
 
 Adopt the [Discovery](discovery.md) revision with **Route experiment** first. Resume it after review.
-Then activate the coordinator with `orientDialogue` or `orientExperiment`. This method selects background evaluation for new expectations.
+Then activate the coordinator with `orientSubject`, `orientDialogue` or `orientExperiment`. These methods select background evaluation for new expectations.
 The originating coordinator revision determines how Orux routes a later review. Existing pins retain their behaviour.
 
 Review the Predict contract, coordinator and Discovery instructions together before adopting these changes.
@@ -368,7 +381,7 @@ A due review includes the original forecast and any recorded observation.
 A workflow notification identifies the originating work independently of the current conversation route.
 An integration receives only its own conversation history and no cognitive tools or Shell.
 
-A routine acknowledgement can finish after one inference.
+Without recent dialogue, a routine acknowledgement can finish after one inference.
 For an ambiguous question the agent can consult two subjects, refine a search and ask for clarification.
 Consultation leaves both histories unchanged.
 For a correction the agent can save a discovery before requesting a comparison.
@@ -451,7 +464,8 @@ A delegated workflow has an independent lifetime and does not inherit this acces
 
 | Method | Request and result |
 | --- | --- |
-| `orientDialogue` (current), `orientExperiment` and `orient` (legacy), `settle` | Assemble an authenticated view and validate a final reply respectively. |
+| `subjectInput` | Select conversation text for subject inference. Return an empty string to skip inference. |
+| `orientSubject` (current), `orientDialogue`, `orientExperiment` and `orient` (legacy), `settle` | Assemble an authenticated view and validate a final reply respectively. |
 | `attend`, `retrieve` | Select a subject or search evidence independently. |
 | `forecast`, `compare` | Read the current review or compare topic evidence for inference. |
 | `investigate`, `predict`, `remember`, `define`, `encode`, `compact`, `retire` | Implement the corresponding callable contracts above. |
