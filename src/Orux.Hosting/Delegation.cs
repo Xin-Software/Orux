@@ -126,11 +126,7 @@ public sealed partial class Delegation : IDisposable
                 contract.IdField, contract.StateField, contract.ResultField,
                 contract.CompleteState, contract.FailedState
             }
-            .Any(
-                value => string.IsNullOrWhiteSpace(
-                value
-            ) || value.Length > 128
-            ) || contract.CompleteState == contract.FailedState)
+            .Any(InvalidName) || contract.CompleteState == contract.FailedState)
             throw new InvalidDataException("Invalid configured field or state");
     }
 
@@ -142,8 +138,7 @@ public sealed partial class Delegation : IDisposable
             throw new InvalidDataException("Invalid remote cancellation mapping");
         if (contract.CancelledState == null)
             return;
-        if (string.IsNullOrWhiteSpace(contract.CancelledState) ||
-            contract.CancelledState.Length > 128 ||
+        if (InvalidName(contract.CancelledState) ||
             new[]
             {
                 contract.HumanOnlyState, contract.InputState,
@@ -169,7 +164,14 @@ public sealed partial class Delegation : IDisposable
             throw new InvalidDataException(invalid);
         if (human != null && Terminal(human))
             throw new InvalidDataException(invalid);
+        if (new[] { input, human, contract.CheckpointField }.Any(
+            name => name is string value && InvalidName(value)
+        ))
+            throw new InvalidDataException(invalid);
     }
+
+    private static bool InvalidName(string value) =>
+        string.IsNullOrWhiteSpace(value) || value.Length > 128;
 
     private bool Terminal(string state) =>
         state == contract.CompleteState || state == contract.FailedState;
