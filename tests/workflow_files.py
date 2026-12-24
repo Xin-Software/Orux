@@ -37,7 +37,7 @@ def exercise(binary):
         prepare(state, binary)
         with host(state, True, binary=binary) as api:
             load = dict(row('load', 'Load Text', '', [route('done', 'Done', 'ret')]),
-                        value=ref('ports.entry.done'), fromFile=True, separator='|')
+                        value=ref('ports.entry.done'), fileSource=dict(separator='|'))
             publish(api, typed_graph('file-text', [load, ret('ret', 'ports.load.done')]))
             session = api('session/start', workflow='file-text', environmentId='lab')['sessionId']
 
@@ -53,7 +53,7 @@ def exercise(binary):
             run('file-text', 'link.txt', 'failed')
             run('file-text', 'missing.*', 'failed')
             load.update(kind='Load Skill', routes=[route('done', 'Done', 'create')])
-            del load['separator']
+            del load['fileSource']['separator']
             create = dict(row('create', 'Create Context', '', [route('done', 'Done', 'ret')]),
                           value=dict(kind='object', properties=dict(
                               message=ref('input'), skills=ref('ports.load.done'))))

@@ -261,7 +261,7 @@ public sealed partial class RunStore
 
     // Shared coordination cannot wait for human input or carry a previous sender's history.
     private bool Isolated(WorkflowRow row) =>
-        row is { History: false, ToolContract: null, FromFile: false }
+        row is { History: false, ToolContract: null, FileSource: null }
             && Catalog.Activities[row.Kind] is { SupportsIsolation: true, GrantType: null };
 
     private bool PermittedCall(
