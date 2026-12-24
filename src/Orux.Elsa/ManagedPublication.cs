@@ -43,16 +43,14 @@ public sealed partial class WorkflowLibrary
         if (!ManagedPublication.Pure(graph))
             throw new ApiError(403, "forbidden");
         using IDisposable? publicationLock = BeginPublication(catalog);
-        string[] errors = graph.Check(catalog);
-        if (errors.Length != 0)
-            throw new ApiError(422, string.Join("\n", errors));
+        DefinitionFile file = PrepareDraft(graph);
         if (action == "trial")
-            return catalog.ContractForVersion(await StageDraft(graph))!;
+            return catalog.ContractForVersion(await StageDraft(file))!;
         if (action == "tested"
-            && Hash(graph.Native(catalog)) != Fields.Text(p, "testedVersion", 100))
+            && file.Version != Fields.Text(p, "testedVersion", 100))
             throw new ApiError(409, "workflow_changed");
         JsonElement design = JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json);
-        return await Publish(id, draft.Basis, draft with { Design = design }, graph, publication);
+        return await Publish(draft.Basis, draft with { Design = design }, file, publication);
     }
 
     private WorkflowDraft PublicationBase(JsonElement p, string id, bool create)
