@@ -103,7 +103,7 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             string thread = item.ConversationId;
-            string? route = HasExplicitRoute(item.EventId) ? RouteFocus(item).Item1 : null;
+            string? route = DialogueRoute(item.EventId);
             long count = (long)writer.Scalar(
                 """
                 SELECT coalesce(max(position),0) FROM dialogue_positions

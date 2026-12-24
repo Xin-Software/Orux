@@ -22,7 +22,7 @@ public sealed partial class RunStore
                 writer.Scalar(
                     "SELECT CASE WHEN r.workflow=s.workflow THEN r.session WHEN r.session "
                         + "IS NOT NULL THEN r.session||'-'||hex(r.workflow) ELSE r.id END FROM "
-                        + "runs r LEFT JOIN sessions s ON s.id=r.session WHERE r. id=$0",
+                        + "runs r LEFT JOIN sessions s ON s.id=r.session WHERE r.id=$0",
                 run
             )!;
     }
@@ -32,50 +32,33 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            (string Id, string Revision) association = writer.Rows(
-                "SELECT w.workspace,w.revision FROM runs r JOIN session_workspaces w "
-                    + "ON w.session=r.session WHERE r.id=$0",
-                r => (Id: r.GetString(0), Revision: r.GetString(1)),
-                    SessionRun(run)
-                )
-                .SingleOrDefault();
-            if (association.Id == null)
-                throw new InvalidOperationException("workspace_required");
-            if (
-                writer.Scalar(
-                    "SELECT 1 FROM checkouts WHERE resource=$0 AND holder=$1",
-                    "session/"
-                        + writer.Scalar("SELECT session FROM runs WHERE id=$0", SessionRun(run)),
-                    TraceParent(run).Root
-                ) == null
-            )
+            var association = writer.Rows(
+                """
+                SELECT w.workspace,w.revision,c.holder,e.environment
+                FROM runs r JOIN session_workspaces w ON w.session=r.session
+                LEFT JOIN checkouts c ON c.resource='session/'||r.session
+                LEFT JOIN session_environments e ON e.session=r.session
+                WHERE r.id=$0
+                """,
+                row => new
+                {
+                    Id = row.GetString(0),
+                    Revision = row.GetString(1),
+                    Holder = Text(row, 2),
+                    Environment = Text(row, 3),
+                },
+                SessionRun(run)
+            ).SingleOrDefault() ?? throw new InvalidOperationException("workspace_required");
+            if (association.Holder != TraceParent(run).Root)
                 throw new InvalidOperationException("workspace_checkout_required");
-            Resource? resource = Catalog.Resources.SingleOrDefault(
-                r =>
-                r.Type == "workspace" && r.Id == association.Id
-            );
-            if (resource?.Revision != association.Revision)
+            if (Catalog.Access.Find("workspace", association.Id)?.Revision != association.Revision)
                 throw new InvalidOperationException("workspace_revision_changed");
             DemandResource(run, "workspace", association.Id);
             if (write)
             {
-                string? environment =
-                    writer.Scalar(
-                        "SELECT environment FROM session_environments WHERE "
-                            + "session=(SELECT session FROM runs WHERE id=$0)",
-                        SessionRun(run)
-                    ) as string;
-                if (
-                    DelegatedReadOnly(run)
-                    || environment != null
-                        && Catalog
-                            .Resources.SingleOrDefault(
-                                r =>
-                                r.Type == "environment" && r.Id == environment
-                            )
-                            ?.Capabilities
-                            is not EnvironmentPolicy { Access: "write" }
-                )
+                if (DelegatedReadOnly(run) || association.Environment is string environment
+                    && Catalog.Access.Find("environment", environment)?.Capabilities
+                        is not EnvironmentPolicy { Access: "write" })
                     throw new InvalidOperationException("workspace_read_only");
                 DemandResource(run, "workspace-write", association.Id);
             }
@@ -114,7 +97,10 @@ public sealed partial class RunStore
 
     /// <summary>Records that a local tool call is being dispatched.</summary>
     public void LocalIntent(string run, string call) => writer.Write(
-        () =>
+        () => DispatchLocalCall(run, call)
+    );
+
+    private int DispatchLocalCall(string run, string call)
     {
         if (!OperationAdmitted(run) || writer.Exec(
             "UPDATE local_calls SET intent=1,status='dispatched' "
@@ -126,7 +112,6 @@ public sealed partial class RunStore
         writer.Changed(run);
         return 0;
     }
-    );
 
     /// <summary>Settles a local tool call and records permitted evidence.</summary>
     public void EndLocalCall(
@@ -190,15 +175,7 @@ public sealed partial class RunStore
             bytes
         ) != 1)
             throw new InvalidOperationException("workspace_write_quota");
-        if (!OperationAdmitted(run) || writer.Exec(
-            "UPDATE local_calls SET intent=1,status='dispatched' "
-                + "WHERE run=$0 AND id=$1 AND done=0 AND intent=0",
-            run,
-            call
-        ) != 1)
-            throw new InvalidOperationException("local_operation_uncertain");
-        writer.Changed(run);
-        return 0;
+        return DispatchLocalCall(run, call);
     }
     );
 

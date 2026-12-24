@@ -5,6 +5,12 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
+    // Only an explicit route partitions dialogue. The current subject can change mid-turn.
+    private string? DialogueRoute(string eventId) => writer.Scalar(
+        "SELECT focus FROM focus_pins WHERE event=$0 AND routed=1",
+        eventId
+    ) as string;
+
     private void RecordDialogue(BrainReceipt item, string version)
     {
         if (Catalog.DesignFor(version)?.Rows.Any(
@@ -29,7 +35,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            string? route = HasExplicitRoute(item.EventId) ? RouteFocus(item).Item1 : null;
+            string? route = DialogueRoute(item.EventId);
             var turns = new List<object>();
             foreach (var turn in writer.ReadRows(
                 $"""

@@ -151,10 +151,6 @@ public sealed class Catalog
     internal bool HasTool(string key) =>
         toolGrants.Contains(key) || Access.Execution.Tools.ContainsKey(key)
         || TryCallable(key, out _);
-    internal IEnumerable<CallableWorkflow> MatchingContracts(string version) =>
-        callables.Values.Where(c => c.Version == version).Concat(
-            ContractForVersion(version) is { } c ? [c] : []
-        ).DistinctBy(c => c.Binding);
     private IEnumerable<CallableWorkflow> HistoricalContracts() =>
         CallableRevisions().Select(ContractForVersion).OfType<CallableWorkflow>();
     private IEnumerable<CallableWorkflow> ActiveContracts() =>

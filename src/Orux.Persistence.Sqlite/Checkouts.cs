@@ -225,10 +225,7 @@ public sealed partial class RunStore
                 throw new InvalidOperationException("environment_checkout_required");
             if (row.Id is ":host" or ":sandbox")
                 return ProfileAccess(run, row, status, record);
-            Resource? resource = Catalog.Resources.SingleOrDefault(
-                r =>
-                r.Type == "environment" && r.Id == row.Id
-            );
+            Resource? resource = Catalog.Access.Find("environment", row.Id);
             if (
                 resource?.Revision != row.Revision
                 || resource.Capabilities is not EnvironmentPolicy policy

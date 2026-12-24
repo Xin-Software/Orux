@@ -45,6 +45,30 @@ public sealed class CheckoutTests : IDisposable
         );
     }
 
+    /// <summary>A second dispatch cannot consume another workspace reservation.</summary>
+    [Fact]
+    public void DuplicateDispatchRollsBackWorkspaceUsage()
+    {
+        Queue(store.CreateSession("o", "echo", environmentId: "a"));
+        string run = store.Next()!.Value.Run.RunId;
+        string call = store.BeginLocalCall(run);
+        store.ReserveWorkspaceWrite(run, call, "code", 32);
+        InvalidOperationException conflict = Assert.Throws<InvalidOperationException>(
+            () => store.ReserveWorkspaceWrite(run, call, "code", 64)
+        );
+        Assert.Equal("local_operation_uncertain", conflict.Message);
+        using var connection = new SqliteConnection(
+            $"Data Source={Path.Combine(dir.FullName, "db")};Pooling=False"
+        );
+        connection.Open();
+        using SqliteCommand sql = connection.CreateCommand();
+        sql.CommandText = "SELECT files,bytes FROM workspace_usage WHERE workspace='code'";
+        using SqliteDataReader reader = sql.ExecuteReader();
+        Assert.True(reader.Read());
+        Assert.Equal(1, reader.GetInt32(0));
+        Assert.Equal(32, reader.GetInt32(1));
+    }
+
     /// <summary>Continuing releases queued work without resolving or replaying the run.</summary>
     [Theory]
     [InlineData("provider_access_denied")]
