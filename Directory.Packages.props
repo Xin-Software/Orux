@@ -45,4 +45,9 @@
     <PackageVersion Include="System.ClientModel" Version="[1.16.0]" />
     <PackageVersion Include="System.Memory.Data" Version="[10.0.10]" />
   </ItemGroup>
+
+  <!-- Pin the patched YamlDotNet release required by NuGet audit. -->
+  <ItemGroup>
+    <PackageVersion Include="YamlDotNet" Version="[18.1.2]" />
+  </ItemGroup>
 </Project>
