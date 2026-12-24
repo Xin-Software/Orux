@@ -37,7 +37,7 @@ jobs:
   qualification:
     needs: prepare
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 22 }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,7 +51,7 @@ jobs:
       - run: python3 -m pip install websocket-client==1.9.0 uv==0.13.1
       - name: Install isolated process tooling
         run: bash .github/scripts/qualify-sandbox.sh
-      - run: ./scripts/qualify.sh
+      - run: ./scripts/qualify.sh full
         env:
           ORUX_NATIVE_SHELL_TEST: "1"
       - name: Qualify isolated execution environments
