@@ -7,7 +7,7 @@ namespace Orux.Persistence.Sqlite;
 public sealed partial class RunStore
 {
     // A claim and its protected execution are committed by the same admission transaction.
-    internal Submission? NextDiscovery()
+    private Submission? NextDiscovery()
     {
         lock (writer.Sync)
         {
@@ -280,7 +280,7 @@ public sealed partial class RunStore
         );
     }
 
-    internal void FailDiscovery(string eventId, string reason) => writer.Write(
+    private void FailDiscovery(string eventId, string reason) => writer.Write(
         () => writer.Exec(
             """
             UPDATE discovery_items SET state='failed',detail=$1

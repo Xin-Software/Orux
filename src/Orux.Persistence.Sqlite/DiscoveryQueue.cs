@@ -150,7 +150,7 @@ public sealed partial class RunStore
             return;
         if (AgentIntake())
             RecordOpportunity(item);
-        else if (ClosedBlock(item.EventId))
+        else if (Conversation.ClosedBlock(item.EventId))
         {
             if (!PendingInvestigation(item.EventId))
                 OfferDiscovery(new(item.EventId, "experience", item.RunId!));

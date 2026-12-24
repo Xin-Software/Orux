@@ -367,7 +367,7 @@ public sealed partial class RunStore
             ).Single();
     }
 
-    private static string Excerpt(string text, int limit) =>
+    internal static string Excerpt(string text, int limit) =>
         text.Length <= limit ? text : string.Concat(text.EnumerateRunes().Take(limit)) + "…";
 
     internal object? Attention(BrainReceipt item, int limit)

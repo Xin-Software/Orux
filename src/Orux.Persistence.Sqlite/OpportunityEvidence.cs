@@ -14,7 +14,7 @@ public sealed partial class RunStore
 
     private void RecordOpportunity(BrainReceipt item)
     {
-        if (ClosedBlock(item.EventId))
+        if (Conversation.ClosedBlock(item.EventId))
             writer.Exec(
                 """
                 INSERT OR IGNORE INTO opportunity_cues(origin,reason)

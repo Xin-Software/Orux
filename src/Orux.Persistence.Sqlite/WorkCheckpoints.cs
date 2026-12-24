@@ -2,15 +2,15 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class SqliteConversation
 {
     internal object DraftCheckpoint(BrainReceipt item, string body, long expected)
     {
-        if (!IsOperatorEvent(item.EventId) || EventGrant(item.EventId) != null)
+        if (!RunStore.IsOperatorEvent(item.EventId))
             throw new ApiError(403, "operator_required");
         if (body.Length > 2048)
             throw new ApiError(422, "checkpoint_too_long");
-        Catalog.Secrets.Reject(body);
+        catalog.Secrets.Reject(body);
         return writer.Write(
             () =>
             {
@@ -36,7 +36,7 @@ public sealed partial class RunStore
         );
     }
 
-    private void CommitCheckpoint(BrainReceipt item)
+    internal void CommitCheckpoint(BrainReceipt item)
     {
         if (writer.Scalar(
             "SELECT expected FROM work_drafts WHERE run=$0",
@@ -75,7 +75,7 @@ public sealed partial class RunStore
 
     private CheckpointNote? CurrentCheckpoint(BrainReceipt item)
     {
-        string? route = DialogueRoute(item.EventId);
+        string? route = Route(item.EventId);
         return writer.Rows(
             $"""
             WITH latest AS (
@@ -84,7 +84,7 @@ public sealed partial class RunStore
             )
             SELECT d.event,w.body,p.position FROM latest w JOIN dialogue_turns d USING(seq)
             JOIN dialogue_positions p USING(seq)
-            JOIN brain_inbox b USING(event) WHERE {EligibleDialogue}
+            JOIN brain_inbox b USING(event) WHERE {RunStore.EligibleDialogue}
             """,
             r => new CheckpointNote(r.GetString(0), r.GetString(1), r.GetInt64(2)),
             item.ConversationId,

@@ -180,7 +180,7 @@ public sealed partial class RunStore
                 if (disposition.State == "handled" && disposition.Reply != null
                     && config.Settings.HistoryLimit > 0 && IsOperatorEvent(pending.EventId))
                     RecordDialogue(pending, run.WorkflowVersion);
-                CommitCheckpoint(pending);
+                Conversation.CommitCheckpoint(pending);
                 if (!ProcedureCommitted(run.RunId))
                     ApplyCommitments(pending, disposition);
                 if (disposition.State == "deferred")
@@ -215,7 +215,7 @@ public sealed partial class RunStore
             DateTimeOffset.UtcNow.AddSeconds(2).ToString("O")
         ) == 1;
 
-    internal void RejectBrainEvent(string? id, string reason, bool retry = true) =>
+    private void RejectBrainEvent(string? id, string reason, bool retry = true) =>
         writer.Write(
             () =>
             {

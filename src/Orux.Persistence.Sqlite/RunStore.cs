@@ -19,6 +19,7 @@ public sealed partial class RunStore
     private readonly SqliteConnection db;
     private readonly SqliteWriteContext writer;
     private readonly SessionCheckouts checkouts;
+    internal SqliteConversation Conversation { get; }
     private readonly bool captureEvidence;
     private readonly SqliteAccounting accounting;
     /// <summary>Gets the resource accounting service used by the store.</summary>
@@ -219,7 +220,8 @@ public sealed partial class RunStore
         InitializeBrain();
         InitializeAttention();
         InitializeDialogueSearch();
-        InitializeConversationBlocks();
+        Conversation = new(writer, Catalog);
+        Conversation.Initialize();
         InitializeLearning();
         InitializeDocuments();
         InitializeReferences();

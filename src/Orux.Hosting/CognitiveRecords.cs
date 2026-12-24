@@ -12,7 +12,7 @@ internal sealed partial class RecordOperations
         if (settings.HistoryLimit <= 0 || store.StimulusKind(item) != "operator")
             return "";
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
-        object[] turns = store.RecentTurns(item, settings.HistoryLimit, limit / 3);
+        object[] turns = store.Conversation.RecentTurns(item, settings.HistoryLimit, limit / 3);
         if (turns.Length == 0)
             return "";
         JsonArray recent = JsonSerializer.SerializeToNode(turns, JsonSerializerOptions.Web)!
@@ -90,17 +90,17 @@ internal sealed partial class RecordOperations
             && Capacity.SerializedSize(view) + Capacity.SerializedSize(cue) + 128 < limit)
             view["memoryLink"] = JsonSerializer.SerializeToNode(cue, JsonSerializerOptions.Web);
         int remaining = Math.Min(limit / 3, limit - Capacity.SerializedSize(view) - 64);
-        object[] recent = store.RecentTurns(item, turns, remaining);
+        object[] recent = store.Conversation.RecentTurns(item, turns, remaining);
         if (recent.Length > 0)
             view["recent"] = JsonSerializer.SerializeToNode(recent, JsonSerializerOptions.Web);
         remaining -= Capacity.SerializedSize(recent);
-        object? checkpoint = store.WorkingCheckpoint(item);
+        object? checkpoint = store.Conversation.WorkingCheckpoint(item);
         if (checkpoint != null && Capacity.SerializedSize(checkpoint) + 32 < remaining)
         {
             view["workingState"] = JsonSerializer.SerializeToNode(checkpoint);
             remaining -= Capacity.SerializedSize(checkpoint) + 32;
         }
-        object[] blocks = store.ConversationBlocks(item, turns);
+        object[] blocks = store.Conversation.Blocks(item, turns);
         if (blocks.Length > 0 && Capacity.SerializedSize(blocks) + 32 < remaining)
             view["conversationBlocks"] = JsonSerializer.SerializeToNode(
                 blocks,
@@ -207,7 +207,7 @@ internal sealed partial class RecordOperations
             if (request.Count != (revision.HasValue ? 2 : 1))
                 throw new ApiError(422, "checkpoint_requires_separate_call");
             return Encode(
-                store.DraftCheckpoint(item, note.GetValue<string>(), revision ?? 0)
+                store.Conversation.DraftCheckpoint(item, note.GetValue<string>(), revision ?? 0)
             );
         }
         if (request.ContainsKey("expectedRevision"))
