@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Orux.Core;
+using Orux.Workflows;
 using Xunit;
 
 namespace Orux.Tests;
@@ -112,8 +113,10 @@ public sealed class WorkflowLoopTests
             Scheduling: "explicit"
         );
         Assert.Empty(graph.Check(catalog));
-        JsonNode native = JsonNode.Parse(graph.Native(catalog))!;
-        Assert.Empty(WorkflowDesign.Read(Json(native.ToJsonString()), catalog).Check(catalog));
+        WorkflowRevision revision = WorkflowRevision.Read(WorkflowRevision.Create(graph, catalog));
+        JsonNode native = JsonNode.Parse(revision.Compile(catalog))!;
+        revision.Verify(WorkflowCompiler.Render(native));
+        Assert.Empty(revision.Design.Check(catalog));
         JsonNode loop = native[
             "root"
         ]![
@@ -125,14 +128,7 @@ public sealed class WorkflowLoopTests
         )!;
         Assert.Equal("Elsa.While", (string?)loop["iterations"]!["type"]);
         loop["iterations"]!["condition"]!["expression"]!["type"] = "JavaScript";
-        Assert.Throws<InvalidDataException>(
-            () => WorkflowDesign.Read(
-            Json(
-            native.ToJsonString()
-        ),
-            catalog
-        )
-        );
+        Assert.Throws<InvalidDataException>(() => revision.Verify(WorkflowCompiler.Render(native)));
         WorkflowDesign missing = graph with
         {
             Rows = graph.Rows.Select(

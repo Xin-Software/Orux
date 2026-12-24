@@ -129,7 +129,7 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
                 WHERE EXISTS (
                     SELECT 1 FROM json_each(
                         CASE WHEN json_valid(r.body) THEN r.body END,
-                        '$.customProperties.oruxTypeDependencies'
+                        '$.design.typeDependencies'
                     ) p WHERE p.value GLOB @pattern
                 )
                 UNION SELECT 'draft:' || d.id FROM workflow_drafts d
