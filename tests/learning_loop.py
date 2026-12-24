@@ -163,27 +163,46 @@ def service(root, profile, probe, fresh, *, role=ROLE, template="sequential", wi
     import pwd
     state = root / "state"
     state.mkdir(mode=0o700, exist_ok=True)
+    account = pwd.getpwuid(os.getuid()).pw_name
+    binary = None
     work = root / "work"
-    work.mkdir(exist_ok=True)
-    with provider(state, chat=probe.chat, window=window, live_subjects=getattr(probe, "live", False)) as (config, _):
-        config.update(Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name,
+    live = getattr(probe, "live", False)
+    if profile == "host" and (os.getenv("ORUX_TEST_DEDICATED_HOST") == "1"
+                              or (live and os.getenv("ORUX_TESTING_OPENAI_KEY"))):
+        account = "developer"
+        if pwd.getpwnam(account).pw_uid in (0, os.getuid()):
+            raise RuntimeError("Live Host requires a separate non-root account")
+        binary = Path("/opt/orux/Orux.AI")
+        work = Path("/srv/orux-evaluation")
+        if any(work.iterdir()):
+            raise RuntimeError("Use an empty Host evaluation workspace")
+    else:
+        work.mkdir(exist_ok=True)
+    with provider(state, chat=probe.chat, window=window, live_subjects=live) as (config, _):
+        config.update(Brain__HostAccount=account,
                       Brain__HostDirectory=str(work), Limits__ProviderSeconds="120")
         if policy is not None:
             limits = state / "evaluation-limits.json"
             limits.write_text(json.dumps(policy))
             config["ORUX_LIMITS"] = str(limits)
-        with host(state, True, configuration=config) as api:
+        with host(state, True, binary=binary, configuration=config) as api:
             if fresh:
                 api("brain/setup", profile=profile, identity="Engineer", instructions=role, model="check",
                     **({"template": template} if template else {}))
-            location = next(p["directory"] for p in api("brain/profiles") if p["profile"] == profile)
-            yield api, Path(location)
+            selected = next(p for p in api("brain/profiles") if p["profile"] == profile)
+            if not selected["available"] or (profile == "host" and (
+                    selected["account"] != account or selected["directory"] != str(work))):
+                raise RuntimeError("Unexpected execution profile")
+            yield api, Path(selected["directory"])
 
 
 def publish_fixture(api, directory, event, mode, number, task):
     fixture = directory / "pack.py"
     assert not list(directory.iterdir()), directory
-    fixture.write_text(FIXTURE.format(mode=mode))
+    with fixture.open("x") as script:
+        script.write(FIXTURE.format(mode=mode))
+        # The dedicated execution account must read the synthetic package script.
+        os.fchmod(script.fileno(), 0o644)
     try:
         receipt = response(api, event, event, task.format(number))
     finally:
@@ -272,16 +291,22 @@ def run(root, profile, live, number, task=JOB):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", action="store_true")
+    parser.add_argument("--model", choices=["gpt-6-luna", "gpt-6-sol"])
+    parser.add_argument("--repetition", type=int, choices=[1, 2, 3])
     parser.add_argument("--explicit-command", action="store_true")
     parser.add_argument("--profile", choices=["host", "sandbox"])
     args = parser.parse_args()
+    if args.model:
+        if not args.live:
+            parser.error("--model requires --live")
+        MODEL.model = args.model
     if args.live and not os.getenv("ORUX_TESTING_OPENAI_KEY"):
         raise SystemExit("Set ORUX_TESTING_OPENAI_KEY to enable synthetic live evaluation.")
     if not args.profile and (sys.platform != "linux" or os.getuid() == 0):
         raise SystemExit("Real command checks require a non-root Linux account.")
     passed = True
     for profile in ([args.profile] if args.profile else ["host", "sandbox"]):
-        for number in range(1, 4 if args.live else 2):
+        for number in ([args.repetition] if args.repetition else range(1, 4 if args.live else 2)):
             with tempfile.TemporaryDirectory() as folder:
                 try:
                     passed &= run(Path(folder), profile, args.live, number, DIRECT if args.explicit_command else JOB)

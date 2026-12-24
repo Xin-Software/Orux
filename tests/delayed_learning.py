@@ -252,8 +252,13 @@ if __name__ == "__main__":
     parser.add_argument("--scenario", choices=["independent", "shared", "isolated"],
                         default="independent")
     parser.add_argument("--live", action="store_true")
+    parser.add_argument("--model", choices=["gpt-6-luna", "gpt-6-sol"])
     parser.add_argument("--repetition", type=int, choices=range(1, 4), default=1)
     args = parser.parse_args()
+    if args.model:
+        if not args.live:
+            parser.error("--model requires --live")
+        MODEL.model = args.model
     if args.live and not os.getenv("ORUX_TESTING_OPENAI_KEY"):
         parser.error("Set ORUX_TESTING_OPENAI_KEY for authorised runs")
     report = dict(profile=args.profile, repetition=args.repetition, scenario=args.scenario,

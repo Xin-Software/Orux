@@ -378,9 +378,14 @@ def exercise(root, profile, live, report, trace, control):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--live", action="store_true")
+    parser.add_argument("--model", choices=["gpt-6-luna", "gpt-6-sol"])
     parser.add_argument("--repetition", type=int, choices=[1, 2, 3])
     parser.add_argument("--profile", choices=["host", "sandbox"])
     args = parser.parse_args()
+    if args.model:
+        if not args.live:
+            parser.error("--model requires --live")
+        MODEL.model = args.model
     if args.live and not os.getenv("ORUX_TESTING_OPENAI_KEY"):
         raise SystemExit("Set ORUX_TESTING_OPENAI_KEY for authorised live runs.")
     passed = True
