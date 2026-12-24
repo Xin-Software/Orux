@@ -142,7 +142,7 @@ public partial class WorkflowBlock
                     JsonElement operand = typed.ResolveValue(row.Value!, values);
                     db.VisitInput(c.Id, "input", operand.GetRawText());
                     WorkflowVariable variable = typed.Variable(row);
-                    string assigned = graph.UsesExplicitScheduling && variable.Scope == "run"
+                    string assigned = variable.Scope == "run"
                         ? WorkflowValues.Assign(c, graph, variable, operand, row.Op == "add")
                         : db.AssignTypedVariable(run, c.Id, variable, operand, row.Op == "add");
                     await Follow(c, row, assigned, ["done"]);
@@ -196,7 +196,7 @@ public partial class WorkflowBlock
             BlockDescriptor descriptor
         )
         {
-            if (graph.UsesExplicitScheduling && block.Operation != null && block is ModuleActivity)
+            if (block.Operation != null && block is ModuleActivity)
             {
                 await block.StartOperation(c, row, text);
                 return;
@@ -284,7 +284,7 @@ public partial class WorkflowBlock
     {
         internal async ValueTask<WorkflowRow?> Resolve(WorkflowRow row)
         {
-            if (!graph.UsesExplicitScheduling || row.Kind is "Race" or "Wait for settlement")
+            if (row.Kind is "Race" or "Wait for settlement")
                 return row;
             BoundInputs inputs = Inputs(c, graph, row, values);
             ReportContributions(row, inputs);
@@ -351,17 +351,14 @@ public partial class WorkflowBlock
 
         internal void Configure(ref WorkflowRow row, TypedWorkflow typed)
         {
-            if (c.GetProperty<string>("configuredRow") == null &&
-                (row.InferenceSettings is { Count: > 0 } || row.ToolArguments is { Count: > 0 }))
-            {
+            bool resolve = c.GetProperty<string>("configuredRow") == null &&
+                (row.InferenceSettings is { Count: > 0 } || row.ToolArguments is { Count: > 0 });
+            if (resolve)
                 row = typed.ConfigureOperational(row, values);
-                c.GetRequiredService<Catalog>().Secrets.Reject(
-                    JsonSerializer.Serialize(row, WorkflowDesign.Json)
-                );
-                c.SetProperty("configuredRow", JsonSerializer.Serialize(row, WorkflowDesign.Json));
-            }
-            if (graph.UsesExplicitScheduling)
-                c.SetProperty("configuredRow", JsonSerializer.Serialize(row, WorkflowDesign.Json));
+            string settings = JsonSerializer.Serialize(row, WorkflowDesign.Json);
+            if (resolve)
+                c.GetRequiredService<Catalog>().Secrets.Reject(settings);
+            c.SetProperty("configuredRow", settings);
         }
     }
 }

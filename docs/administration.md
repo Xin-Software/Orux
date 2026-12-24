@@ -125,7 +125,7 @@ Restore into a separate private directory with compatible binaries, configuratio
 
 ## Start with current development state
 
-This build uses application database schema 9. It does not import previous databases or environment files.
+This build uses application database schema 10. It does not import previous databases or environment files.
 Stop the previous server. Keep its binaries, configuration, credentials and paired databases together for inspection.
 Select a new private directory with `ORUX_STATE`. Run `orux setup` with a fresh configuration directory.
 Use `orux config reference` to review supported settings. Configure credentials with `orux auth`.

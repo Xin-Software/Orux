@@ -1,0 +1,41 @@
+name: Current runtime checks
+on:
+  push:
+    branches: [evaluation/current-8cdba79ab]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [lint, unit, administration, cognition, commitments, forecast_reviews, checkpoint_recovery, memory_graph, callable_brain, discovery_graph, workflow_authoring, workflow_scheduling]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - if: matrix.suite == 'lint'
+        run: python3 scripts/lint.py
+      - if: matrix.suite == 'unit'
+        run: dotnet test tests/Orux.Tests -c Release
+      - if: matrix.suite == 'administration'
+        run: |
+          python -m pip install websocket-client==1.9.0
+          dotnet build src/Orux.AI -c Release
+          dotnet build tests/qualification/ModuleAuthoring -c Release
+          python tests/administration.py
+      - if: matrix.suite != 'lint' && matrix.suite != 'unit' && matrix.suite != 'administration'
+        run: |
+          python -m pip install websocket-client==1.9.0
+          dotnet build src/Orux.AI
+          python tests/${{ matrix.suite }}.py
+      - if: matrix.suite == 'checkpoint_recovery'
+        run: python tests/conversation_blocks.py
+      - if: matrix.suite == 'callable_brain'
+        run: python tests/subject_stage.py
+      - if: matrix.suite == 'memory_graph'
+        run: python tests/dialogue_recall.py

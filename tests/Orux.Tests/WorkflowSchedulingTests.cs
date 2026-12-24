@@ -183,6 +183,21 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
         );
     }
 
+    /// <summary>Rejects a missing native operation before the activity can run.</summary>
+    [Fact]
+    public void CancellationSourceRequiresNativeOperation()
+    {
+        Catalog catalog = Catalog();
+        WorkflowDesign graph = Parallel();
+        graph.Rows[2] = graph.Rows[2] with { CancellationSources = ["right"] };
+        JsonNode body = JsonNode.Parse(graph.Native(catalog))!;
+        JsonObject activity = body["root"]!["activities"]![2]!.AsObject();
+        Assert.True(activity.Remove("operation"));
+        JsonElement changed = Json(body.ToJsonString());
+        var error = Assert.Throws<InvalidDataException>(() => WorkflowDesign.Read(changed, catalog));
+        Assert.Equal("Missing native operation.", error.Message);
+    }
+
     /// <summary>Checks join input guarantees and the resulting native metadata.</summary>
     [Fact]
     public void ExplicitJoinMakesBothInputsAvailableAndPinsNativeMetadata()

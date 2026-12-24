@@ -483,6 +483,23 @@ public sealed class StoreTests : IDisposable
         Assert.Equal("queued", Admit().State);
     }
 
+    /// <summary>Checks replay and conflicting requests after reopening the ledger.</summary>
+    [Fact]
+    public void AdmissionFingerprintSurvivesRestart()
+    {
+        string path = Path.Combine(dir.FullName, "replay.db");
+        var request = new Submission("echo", "orux-echo-v1", "hello", "key", null, "fp");
+        string id;
+        using (var original = new RunStore(path))
+            id = original.Admit("owner", request).RunId;
+        using var reopened = new RunStore(path);
+        Assert.Equal(id, reopened.Admit("owner", request).RunId);
+        Submission changed = request with { Fingerprint = "changed" };
+        ApiError error = Assert.Throws<ApiError>(() => reopened.Admit("owner", changed));
+        Assert.Equal("idempotency_conflict", error.Message);
+        Assert.Equal(id, reopened.Admit("owner", request).RunId);
+    }
+
     /// <summary>Checks earlier admissions survive a full database.</summary>
     [Fact]
     public void FullDatabasePreservesEarlierAdmissionsAndRejectsPartialWrites()
@@ -675,6 +692,7 @@ public sealed class StoreTests : IDisposable
     [InlineData(1)]
     [InlineData(7)]
     [InlineData(8)]
+    [InlineData(9)]
     public void ObsoleteDevelopmentDatabaseRequiresExplicitReset(int version)
     {
         string path = Path.Combine(dir.FullName, "old.db");

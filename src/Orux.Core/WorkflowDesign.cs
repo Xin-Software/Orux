@@ -588,17 +588,11 @@ public sealed record WorkflowDesign(
 
     internal string Native(Catalog catalog)
     {
-        // Keep existing hashes. Compact only definitions that could never be published.
-        string definition = SerializeGraph(catalog, Json);
-        return System.Text.Encoding.UTF8.GetByteCount(definition) <= DefinitionBytes
-            ? definition : SerializeGraph(catalog, FileJson);
-    }
-
-    private string SerializeGraph(Catalog catalog, JsonSerializerOptions format)
-    {
+        if (!UsesExplicitScheduling || Data?.Version != 2 || Callable == null)
+            throw new InvalidDataException("Expected a typed workflow with explicit scheduling.");
         WorkflowDesign pinned = PinTypes(catalog);
         IEnumerable<JsonObject> activities = pinned.Rows.Select(
-            row => ActivityNode(row, catalog, format)
+            row => ActivityNode(row, catalog)
         );
         var flow = ControlFlow.For(this);
         var connections = Rows.SelectMany(
@@ -612,7 +606,7 @@ public sealed record WorkflowDesign(
                     }
                 )
         );
-        string body = JsonSerializer.Serialize(
+        JsonObject native = JsonSerializer.SerializeToNode(
             new
             {
                 definitionId = Id,
@@ -629,31 +623,21 @@ public sealed record WorkflowDesign(
                 },
             },
             Json
-        );
-        if (Callable == null && LocalTypes == null && Data == null)
-            return body;
-        JsonObject native = JsonNode.Parse(body)!.AsObject();
-        var custom = new JsonObject();
-        if (Scheduling != null)
-            custom["oruxScheduling"] = Scheduling;
-        if (Callable != null)
-            custom["oruxCallable"] = JsonSerializer.SerializeToNode(
-            pinned.Callable,
-            Json
-        );
-        if (LocalTypes != null)
-            custom["oruxLocalTypes"] = JsonSerializer.SerializeToNode(
-            pinned.LocalTypes,
-            Json
-        );
-        if (Data != null)
-            custom["oruxData"] = JsonSerializer.SerializeToNode(pinned.Data, Json);
+        )!.AsObject();
+        var custom = new JsonObject
+        {
+            ["oruxScheduling"] = Scheduling,
+            ["oruxCallable"] = JsonSerializer.SerializeToNode(pinned.Callable, Json),
+            ["oruxData"] = JsonSerializer.SerializeToNode(pinned.Data, Json),
+        };
+        if (pinned.LocalTypes != null)
+            custom["oruxLocalTypes"] = JsonSerializer.SerializeToNode(pinned.LocalTypes, Json);
         if (pinned.TypeDependencies != null)
             custom["oruxTypeDependencies"] = JsonSerializer.SerializeToNode(
             pinned.TypeDependencies
         );
         native["customProperties"] = custom;
-        return native.ToJsonString(format);
+        return native.ToJsonString(FileJson);
     }
 
     private static readonly JsonSerializerOptions FileJson = new(Json)
@@ -662,11 +646,7 @@ public sealed record WorkflowDesign(
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    private JsonObject ActivityNode(
-        WorkflowRow row,
-        Catalog catalog,
-        JsonSerializerOptions format
-    )
+    private static JsonObject ActivityNode(WorkflowRow row, Catalog catalog)
     {
         BlockDescriptor descriptor = catalog.Activities[row.Kind];
         WorkflowRow projected = row with
@@ -687,7 +667,7 @@ public sealed record WorkflowDesign(
                     expression = new
                     {
                         type = "Literal",
-                        value = JsonSerializer.Serialize(projected, format),
+                        value = JsonSerializer.Serialize(projected, FileJson),
                     },
                 },
             },
@@ -695,13 +675,12 @@ public sealed record WorkflowDesign(
         )!.AsObject();
         if (row.Kind == "Loop")
             node["iterations"] = LoopNative(row);
-        if (UsesExplicitScheduling && row.HasOperation)
+        if (row.HasOperation)
             node["operation"] = OperationNative(row);
-        if (UsesExplicitScheduling)
-            node["customProperties"] = new JsonObject
-            {
-                ["mergeMode"] = row.Kind == "Join" ? "Merge" : "Cascade",
-            };
+        node["customProperties"] = new JsonObject
+        {
+            ["mergeMode"] = row.Kind == "Join" ? "Merge" : "Cascade",
+        };
         foreach (ActivityField field in descriptor.Configuration ?? [])
             if (field.Included(row))
                 node[field.Name] = Literal(
@@ -863,8 +842,8 @@ internal static class NativeWorkflow
     {
         if (!activity.TryGetProperty("operation", out JsonElement operation))
         {
-            if (row.ToolContract?.Background == true)
-                throw new InvalidDataException("Missing native background operation.");
+            if (row.HasOperation)
+                throw new InvalidDataException("Missing native operation.");
             return;
         }
         if (!row.HasOperation || !JsonNode.DeepEquals(
@@ -981,29 +960,21 @@ internal static class NativeWorkflow
 
     private static void CheckScheduling(JsonElement root, WorkflowDesign graph)
     {
+        if (!graph.UsesExplicitScheduling)
+            throw new InvalidDataException("Expected explicit scheduling.");
         foreach (JsonElement activity in root.GetProperty("activities").EnumerateArray())
         {
+            if (!activity.TryGetProperty("customProperties", out JsonElement metadata))
+                throw new InvalidDataException("Missing pinned merge semantics.");
+            Fields.Object(metadata, "mergeMode");
             WorkflowRow row = graph.Rows.Single(
                 r => r.Id == activity.GetProperty("id").GetString()
             );
-            bool hasMetadata =
-                activity.TryGetProperty("customProperties", out JsonElement metadata);
-            if (graph.UsesExplicitScheduling)
-            {
-                if (!hasMetadata)
-                    throw new InvalidDataException("Missing pinned merge semantics.");
-                Fields.Object(metadata, "mergeMode");
-                if (Fields.Text(
-                    metadata,
-                    "mergeMode",
-                    16
-                ) != (row.Kind == "Join" ? "Merge" : "Cascade"))
-                    throw new InvalidDataException(
-                        "Activity merge semantics differ from the scheduling contract."
-                    );
-            }
-            else if (hasMetadata)
-                throw new InvalidDataException("Unexpected activity scheduling metadata.");
+            string expected = row.Kind == "Join" ? "Merge" : "Cascade";
+            if (Fields.Text(metadata, "mergeMode", 16) != expected)
+                throw new InvalidDataException(
+                    "Activity merge semantics differ from the scheduling contract."
+                );
         }
     }
 
@@ -1013,8 +984,8 @@ internal static class NativeWorkflow
         // already have a content hash, so all their schemas must be self-contained.
         foreach (JsonElement schema in graph.LocalTypes?.Values ?? Enumerable.Empty<JsonElement>())
             ValueSchema.Compile(schema);
-        if (graph.Data == null)
-            return;
+        if (graph.Data?.Version != 2)
+            throw new InvalidDataException("Expected typed workflow data version 2.");
         graph.Data.Pin(new Dictionary<string, JsonElement>());
         foreach (WorkflowRow? row in graph.Rows)
         {
@@ -1035,21 +1006,20 @@ internal static class NativeWorkflow
         JsonElement[] connections
     )
     {
-        if (graph.UsesExplicitScheduling)
-            foreach ((string? source, WorkflowRoute? route) in ControlFlow.For(graph).Derived)
-            {
-                if (route.To == ControlFlow.Exit)
-                    continue;
-                if (!used.Remove((source, route.Id)) || !connections.Any(
-                    edge =>
-                    edge.GetProperty("source").GetProperty("activity").GetString() == source &&
-                    edge.GetProperty("source").GetProperty("port").GetString() == route.Id &&
-                    edge.GetProperty("target").GetProperty("activity").GetString() == route.To
-                ))
-                    throw new InvalidDataException(
-                        $"Invalid inferred operational continuation from {source}."
-                    );
-            }
+        foreach ((string? source, WorkflowRoute? route) in ControlFlow.For(graph).Derived)
+        {
+            if (route.To == ControlFlow.Exit)
+                continue;
+            if (!used.Remove((source, route.Id)) || !connections.Any(
+                edge =>
+                edge.GetProperty("source").GetProperty("activity").GetString() == source &&
+                edge.GetProperty("source").GetProperty("port").GetString() == route.Id &&
+                edge.GetProperty("target").GetProperty("activity").GetString() == route.To
+            ))
+                throw new InvalidDataException(
+                    $"Invalid inferred operational continuation from {source}."
+                );
+        }
         if (used.Count != 0)
             throw new InvalidDataException("Connection refers to an unknown exit.");
     }
