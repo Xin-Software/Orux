@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orux · Local workspace</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.55 system-ui;background:#f6f7fb;color:#20243c}
+header,nav,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:#191833;color:white;padding:15px 5%}header strong{font-size:23px;letter-spacing:-1px}
+svg{width:30px}nav{background:white;padding:8px 5%;border-bottom:1px solid #dedfec;gap:4px}
+main,#error{width:min(1080px,92%);margin:auto}#error{background:#ffe6df;color:#963711;white-space:pre-wrap}#error:not(:empty){padding:14px}
+h1{font-size:28px;margin:28px 0 18px;letter-spacing:-1px}h2{font-size:17px;margin:0 0 12px}
+section,article{padding:20px;background:white;border:1px solid #dedfec;border-radius:12px;margin-bottom:14px}
+button,input,textarea,select{font:inherit;border:1px solid #d6d7e4;border-radius:7px;padding:9px 12px;background:white;color:inherit;max-width:100%}
+button{cursor:pointer;font-weight:550}button:hover,button.active{color:#5042cf;background:#eeedff}
+nav button{border:none}.primary{background:#5145ce;color:white;border-color:#5145ce}
+input,textarea,select{min-width:0}textarea{width:100%;resize:vertical}label{display:block;margin:8px 0}
+.grow{flex:1}.cols{display:grid;grid-template-columns:265px minmax(0,1fr);gap:18px}
+small,time{color:#626882}header small{color:#c2c4de}.pill{font-size:12px;padding:3px 9px;background:#edecff;color:#483daf;border-radius:20px}
+pre,.text{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}pre,#design{font:13px/1.6 monospace}
+#design{height:46vh}.list button{display:block;text-align:left;width:100%;margin-top:7px;overflow-wrap:anywhere}
+summary{cursor:pointer;color:#5042cf}.flow{display:flex;overflow:auto;padding:12px 0;gap:8px}
+.flow span{white-space:nowrap;padding:8px;border:1px solid #d5d3f7;border-radius:7px;background:#f5f4ff;font-size:13px}
+@media(max-width:700px){.cols{display:block}.list{max-height:220px;overflow:auto}nav{overflow:auto;flex-wrap:nowrap}}
+</style>
+<header><svg viewBox="0 0 32 32" fill="none" stroke="#a9a3ff" stroke-width="3"><path d="M16 2 29 9v14l-13 7L3 23V9z M16 9l7 4v6l-7 4-7-4v-6z"/></svg><strong>Orux</strong><small class="grow">Local workspace</small><button hidden id="lock" class="primary">Disconnect</button></header>
+<nav></nav><div id="error" role="alert"></div><main></main>
+<script>
+const $=s=>document.querySelector(s), main=$('main'), nav=$('nav')
+const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const pretty=v=>JSON.stringify(v,null,2), show=v=>esc(typeof v==='string'?v:pretty(v)), uuid=()=>crypto.randomUUID()
+let token='',session='',thread='operator',tab='',timer,selected='confirm',archived=false
+const pages={Sessions:sessions,Requests:requests,Workflows:workflows,Brain:brain,Memory:memory,Executions:executions}
+async function api(method,p={}){
+ const response=await fetch('/rpc/'+method,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(p)})
+ if(response.status===401)throw Error('Check your operator token.')
+ const result=await response.json()
+ if(!response.ok)throw Error(result.error)
+ return result
+}
+window.onunhandledrejection=e=>{$('#error').textContent=e.reason.message}
+$('#lock').onclick=()=>location.reload()
+main.innerHTML='<h1>Connect to Orux</h1><section><form class="line"><input class="grow" type="password" required placeholder="Local operator token"><button class="primary">Connect</button></form></section>'
+$('form').onsubmit=async e=>{e.preventDefault();token=$('input').value;await api('initialize');$('#lock').hidden=false;openPage('Sessions')}
+async function openPage(name){
+ clearInterval(timer);tab=name;$('#error').textContent=''
+ nav.innerHTML=Object.keys(pages).map(n=>`<button class="${n===name?'active':''}">${n}</button>`).join('')
+ nav.querySelectorAll('button').forEach(b=>b.onclick=()=>openPage(b.textContent))
+ main.innerHTML='<h1>'+name+'</h1><div id="content"></div>'
+ await pages[name]()
+}
+function poll(fn){
+ const target=$('#stream')
+ async function refresh(){if(target.isConnected){let html=await fn();if(target.innerHTML!==html)target.innerHTML=html}}
+ refresh();timer=setInterval(refresh,1200)
+}
+function options(items,current){return items.map(i=>`<option ${i===current?'selected':''}>${esc(i)}</option>`).join('')}
+async function sessions(){
+ const list=await api('session/list',{archived}), names=(await api('workflow/list')).map(w=>w.name).filter(n=>n!=='orux-brain')
+ const profiles=(await api('resource/list')).filter(r=>r.type==='environment').map(r=>r.id)
+ const current=list.find(s=>s.sessionId===session)||list[0];session=current?.sessionId
+ $('#content').innerHTML=`<div class="cols"><section class="list"><label>New environment <select id="profile">${options(profiles,"none")}</select></label><button class="primary" id="new">＋ New session</button>
+ ${list.map(s=>`<button data-key="${s.sessionId}" class="${s===current?'active':''}">${esc(s.title||s.workflow||'Session')}<br><small>${s.sessionId.slice(0,8)} · ${esc(s.environmentId)}</small></button>`).join('')}
+ <button id="view">${archived?'Active':'Archived'} sessions</button></section>
+ <div><section><div class="line"><select id="workflow">${options(names,current?.workflow||'confirm')}</select>
+ ${current?'<button id="rename">Rename</button><button id="archive">'+(archived?'Restore':'Archive')+'</button>':''}</div>
+ <label for="prompt">Workflow input</label><textarea rows="4" id="prompt" placeholder="Enter a request"></textarea>
+ <div class="line"><button class="primary" id="run">Run workflow</button><label><input type="checkbox" id="typed"> JSON value</label></div></section><div id="stream"></div></div></div>`
+ async function create(){session=(await api('session/start',{workflow:$('#workflow').value,environmentId:$('#profile').value})).sessionId;archived=false}
+ $('#new').onclick=async()=>{await create();openPage(tab)}
+ $('#view').onclick=()=>{archived=!archived;openPage(tab)}
+ document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>{session=b.dataset.key;openPage(tab)})
+ if(current){
+ $('#rename').onclick=async()=>{let title=prompt('Session title',current.title);if(title){await api('session/rename',{sessionId:session,title});openPage(tab)}}
+ $('#archive').onclick=async()=>{await api('session/archive',{sessionId:session,archived:!archived});openPage(tab)}
+ }
+ $('#run').onclick=async()=>{let prompt=$('#prompt').value,input=$('#typed').checked?{value:JSON.parse(prompt)}:{prompt}
+ if(!session)await create()
+ await api('run/submit',{sessionId:session,workflow:$('#workflow').value,input,idempotencyKey:uuid()});openPage(tab)}
+ if(session)poll(async()=> (await api('run/list',{sessionId:session})).map(card).join(''))
+}
+function card(r){return `<article><div class="line"><b>${esc(r.workflow)}</b><span class="pill">${esc(r.state)}</span><small>${r.runId.slice(0,8)}</small></div><div class="text">${show(r.result??r.reason)}</div>
+ ${['calling','waiting'].includes(r.state)?'<button data-requests>Review requests</button>':''}
+ ${['queued','waiting','calling','running','executing'].includes(r.state)?'<button data-cancel="'+r.runId+'">Cancel</button>':''}
+ <button data-detail="${r.runId}">Inspect</button></article>`}
+main.addEventListener('click',async e=>{
+ let d=e.target.dataset
+ if('requests' in d)openPage('Requests')
+ if(d.cancel){await api('run/cancel',{runId:d.cancel});openPage(tab)}
+ if(d.detail){
+ const executionId=d.detail;clearInterval(timer)
+ let data=await Promise.all(['detail','occurrences','models','tools','children'].map(k=>api('execution/'+k,{executionId})))
+ $('#content').innerHTML='<section><button id="back">Back</button><pre>'+show(data)+'</pre></section>';$('#back').onclick=()=>openPage(tab)}
+})
+async function executions(){$('#content').innerHTML='<div id="stream"></div>';poll(async()=> (await api('run/list')).map(card).join('')||'No runs yet.')}
+async function requests(){
+ let pending=(await api('interaction/list')).filter(g=>g.state==='pending')
+ $('#content').innerHTML='<button id="refresh">Refresh</button><p>'+pending.length+' pending</p>'+pending.map((g,i)=>`<article><h2>${esc(g.title)}</h2><div class="text">${esc(g.description)}</div>
+ ${g.options.length?g.options.map(o=>`<button data-i="${i}">${esc(o)}</button>`).join(' '):`<textarea placeholder="${g.kind==='Structured'?'JSON object':'Answer'}"></textarea><button data-i="${i}">Submit</button>`}</article>`).join('')
+ $('#refresh').onclick=()=>openPage(tab)
+ document.querySelectorAll('[data-i]').forEach(b=>b.onclick=async()=>{
+ const g=pending[b.dataset.i],answer=g.options.length?b.textContent:b.previousElementSibling.value
+ await api('interaction/respond',{interactionId:g.interactionId,expectedRevision:g.revision,response:g.kind==='Structured'?JSON.parse(answer):answer,idempotencyKey:uuid()});openPage('Sessions')})
+}
+async function workflows(){
+ const names=(await api('workflow/manage/list')).workflows,w=await api('workflow/manage/get',{id:selected})
+ const design=w.draft||w.design||{id:selected,start:'entry',rows:[{id:'entry',kind:'Workflow Input',routes:[{id:'done',to:'end'}]},{id:'end',kind:'Return'}]}
+ $('#content').innerHTML=`<section><div class="line"><select id="choose">${options([...new Set([selected,...names])],selected)}</select><button id="copy">Duplicate</button>
+ <span class="pill">${w.published?'Published':'Unpublished'} · revision ${w.revision}</span></div><div class="flow"></div>
+ <div id="row"></div>
+ <details open><summary>Workflow JSON</summary><textarea id="design" spellcheck="false">${show(design)}</textarea></details><div class="line">
+ ${['save','check','try','publish','unpublish','discard'].map(a=>`<button class="${a==='save'?'primary':''}" data-action="${a}">${a}</button>`).join('')}</div>
+ <p id="feedback">Check, try and publish use the saved revision.</p></section>`
+ $('#choose').onchange=e=>{selected=e.target.value;openPage(tab)}
+ $('#copy').onclick=async()=>{let id=prompt('New workflow ID');if(id){await api('workflow/manage/save',{id,revision:0,published:null,design:{...JSON.parse($('#design').value),id}});selected=id;openPage(tab)}}
+ function draw(){
+ const draft=JSON.parse($('#design').value)
+ $('#row').innerHTML=''
+ $('.flow').innerHTML=draft.rows.map((r,i)=>`<button data-row="${i}">${esc(r.id)} · ${esc(r.kind)} → ${esc(r.routes?.map(x=>x.to).join(', ')||'finish')}</button>`).join('')
+ document.querySelectorAll('[data-row]').forEach(button=>button.onclick=()=>{
+ const row=draft.rows[button.dataset.row]
+ $('#row').innerHTML=`<label>Title <input id="title" value="${esc(row.title)}"></label><label>Text<textarea id="text">${esc(row.text)}</textarea></label>
+ ${(row.routes||[]).map((route,i)=>`<label>${esc(route.id)} → <select data-route="${i}">${options([...draft.rows.map(x=>x.id),'$finish'],route.to)}</select></label>`).join('')}
+ <button id="apply">Apply to draft</button>`
+ $('#apply').onclick=()=>{
+ row.title=$('#title').value
+ row.text=$('#text').value
+ document.querySelectorAll('[data-route]').forEach(select=>row.routes[select.dataset.route].to=select.value)
+ $('#design').value=pretty(draft)
+ draw()}
+ })}
+ draw();$('#design').onchange=draw
+ document.querySelectorAll('[data-action]').forEach(b=>b.onclick=async()=>{
+ const a=b.dataset.action
+ if(a!=='save'&&$('#design').value!==pretty(design))throw Error('Save the changes first.')
+ let result=await api('workflow/manage/'+a,{id:selected,revision:w.revision,published:w.published,design:JSON.parse($('#design').value)})
+ if(a==='check')$('#feedback').textContent=result.join(', ')||'Valid workflow'
+ else if(a==='try'){session=result.sessionId;archived=false;openPage('Sessions')}else openPage(tab)})
+}
+async function brain(){
+ const b=await api('brain/status'), budget=await api('brain/budget'), d=await api('brain/discovery')
+ $('#content').innerHTML=`<section><details ${b.enabled?'':'open'}><summary>${esc(b.identity||'Set up the brain')} · ${b.enabled?'Enabled':'Disabled'} · ${budget.remaining.toLocaleString()} tokens left</summary>
+ <div class="line"><input id="identity" placeholder="Identity" value="${esc(b.identity)}"><input id="model" placeholder="Model" value="${esc(b.model)}"></div>
+ <textarea id="instructions" placeholder="Instructions">${esc(b.instructions)}</textarea><button id="setup">Enable with no shell</button> <button id="disable">Disable</button> <button id="discovery">${d.paused?'Start':'Pause'} Discovery</button></details></section>
+ <section><div class="line"><input class="grow" id="thread" value="${esc(thread)}"><button id="switch">Open conversation</button><button id="fresh">New conversation</button></div>
+ <div id="stream"></div><textarea id="message" rows="3" placeholder="Message"></textarea><button class="primary" id="send">Send</button> <label><input type="checkbox" id="remember"> Remember across conversations</label></section>`
+ $('#setup').onclick=async()=>{await api('brain/setup',{identity:$('#identity').value,model:$('#model').value,instructions:$('#instructions').value});openPage(tab)}
+ $('#disable').onclick=async()=>{await api('brain/disable');openPage(tab)}
+ $('#discovery').onclick=async()=>{if(!d.installed)await api('brain/discovery-install');await api('brain/discovery-control',{action:d.paused?'resume':'pause'});openPage(tab)}
+ $('#switch').onclick=()=>{thread=$('#thread').value;openPage(tab)}
+ $('#fresh').onclick=()=>{thread=uuid();openPage(tab)}
+ $('#send').onclick=async()=>{await api('brain/send',{conversationId:thread,eventId:uuid(),text:$('#message').value,remember:$('#remember').checked});$('#message').value=''}
+ poll(async()=> (await api('brain/history',{conversationId:thread})).map(t=>`<hr><div class="text"><b>You</b>  ${esc(t.text)}</div><div class="text"><b>${esc(b.identity)}</b>  ${esc(t.reply??t.reason??t.state)}</div>`).join(''))
+}
+async function memory(){
+ $('#content').innerHTML='<section class="line"><input id="query" class="grow" placeholder="Search documents"><button id="search">Search</button><button id="add">Add finding</button></section><div id="docs"></div>'
+ $('#search').onclick=async()=>{$('#docs').innerHTML=(await api('document/search',{query:$('#query').value})).map(d=>'<article><b>'+esc(d.name)+'</b><pre>'+show(d)+'</pre></article>').join('')||'No matching documents.'}
+ $('#add').onclick=async()=>{let finding=prompt('Finding');if(finding){await api('document/save',{name:'orux.discovery',version:1,expectedRevision:0,personal:true,payload:{finding}});openPage(tab)}}
+ $('#search').click()
+}
+</script>
+</html>
