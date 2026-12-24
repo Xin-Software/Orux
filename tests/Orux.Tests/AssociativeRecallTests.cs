@@ -49,7 +49,6 @@ public sealed class AssociativeRecallTests : IDisposable
                 Settings = new BrainSettings("agent", "work", "test", null, 4, limit),
                 Active = revision,
                 Default = revision,
-                ImplicitRecallVersions = Array.Empty<string>(),
             }
         );
         command.Parameters.AddWithValue("$config", config);

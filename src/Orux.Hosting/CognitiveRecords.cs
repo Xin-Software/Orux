@@ -25,8 +25,7 @@ internal sealed partial class RecordOperations
     private string Orient(
         BrainReceipt item,
         BrainSettings settings,
-        bool dialogue,
-        string? subjectHint = null
+        string subjectHint
     )
     {
         JsonObject view = Object(store.ActivationView(item));
@@ -71,7 +70,7 @@ internal sealed partial class RecordOperations
         {
             AddSubjectHint(view, subjectHint);
             AddExperience(view, item, situation, settings);
-            if (dialogue && settings.HistoryLimit > 0)
+            if (settings.HistoryLimit > 0)
                 AddDialogue(view, item, settings);
         }
         return view.ToJsonString();
@@ -278,15 +277,14 @@ internal sealed partial class RecordOperations
             if (method is "remember" or "encode" or "define")
                 return Encode(documents.PersonalChange(item, run, method, input));
             JsonObject request = Object(input);
-            if (method is "retrieve" or "retrieveGraph")
+            if (method == "retrieveGraph")
                 return await Recall(
                     item,
                     settings,
                     request,
                     evidenceOrder,
                     cancellation,
-                    true,
-                    method == "retrieveGraph"
+                    retrieve: true
                 );
             return InvokeRecordTool(run, item, settings, method, request);
         }

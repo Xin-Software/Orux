@@ -16,12 +16,12 @@ public sealed partial class RunStore
                 || Catalog.Known(run.WorkflowVersion)
             ))
                 return false;
-            string expected = HasProviderSnapshot(run.RunId)
-                ? Catalog.RunPolicyRevision : Catalog.PolicyRevision;
+            if (!HasProviderSnapshot(run.RunId))
+                return false;
             return writer.Scalar(
                 "SELECT revision FROM policies WHERE run=$0",
                 run.RunId
-            ) as string == expected && ProviderSnapshotCurrent(run.RunId);
+            ) as string == Catalog.RunPolicyRevision && ProviderSnapshotCurrent(run.RunId);
         }
     }
 

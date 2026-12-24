@@ -247,9 +247,6 @@ file sealed class ConfigurationBinder(
             case ("access", TomlTable access):
                 Bind(access, "access.");
                 break;
-            case ("legacy" or "legacy_credentials", TomlTable historic):
-                BindLegacy(field, historic);
-                break;
             case ("providers", TomlTable connections):
                 BindProviders(connections);
                 break;
@@ -274,30 +271,6 @@ file sealed class ConfigurationBinder(
         )
             throw new InvalidDataException($"Invalid {field} resource list.");
         settings[field] = string.Join(",", grants);
-    }
-
-    private void BindLegacy(string field, TomlTable historic)
-    {
-        foreach ((string? key, object? val) in historic)
-        {
-            if (
-                field == "legacy"
-                && LegacyEnvironment.Settings.Contains(key)
-                && val is string literal
-            )
-                settings[key] = literal;
-            else if (
-                field == "legacy_credentials"
-                && LegacyEnvironment.IsSecretVariable(key)
-                && val is string alias
-                && alias == key
-            )
-                settings[key] =
-                    credentials.Find("legacy." + key)
-                    ?? throw new InvalidDataException($"Missing imported credential {key}.");
-            else
-                throw new InvalidDataException($"Invalid {field}.{key}.");
-        }
     }
 
     private void BindProviders(TomlTable connections)

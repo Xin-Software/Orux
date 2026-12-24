@@ -5,28 +5,6 @@ public sealed partial class RunStore
     // Only the scheduler owns a hold. A model may legitimately use any reason as a checkpoint.
     private void InitializeStimulusState()
     {
-        if (writer.Scalar(
-            "SELECT 1 FROM pragma_table_info('brain_inbox') WHERE name='operating_held'"
-        ) == null)
-            writer.Write(
-                () => writer.Exec(
-                    """
-                    ALTER TABLE brain_inbox ADD COLUMN operating_held INTEGER NOT NULL DEFAULT 0;
-                    UPDATE brain_inbox SET reason=NULL
-                    WHERE state='queued' AND attempts=0 AND reason='operating_allowance_exhausted';
-                    UPDATE discovery_items SET state='staged'
-                    WHERE reason='interest' AND parent IS NULL AND attempts=0
-                        AND state IN ('pending','backlog','done') AND interest IS NOT NULL
-                        AND EXISTS(SELECT 1 FROM brain_inbox WHERE event=origin
-                            AND state IN ('queued','running','deferred'));
-                    UPDATE discovery_items SET state='discarded',interest=NULL
-                    WHERE reason='interest' AND parent IS NULL AND attempts=0
-                        AND state IN ('pending','backlog','done')
-                        AND EXISTS(SELECT 1 FROM brain_inbox WHERE event=origin
-                            AND state IN ('failed','uncertain','ignored'));
-                    """
-                )
-            );
         writer.Exec(
             """
             CREATE TRIGGER IF NOT EXISTS settle_interest AFTER UPDATE OF state ON brain_inbox

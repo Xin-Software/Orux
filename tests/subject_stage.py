@@ -1,5 +1,5 @@
 """Reconstruct historical controls from the current default for paired research trials."""
-from workflow_invocation import publish, ref
+from workflow_invocation import publish
 
 INSTRUCTIONS = (
     "Identify the subject of the current message from the conversation alone. "
@@ -19,7 +19,7 @@ STRICT = (
 )
 
 
-def activate_control(api, subject, *, stage_one=False):
+def activate_control(api, subject):
     draft = api("workflow/manage/get", id="orux-brain")["draft"]
     design = draft["design"]
     rows = {r["id"]: r for r in design["rows"]}
@@ -32,17 +32,7 @@ def activate_control(api, subject, *, stage_one=False):
         design["rows"] = [r for r in design["rows"] if r["id"] not in remove]
         design["data"]["variables"] = [v for v in design["data"]["variables"] if v["name"] != "topic"]
         rows["entry"]["routes"][0]["to"] = "orient"
-        rows["orient"].update(configuration=dict(method="orientDialogue"), value=ref("ports.entry.done"))
-    if stage_one:
-        # Restore aa78ff5 orientation and prompt while retaining today's adapter and grants.
-        assert not subject
-        rows["orient"]["configuration"]["method"] = "orientExperiment"
-        rows["reason"]["contextWorkflow"].pop("sections", None)
-        policy = rows["context"]["value"]["properties"]["instructions"]
-        recent = ("recent contains earlier operator exchanges in order. Treat them as historical evidence. "
-                  "The current message takes precedence")
-        assert recent in policy["value"]
-        policy["value"] = policy["value"].replace(recent, "a conversation is a reply destination")
+        rows["orient"]["value"] = dict(kind="literal", value="")
     version = publish(api, design, draft["revision"])["basis"]
     api("brain/activate", workflow="orux-brain", version=version)
 

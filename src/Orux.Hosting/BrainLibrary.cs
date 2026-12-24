@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Orux.Core;
 
 namespace Orux.Hosting;
@@ -136,57 +135,13 @@ internal sealed partial class BrainApi
         if (actual.Callable is not { } contract
             || !contract.Grants.SequenceEqual(expected.Callable!.Grants))
             return false;
-        JsonNode? target = JsonSerializer.SerializeToNode(expected.Callable!.Input.Schema());
-        JsonNode? installed = JsonSerializer.SerializeToNode(contract.Input.Schema());
-        // These tools accept model-supplied arguments. Existing pins retain their own
-        // descriptions and expose pagination only when the installed schema supports it.
-        if (expected.Id is "remember" or "encode")
-        {
-            RemoveSourceHelp(target);
-            RemoveSourceHelp(installed);
-        }
-        MatchOptionalFields(expected.Id, target, installed);
-        return JsonNode.DeepEquals(target, installed) && JsonElement.DeepEquals(
+        return JsonElement.DeepEquals(
+            JsonSerializer.SerializeToElement(expected.Callable.Input.Schema()),
+            JsonSerializer.SerializeToElement(contract.Input.Schema())
+        ) && JsonElement.DeepEquals(
             JsonSerializer.SerializeToElement(expected.Callable.Outcomes),
             JsonSerializer.SerializeToElement(contract.Outcomes)
         );
-    }
-
-    private static void MatchOptionalFields(string id, JsonNode? target, JsonNode? installed)
-    {
-        if (installed?["properties"] is not JsonObject prior ||
-            target?["properties"] is not JsonObject fields)
-            return;
-        string[] optional = id switch
-        {
-            "interest" => ["decision", "estimateTokens", "investmentTokens"],
-            "predict" => ["procedure", "intention", "intendedCommand", "desiredOutcome"],
-            "explore" => ["offset"],
-            "attend" => ["checkpoint", "expectedRevision"],
-            _ => [],
-        };
-        foreach (string name in optional)
-            if (!prior.ContainsKey(name))
-                fields.Remove(name);
-        if (id == "interest")
-            MatchPair(fields, prior, "priority", "opportunity");
-        if (id == "attend")
-            MatchPair(fields, prior, "search", "offset");
-    }
-
-    // These fields shipped together. Reject partially installed contracts.
-    private static void MatchPair(JsonObject fields, JsonObject prior, string first, string second)
-    {
-        if (prior.ContainsKey(first) || prior.ContainsKey(second))
-            return;
-        fields.Remove(first);
-        fields.Remove(second);
-    }
-
-    private static void RemoveSourceHelp(JsonNode? schema)
-    {
-        if (schema?["properties"]?["sources"] is JsonObject sources)
-            sources.Remove("description");
     }
 
     private async Task<string> InstallCallable(WorkflowDesign graph)

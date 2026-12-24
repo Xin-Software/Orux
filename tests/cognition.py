@@ -413,55 +413,6 @@ if __name__ == "__main__":
         interrupted_reflection(Path(folder))
 
 
-def adopt_template(state, previous):
-    """An operator can upgrade the graph without replacing the installed recovery revision."""
-    def chat(request):
-        last = request["messages"][-1]
-        if last["role"] == "tool":
-            return dict(role="assistant", content=last["content"])
-        turn = json.loads(last["content"])
-        if turn.get("stage") == "attention":
-            return dict(role="assistant", content="{}")
-        if turn["eventId"] == "switch":
-            from callable_brain import call
-            return call("attend", contextId="initial")
-        return dict(role="assistant", content="observed " + str(turn.get("history")))
-
-    with provider(state, chat=chat) as (config, _):
-        upgrade_coordinator(state, previous, config)
-
-
-def upgrade_coordinator(state, previous, config):
-    with host(state, True, binary=previous, configuration=config) as api:
-        original = api("brain/setup", identity="Atlas", instructions="Remember", model="check")
-        draft = api("workflow/manage/get", id="orux-brain")["draft"]
-        design = dict(draft["design"], title="Local coordinator")
-        edited = publish(api, design, draft["revision"])
-        api("brain/activate", workflow="orux-brain", version=edited["basis"])
-        send(api, "before", "initial", "retained data")
-    with host(state, True, configuration=config) as api:
-        assert api("brain/status")["version"] == edited["basis"]
-        assert "retained data" in send(api, "after", "initial", "describe")["reply"]
-        draft = api("workflow/manage/get", id="orux-brain")["draft"]
-        assert draft["design"]["title"] == "Local coordinator"
-        template = api("brain/template", install=True)
-        template["title"] = draft["design"]["title"]
-        new = publish(api, template, draft["revision"])
-        assert api("brain/status")["version"] == edited["basis"]
-        api("brain/activate", workflow="orux-brain", version=new["basis"])
-        assert "describe" in send(api, "switch", "initial", "persisted")["reply"]
-        assert api("brain/restore", target="default")["version"] == original["version"]
-        assert "persisted" in send(api, "back", "initial", "again")["reply"]
-
-
-if __name__ == "__main__":
-    import os
-
-    if binary := os.environ.get("ORUX_PREVIOUS_AI"):
-        with tempfile.TemporaryDirectory() as folder:
-            adopt_template(Path(folder), Path(binary).resolve())
-
-
 def reflect_current(state):
     reflections = []
     later = []

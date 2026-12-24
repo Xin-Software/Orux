@@ -175,7 +175,7 @@ public sealed partial class RunStore
                     pending.EventId
                 );
                 BrainConfig config = RequireBrain();
-                if (disposition.Reply is { } answer && RetainEpisode(pending, run, config))
+                if (disposition.Reply is { } answer && RetainEpisode(pending, run))
                     RecordEpisode(pending, answer, run.State == "completed");
                 if (disposition.State == "handled" && disposition.Reply != null
                     && config.Settings.HistoryLimit > 0 && IsOperatorEvent(pending.EventId))
@@ -193,12 +193,10 @@ public sealed partial class RunStore
             }
         );
 
-    private bool RetainEpisode(BrainReceipt item, Run run, BrainConfig config)
+    private bool RetainEpisode(BrainReceipt item, Run run)
     {
         if (EventGrant(item.EventId) != null)
             return false;
-        if (config.RequiresRecall(run.WorkflowVersion))
-            return true;
         return writer.Scalar(
             "SELECT 1 FROM focus_pins WHERE event=$0 AND selected_run=$1",
             item.EventId,

@@ -26,7 +26,6 @@ Usage: orux COMMAND [OPTIONS]
   auth login NAME [--stdin]        Store a provider API key
   auth logout NAME | list | status Inspect or remove credentials
   auth set REF [--stdin]           Store a module or event credential
-  config migrate-env FILE          Import a protected legacy environment file
   workspace create NAME              Prepare an authorised workspace directory
   workspace register NAME PATH       Register an existing project directory
   environment register NAME HOME [WORKSPACE read|write]
@@ -48,7 +47,7 @@ for option in "$@"; do
             provider) echo 'orux provider add|edit [NAME [TYPE [ENDPOINT [CREDENTIAL-REFERENCE]]]]
 orux provider list [--json] | show NAME [--json] | test NAME [--json] | remove NAME --yes [--allow-dynamic]' ;;
             config) echo 'orux config show [--effective] | reference | path | get KEY | set KEY VALUE
-orux config validate | edit [--resume DRAFT] | migrate-env FILE' ;;
+orux config validate | edit [--resume DRAFT]' ;;
             auth) echo 'orux auth login NAME [--stdin] | logout NAME [--yes] | list | status | set REF [--stdin]' ;;
             models) echo 'orux models list|refresh [--provider CONNECTION] [--json]' ;;
             update) echo 'orux update [--check] [--version vX.Y.Z] [--install-dependencies|--skip-dependencies]' ;;

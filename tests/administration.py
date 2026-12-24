@@ -59,21 +59,14 @@ def exercise(root, endpoint):
         assert (result.returncode == 0) == success, (args, result.stdout, result.stderr)
         return result.stdout
 
-    old_env = root / "old.env"
-    old_env.write_text("ORUX_TOKEN=" + "r" * 40 +
-                       "\nORUX_PROVIDER=fixture\nOPENAI_API_KEY=old-private-key\n")
-    old_env.chmod(0o600)
-    legacy_env = dict(env, XDG_CONFIG_HOME=str(root / "legacy-config"))
-    for _ in range(2):
-        subprocess.run(command + ["config", "migrate-env", str(old_env)], env=legacy_env, check=True, capture_output=True)
-    imported = root / "legacy-config/orux"
-    assert json.loads((imported / "auth.json").read_text())["credentials"]["server.token"] == "r" * 40
-    assert "old-private-key" not in (imported / "config.toml").read_text()
-    subprocess.run(command + ["config", "validate"], env=legacy_env, check=True, capture_output=True)
+    cli("config", "migrate-env", "old.env", success=False)
     cli("setup", "--non-interactive")
     directory = root / "cfg/orux"
     config, auth = directory / "config.toml", directory / "auth.json"
     independent = ROOT / "tests/qualification/ModuleAuthoring/bin/Release/net11.0/ModuleAuthoring"
+    for section in ("legacy", "legacy_credentials"):
+        config.write_text(f'schema_version=1\n[{section}]\nORUX_PORT="7333"\n')
+        cli("config", "validate", success=False)
     config.write_text("schema_version=1\n[modules.manifest]\ngrant=true\n")
     subprocess.run([independent, "--admin", "config", "validate"], env=env, check=True, capture_output=True)
     cli("config", "validate", success=False)

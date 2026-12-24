@@ -377,7 +377,7 @@ internal static class ServiceStatus
                 modules,
                 paths.Store
             );
-            ApplyEnvironment(values);
+            ApplyEnvironment(values, modules);
             IConfigurationRoot cfg = new ConfigurationBuilder()
                 .AddInMemoryCollection(values)
                 .Build();
@@ -576,7 +576,7 @@ file sealed class DiagnosticReport
                     modules,
                     paths.Store
                 );
-                ApplyEnvironment(values);
+                ApplyEnvironment(values, modules);
                 IConfigurationRoot proposed = new ConfigurationBuilder()
                     .AddInMemoryCollection(values)
                     .Build();

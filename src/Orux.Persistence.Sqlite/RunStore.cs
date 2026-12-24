@@ -28,7 +28,7 @@ public sealed partial class RunStore
     private readonly Lock wakeLock = new();
     private bool disposed;
     private readonly SemaphoreSlim wake = new(0, 8);
-    private const int SupportedSchema = 8;
+    private const int SupportedSchema = 9;
     private const string Columns =
         "id,workflow,version,state,created,result,session,CASE WHEN result IS NOT NULL THEN "
         + "(SELECT CASE WHEN json_valid(body) THEN json_type(body,'$.customProperties.oruxData') "
@@ -108,7 +108,7 @@ public sealed partial class RunStore
             CREATE TABLE sessions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,workflow TEXT NOT
                     NULL,revision INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE preferences(owner TEXT PRIMARY KEY,workflow TEXT);
-                    PRAGMA user_version=8;
+                    PRAGMA user_version=9;
             """
         )
         );
@@ -174,13 +174,6 @@ public sealed partial class RunStore
                 + "evidence_availability TEXT NOT NULL DEFAULT 'unavailable',model_attempt TEXT "
                 + "REFERENCES attempts(id))"
         );
-        if (writer.Scalar(
-            "SELECT 1 FROM pragma_table_info('local_calls') WHERE name='visit'"
-        ) == null)
-            throw new InvalidDataException(
-                "Obsolete development state. Reset the state directory for the operational value "
-                    + "architecture."
-            );
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS metrics(run TEXT REFERENCES runs(id),name TEXT NOT NULL,"
                 + "value REAL NOT NULL,seq INTEGER NOT NULL,PRIMARY KEY(run,seq))"
@@ -233,7 +226,6 @@ public sealed partial class RunStore
         InitializeAttention();
         InitializeDialogueSearch();
         InitializeConversationBlocks();
-        InitializeCheckpointRevision();
         InitializeLearning();
         InitializeDocuments();
         InitializeReferences();
@@ -241,13 +233,9 @@ public sealed partial class RunStore
         InitializeWorkflows();
         accounting.InitializeUsage();
         InitializeCheckouts();
-        if (Catalog.PolicyRevision.Length != 0)
-            writer.Write(UpgradeProviderSnapshots);
         if (Catalog.Access.RefreshEnvironments != null)
             writer.Write(RecoverEnvironments);
         Active.CancellationSettled += Wake;
-        if (schema == 7)
-            writer.Exec("PRAGMA user_version=8");
     }
 
     internal static int CheckSchema(SqliteConnection connection, string? owner)
@@ -257,19 +245,9 @@ public sealed partial class RunStore
         int schema = Convert.ToInt32(command.ExecuteScalar());
         if (schema > SupportedSchema)
             throw new InvalidDataException("Unsupported application database version");
-        if (schema == 7)
-        {
-            command.CommandText = "SELECT 1 FROM sessions LIMIT 1";
-            if (command.ExecuteScalar() != null)
-                throw new InvalidDataException(
-                    "Legacy workflow-pinned sessions. Drain and archive state before "
-                        + "upgrading to independent sessions."
-                );
-        }
-        if (schema is not (0 or 7 or SupportedSchema))
+        if (schema is not (0 or SupportedSchema))
             throw new InvalidDataException(
-                "Obsolete development database. Reset Orux state before "
-                    + "starting the typed-only server."
+                "Obsolete database. Reset Orux state by selecting a fresh ORUX_STATE directory."
             );
         if (schema != 0 && owner != null)
             CheckOwner(command, owner);

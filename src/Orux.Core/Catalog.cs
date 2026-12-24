@@ -218,8 +218,6 @@ public sealed class Catalog
     /// <summary>Gets the execution limits for the current policy.</summary>
     public ExecutionLimits Limits { get; private set; } = new();
 
-    /// <summary>Gets the fingerprint of the sealed host capability policy.</summary>
-    public string PolicyRevision { get; private set; } = "";
     internal string RunPolicyRevision { get; private set; } = "";
     private string? policyEndpoint;
     internal string RevisionWith(IEnumerable<Resource> execution) =>
@@ -233,7 +231,6 @@ public sealed class Catalog
     {
         Access.Execution = next;
         RunPolicyRevision = revision;
-        PolicyRevision = CatalogContracts.Revision(Resources, policyEndpoint, Limits);
     }
 
     internal void SealPolicy(string? endpoint, ExecutionLimits limits)
@@ -241,7 +238,6 @@ public sealed class Catalog
         sealedPolicy = true;
         policyEndpoint = endpoint;
         Limits = limits;
-        PolicyRevision = CatalogContracts.Revision(Resources, endpoint, limits);
         RunPolicyRevision = RevisionWith(Access.Execution.Entries.Values);
     }
 

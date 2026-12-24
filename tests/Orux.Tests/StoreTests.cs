@@ -637,11 +637,11 @@ public sealed class StoreTests : IDisposable
         Assert.False(changed.PolicyCurrent(run));
     }
 
-    /// <summary>Only an exact legacy policy match can establish a provider snapshot.</summary>
+    /// <summary>Restart never invents missing provider permissions.</summary>
     [Fact]
-    public void LegacyRunRetainsCatalogWideRecoveryPolicy()
+    public void MissingSnapshotBlocksRecovery()
     {
-        string path = Path.Combine(dir.FullName, "legacy-provider.db");
+        string path = Path.Combine(dir.FullName, "missing-snapshot.db");
         var originalCatalog = new Catalog();
         originalCatalog.AddResource(new("provider", "first", 1, "v1", ""));
         originalCatalog.SealPolicy(null, new());
@@ -652,9 +652,7 @@ public sealed class StoreTests : IDisposable
         {
             db.Open();
             using SqliteCommand command = db.CreateCommand();
-            command.CommandText = "DELETE FROM snapshot_providers; DELETE FROM provider_snapshots; "
-                + "UPDATE policies SET revision=$revision";
-            command.Parameters.AddWithValue("$revision", originalCatalog.PolicyRevision);
+            command.CommandText = "DELETE FROM snapshot_providers; DELETE FROM provider_snapshots";
             command.ExecuteNonQuery();
         }
         var changedCatalog = new Catalog();
@@ -669,42 +667,22 @@ public sealed class StoreTests : IDisposable
             );
         }
         using (var unchanged = new RunStore(path, catalog: originalCatalog))
-            Assert.True(unchanged.PolicyCurrent(run));
-        using var upgraded = new RunStore(path, catalog: changedCatalog);
-        Assert.True(upgraded.PolicyCurrent(run));
-        Assert.Throws<InvalidOperationException>(
-            () => upgraded.DemandResource(run.RunId, "provider", "second")
-        );
+            Assert.False(unchanged.PolicyCurrent(run));
     }
 
     /// <summary>Checks that an obsolete database requires a reset.</summary>
-    [Fact]
-    public void ObsoleteDevelopmentDatabaseRequiresExplicitReset()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void ObsoleteDevelopmentDatabaseRequiresExplicitReset(int version)
     {
         string path = Path.Combine(dir.FullName, "old.db");
         using (var old = new SqliteConnection("Data Source=" + path))
         {
             old.Open();
             using SqliteCommand command = old.CreateCommand();
-            command.CommandText = """
-                CREATE TABLE runs(
-                    id TEXT PRIMARY KEY,owner TEXT,key TEXT,workflow TEXT,version TEXT,
-                    prompt TEXT,state TEXT,created TEXT,result TEXT,UNIQUE(owner,key)
-                );
-                CREATE TABLE journal(
-                    run TEXT,seq INTEGER,occurred TEXT,type TEXT,PRIMARY KEY(run,seq)
-                );
-                CREATE TABLE interactions(
-                    id TEXT PRIMARY KEY,run TEXT UNIQUE,revision INTEGER,state TEXT,
-                    expires TEXT,response TEXT,key TEXT,actor TEXT
-                );
-                INSERT INTO runs VALUES(
-                    'prior','owner','key','echo','orux-echo-v1','hello',
-                    'completed','2026-01-01','hello'
-                );
-                INSERT INTO journal VALUES('prior',1,'2026-01-01','execution.completed');
-                PRAGMA user_version=1;
-                """;
+            command.CommandText = $"PRAGMA user_version={version}";
             command.ExecuteNonQuery();
         }
         InvalidDataException error = Assert.Throws<InvalidDataException>(() => new RunStore(path));
