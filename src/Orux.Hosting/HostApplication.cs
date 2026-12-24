@@ -853,8 +853,28 @@ file static class ServiceRoutes
 
 file static class ExecutionRoutes
 {
-    internal static void DispatchBrain(RunStore store, Submission input) =>
-        store.Admit(Protocol.Owner, input);
+    internal static void DispatchBrain(RunStore store)
+    {
+        Submission? input = null;
+        try
+        {
+            if (store.Catalog.Activities.ContainsKey("Managed Agent"))
+                input = store.NextBrainActivation() ?? store.NextDiscovery();
+            if (input != null)
+                store.Admit(Protocol.Owner, input);
+        }
+        catch (ApiError error) when (error.Message is "brain_changed" or "capacity")
+        {
+            // The next poll rechecks the current configuration and available capacity.
+        }
+        catch (ApiError error)
+        {
+            if (input?.BrainEvent is string id && RunStore.IsDiscovery(id))
+                store.FailDiscovery(id, error.Message);
+            else
+                store.RejectBrainEvent(input?.BrainEvent, error.Message);
+        }
+    }
 
     internal static void MapRecords(WebApplication app)
     {
@@ -989,23 +1009,9 @@ file sealed class BrainWorker(RunStore store, ILogger<BrainWorker> log) : IExecu
 {
     public Task PollAsync(CancellationToken cancellationToken)
     {
-        Submission? input = null;
         try
         {
-            if (store.Catalog.Activities.ContainsKey("Managed Agent"))
-                input = store.NextBrainActivation() ?? store.NextDiscovery();
-            if (input != null)
-                ExecutionRoutes.DispatchBrain(store, input);
-        }
-        catch (ApiError error)
-        {
-            if (input?.BrainEvent is string id && RunStore.IsDiscovery(id))
-            {
-                if (error.Message is not ("brain_changed" or "capacity"))
-                    store.FailDiscovery(id, error.Message);
-            }
-            else if (error.Message is not ("brain_changed" or "capacity"))
-                store.RejectBrainEvent(input?.BrainEvent, error.Message);
+            ExecutionRoutes.DispatchBrain(store);
         }
         catch (Exception error)
         {

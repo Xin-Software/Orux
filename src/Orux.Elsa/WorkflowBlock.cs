@@ -47,8 +47,7 @@ public partial class WorkflowBlock : Activity
             return;
         }
         if (
-            graph.UsesExplicitScheduling
-            && (row.Id == graph.Start || row.Kind == "Parallel")
+            (row.Id == graph.Start || row.Kind == "Parallel")
             && db.SessionBoundary(run, row.Id) is { } schemaError
         )
         {
@@ -276,8 +275,7 @@ public partial class WorkflowBlock : Activity
         Catalog catalog = c.GetRequiredService<Catalog>();
         WorkflowDesign graph = catalog.DesignFor(db.BlockVersion(run))!;
         var typed = new TypedWorkflow(graph, catalog);
-        if (graph.UsesExplicitScheduling)
-            ValidateExits(row, exits);
+        ValidateExits(row, exits);
         output = EncodeOutput(row, output, exits);
         JsonElement element = JsonSerializer.Deserialize<JsonElement>(output);
         foreach (string exit in exits)

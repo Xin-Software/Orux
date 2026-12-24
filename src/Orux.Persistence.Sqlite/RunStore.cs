@@ -28,7 +28,7 @@ public sealed partial class RunStore
     private readonly Lock wakeLock = new();
     private bool disposed;
     private readonly SemaphoreSlim wake = new(0, 8);
-    private const int SupportedSchema = 9;
+    private const int SupportedSchema = 10;
     private const string Columns =
         "id,workflow,version,state,created,result,session,(SELECT value FROM "
         + "block_values WHERE run=runs.id AND name='reply.outcome' AND runs.state='completed')";
@@ -91,10 +91,10 @@ public sealed partial class RunStore
         if (schema == 0)
             writer.Write(
             () => writer.Exec(
-            """
+            $"""
             CREATE TABLE runs(id TEXT PRIMARY KEY, owner TEXT NOT NULL, key TEXT NOT NULL,
-              workflow TEXT NOT NULL, version TEXT NOT NULL, prompt TEXT NOT NULL, state TEXT NOT
-              NULL,
+              fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, version TEXT NOT NULL,
+              prompt TEXT NOT NULL, state TEXT NOT NULL,
               created TEXT NOT NULL, result TEXT, session TEXT REFERENCES sessions(id),updated TEXT
               NOT NULL,checkpoint_at TEXT,record_revision INTEGER NOT NULL DEFAULT 0,
               UNIQUE(owner,key));
@@ -106,7 +106,7 @@ public sealed partial class RunStore
             CREATE TABLE sessions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,workflow TEXT NOT
                     NULL,revision INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE preferences(owner TEXT PRIMARY KEY,workflow TEXT);
-                    PRAGMA user_version=9;
+            PRAGMA user_version={SupportedSchema};
             """
         )
         );
@@ -131,10 +131,6 @@ public sealed partial class RunStore
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS local_intents(run TEXT PRIMARY KEY REFERENCES runs(id),"
                 + "done INTEGER NOT NULL)"
-        );
-        writer.Exec(
-            "CREATE TABLE IF NOT EXISTS admissions(run TEXT PRIMARY KEY REFERENCES runs(id),"
-                + "fingerprint TEXT NOT NULL)"
         );
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS external_failures(run TEXT PRIMARY KEY REFERENCES runs(id))"

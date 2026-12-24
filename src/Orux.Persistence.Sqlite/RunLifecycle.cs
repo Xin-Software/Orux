@@ -31,7 +31,7 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             (string Run, string Fingerprint) prior = writer.Rows(
-                "SELECT runs.id,fingerprint FROM admissions JOIN runs ON admissions.run=runs.id "
+                "SELECT id,fingerprint FROM runs "
                     + "WHERE owner=$0 AND key=$1",
                 r => (Run: r.GetString(0), Fingerprint: r.GetString(1)),
                 owner,
@@ -51,28 +51,6 @@ public sealed partial class RunStore
     {
         if (Prior(owner, input.Key, input.Fingerprint) is { } original)
             return original;
-        List<(string Id, string Workflow, string Version, string Prompt, string? Session)> prior =
-            writer.Rows(
-                "SELECT id,workflow,version,prompt,session FROM runs WHERE owner=$0 AND key=$1",
-                r => (
-                    Id: r.GetString(0),
-                    Workflow: r.GetString(1),
-                    Version: r.GetString(2),
-                    Prompt: r.GetString(3),
-                    Session: r.IsDBNull(4) ? null : r.GetString(4)
-                ),
-                owner,
-                input.Key
-            );
-        if (prior.Count != 0)
-        {
-            (string Id, string Workflow, string Version, string Prompt, string? Session) p =
-                prior[0];
-            if (p.Workflow != input.Workflow || p.Version != input.Version
-                || p.Prompt != input.Prompt || p.Session != input.SessionId)
-                throw new ApiError(409, "idempotency_conflict");
-            return Get(owner, p.Id);
-        }
         CheckAdmission(owner, input);
         Run admitted = InsertRun(owner, input);
         if (input.BrainEvent == null)
@@ -87,7 +65,7 @@ public sealed partial class RunStore
         string id = Guid.NewGuid().ToString("N");
         writer.Exec(
             "INSERT INTO runs(id,owner,key,workflow,version,prompt,state,created,result,session,"
-                + "updated) VALUES($0,$1,$2,$3,$4,$5,'queued',$6,NULL,$7,$6)",
+                + "updated,fingerprint) VALUES($0,$1,$2,$3,$4,$5,'queued',$6,NULL,$7,$6,$8)",
             id,
             owner,
             input.Key,
@@ -95,7 +73,8 @@ public sealed partial class RunStore
             input.Version,
             input.Prompt,
             Now(),
-            input.SessionId
+            input.SessionId,
+            input.Fingerprint
         );
         if (input.GrantId != null)
             BindGrant(input, id);
@@ -106,14 +85,14 @@ public sealed partial class RunStore
         }
         if (input.SessionId != null)
             checkouts.Request(id, input.SessionId);
-        if (Catalog.DesignFor(input.Version) is { Data: { } data } graph)
+        if (Catalog.DesignFor(input.Version) is { Data: { } data })
         {
             foreach (
                 WorkflowVariable? variable in data.Variables.Where(
                     v =>
                     input.SessionId == null
                     && v.InitialValue.ValueKind != JsonValueKind.Undefined
-                    && (!graph.UsesExplicitScheduling || v.Scope == "session")
+                    && v.Scope == "session"
             ))
                 writer.Exec(
                     "INSERT OR IGNORE INTO block_values(run,name,value) VALUES($0,$1,$2)",
@@ -125,7 +104,6 @@ public sealed partial class RunStore
 
         if (Catalog.Access.For(owner) is { } grants)
             SaveScope(id, "", grants);
-        writer.Exec("INSERT INTO admissions VALUES($0,$1)", id, input.Fingerprint);
         SaveProviderSnapshot(id, owner);
         writer.Exec("INSERT INTO policies VALUES($0,$1)", id, Catalog.RunPolicyRevision);
         writer.Changed(id);
