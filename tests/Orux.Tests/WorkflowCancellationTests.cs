@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Orux.Core;
+using Orux.Workflows;
 using Xunit;
 
 namespace Orux.Tests;
@@ -121,11 +122,11 @@ public sealed class WorkflowCancellationTests
         WorkflowRow cancel = graph.Rows[1] with { Routes = [new("done", "Done", "question")] };
         graph = graph with { Rows = [graph.Entry, cancel, question, graph.Rows[2]] };
         Assert.Empty(graph.Check(catalog));
-        JsonNode body = JsonNode.Parse(graph.Native(catalog))!;
+        WorkflowRevision revision = WorkflowRevision.Read(WorkflowRevision.Create(graph, catalog));
+        JsonNode body = JsonNode.Parse(revision.Compile(catalog))!;
         JsonObject activity = body["root"]!["activities"]![2]!.AsObject();
         Assert.True(activity.Remove("operation"));
-        JsonElement changed = Json(body.ToJsonString());
-        Assert.Throws<InvalidDataException>(() => WorkflowDesign.Read(changed, catalog));
+        Assert.Throws<InvalidDataException>(() => revision.Verify(body.ToJsonString()));
     }
 
     /// <summary>Rejects invalid sources and cancellation on execution boundaries.</summary>
