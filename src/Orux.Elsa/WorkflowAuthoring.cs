@@ -15,29 +15,35 @@ public sealed partial class WorkflowLibrary
     private object? Projection(string? version) => catalog.DesignFor(version) is { } g ? g : null;
 
     private async Task<RunSession> TestSession(
-        WorkflowDesign model,
+        DefinitionFile file,
         string owner,
         string? workspace,
         string? environment = null
     )
     {
-        string version = await StageDraft(model);
-        return sessions.CreateSession(owner, model.Id, version, workspace, environment);
+        string version = await StageDraft(file);
+        return sessions.CreateSession(owner, file.Id, version, workspace, environment);
     }
 
-    private async Task<string> StageDraft(WorkflowDesign model)
+    private DefinitionFile PrepareDraft(WorkflowDesign model)
     {
+        string[] errors = model.Check(catalog);
+        if (errors.Length != 0)
+            throw new ApiError(422, string.Join("\n", errors));
         string body = model.Native(catalog);
         if (Encoding.UTF8.GetByteCount(body) > WorkflowDesign.DefinitionBytes)
             throw new ApiError(422, "definition_too_large");
-        string version = Hash(body);
-        Catalog.LoadedWorkflow prepared = await Prepare(body, version);
-        store.RecordDefinition(
-            new(model.Id, version, body, Path.Combine(location.Directory, model.Id + ".json")),
-            false
-        );
-        Remember(version, prepared, imported: true);
-        return version;
+        string path = store.Files().SingleOrDefault(f => f.Id == model.Id)?.Path
+            ?? Path.Combine(location.Directory, model.Id + ".json");
+        return new(model.Id, Hash(body), body, path);
+    }
+
+    private async Task<string> StageDraft(DefinitionFile file)
+    {
+        Catalog.LoadedWorkflow prepared = await Prepare(file.Body, file.Version);
+        store.RecordDefinition(file, false);
+        Remember(file.Version, prepared, imported: true);
+        return file.Version;
     }
 
     /// <summary>Performs a workflow library or authoring action for an owner.</summary>
@@ -73,7 +79,7 @@ public sealed partial class WorkflowLibrary
                 "bindings" or "contracts" => editor.Inspect(action, p, owner),
                 "list" => editor.List(owner, store, diagnostics),
                 "tool-test-session" => await TestSession(
-                    editor.ToolTest(p, owner),
+                    PrepareDraft(editor.ToolTest(p, owner)),
                     owner,
                     Fields.Text(p, "workspaceId", 64),
                     Fields.Text(p, "environmentId", 64)
@@ -191,58 +197,48 @@ public sealed partial class WorkflowLibrary
     {
         WorkflowDesign model = draft.Design.Deserialize<WorkflowDesign>(WorkflowDesign.Json)!;
         using IDisposable? publication = action == "publish" ? BeginPublication(catalog) : null;
-        string[] errors = model.Check(catalog);
         if (action == "check")
-            return new { errors };
+            return new { errors = model.Check(catalog) };
         if (action is not ("publish" or "try"))
             throw new ApiError(404, "unknown_action");
-        if (errors.Length != 0)
-            throw new ApiError(422, string.Join("\n", errors));
+        DefinitionFile file = PrepareDraft(model);
         if (action == "try")
             return await TestSession(
-                model,
+                file,
                 owner,
                 Fields.Text(p, "workspaceId", 64),
                 Fields.Text(p, "environmentId", 64)
             );
-        return await Publish(id, active, draft, model);
+        return await Publish(active, draft, file);
     }
 
     private async Task<WorkflowDraft> Publish(
-        string id,
         string? active,
         WorkflowDraft draft,
-        WorkflowDesign model,
+        DefinitionFile file,
         ManagedPublication? publication = null
     )
     {
-        string body = model.Native(catalog);
-        if (Encoding.UTF8.GetByteCount(body) > WorkflowDesign.DefinitionBytes)
-            throw new ApiError(422, "definition_too_large");
-        string version = Hash(body);
+        (string id, string version, string body, string path) = file;
         if (publication != null && version == active)
             throw new ApiError(409, "unchanged_workflow");
-        string path =
-            store.Files().SingleOrDefault(f => f.Id == id)?.Path
-            ?? Path.Combine(location.Directory, id + ".json");
-        var stored = new DefinitionFile(id, version, body, path);
         Catalog.LoadedWorkflow prepared = await Prepare(body, version);
         if (draft.Basis != active || invalidIds.Contains(id) || diagnostics.ContainsKey(path))
             throw new ApiError(409, "publication_conflict");
         WorkflowDraft published = await WriteDefinition(
-            stored,
+            file,
             active,
             replace =>
             {
                 if (publication != null)
                     return ((IManagedPublications)store).Publish(
-                        stored,
+                        file,
                         draft,
                         publication,
                         replace
                     );
                 replace();
-                return store.PublishDraft(stored, draft);
+                return store.PublishDraft(file, draft);
             }
         );
         Remember(version, prepared, imported: true);
@@ -495,9 +491,6 @@ file sealed class WorkflowEditor(Catalog catalog)
             Data: new(2, []),
             Scheduling: "explicit"
         );
-        string[] issues = graph.Check(catalog);
-        if (issues.Length != 0)
-            throw new ApiError(422, string.Join("\n", issues));
         return graph;
     }
 

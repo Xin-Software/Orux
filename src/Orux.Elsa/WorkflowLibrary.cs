@@ -119,9 +119,7 @@ public sealed partial class WorkflowLibrary(
         try
         {
             WorkflowDesign? model = draft.Design.Deserialize<WorkflowDesign>(WorkflowDesign.Json);
-            return model != null && model.Check(catalog).Length == 0 && Hash(
-                model.Native(catalog)
-            ) == version;
+            return model != null && PrepareDraft(model).Version == version;
         }
         catch (Exception e) when (DefinitionError(e))
         {
