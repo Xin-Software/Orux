@@ -27,7 +27,7 @@ internal sealed partial class SqliteWorkflowDefinitions(
         lock (writer.Sync)
             return writer.Rows(
                 "SELECT version FROM workflow_revisions WHERE CASE WHEN json_valid(body) " +
-                "THEN json_type(body,'$.customProperties.oruxCallable') END = 'object'",
+                "THEN json_type(body,'$.design.callable') END = 'object'",
                 r => r.GetString(
                 0
             )
@@ -88,21 +88,6 @@ internal sealed partial class SqliteWorkflowDefinitions(
             );
         }
         return 0;
-    }
-
-    public JsonElement PublishedBody(string id, string version)
-    {
-        lock (writer.Sync)
-            return JsonSerializer.Deserialize<JsonElement>(
-                (string?)writer.Scalar(
-                "SELECT body FROM workflow_revisions WHERE id=$0 AND version=$1",
-                id,
-                version
-            ) ?? throw new ApiError(
-                404,
-                "unknown_revision"
-            )
-            );
     }
 
     public List<string> HistoryVersions(string id)
