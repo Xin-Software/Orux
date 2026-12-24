@@ -1,0 +1,22 @@
+name: Quick scripted checks
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install websocket-client==1.9.0
+      - run: bash .github/scripts/qualify-sandbox.sh
+      - run: ./scripts/qualify.sh quick

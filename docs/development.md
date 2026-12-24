@@ -52,7 +52,9 @@ Install `websocket-client` for Python integration tests. Select relevant checks 
 
 These checks use fixtures. Use live inference to assess model behaviour.
 Run only the relevant live scenarios. Keep the test conditions identical when comparing revisions.
-Skip Sandbox, packaging, installers and full qualification during these iterations.
+Use Host for individual command experiments.
+Run the [quick scripted suite](#choose-a-scripted-test-suite) to check a complete design change.
+Reserve packaging and installation tests for full qualification.
 Before merge or release, run `./scripts/qualify.sh` with the Linux Sandbox prerequisites.
 The script exercises both Host and Sandbox for learning, autonomous work and delayed learning.
 Run `bash .github/scripts/qualify-environments.sh` for registered environments and file access.
@@ -170,7 +172,30 @@ Keep the current harness in both builds. Rebuild the AI executable before testin
 Live trials record requested, repeated, extra and malformed shell proposals. They do not log command arguments.
 The scripted control still supplies the fixture commands. Each trial uses new workspace data.
 
-## Run the qualification suite
+## Choose a scripted test suite
+
+| When | Local command | GitHub Actions workflow |
+|---|---|---|
+| During design changes | `./scripts/qualify.sh quick` | **Quick scripted checks** |
+| After several iterations and before merging | `./scripts/qualify.sh full` | **Framework qualification** with `openai_model` set to `scripted` |
+
+Both suites use scripted inference. Neither needs an API key.
+Use a non-root Linux account with the Sandbox prerequisites to exercise both Host and Sandbox.
+Run lint separately for C# changes.
+
+**Quick** builds Debug and runs all .NET unit tests.
+It checks workflow publication and loops, brain activation, subject selection, dialogue, context management and checkpoint recovery.
+It checks memory relationships, Discovery and task effort.
+It runs the learning loop on both Host and Sandbox.
+Use focused tests from the table above for areas outside this selection.
+
+**Full** includes the quick scenarios, Release tests, pressure, restart, autonomous work, delayed learning, packaging and installation.
+The full GitHub workflow also checks Windows, Chromium, ARM64 packages and x86-64 operations.
+The operational checks include the 15-minute endurance test.
+For local endurance testing, run `./scripts/qualify.sh operational` after the full build.
+Running `./scripts/qualify.sh` without arguments still selects the full source suite.
+
+### Prepare a local run
 
 Install the exact Linux SDK in `global.json`, Python 3.12 and Node.js for Pyright. From a clean checkout:
 
@@ -181,7 +206,7 @@ python -m pip install websocket-client==1.9.0 uv==0.13.1
 ./scripts/qualify.sh
 ```
 
-CI runs the same script. It restores centrally pinned packages, builds Debug and Release, runs the .NET tests, qualifies Elsa persistence across three processes and exercises Microsoft Agent Framework with an offline provider. It then exercises both service profiles, workflow invocation and authoring, independent module activities and provider sessions, checks formatting and assembles the archives. Set `ORUX_NATIVE_SHELL_TEST=1` to require MXC execution on Linux. Run `bash .github/scripts/qualify-environments.sh` for isolation and recovery checks.
+The full workflow runs the same script. It restores centrally pinned packages, builds Debug and Release, runs the .NET tests, qualifies Elsa persistence across three processes and exercises Microsoft Agent Framework with an offline provider. It then exercises both service profiles, workflow invocation and authoring, independent module activities and provider sessions, checks formatting and assembles the archives. Set `ORUX_NATIVE_SHELL_TEST=1` to require MXC execution on Linux. Run `bash .github/scripts/qualify-environments.sh` for isolation and recovery checks.
 
 Run `python3 tests/subject_stage.py` to check template adoption and restoration on the current schema.
 Run `python3 tests/commitments.py` to check delayed work across active and retired subjects.
