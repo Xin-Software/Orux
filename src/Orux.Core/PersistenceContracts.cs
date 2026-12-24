@@ -188,9 +188,6 @@ public interface IWorkflowDefinitions
     /// <summary>Records a workflow file and its publication status.</summary>
     void RecordDefinition(DefinitionFile file, bool published);
 
-    /// <summary>Reads the published workflow body for the requested revision.</summary>
-    JsonElement PublishedBody(string id, string version);
-
     /// <summary>Lists the stored revisions of a workflow.</summary>
     List<string> HistoryVersions(string id);
 

@@ -1,0 +1,30 @@
+name: Current runtime checks
+on:
+  push:
+    branches: [evaluation/profiles-98bccfde6]
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [host, sandbox]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - if: matrix.profile == 'sandbox'
+        run: bash .github/scripts/qualify-sandbox.sh
+      - run: |
+          python -m pip install websocket-client==1.9.0
+          dotnet build src/Orux.AI
+      - run: python tests/learning_loop.py --profile ${{ matrix.profile }}
+      - if: always()
+        run: python tests/autonomous.py --profile ${{ matrix.profile }}
+      - if: always()
+        run: python tests/delayed_learning.py --profile ${{ matrix.profile }}

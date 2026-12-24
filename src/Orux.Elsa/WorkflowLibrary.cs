@@ -52,16 +52,11 @@ public sealed partial class WorkflowLibrary(
                     throw new InvalidDataException(
                     $"Invalid built-in {name}: {string.Join("; ", errors)}"
                 );
-                string body = design.Native(catalog);
-                using var native = JsonDocument.Parse(body);
+                string body = WorkflowRevision.Create(design, catalog);
+                string native = WorkflowRevision.Read(body).Compile(catalog);
                 catalog.BuiltinDefinitions.Add(
                     version,
-                    new(
-                    name,
-                    body,
-                    design,
-                    Contract(native.RootElement, version)
-                )
+                    new(name, native, design, Contract(design, version))
                 );
                 if (store.RevisionBody(version) is { } previous && previous != body)
                     throw new InvalidDataException(
@@ -69,7 +64,7 @@ public sealed partial class WorkflowLibrary(
                             + "Reset development state or restore its original definition."
                     );
                 store.RecordDefinition(new(name, version, body, file), false);
-                await new WorkflowImporter(scopes).Import(body, version);
+                await new WorkflowImporter(scopes).Import(native, version);
             }
         EnsureDirectory(location);
         catalog.LoadRevision = LoadRevision;
@@ -193,8 +188,8 @@ public sealed partial class WorkflowLibrary(
         ))
             try
             {
-                using var document = JsonDocument.Parse(list[0].Body);
-                if (Contract(document.RootElement, list[0].Version) is { } contract)
+                WorkflowDesign design = WorkflowRevision.Read(list[0].Body).Design;
+                if (Contract(design, list[0].Version) is { } contract)
                     candidates[list[0].Version] = contract;
             }
             catch (Exception e) when (DefinitionError(e)) { errors[list[0].Path] = e.Message; }
@@ -338,8 +333,8 @@ internal static class WorkflowDefinitionFiles
                 string body = new UTF8Encoding(false, true).GetString(bytes);
                 using var doc = JsonDocument.Parse(body);
                 string id =
-                    Fields.Text(doc.RootElement, "definitionId", 64)
-                    ?? throw new InvalidDataException("Missing definitionId.");
+                    Fields.Text(doc.RootElement.GetProperty("design"), "id", 64)
+                    ?? throw new InvalidDataException("Missing workflow ID.");
                 if (!entries.TryGetValue(id, out List<DefinitionFile>? list))
                     entries[id] = list = [];
                 list.Add(new(id, Hash(body), body, path));
