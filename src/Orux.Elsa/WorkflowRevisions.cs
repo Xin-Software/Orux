@@ -1,6 +1,5 @@
 using static Orux.Workflows.WorkflowDefinitionFiles;
 using Orux.Core;
-using System.Text.Json;
 
 namespace Orux.Workflows;
 
@@ -20,8 +19,7 @@ public sealed partial class WorkflowLibrary
             return null;
         try
         {
-            using var document = JsonDocument.Parse(body);
-            return Contract(document.RootElement, version);
+            return Contract(WorkflowRevision.Read(body).Design, version);
         }
         catch (Exception e) when (DefinitionError(e))
         {
@@ -29,11 +27,11 @@ public sealed partial class WorkflowLibrary
         }
     }
 
-    private CallableWorkflow? Contract(JsonElement definition, string version)
+    private CallableWorkflow? Contract(WorkflowDesign definition, string version)
     {
-        if (WorkflowDesign.ReadContract(definition) is not { } contract)
+        if (definition.Callable is not { } contract)
             return null;
-        string id = Fields.Text(definition, "definitionId", 64)!;
+        string id = definition.Id;
         var item = new CallableWorkflow(
             id,
             id,
@@ -90,28 +88,18 @@ public sealed partial class WorkflowLibrary
     {
         if (version != Hash(body))
             throw new InvalidDataException("Workflow version fingerprint mismatch.");
-        using var doc = JsonDocument.Parse(body);
-        JsonElement def = doc.RootElement;
-        string? id = Fields.Text(def, "definitionId", 64);
-        if (!WorkflowDesign.Identifier(id))
-            throw new InvalidDataException("Invalid workflow ID.");
-        JsonElement root = def.GetProperty("root");
-        if (root.GetProperty("type").GetString() != "Elsa.Flowchart")
-            throw new InvalidDataException(
-                "Only typed workflow definitions are supported. "
-                    + "Recreate obsolete development definitions."
-            );
-        WorkflowDesign graph = WorkflowDesign.Read(def, catalog);
+        WorkflowRevision revision = WorkflowRevision.Read(body);
+        WorkflowDesign graph = revision.Design;
         string[] errors = graph.Check(catalog);
         if (errors.Length > 0)
             throw new InvalidDataException(string.Join("\n", errors));
-        return new(id!, body, graph, Contract(def, version));
+        return new(graph.Id, revision.Compile(catalog), graph, Contract(graph, version));
     }
 
     private async Task<Catalog.LoadedWorkflow> Prepare(string body, string version)
     {
         Catalog.LoadedWorkflow loaded = Parse(body, version);
-        await new WorkflowImporter(scopes).Import(body, version);
+        await new WorkflowImporter(scopes).Import(loaded.NativeJson, version);
         return loaded;
     }
 
@@ -137,7 +125,7 @@ public sealed partial class WorkflowLibrary
             Catalog.LoadedWorkflow loaded = catalog.Revision(
                 version
             ) ?? throw new InvalidDataException("Pinned workflow unavailable.");
-            await new WorkflowImporter(scopes).Import(loaded.Body, version);
+            await new WorkflowImporter(scopes).Import(loaded.NativeJson, version);
             Remember(version, loaded, imported: true);
         }
         finally { changes.Release(); }

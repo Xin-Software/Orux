@@ -24,6 +24,13 @@ Unknown schema keywords are errors. Patterns, formats, arbitrary unions, recursi
 
 Assignment is directional. The source schema must guarantee the destination's required fields, type, bounds and nullability. An integer can widen to a number. An open object cannot satisfy a closed destination. An explicit conversion can check a value at runtime when the editor cannot establish compatibility in advance.
 
+## Published revisions
+
+Orux stores the resolved design and an execution fingerprint in each published JSON file.
+Edit a draft and publish it to change a workflow.
+Orux compiles the pinned design for Elsa and checks the fingerprint before import.
+Use `workflow/manage/revision` to inspect the design and generated Elsa definition.
+
 ## Activity settings
 
 For **Load Text** and **Load Skill**, omit `fileSource` to use the input directly.

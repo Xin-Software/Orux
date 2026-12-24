@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Orux.Core;
+using Orux.Workflows;
 using Xunit;
 
 namespace Orux.Tests;
@@ -190,7 +191,9 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
         WorkflowDesign graph = Parallel();
         Catalog catalog = Catalog();
         Assert.Empty(graph.Check(catalog));
-        JsonNode body = JsonNode.Parse(graph.Native(catalog))!;
+        WorkflowRevision revision = WorkflowRevision.Read(WorkflowRevision.Create(graph, catalog));
+        JsonNode body = JsonNode.Parse(revision.Compile(catalog))!;
+        revision.Verify(WorkflowCompiler.Render(body));
         JsonArray nodes = body["root"]!["activities"]!.AsArray();
         Assert.Equal(
             "Merge",
@@ -216,18 +219,11 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             "mergeMode"
         ]!.GetValue<string>()
         );
-        WorkflowDesign restored = WorkflowDesign.Read(Json(body.ToJsonString()), catalog);
+        WorkflowDesign restored = revision.Design;
         Assert.True(restored.UsesExplicitScheduling);
         Assert.Empty(restored.Check(catalog));
         nodes.Single(n => (string?)n!["id"] == "join")!["customProperties"]!["mergeMode"] = "Race";
-        Assert.Throws<InvalidDataException>(
-            () => WorkflowDesign.Read(
-            Json(
-            body.ToJsonString()
-        ),
-            catalog
-        )
-        );
+        Assert.Throws<InvalidDataException>(() => revision.Verify(WorkflowCompiler.Render(body)));
     }
 
     /// <summary>Requires a merge when mutually exclusive outcomes lead to a strict join.</summary>
@@ -613,8 +609,10 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
         Assert.Equal("close", flow.Derived["inner"].To);
         Assert.Equal("join", flow.Derived["fork"].To);
         Assert.Empty(flow.Derived["fork"].Grants!);
-        JsonNode native = JsonNode.Parse(graph.Native(catalog))!;
-        WorkflowDesign restored = WorkflowDesign.Read(Json(native.ToJsonString()), catalog);
+        WorkflowRevision revision = WorkflowRevision.Read(WorkflowRevision.Create(graph, catalog));
+        JsonNode native = JsonNode.Parse(revision.Compile(catalog))!;
+        revision.Verify(WorkflowCompiler.Render(native));
+        WorkflowDesign restored = revision.Design;
         Assert.All(
             restored.Rows,
             row => Assert.DoesNotContain(
@@ -622,36 +620,17 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             route => route.Id == "operational"
         )
         );
-        JsonNode? connection = native[
-            "root"
-        ]![
-            "connections"
-        ]!.AsArray().First(
-            edge => (string?)edge![
-            "source"
-        ]![
-            "port"
-        ] == "operational"
+        JsonArray connections = native["root"]!["connections"]!.AsArray();
+        JsonNode? connection = connections.First(
+            edge => (string?)edge!["source"]!["port"] == "operational"
         );
-        native["root"]!["connections"]!.AsArray().Remove(connection);
-        Assert.Throws<InvalidDataException>(
-            () => WorkflowDesign.Read(
-            Json(
-            native.ToJsonString()
-        ),
-            catalog
-        )
-        );
-        native["root"]!["connections"]!.AsArray().Add(connection);
+        int index = connections.IndexOf(connection);
+        connections.RemoveAt(index);
+        Assert.Throws<InvalidDataException>(() => revision.Verify(WorkflowCompiler.Render(native)));
+        connections.Insert(index, connection);
+        revision.Verify(WorkflowCompiler.Render(native));
         connection!["target"]!["activity"] = "left";
-        Assert.Throws<InvalidDataException>(
-            () => WorkflowDesign.Read(
-            Json(
-            native.ToJsonString()
-        ),
-            catalog
-        )
-        );
+        Assert.Throws<InvalidDataException>(() => revision.Verify(WorkflowCompiler.Render(native)));
     }
 
     /// <summary>Rejects recovery that assumes another join input succeeded.</summary>
