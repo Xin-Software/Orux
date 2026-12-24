@@ -9,7 +9,7 @@ public sealed class Catalog
 {
     internal sealed record LoadedWorkflow(
         string Id,
-        string Body,
+        string NativeJson,
         WorkflowDesign? Design,
         CallableWorkflow? Contract
     );

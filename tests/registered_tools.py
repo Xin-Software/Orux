@@ -88,7 +88,7 @@ def exercise(directory, live_model=None, simulator=None):
     host = ROOT / "tests/qualification/ModuleAuthoring/bin/Debug/net11.0/ModuleAuthoring"
     env = {k: os.environ[k] for k in ("PATH", "HOME", "DOTNET_ROOT") if k in os.environ}
     env.update(
-        ORUX_TEST_TOOLS="1", ORUX_STATE=str(directory / "state"), XDG_CONFIG_HOME=str(directory / "config"), ORUX_PROVIDER="fixture"
+        ORUX_TEST_TOOLS="1", ORUX_STATE=str(directory / "state"), XDG_CONFIG_HOME=str(directory / "config")
     )
 
     def admin(*args):
@@ -98,6 +98,7 @@ def exercise(directory, live_model=None, simulator=None):
     native = os.getenv("ORUX_NATIVE_SHELL_TEST") == "1"
     config = directory / "config/orux/config.toml"
     with config.open("a") as file:
+        file.write('\n[modules.test_tools]\nprovider="fixture"\n')
         file.write(
             f'\n[providers.local]\ntype="ollama"\nbase_url="http://127.0.0.1:{11434 if live_model else simulator.server_port}"\n'
         )

@@ -15,13 +15,15 @@ from pathlib import Path
 import websocket
 from brain_management import git
 from grants import http
+from installed_model import installed_model, provider_config
 from registered_tools import HOST, open_service, request
 from workflow_invocation import ROOT, caller, finish, publish, ref, ret, route, row, typed_graph
+
 
 home, project = map(Path, sys.argv[1:3])
 if len(sys.argv) == 4:
     HOST = Path(sys.argv[3]).resolve()
-with tempfile.TemporaryDirectory() as temp:
+with tempfile.TemporaryDirectory() as temp, installed_model() as model:
     root = Path(temp)
     env = {
         **os.environ,
@@ -29,7 +31,6 @@ with tempfile.TemporaryDirectory() as temp:
         "XDG_CONFIG_HOME": str(root / "config"),
         "ORUX_TOKEN": secrets.token_hex(32),
         "ORUX_CAPTURE_EVIDENCE": "false",
-        "ORUX_PROVIDER": "fixture",
         "TEST_SECRET": "private",
     }
 
@@ -38,7 +39,7 @@ with tempfile.TemporaryDirectory() as temp:
 
     admin("setup", "--non-interactive")
     config_path = root / "config/orux/config.toml"
-    settings = config_path.read_text()
+    settings = config_path.read_text() + provider_config(model)
 
     def configure(grants, *, shell_approval=False):
         text = settings + "\n[access]\ngrants=" + json.dumps(grants) + "\n"
@@ -47,7 +48,7 @@ with tempfile.TemporaryDirectory() as temp:
         config_path.write_text(text)
 
     shell_grants = [
-        "workflow/shell-agent", "model/default", "tool/shell", "workspace/code",
+        "workflow/shell-agent", "provider/simulator", "tool/shell", "workspace/code",
         "workspace-write/code", "environment/dev", "tool/workspace_read",
         "tool/workspace_patch", "tool/attempt_write", "tool/pause",
     ]
@@ -481,7 +482,7 @@ cat /etc/resolv.conf"""
     for definition in definitions:
         save(definition)
     save(dict(calculate, name="unassigned"))
-    grants = ["environment/dev", "model/default", "workflow/print-agent", "workflow/measure"]
+    grants = ["environment/dev", "provider/simulator", "workflow/print-agent", "workflow/measure"]
     grants.extend("tool/" + item["name"] for item in definitions)
     grants.extend(["workflow/measure-agent", "workflow/recover-output", "environment/isolated"])
     configure(grants)
@@ -581,8 +582,9 @@ cat /etc/resolv.conf"""
             ("measure-agent", "calculate", {"text": literal}, "count", len(literal)),
         ]:
             design["id"] = key
+            design["rows"][1].update(provider="simulator", model="check")
             design["rows"][1]["tools"] = [name]
-            design["callable"]["grants"] = ["environment/dev", "model/default", "tool/" + name]
+            design["callable"]["grants"] = ["environment/dev", "provider/simulator", "tool/" + name]
             rev = rpc("workflow/manage/save", id=key, revision=0, design=design)["revision"]
             rpc("workflow/manage/publish", id=key, revision=rev)
             agent = rpc("session/start", workflow=key, environmentId="dev")["sessionId"]
@@ -740,12 +742,13 @@ exit 7""",
             ).read_text()
         )
         design["callable"]["grants"] = [
-            "model/default",
+            "provider/simulator",
             "environment/dev",
             "workspace/code",
             "workspace-write/code",
             "tool/shell",
         ]
+        design["rows"][1].update(provider="simulator", model="check")
         key = design["id"]
         rev = rpc("workflow/manage/save", id=key, revision=0, design=design)["revision"]
         assert not rpc("workflow/manage/check", id=key, revision=rev)["errors"]
@@ -895,6 +898,7 @@ git rev-parse HEAD > committed"""
             .read_text()
             .replace("workflow:shell-agent@REVISION", binding)
         )
+        coordinator["rows"][1].update(provider="simulator", model="check")
         publish(rpc, coordinator)
         team = rpc("session/start", workflow="coordinator", environmentId="dev")[
             "sessionId"

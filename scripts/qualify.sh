@@ -6,15 +6,38 @@ if [[ $# != 0 ]]; then
 fi
 ./scripts/qualify-frameworks.sh
 ./scripts/test-services.sh
-for suite in brain callable_brain brain_context task_effort discovery explore brain_resources weekly operating personal_learning brain_profiles brain_recovery experience forecast_reviews decisions cognition recall procedures delegate_workflow attention commitments learning brain_management publication grants documents operator_memory workflow_context context_capacity context_faults workflow_invocation session_contexts session_recovery workflow_authoring workflow_outcomes workflow_templates workflow_builtins workflow_receipts workflow_scheduling workflow_construction workflow_native_memory workflow_cancellation workflow_operational workflow_background execution_records execution_record_notifications workflow_loops openai_session_smoke; do
+suites=(
+    brain callable_brain brain_context brain_sections subject_stage dialogue dialogue_attention
+    dialogue_recall conversation_blocks checkpoint_recovery cache_boundaries memory_graph
+    discovery_graph task_effort discovery explore brain_resources weekly operating
+    personal_learning brain_profiles brain_recovery experience forecast_reviews decisions
+    cognition recall procedures delegate_workflow attention commitments learning
+    brain_management publication grants documents operator_memory workflow_context
+    context_capacity context_faults workflow_invocation session_contexts session_recovery
+    workflow_authoring workflow_outcomes workflow_templates workflow_builtins workflow_receipts
+    workflow_scheduling workflow_construction workflow_native_memory workflow_cancellation
+    workflow_operational workflow_background execution_records execution_record_notifications
+    workflow_loops openai_session_smoke
+)
+for suite in "${suites[@]}"; do
     python3 "tests/$suite.py"
 done
 if [[ "$(uname -s)" == Linux && "$EUID" != 0 ]]; then
     python3 tests/execution_pressure.py
     python3 tests/effort_checks.py
-    python3 tests/learning_loop.py --profile host
-    python3 tests/autonomous.py --profile host
-    python3 tests/delayed_learning.py --profile host
+    python3 tests/estimation_checks.py
+    (
+        script="$PWD/tests/developer_continuity.py"
+        results=$(mktemp -d)
+        trap 'rm -rf -- "$results"' EXIT
+        cd "$results"
+        python3 "$script"
+    )
+    for profile in host sandbox; do
+        python3 tests/learning_loop.py --profile "$profile"
+        python3 tests/autonomous.py --profile "$profile"
+        python3 tests/delayed_learning.py --profile "$profile"
+    done
 fi
 python3 tests/brain_evaluation.py --scripted
 python3 tests/qualification/ModuleAuthoring/verify.py

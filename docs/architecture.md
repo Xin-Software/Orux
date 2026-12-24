@@ -137,7 +137,12 @@ Only the explicit typed workflow representation is accepted for publication. Wor
 
 An Agent awaiting workflow tools persists its in-progress framework session with its Elsa bookmark. Exact callable revisions, authority and original tool-call identifiers survive recovery. Workflow history consists of completed turns; provider and model selection belongs to individual activities.
 
-Published bodies and historical pins live in SQLite. A host retains the installed capability metadata, the active workflow-to-version map and a bounded FIFO of validated revisions. An evicted pin is retrieved by exact content hash. Eviction performs no database writes. Active callable discovery and exact historical binding resolution both pass through the resource and publication checks at invocation. Custom implementations of the definition store must support exact-version body and publication lookups and lightweight active-file references.
+Orux stores each pinned design and its execution fingerprint in SQLite and the published JSON file.
+The revision ID identifies that complete document. Elsa compiles the design into a native flowchart.
+Orux verifies the generated flowchart against its pinned fingerprint before import.
+The revision inspection command returns the design and the generated flowchart.
+
+Historical pins live in SQLite. A host retains the installed capability metadata, the active workflow-to-version map and a bounded FIFO of validated revisions. An evicted pin is retrieved by exact content hash. Eviction performs no database writes. Active callable discovery and exact historical binding resolution both pass through the resource and publication checks at invocation. Custom implementations of the definition store must support exact-version body and publication lookups and lightweight active-file references.
 
 Extensions built against the earlier inference provider interface must implement `Prepare(ModelConfig)` and rebuild. This validates the configuration and returns a client factory and revision suffix for the configured alias. Resource discovery uses validated metadata. The first authorised use constructs the client once, concurrent calls share it, and host shutdown disposes it. A construction failure remains scoped to that alias until restart. HTTP request failures on an initialised client retain the ordinary per-request handling.
 
