@@ -57,6 +57,33 @@ Before merge or release, run `./scripts/qualify.sh` with the Linux Sandbox prere
 The script exercises both Host and Sandbox for learning, autonomous work and delayed learning.
 Run `bash .github/scripts/qualify-environments.sh` for registered environments and file access.
 
+### Qualify Host and Sandbox with OpenAI
+
+The **Framework qualification** workflow defaults to scripted tests.
+Scheduled runs and release checks never request a live model.
+For a paid run, use **Run workflow** on a trusted revision.
+Choose `gpt-6-luna` or `gpt-6-sol` for `openai_model`.
+Set the Actions secret `ORUX_TESTING_OPENAI_KEY` before you start.
+
+After scripted qualification passes, the workflow runs each scenario once on Host and once on MXC Sandbox.
+Each selection starts 12 trials. Each trial can make multiple paid requests, including control requests.
+
+| Scenario | Behaviour under test |
+|---|---|
+| Learning loop | Predict a result, correct a failed command and revise the lesson after a change. |
+| Autonomous work | Choose tools and apply earlier evidence without explicit recall instructions. |
+| Delayed learning | Process the lesson through Discovery and verify later use. |
+| Application | Use an existing procedure when the task matches. |
+| Formation | Create a procedure from experience. |
+| Adaptation | Revise the procedure after the installation changes. |
+
+Only the Python evaluator receives the OpenAI key. It relays synthetic tasks to OpenAI.
+The Host shell uses the separate `developer` account. Sandbox uses MXC isolation.
+A missing key fails the live run. The evaluator never substitutes a scripted answer for a failed provider request.
+Each job retains a JSON report for seven days. Review failures by scenario and profile.
+The learning loop, autonomous work and delayed learning jobs retain only selected result fields.
+Model choices can vary between trials. Use the scripted suite to reproduce runtime failures.
+
 ### Compare subject inference before reasoning
 
 The [callable brain](../src/Orux.Hosting/DefaultBrain.json) includes strict subject inference by default.
@@ -432,6 +459,9 @@ The image build requires package downloads.
 The test disables networking before it checks separate service and execution accounts.
 
 For live judgement, supply `ORUX_TESTING_OPENAI_KEY` as above.
+Use the workflow for a dedicated Host account.
+It sets `ORUX_TEST_DEDICATED_HOST=1` after preparing the runner for separate execution.
+Local Host commands use the current account. Use a disposable machine without access to private data.
 Run `python3 tests/autonomous.py --live` to test the supplied coordinator with three trials per profile.
 The agent receives a package job and the permitted command syntax.
 The test supplies no preferred cognitive sequence.
@@ -531,7 +561,7 @@ The clean control always uses the same configuration as its matching trial.
 A single run per condition cannot estimate model variability.
 The harness uses the original simulator window and a 64-request hourly Discovery throttle.
 Inspect `capacity` for unfinished work. A throttle does not establish a learning failure.
-Both layers use gpt-6-luna with low effort, 768 completion tokens and provider-default temperature.
+Both layers default to gpt-6-luna with low effort, 768 completion tokens and provider-default temperature.
 Keep the synthetic JSON traces private. They include public tool arguments.
 Check the first failed stage before interpreting a result.
 A foreground write prevents isolation of delayed learning. A successful retry does not establish first-attempt use.
