@@ -62,6 +62,46 @@ public sealed partial class Execution
         return await client.ExportStateAsync(stoppingToken);
     }
 
+    /// <summary>Checks independent terminal evidence without replaying a run.</summary>
+    public async Task ReconcileTerminal(
+        Run run,
+        IWorkflowInstanceStore instances,
+        IWorkflowRuntime runtime,
+        CancellationToken cancellationToken
+    )
+    {
+        if (store.Ambiguous(run.RunId) || !store.PolicyCurrent(run))
+            throw new ApiError(409, "independent_evidence_required");
+        WorkflowState state = await LoadState(run, instances, runtime, cancellationToken)
+            ?? throw new ApiError(409, "independent_evidence_required");
+        if (state.DefinitionVersionId != run.WorkflowVersion)
+            throw new ApiError(409, "version_mismatch");
+        if (state.SubStatus == WorkflowSubStatus.Cancelled)
+            store.Observe(run, "cancelled");
+        else if (state.SubStatus == WorkflowSubStatus.Faulted)
+            store.Observe(run, "failed");
+        else if (!ObserveResult(run, state, manual: true))
+            throw new ApiError(409, "independent_evidence_required");
+    }
+
+    private bool ObserveResult(Run run, WorkflowState state, bool manual)
+    {
+        if (state.SubStatus != WorkflowSubStatus.Finished
+            || state.DefinitionVersionId != run.WorkflowVersion
+            || state.Output.ContainsKey("operation")
+            || !state.Output.TryGetValue("result", out object? output))
+            return false;
+        // A lost checkpoint cannot advance a session revision.
+        if (run.SessionId != null)
+        {
+            if (manual)
+                throw new ApiError(409, "session_recovery_required");
+            return false;
+        }
+        store.Observe(run, "completed", JsonSerializer.SerializeToElement(output));
+        return true;
+    }
+
     private async Task<bool> RecoverBackground(
         Run run,
         WorkflowState state,
@@ -117,16 +157,8 @@ public sealed partial class Execution
             ObserveOperation(run, terminal);
             return true;
         }
-        if (!store.PolicyCurrent(run) || store.Ambiguous(run.RunId) || run.SessionId != null)
-            return false;
-        if (state.DefinitionVersionId == run.WorkflowVersion
-            && state.SubStatus == WorkflowSubStatus.Finished
-            && state.Output.TryGetValue("result", out object? output))
-        {
-            store.Observe(run, "completed", JsonSerializer.SerializeToElement(output));
-            return true;
-        }
-        return false;
+        return store.PolicyCurrent(run) && !store.Ambiguous(run.RunId)
+            && ObserveResult(run, state, manual: false);
     }
 
     private bool RecoverSuspended(Run run, WorkflowState state)
