@@ -666,7 +666,7 @@ file sealed class RpcSession(
             case "run/submit":
                 try
                 {
-                    return db.Admit(Owner, GrantAccess.SubmissionFor(ctx, p, null, fallback, db));
+                    return ExecutionRoutes.Submit(ctx, db, p, fallback);
                 }
                 catch (ApiError e)
                     when (GrantAccess.Id(ctx) == null && (e.Message == "workflow_required"

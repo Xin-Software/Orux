@@ -851,30 +851,22 @@ file static class ServiceRoutes
     }
 }
 
-file static class ExecutionRoutes
+internal static class ExecutionRoutes
 {
-    internal static void DispatchBrain(RunStore store)
+    internal static Run Submit(
+        HttpContext context,
+        IRunAdmission store,
+        JsonElement request,
+        string? fallback,
+        string? key = null
+    )
     {
-        Submission? input = null;
-        try
-        {
-            if (store.Catalog.Activities.ContainsKey("Managed Agent"))
-                input = store.NextBrainActivation() ?? store.NextDiscovery();
-            if (input != null)
-                store.Admit(Protocol.Owner, input);
-        }
-        catch (ApiError error) when (error.Message is "brain_changed" or "capacity")
-        {
-            // The next poll rechecks the current configuration and available capacity.
-        }
-        catch (ApiError error)
-        {
-            if (input?.BrainEvent is string id && RunStore.IsDiscovery(id))
-                store.FailDiscovery(id, error.Message);
-            else
-                store.RejectBrainEvent(input?.BrainEvent, error.Message);
-        }
+        Submission submission = GrantAccess.SubmissionFor(context, request, key, fallback, store);
+        return store.Admit(Protocol.Owner, submission);
     }
+
+    internal static void DispatchBrain(RunStore store) =>
+        store.AdvanceBrain(input => store.Admit(Protocol.Owner, input));
 
     internal static void MapRecords(WebApplication app)
     {
@@ -957,15 +949,12 @@ file static class ExecutionRoutes
                     ctx.Request.Body,
                     cancellationToken: ctx.RequestAborted
                 );
-                Run run = db.Admit(
-                    Protocol.Owner,
-                    GrantAccess.SubmissionFor(
-                        ctx,
-                        body.RootElement,
-                        ctx.Request.Headers["Idempotency-Key"].FirstOrDefault(),
-                        fallback,
-                        db
-                    )
+                Run run = Submit(
+                    ctx,
+                    db,
+                    body.RootElement,
+                    fallback,
+                    ctx.Request.Headers["Idempotency-Key"].FirstOrDefault()
                 );
                 return Results.Accepted($"/v1/runs/{run.RunId}", run);
             }

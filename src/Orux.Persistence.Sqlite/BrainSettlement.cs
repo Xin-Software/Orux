@@ -215,7 +215,7 @@ public sealed partial class RunStore
             DateTimeOffset.UtcNow.AddSeconds(2).ToString("O")
         ) == 1;
 
-    internal void RejectBrainEvent(string? id, string reason, bool retry = true) =>
+    private void RejectBrainEvent(string? id, string reason, bool retry = true) =>
         writer.Write(
             () =>
             {
