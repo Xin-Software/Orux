@@ -30,7 +30,7 @@ public sealed partial class RunStore
         eventId.StartsWith('@') && eventId.IndexOf(' ') is > 0 and var end
             ? eventId[1..end] : null;
 
-    internal bool IsOperatorEvent(string eventId) => !eventId.Contains(' ');
+    internal static bool IsOperatorEvent(string eventId) => !eventId.Contains(' ');
 
     internal BrainReceipt ReceiveBrainMessage(BrainMessage message, string? grant = null)
     {
@@ -120,7 +120,30 @@ public sealed partial class RunStore
             max(priority,1),(seq-1)/4,priority,seq LIMIT 1
         """;
 
-    internal Submission? NextBrainActivation()
+    internal void AdvanceBrain(Action<Submission> admit)
+    {
+        Submission? input = null;
+        try
+        {
+            if (Catalog.Activities.ContainsKey("Managed Agent"))
+                input = NextBrainActivation() ?? NextDiscovery();
+            if (input != null)
+                admit(input);
+        }
+        catch (ApiError error) when (error.Message is "brain_changed" or "capacity")
+        {
+            // The next poll rechecks the current configuration and available capacity.
+        }
+        catch (ApiError error)
+        {
+            if (input?.BrainEvent is string id && IsDiscovery(id))
+                FailDiscovery(id, error.Message);
+            else
+                RejectBrainEvent(input?.BrainEvent, error.Message);
+        }
+    }
+
+    private Submission? NextBrainActivation()
     {
         lock (writer.Sync)
         {

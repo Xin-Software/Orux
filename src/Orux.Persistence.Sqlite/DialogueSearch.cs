@@ -43,7 +43,7 @@ public sealed partial class RunStore
         }
     );
 
-    private const string EligibleDialogue = """
+    internal const string EligibleDialogue = """
         d.thread=$0 AND d.route IS $1 AND b.state='handled'
         AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
         AND NOT EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND m.revision>1)
@@ -67,7 +67,7 @@ public sealed partial class RunStore
     {
         if (limit == 0 || !IsOperatorEvent(item.EventId))
             return [];
-        string? route = DialogueRoute(item.EventId);
+        string? route = Conversation.Route(item.EventId);
         string thread = item.ConversationId;
         bool exact = query.StartsWith("event:", StringComparison.Ordinal);
         List<Exchange> matches = DialogueSeeds(thread, route, query, limit, exact);

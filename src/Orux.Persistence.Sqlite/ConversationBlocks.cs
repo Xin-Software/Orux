@@ -2,10 +2,15 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class SqliteConversation(SqliteWriteContext writer, Catalog catalog)
 {
+    // Only an explicit route partitions dialogue. The current subject can change mid-turn.
+    internal string? Route(string eventId) => writer.Scalar(
+        "SELECT focus FROM focus_pins WHERE event=$0 AND routed=1",
+        eventId
+    ) as string;
     // Positions are immutable within a conversation and route. Never duplicate source text.
-    private void InitializeConversationBlocks() => writer.Write(
+    internal void Initialize() => writer.Write(
         () =>
         {
             if (writer.Scalar(
@@ -44,7 +49,7 @@ public sealed partial class RunStore
 
     private const int BlockSize = 4;
 
-    private bool ClosedBlock(string origin) => writer.Scalar(
+    internal bool ClosedBlock(string origin) => writer.Scalar(
         """
         SELECT 1 FROM dialogue_positions p JOIN dialogue_turns d USING(seq)
         WHERE d.event=$0 AND p.position % $1=0
@@ -66,13 +71,13 @@ public sealed partial class RunStore
             FROM dialogue_positions p JOIN dialogue_turns d USING(seq)
             JOIN brain_inbox b USING(event)
             WHERE p.thread=$0 AND p.route IS $1 AND p.position IN ($2,$3,$4,$5)
-                AND {EligibleDialogue}
+                AND {RunStore.EligibleDialogue}
             ORDER BY p.position
             """,
             r => new Extract(
                 r.GetString(0),
-                Excerpt(r.GetString(1), 96),
-                Excerpt(r.GetString(2), 64)
+                RunStore.Excerpt(r.GetString(1), 96),
+                RunStore.Excerpt(r.GetString(2), 64)
             ),
             thread,
             route,
@@ -83,7 +88,7 @@ public sealed partial class RunStore
         );
     }
 
-    private List<Extract>? DiscoveryBlock(BrainReceipt item)
+    internal object? DiscoveryBlock(BrainReceipt item)
     {
         var scope = writer.Rows(
             """
@@ -91,7 +96,12 @@ public sealed partial class RunStore
             JOIN dialogue_turns d ON d.event=i.origin JOIN dialogue_positions p USING(seq)
             WHERE i.run=$0 AND i.state='running' AND p.position % $1=0
             """,
-            r => new { Thread = r.GetString(0), Route = Text(r, 1), End = r.GetInt64(2) },
+            r => new
+            {
+                Thread = r.GetString(0),
+                Route = r.IsDBNull(1) ? null : r.GetString(1),
+                End = r.GetInt64(2),
+            },
             item.RunId,
             BlockSize
         ).SingleOrDefault();
@@ -99,12 +109,12 @@ public sealed partial class RunStore
             : ExtractBlock(scope.Thread, scope.Route, scope.End, BlockSize);
     }
 
-    internal object[] ConversationBlocks(BrainReceipt item, int recent)
+    internal object[] Blocks(BrainReceipt item, int recent)
     {
         lock (writer.Sync)
         {
             string thread = item.ConversationId;
-            string? route = DialogueRoute(item.EventId);
+            string? route = Route(item.EventId);
             long count = (long)writer.Scalar(
                 """
                 SELECT coalesce(max(position),0) FROM dialogue_positions
@@ -127,6 +137,43 @@ public sealed partial class RunStore
             }
             blocks.Reverse();
             return blocks.ToArray();
+        }
+    }
+
+    internal object[] RecentTurns(BrainReceipt item, int limit, int remaining)
+    {
+        lock (writer.Sync)
+        {
+            string? route = Route(item.EventId);
+            var turns = new List<object>();
+            foreach (var turn in writer.ReadRows(
+                $"""
+                WITH recent AS (
+                    SELECT * FROM dialogue_turns WHERE thread=$0 AND route IS $1
+                    ORDER BY seq DESC LIMIT $2
+                )
+                SELECT d.event,b.message,b.reply FROM recent d
+                JOIN brain_inbox b USING(event)
+                WHERE {RunStore.EligibleDialogue} ORDER BY d.seq DESC
+                """,
+                row => new
+                {
+                    eventId = row.GetString(0),
+                    message = row.GetString(1),
+                    reply = row.GetString(2),
+                },
+                item.ConversationId,
+                route,
+                limit
+            ))
+            {
+                remaining -= Capacity.SerializedSize(turn) + 1;
+                if (remaining < 0)
+                    break;
+                turns.Add(turn);
+            }
+            turns.Reverse();
+            return turns.ToArray();
         }
     }
 }

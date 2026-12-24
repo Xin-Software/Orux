@@ -198,7 +198,7 @@ internal sealed partial class RecordOperations(
 
     private string Catalogue(BrainReceipt item, BrainSettings settings)
     {
-        if (!store.IsOperatorEvent(item.EventId) || settings.HistoryLimit == 0)
+        if (!RunStore.IsOperatorEvent(item.EventId) || settings.HistoryLimit == 0)
             return "";
         if (store.HasExplicitRoute(item.EventId))
             return "";
@@ -321,7 +321,7 @@ internal sealed partial class RecordOperations(
             foreach (string key in evidence.Select(p => p.Key).Except(keep).ToArray())
                 evidence.Remove(key);
         }
-        else if (store.IsOperatorEvent(item.EventId))
+        else if (RunStore.IsOperatorEvent(item.EventId))
             evidence["procedures"] = JsonSerializer.SerializeToNode(
                 procedures.Available(item),
                 WorkflowDesign.Json

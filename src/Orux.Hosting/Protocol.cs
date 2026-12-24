@@ -162,6 +162,29 @@ public static class Protocol
         );
     }
 
+    internal static object SubmitOrSelect(
+        HttpContext ctx,
+        IRunAdmission db,
+        JsonElement request,
+        string? fallback
+    )
+    {
+        bool NeedsWorkflow() =>
+            fallback == null && db.Default(Owner) == null
+            && !request.TryGetProperty("sessionId", out _)
+            && !request.TryGetProperty("workflow", out _);
+        try
+        {
+            return ExecutionRoutes.Submit(ctx, db, request, fallback);
+        }
+        catch (ApiError error) when (GrantAccess.Id(ctx) == null
+            && (error.Message == "workflow_required"
+                || error.Message == "invalid_idempotency_key" && NeedsWorkflow()))
+        {
+            return new { selectionRequired = true, workflows = Workflows(db.Catalog) };
+        }
+    }
+
     /// <summary>Processes requests and subscriptions over a native WebSocket.</summary>
     public static async Task Socket(HttpContext ctx, RunStore db, string? fallback)
     {
@@ -664,21 +687,7 @@ file sealed class RpcSession(
         switch (method)
         {
             case "run/submit":
-                try
-                {
-                    return db.Admit(Owner, GrantAccess.SubmissionFor(ctx, p, null, fallback, db));
-                }
-                catch (ApiError e)
-                    when (GrantAccess.Id(ctx) == null && (e.Message == "workflow_required"
-                        || e.Message == "invalid_idempotency_key" && NeedsWorkflow(p))
-                    )
-                {
-                    return new
-                    {
-                        selectionRequired = true,
-                        workflows = Protocol.Workflows(db.Catalog),
-                    };
-                }
+                return SubmitOrSelect(ctx, db, p, fallback);
             case "run/list":
                 return db.List(Owner);
             case "run/get":
@@ -691,12 +700,6 @@ file sealed class RpcSession(
                 throw new RpcError(-32601, "method_not_found");
         }
     }
-
-    private bool NeedsWorkflow(JsonElement p) =>
-        fallback == null
-        && db.Default(Owner) == null
-        && !p.TryGetProperty("sessionId", out _)
-        && !p.TryGetProperty("workflow", out _);
 
     private object? InteractionRequest(string method, JsonElement p)
     {
