@@ -144,7 +144,7 @@ public sealed partial class RunStore
 
     private static bool DiscoveryActivity(WorkflowRow row)
     {
-        if (row.BrainShell || row.ChildSessions?.Count > 0 || row.FromFile)
+        if (row.BrainShell || row.ChildSessions?.Count > 0 || row.FileSource != null)
             return false;
         if (row.Kind == "Agent records")
             return row.Configuration?.TryGetValue("method", out JsonElement method) == true

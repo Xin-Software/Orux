@@ -687,7 +687,7 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
             ).ToArray();
         }
         if (CallableOutcomes(row) is { } outcomes)
-            return outcomes.Where(o => row.Kind != "Loop" || o.Id != row.RepeatOutcome)
+            return outcomes.Where(o => row.Kind != "Loop" || o.Id != row.Loop?.RepeatOutcome)
                 .Select(o => o with { Id = WorkflowOutcome.PortId(row.Id, o.Id) })
                 .ToArray();
         if (row.Kind == "Intelligent Dispatch")
@@ -1029,7 +1029,7 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
             out CallableWorkflow? target
         ))
             return ValueSchema.Compile(JsonSerializer.SerializeToElement(target.Input.Schema()));
-        if (row.Kind == "Load Skill" && row.FromFile)
+        if (row.Kind == "Load Skill" && row.FileSource != null)
             return Primitive("string");
         if (row.Kind == "Create Context" && ComposedContext(row.Value))
             return ValueSchema.Compile(ContextContract.ContextInput);

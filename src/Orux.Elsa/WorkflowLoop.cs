@@ -146,7 +146,7 @@ public sealed class LoopIterationBlock : WorkflowBlock
         else
         {
             JsonElement value = (JsonElement)target.DecodeResult(receipt.Outcome, receipt.Output!);
-            bool repeat = receipt.Outcome == row.RepeatOutcome;
+            bool repeat = receipt.Outcome == row.Loop!.RepeatOutcome;
             owner.SetProperty("loopContinue", repeat);
             if (repeat)
                 owner.SetProperty("loopInput", value.GetRawText());

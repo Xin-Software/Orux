@@ -76,7 +76,7 @@ public sealed class WorkflowLoopTests
                 "reference",
                 Source: "ports.entry.done"
             ),
-                RepeatOutcome: "repeat"
+                Loop: new("repeat")
             ),
             new(
                 "ret",
@@ -136,7 +136,7 @@ public sealed class WorkflowLoopTests
         WorkflowDesign missing = graph with
         {
             Rows = graph.Rows.Select(
-            r => r.Id == "loop" ? r with { RepeatOutcome = "unknown" } : r
+            r => r.Id == "loop" ? r with { Loop = new("unknown") } : r
         ).ToArray()
         };
         Assert.Contains(missing.Check(catalog), e => e.Contains("repeat outcome compatible"));

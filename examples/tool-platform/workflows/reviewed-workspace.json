@@ -60,7 +60,7 @@
       "tools": [
         "workflow:reviewed-workspace-iteration@SELECT-PUBLISHED-REVISION"
       ],
-      "repeatOutcome": "repeat",
+      "loop": { "repeatOutcome": "repeat" },
       "value": {
         "kind": "object",
         "properties": {

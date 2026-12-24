@@ -20,7 +20,7 @@ internal sealed record ManagedPublication(
     ];
 
     private static bool Transformation(WorkflowRow row) =>
-        row is { ContextWorkflow: null, ToolContract: null, FromFile: false }
+        row is { ContextWorkflow: null, ToolContract: null, FileSource: null }
         && row.Tools is null or []
         && Transformations.Contains(row.Kind);
 }

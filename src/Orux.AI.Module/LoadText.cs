@@ -16,10 +16,10 @@ public sealed class LoadText : DynamicModuleActivity
     )
     {
         WorkflowRow row = Row(context);
-        if (!row.FromFile)
+        if (row.FileSource == null)
             return (input, "done");
         Dictionary<string, string> files = await ReadFiles(context, input);
-        string text = string.Join(row.Separator ?? "\n\n", files.Values);
+        string text = string.Join(row.FileSource.Separator ?? "\n\n", files.Values);
         return (JsonSerializer.Serialize(text), "done");
     }
 
@@ -46,7 +46,7 @@ public sealed class LoadSkill : DynamicModuleActivity
         string input
     )
     {
-        SkillDefinition[] skills = Row(context).FromFile
+        SkillDefinition[] skills = Row(context).FileSource != null
             ? (await LoadText.ReadFiles(context, input)).Values.Select(Parse).ToArray()
             : [JsonSerializer.Deserialize<SkillDefinition>(input, WorkflowDesign.Json)!];
         SkillLoading.Validate(skills);

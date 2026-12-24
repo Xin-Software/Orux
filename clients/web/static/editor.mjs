@@ -1007,14 +1007,15 @@ export async function editor(root, base) {
     }
     if (typed && ["Load Text","Load Skill"].includes(r.kind)) {
       const skill = r.kind === "Load Skill";
-      field(panel, "Source", r.fromFile ? "file" : "direct", source => {
-        r.fromFile = source === "file";
+      field(panel, "Source", r.fileSource ? "file" : "direct", source => {
+        if (source === "file") r.fileSource = {};
+        else delete r.fileSource;
         if (skill) delete r.value;
         changed();
         paint();
         inspect();
       }, {options:[["Direct","direct"],["From file","file"]]});
-      if (skill && !r.fromFile) {
+      if (skill && !r.fileSource) {
         const value = r.value?.value || {};
         for (const [key, label, max] of [
           ["name","Skill name",64], ["description","Description",1024], ["instructions","Skill instructions"]
@@ -1025,13 +1026,13 @@ export async function editor(root, base) {
           }, {type:key === "instructions" ? "long" : "text", max});
         }
       } else {
-        const name = r.fromFile ? "File path or pattern" : "Text";
+        const name = r.fileSource ? "File path or pattern" : "Text";
         typedEditor().binding(panel, name, {type:"string"}, r.value || {kind:"template",value:""},
           v => set("value",v), r, inspect);
-        if (r.fromFile) {
+        if (r.fileSource) {
           panel.append(el("small", "Paths start in the session working directory. Use ** to search subdirectories."));
-          if (!skill) field(panel, "Separator", r.separator ?? "\n\n", v => {
-            r.separator = v;
+          if (!skill) field(panel, "Separator", r.fileSource.separator ?? "\n\n", v => {
+            r.fileSource.separator = v;
             changed();
           }, {type:"long", max:256});
         }
@@ -1348,7 +1349,7 @@ export async function editor(root, base) {
     }
     if (typed && r.kind === "Loop") {
       const body = catalog.callables?.[r.tools?.[0]];
-      field(panel, "Repeat outcome", r.repeatOutcome || "", value=>{set("repeatOutcome", value);inspect();},
+      field(panel, "Repeat outcome", r.loop?.repeatOutcome || "", value=>{set("loop", {repeatOutcome:value});inspect();},
         {options:[["Select a repeat outcome", ""],...(body?.outcomes || []).map(outcome=>[outcome.label,outcome.id])]});
       panel.append(el("p", "Elsa repeats the pinned body workflow. The repeat outcome supplies the next input. Other outcomes complete the Loop. Body variables and outputs are local to each iteration; carry state explicitly through the repeat value."));
     }
