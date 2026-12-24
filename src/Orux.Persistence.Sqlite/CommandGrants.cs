@@ -6,9 +6,7 @@ public sealed partial class RunStore : ICommandCredentials
 {
     private void BindCommand(string id, CommandBinding command)
     {
-        Resource? environment = Catalog.Resources.SingleOrDefault(
-            r => r.Type == "environment" && r.Id == command.EnvironmentId
-        );
+        Resource? environment = Catalog.Access.Find("environment", command.EnvironmentId);
         if (environment?.Capabilities is not EnvironmentPolicy { Provider: "mxc" }
             || Catalog.DesignFor(command.WorkflowVersion) == null)
             throw new ApiError(422, "invalid_command_grant");

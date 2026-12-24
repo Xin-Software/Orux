@@ -57,16 +57,14 @@ public sealed partial class RunStore
         }
         if (workspaceId != null)
         {
-            Resource environment =
-                Catalog
-                    .Discover(owner)
+            Resource workspace = Catalog.Discover(owner)
                 .SingleOrDefault(r => r.Type == "workspace" && r.Id == workspaceId)
                 ?? throw new ApiError(403, "workspace_unavailable");
             writer.Exec(
                 "INSERT INTO session_workspaces VALUES($0,$1,$2)",
                 id,
                 workspaceId,
-                environment.Revision
+                workspace.Revision
             );
         }
         return Session(owner, id);

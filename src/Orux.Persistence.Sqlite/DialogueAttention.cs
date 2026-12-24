@@ -54,7 +54,7 @@ public sealed partial class RunStore
             return null;
         lock (writer.Sync)
         {
-            string? route = HasExplicitRoute(item.EventId) ? RouteFocus(item).Item1 : null;
+            string? route = DialogueRoute(item.EventId);
             DialogueMatch? seed = ActivateDialogue(
                 item.ConversationId,
                 route,

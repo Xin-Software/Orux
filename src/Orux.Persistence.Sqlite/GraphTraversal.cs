@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
@@ -6,7 +8,7 @@ public sealed partial class RunStore
 
     private sealed record Neighbour(Exchange Turn, string Kind, string Origin);
 
-    private Exchange[] ExpandExchanges(
+    private List<Exchange> ExpandExchanges(
         string thread,
         string? route,
         List<Exchange> seeds,
@@ -14,28 +16,28 @@ public sealed partial class RunStore
     )
     {
         // Give a correction priority over a lexical echo. A second hop can revise it again.
-        var seen = seeds.ToDictionary(t => t.Sequence);
+        var matches = seeds.ToDictionary(t => t.Sequence);
+        var adjacent = new List<Exchange>();
         var priority = new List<Exchange>();
         foreach (Exchange seed in seeds)
         {
             List<Neighbour> next = Neighbours(thread, route, seed.Sequence);
             foreach (Neighbour n in next)
             {
+                adjacent.Add(n.Turn);
                 if (n.Kind != "supersedes")
                     continue;
                 Exchange newer = seed.Sequence > n.Turn.Sequence ? seed : n.Turn;
                 Exchange older = newer == seed ? n.Turn : seed;
                 Exchange latest = LatestCorrection(thread, route, newer);
-                priority.Add(seen.GetValueOrDefault(latest.Sequence, latest));
-                priority.Add(seen.GetValueOrDefault(older.Sequence, older));
-                priority.Add(seen.GetValueOrDefault(newer.Sequence, newer));
+                priority.Add(latest);
+                priority.Add(older);
+                priority.Add(newer);
             }
         }
-        IEnumerable<Exchange> adjacent = seeds.SelectMany(
-            t => Neighbours(thread, route, t.Sequence).Select(n => n.Turn)
-        );
         return priority.Concat(seeds.Take(1)).Concat(adjacent).Concat(seeds)
-            .DistinctBy(t => t.Sequence).Take(limit).ToArray();
+            .DistinctBy(t => t.Sequence).Take(limit)
+            .Select(t => matches.GetValueOrDefault(t.Sequence, t)).ToList();
     }
 
     private Exchange LatestCorrection(string thread, string? route, Exchange turn)
@@ -70,26 +72,26 @@ public sealed partial class RunStore
     private List<Relationship> ExchangeEdges(Exchange[] turns)
     {
         var edges = new List<Relationship>();
+        if (turns.Length == 0)
+            return edges;
+        // Both endpoints must be in the final evidence selection.
+        ILookup<string, Relationship> selected = writer.Rows(
+            """
+            WITH selected AS (SELECT value FROM json_each($0))
+            SELECT 'event:'||n.event,kind,'event:'||o.event,origin
+            FROM exchange_links l
+            JOIN dialogue_turns n ON n.seq=l.newer
+            JOIN dialogue_turns o ON o.seq=l.older
+            WHERE active AND newer IN selected AND older IN selected
+            ORDER BY newer,older,kind
+            """,
+            r => new Relationship(r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3)),
+            JsonSerializer.Serialize(turns.Select(t => t.Sequence))
+        ).ToLookup(edge => edge.From);
         foreach (Exchange turn in turns)
         {
             string id = "event:" + turn.EventId;
-            foreach (Exchange prior in turns.Where(t => t.Sequence < turn.Sequence))
-                edges.AddRange(
-                    writer.Rows(
-                        """
-                        SELECT kind,origin FROM exchange_links
-                        WHERE newer=$0 AND older=$1 AND active
-                        """,
-                        r => new Relationship(
-                            id,
-                            r.GetString(0),
-                            "event:" + prior.EventId,
-                            r.GetString(1)
-                        ),
-                        turn.Sequence,
-                        prior.Sequence
-                    )
-                );
+            edges.AddRange(selected[id]);
             edges.AddRange(SourceEdges(id, turn.EventId));
         }
         return edges;

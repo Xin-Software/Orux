@@ -238,7 +238,6 @@ public partial class WorkflowBlock
     /// <summary>The native activity that executes the block operation.</summary>
     [Port]
     public IActivity? Operation { get; set; }
-    internal WorkflowRow OperationRow(ActivityExecutionContext context) => Row(context);
 
     internal virtual async ValueTask<OperationOutput> ExecuteOperation(
         ActivityExecutionContext context,
