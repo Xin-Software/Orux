@@ -150,7 +150,8 @@ internal sealed class WorkflowRowValidation(
         CheckInvocation();
         CheckHistory();
         CheckGuidance();
-        CheckFileSource();
+        if (row.FileSource?.Validate(row.Kind) is { } error)
+            Error(error);
         CheckContext();
         CheckTools();
         CheckVariables();
@@ -186,14 +187,6 @@ internal sealed class WorkflowRowValidation(
         };
         if (!validLoading)
             Error("Only agents can load skills on demand.");
-    }
-
-    private void CheckFileSource()
-    {
-        if (row.FromFile && row.Kind is not ("Load Text" or "Load Skill"))
-            Error("File input requires Load Text or Load Skill.");
-        if (row.Separator != null && (row.Kind != "Load Text" || row.Separator.Length > 256))
-            Error("Load Text separators must fit within 256 characters.");
     }
 
     private bool ValidId()
@@ -392,29 +385,15 @@ internal sealed class WorkflowRowValidation(
 
     private void CheckLoop()
     {
-        if (row.RepeatOutcome != null && row.Kind != "Loop")
+        if (row.Loop != null && row.Kind != "Loop")
             Error("Only Loop selects a repeat outcome.");
-        if (row.Kind == "Loop")
-        {
-            if (row.Tools is [var bodyBinding] && catalog.TryCallable(
-                bodyBinding,
-                out CallableWorkflow? body
-            ))
-            {
-                WorkflowOutcome? repeat = body.Outcomes?.SingleOrDefault(
-                    o => o.Id == row.RepeatOutcome
-                );
-                if (repeat == null || body.Outcomes!.Length < 2 || !ValueSchema.Compile(
-                    repeat.Schema
-                ).AssignableTo(
-                    ValueSchema.Compile(JsonSerializer.SerializeToElement(body.Input.Schema()))
-                ))
-                    Error(
-                        "Select a repeat outcome compatible with the body input "
-                            + "and at least one terminal outcome."
-                    );
-            }
-        }
+        if (row.Kind == "Loop" && row.Tools is [var binding]
+            && catalog.TryCallable(binding, out CallableWorkflow? body)
+            && row.Loop?.Accepts(body) != true)
+            Error(
+                "Select a repeat outcome compatible with the body input "
+                    + "and at least one terminal outcome."
+            );
         if (row.Outcome != null && row.Kind != "Return")
             Error("Only Return selects a workflow terminal outcome.");
     }

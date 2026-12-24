@@ -217,15 +217,14 @@ public sealed record ChildSession(
 /// <param name="Outcome">The terminal outcome selected by Return.</param>
 /// <param name="ToolAssignmentIds">Stable outcome IDs keyed by tool binding.</param>
 /// <param name="CancellationSources">Activities that can cancel this activity.</param>
-/// <param name="RepeatOutcome">The callable outcome that repeats a Loop.</param>
+/// <param name="Loop">The repeat condition for a Loop activity.</param>
 /// <param name="RecoveryInput">The input binding used during recovery.</param>
 /// <param name="ContextWorkflow">The callable used to transform Context.</param>
 /// <param name="Instructions">Managed model instructions for the activity.</param>
 /// <param name="ChildSessions">Child session assignments by callable binding.</param>
 /// <param name="SkillLoading">How an agent receives skill instructions.</param>
-/// <param name="FromFile">Read paths relative to the session directory.</param>
+/// <param name="FileSource">Reads files relative to the session directory.</param>
 /// <param name="BrainShell">Offer Shell when the activation permits commands.</param>
-/// <param name="Separator">Text inserted between matching files.</param>
 public sealed record WorkflowRow(
     string Id,
     string Title,
@@ -293,7 +292,7 @@ public sealed record WorkflowRow(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         string[]? CancellationSources = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        string? RepeatOutcome = null,
+        LoopSettings? Loop = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         ValueBinding? RecoveryInput = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -304,10 +303,8 @@ public sealed record WorkflowRow(
         Dictionary<string, ChildSession>? ChildSessions = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         string? SkillLoading = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-        bool FromFile = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        string? Separator = null,
+        FileSourceSettings? FileSource = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         bool BrainShell = false
 )

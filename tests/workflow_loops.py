@@ -30,7 +30,7 @@ def start_loop(api, child):
     d=dict(id="native-loop",title="Native loop",start="entry",scheduling="explicit",data=dict(version=2,variables=[]),
         callable=dict(description="Counter loop",input=dict(type="schema",contract={"type":"integer"}),grants=["workflow/iteration-body","tool/service_name"],outcomes=[dict(id="done",label="Done",schema={"type":"integer"})]),
         rows=[row("entry","Workflow Input","",[route("done","Continue","loop")]),
-            dict(id="loop",title="Loop",kind="Loop",text="",tools=[binding],repeatOutcome="repeat",value=ref("ports.entry.done"),routes=[]),
+            dict(id="loop",title="Loop",kind="Loop",text="",tools=[binding],loop=dict(repeatOutcome="repeat"),value=ref("ports.entry.done"),routes=[]),
             dict(id="ret",title="Return",kind="Return",text="",outcome="done",routes=[route("done","Done","$finish")])])
     contract=api("workflow/manage/contracts",design=d,activity="loop")
     port,=contract["declaredOutcomes"]

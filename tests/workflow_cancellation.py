@@ -236,7 +236,7 @@ def exercise(state):
         revision=publish(api,iteration)
         joined=parallel();joined["id"]="cancel-loop-join"
         joined["rows"][2]=dict(id="left",title="Loop",kind="Loop",text="",tools=["workflow:cancel-iteration@"+revision["basis"]],
-            repeatOutcome="repeat",value=dict(kind="literal",value=0),cancellationSources=["cancel"],routes=[])
+            loop=dict(repeatOutcome="repeat"),value=dict(kind="literal",value=0),cancellationSources=["cancel"],routes=[])
         port,=api("workflow/manage/contracts",design=joined,activity="left")["declaredOutcomes"]
         joined["rows"][2]["routes"]=[route(port["id"],port["label"],"join")]
         joined["rows"][3]["routes"][0]["to"]="cancel"
