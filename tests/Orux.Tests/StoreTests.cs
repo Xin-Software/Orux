@@ -267,7 +267,7 @@ public sealed class StoreTests : IDisposable
     public void CallableRevisionIndexIncludesInactiveAndPreviewContracts()
     {
         IWorkflowDefinitions definitions = store.Definitions;
-        const string body = """{"customProperties":{"oruxCallable":{}}}""";
+        const string body = """{"design":{"callable":{}}}""";
         definitions.RecordDefinition(new("demo", "v1", body, "demo.json"), true);
         definitions.RecordDefinition(new("demo", "v2", "{}", "demo.json"), true);
         definitions.RecordDefinition(new("demo", "preview", body, "demo.json"), false);
@@ -693,6 +693,7 @@ public sealed class StoreTests : IDisposable
     [InlineData(7)]
     [InlineData(8)]
     [InlineData(9)]
+    [InlineData(10)]
     public void ObsoleteDevelopmentDatabaseRequiresExplicitReset(int version)
     {
         string path = Path.Combine(dir.FullName, "old.db");

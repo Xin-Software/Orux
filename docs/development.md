@@ -53,7 +53,9 @@ Install `websocket-client` for Python integration tests. Select relevant checks 
 These checks use fixtures. Use live inference to assess model behaviour.
 Run only the relevant live scenarios. Keep the test conditions identical when comparing revisions.
 Skip Sandbox, packaging, installers and full qualification during these iterations.
-Restore Sandbox coverage and run full qualification before merge or release.
+Before merge or release, run `./scripts/qualify.sh` with the Linux Sandbox prerequisites.
+The script exercises both Host and Sandbox for learning, autonomous work and delayed learning.
+Run `bash .github/scripts/qualify-environments.sh` for registered environments and file access.
 
 ### Compare subject inference before reasoning
 

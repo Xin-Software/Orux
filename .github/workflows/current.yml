@@ -1,0 +1,32 @@
+name: Current runtime checks
+on:
+  push:
+    branches: [evaluation/full-3ad960ef6]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [endurance, environments]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: |
+          python -m pip install websocket-client==1.9.0
+          dotnet build src/Orux.AI
+          bash .github/scripts/qualify-sandbox.sh
+          export ORUX_NATIVE_SHELL_TEST=1
+          if [[ "${{ matrix.suite }}" == environments ]]; then
+            bash .github/scripts/qualify-environments.sh
+          else
+            ai=src/Orux.AI/bin/Debug/net11.0/Orux.AI
+            python tests/infrastructure.py settlement "$ai"
+            python tests/endurance.py "$ai" 30 /tmp/results.jsonl
+          fi
