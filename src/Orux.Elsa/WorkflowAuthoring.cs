@@ -30,7 +30,7 @@ public sealed partial class WorkflowLibrary
         string[] errors = model.Check(catalog);
         if (errors.Length != 0)
             throw new ApiError(422, string.Join("\n", errors));
-        string body = model.Native(catalog);
+        string body = WorkflowRevision.Create(model, catalog);
         if (Encoding.UTF8.GetByteCount(body) > WorkflowDesign.DefinitionBytes)
             throw new ApiError(422, "definition_too_large");
         string path = store.Files().SingleOrDefault(f => f.Id == model.Id)?.Path
@@ -156,9 +156,10 @@ public sealed partial class WorkflowLibrary
         string v = Fields.Text(p, "version", 100) ?? "";
         if (!store.IsPublished(id, v))
             throw new ApiError(404, "unknown_revision");
-        JsonElement native = store.PublishedBody(id, v);
-        WorkflowDesign? graph = catalog.DesignFor(v);
-        return new { design = graph, native };
+        Catalog.LoadedWorkflow loaded = catalog.Revision(v)
+            ?? throw new ApiError(422, "workflow_projection_unavailable");
+        JsonElement native = JsonSerializer.Deserialize<JsonElement>(loaded.Body);
+        return new { design = loaded.Design, native };
     }
 
     private async Task<object> Unpublish(
