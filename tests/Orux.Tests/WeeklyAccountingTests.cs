@@ -139,7 +139,11 @@ public sealed class WeeklyAccountingTests : IDisposable
             Assert.True(store.Settle(run, first.Attempt, 10, 6, 5, 4));
             Assert.True(store.Settle(run, first.Attempt, 10, 6, 5, 4));
             Assert.Equal(16, Budget(store).GetProperty("usedTokens").GetInt64());
-            store.Observe(store.Get("owner", run), "completed", "done");
+            store.Observe(
+                store.Get("owner", run),
+                "completed",
+                JsonSerializer.SerializeToElement("done")
+            );
         }
         using RunStore next = Open(300, rate: 5);
         Assert.Equal(0.000068m, Budget(next).GetProperty("calculatedGbp").GetDecimal());

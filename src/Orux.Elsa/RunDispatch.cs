@@ -14,11 +14,6 @@ namespace Orux.Workflows;
 
 public sealed partial class Execution
 {
-    private static string WireResult(
-        Run run,
-        object? output
-    ) => System.Text.Json.JsonSerializer.Serialize(output);
-
     private async Task DispatchAsync(
         Run run,
         string prompt,
@@ -217,16 +212,12 @@ public sealed partial class Execution
             ObserveOperation(run, terminal);
             return;
         }
-        if (!state.Output.ContainsKey("result"))
+        if (!state.Output.TryGetValue("result", out object? value))
         {
             store.Observe(run, store.Ambiguous(run.RunId) ? "uncertain" : "failed");
             return;
         }
-        store.Observe(
-            run,
-            "completed",
-            state.Output.TryGetValue("result", out object? value) ? WireResult(run, value) : null
-        );
+        store.Observe(run, "completed", JsonSerializer.SerializeToElement(value));
     }
 
     private void ObserveState(Run run, WorkflowState state)
@@ -236,8 +227,8 @@ public sealed partial class Execution
             case WorkflowSubStatus.Finished when state.Output.TryGetValue(
                 "result",
                 out object? result
-            ) && WireResult(run, result) is { } value:
-                store.Observe(run, "completed", value);
+            ):
+                store.Observe(run, "completed", JsonSerializer.SerializeToElement(result));
                 break;
             case WorkflowSubStatus.Cancelled:
                 store.Observe(run, store.CancellationOutcome(run.RunId));

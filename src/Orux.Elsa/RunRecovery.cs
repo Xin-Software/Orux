@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Orux.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Elsa.Workflows;
@@ -120,10 +121,9 @@ public sealed partial class Execution
             return false;
         if (state.DefinitionVersionId == run.WorkflowVersion
             && state.SubStatus == WorkflowSubStatus.Finished
-            && state.Output.TryGetValue("result", out object? output)
-            && WireResult(run, output) is { } value)
+            && state.Output.TryGetValue("result", out object? output))
         {
-            store.Observe(run, "completed", value);
+            store.Observe(run, "completed", JsonSerializer.SerializeToElement(output));
             return true;
         }
         return false;

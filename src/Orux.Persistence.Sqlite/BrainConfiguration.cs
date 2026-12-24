@@ -12,13 +12,8 @@ public sealed partial class RunStore
         BrainRevision? Previous = null,
         bool Enabled = true,
         int Failures = 0,
-        ProcedureBinding? Procedures = null,
-        string[]? ImplicitRecallVersions = null
-    )
-    {
-        internal bool RequiresRecall(string version) =>
-            ImplicitRecallVersions?.Contains(version) == true;
-    }
+        ProcedureBinding? Procedures = null
+    );
 
     private void InitializeBrain()
     {
@@ -45,7 +40,8 @@ public sealed partial class RunStore
                 message TEXT NOT NULL,remember INTEGER NOT NULL,created TEXT NOT NULL,
                 state TEXT NOT NULL DEFAULT 'queued',run TEXT UNIQUE REFERENCES runs(id),
                 reply TEXT,reason TEXT,attempts INTEGER NOT NULL DEFAULT 0,
-                sources TEXT NOT NULL DEFAULT '[]',wake TEXT
+                sources TEXT NOT NULL DEFAULT '[]',wake TEXT,
+                operating_held INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS brain_decisions(
                 run TEXT PRIMARY KEY REFERENCES runs(id),decision TEXT NOT NULL
@@ -54,8 +50,6 @@ public sealed partial class RunStore
                 run TEXT PRIMARY KEY REFERENCES runs(id),
                 event TEXT NOT NULL REFERENCES brain_inbox(event)
             );
-            INSERT OR IGNORE INTO brain_origins
-            SELECT run,event FROM brain_inbox WHERE run IS NOT NULL;
             CREATE INDEX IF NOT EXISTS origin_event ON brain_origins(event);
             CREATE INDEX IF NOT EXISTS brain_due ON brain_inbox(state,wake);
             CREATE INDEX IF NOT EXISTS brain_ready ON brain_inbox(state,seq);
@@ -65,13 +59,6 @@ public sealed partial class RunStore
         InitializeDiscovery();
         InitializeStimulusState();
         InitializeTasks();
-        if (Config() is { ImplicitRecallVersions: null } installed)
-        {
-            // Existing revisions were authored against a stimulus that already contained history.
-            string[] versions = new[] { installed.Default, installed.Previous, installed.Active }
-                .OfType<BrainRevision>().Select(r => r.Version).Distinct().ToArray();
-            writer.Write(() => StoreBrain(installed with { ImplicitRecallVersions = versions }));
-        }
     }
 
     bool IBrainGuidance.ToolBudgetSpent(string run)
@@ -250,7 +237,7 @@ public sealed partial class RunStore
 
     private static readonly HashSet<string> IntegrationMethods =
         [
-            "orient", "orientExperiment", "orientDialogue", "settle", "catalogue",
+            "settle", "catalogue",
             "recall", "history", "subjectInput", "orientSubject",
             "replace", "learn", "checkpoint",
         ];
@@ -310,9 +297,7 @@ public sealed partial class RunStore
                     throw new ApiError(409, "brain_already_configured");
                 BrainRevision original = PinBrain(workflow, version, profile);
                 writer.Exec("DELETE FROM brain_install");
-                int saved = StoreBrain(
-                    new(settings, original, original, ImplicitRecallVersions: [])
-                );
+                int saved = StoreBrain(new(settings, original, original));
                 if (discovery is { } learning)
                 {
                     SaveDiscovery(learning.Workflow, learning.Version, -1, null, paused: false);

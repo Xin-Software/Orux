@@ -11,7 +11,7 @@ For example, more tokens cannot expand a typed workflow definition.
 Otherwise it uses the Limits section from [server configuration](../src/Orux.Hosting/Admin/ServerConfiguration.cs).
 An explicit file replaces section values. Include all required restrictions in that file.
 [ExecutionLimits](../src/Orux.Core/Limits.cs) validates effective counts. The [schema](../examples/limits.schema.json) documents the file.
-Use positive integers unless the table states otherwise. Omit `weekly` to keep legacy limits. See [weekly budgets](weekly.md).
+Use positive integers unless the table states otherwise. Omit `weekly` to use only per-execution limits. See [weekly budgets](weekly.md).
 
 | Setting and enforcement | Default and range | Scope, exhaustion and reason |
 |---|---|---|
@@ -68,7 +68,7 @@ Restore the earlier file and restart to roll back. Preserve historical charges a
 
 [Development checks](../tests/execution_pressure.py) exercise 15 real commands over 16 requests.
 Both Linux profiles generate 70000 bytes per stream and return exit status 7.
-The legacy eight-tool control ends with one tool-free response.
+The eight-tool control ends with one tool-free response.
 Four identical failures remove tools under strict-only weekly policy. An operating allowance gives a warning instead.
 The iteration control runs 65 commands with an 8192-token window and checks complete tool exchanges.
 

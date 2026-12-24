@@ -16,12 +16,12 @@ public sealed partial class RunStore
                 || Catalog.Known(run.WorkflowVersion)
             ))
                 return false;
-            string expected = HasProviderSnapshot(run.RunId)
-                ? Catalog.RunPolicyRevision : Catalog.PolicyRevision;
+            if (!HasProviderSnapshot(run.RunId))
+                return false;
             return writer.Scalar(
                 "SELECT revision FROM policies WHERE run=$0",
                 run.RunId
-            ) as string == expected && ProviderSnapshotCurrent(run.RunId);
+            ) as string == Catalog.RunPolicyRevision && ProviderSnapshotCurrent(run.RunId);
         }
     }
 
@@ -174,7 +174,7 @@ public sealed partial class RunStore
                     FROM runs WHERE owner=$0 ORDER BY created DESC LIMIT 100
                 ) AS runs ORDER BY created DESC
                 """,
-                r => ReadRun(r) with { ResultOmitted = r.GetBoolean(9) },
+                r => ReadRun(r) with { ResultOmitted = r.GetBoolean(8) },
                 owner
             );
     }
@@ -423,7 +423,7 @@ public sealed partial class RunStore
     }
 
     /// <summary>Records a state observed by the dispatcher.</summary>
-    public void Observe(Run run, string state, string? result = null) => writer.Write(
+    public void Observe(Run run, string state, JsonElement? result = null) => writer.Write(
         () =>
     {
         if ((string?)writer.Scalar(
@@ -433,7 +433,9 @@ public sealed partial class RunStore
             return 0;
         if (state == "completed")
             (state, result) = CompleteRun(run, result);
-        Change(run.RunId, state, result == null ? null : Catalog.Secrets.Redact(result));
+        string? json = result is { } value
+            ? JsonSerializer.Serialize(Catalog.Secrets.Redact(value)) : null;
+        Change(run.RunId, state, json);
         if (state is "uncertain" or "failed" or "interrupted")
             CloseInteraction(run.RunId, "invalidated");
         // Manual reconciliation has no dispatcher to release the checkout.
@@ -510,23 +512,21 @@ public sealed partial class RunStore
         }
     }
 
-    private static Run ReadRun(SqliteDataReader r)
+    private static JsonElement? ReadResult(SqliteDataReader row, int index) =>
+        row.IsDBNull(index) ? null : JsonSerializer.Deserialize<JsonElement>(row.GetString(index));
+
+    private static Run ReadRun(SqliteDataReader r) => new(
+        r.GetString(0),
+        r.GetString(1),
+        r.GetString(2),
+        r.GetString(3),
+        r.GetString(4),
+        ReadResult(r, 5),
+        Text(r, 6)
+    )
     {
-        var run = new Run(
-            r.GetString(0),
-            r.GetString(1),
-            r.GetString(2),
-            r.GetString(3),
-            r.GetString(4),
-            r.IsDBNull(5) ? null : r.GetString(5),
-            r.IsDBNull(6) ? null : r.GetString(6)
-        )
-        {
-            Outcome = r.IsDBNull(8) ? null : r.GetString(8),
-        };
-        return run.Result != null && !r.IsDBNull(7)
-            ? run with { TypedResult = JsonSerializer.Deserialize<JsonElement>(run.Result) } : run;
-    }
+        Outcome = Text(r, 7),
+    };
 
     private static string Now() => DateTimeOffset.UtcNow.ToString("O");
 
@@ -631,9 +631,9 @@ public sealed partial class RunStore
         );
     }
 
-    private (string State, string? Result) CompleteRun(Run run, string? result)
+    private (string State, JsonElement? Result) CompleteRun(Run run, JsonElement? result)
     {
-        if (!ValidOutput(run.RunId, result))
+        if (!ValidOutput(run.RunId, result?.GetRawText()))
         {
             writer.Exec(
                 "INSERT OR REPLACE INTO reasons VALUES($0,'call_output_invalid')",

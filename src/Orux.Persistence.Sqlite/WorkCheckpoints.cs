@@ -4,20 +4,6 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-    private void InitializeCheckpointRevision() => writer.Write(
-        () =>
-        {
-            if (writer.Scalar(
-                "SELECT 1 FROM pragma_table_info('work_drafts') WHERE name='expected'"
-            ) != null)
-                return false;
-            // A pre-upgrade draft has no verified base. Keep its turn and skip the note.
-            writer.Exec("ALTER TABLE work_drafts ADD COLUMN expected INTEGER");
-            writer.Exec("ALTER TABLE work_drafts ADD COLUMN route TEXT");
-            return true;
-        }
-    );
-
     internal object DraftCheckpoint(BrainReceipt item, string body, long expected)
     {
         if (!IsOperatorEvent(item.EventId) || EventGrant(item.EventId) != null)

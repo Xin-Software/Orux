@@ -49,28 +49,6 @@ public sealed partial class RunStore
     internal const string Unfinished =
         "state IN ('queued','running','resuming','suspended','cancelling')";
 
-    private int UpgradeProviderSnapshots()
-    {
-        // Only the original sealed catalog can reconstruct a legacy run's providers.
-        List<(string Id, string Owner)> pending = writer.Rows(
-            "SELECT id,owner FROM runs JOIN policies ON policies.run=runs.id WHERE "
-                + Unfinished + " AND revision=$0 AND NOT EXISTS "
-                + "(SELECT 1 FROM provider_snapshots WHERE run=runs.id)",
-            r => (Id: r.GetString(0), Owner: r.GetString(1)),
-            Catalog.PolicyRevision
-        );
-        foreach ((string id, string owner) in pending)
-        {
-            SaveProviderSnapshot(id, owner);
-            writer.Exec(
-                "UPDATE policies SET revision=$0 WHERE run=$1",
-                Catalog.RunPolicyRevision,
-                id
-            );
-        }
-        return pending.Count;
-    }
-
     private void SaveProviderSnapshot(string run, string owner)
     {
         writer.Exec("INSERT INTO provider_snapshots VALUES($0)", run);

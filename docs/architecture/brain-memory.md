@@ -209,7 +209,7 @@ The operator can page through past reviews. Discovery receives up to three per v
 A missing citation suppresses the assessment. Review history stays out of the foreground prompt.
 An edit and its receipt commit together. Later opportunities can revise a tentative relationship.
 An operator edit or withdrawal protects that pair. Repeated confirmation does not increase evidential support.
-The exchange index advances with settlement. Startup also processes exchanges from older versions.
+The exchange index advances with settlement. Startup resumes any interrupted index rebuild.
 Recall resolves references to active subjects, tasks, promises and follow-up work from existing records.
 These references identify sources. Only exchanges and documents support neighbour expansion.
 Each lookup considers up to eight neighbours per node and follows correction chains to a bounded depth.

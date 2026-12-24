@@ -125,10 +125,10 @@ Compare `discovery.changes` and `discovery.reviews` by position for committed ed
 Each background call lists the prior review revisions and scores visible to the model in `reviews`.
 The harness masks the three random identifiers in assessment text. Use only synthetic fixture data.
 It records relationship changes separately from proposals and final delivery. The test allowance is 96 background requests per hour.
-Run `python3 tests/memory_graph.py` to check migration, correction chains, scope, revisions and withdrawal after replay.
+Run `python3 tests/memory_graph.py` to check index rebuilding, correction chains, scope, revisions and withdrawal after replay.
 The developer probe records relationships between fixture exchanges as ordered arrays of source, target, kind and origin.
 Run `python3 tests/dialogue_recall.py` for index rebuilding, keyword retrieval, source order, route isolation and exclusions.
-Run `python3 tests/conversation_blocks.py` for checkpoint settlement, historical excerpts, Discovery offers and migration.
+Run `python3 tests/conversation_blocks.py` for checkpoint settlement, historical excerpts, Discovery offers and index rebuilding.
 Run `python3 tests/checkpoint_recovery.py` on Linux for stale writes, interrupted Host review and receipt replay.
 Inspect `blockHits`, `checkpointHit` and `userHits` separately in each final probe.
 The first request can already contain the answer. The `sourceDelivered` check only scores retrieval through Recall.
@@ -154,12 +154,8 @@ python -m pip install websocket-client==1.9.0 uv==0.13.1
 
 CI runs the same script. It restores centrally pinned packages, builds Debug and Release, runs the .NET tests, qualifies Elsa persistence across three processes and exercises Microsoft Agent Framework with an offline provider. It then exercises both service profiles, workflow invocation and authoring, independent module activities and provider sessions, checks formatting and assembles the archives. Set `ORUX_NATIVE_SHELL_TEST=1` to require MXC execution on Linux. Run `bash .github/scripts/qualify-environments.sh` for isolation and recovery checks.
 
-To test delayed work across an upgrade, build revision `9713b1e` in a separate directory.
-Set `ORUX_PREVIOUS_AI` to the absolute path of that build's `Orux.AI` executable.
-Build the current Debug host.
-Run `python3 tests/cognition.py` to check template adoption and restoration.
-Run `python3 tests/commitments.py` to check delayed work.
-The check uses temporary databases for active and retired subjects.
+Run `python3 tests/subject_stage.py` to check template adoption and restoration on the current schema.
+Run `python3 tests/commitments.py` to check delayed work across active and retired subjects.
 
 The ModuleAuthoring qualification host supplies compiled test tools when `ORUX_TEST_TOOLS=1`.
 Use its binary for `scripts/measure-types.py`. Production hosts do not include these fixtures.
@@ -264,7 +260,7 @@ If an upload fails, inspect the release drafts before retrying. Never move a pub
 
 ## Development state
 
-Incompatible pre-release databases and workflow formats require new development state. Stop the server, preserve the original directory and select a fresh private `ORUX_STATE` directory. Keep the old binaries with their paired databases for inspection. Recreate or republish old untyped or pre-Context activity definitions as explicit typed workflows. For installed systems, follow [backup and migration](administration.md#back-up-and-restore).
+Incompatible pre-release databases and workflow formats require new development state. Stop the server, preserve the original directory and select a fresh private `ORUX_STATE` directory. Keep the old binaries with their paired databases for inspection. Recreate or republish old untyped or pre-Context activity definitions as explicit typed workflows. For installed systems, follow [development setup](administration.md#start-with-current-development-state).
 
 ### Native completion delivery
 
@@ -346,17 +342,13 @@ Compare equivalent cases on the same runner image before changing a limit.
 Use a disposable Linux development account with Bash, Python 3 and the [MXC prerequisites](administration.md#linux-sandbox-packages).
 Build the Debug solution first.
 Run the scripted scenario with both command backends.
-Supply the absolute path to an earlier AI executable for the upgrade check.
 
 ```sh
 python3 tests/brain_profiles.py --require-sandbox
-python3 tests/brain_profile_upgrade.py /path/to/previous/Orux.AI
 ```
 
-The first test runs native commands and network-disabled MXC commands with temporary data.
+The test runs native commands and network-disabled MXC commands with temporary data.
 It interrupts a real command and checks its receipt after restart.
-The upgrade test edits a disposable brain before opening it with the new runtime.
-It then adopts the template and verifies recall and rollback.
 
 For a separate live evaluation, supply an authorised `ORUX_TESTING_OPENAI_KEY` through the process environment.
 Run `python3 tests/brain_profile_evaluation.py`.
@@ -408,8 +400,8 @@ python3 tests/developer_continuity.py --model gpt-6-luna --handoff gpt-6-sol --u
 python3 tests/handoff_metrics.py summary.json
 ```
 
-Reverse the two model IDs for the other direction. Repeat each direction with `--stage-one`.
-That control restores the earlier foreground orientation and instructions on the same runtime.
+Reverse the two model IDs for the other direction.
+Reproduce historical controls using the matching revision from the [research log](brain-research.md) in a separate workspace.
 The scorer reports total provider milliseconds and simulated micro-GBP using the fixture-1 rates.
 It prices all input once, including cached input. These figures cannot establish the provider invoice or end-to-end latency.
 

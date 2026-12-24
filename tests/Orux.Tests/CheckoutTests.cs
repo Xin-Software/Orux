@@ -45,6 +45,32 @@ public sealed class CheckoutTests : IDisposable
         );
     }
 
+    /// <summary>Runs and transcripts preserve JSON values, including an explicit null.</summary>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("false")]
+    [InlineData("\"answer\"")]
+    [InlineData("{\"items\":[1,2]}")]
+    public void ResultsKeepTheirTypeAcrossRestart(string json)
+    {
+        RunSession session = store.CreateSession("o", "echo");
+        Assert.False(Queue(session).HasTypedResult);
+        Run run = store.Next()!.Value.Run;
+        JsonElement value = JsonSerializer.Deserialize<JsonElement>(json);
+        store.Observe(run, "completed", value);
+        store.Release(run.RunId);
+        store.Dispose();
+        store = Open();
+        Run restored = store.Get("o", run.RunId);
+        Assert.True(restored.HasTypedResult);
+        Assert.True(JsonElement.DeepEquals(value, restored.Result.GetValueOrDefault()));
+        JsonElement turn = JsonSerializer.SerializeToElement(
+            store.Transcript("o", session.SessionId)
+        )[0];
+        Assert.True(turn.GetProperty("hasTypedResult").GetBoolean());
+        Assert.True(JsonElement.DeepEquals(value, turn.GetProperty("result")));
+    }
+
     /// <summary>A second dispatch cannot consume another workspace reservation.</summary>
     [Fact]
     public void DuplicateDispatchRollsBackWorkspaceUsage()
@@ -202,7 +228,7 @@ public sealed class CheckoutTests : IDisposable
         Run other = store.Next()!.Value.Run;
         Assert.Equal("before", store.Checkpoint(other.RunId, "agent", "binding"));
         store.StageCheckpoint(other.RunId, "agent", "binding", "newer");
-        store.Observe(other, "completed", "ok");
+        store.Observe(other, "completed", JsonSerializer.SerializeToElement("ok"));
         store.Release(other.RunId);
         store.ResumeOperation(waiting.RunId);
         Run resumed = store.Next()!.Value.Run;
@@ -243,7 +269,7 @@ public sealed class CheckoutTests : IDisposable
                     new string('a', 48000) + i + "/" + update
                 );
             Assert.InRange(Count("revisions"), 1, 2);
-            store.Observe(run, "completed", "ok");
+            store.Observe(run, "completed", JsonSerializer.SerializeToElement("ok"));
             Assert.Equal(i, store.Session("o", session.SessionId).Revision);
             Assert.True(store.Get("o", run.RunId).Checkout!.Held);
             if (i == 10)
@@ -310,7 +336,7 @@ public sealed class CheckoutTests : IDisposable
         Run shared = Queue(store.CreateSession("o", "echo", environmentId: environment));
         Run concurrent = store.Next()!.Value.Run;
         Assert.Equal(shared.RunId, concurrent.RunId);
-        store.Observe(concurrent, "completed", "ok");
+        store.Observe(concurrent, "completed", JsonSerializer.SerializeToElement("ok"));
         store.Release(shared.RunId);
         Run second = Queue(session);
         Assert.True(second.Checkout!.Waiting);
@@ -326,7 +352,7 @@ public sealed class CheckoutTests : IDisposable
         Assert.Equal(second.RunId, other.RunId);
         store.ResumeOperation(first.RunId);
         Assert.Null(store.Next());
-        store.Observe(other, "completed", "ok");
+        store.Observe(other, "completed", JsonSerializer.SerializeToElement("ok"));
         store.Release(other.RunId);
         store.Dispose();
         store = Open();
@@ -334,7 +360,7 @@ public sealed class CheckoutTests : IDisposable
         Assert.Equal(first.RunId, active.RunId);
         Assert.True(store.SelectedEnvironment(active.RunId).PotentiallyModified);
         store.StageCheckpoint(active.RunId, "agent", "profile", "private");
-        store.Observe(active, "completed", "ok");
+        store.Observe(active, "completed", JsonSerializer.SerializeToElement("ok"));
         store.Release(active.RunId);
         Run review = Queue(session, "confirm");
         Assert.Equal(review.RunId, store.Next()!.Value.Run.RunId);

@@ -21,10 +21,6 @@ Recent turns preserve conversation independently of subject selection or retirem
 Only complete exchanges that fit the orientation allowance appear. An oversized exchange stops the search.
 Attend with `retain:false` excludes the exchange from subsequent dialogue. The inbox keeps its receipt.
 
-[Adopt the revised template](#upgrade-or-roll-back) to enable this behaviour on an existing installation.
-Older pins keep their existing orientation. Orux starts collecting dialogue with the new revision.
-It does not infer retention consent from earlier inbox records.
-
 ### Identify the current subject
 
 With prior dialogue, **Identify subject** makes one additional model request before **Reason and act**.
@@ -67,8 +63,7 @@ The note can use up to 2,048 UTF-16 code units. Send an empty checkpoint to clea
 After a clear, `workingState` contains only the new revision. Use that revision for the next write.
 A checkpoint is a working note. Check any claimed outcome against the underlying evidence.
 It can drop out of a request under pressure without changing the saved note.
-Zero history disables these features. Older Attend contracts without `expectedRevision` can only create the first note.
-Update Attend to replace or clear notes. Upgrades preserve settled notes and ignore drafts without a verified revision.
+Zero history disables these features.
 
 ### Search older exchanges
 
@@ -85,16 +80,11 @@ A single match can also bring in the next eligible exchange. The field `matched:
 Use `{"query":"event:release-12","follow":false,"evidenceOrder":"dialogue"}` to inspect one exchange without expansion.
 Check the sequence and the source of each assertion before relying on an earlier reply.
 
-SQLite indexes retained dialogue on upgrade. The index uses the existing records as its source.
+SQLite indexes retained exchanges as they settle.
 It searches keywords in both roles and gives operator text more weight. It does not require embeddings.
 A document name filter disables dialogue search. A zero recall limit also disables it.
 The search skips excluded exchanges and sources whose operator note was revised or forgotten.
 Searching leaves the recent window, subject selection and personal knowledge unchanged.
-
-For an existing installation, review [the supplied Recall revision](#upgrade-or-roll-back).
-Set the **Agent records** method to `retrieveGraph`. Include `dialogue` in **evidenceOrder**.
-Review the description and input schema, including the optional boolean `follow`. Existing pins keep the previous behaviour.
-Publish Recall, rebind the coordinator and activate the reviewed version.
 
 ### How earlier exchanges attract attention
 
@@ -158,7 +148,7 @@ The agent chooses when to search. The graph adds no standing transcript to the p
 Setup publishes the coordinator and its [library](../src/Orux.Hosting/Cognition).
 Open **Workflow and recovery** and select **Open workflow designer** to customise the coordinator.
 Use a model that supports function calls.
-Allow the workflow IDs that use each model alias. Older coordinators can still require `evaluate`.
+Allow the workflow IDs that use each model alias.
 Each inference workflow receives the configured provider grant and any required model alias grant.
 
 ![The setup form shows the background learning option and execution profile.](images/brain-setup.png)
@@ -210,7 +200,6 @@ A workflow can override size and shares independently. Shares must total 100.
 A supplied shares object uses the example defaults for omitted entries.
 
 New templates set `contextWorkflow.sections` to `{}` to inherit preferences.
-Older assignments without that property keep their previous behaviour.
 Changing a model profile changes its revision. Review affected workflow pins before adoption.
 
 Orux deducts fixed instructions and tools before applying the shares. Sections can borrow unused space.
@@ -263,8 +252,8 @@ The child cannot access personal records through its parent's activation.
 
 ### Upgrade or roll back
 
-An upgrade preserves the installed coordinator, drafts, sessions, documents, obligations and grants.
-New installations use the supplied coordinator. An upgrade keeps the active workflow until you replace it.
+These instructions apply to published workflow revisions in the current installation.
+Use [fresh state](administration.md#start-with-current-development-state) for an incompatible runtime version.
 
 1. Open **Brain**.
 2. Expand **Workflow and recovery**.
@@ -291,8 +280,7 @@ python3 clients/orux.py brain/template '{"capability":"discovery"}'
 ```
 
 Merge any local edits in the designer. Publish the callable revisions before creating the new coordinator draft.
-Existing pins keep their original contracts. Older Attend pins lack search. Older Interest pins lack priority and opportunity.
-Older Predict pins may omit procedure citations, intention text or command comparison. Review Predict before rebinding the coordinator.
+The coordinator requires the current input schemas, grants and outcomes for its dependencies.
 Review and activate Discovery independently. Restore earlier published revisions to roll back.
 For background-led learning, select **Automatic review** under **Discovery intake**. Resume Discovery when ready.
 Without Discovery, the foreground can still call learning tools. Orux does not schedule retrospective learning on installation.
@@ -376,11 +364,8 @@ or an unassigned prediction in the same unassigned conversation. It supplies up 
 The agent can change course. A forecast provides evidence and grants no authority.
 
 Adopt the [Discovery](discovery.md) revision with **Route experiment** first. Resume it after review.
-Then activate the coordinator with `orientSubject`, `orientDialogue` or `orientExperiment`. These methods select background evaluation for new expectations.
-The originating coordinator revision determines how Orux routes a later review. Existing pins retain their behaviour.
-
-Review the Predict contract, coordinator and Discovery instructions together before adopting these changes.
-Existing pins remain valid.
+Activate a coordinator with `orientSubject` to send new expectations to Discovery.
+Review the Predict contract and Discovery instructions together.
 
 A due review includes the original forecast and any recorded observation.
 A workflow notification identifies the originating work independently of the current conversation route.
@@ -409,7 +394,6 @@ The agent can use these cognitive tools with **No environment**.
 | `recall` | `query`, optional evidence order or type | Ranked evidence with provenance and semantic coverage. |
 | `investigate` | Optional event and call identifiers | A [bounded index or excerpt](#reflect-before-reducing-detail). |
 | `predict` | Forecast and trigger | A durable [receipt](commitments.md) before a separate action. |
-| `evaluate` (older coordinators) | Empty object during a prediction review | A proposed judgement about the supplied observation. |
 | `reflect` | Subject ID in `reflect`, optional comparison topic | Suggested discoveries and continuity summary. |
 | `remember` | Finding, scope and uncertainty | A searchable [discovery](learning.md) with original sources. |
 | `consolidate` | Topic in `compare` | An interpretation of related documents and incidents. |
@@ -431,7 +415,7 @@ The callable coordinator accepts ordinary text or a disposition.
 A handled disposition requires a reply and can include [obligations](commitments.md).
 Use managed calls to save discoveries, change knowledge or request authorised work.
 The callable settlement contract rejects inline learning and procedure changes.
-The sequential workflow retains its earlier contract.
+The sequential workflow can include learning in the decision.
 
 **Validate settlement** checks the answer against the authenticated stimulus.
 Invalid answers take one **Correct disposition** inference without tools.
@@ -445,7 +429,7 @@ Once the activation spends its tool allowance, the next model request omits tool
 It can finish with an answer if inference capacity remains.
 Orux still checks the allowance at admission.
 
-Discovery validates experiment judgements independently of ordinary replies. Older foreground reviews retain their validator.
+Discovery validates experiment judgements independently of ordinary replies.
 It rejects malformed judgements with `invalid_prediction_output`.
 A deadline alone permits only `unknown`.
 The sequential template retains its validation and correction branches and its tested procedure design activity.
@@ -470,8 +454,8 @@ A delegated workflow has an independent lifetime and does not inherit this acces
 | Method | Request and result |
 | --- | --- |
 | `subjectInput` | Select conversation text for subject inference. Return an empty string to skip inference. |
-| `orientSubject` (current), `orientDialogue`, `orientExperiment` and `orient` (legacy), `settle` | Assemble an authenticated view and validate a final reply respectively. |
-| `attend`, `retrieve` | Select a subject or search evidence independently. |
+| `orientSubject`, `settle` | Assemble an authenticated view and validate a final reply respectively. |
+| `attend`, `retrieveGraph` | Select a subject or search evidence independently. |
 | `forecast`, `compare` | Read the current review or compare topic evidence for inference. |
 | `investigate`, `predict`, `remember`, `define`, `encode`, `compact`, `retire` | Implement the corresponding callable contracts above. |
 | `contexts` | Lists active objectives, cues, revisions, recent accesses, sizes and outstanding responsibilities. |

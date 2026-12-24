@@ -8,17 +8,6 @@ public sealed partial class RunStore
         writer.Write(
             () =>
         {
-            if (
-                writer.Scalar("SELECT 1 FROM sqlite_master WHERE name='checkouts'") == null
-                && writer.Scalar(
-                    "SELECT 1 FROM runs WHERE session IS NOT NULL AND state IN "
-                        + "('queued','running','resuming','suspended','cancelling','uncertain')"
-                ) != null
-            )
-                throw new InvalidDataException(
-                    "Drain active sessions and resolve uncertain work on the previous "
-                        + "server before enabling checkouts."
-                );
             writer.Exec(
                 """
                 CREATE TABLE IF NOT EXISTS session_environments(session TEXT PRIMARY KEY

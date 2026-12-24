@@ -123,21 +123,15 @@ The defaults follow the respective `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_S
 
 Restore into a separate private directory with compatible binaries, configuration and the matching database pair. Use isolated provider and tool endpoints during recovery checks if live calls would affect production. Check readiness, published workflows, recent executions and pending requests before putting the restore into use. For an interrupted external operation, verify its actual effect before retrying it.
 
-## Migrate an existing manually configured installation
+## Start with current development state
 
-This procedure imports supported legacy settings and credentials. Check the state compatibility of the source installation first. The installer does not convert old EF databases or incompatible development state. Keep the original executable and paired databases for historical access.
+This build uses application database schema 9. It does not import previous databases or environment files.
+Stop the previous server. Keep its binaries, configuration, credentials and paired databases together for inspection.
+Select a new private directory with `ORUX_STATE`. Run `orux setup` with a fresh configuration directory.
+Use `orux config reference` to review supported settings. Configure credentials with `orux auth`.
+Run `orux config validate` before starting the service.
 
-1. Stop the writer and back up both databases, workflows, configuration and credentials. Install matching server binaries and profile. Keep data in the existing private directory by setting `ORUX_STATE`, or copy it to the new installation's data directory.
-2. Prepare a private, mode-0600 file with literal assignments and the current `ORUX_TOKEN`. Combine split legacy settings into this file. Keep referenced files at their existing absolute paths. The importer rejects shell expansion, unknown fields and conflicting credentials.
-3. Run the following as the installation account. Replace the example path with the full path to your private file. Review the imported configuration before starting the service.
-
-   ```bash
-   orux config migrate-env /absolute/path/to/private-environment
-   orux config validate
-   orux setup --non-interactive
-   ```
-
-4. Verify the installation and check existing pending interactions. Retain compatibility settings while sessions, suspended work or published definitions still depend on them. Publish a new workflow revision when switching to a named provider connection.
+Restoring a backup requires a matching build. Changing the SQLite version number does not convert stored data.
 
 [Connection and execution troubleshooting](troubleshooting.md) · [Workflow data reference](typed-workflows.md)
 

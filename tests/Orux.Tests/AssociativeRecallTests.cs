@@ -49,7 +49,6 @@ public sealed class AssociativeRecallTests : IDisposable
                 Settings = new BrainSettings("agent", "work", "test", null, 4, limit),
                 Active = revision,
                 Default = revision,
-                ImplicitRecallVersions = Array.Empty<string>(),
             }
         );
         command.Parameters.AddWithValue("$config", config);
@@ -281,7 +280,7 @@ public sealed class AssociativeRecallTests : IDisposable
         Assert.Contains("orux.procedure", result);
         Save(store, store.Activation(author).Item, Procedure());
         string run = Start(store, "operator").RunId!;
-        string view = await records.Execute(run, "orient", "", "{}", default);
+        string view = await records.Execute(run, "orientSubject", "", "", default);
         Assert.Contains("Use profile A", view);
         Assert.Contains("\"expectation\":\"Success\"", view);
         Assert.Contains("\"reconsiderWhen\":\"Settings change\"", view);

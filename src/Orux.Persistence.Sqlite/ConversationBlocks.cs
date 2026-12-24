@@ -26,7 +26,8 @@ public sealed partial class RunStore
                     SELECT NEW.seq,NEW.thread,NEW.route,coalesce(max(position),0)+1
                     FROM dialogue_positions WHERE thread=NEW.thread AND route IS NEW.route;
                 END;
-                CREATE TABLE work_drafts(run TEXT PRIMARY KEY,body TEXT NOT NULL);
+                CREATE TABLE work_drafts(
+                    run TEXT PRIMARY KEY,body TEXT NOT NULL,expected INTEGER NOT NULL,route TEXT);
                 CREATE TABLE work_checkpoints(
                     seq INTEGER PRIMARY KEY REFERENCES dialogue_turns(seq) ON DELETE CASCADE,
                     thread TEXT NOT NULL,route TEXT,body TEXT NOT NULL);

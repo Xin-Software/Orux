@@ -101,13 +101,8 @@ internal sealed partial class RecordOperations(
         }
         if (method == "subjectInput")
             return SubjectInput(item, settings);
-        if (IsOrientation(method))
-            return Orient(
-                item,
-                settings,
-                method is "orientDialogue" or "orientSubject",
-                method == "orientSubject" ? input : null
-            );
+        if (method == "orientSubject")
+            return Orient(item, settings, input);
         if (method == "settle")
             return await Settle(item, input, store.StimulusKind(item));
         return await ExecuteLocal(run, item, settings, method, input, evidenceOrder, cancellation);
@@ -119,7 +114,7 @@ internal sealed partial class RecordOperations(
             return await Settle(item, input, "prediction");
         if (method == "settle" || !RunStore.DiscoveryMethod(method))
             throw new ApiError(403, "discovery_forbidden");
-        if (method is "discovery" or "history" or "discoveryGraph")
+        if (method is "history" or "discoveryGraph")
         {
             JsonObject view = Object(Encode(store.DiscoveryView(item)));
             if (method == "discoveryGraph" && store.LinkView(item) is { } graph)
@@ -167,9 +162,6 @@ internal sealed partial class RecordOperations(
         };
     }
 
-    private static bool IsOrientation(string method) =>
-        method is "orient" or "orientExperiment" or "orientDialogue" or "orientSubject";
-
     private string Integration(
         string method,
         string input,
@@ -178,7 +170,7 @@ internal sealed partial class RecordOperations(
     ) => method switch
     {
         "catalogue" or "history" or "subjectInput" => "",
-        _ when IsOrientation(method) || method == "recall" =>
+        "orientSubject" or "recall" =>
             store.IntegrationStimulus(item, settings.HistoryLimit),
         "learn" or "checkpoint" => input,
         _ => throw new ApiError(403, "forbidden"),
@@ -271,15 +263,14 @@ internal sealed partial class RecordOperations(
         JsonObject request,
         string evidenceOrder,
         CancellationToken cancellation,
-        bool retrieve = false,
-        bool graph = false
+        bool retrieve = false
     )
     {
         if (!retrieve && request["contextId"] is { } id)
             store.SelectFocus(item, id.GetValue<string>(), (string?)request["objective"]);
         string query = Query((string?)request["query"] ?? item.Text);
         request["query"] = query;
-        GraphMode mode = graph ? SearchMode(request) : GraphMode.Legacy;
+        GraphMode mode = retrieve ? SearchMode(request) : GraphMode.Direct;
         if (mode == GraphMode.Expand)
             request["follow"] = false;
         DocumentMatches matches = settings.RecallLimit == 0 ? new([], false)
@@ -341,7 +332,7 @@ internal sealed partial class RecordOperations(
         request["name"] == null && ((bool?)request["follow"] ?? true)
             ? GraphMode.Expand : GraphMode.Direct;
 
-    // A request may narrow the pinned search scope. It cannot enable older workflow pins.
+    // A request can narrow the search scope that the workflow permits.
     private static bool SearchDialogue(JsonObject request, string policy, string order)
     {
         static bool Includes(string value) =>
