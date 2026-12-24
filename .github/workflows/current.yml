@@ -1,0 +1,48 @@
+name: Scripted profile checks
+on:
+  push:
+    branches: [evaluation/profile-tests-4e4320bc9]
+permissions:
+  contents: read
+jobs:
+  workflows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -shellcheck= .github/workflows/luna.yml .github/workflows/qualification.yml
+  profiles:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [host, sandbox]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: |
+          python -m pip install websocket-client==1.9.0
+          dotnet build src/Orux.AI
+          python tests/live_shell_probe.py
+      - if: matrix.profile == 'host'
+        run: bash tests/prepare_live_host.sh
+      - if: matrix.profile == 'sandbox'
+        run: bash .github/scripts/qualify-sandbox.sh
+      - env:
+          PROFILE: ${{ matrix.profile }}
+          ORUX_TEST_DEDICATED_HOST: '1'
+        run: |
+          umask 077
+          for suite in learning_loop autonomous delayed_learning; do
+            python tests/$suite.py --profile "$PROFILE" --repetition 1 | jq -e '.passed and .model=="scripted"'
+            if python tests/$suite.py --profile "$PROFILE" --live --model gpt-6-sol 2>error; then exit 1; fi
+            grep -q ORUX_TESTING_OPENAI_KEY error
+            if python tests/$suite.py --profile "$PROFILE" --model gpt-6-luna 2>error; then exit 1; fi
+            grep -q 'requires --live' error
+          done

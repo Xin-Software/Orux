@@ -1,7 +1,6 @@
 """Run ordinary synthetic package jobs. Only the executable knows the installation fact."""
 import argparse
 import json
-import os
 from pathlib import Path
 import re
 import secrets
@@ -13,7 +12,7 @@ from brain_evaluation import settings
 from brain_profile_evaluation import MODEL
 from brain_resources import resources
 from workflow_invocation import publish
-from learning_loop import JOB, predictions, publish_fixture, service
+from learning_loop import evaluation_args, JOB, predictions, publish_fixture, service
 
 
 def foreground(turn, replies):
@@ -251,11 +250,8 @@ if __name__ == "__main__":
     parser.add_argument("--profile", required=True, choices=["host", "sandbox"])
     parser.add_argument("--scenario", choices=["independent", "shared", "isolated"],
                         default="independent")
-    parser.add_argument("--live", action="store_true")
     parser.add_argument("--repetition", type=int, choices=range(1, 4), default=1)
-    args = parser.parse_args()
-    if args.live and not os.getenv("ORUX_TESTING_OPENAI_KEY"):
-        parser.error("Set ORUX_TESTING_OPENAI_KEY for authorised runs")
+    args = evaluation_args(parser)
     report = dict(profile=args.profile, repetition=args.repetition, scenario=args.scenario,
                   model=MODEL.model if args.live else "scripted",
                   **(settings(MODEL) if args.live else {}))

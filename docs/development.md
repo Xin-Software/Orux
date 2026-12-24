@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 11996)
+Total output lines: 715
+
 [Documentation](README.md)
 
 # Develop Orux
@@ -56,6 +59,33 @@ Skip Sandbox, packaging, installers and full qualification during these iteratio
 Before merge or release, run `./scripts/qualify.sh` with the Linux Sandbox prerequisites.
 The script exercises both Host and Sandbox for learning, autonomous work and delayed learning.
 Run `bash .github/scripts/qualify-environments.sh` for registered environments and file access.
+
+### Qualify Host and Sandbox with OpenAI
+
+The **Framework qualification** workflow defaults to scripted tests.
+Scheduled runs and release checks never request a live model.
+For a paid run, use **Run workflow** on a trusted revision.
+Choose `gpt-6-luna` or `gpt-6-sol` for `openai_model`.
+Set the Actions secret `ORUX_TESTING_OPENAI_KEY` before you start.
+
+After scripted qualification passes, the workflow runs each scenario once on Host and once on MXC Sandbox.
+Each selection starts 12 trials. Each trial can make multiple paid requests, including control requests.
+
+| Scenario | Behaviour under test |
+|---|---|
+| Learning loop | Predict a result, correct a failed command and revise the lesson after a change. |
+| Autonomous work | Choose tools and apply earlier evidence without explicit recall instructions. |
+| Delayed learning | Process the lesson through Discovery and verify later use. |
+| Application | Use an existing procedure when the task matches. |
+| Formation | Create a procedure from experience. |
+| Adaptation | Revise the procedure after the installation changes. |
+
+Only the Python evaluator receives the OpenAI key. It relays synthetic tasks to OpenAI.
+The Host shell uses the separate `developer` account. Sandbox uses MXC isolation.
+A missing key fails the live run. The evaluator never substitutes a scripted answer for a failed provider request.
+Each job retains a JSON report for seven days. Review failures by scenario and profile.
+The learning loop, autonomous work and delayed learning jobs retain only selected result fields.
+Model choices can vary between trials. Use the scripted suite to reproduce runtime failures.
 
 ### Compare subject inference before reasoning
 
@@ -127,419 +157,7 @@ Compare `discovery.changes` and `discovery.reviews` by position for committed ed
 Each background call lists the prior review revisions and scores visible to the model in `reviews`.
 The harness masks the three random identifiers in assessment text. Use only synthetic fixture data.
 It records relationship changes separately from proposals and final delivery. The test allowance is 96 background requests per hour.
-Run `python3 tests/memory_graph.py` to check index rebuilding, correction chains, scope, revisions and withdrawal after replay.
-The developer probe records relationships between fixture exchanges as ordered arrays of source, target, kind and origin.
-Run `python3 tests/dialogue_recall.py` for index rebuilding, keyword retrieval, source order, route isolation and exclusions.
-Run `python3 tests/conversation_blocks.py` for checkpoint settlement, historical excerpts, Discovery offers and index rebuilding.
-Run `python3 tests/checkpoint_recovery.py` on Linux for stale writes, interrupted Host review and receipt replay.
-Inspect `blockHits`, `checkpointHit` and `userHits` separately in each final probe.
-The first request can already contain the answer. The `sourceDelivered` check only scores retrieval through Recall.
-Run `python3 tests/brain_sections.py` for forced pressure, restart and 201 Host commands.
-
-Save `summary.json` before the next run. Review individual checks even when the process succeeds.
-Use `--baseline` only with the old service build. The flag labels the trial and changes synthetic expectations.
-For the original comparison, restore the complete `src` tree from `aa78ff5` in a separate clean worktree.
-Keep the current harness in both builds. Rebuild the AI executable before testing.
-Live trials record requested, repeated, extra and malformed shell proposals. They do not log command arguments.
-The scripted control still supplies the fixture commands. Each trial uses new workspace data.
-
-## Run the qualification suite
-
-Install the exact Linux SDK in `global.json`, Python 3.12 and Node.js for Pyright. From a clean checkout:
-
-```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install websocket-client==1.9.0 uv==0.13.1
-./scripts/qualify.sh
-```
-
-CI runs the same script. It restores centrally pinned packages, builds Debug and Release, runs the .NET tests, qualifies Elsa persistence across three processes and exercises Microsoft Agent Framework with an offline provider. It then exercises both service profiles, workflow invocation and authoring, independent module activities and provider sessions, checks formatting and assembles the archives. Set `ORUX_NATIVE_SHELL_TEST=1` to require MXC execution on Linux. Run `bash .github/scripts/qualify-environments.sh` for isolation and recovery checks.
-
-Run `python3 tests/subject_stage.py` to check template adoption and restoration on the current schema.
-Run `python3 tests/commitments.py` to check delayed work across active and retired subjects.
-
-The ModuleAuthoring qualification host supplies compiled test tools when `ORUX_TEST_TOOLS=1`.
-Use its binary for `scripts/measure-types.py`. Production hosts do not include these fixtures.
-
-Production code lives in `src/`, clients in `clients/`, application tests in `tests/` and independent framework and module probes in `tests/qualification/`. Both release hosts cross-publish for Linux x64 and ARM64. Service tests execute the binary matching the local architecture.
-
-## Python library
-
-Run `./orux/check.sh` to check the [standalone package](../orux/README.md).
-Run `cd orux && uv build` to build it independently.
-Orux.Tools links the sources from `orux/src/orux` into the read-only runtime directory.
-The MXC launcher and typed workspace adapter stay in `src/Orux.Tools/runtime`.
-Neither host needs uv, Node.js, a package download or a separate Python library installation.
-
-## NuGet dependencies
-
-Pin each direct dependency once in [Directory.Packages.props](../Directory.Packages.props).
-Use an exact version such as `[1.2.3]`. Add a versionless `PackageReference` to each project
-that needs the dependency. Avoid project-specific versions.
-
-Let NuGet resolve transitive dependencies. If projects resolve different versions of a package,
-review their requirements and select one compatible version in the central file.
-Remove alignment pins when all projects agree without them.
-Run `python3 scripts/lint.py` to verify the resolved versions across all projects.
-Central version pins do not record package content hashes.
-
-## Release archives
-
-Build self-contained release packages from the repository root. Install the SDK pinned in [global.json](../global.json), Go as specified by [go.mod](../clients/web/go.mod), and the installer utilities listed in [Get started](getting-started.md#install-on-linux).
-
-```bash
-dotnet restore Orux.slnx
-version=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' Directory.Build.props)
-./scripts/package-release.sh
-clients/web/release/package.sh "$version" "$PWD/artifacts/v$version"
-./scripts/release-checksums.sh "$PWD/artifacts/v$version"
-(cd "artifacts/v$version" && sha256sum -c SHA256SUMS)
-```
-
-The two server profiles are built for Linux x64 and ARM64. The web package matches the build machine's Linux architecture. The archive directory contains the installers, packages and combined checksum manifest.
-
-To exercise both installers from these local packages, run the following from the same checkout and terminal. Use a disposable Linux account or VM to keep this installation separate from any existing Orux data. The installers create the same per-account installation as the public release path.
-
-```bash
-mirror=$(mktemp -d)
-mkdir -p "$mirror/download"
-ln -s "$PWD/artifacts/v$version" "$mirror/download/v$version"
-ORUX_RELEASE_BASE="file://$mirror" bash "artifacts/v$version/install.sh" --version "v$version"
-ORUX_RELEASE_BASE="file://$mirror" bash "artifacts/v$version/install-web.sh" --version "v$version"
-```
-
-Continue from server setup in [Get started](getting-started.md#install-on-linux). See the [web client development guide](../clients/web/README.md) for a standalone build and browser checks.
-
-## Web UI development with Air
-
-Install Go (at least the version in `clients/web/go.mod`) and Air. The maintained configuration is qualified with Air 1.67.5:
-
-```sh
-go install github.com/air-verse/air@v1.67.5
-export PATH="$(go env GOPATH)/bin:$PATH"
-cd clients/web
-air
-```
-
-Open the **private launch link printed by Orux Web** in your local browser, or paste it into VS Code's shared browser and share that page with the coding agent. Authenticate once; keep Air running. Go, HTML, CSS, JavaScript (including `.mjs`), JSON and SVG edits trigger a debounced rebuild and restart, then an automatic full-page reload. Unsaved UI edits may be lost on reload. Build failures stop the old binary; fix the error to resume. Ctrl+C stops Air and removes its temporary build directory.
-
-Air's built-in proxy is intentionally disabled: in 1.67.5 it listens on all interfaces, adds wildcard CORS and injects inline JavaScript incompatible with Orux's CSP. Its [proxy implementation](https://github.com/air-verse/air/blob/v1.67.5/runner/proxy.go) also rewrites upstream Host to `localhost:7332` while preserving the browser's Origin (`http://127.0.0.1:8090`); both conflict with Orux's exact boundary checks. Instead, Orux uses a small authenticated same-origin EventSource to detect process restarts. Use `http://127.0.0.1:7332`, **not port 8090**. No proxy, forwarded-header trust, extra origin or CSP exception is needed. Do not enable Air's proxy or expose the listener through a public tunnel.
-
-Without Air, run `go run . --dev --no-browser --port 7332`. Development mode is opt-in and clearly announced at startup. Its random secret lives in `$XDG_CONFIG_HOME/orux-web/development/secret` (default `~/.config/orux-web/development/secret`), under a 0700 directory with a 0600 single-link file owned by your account. Only the browser session and CSRF state persist; launch tickets remain fresh and single-use. Production browser authentication never reads this secret. Saved connections retain their API tokens across restarts.
-
-To reset development authentication, stop Air, run this from `clients/web`, then start Air again and open its new private link:
-
-```sh
-go run . --dev --reset-dev-auth
-air
-```
-
-Troubleshooting:
-
-- **Port in use / another web client using this configuration:** stop the other instance. To use another port, change `--port` in `.air.toml` and open the newly printed link; the reload stream uses that same origin. To isolate saved connections as well, start Air with a separate `XDG_CONFIG_HOME`.
-- **Private-link prompt:** open the latest launch link, not a previously consumed ticket. Use the exact printed `127.0.0.1` address, not `localhost`. After resetting authentication or switching to production mode, authenticate again.
-- **Unsafe/corrupt development state:** startup fails closed, including reset. Stop Air, inspect the printed state path, ownership and permissions. For corrupt state, remove only that development `secret` file after confirming it is your regular, single-link file; do not remove server credentials or weaken their permissions.
-- **No reload:** confirm `DEVELOPMENT MODE` appears, the build succeeded, and the shared page is still open at the printed origin. Reopen the current private link if the browser session was cleared. Normal production launches intentionally have no reload stream.
-
-Qualification from `clients/web`: run `go test ./...`, then `uv run --script tests/development_browser.py ./orux-web` against a freshly built binary for restart/reset and production-isolation checks, and `uv run --script tests/air_browser.py` (with Air on `PATH` and port 7332 free) to drive real Air through Go, template, CSS and `.mjs` edits, a failed build and recovery on a temporary copy of the client. The existing `tests/browser.py` also accepts `--dev` to run its server, API, authoring, approval and live-execution journeys in development mode. Expected EventSource disconnect/reconnect messages may appear in browser DevTools while Air restarts; they are not CSP failures.
-
-## Publish a release
-
-Merge a pull request with the **Release** label into `main` to start a release build.
-Use a branch in this repository. GitHub gives fork pull requests a read-only token, so Orux skips those releases.
-Weekly and manual runs of **Framework qualification** run all checks without publishing.
-
-1. Set the numeric `Version` in `Directory.Build.props` to a version newer than every stable release tag.
-2. Add `docs/releases/vX.Y.Z.md` and update the [release index](releases/README.md).
-3. Apply the **Release** label to the pull request.
-4. Merge the pull request into `main`.
-
-The workflow checks the version and notes before building.
-It verifies both installers and all six Linux archives after the server, package, web and browser checks pass.
-GitHub creates the release and tag at the merge commit.
-If an upload fails, inspect the release drafts before retrying. Never move a published tag.
-
-## Development state
-
-Incompatible pre-release databases and workflow formats require new development state. Stop the server, preserve the original directory and select a fresh private `ORUX_STATE` directory. Keep the old binaries with their paired databases for inspection. Recreate or republish old untyped or pre-Context activity definitions as explicit typed workflows. For installed systems, follow [development setup](administration.md#start-with-current-development-state).
-
-### Native completion delivery
-
-The single-host runtime uses Elsa's distributed bookmark queue worker with no processing throttle. Native bounded wake signals, durable queue storage, workflow/queue locks and periodic recovery remain active. `ORUX_BOOKMARK_THROTTLE_MS` accepts 0–500 (default 0) for controlled diagnostics or rollback. It is a processing throttle, not an idle polling interval. The production default is zero; do not change durability boundaries to reduce latency.
-
-## Performance workloads
-
-Cylon `concept:engineering/performance` lists the maintained reproduction scripts. Run them with Release builds and record the environment alongside measurements.
-
-### Operational qualification
-
-Manual and Monday CI runs download the checked server archives from the framework job.
-The native job requires an ARM64 Linux runner. The operational job uses Ubuntu 24.04 x64.
-Both require Python 3.12 with websocket-client 1.9.0, Bash, Python inside MXC and working Bubblewrap isolation.
-Use a disposable Linux runner with two or more CPUs, 4 GiB available memory and 4 GiB free disk.
-Keep space available in the temporary directory for extraction, MXC and retained history.
-Use the same version of the source and archives.
-
-Run these commands from the repository root after the ordinary qualification build.
-
-```sh
-./scripts/qualify.sh native
-./scripts/qualify.sh operational
-```
-
-The native command selects the local architecture. CI checks the runner architecture first.
-The packaged Service resumes a bookmark after a hard stop. The packaged AI server runs the existing MXC suite.
-This includes delegated access, cancellation and interrupted process receipts.
-Only a successful native ARM64 run qualifies ARM64. Cross-publication and x64 runs provide no ARM64 execution evidence.
-
-The operational command runs these additional checks.
-
-- A separate SQLite writer blocks admission for half a second. After release, the same key must return one run.
-  A full 32 MiB tmpfs must produce `storage_full` without a new run.
-  The test checks both databases, prior results, an unrelated bookmark and fresh work after restart.
-  Local runs require unprivileged user and mount namespaces. Hosted CI mounts only the disposable volume with sudo.
-  A second test holds the writer lock while an MXC process records an external effect.
-  The test kills the server before the result can commit.
-  Recovery must retain one effect, an unsettled receipt and the checkout. An unrelated workflow must still complete.
-  These checks cannot simulate physical media damage.
-- A deterministic workflow must return an 800,000-character Context before and after memory pressure.
-  The test limits the disposable server to a 16 MiB managed heap during admission.
-  This budget permits startup but prevents allocation for the valid request on the reference runtime.
-  The test requires a connection failure within the 20-second socket timeout and an allocation failure in the log.
-  Recovery must preserve earlier results and show no partial admission.
-  Recheck the budget after runtime changes. This exercises neither kernel OOM selection nor limits on native allocations.
-- The endurance workload repeats a nested fixture inference and an MXC command in two persistent sessions for 900 seconds.
-  Each five-cycle batch must retain exactly 15 additional runs and five process results.
-  No child process, held checkout, open tool call or unsettled inference attempt may remain at sampling.
-  The first batch warms the runtime. Allow another 256 MiB RSS, 32 descriptors, four sockets and four database handles.
-  Peak RSS must stay within 1 GiB. These margins allow runtime initialization and connection pooling on the minimum runner.
-  Allow 8 MiB for page allocation steps plus 64 KiB per cycle across both databases.
-  The per-cycle allowance covers roughly three times the observed history growth.
-  This separates retained history from fixed process budgets. WAL sizes remain diagnostic.
-  Samples count server file handles and direct children. They cannot count logical pooled connections or detect every detached descendant.
-  Fifteen minutes exercises repeated checkpoints within the 45-minute job. Shorter runs cannot exclude slow leaks.
-  Use `ORUX_SOAK_SECONDS=30 ./scripts/qualify.sh operational` for diagnosis only.
-
-#### Performance limits
-
-Use the packaged Release hosts with fresh databases, one execution slot and the offline fixture.
-The following rounded limits allow about 50 percent above the initial x64 reference values.
-They detect large changes in work or storage without depending on runner speed.
-
-| Workload | Measure | Reference | Maximum |
-| --- | --- | ---: | ---: |
-| Context, 50 runs | Largest native checkpoint in bytes | 10,803 | 16,384 |
-| Queue, zero throttle | Median write calls excluding each first run | 389 | 600 |
-| Sequential and parallel construction | Largest native checkpoint in bytes | 5,263 | 8,192 |
-| Execution records, eight runs per case | Largest combined SQLite allocation in bytes | 2,347,008 | 3,670,016 |
-
-The queue probe reads Linux process counters. Write calls and allocated pages cannot establish physical write volume.
-Keep elapsed times for investigation. Shared runners cannot provide stable latency thresholds.
-Inspect the architecture-specific CI artifact or `artifacts/operational/` for logs and JSON samples.
-Compare equivalent cases on the same runner image before changing a limit.
-
-## Verify brain execution profiles
-
-Use a disposable Linux development account with Bash, Python 3 and the [MXC prerequisites](administration.md#linux-sandbox-packages).
-Build the Debug solution first.
-Run the scripted scenario with both command backends.
-
-```sh
-python3 tests/brain_profiles.py --require-sandbox
-```
-
-The test runs native commands and network-disabled MXC commands with temporary data.
-It interrupts a real command and checks its receipt after restart.
-
-For a separate live evaluation, supply an authorised `ORUX_TESTING_OPENAI_KEY` through the process environment.
-Run `python3 tests/brain_profile_evaluation.py`.
-This sends synthetic messages to OpenAI and permits only the exact command `python3 total.py`.
-The harness uses GPT-6-Luna with low reasoning, a 768-token output cap and the provider's default temperature.
-It uses the Responses API for tool turns because Chat Completions rejects this combination.
-Each profile gets three trials. The report separates command execution, settlement and exact answer matching.
-
-### Compare Responses cache policies on Host
-
-Build the Debug AI host. Run `python3 tests/cache_boundaries.py` for the offline wire checks.
-Follow the [dedicated account setup](#reproduce-developer-continuity-on-host) on each runner before paid inference.
-Use a matrix with models `gpt-6-luna` and `gpt-6-sol` and policies `implicit` and `stable`.
-Set `MODEL` and `POLICY` from the matrix in the live step.
-
-```sh
-python3 tests/developer_continuity.py --model "$MODEL" --unprompted --discovery --cache "$POLICY"
-```
-
-The loopback relay forwards the production request and observes shell proposals without blocking them.
-For verification and failed or uncertain turns, inspect the `TURN` record.
-It includes recognised status codes, tool settlement flags, process exit codes and a process error flag.
-Unknown reason codes appear as `other`. The trace omits free text, arguments, output and working directories.
-Verification requires a settled shell receipt, a zero exit without a process error and the expected answer.
-Each run starts with an empty local database. Check the first reported read count before calling it a cold start.
-Compare subsequent reads with prefix changes and task outcomes. Missing write counts remain unknown.
-
-### Test long-lived operation and model replacement
-
-Build the Debug AI service on a disposable Ubuntu runner. Install websocket-client and the Ubuntu libfaketime package.
-Use a non-root Linux account. The scripted test advances only the child service clock.
-
-```sh
-python3 tests/long_lived.py
-python3 tests/memory_graph.py
-```
-
-The [four-week test](../tests/long_lived.py) uses temporary Host workspaces and databases.
-It injects a SQLite abort during graph projection on the edited installation.
-It also checks a weekly reset, interleaved projects, a delayed obligation, duplicate submission, upgrade and rollback.
-Keep production data out of this test.
-
-For live comparisons, use the dedicated Host preparation above on four separate runners.
-Configure both models before starting the review. The test changes the foreground workflow while the review awaits approval.
-It keeps the installed profiles and the Discovery workflow intact. Changing an installed profile can invalidate pending work.
-
-```sh
-python3 tests/developer_continuity.py --model gpt-6-luna --handoff gpt-6-sol --unprompted --discovery --cache implicit
-python3 tests/handoff_metrics.py summary.json
-```
-
-Reverse the two model IDs for the other direction.
-Reproduce historical controls using the matching revision from the [research log](brain-research.md) in a separate workspace.
-The scorer reports total provider milliseconds and simulated micro-GBP using the fixture-1 rates.
-It prices all input once, including cached input. These figures cannot establish the provider invoice or end-to-end latency.
-
-### Check recovery and learning
-
-Build the Debug AI host before running these tests on a non-root Linux account.
-
-```sh
-python3 tests/brain_recovery.py
-python3 tests/forecast_reviews.py
-python3 tests/experience.py
-python3 tests/learning_loop.py
-python3 tests/autonomous.py
-```
-
-The last two tests run native Host and offline Sandbox commands.
-Each test chooses a random local profile for a synthetic package installer.
-A wrong choice fails and the process output identifies the required setting.
-The test checks timestamps, source IDs, document revisions and the first action after retirement and restart.
-A clean installation receives the same job.
-The test then checks revision after the installation requirement changes.
-
-After packaging on Linux x64, run `bash tests/brain_host_accounts.sh`.
-Rootless Podman builds a disposable Ubuntu image with sudo.
-The image build requires package downloads.
-The test disables networking before it checks separate service and execution accounts.
-
-For live judgement, supply `ORUX_TESTING_OPENAI_KEY` as above.
-Run `python3 tests/autonomous.py --live` to test the supplied coordinator with three trials per profile.
-The agent receives a package job and the permitted command syntax.
-The test supplies no preferred cognitive sequence.
-Check each stage separately. A successful retry does not demonstrate learning.
-The test retires remaining contexts before restart.
-It checks the first action after a second restart with the revised requirement.
-The clean installation provides a control for the original requirement.
-The output includes synthetic document payloads, receipt IDs, model usage and tool counts.
-Each proposal records its inference request number and later requests that received its result.
-A search proposed alongside a command cannot inform that command.
-Check `available` and `retrieved` separately.
-The latter requires delivery to the request that proposed the first command.
-The comparison check requires structured citations from two documents and both incidents.
-An Encode proposal can cite retrieved evidence directly.
-The `consolidateRequested` flag separately records whether the agent asked for a comparison.
-Keep these results private. Use only a disposable installation.
-The CLI returns failure for incomplete trials, including provider errors.
-
-Run `python3 tests/learning_loop.py --live` for the earlier sequential workflow with an explicit forecast requirement.
-Add `--explicit-command` to name the executable in the task without specifying the correct setting.
-Both use the same Luna settings as the command evaluation.
-The harness rejects commands outside its restricted fixture syntax.
-Review rejected commands, forecast timing, corrections, learned sources and control results separately.
-Check whether the relevant fact reached the agent before its first command.
-A failed command after successful retrieval indicates an application failure.
-A failed check returns a nonzero exit code.
-
-## Evaluate model judgement
-
-Run the scripted checks first. They use the running service, synthetic messages and a local fixture for embeddings.
-
-```sh
-python3 tests/brain_evaluation.py --scripted
-```
-
-The scripted checks verify evidence delivery, correction and recovery from failed optional reflection.
-The policy case tests document priority with space for one source.
-The judgement cases give the model both candidates and an unrelated semantic match.
-They vary the storage category and ranking order independently.
-
-For live checks, start an authorised local OpenAI-compatible model server.
-Set `MODEL` to the authorised model name. The harness forwards the activity messages to the loopback address.
-It requests temperature zero, no reasoning effort and up to 256 output tokens.
-
-```sh
-python3 tests/brain_evaluation.py --model "$MODEL" --port 11434 --repeat 2
-```
-
-For an authorised OpenAI evaluation, supply `ORUX_TESTING_OPENAI_KEY` through the process environment.
-The explicit `--openai` option sends only synthetic evaluation requests to `api.openai.com`.
-The local simulator never receives the credential.
-The default probe uses 256 completion tokens, temperature zero and no reasoning effort.
-Use `--effort low` to compare 768 completion tokens and low effort with the provider’s default temperature.
-
-```sh
-python3 tests/brain_evaluation.py --openai --model gpt-6-luna --repeat 2
-python3 tests/brain_evaluation.py --openai --model gpt-6-luna --effort low --repeat 2
-```
-
-Live checks use the model for attention, replies, evidence selection and prediction judgements.
-Prediction checks use scripted setup and deliberately fail any optional reflection.
-The policy case always uses a scripted reply.
-Each case uses a separate temporary installation.
-The command reports each stage, correction count and first failure.
-It exits unsuccessfully if any check fails. Model answers can vary between runs.
-
-Use `--case subjects` to isolate continuity or `--case unexpected_success` to check prediction evaluation.
-Add `--diagnostics` to inspect synthetic evidence, source identifiers, rankings, public completions, parsed results and stored outcomes.
-The trace excludes system instructions, authentication headers and provider metadata.
-Use synthetic data only. Keep diagnostic traces private.
-
-## Check delayed learning
-
-Run these checks as a non-root Linux user with MXC available for Sandbox.
-Each check creates temporary installations and uses real commands.
-
-```sh
-python3 tests/weekly.py
-python3 tests/operating.py
-# Optional on Linux with Host access. This uses a scripted provider.
-python3 tests/execution_pressure.py --long-build
-python3 tests/execution_pressure.py
-python3 tests/discovery.py
-python3 tests/explore.py
-python3 tests/brain_resources.py
-python3 tests/delayed_learning.py --profile host
-python3 tests/delayed_learning.py --profile sandbox
-```
-
-For authorised paid trials, set `ORUX_TESTING_OPENAI_KEY` through a protected environment.
-Use the three profiles of the experiment separately for Host and Sandbox.
-Append `--live --repetition 1 --scenario independent` for the original wording.
-Use `--live --repetition 2 --scenario shared` for the same installation across jobs.
-Use `--live --repetition 3 --scenario isolated` to remove foreground learning tools in the test graph.
-Only the isolated configuration changes the published tool list.
-The clean control always uses the same configuration as its matching trial.
-A single run per condition cannot estimate model variability.
-The harness uses the original simulator window and a 64-request hourly Discovery throttle.
-Inspect `capacity` for unfinished work. A throttle does not establish a learning failure.
-Both layers use gpt-6-luna with low effort, 768 completion tokens and provider-default temperature.
-Keep the synthetic JSON traces private. They include public tool arguments.
-Check the first failed stage before interpreting a result.
-A foreground write prevents isolation of delayed learning. A successful retry does not establish first-attempt use.
-Inspect each event at the first Shell proposal.
-The `reminders` list reports IDs, revisions and whether each cue contains the required profile.
-The `primed` flag records a matching cue in that request.
-The `retrieved` flag retains the historical tool-result check. An Attend result can contain a reminder.
-The `delivered` flag accepts either route. Compare `applied` separately with the clean control.
+Run `python3 tests/memory_graph.py`…6996 tokens truncated…separately with the clean control.
 The harness attributes serial model requests to execution receipts. Ambiguous requests remain unattributed.
 
 ### Isolate procedural memory behaviour
