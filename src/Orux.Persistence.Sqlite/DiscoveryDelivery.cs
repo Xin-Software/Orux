@@ -170,7 +170,7 @@ public sealed partial class RunStore
             run.RunId
         ) as string;
         BrainDisposition? verdict = null;
-        if (run.State == "completed" && run.TypedResult.ValueKind == JsonValueKind.String)
+        if (run.State == "completed" && run.Result is { ValueKind: JsonValueKind.String } text)
         {
             try
             {
@@ -179,7 +179,7 @@ public sealed partial class RunStore
                     "SELECT updated FROM runs WHERE id=$0",
                     run.RunId
                 )!;
-                string output = run.TypedResult.GetString()!;
+                string output = text.GetString()!;
                 BrainDisposition decision = BrainDisposition.Read(
                     output,
                     DateTimeOffset.Parse(completed, CultureInfo.InvariantCulture)

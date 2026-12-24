@@ -67,55 +67,6 @@ public sealed partial class RunStore
                     +octet_length(cue)+octet_length(objective) AS size FROM working_memory;
             """
         );
-        if (writer.Scalar(
-            "SELECT 1 FROM pragma_table_info('focus_pins') WHERE name='selected_run'"
-        ) == null)
-            writer.Exec("ALTER TABLE focus_pins ADD COLUMN selected_run TEXT");
-        if (writer.Scalar(
-            "SELECT 1 FROM pragma_table_info('focus_pins') WHERE name='routed'"
-        ) == null)
-            writer.Write(
-                () => writer.Exec(
-                    """
-                    ALTER TABLE focus_pins ADD COLUMN routed INTEGER DEFAULT 0;
-                    ALTER TABLE focus_pins ADD COLUMN archived INTEGER DEFAULT 0;
-                    UPDATE focus_pins SET routed=1 WHERE event IN (
-                        SELECT event FROM brain_inbox b LEFT JOIN focus_routes r USING(thread)
-                        WHERE b.state IN ('queued','deferred')
-                        AND (focus_pins.focus!=b.thread OR focus_pins.focus=r.focus)
-                    );
-                    """
-                )
-            );
-        if (writer.Scalar(
-            "SELECT 1 FROM pragma_table_info('focus_pins') WHERE name='evaluated'"
-        ) == null)
-            writer.Exec("ALTER TABLE focus_pins ADD COLUMN evaluated INTEGER DEFAULT 0");
-        // Legacy excerpts were mechanical. They never establish learning checkpoints.
-        if (writer.Scalar(
-            "SELECT 1 FROM pragma_table_info('focus_episodes') WHERE name='archived'"
-        ) == null)
-            writer.Write(
-                () => writer.Exec(
-                    """
-                    ALTER TABLE focus_episodes ADD COLUMN accessed TEXT;
-                    ALTER TABLE focus_episodes ADD COLUMN archived INTEGER DEFAULT 0;
-                    UPDATE focus_episodes SET seq=rowid,processed=0;
-                    UPDATE focus_episodes SET archived=1
-                    WHERE focus IN (SELECT id FROM working_memory WHERE level='retired');
-                    UPDATE working_memory SET activity=(
-                        SELECT max(seq) FROM focus_episodes WHERE focus=id
-                    );
-                    DELETE FROM focus_routes WHERE focus IN
-                        (SELECT id FROM working_memory WHERE level='retired');
-                    DELETE FROM focus_pins WHERE focus IN
-                        (SELECT id FROM working_memory WHERE level='retired')
-                        AND event IN
-                        (SELECT event FROM brain_inbox WHERE state IN ('queued','deferred'));
-                    DROP TABLE IF EXISTS focus_reflections;
-                    """
-                )
-            );
         writer.Exec(
             $$"""
             CREATE UNIQUE INDEX IF NOT EXISTS episode_order ON focus_episodes(seq);

@@ -172,8 +172,6 @@ public sealed partial class RunStore
             call
         );
 
-    // Only older installations used a live join by key. Freeze that association
-    // once during upgrade. New links bind at admission in the child's transaction.
     private const string ForecastView = """
         CREATE TABLE IF NOT EXISTS forecast_links(
             id TEXT PRIMARY KEY REFERENCES brain_promises(id),call TEXT,child TEXT,
@@ -184,13 +182,6 @@ public sealed partial class RunStore
             id TEXT PRIMARY KEY REFERENCES brain_promises(id) ON DELETE CASCADE,
             digest TEXT NOT NULL,matched INTEGER
         );
-        INSERT OR IGNORE INTO forecast_links(id,call,child)
-        SELECT p.id,json_extract(p.proposal,'$.action.callId'),i.child FROM brain_promises p
-        LEFT JOIN invocations i ON i.parent=p.source AND i.visit='command'
-            AND i.call_key=json_extract(p.proposal,'$.action.key')
-        WHERE json_extract(p.proposal,'$.action.callId') IS NOT NULL
-            AND json_extract(p.proposal,'$.action.target') IS NULL;
-
         CREATE TEMP VIEW action_observations AS
         SELECT p.id,c.id AS call,json_extract(p.proposal,'$.action.key') AS task_key,
             f.child,coalesce(f.reported,x.exit_code) AS exit_code,f.reported,x.error,

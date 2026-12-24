@@ -65,24 +65,8 @@ public sealed partial class RunStore
         ).SingleOrDefault();
     }
 
-    // Older databases can reconstruct only subjects that have surviving evidence.
-    private void RestoreSubject(string key)
-    {
-        if (writer.Scalar("SELECT 1 FROM followup_subjects WHERE work=$0", key) != null)
-            return;
-        string? source = IsReview(key)
-            ? writer.Scalar(
-                "SELECT source FROM brain_promises WHERE id=$0",
-                key[ReviewPrefix.Length..]
-            ) as string
-            : FindInitiator(key[WorkflowPrefix.Length..])?.RunId;
-        if (source != null)
-            CaptureSubject(key, source);
-    }
-
     private void PinFollowup(string eventId, string thread, string key)
     {
-        RestoreSubject(key);
         Subject? origin = Origin(key, thread);
         writer.Exec(
             """

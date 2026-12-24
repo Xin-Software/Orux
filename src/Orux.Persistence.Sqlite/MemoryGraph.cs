@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal enum GraphMode { Legacy, Direct, Expand }
+internal enum GraphMode { Direct, Expand }
 
 public sealed partial class RunStore
 {

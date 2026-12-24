@@ -240,7 +240,7 @@ public interface IRunDispatch
     bool PolicyCurrent(Run run);
 
     /// <summary>Records a run state observed by the dispatcher.</summary>
-    void Observe(Run run, string state, string? result = null);
+    void Observe(Run run, string state, JsonElement? result = null);
 
     /// <summary>Claims the next runnable run and its prompt, when available.</summary>
     (Run Run, string Prompt)? Next();

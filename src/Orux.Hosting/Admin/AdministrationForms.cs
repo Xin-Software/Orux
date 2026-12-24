@@ -377,7 +377,7 @@ internal static class ServiceStatus
                 modules,
                 paths.Store
             );
-            ApplyEnvironment(values);
+            ApplyEnvironment(values, modules);
             IConfigurationRoot cfg = new ConfigurationBuilder()
                 .AddInMemoryCollection(values)
                 .Build();
@@ -530,8 +530,7 @@ internal static class ServiceDiagnostics
             command.CommandText = "SELECT 1 FROM sqlite_schema WHERE name='__EFMigrationsHistory'";
             if (command.ExecuteScalar() != null)
                 throw new InvalidDataException(
-                    "Legacy Elsa schema. Keep the previous installation and "
-                        + "follow the database migration guide."
+                    "Unsupported Elsa database. Select a fresh ORUX_STATE directory."
                 );
         }
     }
@@ -576,7 +575,7 @@ file sealed class DiagnosticReport
                     modules,
                     paths.Store
                 );
-                ApplyEnvironment(values);
+                ApplyEnvironment(values, modules);
                 IConfigurationRoot proposed = new ConfigurationBuilder()
                     .AddInMemoryCollection(values)
                     .Build();

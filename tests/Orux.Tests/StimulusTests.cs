@@ -55,7 +55,7 @@ public sealed class StimulusTests : IDisposable
         );
     }
 
-    /// <summary>Only the scheduler owns a hold, even after reopening an older inbox.</summary>
+    /// <summary>Only the scheduler owns a hold, including after a restart.</summary>
     [Fact]
     public void CheckpointCannotHoldAnAdmittedStimulus()
     {
@@ -65,7 +65,6 @@ public sealed class StimulusTests : IDisposable
             Query(
                 """
                 UPDATE brain_inbox SET state='queued',attempts=1,reason=$value;
-                ALTER TABLE brain_inbox DROP COLUMN operating_held;
                 """,
                 RunStore.HeldReason
             );

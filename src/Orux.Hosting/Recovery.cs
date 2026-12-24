@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
 using Elsa.Workflows;
@@ -62,7 +63,7 @@ public static class Recovery
                 // A lost agent checkpoint cannot safely advance the session's revision.
                 if (run.SessionId != null)
                     throw new ApiError(409, "session_recovery_required");
-                db.Observe(run, "completed", System.Text.Json.JsonSerializer.Serialize(result));
+                db.Observe(run, "completed", JsonSerializer.SerializeToElement(result));
                 break;
             case WorkflowSubStatus.Pending:
             case WorkflowSubStatus.Executing:

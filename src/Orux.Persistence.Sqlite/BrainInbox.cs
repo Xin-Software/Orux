@@ -167,11 +167,6 @@ public sealed partial class RunStore
         string? grant = EventGrant(next.EventId);
         if (grant != null)
             CheckBrainGrant(grant, next.ConversationId, config, reserve: false);
-        // Existing installations keep their original stimulus until the operator upgrades.
-        bool legacy = config.RequiresRecall(active.Version);
-        (string stimulus, BrainEvidence[] evidence) = legacy
-            ? LegacyStimulus(next, config.Settings, grant)
-            : (Stimulus(next, null, []), []);
         JsonElement request = JsonSerializer.SerializeToElement(
             new
             {
@@ -179,30 +174,14 @@ public sealed partial class RunStore
                 workflow = active.Workflow,
                 workflowVersion = active.Version,
                 idempotencyKey = Guid.NewGuid().ToString("N"),
-                input = new { value = stimulus },
+                input = new { value = Stimulus(next, null, []) },
             }
         );
         return Submission.Parse(request, null, null, this, "local") with
         {
             GrantId = grant,
             BrainEvent = next.EventId,
-            Evidence = evidence,
         };
-    }
-
-    private (string, BrainEvidence[]) LegacyStimulus(
-        BrainReceipt item,
-        BrainSettings settings,
-        string? grant
-    )
-    {
-        if (grant != null)
-            return (IntegrationStimulus(item, settings.HistoryLimit), []);
-        var matches = new DocumentMatches(
-            RecallPersonal("local", item.Text, settings.RecallLimit),
-            false
-        );
-        return RecallStimulus(item, item.Text, matches, settings);
     }
 
     internal string StimulusKind(BrainReceipt item)
@@ -409,12 +388,12 @@ public sealed partial class RunStore
         string evidenceOrder = "",
         bool retrieve = false,
         bool dialogue = false,
-        GraphMode mode = GraphMode.Legacy
+        GraphMode mode = GraphMode.Direct
     )
     {
         lock (writer.Sync)
         {
-            if (mode != GraphMode.Legacy)
+            if (retrieve)
                 matches = GraphDocuments(matches, settings.RecallLimit, mode);
             Candidate[] candidates = RankedEvidence(query, matches, settings.RecallLimit);
             if (dialogue && settings.HistoryLimit > 0)
@@ -481,11 +460,10 @@ public sealed partial class RunStore
         if (!config.Enabled || config.Active.SessionId != input.SessionId
             || writer.Exec(
                 """
-                UPDATE brain_inbox SET state='running',run=$0,sources=$1,attempts=attempts+1
-                WHERE event=$2 AND state='queued'
+                UPDATE brain_inbox SET state='running',run=$0,sources='[]',attempts=attempts+1
+                WHERE event=$1 AND state='queued'
                 """,
                 run,
-                JsonSerializer.Serialize(input.Evidence),
                 input.BrainEvent
             ) != 1)
             throw new ApiError(409, "brain_changed");
@@ -497,12 +475,6 @@ public sealed partial class RunStore
             )!;
             CheckBrainGrant(grant, thread, config, reserve: false);
         }
-        if (config.RequiresRecall(config.Active.Version))
-            writer.Exec(
-                "UPDATE focus_pins SET selected_run=$0 WHERE event=$1",
-                run,
-                input.BrainEvent
-            );
         // Deferral replaces the inbox run. Accepted work retains its original event.
         writer.Exec("INSERT INTO brain_origins VALUES($0,$1)", run, input.BrainEvent);
         if (Limits.Weekly is { Operating: true } && NeedsInference(input.Version, [])

@@ -75,19 +75,7 @@ public sealed partial class RunStore
                 operation,
                 digest
             );
-            // Upgrade a pre-receipt batch on first replay without reapplying its changes.
-            if (operation.StartsWith("named:", StringComparison.Ordinal) || writer.Exec(
-                "DELETE FROM learning_receipts WHERE activation=$0 AND operation=$1",
-                activation,
-                digest
-            ) == 0)
-                return null;
-            writer.Exec(
-                "UPDATE learned_documents SET batch=$0 WHERE activation=$1 AND batch=$2",
-                operation,
-                activation,
-                digest
-            );
+            return null;
         }
         return writer.Rows(
             """

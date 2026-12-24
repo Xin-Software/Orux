@@ -360,9 +360,6 @@ def evaluate(root, model, baseline, beyond=False, control=False, unprompted=Fals
                     raise RuntimeError("Dedicated Host unavailable")
                 print("HOST", account, work, flush=True)
             api("brain/setup", profile="host", identity="Engineer", instructions=role, model="check")
-            if handoff and baseline:
-                from subject_stage import activate_control
-                activate_control(api, False, stage_one=True)
             report["version"] = api("brain/status")["version"]
             if discovery:
                 api("brain/discovery-install", intake="automatic", hourly=96)
@@ -494,10 +491,7 @@ if __name__ == "__main__":
     parser.add_argument("--discovery", action="store_true", help="Process opportunities before the final restart.")
     parser.add_argument("--cache", choices=["implicit", "stable"], help="Use the production Responses adapter.")
     parser.add_argument("--handoff", choices=["gpt-6-luna", "gpt-6-sol"])
-    parser.add_argument("--stage-one", action="store_true", help="Use the original orientation as a handoff control")
     args = parser.parse_args()
-    if args.stage_one and not args.handoff:
-        parser.error("--stage-one requires --handoff")
     if args.handoff and (not args.cache or args.model == args.handoff):
         parser.error("--handoff requires --cache and a different replacement model")
     if args.cache and not (args.model and args.unprompted):
@@ -508,7 +502,7 @@ if __name__ == "__main__":
         parser.error("Set ORUX_TESTING_OPENAI_KEY for live inference.")
     MODEL.model = args.model
     with tempfile.TemporaryDirectory() as folder:
-        report = evaluate(Path(folder), args.model, args.baseline or args.stage_one,
+        report = evaluate(Path(folder), args.model, args.baseline,
                           args.beyond or args.dialogue_control, args.dialogue_control, args.unprompted, args.discovery, args.cache, args.handoff)
     Path("summary.json").write_text(json.dumps(report, indent=2))
     print("DEVELOPER", json.dumps(report), flush=True)

@@ -250,12 +250,7 @@ public sealed partial class RunStore
                 (SELECT json_group_array(label) FROM (
                     SELECT 'tool.' || status || COALESCE(' ' || tool,'') AS label
                     FROM local_calls WHERE run=t.id ORDER BY rowid LIMIT 32
-                )), (
-                    SELECT CASE WHEN json_valid(body)
-                        THEN json_type(body,'$.customProperties.oruxData') END
-                    FROM workflow_revisions WHERE version=t.version
-                )
-                ,coalesce(octet_length(result)>65536,0),
+                )),coalesce(octet_length(result)>65536,0),
                 (SELECT json_group_array(json_object(
                     'id',id,'status',status,'availability',evidence_availability,
                     'command',json_extract(result,'$.command'),
@@ -268,26 +263,24 @@ public sealed partial class RunStore
                     ) ORDER BY position
                 )), (SELECT reason FROM reasons WHERE run=t.id)
                 ,(SELECT revision FROM operator_memories WHERE run=t.id)
-                FROM (SELECT rowid AS position,id,prompt,result,state,version FROM runs
+                FROM (SELECT rowid AS position,id,prompt,result,state FROM runs
                     WHERE session=$0 AND owner=$1 ORDER BY rowid DESC LIMIT 16) t ORDER BY position
                 """,
                 r =>
                 {
-                    string? result = r.IsDBNull(2) ? null : r.GetString(2);
-                    bool typed = result != null && !r.IsDBNull(5);
+                    JsonElement? result = ReadResult(r, 2);
                     return new
                     {
                         runId = r.GetString(0),
-                        memoryRevision = r.IsDBNull(9) ? 0 : r.GetInt64(9),
+                        memoryRevision = r.IsDBNull(8) ? 0 : r.GetInt64(8),
                         prompt = r.GetString(1),
-                        hasTypedResult = typed,
-                        result = typed ? (object)JsonSerializer.Deserialize<JsonElement>(result!)
-                            : result,
+                        hasTypedResult = result.HasValue,
+                        result,
                         state = r.GetString(3),
                         activity = JsonSerializer.Deserialize<string[]>(r.GetString(4)),
-                        resultOmitted = r.GetBoolean(6),
-                        shellCalls = JsonSerializer.Deserialize<JsonElement>(r.GetString(7)),
-                        reason = Text(r, 8),
+                        resultOmitted = r.GetBoolean(5),
+                        shellCalls = JsonSerializer.Deserialize<JsonElement>(r.GetString(6)),
+                        reason = Text(r, 7),
                         questions = Answered(r.GetString(0)),
                     };
                 },

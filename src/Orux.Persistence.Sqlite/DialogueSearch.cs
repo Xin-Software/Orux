@@ -17,7 +17,7 @@ public sealed partial class RunStore
         bool Matched
     );
 
-    // Index the existing immutable turns. The trigger also covers an older binary on rollback.
+    // Index retained turns and keep the index in sync with new dialogue.
     private void InitializeDialogueSearch() => writer.Write(
         () =>
         {
@@ -69,14 +69,13 @@ public sealed partial class RunStore
             return [];
         string? route = DialogueRoute(item.EventId);
         string thread = item.ConversationId;
-        bool exact = mode != GraphMode.Legacy
-            && query.StartsWith("event:", StringComparison.Ordinal);
+        bool exact = query.StartsWith("event:", StringComparison.Ordinal);
         List<Exchange> matches = DialogueSeeds(thread, route, query, limit, exact);
         if (matches.Count == 0)
             return [];
         if (mode == GraphMode.Expand)
             matches = ExpandExchanges(thread, route, matches, limit);
-        if (UseNeighbour(mode, exact, matches.Count, limit))
+        if (mode == GraphMode.Expand && !exact && matches.Count == 1 && limit > 1)
             matches.AddRange(
                 FollowingTurn(thread, route, matches[0].Sequence)
                     .ExceptBy(matches.Select(m => m.Sequence), m => m.Sequence)
@@ -90,12 +89,6 @@ public sealed partial class RunStore
             )
         ).ToArray();
     }
-
-    private static bool UseNeighbour(GraphMode mode, bool exact, int count, int limit) =>
-        count < limit && !exact && mode != GraphMode.Direct && AllowContext(mode, count);
-
-    private static bool AllowContext(GraphMode mode, int count) =>
-        mode == GraphMode.Legacy || count == 1;
 
     private List<Exchange> DialogueSeeds(
         string thread,

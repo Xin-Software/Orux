@@ -71,9 +71,6 @@ def exercise(root):
         with sqlite3.connect(dbpath) as db:
             assert db.execute("SELECT count(*) FROM work_drafts").fetchone() == (0,)
             assert db.execute("SELECT count(*) FROM dialogue_positions").fetchone() == (15,)
-            # Simulate the previous draft schema while preserving the settled note.
-            db.execute("ALTER TABLE work_drafts DROP COLUMN expected")
-            db.execute("ALTER TABLE work_drafts DROP COLUMN route")
         with host(root, True, configuration=config) as api:
             run = send("resume")
             # Subject inference precedes the first reasoning request.
@@ -113,7 +110,7 @@ def exercise(root):
             assert "conversationBlocks" in sources["releasedFields"], sources
             assert sources["turnCount"] == 1 and sources["firstTurn"] == 1, sources
             assert [t["eventId"] for t in views["pressure5"]["recent"]] == ["pressure4"]
-        # Simulate an older database, without any stored positions or checkpoints.
+        # Verify rebuilding derived positions from retained turns.
         with sqlite3.connect(dbpath) as db:
             db.executescript("DROP TRIGGER position_dialogue; DROP TRIGGER abandon_draft;"
                              "DROP TABLE dialogue_positions; DROP TABLE work_drafts;"
@@ -121,7 +118,7 @@ def exercise(root):
         with host(root, True, configuration=config):
             with sqlite3.connect(dbpath) as db:
                 assert db.execute("SELECT count(*) FROM dialogue_positions").fetchone() == (26,)
-        print("Conversation blocks, original evidence, Discovery, checkpoints and upgrade passed")
+        print("Conversation blocks, original evidence, Discovery, checkpoints and rebuild passed")
 
 
 if __name__ == "__main__":

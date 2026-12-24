@@ -297,7 +297,7 @@ if __name__ == "__main__":
         before_action(Path(folder))
 
 
-def delayed_subject(state, retire, previous=None):
+def delayed_subject(state, retire):
     from workflow_invocation import typed_graph, ret, ref, waiting, finish
 
     garden = json.dumps(dict(contextId="garden", objective="Water the seedlings"))
@@ -308,7 +308,7 @@ def delayed_subject(state, retire, previous=None):
         return "Recorded"
 
     with provider(state, respond=respond) as (config, requests):
-        with host(state, True, configuration=config, binary=previous) as api:
+        with host(state, True, configuration=config) as api:
             api("brain/setup", template="sequential", identity="Atlas", instructions="Review", model="check")
             ask = dict(row("ask", "Confirmation", "", [
                 route("approve", "Approve", "yes"), route("reject", "Reject", "no"),
@@ -338,8 +338,6 @@ def delayed_subject(state, retire, previous=None):
             question = waiting(api, run)
             task = dict(objective="Report watering", criteria="Watered")
             if retire:
-                if previous:
-                    task["reviewAt"] = "2099-01-01T00:00:00Z"
                 api("brain/promise", id="watering", sourceEventId="water",
                     promise=dict(task, runId=run))
             for _ in range(200):
@@ -378,9 +376,6 @@ def delayed_subject(state, retire, previous=None):
             delayed = [t for t in turns if t["source"] in ("internal", "review")]
             assert len(delayed) == 3, delayed
             for index, turn in enumerate(delayed):
-                # A previous binary handled the input request before the upgrade.
-                if previous and not index:
-                    continue
                 if turn["source"] == "internal":
                     status = turn["currentWork"]
                     assert status["runId"] == run
@@ -428,13 +423,3 @@ def without_context(state):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         without_context(Path(folder))
-
-
-# Optional upgrade check. Supply a baseline AI executable from a separate build.
-if __name__ == "__main__":
-    import os
-
-    if previous := os.environ.get("ORUX_PREVIOUS_AI"):
-        for retired in (False, True):
-            with tempfile.TemporaryDirectory() as folder:
-                delayed_subject(Path(folder), retired, Path(previous).resolve())

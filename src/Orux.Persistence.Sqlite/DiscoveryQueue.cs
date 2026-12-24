@@ -9,45 +9,22 @@ public sealed partial class RunStore
     internal static bool IsDiscovery(string id) =>
         id.StartsWith(DiscoveryPrefix, StringComparison.Ordinal);
 
-    private void InitializeDiscovery()
-    {
-        CreateDiscoveryTables();
-        if (writer.Scalar(
-            "SELECT 1 FROM pragma_table_info('discovery_config') WHERE name='intake'"
-        ) == null)
-            writer.Exec("ALTER TABLE discovery_config ADD COLUMN intake TEXT DEFAULT 'automatic'");
-        if (writer.Scalar(
-            "SELECT 1 FROM pragma_table_info('discovery_items') WHERE name='step'"
-        ) == null)
-            writer.Exec(
-                """
-                ALTER TABLE discovery_items ADD COLUMN step INTEGER NOT NULL DEFAULT 0;
-                ALTER TABLE discovery_items ADD COLUMN failures INTEGER NOT NULL DEFAULT 0;
-                UPDATE discovery_items SET failures=attempts WHERE state='pending';
-                UPDATE discovery_items SET state='staged' WHERE state='pending' AND parent IN (
-                    SELECT id FROM discovery_items WHERE state!='done');
-                """
-            );
-        if (writer.Scalar(
-            "SELECT 1 FROM pragma_table_info('discovery_items') WHERE name='checkpoint'"
-        ) == null)
-            writer.Exec("ALTER TABLE discovery_items ADD COLUMN checkpoint TEXT");
-    }
-
-    private void CreateDiscoveryTables() => writer.Exec(
+    private void InitializeDiscovery() => writer.Exec(
         """
         CREATE TABLE IF NOT EXISTS opportunity_cues(
             origin TEXT PRIMARY KEY,reason TEXT NOT NULL,presented TEXT,seen INTEGER DEFAULT 0);
         CREATE INDEX IF NOT EXISTS cue_visibility ON opportunity_cues(seen);
         CREATE TABLE IF NOT EXISTS discovery_config(
             singleton INTEGER PRIMARY KEY CHECK(singleton=1), revision TEXT NOT NULL,
-            paused INTEGER NOT NULL, hourly INTEGER NOT NULL, overflow INTEGER DEFAULT 0
+            paused INTEGER NOT NULL, hourly INTEGER NOT NULL, overflow INTEGER DEFAULT 0,
+            intake TEXT DEFAULT 'automatic'
         );
         CREATE TABLE IF NOT EXISTS discovery_items(
             id TEXT PRIMARY KEY,origin TEXT NOT NULL,reason TEXT NOT NULL,subject TEXT,
             reference TEXT,revision INTEGER,parent TEXT,interest TEXT,
             created INTEGER NOT NULL,due INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'pending',
             run TEXT,attempts INTEGER NOT NULL DEFAULT 0,detail TEXT,
+            step INTEGER NOT NULL DEFAULT 0,failures INTEGER NOT NULL DEFAULT 0,checkpoint TEXT,
             UNIQUE(origin,reason,reference,revision)
         );
         CREATE INDEX IF NOT EXISTS discovery_due ON discovery_items(state,due);

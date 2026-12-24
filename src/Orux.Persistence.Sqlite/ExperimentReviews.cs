@@ -10,7 +10,7 @@ public sealed partial class RunStore
         kind == "expectation" && Catalog.DesignFor(version)?.Rows.Any(
             row => row.Kind == "Agent records"
                 && row.Configuration?.TryGetValue("method", out JsonElement method) == true
-                && method.GetString() is "orientExperiment" or "orientDialogue" or "orientSubject"
+                && method.GetString() == "orientSubject"
         ) == true;
 
     private bool CanReviewExperiments(BrainRevision revision) =>

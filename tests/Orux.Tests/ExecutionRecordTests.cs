@@ -203,7 +203,11 @@ public sealed class ExecutionRecordTests : IDisposable
         Assert.Equal(1, store.GetUsage("owner", run).Unsettled);
         Assert.Throws<ApiError>(() => store.ModelEvidence("other", run, attempt, "response"));
         Assert.True(store.Settle(run, attempt, 10, 5));
-        store.Observe(store.Get("owner", run), "completed", "done");
+        store.Observe(
+            store.Get("owner", run),
+            "completed",
+            JsonSerializer.SerializeToElement("done")
+        );
         store.ExpireEvidence("owner", run);
         Assert.Equal("expired", store.ModelEvidence("owner", run, attempt, "request").Availability);
         Assert.Equal(10, store.GetUsage("owner", run).ReportedInput);
