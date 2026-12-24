@@ -67,7 +67,7 @@ public sealed partial class RunStore
     {
         block ??=
             Catalog.CurrentBlock.Value is { } current && current.Run == run ? current.Block : null;
-        if (Catalog.DesignFor(BlockVersion(run)) is not { UsesExplicitScheduling: true } graph)
+        if (Catalog.DesignFor(BlockVersion(run)) is not { } graph)
             return run;
         if (block == null)
         {

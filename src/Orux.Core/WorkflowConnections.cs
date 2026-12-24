@@ -42,9 +42,8 @@ internal sealed class WorkflowConnections(
         foreach (WorkflowRow fork in graph.Rows.Where(r => r.Kind == "Parallel"))
             IndexFork(fork);
         CollectInputs();
-        if (graph.UsesExplicitScheduling)
-            foreach (WorkflowRow row in graph.Rows)
-                CheckScheduling(row);
+        foreach (WorkflowRow row in graph.Rows)
+            CheckScheduling(row);
         foreach (WorkflowRow row in graph.Rows)
         {
             inspect?.Invoke(row, recovery ? unconditional[row.Id] : before[row.Id]);
