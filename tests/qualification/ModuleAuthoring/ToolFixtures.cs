@@ -7,8 +7,16 @@ using Orux.Workflows;
 namespace Qualification;
 
 // Test the typed dispatcher and durable approvals without starting an external program.
-internal sealed class ToolFixtures : IOruxModule
+internal sealed class ToolFixtures : IOruxModule, IConfigurableModule
 {
+    public string Section => "test_tools";
+
+    public IReadOnlyDictionary<string, ModuleSetting> Settings { get; } =
+        new Dictionary<string, ModuleSetting>
+        {
+            ["provider"] = new("ORUX_PROVIDER", "string", "Test model provider", ["fixture"]),
+        };
+
     public void RegisterActivities(IModule elsa) { }
 
     public void Configure(

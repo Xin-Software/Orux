@@ -1,0 +1,188 @@
+name: Current runtime checks
+on:
+  push:
+    branches: [evaluation/full-91ab34d8e]
+permissions:
+  contents: read
+env:
+  QUALIFICATION_SHA: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+jobs:
+  prepare:
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.merged == true &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.merge_commit_sha != '' &&
+       contains(github.event.pull_request.labels.*.name, 'Release'))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QUALIFICATION_SHA }}
+      - name: Validate the release version and notes
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git ls-remote --tags --refs origin 'refs/tags/v*' | python3 scripts/check-release.py
+  qualification:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QUALIFICATION_SHA }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install websocket-client==1.9.0 uv==0.13.1
+      - name: Install isolated process tooling
+        run: bash .github/scripts/qualify-sandbox.sh
+      - run: ./scripts/qualify.sh
+        env:
+          ORUX_NATIVE_SHELL_TEST: "1"
+      - name: Qualify isolated execution environments
+        run: bash .github/scripts/qualify-environments.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orux-linux
+          path: artifacts/
+          if-no-files-found: error
+  packaged:
+    needs: qualification
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04-arm, arch: aarch64, suite: native}
+          - {runner: ubuntu-24.04, arch: x86_64, suite: operational}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QUALIFICATION_SHA }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install websocket-client==1.9.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: orux-linux
+          path: artifacts
+      - run: bash .github/scripts/qualify-sandbox.sh
+      - name: Exercise native packages
+        timeout-minutes: 40
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          ./scripts/qualify.sh "${{ matrix.suite }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualification-${{ matrix.arch }}
+          path: artifacts/operational/
+          if-no-files-found: error
+  windows-native:
+    needs: prepare
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QUALIFICATION_SHA }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Test native Windows server session interleaving and delegated calls
+        shell: pwsh
+        run: |
+          python -m pip install websocket-client==1.9.0
+          dotnet restore Orux.slnx
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build src/Orux.Service --no-restore
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/session_contexts.py
+      - name: Check native MXC support and fail-closed behaviour
+        if: always()
+        shell: pwsh
+        run: |
+          $env:ORUX_PYTHON = (Get-Command python.exe).Source
+          dotnet restore Orux.slnx
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet test tests/Orux.Tests --no-restore --logger "console;verbosity=detailed" --filter "FullyQualifiedName~NativeShellTests|FullyQualifiedName~CheckoutTests"
+
+  web:
+    needs: prepare
+    strategy:
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, rid: linux-x64}
+          - {runner: ubuntu-24.04-arm, rid: linux-arm64}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QUALIFICATION_SHA }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: clients/web/go.mod
+          cache-dependency-path: clients/web/go.sum
+      - run: |
+          cd clients/web
+          go test -race ./...
+          node --test tests/graph.test.mjs
+          version=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' ../../Directory.Build.props)
+          release/package.sh "$version" "$RUNNER_TEMP/web/v$version"
+          tests/install.sh "$RUNNER_TEMP/web/v$version" "$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orux-web-${{ matrix.rid }}
+          path: ${{ runner.temp }}/web/
+  web-browser:
+    needs: [qualification, web]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QUALIFICATION_SHA }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: clients/web/go.mod
+          cache-dependency-path: clients/web/go.sum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: orux-linux
+          path: server-release
+      - uses: actions/download-artifact@v4
+        with:
+          name: orux-web-linux-x64
+          path: web-release
+      - name: Enable sandboxed environments for browser tool tests
+        run: bash .github/scripts/qualify-sandbox.sh
+      - name: Exercise packaged applications in Chromium
+        run: |
+          set -eu
+          pip install playwright==1.59.0
+          playwright install --with-deps chromium
+          tar xzf server-release/v*/orux-ai-*-linux-x64.tar.gz -C "$RUNNER_TEMP"
+          tar xzf web-release/v*/orux-web-*-linux-x64.tar.gz -C "$RUNNER_TEMP"
+          (cd clients/web; go build -o "$RUNNER_TEMP/tls-gateway" ./tests/tlsgateway)
+          web=$(echo "$RUNNER_TEMP"/orux-web-*/orux-web)
+          python clients/web/tests/browser.py "$web" "$RUNNER_TEMP"/orux-ai-*/bin/Orux.AI --tls-gateway "$RUNNER_TEMP/tls-gateway"
+          python clients/web/tests/browser.py "$web" "$RUNNER_TEMP"/orux-ai-*/bin/Orux.AI --tls-gateway "$RUNNER_TEMP/tls-gateway" --functional
+          dotnet restore tests/qualification/ModuleAuthoring
+          dotnet build tests/qualification/ModuleAuthoring --no-restore
+          python clients/web/tests/browser.py "$web" tests/qualification/ModuleAuthoring/bin/Debug/net11.0/ModuleAuthoring --tls-gateway "$RUNNER_TEMP/tls-gateway" --tool-fixtures
+          python clients/web/tests/browser.py "$web" tests/qualification/ModuleAuthoring/bin/Debug/net11.0/ModuleAuthoring --module

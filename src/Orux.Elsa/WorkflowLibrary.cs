@@ -37,39 +37,21 @@ public sealed partial class WorkflowLibrary(
         if (catalog.ShowExamples)
             foreach ((string name, string version) in catalog.Builtins)
             {
-                string file = Path.Combine(AppContext.BaseDirectory, "Definitions", name + ".json");
-                string text = File.ReadAllText(file);
-                using var document = JsonDocument.Parse(text);
-                if (!document.RootElement.TryGetProperty("rows", out _))
-                    throw new InvalidDataException(
-                    "Built-in workflows require an editable typed definition."
-                );
-                WorkflowDesign design = document.RootElement.Deserialize<WorkflowDesign>(
-                    WorkflowDesign.Json
-                )!.PinTypes(catalog);
-                string[] errors = design.Check(catalog);
-                if (design.Id != name || errors.Length > 0)
-                    throw new InvalidDataException(
-                    $"Invalid built-in {name}: {string.Join("; ", errors)}"
-                );
-                string body = design.Native(catalog);
-                using var native = JsonDocument.Parse(body);
+                DefinitionFile file = Builtin(name, version, catalog);
+                string body = file.Body;
+                WorkflowDesign design = WorkflowRevision.Read(body).Design;
+                string native = design.Native(catalog);
                 catalog.BuiltinDefinitions.Add(
                     version,
-                    new(
-                    name,
-                    body,
-                    design,
-                    Contract(native.RootElement, version)
-                )
+                    new(name, native, design, Contract(design, version))
                 );
                 if (store.RevisionBody(version) is { } previous && previous != body)
                     throw new InvalidDataException(
                         $"Built-in revision {version} changed. "
                             + "Reset development state or restore its original definition."
                     );
-                store.RecordDefinition(new(name, version, body, file), false);
-                await new WorkflowImporter(scopes).Import(body, version);
+                store.RecordDefinition(file, false);
+                await new WorkflowImporter(scopes).Import(native, version);
             }
         EnsureDirectory(location);
         catalog.LoadRevision = LoadRevision;
@@ -193,8 +175,8 @@ public sealed partial class WorkflowLibrary(
         ))
             try
             {
-                using var document = JsonDocument.Parse(list[0].Body);
-                if (Contract(document.RootElement, list[0].Version) is { } contract)
+                WorkflowDesign design = WorkflowRevision.Read(list[0].Body).Design;
+                if (Contract(design, list[0].Version) is { } contract)
                     candidates[list[0].Version] = contract;
             }
             catch (Exception e) when (DefinitionError(e)) { errors[list[0].Path] = e.Message; }
@@ -273,6 +255,19 @@ public sealed record WorkflowDirectory(string Directory, int CacheEntries = 16);
 
 internal static class WorkflowDefinitionFiles
 {
+    internal static DefinitionFile Builtin(string name, string version, Catalog catalog)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Definitions", name + ".json");
+        WorkflowDesign draft = JsonSerializer.Deserialize<WorkflowDesign>(
+            File.ReadAllText(path),
+            WorkflowDesign.Json
+        ) ?? throw new InvalidDataException($"Missing built-in {name}.");
+        string[] errors = draft.Check(catalog);
+        if (draft.Id != name || errors.Length > 0)
+            throw new InvalidDataException($"Invalid built-in {name}: {string.Join("; ", errors)}");
+        return new(name, version, WorkflowRevision.Create(draft, catalog), path);
+    }
+
     internal static IDisposable? BeginPublication(Catalog catalog) =>
         catalog.Access.Providers?.BeginPublication();
 
@@ -338,8 +333,8 @@ internal static class WorkflowDefinitionFiles
                 string body = new UTF8Encoding(false, true).GetString(bytes);
                 using var doc = JsonDocument.Parse(body);
                 string id =
-                    Fields.Text(doc.RootElement, "definitionId", 64)
-                    ?? throw new InvalidDataException("Missing definitionId.");
+                    Fields.Text(doc.RootElement.GetProperty("design"), "id", 64)
+                    ?? throw new InvalidDataException("Missing workflow ID.");
                 if (!entries.TryGetValue(id, out List<DefinitionFile>? list))
                     entries[id] = list = [];
                 list.Add(new(id, Hash(body), body, path));

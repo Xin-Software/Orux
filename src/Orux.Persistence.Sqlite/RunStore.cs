@@ -29,7 +29,7 @@ public sealed partial class RunStore
     private readonly Lock wakeLock = new();
     private bool disposed;
     private readonly SemaphoreSlim wake = new(0, 8);
-    private const int SupportedSchema = 10;
+    private const int SupportedSchema = 11;
     private const string Columns =
         "id,workflow,version,state,created,result,session,(SELECT value FROM "
         + "block_values WHERE run=runs.id AND name='reply.outcome' AND runs.state='completed')";

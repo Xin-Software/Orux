@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 from pathlib import Path
 
 import websocket
@@ -18,10 +20,45 @@ from grants import http
 from registered_tools import HOST, open_service, request
 from workflow_invocation import ROOT, caller, finish, publish, ref, ret, route, row, typed_graph
 
+
+class ToolModel(BaseHTTPRequestHandler):
+    """Exercise installed provider configuration without a live model."""
+
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        last = body["messages"][-1]
+        if last["role"] == "tool":
+            message = dict(role="assistant", content=last["content"])
+            finish_reason = "stop"
+        else:
+            arguments = json.loads(last["content"])
+            tools = [item["function"] for item in body["tools"]]
+            tool = next(item for item in tools if "arguments" in item["parameters"]["properties"]) \
+                if "arguments" in arguments else tools[0]
+            call = dict(id="invoke", type="function", function=dict(
+                name=tool["name"], arguments=json.dumps(arguments)))
+            message = dict(role="assistant", tool_calls=[call])
+            finish_reason = "tool_calls"
+        response = json.dumps(dict(
+            id="chatcmpl-qualification", object="chat.completion", created=1, model=body["model"],
+            choices=[dict(index=0, message=message, finish_reason=finish_reason)],
+            usage=dict(prompt_tokens=24, completion_tokens=12, total_tokens=36)
+        )).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(response)))
+        self.end_headers()
+        self.wfile.write(response)
+
+
 home, project = map(Path, sys.argv[1:3])
 if len(sys.argv) == 4:
     HOST = Path(sys.argv[3]).resolve()
-with tempfile.TemporaryDirectory() as temp:
+with tempfile.TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0), ToolModel) as model:
+    Thread(target=model.serve_forever, daemon=True).start()
     root = Path(temp)
     env = {
         **os.environ,
@@ -29,7 +66,6 @@ with tempfile.TemporaryDirectory() as temp:
         "XDG_CONFIG_HOME": str(root / "config"),
         "ORUX_TOKEN": secrets.token_hex(32),
         "ORUX_CAPTURE_EVIDENCE": "false",
-        "ORUX_PROVIDER": "fixture",
         "TEST_SECRET": "private",
     }
 
@@ -38,7 +74,10 @@ with tempfile.TemporaryDirectory() as temp:
 
     admin("setup", "--non-interactive")
     config_path = root / "config/orux/config.toml"
-    settings = config_path.read_text()
+    settings = config_path.read_text() + (
+        '\n[providers.simulator]\ntype="ollama"\n'
+        f'base_url="http://127.0.0.1:{model.server_port}"\n'
+    )
 
     def configure(grants, *, shell_approval=False):
         text = settings + "\n[access]\ngrants=" + json.dumps(grants) + "\n"
@@ -47,7 +86,7 @@ with tempfile.TemporaryDirectory() as temp:
         config_path.write_text(text)
 
     shell_grants = [
-        "workflow/shell-agent", "model/default", "tool/shell", "workspace/code",
+        "workflow/shell-agent", "provider/simulator", "tool/shell", "workspace/code",
         "workspace-write/code", "environment/dev", "tool/workspace_read",
         "tool/workspace_patch", "tool/attempt_write", "tool/pause",
     ]
@@ -481,7 +520,7 @@ cat /etc/resolv.conf"""
     for definition in definitions:
         save(definition)
     save(dict(calculate, name="unassigned"))
-    grants = ["environment/dev", "model/default", "workflow/print-agent", "workflow/measure"]
+    grants = ["environment/dev", "provider/simulator", "workflow/print-agent", "workflow/measure"]
     grants.extend("tool/" + item["name"] for item in definitions)
     grants.extend(["workflow/measure-agent", "workflow/recover-output", "environment/isolated"])
     configure(grants)
@@ -581,8 +620,9 @@ cat /etc/resolv.conf"""
             ("measure-agent", "calculate", {"text": literal}, "count", len(literal)),
         ]:
             design["id"] = key
+            design["rows"][1].update(provider="simulator", model="check")
             design["rows"][1]["tools"] = [name]
-            design["callable"]["grants"] = ["environment/dev", "model/default", "tool/" + name]
+            design["callable"]["grants"] = ["environment/dev", "provider/simulator", "tool/" + name]
             rev = rpc("workflow/manage/save", id=key, revision=0, design=design)["revision"]
             rpc("workflow/manage/publish", id=key, revision=rev)
             agent = rpc("session/start", workflow=key, environmentId="dev")["sessionId"]
@@ -740,12 +780,13 @@ exit 7""",
             ).read_text()
         )
         design["callable"]["grants"] = [
-            "model/default",
+            "provider/simulator",
             "environment/dev",
             "workspace/code",
             "workspace-write/code",
             "tool/shell",
         ]
+        design["rows"][1].update(provider="simulator", model="check")
         key = design["id"]
         rev = rpc("workflow/manage/save", id=key, revision=0, design=design)["revision"]
         assert not rpc("workflow/manage/check", id=key, revision=rev)["errors"]
@@ -895,6 +936,7 @@ git rev-parse HEAD > committed"""
             .read_text()
             .replace("workflow:shell-agent@REVISION", binding)
         )
+        coordinator["rows"][1].update(provider="simulator", model="check")
         publish(rpc, coordinator)
         team = rpc("session/start", workflow="coordinator", environmentId="dev")[
             "sessionId"
