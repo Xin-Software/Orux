@@ -1,3 +1,5 @@
+[Documentation](README.md)
+
 # Sessions, Shell and Python
 
 A session preserves interaction state across runs. Create it with **New Session** or call `session/start`. A preferred workflow is optional. Choose any authorised published workflow for each run. The run keeps the revision admitted at submission, including across a restart. A later submission picks up the current publication. Draft tests stay tied to their test draft. Omit `sessionId` for a standalone run.
