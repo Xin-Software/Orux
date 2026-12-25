@@ -32,16 +32,24 @@ internal sealed class ModelCatalogue
         if (!File.Exists(file))
             return;
         using var document = JsonDocument.Parse(Skills.ReadFile(file, 32 * 1024 * 1024));
+        if (document.RootElement.ValueKind != JsonValueKind.Object)
+            return;
         foreach (JsonProperty provider in document.RootElement.EnumerateObject())
         {
-            if (!provider.Value.TryGetProperty("models", out JsonElement models))
+            if (provider.Value.ValueKind != JsonValueKind.Object
+                || !provider.Value.TryGetProperty("models", out JsonElement models)
+                || models.ValueKind != JsonValueKind.Object)
                 continue;
             foreach (JsonProperty model in models.EnumerateObject())
+            {
+                if (model.Value.ValueKind != JsonValueKind.Object)
+                    continue;
                 if (model.Value.TryGetProperty("limit", out JsonElement limit))
                     limits[(provider.Name, model.Name)] = new(
                         ModelLimits.Positive(limit, "context"),
                         ModelLimits.Positive(limit, "output")
                     );
+            }
         }
     }
 
