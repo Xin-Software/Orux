@@ -133,6 +133,18 @@ public sealed partial class RunStore
             value
         )
         );
+        return WriteEvidence(visit, direction, port, evidence, resultCase);
+    }
+    );
+
+    private int WriteEvidence(
+        string visit,
+        string direction,
+        string port,
+        CapturedEvidence evidence,
+        string resultCase
+    )
+    {
         return writer.Exec(
             """
             INSERT INTO occurrence_evidence VALUES($0,$1,$2,$3,$4,$5)
@@ -147,7 +159,38 @@ public sealed partial class RunStore
             resultCase
         );
     }
-    );
+
+    /// <inheritdoc/>
+    public void RouteVisit(
+        string run,
+        string visit,
+        WorkflowRow row,
+        JsonElement output,
+        WorkflowRoute[] routes
+    )
+    {
+        CapturedEvidence evidence = EvidenceCapture.Capture(
+            captureEvidence,
+            Catalog.Secrets,
+            output
+        );
+        writer.Write(
+            () =>
+            {
+                foreach (WorkflowRoute route in routes)
+                {
+                    WriteEvidence(visit, "output", route.Id, evidence, "success");
+                    if (route.To == "$finish")
+                        SetReplyCore(run, visit, row.Outcome);
+                    else
+                        RouteGrants(run, row.Id, route.To!, route.Grants);
+                    RecordOccurrenceSemantics(run, visit, "block.routed", new { exit = route.Id });
+                }
+                writer.Changed(run);
+                return 0;
+            }
+        );
+    }
 
     /// <summary>Gets captured input or output evidence for an activity visit.</summary>
     public ValueEvidence EvidenceValue(

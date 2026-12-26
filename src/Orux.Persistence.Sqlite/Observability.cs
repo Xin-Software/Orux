@@ -12,7 +12,8 @@ public sealed partial class RunStore
         string? ownerOccurrence = null,
         string? ownerActivity = null,
         string? phase = null,
-        bool authored = true
+        bool authored = true,
+        string? title = null
     ) => writer.Write(
         () =>
     {
@@ -25,11 +26,13 @@ public sealed partial class RunStore
             writer.Exec(
                 """
                 INSERT INTO activity_occurrences(
-                    run,visit,block,number,started,updated,status,completed,duration,activations
+                    run,visit,block,number,started,updated,status,completed,duration,
+                    activations,title
                 )
-                SELECT $0,$1,$2,COUNT(*)+1,$3,$3,$4,$5,$6,$7
+                SELECT $0,$1,$2,COUNT(*)+1,$3,$3,$4,$5,$6,$7,$8
                 FROM activity_occurrences WHERE run=$0 AND block=$2
                 ON CONFLICT(visit) DO UPDATE SET status=excluded.status,updated=excluded.updated,
+                    title=COALESCE(excluded.title,activity_occurrences.title),
                     completed=excluded.completed,
                     duration=activity_occurrences.duration+excluded.duration,
                     activations=activity_occurrences.activations+excluded.activations
@@ -41,7 +44,8 @@ public sealed partial class RunStore
                 status,
                 status is "running" or "suspended" ? null : now,
                 durationMs ?? 0,
-                type == "activity.started" ? 1 : 0
+                type == "activity.started" ? 1 : 0,
+                title
             );
         }
         else if (ownerOccurrence != null && ownerActivity != null &&

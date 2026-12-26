@@ -34,6 +34,44 @@ public sealed class StoreTests : IDisposable
     )
     );
 
+    /// <summary>A failure on the last branch rolls back every branch of the visit.</summary>
+    [Fact]
+    public void ParallelRoutingIsAtomic()
+    {
+        string run = Admit().RunId;
+        WorkflowRoute[] routes =
+        [
+            new("left", "Left", "a", ["tool/a"]),
+            new("right", "Right", "b", ["tool/b"])
+        ];
+        var row = new WorkflowRow("fork", "Fork", "Parallel", "", routes);
+        store.RecordActivity(run, row.Id, "visit", "activity.started", title: row.Title);
+        string path = Path.Combine(dir.FullName, "store.db");
+        using var connection = new SqliteConnection("Data Source=" + path);
+        connection.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TRIGGER fail_branch BEFORE INSERT ON occurrence_evidence
+            WHEN NEW.port='right' BEGIN SELECT RAISE(ABORT,'fault'); END;
+            """;
+        command.ExecuteNonQuery();
+        JsonElement output = JsonSerializer.Deserialize<JsonElement>("null");
+        Assert.Throws<SqliteException>(() => store.RouteVisit(run, "visit", row, output, routes));
+        command.CommandText = "SELECT COUNT(*) FROM occurrence_evidence";
+        Assert.Equal(0L, command.ExecuteScalar());
+        command.CommandText = "SELECT COUNT(*) FROM resource_scopes WHERE block IN ('a','b')";
+        Assert.Equal(0L, command.ExecuteScalar());
+        command.CommandText = """
+            SELECT title || activations || outcomes FROM activity_occurrences WHERE visit='visit'
+            """;
+        Assert.Equal("Fork1[]", command.ExecuteScalar());
+        command.CommandText = "DROP TRIGGER fail_branch";
+        command.ExecuteNonQuery();
+        store.RouteVisit(run, "visit", row, output, routes);
+        command.CommandText = "SELECT outcomes FROM activity_occurrences WHERE visit='visit'";
+        Assert.Equal("""["left","right"]""", command.ExecuteScalar());
+    }
+
     /// <summary>A stale dispatcher cannot replace a newer suspended state.</summary>
     [Fact]
     public void CheckpointsRequireTheCurrentRevision()
@@ -42,8 +80,10 @@ public sealed class StoreTests : IDisposable
         ICheckpoints checkpoints = store;
         Assert.Null(checkpoints.Read(run));
         checkpoints.Save(run, 0, "1");
-        Assert.Throws<InvalidDataException>(() => checkpoints.Save(run, 0, "2"));
-        checkpoints.Save(run, 1, "3");
+        Assert.Throws<InvalidDataException>(() => checkpoints.Save(run, 0, "2", observed: true));
+        Assert.Null(store.Execution("owner", run).NativeCheckpointObservedAt);
+        checkpoints.Save(run, 1, "3", observed: true);
+        Assert.NotNull(store.Execution("owner", run).NativeCheckpointObservedAt);
         Assert.Throws<InvalidDataException>(() => checkpoints.Save(run, 1, "4"));
         Assert.Equal("3", checkpoints.Read(run));
     }

@@ -13,5 +13,5 @@ public interface ICheckpoints
     string? Read(string run);
 
     /// <summary>Replaces a checkpoint only if its revision is current.</summary>
-    void Save(string run, long expected, string body);
+    void Save(string run, long expected, string body, bool observed = false);
 }

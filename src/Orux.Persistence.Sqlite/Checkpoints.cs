@@ -57,7 +57,7 @@ public sealed partial class RunStore : ICheckpoints
                 as string;
     }
 
-    void ICheckpoints.Save(string run, long expected, string body) =>
+    void ICheckpoints.Save(string run, long expected, string body, bool observed) =>
         writer.Write(
             () =>
         {
@@ -78,6 +78,11 @@ public sealed partial class RunStore : ICheckpoints
                 );
             if (count != 1)
                 throw new InvalidDataException("Concurrent workflow checkpoint.");
+            if (observed)
+            {
+                writer.Exec("UPDATE runs SET checkpoint_at=$1 WHERE id=$0", run, Now());
+                writer.Changed(run);
+            }
             return count;
         }
         );

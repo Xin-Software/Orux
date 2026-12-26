@@ -27,7 +27,7 @@ internal sealed class CheckpointProbe(bool fail) : IOruxModule
         public void Complete(string run, string visit, string body) =>
             inner.Complete(run, visit, body);
 
-        public void Save(string run, long expected, string body)
+        public void Save(string run, long expected, string body, bool observed)
         {
             using JsonDocument document = JsonDocument.Parse(body);
             if (document.RootElement.GetProperty("subStatus").GetInt32() != 0)
@@ -47,7 +47,7 @@ internal sealed class CheckpointProbe(bool fail) : IOruxModule
                         throw new TimeoutException();
                 }
             }
-            inner.Save(run, expected, body);
+            inner.Save(run, expected, body, observed);
         }
     }
 }

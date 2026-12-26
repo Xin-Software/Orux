@@ -330,6 +330,15 @@ public interface IBlockState
         string resultCase = "success"
     );
 
+    /// <summary>Commits successful output, route decisions and grants together.</summary>
+    void RouteVisit(
+        string run,
+        string visit,
+        WorkflowRow row,
+        JsonElement output,
+        WorkflowRoute[] routes
+    );
+
     /// <summary>Records the reply and optional outcome selected by a visit.</summary>
     void SetReply(string run, string visit, string? outcome = null);
 

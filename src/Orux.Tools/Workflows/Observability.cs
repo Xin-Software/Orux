@@ -28,7 +28,8 @@ internal static class ActivityEvidence
             operationOwner?.Id,
             operationOwner?.Activity.Id,
             phase,
-            context.Activity is WorkflowBlock
+            context.Activity is WorkflowBlock,
+            type == "activity.started" ? context.Row.Title : null
         );
         (string Run, string Block, string Visit)? previous = catalog.CurrentBlock.Value;
         if (context.Activity is WorkflowBlock)

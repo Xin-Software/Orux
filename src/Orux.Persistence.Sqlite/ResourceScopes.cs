@@ -108,16 +108,7 @@ public sealed partial class RunStore
     ) => writer.Write(
         () =>
         {
-            // A join can only keep grants available on every contributing leg.
-            string[]? inherited = Scope(run, source);
-            string[]? previous = Scope(run, target);
-            string[][] scopes = new[] { inherited, grants, previous }.OfType<string[]>().ToArray();
-            if (scopes.Length != 0)
-                SaveScope(
-                    run,
-                    target,
-                    scopes.Skip(1).Aggregate(scopes[0].AsEnumerable(), (a, b) => a.Intersect(b))
-                );
+            RouteGrants(run, source, target, grants);
             if (!persistValue)
                 return 0;
             return writer.Exec(
@@ -128,4 +119,18 @@ public sealed partial class RunStore
             );
         }
     );
+
+    private void RouteGrants(string run, string source, string target, string[]? grants)
+    {
+        // A join can only keep grants available on every contributing leg.
+        string[]? inherited = Scope(run, source);
+        string[]? previous = Scope(run, target);
+        string[][] scopes = new[] { inherited, grants, previous }.OfType<string[]>().ToArray();
+        if (scopes.Length != 0)
+            SaveScope(
+                run,
+                target,
+                scopes.Skip(1).Aggregate(scopes[0].AsEnumerable(), (a, b) => a.Intersect(b))
+            );
+    }
 }

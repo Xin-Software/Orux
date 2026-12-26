@@ -112,26 +112,24 @@ public sealed partial class Execution
         {
             state.SubStatus = WorkflowSubStatus.Faulted;
         }
-        Save(run, state);
+        Save(run, state, observed: true);
         if (state.SubStatus == WorkflowSubStatus.Suspended)
             foreach (string id in turn.Pending)
                 StartJob(run, graph, prompt, state, id);
-        services.GetRequiredService<IExecutionRecords>().CheckpointObserved(
-            run.RunId
-        );
     }
 
     private WorkflowState? LoadState(Run run) =>
         checkpoints.Read(run.RunId) is { } body
             ? JsonSerializer.Deserialize<WorkflowState>(body, WorkflowDesign.Json) : null;
 
-    private void Save(Run run, WorkflowState state)
+    private void Save(Run run, WorkflowState state, bool observed = false)
     {
         long expected = state.Revision++;
         checkpoints.Save(
             run.RunId,
             expected,
-            JsonSerializer.Serialize(state.Checkpoint(), WorkflowDesign.Json)
+            JsonSerializer.Serialize(state.Checkpoint(), WorkflowDesign.Json),
+            observed
         );
     }
 

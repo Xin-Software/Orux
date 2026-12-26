@@ -24,8 +24,6 @@ public partial class WorkflowBlock : Activity
         WorkflowRow row = Row(c);
         IBlockState db = c.GetRequiredService<IBlockState>();
         string run = c.ExecutionRunId();
-        int number = db.BeginVisit(run, c.Id, row);
-        db.BlockEvent(run, row.Id, c.Id, "block.started", new { row.Title, number });
         WorkflowDesign graph = c.GetRequiredService<Catalog>().DesignFor(db.BlockVersion(run))!;
         if (WorkflowCancellation.Requested(c, row))
         {
@@ -267,35 +265,20 @@ public partial class WorkflowBlock : Activity
         foreach (string exit in exits)
             typed.Output(row, exit).Validate(element, row.Id + "." + exit, Capacity.Current);
         catalog.Secrets.Reject(output);
-        foreach (string exit in exits) db.VisitOutput(c.Id, output, exit);
-        WorkflowValues.Output(c, graph, row, exits, new Successful<JsonElement>(element));
-
-        foreach (
-            WorkflowRoute? route in graph
-                .Rows.Single(r => r.Id == row.Id)
-                .Routes.Where(r => exits.Contains(r.Id))
-        )
+        WorkflowRoute[] routes = graph.Rows.Single(r => r.Id == row.Id)
+            .Routes.Where(r => exits.Contains(r.Id)).ToArray();
+        bool returning = routes.Any(route => route.To == "$finish");
+        if (returning)
         {
-            if (route.To == "$finish")
-            {
-                CompleteReturn(c, db, run, row, output, typed, catalog);
-            }
-            else
-                db.RouteInput(run, row.Id, route.To!, "", route.Grants, false);
-            db.BlockEvent(
-                run,
-                row.Id,
-                c.Id,
-                "block.routed",
-                new
-                {
-                    row.Title,
-                    exit = route.Id,
-                    route.Label,
-                    destination = route.To,
-                }
-            );
+            if (row.Kind != "Return")
+                throw new InvalidOperationException("Only Return completes a workflow.");
+            typed.ReturnContract(row).Validate(element, row.Id + ".return", Capacity.Current);
         }
+
+        db.RouteVisit(run, c.Id, row, element, routes);
+        WorkflowValues.Output(c, graph, row, exits, new Successful<JsonElement>(element));
+        if (returning)
+            c.WorkflowExecutionContext.Output["result"] = element;
         await c.CompleteActivityWithOutcomesAsync(exits);
     }
 
@@ -335,25 +318,4 @@ public partial class WorkflowBlock : Activity
             ),
             _ => output,
         };
-    private static void CompleteReturn(
-        ActivityExecutionContext c,
-        IBlockState db,
-        string run,
-        WorkflowRow row,
-        string output,
-        TypedWorkflow typed,
-        Catalog catalog
-    )
-    {
-        if (row.Kind != "Return")
-            throw new InvalidOperationException(
-            "Only Return completes a workflow."
-        );
-        JsonElement returned = JsonSerializer.Deserialize<JsonElement>(output);
-        typed.ReturnContract(row).Validate(returned, row.Id + ".return", Capacity.Current);
-        catalog.Secrets.Reject(output);
-
-        db.SetReply(run, c.Id, row.Outcome);
-        c.WorkflowExecutionContext.Output["result"] = returned;
-    }
 }

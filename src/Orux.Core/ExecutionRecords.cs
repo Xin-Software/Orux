@@ -247,9 +247,6 @@ public interface IExecutionRecords
     /// <summary>Returns result evidence for a tool invocation.</summary>
     ToolValueEvidence ToolEvidence(string owner, string run, string invocation);
 
-    /// <summary>Records that a native checkpoint was observed.</summary>
-    void CheckpointObserved(string run);
-
     /// <summary>Records an activity lifecycle observation.</summary>
     void RecordActivity(
         string run,
@@ -260,7 +257,8 @@ public interface IExecutionRecords
         string? ownerOccurrence = null,
         string? ownerActivity = null,
         string? phase = null,
-        bool authored = true
+        bool authored = true,
+        string? title = null
     );
 
     /// <summary>Lists activity occurrences observed in an execution.</summary>
