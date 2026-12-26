@@ -29,7 +29,7 @@ public sealed partial class RunStore
     private readonly Lock wakeLock = new();
     private bool disposed;
     private readonly SemaphoreSlim wake = new(0, 8);
-    private const int SupportedSchema = 13;
+    private const int SupportedSchema = 12;
     private const string Columns =
         "id,workflow,version,state,created,result,session,(SELECT value FROM "
         + "block_values WHERE run=runs.id AND name='reply.outcome' AND runs.state='completed')";
@@ -243,7 +243,7 @@ public sealed partial class RunStore
         int schema = Convert.ToInt32(command.ExecuteScalar());
         if (schema > SupportedSchema)
             throw new InvalidDataException("Unsupported application database version");
-        if (schema is not (0 or 11 or 12 or SupportedSchema))
+        if (schema is not (0 or 11 or SupportedSchema))
             throw new InvalidDataException(
                 "Obsolete database. Reset Orux state by selecting a fresh ORUX_STATE directory."
             );

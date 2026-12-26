@@ -324,7 +324,6 @@ public sealed class ExecutionRecordTests : IDisposable
             store.VisitOutput("two", "2");
             Assert.Equal(0, PayloadCount(db));
             store.VisitOutput("two", body);
-            store.VisitInput("one", "input", body);
             store.Observe(
                 store.Get("owner", first),
                 "completed",
@@ -333,8 +332,6 @@ public sealed class ExecutionRecordTests : IDisposable
             second = Admit(store, "second");
             store.RecordActivity(second, "activity", "other", "activity.started");
             store.VisitOutput("other", body);
-            Assert.Equal(1, PayloadCount(db));
-            store.VisitInput("other", "input", body);
             Assert.Equal(2, PayloadCount(db));
         }
         using RunStore reopened = Store();
@@ -359,22 +356,15 @@ public sealed class ExecutionRecordTests : IDisposable
         using SqliteConnection db = OpenRecords();
         string run = Admit(store);
         store.RecordActivity(run, "activity", "visit", "activity.started");
-        string small = JsonSerializer.Serialize(new string('x', 1021));
-        store.VisitOutput("visit", small);
-        store.VisitInput("visit", "input", small);
+        store.VisitOutput("visit", JsonSerializer.Serialize(new string('x', 1021)));
         Assert.Equal(0, PayloadCount(db));
-        string large = JsonSerializer.Serialize(new string('x', 1022));
-        store.VisitOutput("visit", large);
-        Assert.Equal(0, PayloadCount(db));
-        store.VisitInput("visit", "input", large);
+        store.VisitOutput("visit", JsonSerializer.Serialize(new string('x', 1022)));
         Assert.Equal(1, PayloadCount(db));
-        store.VisitInput("visit", "input", small);
         store.VisitOutput("visit", JsonSerializer.Serialize(new string('x', 70000)));
         Assert.Equal(0, PayloadCount(db));
         store.Catalog.Secrets.Register("private-key");
         string json = JsonSerializer.Serialize(new string('x', 4096) + "private-key");
         store.VisitOutput("visit", json);
-        store.VisitInput("visit", "input", json);
         ValueEvidence value = store.EvidenceValue("owner", run, "visit", "output", "result");
         Assert.Equal("redacted", value.Availability);
         Assert.DoesNotContain("private-key", value.Value!.Value.GetRawText());
@@ -398,8 +388,6 @@ public sealed class ExecutionRecordTests : IDisposable
         {
             using SqliteCommand command = db.CreateCommand();
             command.CommandText = """
-                DROP INDEX evidence_candidates;
-                ALTER TABLE occurrence_evidence DROP COLUMN inline_key;
                 DROP TRIGGER evidence_removed;
                 DROP TRIGGER evidence_replaced;
                 DROP INDEX evidence_references;
@@ -412,45 +400,8 @@ public sealed class ExecutionRecordTests : IDisposable
         using RunStore upgraded = Store();
         ValueEvidence value = upgraded.EvidenceValue("owner", run, "legacy", "output", "result");
         Assert.Equal(42, value.Value!.Value.GetInt32());
-        string body = JsonSerializer.Serialize(new string('x', 2048));
-        upgraded.VisitOutput("legacy", body);
-        upgraded.VisitInput("legacy", "input", body);
+        upgraded.VisitOutput("legacy", JsonSerializer.Serialize(new string('x', 2048)));
         using SqliteConnection check = OpenRecords();
         Assert.Equal(1, PayloadCount(check));
-    }
-
-    /// <summary>Only a second distinct reference promotes an inline value after restart.</summary>
-    [Fact]
-    public void InlineCandidateSurvivesRestartAndRollsBackOnFailure()
-    {
-        string body = JsonSerializer.Serialize(new string('x', 2048));
-        using (RunStore store = Store())
-        {
-            string run = Admit(store);
-            store.RecordActivity(run, "activity", "visit", "activity.started");
-            store.VisitOutput("visit", body);
-            store.VisitOutput("visit", body);
-        }
-        using RunStore reopened = Store();
-        using SqliteConnection db = OpenRecords();
-        using SqliteCommand command = db.CreateCommand();
-        command.CommandText = """
-            CREATE TRIGGER fail_input BEFORE INSERT ON occurrence_evidence
-            WHEN NEW.direction='input' BEGIN SELECT RAISE(ABORT,'fault'); END;
-            """;
-        command.ExecuteNonQuery();
-        Assert.Throws<SqliteException>(() => reopened.VisitInput("visit", "input", body));
-        Assert.Equal(0, PayloadCount(db));
-        command.CommandText = "SELECT value FROM occurrence_evidence WHERE inline_key IS NOT NULL";
-        Assert.Equal(body, command.ExecuteScalar());
-        command.CommandText = "DROP TRIGGER fail_input";
-        command.ExecuteNonQuery();
-        reopened.VisitInput("visit", "input", body);
-        Assert.Equal(1, PayloadCount(db));
-        command.CommandText = """
-            SELECT COUNT(*) FROM occurrence_evidence
-            WHERE value IS NULL AND inline_key IS NULL AND payload_id IS NOT NULL
-            """;
-        Assert.Equal(2L, command.ExecuteScalar());
     }
 }
