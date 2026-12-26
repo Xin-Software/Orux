@@ -39,13 +39,12 @@ internal sealed class MemoryStore(SqliteWriteContext db)
             });
 
     /// <summary>Finds current operator memories by literal phrase or recent activity.</summary>
-    internal MemoryPage Search(string owner, string query, string? run, long offset)
+    internal MemoryPage Search(string owner, string query, string? run, long offset, int pageSize = 25)
     {
         if (query.Contains('\0'))
             throw new ApiError(422, "invalid_query");
         bool recent = string.IsNullOrWhiteSpace(query);
         string phrase = "\"" + query.Replace("\"", "\"\"") + "\"";
-        const int pageSize = 25;
         List<OperatorMemory> matches;
         lock (db.Sync)
             matches = OperatorMemories.SearchMemories(

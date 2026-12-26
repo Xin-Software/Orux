@@ -563,11 +563,12 @@ file sealed class RpcSession(
     private object MemoryRequest(string method, JsonElement p) =>
         method switch
         {
-            "memory/search" => db.SearchMemories(
-                Owner,
-                Fields.Text(p, "query", 256) ?? "",
-                Fields.Text(p, "runId", 64),
-                Fields.Number(p, "offset", 0)),
+            "memory/search" => db.FindNotes(
+                GrantAccess.Id(ctx) is { } id ? new GrantCaller(id) : null,
+                new(
+                    Fields.Text(p, "query", 256) ?? "",
+                    Fields.Text(p, "runId", 64),
+                    Fields.Number(p, "offset", 0))),
             "memory/forget" => db.ForgetMemory(
                 Owner,
                 Id(p, "runId"),

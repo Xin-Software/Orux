@@ -150,7 +150,7 @@ internal sealed partial class DocumentRequests(RunStore db, DocumentEmbeddings e
         db.DocumentType(owner, request.Name, request.Version);
 
     private StoredDocument Read(string owner, ReadRequest request) =>
-        db.ReadDocument(owner, request.Id, request.Revision);
+        db.Records.Read(new(owner), new(request.Id, request.Revision));
 
     private bool Forget(string owner, ForgetRequest request) =>
         db.ForgetDocument(owner, request.Id, request.ExpectedRevision);

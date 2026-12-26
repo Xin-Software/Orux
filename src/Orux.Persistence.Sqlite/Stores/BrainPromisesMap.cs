@@ -138,7 +138,8 @@ internal sealed class BrainPromisesMap(SqliteWriteContext db)
         string reviewPrefix,
         string? id,
         long offset,
-        string reconsiderPrefix) =>
+        string reconsiderPrefix,
+        int limit) =>
         db.Query<PromisesRow>(
             """
             SELECT p.id,p.thread,p.source,p.proposal,p.created,p.state,p.delivery,p.closed,
@@ -153,9 +154,9 @@ internal sealed class BrainPromisesMap(SqliteWriteContext db)
             LEFT JOIN discovery_items d ON d.reason='prediction' AND d.reference=i.event
             LEFT JOIN discovery_items t ON t.reason='prediction' AND t.reference=l.event
             LEFT JOIN action_observations f ON f.id=p.id
-            WHERE @id IS NULL OR p.id=@id ORDER BY p.rowid LIMIT 100 OFFSET @offset
+            WHERE @id IS NULL OR p.id=@id ORDER BY p.rowid LIMIT @limit OFFSET @offset
             """,
-            new { reviewPrefix, id, offset, reconsiderPrefix });
+            new { reviewPrefix, id, offset, reconsiderPrefix, limit });
 
     internal List<QueueReviewsRow> QueueReviews(string now, string reviewPrefix) =>
         db.Query<QueueReviewsRow>(

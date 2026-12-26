@@ -130,14 +130,15 @@ public sealed partial class RunStore
     internal object? ReviewDetails(string id) =>
         IsReview(id) ? Promises(ReviewId(id)).Single() : null;
 
-    internal object[] Promises(string? id, long offset = 0)
+    internal object[] Promises(string? id, long offset = 0, int limit = 100)
     {
         lock (writer.Sync)
             return writer.Promise.BrainPromises.Promises(
                        ReviewPrefix,
                        id,
                        offset,
-                       ReconsiderPrefix).Select(row => (object)new
+                       ReconsiderPrefix,
+                       limit).Select(row => (object)new
                        {
                            id = row.Id,
                            conversationId = row.Thread,
@@ -165,7 +166,7 @@ public sealed partial class RunStore
                                state = row.TaskState!,
                                commandComparison = row.CommandComparison,
                            },
-                       }).ToList().ToArray();
+                       }).ToArray();
     }
 
     internal object EvaluatePromise(string id, string outcome) => writer.Write(

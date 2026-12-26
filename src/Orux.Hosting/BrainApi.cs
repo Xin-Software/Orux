@@ -222,9 +222,9 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
                     Fields.Key(Required(data, "conversationId", 128)));
             case "brain/promises":
                 Fields.Object(data, "id", "offset");
-                return store.Promises(
-                    Fields.Text(data, "id", 128),
-                    Fields.Number(data, "offset", 0));
+                return store.Records.List(
+                    new(Protocol.Owner),
+                    new(Fields.Number(data, "offset", 0), Fields.Text(data, "id", 128)));
             case "brain/promise":
                 Fields.Object(data, "id", "promise", "sourceEventId");
                 if (!data.TryGetProperty("promise", out JsonElement proposal))
