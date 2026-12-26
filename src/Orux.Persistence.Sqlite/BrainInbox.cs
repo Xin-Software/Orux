@@ -17,7 +17,7 @@ public sealed partial class RunStore
             row.Reason,
             JsonSerializer.Deserialize<BrainEvidence[]>(row.Sources)!);
 
-    private static string? EventGrant(string eventId) =>
+    internal static string? EventGrant(string eventId) =>
         eventId.StartsWith('@') && eventId.IndexOf(' ') is > 0 and var end
             ? eventId[1..end] : null;
 
@@ -96,7 +96,7 @@ public sealed partial class RunStore
         try
         {
             if (Catalog.Activities.ContainsKey("Managed Agent"))
-                input = NextBrainActivation() ?? NextDiscovery();
+                input = brainCycle.Next() ?? NextDiscovery();
             if (input != null)
                 admit(input);
         }
@@ -109,37 +109,7 @@ public sealed partial class RunStore
             if (input?.BrainEvent is string id && IsDiscovery(id))
                 FailDiscovery(id, error.Message);
             else
-                RejectBrainEvent(input?.BrainEvent, error.Message);
-        }
-    }
-
-    private Submission? NextBrainActivation()
-    {
-        lock (writer.Sync)
-        {
-            BrainReceipt? pending =
-                writer.Brain.BrainInbox.NextBrainActivationEvent()
-                    .Select(Receipt).SingleOrDefault();
-            if (pending != null && !SettleBrain(pending))
-                return null;
-            if (Config() is not { Enabled: true } config)
-                return null;
-            WakeDeferred();
-            QueueReviews();
-            RefreshStimuli(config);
-            BrainReceipt? next =
-                writer.Brain.BrainInbox.NextBrainActivation().Select(Receipt).SingleOrDefault();
-            if (next == null)
-                return null;
-            if (EventGrant(next.EventId) == null && (!IsOperatorEvent(next.EventId)
-                || writer.Conversation.FocusPins.HasEvent(next.EventId) == null))
-                writer.Write(
-                    () =>
-                    {
-                        PinFocus(next.EventId, next.ConversationId, next.Text);
-                        return true;
-                    });
-            return PrepareActivation(config, next);
+                settlement.RejectBrainEvent(input?.BrainEvent, error.Message);
         }
     }
 
@@ -409,5 +379,11 @@ public sealed partial class RunStore
         if (Limits.Weekly is { Operating: true } && NeedsInference(input.Version, [])
             && !accounting.AdmitOperating(run))
             throw new ApiError(409, "brain_changed");
+    }
+
+    private void RefreshBrainQueue(BrainConfig config)
+    {
+        QueueReviews();
+        RefreshStimuli(config);
     }
 }

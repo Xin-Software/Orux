@@ -5,7 +5,7 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-    private sealed record BrainConfig(
+    internal sealed record BrainConfig(
         BrainSettings Settings,
         BrainRevision Active,
         BrainRevision Default,

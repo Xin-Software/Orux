@@ -7,7 +7,7 @@ public sealed partial class RunStore
 {
     private const string LearningPrefix = " consolidate ";
 
-    private static bool IsLearning(string id) =>
+    internal static bool IsLearning(string id) =>
         id.StartsWith(LearningPrefix, StringComparison.Ordinal);
 
     private void InitializeLearning() => writer.Execute(

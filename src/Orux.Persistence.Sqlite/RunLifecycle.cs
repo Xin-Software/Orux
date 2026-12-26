@@ -491,7 +491,7 @@ public sealed partial class RunStore
         return ("completed", result);
     }
 
-    private static bool IsTerminal(string state) => state switch
+    internal static bool IsTerminal(string state) => state switch
     {
         "completed" or "cancelled" or "failed" => true,
         "interrupted" or "uncertain" => true,

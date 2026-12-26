@@ -5,7 +5,7 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-    private sealed record ProcedureBinding(string Version, string GrantId);
+    internal sealed record ProcedureBinding(string Version, string GrantId);
     private const string CreateOperation = "workflow/manage/create";
     private const string ReviseOperation = "workflow/manage/revise";
 
