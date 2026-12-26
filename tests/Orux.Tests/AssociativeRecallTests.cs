@@ -57,6 +57,39 @@ public sealed class AssociativeRecallTests : IDisposable
         return new(id, "work", "release", "running", run, null, null, []);
     }
 
+    /// <summary>Checks the active command and its expiry without a socket.</summary>
+    [Fact]
+    public void CommandAccessEndsWithTheShellCall()
+    {
+        using RunStore store = new(Path);
+        string run = Start(store, "scope").RunId!;
+        using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
+        db.Open();
+        using SqliteCommand sql = db.CreateCommand();
+        sql.CommandText = """
+            UPDATE runs SET state='running',session=$session WHERE id=$run;
+            UPDATE sessions SET environment=':host' WHERE id=$session;
+            UPDATE brain_config SET document=json_set(document,'$.Active.SessionId',
+                (SELECT session FROM runs WHERE id=$run));
+            INSERT INTO local_calls(id,run,intent,done,tool,started,status)
+                VALUES('live',$run,1,0,'shell',datetime('now'),'running');
+            """;
+        RunSession session = store.CreateSession("local", "echo");
+        sql.Parameters.AddWithValue("$session", session.SessionId);
+        sql.Parameters.AddWithValue("$run", run);
+        sql.ExecuteNonQuery();
+        ICommandRequests api = store;
+        JsonElement request = JsonSerializer.SerializeToElement(
+            new { method = "promises", @params = new { } });
+        object Read(string call) => api.Request(run, call, request);
+        Assert.True(api.CanConnect(run));
+        Assert.Equal("[]", JsonSerializer.Serialize(Read("live")));
+        Assert.Throws<InvalidOperationException>(() => Read("other"));
+        sql.CommandText = "UPDATE local_calls SET done=1 WHERE id='live'";
+        sql.ExecuteNonQuery();
+        Assert.Throws<InvalidOperationException>(() => Read("live"));
+    }
+
     private static Discovery Procedure(string cue = "Use local settings", bool dormant = false) =>
         new(
             RunStore.ProcedureMemory,
