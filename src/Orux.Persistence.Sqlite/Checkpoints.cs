@@ -4,28 +4,12 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore : ICheckpoints
 {
-    private void InitializeCheckpoints() =>
-        writer.Execute(
-            """
-            CREATE TABLE IF NOT EXISTS execution_checkpoints(
-              run TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
-              revision INTEGER NOT NULL,
-              body TEXT NOT NULL CHECK(json_valid(body))
-            );
-            CREATE TABLE IF NOT EXISTS operation_receipts(
-              run TEXT REFERENCES runs(id) ON DELETE CASCADE,
-              visit TEXT NOT NULL,
-              body TEXT NOT NULL CHECK(json_valid(body)),
-              PRIMARY KEY(run,visit)
-            )
-            """);
-
     void ICheckpoints.Complete(string run, string visit, string body) =>
         writer.Write(
             () =>
         {
-            int inserted = writer.Checkpoint.OperationReceipts.InsertReceipt(run, visit, body);
-            if (inserted == 1 && writer.Execution.Runs.GetStateById(run) is "suspended")
+            bool inserted = writer.Checkpoint.RecordReceipt(run, visit, body);
+            if (inserted && writer.Execution.Runs.GetStateById(run) is "suspended")
                 Change(run, "resuming");
             return inserted;
         });

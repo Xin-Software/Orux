@@ -184,15 +184,15 @@ public sealed partial class RunStore
                 + "block_questions(id),digest TEXT NOT NULL,call TEXT UNIQUE REFERENCES "
                 + "local_calls(id))");
         InitializeInvocations();
-        InitializeGrants();
-        InitializeMemories();
+        writer.Grant.Initialize();
+        writer.Memory.Initialize();
         InitializeBrain();
         InitializeAttention();
         InitializeDialogueSearch();
         Conversation = new(writer, Catalog);
         Conversation.Initialize();
         InitializeLearning();
-        InitializeDocuments();
+        writer.Document.Initialize();
         InitializeReferences();
         InitializeMemoryGraph();
         InitializeWorkflows();
@@ -200,7 +200,7 @@ public sealed partial class RunStore
             InitializeEvidencePayloads(schema);
         accounting.InitializeUsage();
         InitializeCheckouts();
-        InitializeCheckpoints();
+        writer.Checkpoint.Initialize();
         if (Catalog.Access.RefreshEnvironments != null)
             writer.Write(RecoverEnvironments);
         Active.CancellationSettled += Wake;

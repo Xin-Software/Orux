@@ -25,7 +25,8 @@ public sealed partial class RunStore : ICommandCredentials
             version,
             environment,
             revision,
-            DateTimeOffset.UtcNow.ToUnixTimeSeconds()).Select(ReadGrant).SingleOrDefault();
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+            .Select(GrantStore.ReadGrant).SingleOrDefault();
 
     CommandCredential? ICommandCredentials.Issue(string run, EnvironmentAccess access) =>
         writer.Write<CommandCredential?>(

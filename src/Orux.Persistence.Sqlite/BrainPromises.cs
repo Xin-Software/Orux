@@ -18,19 +18,6 @@ public sealed partial class RunStore
     internal static bool IsReview(string id) =>
         id.StartsWith(ReviewPrefix, StringComparison.Ordinal) || Reconsidering(id);
 
-    private void InitializePromises() => writer.Execute(
-        """
-        CREATE TABLE IF NOT EXISTS brain_promises(
-            id TEXT PRIMARY KEY,thread TEXT NOT NULL,source TEXT NOT NULL,
-            proposal TEXT NOT NULL,created TEXT NOT NULL,
-            state TEXT NOT NULL DEFAULT 'open',delivery TEXT,closed TEXT,
-            observation TEXT,observed TEXT,evaluation TEXT,evaluated TEXT
-        );
-        CREATE INDEX IF NOT EXISTS promise_source ON brain_promises(source);
-        CREATE INDEX IF NOT EXISTS promise_pending ON brain_promises(observation)
-            WHERE state!='released' AND observation IS NULL;
-        """ + ForecastView);
-
     internal object RecordPromise(
         string id,
         BrainPromise promise,

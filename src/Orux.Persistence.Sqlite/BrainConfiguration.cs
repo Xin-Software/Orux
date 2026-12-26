@@ -16,7 +16,7 @@ public sealed partial class RunStore
 
     private void InitializeBrain()
     {
-        InitializePromises();
+        writer.Promise.Initialize();
         writer.Execute(
             """
             CREATE TABLE IF NOT EXISTS workflow_subscriptions(

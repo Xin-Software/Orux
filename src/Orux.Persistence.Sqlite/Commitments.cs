@@ -50,21 +50,11 @@ internal sealed class Commitments(
         catalog.Secrets.Reject(promise.Intention ?? "");
         catalog.Secrets.Reject(promise.Prediction ?? "");
         catalog.Secrets.Reject(promise.EventId ?? promise.RunId ?? "");
-        int inserted = writer.Promise.BrainPromises.InsertPromise(
-                           id,
-                           source.ConversationId,
-                           source.RunId,
-                           proposal,
-                           Now());
-        if (inserted != 0 && promise.Procedure is { } procedure)
+        bool inserted = writer.Promise.Insert(source, id, proposal);
+        if (inserted && promise.Procedure is { } procedure)
             CheckForecastProcedure(source.RunId!, procedure);
-        if (inserted == 0 && writer.Promise.BrainPromises.ReadInsertPromise(
-                                id,
-                                proposal,
-                                source.EventId) == null)
-            throw new ApiError(409, "idempotency_conflict");
         captureSubject(ReviewPrefix + id, source.RunId!);
-        return inserted != 0;
+        return inserted;
     }
 
     private void SavePlan(BrainReceipt pending, BrainDisposition disposition)
