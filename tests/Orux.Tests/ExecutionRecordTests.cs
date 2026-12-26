@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -285,4 +286,122 @@ public sealed class ExecutionRecordTests : IDisposable
         finally { store.Catalog.CurrentBlock.Value = null; }
     }
 
+
+    private SqliteConnection OpenRecords()
+    {
+        string path = Path.Combine(directory.FullName, "records.db");
+        var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        connection.Open();
+        return connection;
+    }
+
+    private static long PayloadCount(SqliteConnection db)
+    {
+        using SqliteCommand command = db.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM evidence_payloads";
+        return (long)command.ExecuteScalar()!;
+    }
+
+    /// <summary>Only the last reference releases a body. Expiry stays within one run.</summary>
+    [Fact]
+    public void LargeEvidenceSurvivesReplacementRestartAndIndependentExpiry()
+    {
+        string text = new('x', 4096);
+        string body = JsonSerializer.Serialize(text);
+        string first;
+        string second;
+        using (RunStore store = Store())
+        {
+            first = Admit(store);
+            store.RecordActivity(first, "activity", "one", "activity.started");
+            store.RecordActivity(first, "activity", "two", "activity.started");
+            store.VisitInput("one", "input", body);
+            store.VisitOutput("two", body);
+            using SqliteConnection db = OpenRecords();
+            Assert.Equal(1, PayloadCount(db));
+            store.VisitInput("one", "input", "1");
+            Assert.Equal(1, PayloadCount(db));
+            store.VisitOutput("two", "2");
+            Assert.Equal(0, PayloadCount(db));
+            store.VisitOutput("two", body);
+            store.Observe(
+                store.Get("owner", first),
+                "completed",
+                JsonSerializer.SerializeToElement(2)
+            );
+            second = Admit(store, "second");
+            store.RecordActivity(second, "activity", "other", "activity.started");
+            store.VisitOutput("other", body);
+            Assert.Equal(2, PayloadCount(db));
+        }
+        using RunStore reopened = Store();
+        using SqliteConnection check = OpenRecords();
+        reopened.ExpireEvidence("owner", first);
+        Assert.Equal(1, PayloadCount(check));
+        ValueEvidence expired = reopened.EvidenceValue("owner", first, "two", "output", "result");
+        Assert.Equal("expired", expired.Availability);
+        Assert.Null(expired.Value);
+        ValueEvidence live = reopened.EvidenceValue("owner", second, "other", "output", "result");
+        Assert.Equal(text, live.Value!.Value.GetString());
+        Assert.Throws<ApiError>(
+            () => reopened.EvidenceValue("owner", first, "other", "output", "result")
+        );
+    }
+
+    /// <summary>Redaction and capture limits apply before sharing a payload.</summary>
+    [Fact]
+    public void PayloadSharingUsesCapturedBytesOnly()
+    {
+        using RunStore store = Store();
+        using SqliteConnection db = OpenRecords();
+        string run = Admit(store);
+        store.RecordActivity(run, "activity", "visit", "activity.started");
+        store.VisitOutput("visit", JsonSerializer.Serialize(new string('x', 1021)));
+        Assert.Equal(0, PayloadCount(db));
+        store.VisitOutput("visit", JsonSerializer.Serialize(new string('x', 1022)));
+        Assert.Equal(1, PayloadCount(db));
+        store.VisitOutput("visit", JsonSerializer.Serialize(new string('x', 70000)));
+        Assert.Equal(0, PayloadCount(db));
+        store.Catalog.Secrets.Register("private-key");
+        string json = JsonSerializer.Serialize(new string('x', 4096) + "private-key");
+        store.VisitOutput("visit", json);
+        ValueEvidence value = store.EvidenceValue("owner", run, "visit", "output", "result");
+        Assert.Equal("redacted", value.Availability);
+        Assert.DoesNotContain("private-key", value.Value!.Value.GetRawText());
+        using SqliteCommand command = db.CreateCommand();
+        command.CommandText = "SELECT body FROM evidence_payloads";
+        Assert.Equal(value.Value.Value.GetRawText(), command.ExecuteScalar());
+    }
+
+    /// <summary>Version 11 inline evidence remains readable through the upgrade.</summary>
+    [Fact]
+    public void InlineEvidenceSurvivesUpgrade()
+    {
+        string run;
+        using (RunStore store = Store())
+        {
+            run = Admit(store);
+            store.RecordActivity(run, "activity", "legacy", "activity.started");
+            store.VisitOutput("legacy", "42");
+        }
+        using (SqliteConnection db = OpenRecords())
+        {
+            using SqliteCommand command = db.CreateCommand();
+            command.CommandText = """
+                DROP TRIGGER evidence_removed;
+                DROP TRIGGER evidence_replaced;
+                DROP INDEX evidence_references;
+                ALTER TABLE occurrence_evidence DROP COLUMN payload_id;
+                DROP TABLE evidence_payloads;
+                PRAGMA user_version=11;
+                """;
+            command.ExecuteNonQuery();
+        }
+        using RunStore upgraded = Store();
+        ValueEvidence value = upgraded.EvidenceValue("owner", run, "legacy", "output", "result");
+        Assert.Equal(42, value.Value!.Value.GetInt32());
+        upgraded.VisitOutput("legacy", JsonSerializer.Serialize(new string('x', 2048)));
+        using SqliteConnection check = OpenRecords();
+        Assert.Equal(1, PayloadCount(check));
+    }
 }

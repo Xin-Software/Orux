@@ -48,7 +48,8 @@ public sealed partial class RunStore
                 NULL DEFAULT '{}');
             CREATE TABLE IF NOT EXISTS occurrence_evidence(visit TEXT REFERENCES
             activity_occurrences(visit),direction TEXT,port TEXT,
-                availability TEXT NOT NULL,value TEXT,result_case TEXT NOT NULL,PRIMARY
+                availability TEXT NOT NULL,value TEXT,result_case TEXT NOT NULL,
+                payload_id INTEGER REFERENCES evidence_payloads(id),PRIMARY
                 KEY(visit,direction,port));
             CREATE TABLE IF NOT EXISTS block_values(run TEXT REFERENCES runs(id),name TEXT,value
             TEXT,PRIMARY KEY(run,name));
@@ -145,18 +146,23 @@ public sealed partial class RunStore
         string resultCase
     )
     {
+        long? payload = EvidencePayload(visit, evidence.Body);
         return writer.Exec(
             """
-            INSERT INTO occurrence_evidence VALUES($0,$1,$2,$3,$4,$5)
+            INSERT INTO occurrence_evidence(
+                visit,direction,port,availability,value,result_case,payload_id
+            ) VALUES($0,$1,$2,$3,$4,$5,$6)
             ON CONFLICT(visit,direction,port) DO UPDATE SET
-            availability=excluded.availability,value=excluded.value,result_case=excluded.result_case
+                availability=excluded.availability,value=excluded.value,
+                result_case=excluded.result_case,payload_id=excluded.payload_id
             """,
             visit,
             direction,
             port,
             evidence.Availability,
-            evidence.Body,
-            resultCase
+            payload == null ? evidence.Body : null,
+            resultCase,
+            payload
         );
     }
 
@@ -211,8 +217,12 @@ public sealed partial class RunStore
             ActivityOccurrence observed = Occurrence(owner, run, occurrence);
             JsonElement? contract = EvidenceContract(run, observed, direction, port);
             return writer.Rows(
-                "SELECT availability,value,result_case FROM occurrence_evidence WHERE visit=$0 AND "
-                    + "direction=$1 AND port=$2",
+                """
+                SELECT e.availability,COALESCE(e.value,p.body),e.result_case
+                FROM occurrence_evidence e
+                LEFT JOIN evidence_payloads p ON p.id=e.payload_id AND p.run=$3
+                WHERE e.visit=$0 AND e.direction=$1 AND e.port=$2
+                """,
                 r => new ValueEvidence(
                     occurrence,
                     port,
@@ -234,7 +244,8 @@ public sealed partial class RunStore
                 ),
                 occurrence,
                 direction,
-                port
+                port,
+                run
             ).SingleOrDefault() ?? new(
                     occurrence,
                     port,
@@ -255,8 +266,8 @@ public sealed partial class RunStore
         if (execution.State is not ("completed" or "failed" or "cancelled") || Ambiguous(run))
             throw new ApiError(409, "execution_evidence_protected");
         writer.Exec(
-            "UPDATE occurrence_evidence SET availability='expired',value=NULL WHERE visit IN "
-                + "(SELECT visit FROM activity_occurrences WHERE run=$0)",
+            "UPDATE occurrence_evidence SET availability='expired',value=NULL,payload_id=NULL "
+                + "WHERE visit IN (SELECT visit FROM activity_occurrences WHERE run=$0)",
             run
         );
         writer.Exec(

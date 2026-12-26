@@ -55,8 +55,10 @@ public sealed class StoreTests : IDisposable
             WHEN NEW.port='right' BEGIN SELECT RAISE(ABORT,'fault'); END;
             """;
         command.ExecuteNonQuery();
-        JsonElement output = JsonSerializer.Deserialize<JsonElement>("null");
+        JsonElement output = JsonSerializer.SerializeToElement(new string('x', 4096));
         Assert.Throws<SqliteException>(() => store.RouteVisit(run, "visit", row, output, routes));
+        command.CommandText = "SELECT COUNT(*) FROM evidence_payloads";
+        Assert.Equal(0L, command.ExecuteScalar());
         command.CommandText = "SELECT COUNT(*) FROM occurrence_evidence";
         Assert.Equal(0L, command.ExecuteScalar());
         command.CommandText = "SELECT COUNT(*) FROM resource_scopes WHERE block IN ('a','b')";
