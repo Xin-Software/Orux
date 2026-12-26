@@ -13,7 +13,7 @@ internal sealed class BrainAdmission(
     DiscoveryCommands Discovery,
     ExecutionLimits Limits,
     SqliteAccounting accounting,
-    LearningCommands Learning,
+    ReviewQueue Reviews,
     BrainStimulus Stimuli,
     RunCommands Runs)
 {
@@ -66,7 +66,7 @@ internal sealed class BrainAdmission(
 
     internal void RefreshBrainQueue(BrainConfig config)
     {
-        Learning.QueueReviews();
+        Reviews.QueueReviews();
         Budget.RefreshStimuli(config);
     }
 }

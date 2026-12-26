@@ -7,7 +7,8 @@ namespace Orux.Hosting;
 
 internal sealed partial class DocumentRequests(
     DocumentQueries documents,
-    LearningCommands learningCommands,
+    LearningChanges learningCommands,
+    PersonalLearning personal,
     Catalog catalog,
     DocumentEmbeddings embeddings)
 {

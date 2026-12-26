@@ -13,7 +13,9 @@ internal sealed partial class DiscoveryCommands(
     SqliteConversation Conversation,
     DocumentQueries Documents,
     EffortQueries Effort,
-    Func<LearningCommands> getLearning,
+    Func<EvidenceQueries> getEvidenceQueries,
+    Func<ExperimentCommands> getExperiments,
+    Func<PersonalLearning> getPersonal,
     MemoryQueries Memory,
     RunCommands Runs,
     SessionCommands Sessions,
@@ -22,5 +24,7 @@ internal sealed partial class DiscoveryCommands(
     private Commitments Commitments => getCommitments();
     private BrainConfiguration Configuration => getConfiguration();
     private ResourceQueries Resources => getResources();
-    private LearningCommands Learning => getLearning();
+    private EvidenceQueries EvidenceQueries => getEvidenceQueries();
+    private ExperimentCommands Experiments => getExperiments();
+    private PersonalLearning Personal => getPersonal();
 }

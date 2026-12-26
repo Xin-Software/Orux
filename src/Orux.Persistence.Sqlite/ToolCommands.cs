@@ -11,7 +11,7 @@ internal sealed partial class ToolCommands(
     Func<WorkflowCalls> getCalls,
     Catalog Catalog,
     DocumentQueries Documents,
-    Func<LearningCommands> getLearning,
+    Func<EvidenceQueries> getEvidenceQueries,
     ExecutionLimits Limits,
     Func<RunCommands> getRuns,
     SessionCommands Sessions,
@@ -27,7 +27,7 @@ internal sealed partial class ToolCommands(
     private BrainProfiles Profiles => getProfiles();
     private IBrainGuidance Guidance => getGuidance();
     private WorkflowCalls Calls => getCalls();
-    private LearningCommands Learning => getLearning();
+    private EvidenceQueries EvidenceQueries => getEvidenceQueries();
     private RunCommands Runs => getRuns();
     private Commitments Commitments => getCommitments();
     private DelegatedTasks DelegatedTasks => getDelegatedTasks();

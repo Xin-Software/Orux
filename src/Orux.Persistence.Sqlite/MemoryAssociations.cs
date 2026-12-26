@@ -65,7 +65,7 @@ internal sealed partial class MemoryQueries
         if (change.Name is not (ProcedureMemory or MemoryCue))
         {
             if (change.Definition is { } custom)
-                Learning.LearnType(item.EventId, change, custom);
+                Changes.LearnType(item.EventId, change, custom);
             return;
         }
         if (change.Version != 1 || change.Definition != null)
@@ -79,7 +79,7 @@ internal sealed partial class MemoryQueries
         {
             throw new ApiError(422, "invalid_memory_payload");
         }
-        Learning.EnsurePersonalType(item, change, definition);
+        Personal.EnsurePersonalType(item, change, definition);
     }
 
     // This index belongs to the learned revision. No second copy of the guidance is stored.

@@ -5,8 +5,16 @@ using static Orux.Persistence.Sqlite.BrainInbox;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class LearningCommands
+internal sealed partial class ProcedureCommands(
+    SqliteWriteContext writer,
+    GrantCommands Access,
+    Catalog Catalog,
+    IWorkflowDefinitions Definitions,
+    ActivationQueries Activation,
+    Func<DecisionJournal> getJournal)
 {
+    private DecisionJournal Journal => getJournal();
+
     private static string Fingerprint(string proposal) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(proposal)));
 
@@ -67,7 +75,7 @@ internal sealed partial class LearningCommands
         });
 
     // The publication journal and decision share the same writer lock and commit boundary.
-    private void StageProcedure(string run, string grant, DefinitionFile file)
+    internal void StageProcedure(string run, string grant, DefinitionFile file)
     {
         if (writer.Workflow.ProcedureDecisions.ReadStageProcedure(
                 run,

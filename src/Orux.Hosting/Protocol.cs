@@ -53,7 +53,7 @@ public static class Protocol
         JsonElement p)
     {
         if (method == "workflow/manage/compare")
-            return db.Learning.ComparePublication(p);
+            return db.Publications.ComparePublication(p);
         return await ctx.RequestServices.GetRequiredService<WorkflowLibrary>()
             .Manage(method[16..], p, Owner, GrantAccess.Id(ctx));
     }

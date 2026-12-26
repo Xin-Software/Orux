@@ -1,16 +1,16 @@
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BeliefCommands;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.LearningCommands;
 
 namespace Orux.Persistence.Sqlite;
 
 internal sealed class ActivationQueries(
     SqliteWriteContext writer,
-    LearningCommands Learning)
+    ExperimentCommands Experiments)
 {
     internal string StimulusKind(BrainReceipt item)
     {
-        if (Learning.ExperimentReference(item) != null)
+        if (Experiments.ExperimentReference(item) != null)
             return "prediction";
         if (IsLearning(item.EventId))
             return "consolidation";
@@ -27,7 +27,7 @@ internal sealed class ActivationQueries(
     {
         lock (writer.Sync)
         {
-            string key = Learning.ExperimentReference(item) ?? item.EventId;
+            string key = Experiments.ExperimentReference(item) ?? item.EventId;
             return IsReview(key)
                 && writer.Promise.BrainPromises.GetObservationById(ReviewId(key)) is string;
         }

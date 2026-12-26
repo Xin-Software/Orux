@@ -14,7 +14,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
         string input)
     {
         ActivationQueries brain = context.GetRequiredService<ActivationQueries>();
-        LearningCommands learning = context.GetRequiredService<LearningCommands>();
+        BeliefCommands learning = context.GetRequiredService<BeliefCommands>();
         (BrainReceipt item, _, bool external) = brain.Activation(context.ExecutionRunId());
         string kind = external ? "integration" : brain.StimulusKind(item);
         try
@@ -33,7 +33,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
                     obligation =
                         kind == "prediction" ?
                             context.GetRequiredService<Commitments>().ReviewDetails(
-                        learning.ExperimentReference(item) ?? item.EventId) : null,
+                        context.GetRequiredService<ExperimentCommands>().ExperimentReference(item) ?? item.EventId) : null,
                 });
             return (request, "invalid");
         }
@@ -41,7 +41,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
 
     internal static async Task<string> Check(
         ActivationQueries brain,
-        LearningCommands learning,
+        BeliefCommands learning,
         BrainReceipt item,
         string input,
         string kind)

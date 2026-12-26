@@ -23,7 +23,14 @@ internal sealed record Replacement(
     string Summary,
     string[] Events);
 
-internal sealed partial class LearningCommands
+internal sealed class LearningChanges(
+    SqliteWriteContext writer,
+    AttentionCommands Attention,
+    DiscoveryCommands Discovery,
+    DocumentQueries Documents,
+    EffortQueries Effort,
+    MemoryQueries Memory,
+    ActivationQueries Activation)
 {
     internal StoredDocument[] CommitLearning(
         BrainReceipt item,
@@ -51,7 +58,7 @@ internal sealed partial class LearningCommands
         });
 
     // The receipt survives forgetting a document. Only surviving revisions carry payloads.
-    private StoredDocument[]? ReplayLearning(string activation, string operation, string digest)
+    internal StoredDocument[]? ReplayLearning(string activation, string operation, string digest)
     {
         string? prior = (string?)writer.Document.LearningReceipts.ReadReplayLearning(
                                 activation,
@@ -67,7 +74,7 @@ internal sealed partial class LearningCommands
             .Select(r => Documents.ReadDocument("local", r.Id, r.Revision)).ToList().ToArray();
     }
 
-    private StoredDocument LearnDocument(
+    internal StoredDocument LearnDocument(
         BrainReceipt item,
         Discovery change,
         string[] events,

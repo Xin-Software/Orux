@@ -4,7 +4,10 @@ using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class LearningCommands
+internal sealed class BeliefCommands(
+    SqliteWriteContext writer,
+    Catalog Catalog,
+    RunCommands Runs)
 {
     private const string LearningPrefix = " consolidate ";
 

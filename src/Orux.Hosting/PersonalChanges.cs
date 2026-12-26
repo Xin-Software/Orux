@@ -32,7 +32,7 @@ internal sealed partial class DocumentRequests
         {
             DocumentDefinition definition = Definition(request);
             CheckType(definition.Name);
-            return learningCommands.PersonalDefinition(item, receipt, definition);
+            return personal.PersonalDefinition(item, receipt, definition);
         }
         Discovery change;
         try
@@ -46,17 +46,17 @@ internal sealed partial class DocumentRequests
         }
         try
         {
-            return learningCommands.PersonalChange(item, receipt, change, embeddings.Model);
+            return personal.PersonalChange(item, receipt, change, embeddings.Model);
         }
         catch (ApiError e) when (e.Message == "document_conflict" && change.Id != null)
         {
-            return learningCommands.LearningConflict(item, change.Id);
+            return personal.LearningConflict(item, change.Id);
         }
     }
 
     private static void CheckType(string name)
     {
-        if (name is LearningCommands.FindingType or LearningCommands.KnowledgeType
+        if (name is PersonalLearning.FindingType or PersonalLearning.KnowledgeType
             or MemoryQueries.ProcedureMemory or MemoryQueries.MemoryCue)
             throw new ApiError(403, "protected_definition");
     }
@@ -82,7 +82,7 @@ internal sealed partial class DocumentRequests
         JsonElement payload = JsonSerializer.SerializeToElement(
             new { finding = value.Finding, scope = value.Scope, uncertainty = value.Uncertainty });
         return new(
-            method == "remember" ? LearningCommands.FindingType : LearningCommands.KnowledgeType,
+            method == "remember" ? PersonalLearning.FindingType : PersonalLearning.KnowledgeType,
             1,
             payload,
             Id: value.Id,

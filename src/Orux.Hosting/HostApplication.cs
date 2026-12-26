@@ -502,7 +502,11 @@ internal static class HostStorage
             sp.GetRequiredService<ActiveRunRegistry>(),
             bool.Parse(config["ORUX_CAPTURE_EVIDENCE"] ?? "true")));
         builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Documents);
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Learning);
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Experiments);
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Changes);
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Personal);
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Beliefs);
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Procedures);
         builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Activation);
         builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().DispatchQueue);
         builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Commitments);

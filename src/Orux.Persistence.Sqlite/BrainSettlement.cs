@@ -9,7 +9,7 @@ internal sealed partial class DispositionCommands(
     AttentionCommands Attention,
     SqliteConversation Conversation,
     DiscoveryCommands Discovery,
-    LearningCommands Learning,
+    ProcedureCommands Procedures,
     DecisionJournal Journal)
 {
     // Only a workflow that explicitly checkpoints a handled decision opts into fallback.
@@ -30,7 +30,7 @@ internal sealed partial class DispositionCommands(
                     && config.Settings.HistoryLimit > 0 && IsOperatorEvent(pending.EventId))
                     Attention.RecordDialogue(pending, run.WorkflowVersion);
                 Conversation.CommitCheckpoint(pending);
-                if (!Learning.ProcedureCommitted(run.RunId))
+                if (!Procedures.ProcedureCommitted(run.RunId))
                     Journal.ApplyCommitments(pending, disposition);
                 if (disposition.State == "deferred")
                     Attention.CheckOperatingLease(run.RunId);

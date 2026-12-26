@@ -98,7 +98,7 @@ internal sealed partial class RecordOperations(
 
     private async Task<string?> DiscoveryRecord(BrainReceipt item, string method, string input)
     {
-        if (method == "settle" && store.Learning.ExperimentReference(item) != null)
+        if (method == "settle" && store.Experiments.ExperimentReference(item) != null)
             return await Settle(item, input, "prediction");
         if (method == "settle" || !DiscoveryCommands.DiscoveryMethod(method))
             throw new ApiError(403, "discovery_forbidden");
@@ -372,7 +372,7 @@ internal sealed partial class RecordOperations(
                 context = page,
                 current,
                 observations =
-                    store.Learning.ReflectionEvidence(page, current == null ? null : item),
+                    store.EvidenceQueries.ReflectionEvidence(page, current == null ? null : item),
                 comparison = store.Effort.RelatedExperiences(item, request),
                 review = current == null ? null : store.Commitments.ReviewDetails(item.EventId),
                 evaluation = current == null ? null : (string?)request["evaluation"],

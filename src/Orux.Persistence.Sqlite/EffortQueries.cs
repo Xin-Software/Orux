@@ -10,7 +10,7 @@ internal sealed partial class EffortQueries(
     Catalog Catalog,
     Func<DiscoveryCommands> getDiscovery,
     DocumentQueries Documents,
-    Func<LearningCommands> getLearning,
+    Func<PersonalLearning> getPersonal,
     ExecutionLimits Limits,
     Func<MemoryQueries> getMemory,
     SqliteAccounting accounting)
@@ -18,6 +18,6 @@ internal sealed partial class EffortQueries(
     private BrainProfiles Profiles => getProfiles();
     private ActivationQueries Activation => getActivation();
     private DiscoveryCommands Discovery => getDiscovery();
-    private LearningCommands Learning => getLearning();
+    private PersonalLearning Personal => getPersonal();
     private MemoryQueries Memory => getMemory();
 }

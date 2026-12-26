@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.LearningCommands;
+using static Orux.Persistence.Sqlite.ProcedureCommands;
 
 namespace Orux.Persistence.Sqlite;
 

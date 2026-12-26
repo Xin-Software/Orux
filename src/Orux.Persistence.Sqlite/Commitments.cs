@@ -13,7 +13,7 @@ internal sealed class Commitments(
     ActivationQueries brain,
     BrainProfiles profiles,
     AttentionCommands attention,
-    LearningCommands learning,
+    ExperimentCommands learning,
     RunCommands runs)
 {
     internal object RecordPromise(

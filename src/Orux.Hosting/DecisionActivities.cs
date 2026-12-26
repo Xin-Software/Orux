@@ -93,7 +93,7 @@ public sealed class RouteExperiment : ModuleActivity<string, string>
     {
         ActivationQueries brain = context.GetRequiredService<ActivationQueries>();
         BrainReceipt item = brain.Activation(context.ExecutionRunId()).Item;
-        if (context.GetRequiredService<LearningCommands>().ExperimentReference(item)
+        if (context.GetRequiredService<ExperimentCommands>().ExperimentReference(item)
             is not string reference)
             return ValueTask.FromResult((input, "ordinary"));
         string evidence = JsonSerializer.Serialize(

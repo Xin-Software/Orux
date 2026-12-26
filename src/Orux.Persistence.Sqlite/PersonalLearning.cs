@@ -6,7 +6,14 @@ using static Orux.Persistence.Sqlite.MemoryQueries;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class LearningCommands
+internal sealed class PersonalLearning(
+    SqliteWriteContext writer,
+    DiscoveryCommands Discovery,
+    DocumentQueries Documents,
+    EffortQueries Effort,
+    ReferenceCommands ResearchQueries,
+    LearningChanges Changes,
+    ActivationQueries Activation)
 {
     internal const string FindingType = "orux.discovery";
     internal const string KnowledgeType = "orux.knowledge";
@@ -51,7 +58,7 @@ internal sealed partial class LearningCommands
                 throw new ApiError(403, "forbidden");
             string digest = Convert.ToHexString(
                 SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(change)));
-            if (ReplayLearning(item.EventId, operation, digest) is { } saved)
+            if (Changes.ReplayLearning(item.EventId, operation, digest) is { } saved)
                 return saved.Length == 0 ? new { forgotten = true } : saved.Single();
             StoredDocument? prior = change.Id is { } id
                 ? CheckLearningRevision(item, id, change.ExpectedRevision) : null;
@@ -59,14 +66,14 @@ internal sealed partial class LearningCommands
                 EnsureFindingType(item, change);
             (Discovery resolved, string[] events, List<SourceReference> citations) =
                 ResolveEvidence(item, change, prior);
-            StoredDocument result = LearnDocument(
+            StoredDocument result = Changes.LearnDocument(
                 item,
                 resolved,
                 events,
                 operation,
                 model);
             RecordLearningReads(item, [result]);
-            return Cite(result, citations);
+            return ResearchQueries.Cite(result, citations);
         });
 
     private (Discovery Change, string[] Events, List<SourceReference> Citations) ResolveEvidence(
@@ -75,7 +82,7 @@ internal sealed partial class LearningCommands
         StoredDocument? prior)
     {
         List<SourceReference> citations = [];
-        change = SelectCitations(item, change, citations);
+        change = ResearchQueries.SelectCitations(item, change, citations);
         bool externalOnly = change.Sources == null && citations.Count > 0;
         citations.AddRange(prior?.References ?? []);
         string[] events = PersonalSources(item, change, citations);
@@ -176,7 +183,7 @@ internal sealed partial class LearningCommands
     {
         // An earlier installation may already own this name. Never adopt a different schema.
         if (writer.Document.DocumentTypes.ReadEnsurePersonalType(change.Name) is not string prior)
-            LearnType(item.EventId, change, definition);
+            Changes.LearnType(item.EventId, change, definition);
         else if (prior != JsonSerializer.Serialize(definition))
             throw new ApiError(403, "protected_definition");
     }
@@ -191,8 +198,8 @@ internal sealed partial class LearningCommands
                 throw new ApiError(403, "forbidden");
             string digest = Convert.ToHexString(
                 SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition)));
-            if (ReplayLearning(item.EventId, operation, digest) == null)
-                LearnType(
+            if (Changes.ReplayLearning(item.EventId, operation, digest) == null)
+                Changes.LearnType(
                     item.EventId,
                     new(definition.Name, definition.Version, default),
                     definition);

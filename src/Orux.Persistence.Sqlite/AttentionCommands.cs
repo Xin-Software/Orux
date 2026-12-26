@@ -8,11 +8,13 @@ internal sealed partial class AttentionCommands(
     Catalog Catalog,
     SqliteConversation Conversation,
     Func<DiscoveryCommands> getDiscovery,
-    Func<LearningCommands> getLearning,
+    Func<LearningChanges> getChanges,
+    Func<ProcedureCommands> getProcedures,
     ExecutionLimits Limits,
     MemoryQueries Memory)
 {
     private DecisionJournal Journal => getJournal();
     private DiscoveryCommands Discovery => getDiscovery();
-    private LearningCommands Learning => getLearning();
+    private LearningChanges Changes => getChanges();
+    private ProcedureCommands Procedures => getProcedures();
 }

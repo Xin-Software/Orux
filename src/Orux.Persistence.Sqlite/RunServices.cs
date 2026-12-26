@@ -18,7 +18,15 @@ public sealed partial class SqliteDatabase
     internal MemoryQueries Memory { get; }
     internal AttentionCommands Attention { get; }
     internal DiscoveryCommands Discovery { get; }
-    internal LearningCommands Learning { get; }
+    internal BeliefCommands Beliefs { get; }
+    internal ReferenceCommands ResearchQueries { get; }
+    internal EvidenceQueries EvidenceQueries { get; }
+    internal ExperimentCommands Experiments { get; }
+    internal ReviewQueue Reviews { get; }
+    internal LearningChanges Changes { get; }
+    internal ProcedureCommands Procedures { get; }
+    internal PersonalLearning Personal { get; }
+    internal PublicationQueries Publications { get; }
     internal BrainPolicy Policy { get; }
     internal BrainProfiles Profiles { get; }
     internal BrainGuidance Guidance { get; }
@@ -78,7 +86,7 @@ public sealed partial class SqliteDatabase
         () => Calls,
         Catalog,
         Documents,
-        () => Learning,
+        () => EvidenceQueries,
         Limits,
         () => Runs,
         Sessions,
@@ -119,7 +127,7 @@ public sealed partial class SqliteDatabase
         () => Profiles,
         Budget,
         Catalog,
-        () => Learning,
+        () => Procedures,
         Limits,
         () => Runs,
         Sessions,
@@ -157,7 +165,7 @@ public sealed partial class SqliteDatabase
         Catalog,
         () => Discovery,
         Documents,
-        () => Learning,
+        () => Personal,
         Limits,
         () => Memory,
         accounting);
@@ -172,7 +180,9 @@ public sealed partial class SqliteDatabase
         () => Discovery,
         Documents,
         Effort,
-        () => Learning);
+        () => Beliefs,
+        () => Changes,
+        () => Personal);
 
     private AttentionCommands CreateAttention() => new(
         writer,
@@ -180,7 +190,8 @@ public sealed partial class SqliteDatabase
         Catalog,
         Conversation,
         () => Discovery,
-        () => Learning,
+        () => Changes,
+        () => Procedures,
         Limits,
         Memory);
 
@@ -195,29 +206,23 @@ public sealed partial class SqliteDatabase
         Conversation,
         Documents,
         Effort,
-        () => Learning,
+        () => EvidenceQueries,
+        () => Experiments,
+        () => Personal,
         Memory,
         Runs,
         Sessions,
         accounting);
 
-    private LearningCommands CreateLearning() => new(
+    private BeliefCommands CreateBeliefs() => new(
         writer,
-        Access,
-        Attention,
-        () => Activation,
-        () => Journal,
-        Calls,
         Catalog,
-        Definitions,
-        Discovery,
-        Documents,
-        Effort,
-        Memory,
-        Records,
-        Runs,
-        captureEvidence,
-        () => Commitments);
+        Runs);
+
+    private ReferenceCommands CreateResearchQueries() => new(
+        writer,
+        Catalog,
+        Documents);
 
     private BrainPolicy CreatePolicy() => new(
         Catalog);
@@ -261,10 +266,6 @@ public sealed partial class SqliteDatabase
         Catalog,
         Runs);
 
-    private ActivationQueries CreateActivation() => new(
-        writer,
-        Learning);
-
     private MemoryRecall CreateRecallQueries() => new(
         Documents);
 
@@ -276,6 +277,62 @@ public sealed partial class SqliteDatabase
         Records,
         accounting);
 
+    private EvidenceQueries CreateEvidenceQueries() => new(
+        writer,
+        Calls,
+        Catalog,
+        Discovery,
+        Records,
+        Runs,
+        captureEvidence,
+        () => Activation);
+
+    private ExperimentCommands CreateExperiments() => new(
+        writer,
+        Catalog,
+        Discovery,
+        () => Commitments);
+
+    private ReviewQueue CreateReviews() => new(
+        writer,
+        Experiments);
+
+    private ActivationQueries CreateActivation() => new(
+        writer,
+        Experiments);
+
+    private LearningChanges CreateChanges() => new(
+        writer,
+        Attention,
+        Discovery,
+        Documents,
+        Effort,
+        Memory,
+        Activation);
+
+    private PersonalLearning CreatePersonal() => new(
+        writer,
+        Discovery,
+        Documents,
+        Effort,
+        ResearchQueries,
+        Changes,
+        Activation);
+
+    private ProcedureCommands CreateProcedures() => new(
+        writer,
+        Access,
+        Catalog,
+        Definitions,
+        Activation,
+        () => Journal);
+
+    private PublicationQueries CreatePublications() => new(
+        writer,
+        Access,
+        Catalog,
+        Procedures);
+
     private DecisionJournal CreateJournal() => new(
         writer,
         Catalog,
@@ -283,7 +340,7 @@ public sealed partial class SqliteDatabase
         Sessions,
         ExecutionRecovery,
         () => Commitments,
-        Learning,
+        Procedures,
         Inbox);
 
     private DispositionCommands CreateDisposition() => new(
@@ -291,7 +348,7 @@ public sealed partial class SqliteDatabase
         Attention,
         Conversation,
         Discovery,
-        Learning,
+        Procedures,
         Journal);
 
     private BrainStimulus CreateStimuli() => new(
@@ -301,7 +358,8 @@ public sealed partial class SqliteDatabase
         Documents,
         Memory,
         () => Commitments,
-        Learning);
+        Beliefs,
+        Personal);
 
     private BrainAdmission CreateAdmissionQueue() => new(
         writer,
@@ -310,7 +368,7 @@ public sealed partial class SqliteDatabase
         Discovery,
         Limits,
         accounting,
-        Learning,
+        Reviews,
         Stimuli,
         Runs);
 
@@ -323,7 +381,7 @@ public sealed partial class SqliteDatabase
     private bool CurrentInvocation(string run) => Calls.InvocationPolicyCurrent(run);
 
     private void CheckPublication(ManagedPublication publication, DefinitionFile file) =>
-        Learning.CheckPublication(publication, file);
+        Publications.CheckPublication(publication, file);
 
-    private void CommitProcedure(DefinitionFile file) => Learning.CommitProcedure(file);
+    private void CommitProcedure(DefinitionFile file) => Procedures.CommitProcedure(file);
 }

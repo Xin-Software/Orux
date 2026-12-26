@@ -78,22 +78,26 @@ JsonSerializer.Deserialize<JsonElement>(r.Design))).SingleOrDefault();
     }
 }
 
-internal sealed partial class LearningCommands
+internal sealed class PublicationQueries(
+    SqliteWriteContext writer,
+    GrantCommands Access,
+    Catalog Catalog,
+    ProcedureCommands Procedures)
 {
     internal void CheckPublication(ManagedPublication publication, DefinitionFile file)
     {
         string id = file.Id;
         bool create = publication.Create;
-        Access.CheckGrant(publication.Author, create ? CreateOperation : ReviseOperation, id);
-        if (create && (publication.BrainRun == null || !Vacant(id)))
+        Access.CheckGrant(publication.Author, create ? ProcedureCommands.CreateOperation : ProcedureCommands.ReviseOperation, id);
+        if (create && (publication.BrainRun == null || !Procedures.Vacant(id)))
             throw new ApiError(409, "workflow_changed");
-        if (ProtectedWorkflow(id))
+        if (Procedures.ProtectedWorkflow(id))
             throw new ApiError(403, "forbidden");
         if (publication.BrainRun is not { } run)
             return;
-        if (ProcedureGrant(run, id, create) != publication.Author)
+        if (Procedures.ProcedureGrant(run, id, create) != publication.Author)
             throw new ApiError(403, "forbidden");
-        StageProcedure(run, publication.Author, file);
+        Procedures.StageProcedure(run, publication.Author, file);
     }
 
     internal object ComparePublication(JsonElement data)

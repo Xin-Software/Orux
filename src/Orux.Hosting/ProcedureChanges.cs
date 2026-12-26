@@ -7,7 +7,7 @@ using Orux.Workflows;
 namespace Orux.Hosting;
 
 internal sealed class ProcedureChanges(
-    LearningCommands learning,
+    ProcedureCommands learning,
     IRunAdmission runs,
     WorkflowLibrary library)
 {

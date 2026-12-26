@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.LearningCommands;
+using static Orux.Persistence.Sqlite.EvidenceQueries;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -34,7 +34,7 @@ internal sealed partial class ToolCommands
             if (writer.Brain.BrainOrigins.ReadBudgetProgress(item.EventId, item.RunId)
                 is not string run)
                 return null;
-            return Learning.RunEvidence(item.EventId, run, Math.Min(4096, EvidenceBudget));
+            return EvidenceQueries.RunEvidence(item.EventId, run, Math.Min(4096, EvidenceBudget));
         }
     }
 

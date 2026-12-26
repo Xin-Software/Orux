@@ -6,8 +6,18 @@ using static Orux.Persistence.Sqlite.DiscoveryCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class LearningCommands
+internal sealed class EvidenceQueries(
+    SqliteWriteContext writer,
+    WorkflowCalls Calls,
+    Catalog Catalog,
+    DiscoveryCommands Discovery,
+    ExecutionQueries Records,
+    RunCommands Runs,
+    bool captureEvidence,
+    Func<ActivationQueries> getActivation)
 {
+    private ActivationQueries Activation => getActivation();
+
     // Derive every run from the authorised subject page. Never accept model-supplied run IDs.
     internal object ReflectionEvidence(HistoryPage page, BrainReceipt? current)
     {

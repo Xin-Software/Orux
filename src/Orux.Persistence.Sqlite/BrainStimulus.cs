@@ -1,9 +1,9 @@
 using System.Text.Json;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.AttentionCommands;
+using static Orux.Persistence.Sqlite.BeliefCommands;
 using static Orux.Persistence.Sqlite.BrainInbox;
 using static Orux.Persistence.Sqlite.DiscoveryCommands;
-using static Orux.Persistence.Sqlite.LearningCommands;
 using static Orux.Persistence.Sqlite.MemoryQueries;
 using static Orux.Persistence.Sqlite.RunCommands;
 
@@ -16,7 +16,8 @@ internal sealed class BrainStimulus(
     DocumentQueries Documents,
     MemoryQueries Memory,
     Func<Commitments> getCommitments,
-    LearningCommands Learning)
+    BeliefCommands Beliefs,
+    PersonalLearning Personal)
 {
     private Commitments Commitments => getCommitments();
 
@@ -97,7 +98,7 @@ internal sealed class BrainStimulus(
                         belief = b.Text,
                         id = b.Id,
                     }),
-                experiences = Learning.Experiences(next.EventId),
+                experiences = Beliefs.Experiences(next.EventId),
                 principal = grant ?? "local",
                 eventId = next.EventId,
                 conversationId = next.ConversationId,
@@ -181,7 +182,7 @@ internal sealed class BrainStimulus(
                     () => writer.Conversation.FocusPins.UpdateRecallStimulus(
                               retain ? item.RunId : null,
                               item.EventId));
-            Learning.RecordLearningReads(
+            Personal.RecordLearningReads(
                 item,
                 selected.Select(c => c.Content).OfType<StoredDocument>());
             return (Attention.WithDialogue(stimulus, selected, mode == GraphMode.Expand), sources);

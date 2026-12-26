@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.AttentionCommands;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.LearningCommands;
+using static Orux.Persistence.Sqlite.EvidenceQueries;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -64,7 +64,7 @@ internal sealed partial class DiscoveryCommands
                 finding = source.Reason == "finding"
                     ? FindingCue(item, source.Reference, source.Revision) : null,
                 observation = source.Run == null ? null
-                    : Learning.RunEvidence(
+                    : EvidenceQueries.RunEvidence(
                         source.Origin,
                         source.Run,
                         Math.Min(4096, EvidenceBudget)),
@@ -95,7 +95,7 @@ internal sealed partial class DiscoveryCommands
         StoredDocument current = Documents.ReadDocument("local", id);
         if (current.EvidenceEvents == null)
             return null;
-        Learning.RecordLearningReads(item, [current]);
+        Personal.RecordLearningReads(item, [current]);
         return new
         {
             id,
@@ -199,7 +199,7 @@ internal sealed partial class DiscoveryCommands
             () =>
             {
                 StoredDocument doc = Documents.ReadDocument("local", id);
-                if (!HasSupport(doc) || !Learning.ReadRevision(item, doc)
+                if (!HasSupport(doc) || !Personal.ReadRevision(item, doc)
                     || doc.Revision != (long?)request["revision"])
                     throw new ApiError(409, "evidence_conflict");
                 int added = writer.Discovery.DiscoverySignals.InsertSignal(

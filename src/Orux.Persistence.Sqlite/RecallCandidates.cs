@@ -33,7 +33,7 @@ internal sealed partial class MemoryQueries
             .Take(limit)
             .Select(
                 (d, i) => new Candidate("document", i + 1, new(d.RunId, d.Revision, d.Id), d));
-        IEnumerable<Candidate> beliefs = Learning.RecallBeliefs(query, limit).Select(
+        IEnumerable<Candidate> beliefs = Beliefs.RecallBeliefs(query, limit).Select(
             (b, i) => new Candidate("belief", i + 1, new(b.Run, 1, BeliefId: b.Id), b));
         return notes.Concat(documents).Concat(beliefs).ToArray();
     }

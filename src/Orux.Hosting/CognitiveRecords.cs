@@ -54,7 +54,7 @@ internal sealed partial class RecordOperations
                 store.Tools.BudgetProgress(item),
                 JsonSerializerOptions.Web);
             view["discoveries"] =
-                JsonSerializer.SerializeToNode(store.Learning.PendingDiscoveries(item));
+                JsonSerializer.SerializeToNode(store.Personal.PendingDiscoveries(item));
             view["attentionSignals"] = JsonSerializer.SerializeToNode(
                 store.Discovery.DiscoverySignals(item),
                 JsonSerializerOptions.Web);
@@ -122,7 +122,7 @@ internal sealed partial class RecordOperations
 
     private void AddPredictions(JsonObject view, BrainReceipt item, string? subject)
     {
-        object[] pending = store.Learning.ActivePredictions(item, subject);
+        object[] pending = store.Experiments.ActivePredictions(item, subject);
         int available = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes)
             - Capacity.SerializedSize(view) - 32;
         var predictions = new JsonArray();
@@ -138,7 +138,7 @@ internal sealed partial class RecordOperations
 
     private string Investigate(BrainReceipt item, JsonObject request)
     {
-        JsonObject page = Object(Encode(store.Learning.Investigate(item, request)));
+        JsonObject page = Object(Encode(store.EvidenceQueries.Investigate(item, request)));
         string? excerpt = (string?)page["excerpt"];
         if (page["tools"] is JsonArray tools)
             excerpt = string.Join(' ', tools.Reverse().Select(tool => (string?)tool?["excerpt"]));
@@ -229,7 +229,7 @@ internal sealed partial class RecordOperations
     {
         try
         {
-            return await ValidateSettlement.Check(store.Activation, store.Learning, item, input, kind);
+            return await ValidateSettlement.Check(store.Activation, store.Beliefs, item, input, kind);
         }
         catch (ApiError error)
         {
@@ -258,7 +258,7 @@ internal sealed partial class RecordOperations
         try
         {
             if (method == "research")
-                return Encode(store.Learning.Research(run, item, input));
+                return Encode(store.ResearchQueries.Research(run, item, input));
             if (method is "remember" or "encode" or "define")
                 return Encode(documents.PersonalChange(item, run, method, input));
             JsonObject request = Object(input);
@@ -325,7 +325,7 @@ internal sealed partial class RecordOperations
             "reviewLink" => Encode(store.Discovery.Relate(item, request, assessed: true)),
             "relate" => Encode(store.Discovery.Relate(item, request)),
             "signal" => Encode(store.Discovery.Signal(item, request)),
-            "explore" => Encode(store.Learning.Explore(run, item, request)),
+            "explore" => Encode(store.ResearchQueries.Explore(run, item, request)),
             _ => throw new ApiError(422, "invalid_record_method"),
         };
 }

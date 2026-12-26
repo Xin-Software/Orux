@@ -1,5 +1,5 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.AttentionCommands;
 using static Orux.Persistence.Sqlite.DiscoveryCommands;
@@ -8,7 +8,10 @@ using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class LearningCommands
+internal sealed class ReferenceCommands(
+    SqliteWriteContext writer,
+    Catalog Catalog,
+    DocumentQueries Documents)
 {
     internal void InitializeReferences() => writer.Execute(
         """
@@ -145,7 +148,7 @@ internal sealed partial class LearningCommands
             .Select(r => Citation(r.Id, r.Revision, r.Version, r.Retrieved)).SingleOrDefault()
                 ?? throw new ApiError(403, "reference_unavailable");
 
-    private Discovery SelectCitations(
+    internal Discovery SelectCitations(
         BrainReceipt item,
         Discovery change,
         List<SourceReference> citations)
@@ -167,7 +170,7 @@ internal sealed partial class LearningCommands
         return change with { Sources = events.Count == 0 ? null : events.ToArray() };
     }
 
-    private StoredDocument Cite(
+    internal StoredDocument Cite(
         StoredDocument result,
         List<SourceReference> citations)
     {

@@ -10,7 +10,7 @@ internal sealed partial class WorkflowCalls(
     Func<BrainProfiles> getProfiles,
     BudgetQueries Budget,
     Catalog Catalog,
-    Func<LearningCommands> getLearning,
+    Func<ProcedureCommands> getProcedures,
     ExecutionLimits Limits,
     Func<RunCommands> getRuns,
     SessionCommands Sessions,
@@ -21,6 +21,6 @@ internal sealed partial class WorkflowCalls(
 {
     private AttentionCommands Attention => getAttention();
     private BrainProfiles Profiles => getProfiles();
-    private LearningCommands Learning => getLearning();
+    private ProcedureCommands Procedures => getProcedures();
     private RunCommands Runs => getRuns();
 }

@@ -81,16 +81,24 @@ public sealed partial class SqliteDatabase : IDisposable
         Memory = CreateMemory();
         Attention = CreateAttention();
         Discovery = CreateDiscovery();
-        Learning = CreateLearning();
+        Beliefs = CreateBeliefs();
+        ResearchQueries = CreateResearchQueries();
         Policy = CreatePolicy();
         Profiles = CreateProfiles();
         Guidance = CreateGuidance();
         Configuration = CreateConfiguration();
         Setup = CreateSetup();
         Inbox = CreateInbox();
-        Activation = CreateActivation();
         RecallQueries = CreateRecallQueries();
         Resources = CreateResources();
+        EvidenceQueries = CreateEvidenceQueries();
+        Experiments = CreateExperiments();
+        Reviews = CreateReviews();
+        Activation = CreateActivation();
+        Changes = CreateChanges();
+        Personal = CreatePersonal();
+        Procedures = CreateProcedures();
+        Publications = CreatePublications();
         Journal = CreateJournal();
         Disposition = CreateDisposition();
         Stimuli = CreateStimuli();
@@ -105,10 +113,10 @@ public sealed partial class SqliteDatabase : IDisposable
             Tools,
             Calls,
             Sessions);
-        Settlement = new(writer, Runs, Learning, Access, Disposition, Journal, Tools, Limits);
+        Settlement = new(writer, Runs, Procedures, Beliefs, Access, Disposition, Journal, Tools, Limits);
         BrainCycle = new(writer, Settlement, AdmissionQueue, Attention);
-        DelegatedTasks = new(writer, Catalog, Profiles, Learning, Access, Calls);
-        Commitments = new(writer, Catalog, Activation, Profiles, Attention, Learning, Runs);
+        DelegatedTasks = new(writer, Catalog, Profiles, Procedures, Access, Calls);
+        Commitments = new(writer, Catalog, Activation, Profiles, Attention, Experiments, Runs);
         ConfigureStorage(databaseMiB);
         int schema;
         try
@@ -225,9 +233,9 @@ public sealed partial class SqliteDatabase : IDisposable
         Attention.InitializeAttention();
         Attention.InitializeDialogueSearch();
         Conversation.Initialize();
-        Learning.InitializeLearning();
+        Beliefs.InitializeLearning();
         writer.Document.Initialize();
-        Learning.InitializeReferences();
+        ResearchQueries.InitializeReferences();
         Memory.InitializeMemoryGraph();
         Blocks.InitializeWorkflows();
         if (schema is 0 or SupportedSchema)

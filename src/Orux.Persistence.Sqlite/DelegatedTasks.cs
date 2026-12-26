@@ -20,7 +20,7 @@ internal sealed class DelegatedTasks(
     SqliteWriteContext writer,
     Catalog catalog,
     BrainProfiles profiles,
-    LearningCommands learning,
+    ProcedureCommands learning,
     GrantCommands grants,
     WorkflowCalls calls)
 {

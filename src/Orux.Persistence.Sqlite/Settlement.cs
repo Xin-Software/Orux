@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BeliefCommands;
 using static Orux.Persistence.Sqlite.BrainConfiguration;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.LearningCommands;
 using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
@@ -10,7 +10,8 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class Settlement(
     SqliteWriteContext writer,
     RunCommands runs,
-    LearningCommands learning,
+    ProcedureCommands learning,
+    BeliefCommands beliefs,
     GrantCommands grants,
     DispositionCommands brain,
     DecisionJournal journal,
@@ -39,7 +40,7 @@ internal sealed class Settlement(
             return true;
         }
         if (IsLearning(pending.EventId))
-            return learning.SaveCandidate(pending.EventId, reply);
+            return beliefs.SaveCandidate(pending.EventId, reply);
         BrainDisposition disposition = BrainDisposition.Read(reply);
         if (disposition.State == "failed")
         {

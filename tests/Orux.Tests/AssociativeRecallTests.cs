@@ -172,7 +172,7 @@ public sealed class AssociativeRecallTests : IDisposable
 
     private static StoredDocument Save(SqliteDatabase store, BrainReceipt item, Discovery change) =>
         Assert.IsType<StoredDocument>(
-            store.Learning.PersonalChange(item, Guid.NewGuid().ToString("N"), change, null));
+            store.Personal.PersonalChange(item, Guid.NewGuid().ToString("N"), change, null));
 
     /// <summary>Restores a cue without granting edit authority.</summary>
     [Fact]
@@ -290,9 +290,9 @@ i++)
         JsonElement payload = JsonSerializer.SerializeToElement(incomplete);
         Discovery invalid = new(MemoryQueries.ProcedureMemory, 1, payload);
         ApiError error = Assert.Throws<ApiError>(
-            () => store.Learning.PersonalChange(item, "same", invalid, null));
+            () => store.Personal.PersonalChange(item, "same", invalid, null));
         Assert.Equal("invalid_memory_payload", error.Message);
-        store.Learning.PersonalChange(item, "same", Procedure(), null);
+        store.Personal.PersonalChange(item, "same", Procedure(), null);
         Assert.Empty(store.Memory.Reminders(Start(store, "later"), "build", 4096));
     }
 
@@ -366,8 +366,8 @@ i++)
             new ConfigurationBuilder().Build());
         RecordOperations records = new(
             store,
-            new(store.Documents, store.Learning, store.Catalog, embeddings),
-            new(store.Learning, store.Admission, library));
+            new(store.Documents, store.Changes, store.Personal, store.Catalog, embeddings),
+            new(store.Procedures, store.Admission, library));
         string author = Start(store, "author").RunId!;
         string input = """
             {"name":"orux.procedure","version":1,"payload":{"scope":"test",
@@ -445,9 +445,9 @@ i++)
         Assert.Equal(JsonValueKind.Null, view.GetProperty("Message").ValueKind);
         Assert.Equal(job.RunId, view.GetProperty("observation").GetProperty("runId").GetString());
         Assert.Empty(store.Attention.WorkingContexts());
-        Assert.NotNull(store.Learning.Investigate(review, new()));
+        Assert.NotNull(store.EvidenceQueries.Investigate(review, new()));
         Assert.Throws<ApiError>(
-            () => store.Learning.Investigate(review, new() { ["eventId"] = "other" }));
+            () => store.EvidenceQueries.Investigate(review, new() { ["eventId"] = "other" }));
         StoredDocument saved = Save(store, review, Procedure());
         Assert.Equal("job", Assert.Single(saved.EvidenceEvents!));
     }

@@ -55,7 +55,7 @@ internal sealed partial class WorkflowCalls
         return bindings.All(
             b =>
             Catalog.TryCallable(b.Binding, out CallableWorkflow? target)
-            && Learning.CallableAvailable(b.Parent, target)
+            && Procedures.CallableAvailable(b.Parent, target)
             && b.Revision == target.Revision
             && Catalog.Permits(b.Owner, "workflow/" + target.Name));
     }
@@ -396,7 +396,7 @@ internal sealed partial class WorkflowCalls
             string.IsNullOrEmpty(call.Key)
             || call.Key.Length > 256
             || !Catalog.TryCallable(call.Binding, out CallableWorkflow? target)
-            || !Learning.CallableAvailable(parent, target)
+            || !Procedures.CallableAvailable(parent, target)
         )
             throw new InvalidOperationException("callable_unavailable");
         Tools.DemandResource(parent, "workflow", target.Name);

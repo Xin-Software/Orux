@@ -12,11 +12,15 @@ internal sealed partial class MemoryQueries(
     Func<DiscoveryCommands> getDiscovery,
     DocumentQueries Documents,
     EffortQueries Effort,
-    Func<LearningCommands> getLearning)
+    Func<BeliefCommands> getBeliefs,
+    Func<LearningChanges> getChanges,
+    Func<PersonalLearning> getPersonal)
 {
     private BrainProfiles Profiles => getProfiles();
     private ActivationQueries Activation => getActivation();
     private MemoryRecall RecallQueries => getRecallQueries();
     private DiscoveryCommands Discovery => getDiscovery();
-    private LearningCommands Learning => getLearning();
+    private BeliefCommands Beliefs => getBeliefs();
+    private LearningChanges Changes => getChanges();
+    private PersonalLearning Personal => getPersonal();
 }

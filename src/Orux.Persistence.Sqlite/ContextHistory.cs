@@ -109,7 +109,7 @@ internal sealed partial class AttentionCommands
         string[] events = request["events"]?.Deserialize<string[]>() ?? [];
         string summary = (string?)request["summary"] ?? "";
         var replacement = new Replacement(id, expected, level, summary, events);
-        Learning.CommitLearning(item, [], replacement, null, null);
+        Changes.CommitLearning(item, [], replacement, null, null);
         return new { contextId = id, revision = expected + 1, level };
     }
 
@@ -161,7 +161,7 @@ internal sealed partial class AttentionCommands
     {
         if (!SelectedSubject(item, id) || Journal.Decision(item) == null)
             throw new ApiError(409, "invalid_checkpoint");
-        if (!Learning.ProcedureCommitted(item.RunId!))
+        if (!Procedures.ProcedureCommitted(item.RunId!))
         {
             writer.Execute("SAVEPOINT check_disposition");
             Journal.ApplyCommitments(item, BrainDisposition.Read(Journal.Decision(item)!));

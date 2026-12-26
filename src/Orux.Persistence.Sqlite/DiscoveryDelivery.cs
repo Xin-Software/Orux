@@ -60,7 +60,7 @@ internal sealed partial class DiscoveryCommands
     {
         string? id = writer.Discovery.DiscoveryItems.ReadEligibleOpportunityId(
                          accounting.OpenForNewWork(),
-                         Learning.CanReviewExperiments(revision)) as string;
+                         Experiments.CanReviewExperiments(revision)) as string;
         if (id == null)
             return null;
         if (writer.Discovery.DiscoveryItems.ReadEligibleOpportunity(id) == null)
@@ -118,7 +118,7 @@ internal sealed partial class DiscoveryCommands
                     output,
                     DateTimeOffset.Parse(completed, CultureInfo.InvariantCulture));
                 if (reference != null)
-                    verdict = Learning.CheckVerdict(decision, reference, output);
+                    verdict = Experiments.CheckVerdict(decision, reference, output);
                 state = decision.State switch
                 {
                     "handled" or "ignored" => "done",
@@ -144,7 +144,7 @@ internal sealed partial class DiscoveryCommands
             () =>
             {
                 int changed = CompleteDiscovery(run.RunId, state, detail, wake);
-                Learning.CloseExperiment(reference, state, verdict);
+                Experiments.CloseExperiment(reference, state, verdict);
                 return changed;
             });
     }

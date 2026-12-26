@@ -5,11 +5,11 @@ using static Orux.Persistence.Sqlite.BrainInbox;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class LearningCommands
+internal sealed partial class ProcedureCommands
 {
     internal sealed record ProcedureBinding(string Version, string GrantId);
-    private const string CreateOperation = "workflow/manage/create";
-    private const string ReviseOperation = "workflow/manage/revise";
+    internal const string CreateOperation = "workflow/manage/create";
+    internal const string ReviseOperation = "workflow/manage/revise";
 
     internal object BindProcedures(string version, string? grantId) => writer.Write(
         () =>
@@ -86,7 +86,7 @@ internal sealed partial class LearningCommands
         id == "orux-brain" || Catalog.Builtins.ContainsKey(id)
             || writer.Session.Sessions.ReadProtectedWorkflow(id) != null;
 
-    private bool Vacant(string id)
+    internal bool Vacant(string id)
     {
         if (!WorkflowDesign.Identifier(id) || ProtectedWorkflow(id))
             return false;

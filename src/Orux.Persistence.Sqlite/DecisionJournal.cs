@@ -9,7 +9,7 @@ internal sealed class DecisionJournal(
     SessionCommands Sessions,
     ExecutionRecovery ExecutionRecovery,
     Func<Commitments> getCommitments,
-    LearningCommands Learning,
+    ProcedureCommands Procedures,
     BrainInbox Inbox)
 {
     private Commitments Commitments => getCommitments();
@@ -35,7 +35,7 @@ internal sealed class DecisionJournal(
     {
         if (ExecutionRecovery.AmbiguousEffects(run.RunId))
             return false;
-        if (run.State == "completed" && Learning.ProcedureCommitted(run.RunId))
+        if (run.State == "completed" && Procedures.ProcedureCommitted(run.RunId))
             return true;
         if (run.State is "failed" or "interrupted")
             return true;

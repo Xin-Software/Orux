@@ -1,6 +1,6 @@
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.LearningCommands;
+using static Orux.Persistence.Sqlite.PersonalLearning;
 
 namespace Orux.Persistence.Sqlite;
 

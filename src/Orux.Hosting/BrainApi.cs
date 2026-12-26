@@ -36,7 +36,7 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
                 return await PreviewTemplate(data);
             case "brain/authority":
                 Fields.Object(data, "version", "grantId");
-                return store.Learning.BindProcedures(
+                return store.Procedures.BindProcedures(
                     Required(data, "version", 100),
                     Fields.Text(data, "grantId", 128));
             case "brain/activate":
@@ -69,13 +69,13 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
         {
             case "brain/sources":
                 Fields.Object(data);
-                return store.Learning.References();
+                return store.ResearchQueries.References();
             case "brain/source":
                 Fields.Object(data, "id", "revision", "enabled");
                 if (!data.TryGetProperty("enabled", out JsonElement enabled)
                     || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     throw new ApiError(422, "invalid_reference");
-                return store.Learning.ApproveReference(
+                return store.ResearchQueries.ApproveReference(
                     Fields.Key(Required(data, "id", 128)),
                     Fields.Number(data, "revision", 0),
                     enabled.GetBoolean());
@@ -200,16 +200,16 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
         {
             case "brain/consolidate":
                 Fields.Object(data, "topic", "events");
-                return store.Learning.Consolidate(BeliefTopic(data), data);
+                return store.Beliefs.Consolidate(BeliefTopic(data), data);
             case "brain/review-belief":
                 Fields.Object(data, "topic", "id", "decision");
-                return store.Learning.ReviewBelief(
+                return store.Beliefs.ReviewBelief(
                     BeliefTopic(data),
                     Fields.Key(Required(data, "id", 32)),
                     Required(data, "decision", 16));
             case "brain/beliefs":
                 Fields.Object(data, "topic", "offset");
-                return store.Learning.Beliefs(BeliefTopic(data), Fields.Number(data, "offset", 0));
+                return store.Beliefs.Beliefs(BeliefTopic(data), Fields.Number(data, "offset", 0));
             case "brain/reconcile":
                 Fields.Object(data, "runId");
                 return store.Calls.SubscribeWorkflow(

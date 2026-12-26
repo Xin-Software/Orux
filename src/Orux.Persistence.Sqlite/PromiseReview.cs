@@ -3,7 +3,9 @@ using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class LearningCommands
+internal sealed class ReviewQueue(
+    SqliteWriteContext writer,
+    ExperimentCommands Experiments)
 {
     // A queued review can still receive evidence until its first dispatch.
     // Once it starts, finish that report before consuming any new observation.
@@ -57,7 +59,7 @@ internal sealed partial class LearningCommands
             return;
         string reference = (initial ? ReviewPrefix : ReconsiderPrefix) + item.Id;
         writer.Brain.BrainInbox.InsertQueueReview(reference, item.Thread, item.Objective, now);
-        if (BackgroundExperiment(item.Version, item.Kind))
-            QueueExperiment(item.Origin, reference);
+        if (Experiments.BackgroundExperiment(item.Version, item.Kind))
+            Experiments.QueueExperiment(item.Origin, reference);
     }
 }

@@ -6,10 +6,16 @@ using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class LearningCommands
+internal sealed class ExperimentCommands(
+    SqliteWriteContext writer,
+    Catalog Catalog,
+    DiscoveryCommands Discovery,
+    Func<Commitments> getCommitments)
 {
+    private Commitments Commitments => getCommitments();
+
     // Pin the review policy to the coordinator that created the experiment.
-    private bool BackgroundExperiment(string version, string? kind) =>
+    internal bool BackgroundExperiment(string version, string? kind) =>
         kind == "expectation" && Catalog.DesignFor(version)?.Rows.Any(
             row => row.Kind == "Agent records"
                 && row.Configuration?.TryGetValue("method", out JsonElement method) == true
@@ -28,7 +34,7 @@ internal sealed partial class LearningCommands
 
     // The inbox row preserves the existing deadline, late evidence and promise API.
     // Only the Discovery item owns a run. A paused installation must never wake the foreground.
-    private void QueueExperiment(string origin, string reference)
+    internal void QueueExperiment(string origin, string reference)
     {
         writer.Brain.BrainInbox.UpdateQueueExperiment(reference);
         Discovery.OfferDiscovery(new(origin, "prediction", reference));
