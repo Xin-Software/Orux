@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
@@ -46,5 +45,5 @@ public sealed partial class RunStore
         """;
 
     internal object Predict(ActivityCaller caller, PredictAction command) =>
-        commitments.Predict(caller, command);
+        services.Commitments.Predict(caller, command);
 }

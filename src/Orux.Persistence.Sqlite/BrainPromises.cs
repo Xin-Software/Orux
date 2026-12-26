@@ -35,20 +35,20 @@ public sealed partial class RunStore
         string id,
         BrainPromise promise,
         string? sourceEventId = null) =>
-        commitments.RecordPromise(id, promise, sourceEventId);
+        services.Commitments.RecordPromise(id, promise, sourceEventId);
 
     internal object[] RecordObligations(string runId, JsonElement obligations) =>
-        commitments.RecordObligations(runId, obligations);
+        services.Commitments.RecordObligations(runId, obligations);
 
     internal object? ReviewDetails(string id) =>
-        commitments.ReviewDetails(id);
+        services.Commitments.ReviewDetails(id);
 
     internal object[] Promises(string? id, long offset = 0, int limit = 100) =>
-        commitments.Promises(id, offset, limit);
+        services.Commitments.Promises(id, offset, limit);
 
     internal object EvaluatePromise(string id, string outcome) =>
-        commitments.EvaluatePromise(id, outcome);
+        services.Commitments.EvaluatePromise(id, outcome);
 
     internal object ReleasePromise(string id) =>
-        commitments.ReleasePromise(id);
+        services.Commitments.ReleasePromise(id);
 }

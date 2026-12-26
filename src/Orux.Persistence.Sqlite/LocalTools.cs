@@ -70,7 +70,7 @@ public sealed partial class RunStore
             toolName,
             Now());
         if (toolName == BuiltInTools.Shell)
-            commitments.SelectForecastCall(run, call);
+            services.Commitments.SelectForecastCall(run, call);
         writer.Changed(run);
         return call;
     }

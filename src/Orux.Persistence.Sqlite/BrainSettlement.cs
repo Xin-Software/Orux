@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
@@ -25,7 +24,7 @@ public sealed partial class RunStore
 
     private bool CanRecoverDecision(Run run)
     {
-        if (recovery.AmbiguousEffects(run.RunId))
+        if (services.ExecutionRecovery.AmbiguousEffects(run.RunId))
             return false;
         if (run.State == "completed" && ProcedureCommitted(run.RunId))
             return true;
@@ -51,7 +50,7 @@ public sealed partial class RunStore
     {
         if (disposition.State == "handled" && Remember(pending.EventId))
             writer.Memory.Save("local", pending.RunId!, pending.Text, 0);
-        commitments.SettlePromise(pending, disposition);
+        services.Commitments.SettlePromise(pending, disposition);
     }
 
     private bool CommitDisposition(BrainReceipt pending, Run run, BrainDisposition disposition) =>

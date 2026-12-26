@@ -399,23 +399,23 @@ public sealed partial class RunStore
 
     /// <summary>Lists runs marked as running when recovery begins.</summary>
     public List<Run> RunningRecoveries() =>
-        lifecycle.RunningRecoveries();
+        services.ExecutionLifecycle.RunningRecoveries();
 
     /// <summary>Lists runs in the suspended state.</summary>
     public List<Run> Suspended() =>
-        lifecycle.Suspended();
+        services.ExecutionLifecycle.Suspended();
 
     /// <summary>Records a state observed by the dispatcher.</summary>
     public void Observe(Run run, string state, JsonElement? result = null) =>
-        lifecycle.Observe(run, state, result);
+        services.ExecutionLifecycle.Observe(run, state, result);
 
     /// <summary>Marks a run for resumption after a native operation.</summary>
     public void ResumeOperation(string run) =>
-        lifecycle.ResumeOperation(run);
+        services.ExecutionLifecycle.ResumeOperation(run);
 
     private void Change(string id, string state, string? result = null) =>
-        lifecycle.Change(id, state, result);
+        services.ExecutionLifecycle.Change(id, state, result);
 
     private void CloseInteraction(string run, string state) =>
-        lifecycle.CloseInteraction(run, state);
+        services.ExecutionLifecycle.CloseInteraction(run, state);
 }

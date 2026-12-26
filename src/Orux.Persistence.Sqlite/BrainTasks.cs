@@ -28,10 +28,10 @@ public sealed partial class RunStore
         writer.Execution.Invocations.ReadApprovedTaskSession(run, session) != null;
 
     internal object PermitTask(JsonElement data) =>
-        delegatedTasks.PermitTask(data);
+        services.DelegatedTasks.PermitTask(data);
 
     internal object PermittedTasks(long offset = 0) =>
-        delegatedTasks.PermittedTasks(offset);
+        services.DelegatedTasks.PermittedTasks(offset);
 
     private JsonElement AdmitTask(string run, WorkflowCall request, TaskPermit permit)
     {

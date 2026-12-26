@@ -96,7 +96,7 @@ public sealed partial class RunStore
         try
         {
             if (Catalog.Activities.ContainsKey("Managed Agent"))
-                input = brainCycle.Next() ?? NextDiscovery();
+                input = services.BrainCycle.Next() ?? NextDiscovery();
             if (input != null)
                 admit(input);
         }
@@ -109,7 +109,7 @@ public sealed partial class RunStore
             if (input?.BrainEvent is string id && IsDiscovery(id))
                 FailDiscovery(id, error.Message);
             else
-                settlement.RejectBrainEvent(input?.BrainEvent, error.Message);
+                services.Settlement.RejectBrainEvent(input?.BrainEvent, error.Message);
         }
     }
 
