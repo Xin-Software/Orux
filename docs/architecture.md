@@ -88,6 +88,26 @@ A session holds interaction state independently of workflows. A run pins one pub
 
 A single writer coordinates admission, invocations, resource use, session changes and checkpoints. Each run retains the exact workflow revision it started with. If a checkpoint still contains a consumed child delivery, Orux marks the parent uncertain and preserves the child result for inspection.
 
+### Application commands and queries
+
+The external API, workflow activities and command channel use internal requests in Orux.Core.
+Keep protocol parsing in the adapters. Never accept caller identity from the request body.
+The operator and shell can read the same records with different visibility and page limits.
+The external API checks bearer grants before dispatch. Memory search checks the scope again under the writer lock.
+Workflow search retains its embedding and graph options. Shell search returns notes and personal document summaries.
+
+CommandBridge verifies the peer and supplies the run and call identifiers.
+ShellRequests accepts only the nine command channel methods.
+RunStore checks the active brain, session, call, execution policy and tool permission on each request.
+It holds the writer lock through dispatch. Only a live call can obtain the shell scope.
+Keep each response independent so a script can inspect a result before it requests another operation.
+
+Workflow activities and shell commands use the same forecast transaction for targeted predictions.
+The shell binds the forecast to its call. A workflow can register a prediction before that call starts.
+Delegation checks the task permit and pinned environment before it admits a child.
+A rejected attempt closes only its own forecasts. Root submission retains its separate admission rules.
+Never route command channel requests through the operator dispatcher.
+
 ### Telemetry
 
 Orux leaves OpenTelemetry tracing and metrics off by default.

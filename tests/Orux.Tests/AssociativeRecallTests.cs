@@ -68,6 +68,7 @@ public sealed class AssociativeRecallTests : IDisposable
         using SqliteCommand sql = db.CreateCommand();
         sql.CommandText = """
             UPDATE runs SET state='running',session=$session WHERE id=$run;
+            INSERT INTO brain_origins(run,event) VALUES($run,'scope');
             UPDATE sessions SET environment=':host' WHERE id=$session;
             UPDATE brain_config SET document=json_set(document,'$.Active.SessionId',
                 (SELECT session FROM runs WHERE id=$run));
@@ -96,9 +97,45 @@ public sealed class AssociativeRecallTests : IDisposable
         Assert.Equal(8, store.Records.List(new("local"), new(0)).Length);
         Assert.Throws<ApiError>(() => api.Request(new(run, "live"), new ListPromises(0, "x")));
         Assert.Throws<ApiError>(() => api.Request(new(run, "live"), new GetDocument("x", 1)));
+        CheckComposition(api, run);
         sql.CommandText = "UPDATE local_calls SET done=1 WHERE id='live'";
         sql.ExecuteNonQuery();
         Assert.Throws<InvalidOperationException>(() => Read("live"));
+    }
+
+    private static void CheckComposition(ICommandRequests api, string run)
+    {
+        object Send(string method, object data)
+        {
+            JsonElement request = JsonSerializer.SerializeToElement(new { method, @params = data });
+            return api.Request(new(run, "live"), Orux.Tools.ShellRequests.Parse(request));
+        }
+
+        Send(
+            "predict",
+            new
+            {
+                id = "result",
+                target = "effect",
+                objective = "Build",
+                criteria = "Exit zero",
+                prediction = "Build succeeds",
+                confidence = 80,
+            });
+        var observation = new { id = "result", exitCode = 0 };
+        Send("observe", observation);
+        Send("observe", observation);
+        Assert.Throws<ApiError>(() => Send("observe", new { id = "result", exitCode = 1 }));
+        JsonElement workflows = JsonSerializer.SerializeToElement(Send("workflows", new { }));
+        Assert.Empty(workflows.EnumerateArray());
+        var task = new
+        {
+            workflow = "echo",
+            version = "orux-echo-v1",
+            key = "unapproved",
+            input = new { value = "test" },
+        };
+        Assert.Throws<InvalidOperationException>(() => Send("delegate", task));
     }
 
     /// <summary>Rejects operator methods and forged shell authority.</summary>
