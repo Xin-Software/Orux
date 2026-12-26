@@ -1,14 +1,16 @@
+using static Orux.Persistence.Sqlite.MemoryRecallIndex;
+using Orux.Application;
 using System.Text.Json.Serialization;
 using System.Text.Json;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.DiscoveryCommands;
-using static Orux.Persistence.Sqlite.EffortQueries;
-using static Orux.Persistence.Sqlite.EvidenceQueries;
+using static Orux.Persistence.Sqlite.DiscoveryCycle;
+using static Orux.Persistence.Sqlite.EffortHistory;
+using static Orux.Persistence.Sqlite.ReflectionEvidence;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class MemoryQueries
+internal sealed partial class MemoryRecallIndex
 {
     internal sealed record Reminder(string Id, long Revision, string Scope, string Cue)
     {
@@ -40,8 +42,10 @@ internal sealed partial class MemoryQueries
         {
             if (available <= 0 || item.RunId == null || string.IsNullOrWhiteSpace(situation))
                 return [];
-            (BrainReceipt current, BrainSettings settings, bool external) = Activation.Activation(
-                item.RunId);
+            (BrainReceipt current, BrainSettings settings, bool external) = writer.Queries.Get<
+                ActivationQuery,
+                (BrainReceipt Item, BrainSettings Settings, bool External)>(
+                    new ActivationQuery(item.RunId)).Value;
             if (external || current.EventId != item.EventId || settings.RecallLimit <= 0)
                 return [];
             if (!IsOperatorEvent(item.EventId) && !IsDiscovery(item.EventId))
@@ -57,14 +61,15 @@ internal sealed partial class MemoryQueries
                 return [];
             string? origin = IsDiscovery(item.EventId)
                 ? Discovery.DiscoveryOrigin(item.EventId) : item.EventId;
-            return writer.Write(
-                () => Present(
-                    matches,
-                    item.RunId,
-                    settings.RecallLimit,
-                    allowance,
-                    available,
-                    cue => Effort.CitedHistory(cue, origin, profile)));
+            return writer.Commands.Send<RemindersCommand, List<Reminder>>(
+            new RemindersCommand(
+                item,
+                available,
+                matches,
+                settings,
+                allowance,
+                origin,
+                profile)).Value;
         }
     }
 
@@ -84,7 +89,7 @@ internal sealed partial class MemoryQueries
                                     ReconsiderWhen = r.ReconsiderWhen,
                                 }).ToList();
 
-    private List<Reminder> Present(
+    internal List<Reminder> Present(
         List<Reminder> matches,
         string run,
         int limit,
@@ -118,5 +123,33 @@ internal sealed partial class MemoryQueries
             selected.Add(match);
         }
         return selected;
+    }
+}
+
+internal sealed record RemindersCommand(
+    BrainReceipt Item,
+    int Available,
+    List<Reminder> Matches,
+    BrainSettings Settings,
+    int Allowance,
+    string? Origin,
+    string Profile)
+    : ICommand<List<Reminder>>;
+
+internal sealed class RemindersHandler(
+    EffortHistory Effort,
+    MemoryRecallIndex ledger)
+    : CommandHandler<RemindersCommand, List<Reminder>>
+{
+    /// <inheritdoc />
+    protected override List<Reminder> Execute(RemindersCommand message)
+    {
+        return ledger.Present(
+                message.Matches,
+                message.Item.RunId ?? throw new InvalidOperationException("missing_run"),
+                message.Settings.RecallLimit,
+                message.Allowance,
+                message.Available,
+                cue => Effort.CitedHistory(cue, message.Origin, message.Profile));
     }
 }

@@ -97,6 +97,60 @@ public sealed class CommandPipelineTests
         Assert.Equal(7, queries.Get<ReadNumber, int>(new(7)).Value);
     }
 
+    /// <summary>A rejected cancellation leaves the original run available to dispatch.</summary>
+    [Fact]
+    public void LedgerCommandRollsBackOnMiddlewareFailure()
+    {
+        using var db = new SqliteDatabase(":memory:");
+        var registrations = new ServiceCollection();
+        registrations.AddSingleton(db);
+        registrations.AddOruxApplication();
+        registrations.AddScoped<ICommandMiddleware<CancelRunCommand, Run>, RejectCancellation>();
+        using ServiceProvider services = registrations.BuildServiceProvider(true);
+        ICommandBus commands = services.GetRequiredService<ICommandBus>();
+        IQueryBus queries = services.GetRequiredService<IQueryBus>();
+        Run run = commands.Send<AdmitRun, Run>(Request).Value;
+        Result<Run> result = commands.Send<CancelRunCommand, Run>(new("owner", run.RunId));
+        Assert.Equal(new Error(409, "rejected"), result.Error);
+        Assert.Equal("queued", queries.Get<GetRunQuery, Run>(new("owner", run.RunId)).Value.State);
+        Assert.Equal("cancelled", db.Admission.Cancel("owner", run.RunId).State);
+    }
+
+    private sealed class RejectCancellation : ICommandMiddleware<CancelRunCommand, Run>
+    {
+        /// <inheritdoc />
+        public Result<Run> Handle(
+            CancelRunCommand command,
+            Func<Result<Run>> next,
+            CancellationToken cancellation)
+        {
+            Assert.Equal("cancelled", next().Value.State);
+            return Result<Run>.Failure(new(409, "rejected"));
+        }
+    }
+
+    /// <summary>All ledger requests have exactly one constructible handler.</summary>
+    [Fact]
+    public void LedgerRequestsResolveOnce()
+    {
+        using var db = new SqliteDatabase(":memory:");
+        using ServiceProvider services = Register(db, new Probe());
+        using IServiceScope scope = services.CreateScope();
+        foreach (Type request in typeof(SqliteDatabase).Assembly.GetTypes())
+        {
+            foreach (Type contract in request.GetInterfaces().Where(i => i.IsGenericType))
+            {
+                Type definition = contract.GetGenericTypeDefinition();
+                if (definition != typeof(ICommand<>) && definition != typeof(IQuery<>))
+                    continue;
+                Type handler = definition == typeof(ICommand<>)
+                    ? typeof(ICommandHandler<,>) : typeof(IQueryHandler<,>);
+                Type type = handler.MakeGenericType(request, contract.GenericTypeArguments[0]);
+                Assert.Single(scope.ServiceProvider.GetServices(type));
+            }
+        }
+    }
+
     /// <summary>Handlers cannot request other handlers, buses or transactions.</summary>
     [Fact]
     public void HandlersRemainIndependent()
@@ -111,7 +165,9 @@ public sealed class CommandPipelineTests
         bool Forbidden(Type type) => forbidden.Contains(type)
             || type.IsGenericType && (forbidden.Contains(type.GetGenericTypeDefinition())
                 || type.GenericTypeArguments.Any(Forbidden));
-        foreach (Type type in typeof(AdmitRun).Assembly.GetTypes().Where(IsHandler))
+        IEnumerable<Type> types = typeof(AdmitRun).Assembly.GetTypes()
+            .Concat(typeof(SqliteDatabase).Assembly.GetTypes());
+        foreach (Type type in types.Where(IsHandler))
         {
             foreach (System.Reflection.ParameterInfo argument in
                 type.GetConstructors().SelectMany(c => c.GetParameters()))

@@ -1,9 +1,9 @@
 using System.Text.Json;
-using static Orux.Persistence.Sqlite.AttentionCommands;
+using static Orux.Persistence.Sqlite.ConversationAttention;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class MemoryQueries
+internal sealed partial class MemoryRecallIndex
 {
     internal sealed record Relationship(string From, string Kind, string To, string Origin);
 

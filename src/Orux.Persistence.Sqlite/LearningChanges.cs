@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Orux.Core;
@@ -25,38 +26,11 @@ internal sealed record Replacement(
 
 internal sealed class LearningChanges(
     SqliteWriteContext writer,
-    AttentionCommands Attention,
-    DiscoveryCommands Discovery,
-    DocumentQueries Documents,
-    EffortQueries Effort,
-    MemoryQueries Memory,
-    ActivationQueries Activation)
+    DiscoveryCycle Discovery,
+    DocumentLibrary Documents,
+    EffortHistory Effort,
+    MemoryRecallIndex Memory)
 {
-    internal StoredDocument[] CommitLearning(
-        BrainReceipt item,
-        Discovery[] changes,
-        Replacement? replacement,
-        string? model,
-        string? operation) => writer.WriteRecoverable(
-            () =>
-        {
-            if (Activation.Activation(item.RunId!).External)
-                throw new ApiError(403, "forbidden");
-            if (changes.Length > 8 || (replacement?.Events.Length == 0 && changes.Length > 0))
-                throw new ApiError(422, "invalid_learning");
-            string batch = Convert.ToHexString(
-                SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { changes, replacement })));
-            operation ??= replacement == null ? "save:" + batch :
-                $"replace:{replacement.ContextId}:{replacement.ExpectedRevision}";
-            if (ReplayLearning(item.EventId, operation, batch) is { } saved)
-                return saved;
-            if (replacement != null)
-                Attention.ReplaceFocus(replacement, item);
-            string[] events = replacement?.Events ?? [item.EventId];
-            return changes.Select(
-                change => LearnDocument(item, change, events, operation, model)).ToArray();
-        });
-
     // The receipt survives forgetting a document. Only surviving revisions carry payloads.
     internal StoredDocument[]? ReplayLearning(string activation, string operation, string digest)
     {
@@ -132,5 +106,52 @@ internal sealed class LearningChanges(
         if (writer.Document.LearnedTypes.HasName(definition.Name) == null)
             throw new ApiError(403, "protected_definition");
         writer.Document.AddType("local", definition);
+    }
+}
+
+internal sealed record CommitLearningCommand(
+    BrainReceipt Item,
+    Discovery[] Changes,
+    Replacement? Replacement,
+    string? Model,
+    string? Operation)
+    : ICommand<StoredDocument[]>, IRecoverableCommand;
+
+internal sealed class CommitLearningHandler(
+    ActivationContext Activation,
+    ConversationAttention Attention,
+    LearningChanges ledger)
+    : CommandHandler<CommitLearningCommand, StoredDocument[]>
+{
+    /// <inheritdoc />
+    protected override StoredDocument[] Execute(CommitLearningCommand message)
+    {
+        BrainReceipt item = message.Item;
+        Discovery[] changes = message.Changes;
+        Replacement? replacement = message.Replacement;
+        string? operation = message.Operation;
+        if (Activation.Queries.Get<
+            ActivationQuery,
+            (BrainReceipt Item, BrainSettings Settings, bool External)>(
+                new ActivationQuery(item.RunId!)).Value.External)
+            throw new ApiError(403, "forbidden");
+        if (changes.Length > 8 || (replacement?.Events.Length == 0 && changes.Length > 0))
+            throw new ApiError(422, "invalid_learning");
+        string batch = Convert.ToHexString(
+            SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { changes, replacement })));
+        operation ??= replacement == null ? "save:" + batch :
+            $"replace:{replacement.ContextId}:{replacement.ExpectedRevision}";
+        if (ledger.ReplayLearning(item.EventId, operation, batch) is { } saved)
+            return saved;
+        if (replacement != null)
+            Attention.ReplaceFocus(replacement, item);
+        string[] events = replacement?.Events ?? [item.EventId];
+        return changes.Select(
+            change => ledger.LearnDocument(
+                item,
+                change,
+                events,
+                operation,
+                message.Model)).ToArray();
     }
 }

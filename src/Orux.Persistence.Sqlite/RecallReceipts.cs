@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -5,31 +6,14 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class MemoryQueries
+internal sealed partial class MemoryRecallIndex
 {
     internal void RecordRecall(BrainReceipt item, string result, BrainEvidence[] sources)
     {
         if (Catalog.CurrentBlock.Value is not { } block || item.RunId == null)
             throw new InvalidOperationException("missing_recall_activity");
-        writer.Write(
-            () =>
-            {
-                writer.Usage.RecallReceipts.InsertRecordRecall(
-                    item.RunId,
-                    block.Run,
-                    block.Visit,
-                    SqliteAccounting.RecallDigest(result),
-                    JsonSerializer.Serialize(sources));
-                // Keep the legacy inbox projection ordered and distinct across refinements.
-                if (writer.Brain.BrainInbox.ReadRecordRecall(item.RunId) is string prior)
-                {
-                    BrainEvidence[] seen = JsonSerializer.Deserialize<BrainEvidence[]>(prior)!;
-                    writer.Brain.BrainInbox.UpdateRecordRecall(
-                        item.RunId,
-                        JsonSerializer.Serialize(seen.Union(sources)));
-                }
-                return true;
-            });
+        _ = writer.Commands.Send<RecordRecallCommand, bool>(
+            new RecordRecallCommand(item, result, sources, block)).Value;
     }
 }
 
@@ -39,7 +23,7 @@ internal sealed partial class SqliteAccounting
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
     // Match the actual admitted prompt after context reduction. Never retain a second transcript.
-    private void TraceRecall(string run, string attempt, IReadOnlyList<PromptPart>? prompt)
+    internal void TraceRecall(string run, string attempt, IReadOnlyList<PromptPart>? prompt)
     {
         if (prompt == null)
             return;
@@ -97,5 +81,37 @@ internal sealed partial class SqliteAccounting
         return result.ValueKind == JsonValueKind.Object
             && result.TryGetProperty("value", out JsonElement value)
             && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    }
+}
+
+internal sealed record RecordRecallCommand(
+    BrainReceipt Item,
+    string Result,
+    BrainEvidence[] Sources,
+    (string Run, string Block, string Visit) Block)
+    : ICommand<bool>;
+
+internal sealed class RecordRecallHandler(SqliteWriteContext writer)
+    : CommandHandler<RecordRecallCommand, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(RecordRecallCommand message)
+    {
+        BrainReceipt item = message.Item;
+        writer.Usage.RecallReceipts.InsertRecordRecall(
+            item.RunId ?? throw new InvalidOperationException("missing_run"),
+            message.Block.Run,
+            message.Block.Visit,
+            SqliteAccounting.RecallDigest(message.Result),
+            JsonSerializer.Serialize(message.Sources));
+        // Keep the legacy inbox projection ordered and distinct across refinements.
+        if (writer.Brain.BrainInbox.ReadRecordRecall(item.RunId) is string prior)
+        {
+            BrainEvidence[] seen = JsonSerializer.Deserialize<BrainEvidence[]>(prior)!;
+            writer.Brain.BrainInbox.UpdateRecordRecall(
+                item.RunId ?? throw new InvalidOperationException("missing_run"),
+                JsonSerializer.Serialize(seen.Union(message.Sources)));
+        }
+        return true;
     }
 }

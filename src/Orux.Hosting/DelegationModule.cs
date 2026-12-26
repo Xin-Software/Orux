@@ -55,14 +55,14 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
             services.AddSingleton(
                 sp => new ResumeInput(
                 "delegate",
-                sp.GetRequiredService<EventCommands>().DelegatedResult,
+                sp.GetRequiredService<EventIngressStore>().DelegatedResult,
                 "Wait for delegation",
-                sp.GetRequiredService<EventCommands>().HasDelegatedResult));
+                sp.GetRequiredService<EventIngressStore>().HasDelegatedResult));
         }
         services.AddSingleton<IExecutionMaintenance>(
             sp => new ExternalPolling(
-            sp.GetRequiredService<EventCommands>(),
-            sp.GetRequiredService<RunCommands>(),
+            sp.GetRequiredService<EventIngressStore>(),
+            sp.GetRequiredService<SqliteRunLifecycle>(),
             sp.GetRequiredService<Catalog>().Secrets,
             endpoint,
             sp.GetRequiredService<ILogger<DelegationModule>>()));
@@ -93,7 +93,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
     {
         app.MapGet(
             "/v1/runs/{id}/external",
-            (EventCommands events, string id) => events.ExternalStatus(Protocol.Owner, id));
+            (EventIngressStore events, string id) => events.ExternalStatus(Protocol.Owner, id));
         Delegation? endpoint = app.Services.GetService<Delegation>();
         if (endpoint == null)
             return;
@@ -101,7 +101,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
             "/v1/runs/{id}/external/cancel",
             (
             HttpContext ctx,
-            EventCommands events,
+            EventIngressStore events,
             string id) => endpoint.Cancel(
             ctx,
             events,
@@ -110,7 +110,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
             "/v1/runs/{id}/external/input",
             (
             HttpContext ctx,
-            EventCommands events,
+            EventIngressStore events,
             Catalog catalog,
             string id) => endpoint.Respond(
             ctx,
@@ -120,8 +120,8 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
     }
 
     private sealed class ExternalPolling(
-        EventCommands events,
-        RunCommands runs,
+        EventIngressStore events,
+        SqliteRunLifecycle runs,
         ProtectedValues secrets,
         Delegation? endpoint,
         ILogger logger) : IExecutionMaintenance

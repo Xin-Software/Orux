@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -6,7 +7,7 @@ using System.Text.Json.Nodes;
 namespace Orux.Hosting;
 
 internal sealed class LearningRecords(
-    DecisionJournal journal,
+    ICommandBus commands,
     DocumentRequests documents,
     ProcedureChanges procedures)
 {
@@ -45,7 +46,8 @@ internal sealed class LearningRecords(
                 result,
                 JsonSerializer.SerializeToElement(procedure));
         if (checkpoint && (learning != null || reflect))
-            journal.CheckpointDecision(item, result);
+            _ = commands.Send<CheckpointDecisionCommand, bool>(
+                new CheckpointDecisionCommand(item, result)).Value;
         if (learning != null)
             documents.CommitLearning(
                 item,

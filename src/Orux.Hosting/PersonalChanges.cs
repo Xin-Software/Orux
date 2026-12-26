@@ -32,7 +32,8 @@ internal sealed partial class DocumentRequests
         {
             DocumentDefinition definition = Definition(request);
             CheckType(definition.Name);
-            return personal.PersonalDefinition(item, receipt, definition);
+            return commands.Send<PersonalDefinitionCommand, DocumentDefinition>(
+                new PersonalDefinitionCommand(item, receipt, definition)).Value;
         }
         Discovery change;
         try
@@ -46,18 +47,20 @@ internal sealed partial class DocumentRequests
         }
         try
         {
-            return personal.PersonalChange(item, receipt, change, embeddings.Model);
+            return commands.Send<PersonalChangeCommand, object>(
+                new PersonalChangeCommand(item, receipt, change, embeddings.Model)).Value;
         }
         catch (ApiError e) when (e.Message == "document_conflict" && change.Id != null)
         {
-            return personal.LearningConflict(item, change.Id);
+            return queries.Get<LearningConflictQuery, object>(
+                new LearningConflictQuery(item, change.Id)).Value;
         }
     }
 
     private static void CheckType(string name)
     {
         if (name is PersonalLearning.FindingType or PersonalLearning.KnowledgeType
-            or MemoryQueries.ProcedureMemory or MemoryQueries.MemoryCue)
+            or MemoryRecallIndex.ProcedureMemory or MemoryRecallIndex.MemoryCue)
             throw new ApiError(403, "protected_definition");
     }
 
@@ -66,7 +69,8 @@ internal sealed partial class DocumentRequests
         if (method == "encode" && request.TryGetProperty("payload", out _))
         {
             Discovery custom = request.Deserialize<Discovery>(Options)!;
-            if (custom.Name is not (MemoryQueries.ProcedureMemory or MemoryQueries.MemoryCue))
+            if (custom
+                .Name is not (MemoryRecallIndex.ProcedureMemory or MemoryRecallIndex.MemoryCue))
                 CheckType(custom.Name);
             if (custom.Definition != null)
                 throw new ApiError(422, "define_separately");

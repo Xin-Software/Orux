@@ -1,10 +1,10 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.DocumentQueries;
+using static Orux.Persistence.Sqlite.DocumentLibrary;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class MemoryQueries
+internal sealed partial class MemoryRecallIndex
 {
     internal const string ProcedureMemory = "orux.procedure";
     internal const string MemoryCue = "orux.cue";

@@ -1,10 +1,20 @@
+using Orux.Application;
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class BudgetQueries
+internal sealed partial class BudgetPolicy
 {
-    // Cursor uses the admission sequence, including across period boundaries.
-    internal object Charges(string? cursor)
+}
+
+internal sealed record ChargesQuery(string? Cursor)
+    : IQuery<object>;
+
+internal sealed class ChargesHandler(SqliteWriteContext writer)
+    : QueryHandler<ChargesQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(ChargesQuery message)
     {
+        string? cursor = message.Cursor;
         lock (writer.Sync)
         {
             var rows = writer.Usage.Attempts.Charges(cursor).Select(row => new

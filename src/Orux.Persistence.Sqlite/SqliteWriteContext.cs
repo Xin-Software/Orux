@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteWriteContext
+internal sealed partial class SqliteWriteContext
 {
     private readonly SqliteConnection db;
 
@@ -89,8 +89,12 @@ internal sealed class SqliteWriteContext
     // Only for database-local changes or effects already covered by a durable journal.
     internal T WriteRecoverable<T>(Func<T> operation) => Write(operation, true);
 
-    internal T Write<T>(Func<T> operation, Func<T, bool> accept, CancellationToken cancellation) =>
-        Write(operation, false, accept, cancellation);
+    internal T Write<T>(
+        Func<T> operation,
+        Func<T, bool> accept,
+        CancellationToken cancellation,
+        bool recoverable) =>
+        Write(operation, recoverable, accept, cancellation);
 
     private T Write<T>(
         Func<T> operation,

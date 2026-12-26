@@ -1,11 +1,13 @@
+using static Orux.Persistence.Sqlite.MemoryRecallIndex;
+using Orux.Application;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.DiscoveryCommands;
+using static Orux.Persistence.Sqlite.DiscoveryCycle;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class MemoryQueries
+internal sealed partial class MemoryRecallIndex
 {
     // Preserve the six-column receipt format so pinned workflows and rollback still work.
     private void InitializeRelationshipHistory()
@@ -91,31 +93,7 @@ internal sealed partial class MemoryQueries
     internal List<LinkReview> RecentReviews(LinkTurn newer, LinkTurn older, List<LinkTurn> turns) =>
         ReadReviews(newer, older, id => turns.Exists(t => t.Event == id), long.MaxValue, 3);
 
-    internal object RelationshipHistory(string newer, string older, long before)
-    {
-        lock (writer.Sync)
-        {
-            var pair =
-                writer.Conversation.DialogueTurns.RelationshipHistory(newer, older).Select(r => new
-                {
-                    A = new LinkTurn(r.Seq, newer, "", null),
-                    B = new LinkTurn(r.RelatedSeq, older, "", null),
-                    Thread = r.Thread,
-                    Route = r.Route,
-                }).SingleOrDefault();
-            if (pair == null)
-                return Array.Empty<LinkReview>();
-            bool Visible(string id) => writer.Conversation.DialogueTurns.ReadRelationshipHistory(
-                                pair.Thread,
-                                pair.Route,
-                                id) != null;
-            if (!Visible(newer) || !Visible(older))
-                return Array.Empty<LinkReview>();
-            return ReadReviews(pair.A, pair.B, Visible, before, 16);
-        }
-    }
-
-    private List<LinkReview> ReadReviews(
+    internal List<LinkReview> ReadReviews(
         LinkTurn newer,
         LinkTurn older,
         Func<string, bool> visible,
@@ -171,5 +149,44 @@ r.Evidence is null ? null : JsonSerializer.Deserialize<string[]>(r.Evidence!))).
         if (prior.Previous != previous || prior.Kind != kind || prior.Assessment != review)
             throw new ApiError(409, "relationship_conflict");
         return prior.Revision;
+    }
+}
+
+internal sealed record RelationshipHistoryQuery(
+    string Newer,
+    string Older,
+    long Before)
+    : IQuery<object>;
+
+internal sealed class RelationshipHistoryHandler(
+    SqliteWriteContext writer,
+    MemoryRecallIndex ledger)
+    : QueryHandler<RelationshipHistoryQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(RelationshipHistoryQuery message)
+    {
+        string newer = message.Newer;
+        string older = message.Older;
+        lock (writer.Sync)
+        {
+            var pair =
+                writer.Conversation.DialogueTurns.RelationshipHistory(newer, older).Select(r => new
+                {
+                    A = new LinkTurn(r.Seq, newer, "", null),
+                    B = new LinkTurn(r.RelatedSeq, older, "", null),
+                    Thread = r.Thread,
+                    Route = r.Route,
+                }).SingleOrDefault();
+            if (pair == null)
+                return Array.Empty<LinkReview>();
+            bool Visible(string id) => writer.Conversation.DialogueTurns.ReadRelationshipHistory(
+                                pair.Thread,
+                                pair.Route,
+                                id) != null;
+            if (!Visible(newer) || !Visible(older))
+                return Array.Empty<LinkReview>();
+            return ledger.ReadReviews(pair.A, pair.B, Visible, message.Before, 16);
+        }
     }
 }

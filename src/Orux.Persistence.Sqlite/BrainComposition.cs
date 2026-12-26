@@ -10,16 +10,16 @@ internal sealed class BrainComposition
     internal BrainSetup Setup { get; }
     internal BrainInbox Inbox { get; }
     internal MemoryRecall RecallQueries { get; }
-    internal ResourceQueries Resources { get; }
+    internal ResourceAccounting Resources { get; }
     internal DecisionJournal Journal { get; }
-    internal DispositionCommands Disposition { get; }
+    internal BrainDispositionStore Disposition { get; }
     internal BrainStimulus Stimuli { get; }
     internal BrainAdmission AdmissionQueue { get; }
     internal Settlement Settlement { get; }
     internal BrainCycle BrainCycle { get; }
     internal BrainDispatch DispatchQueue { get; }
     internal DelegatedTasks DelegatedTasks { get; }
-    internal Commitments Commitments { get; }
+    internal PromiseLedger PromiseLedger { get; }
 
     internal BrainComposition(
         ExecutionComposition runtime,
@@ -30,21 +30,14 @@ internal sealed class BrainComposition
         Profiles = new(
             writer,
             runtime.Calls,
-            runtime.Catalog,
-            runtime.Tools);
+            runtime.Catalog);
         Guidance = new(
             writer,
             runtime.Calls,
-            runtime.Catalog,
-            runtime.Limits,
-            runtime.Accounting,
-            Profiles);
+            runtime.Limits);
         Configuration = new(
             writer,
             runtime.Catalog,
-            runtime.Definitions,
-            runtime.Discovery,
-            runtime.Runs,
             runtime.Sessions,
             Policy,
             Profiles);
@@ -55,17 +48,12 @@ internal sealed class BrainComposition
             runtime.Effort);
         Inbox = new(
             writer,
-            runtime.Access,
-            runtime.Attention,
-            runtime.Budget,
-            runtime.Catalog,
-            runtime.Runs);
+            runtime.Catalog);
         RecallQueries = new(
             runtime.Documents);
         Resources = new(
             writer,
             runtime.Budget,
-            runtime.Discovery,
             runtime.Effort,
             runtime.Records,
             runtime.Accounting);
@@ -75,23 +63,18 @@ internal sealed class BrainComposition
             runtime.Runs,
             runtime.Sessions,
             runtime.ExecutionRecovery,
-            () => runtime.Brain.Commitments,
+            () => runtime.Brain.PromiseLedger,
             runtime.Learning.Procedures,
             Inbox);
         Disposition = new(
-            writer,
-            runtime.Attention,
-            runtime.Conversation,
-            runtime.Discovery,
-            runtime.Learning.Procedures,
-            Journal);
+            writer);
         Stimuli = new(
             writer,
             runtime.Attention,
             runtime.Calls,
             runtime.Documents,
             runtime.Memory,
-            () => runtime.Brain.Commitments,
+            () => runtime.Brain.PromiseLedger,
             runtime.Learning.Beliefs,
             runtime.Learning.Personal);
         AdmissionQueue = new(
@@ -108,36 +91,28 @@ internal sealed class BrainComposition
             writer,
             runtime.Runs,
             runtime.Learning.Procedures,
-            runtime.Learning.Beliefs,
-            runtime.Access,
-            Disposition,
             Journal,
             runtime.Tools,
             runtime.Limits);
         BrainCycle = new(
             writer,
             Settlement,
-            AdmissionQueue,
-            runtime.Attention);
+            AdmissionQueue);
         DispatchQueue = new(
             runtime.Catalog,
             runtime.Discovery,
-            Settlement,
+            writer,
             BrainCycle);
         DelegatedTasks = new(
             writer,
             runtime.Catalog,
             Profiles,
             runtime.Learning.Procedures,
-            runtime.Access,
             runtime.Calls);
-        Commitments = new(
+        PromiseLedger = new(
             writer,
             runtime.Catalog,
-            runtime.Learning.Activation,
             Profiles,
-            runtime.Attention,
-            runtime.Learning.Experiments,
-            runtime.Runs);
+            runtime.Attention);
     }
 }

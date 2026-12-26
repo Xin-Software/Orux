@@ -3,13 +3,13 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.DocumentQueries;
-using static Orux.Persistence.Sqlite.EffortQueries;
-using static Orux.Persistence.Sqlite.MemoryQueries;
+using static Orux.Persistence.Sqlite.DocumentLibrary;
+using static Orux.Persistence.Sqlite.EffortHistory;
+using static Orux.Persistence.Sqlite.MemoryRecallIndex;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class AttentionCommands
+internal sealed partial class ConversationAttention
 {
     internal sealed record Exchange(
         long Sequence,

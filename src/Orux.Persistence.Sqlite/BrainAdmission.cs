@@ -2,20 +2,20 @@ using System.Text.Json;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainConfiguration;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.DiscoveryCommands;
+using static Orux.Persistence.Sqlite.DiscoveryCycle;
 
 namespace Orux.Persistence.Sqlite;
 
 internal sealed class BrainAdmission(
     SqliteWriteContext writer,
-    GrantCommands Access,
-    BudgetQueries Budget,
-    DiscoveryCommands Discovery,
+    GrantAuthority Access,
+    BudgetPolicy Budget,
+    DiscoveryCycle Discovery,
     ExecutionLimits Limits,
     SqliteAccounting accounting,
     ReviewQueue Reviews,
     BrainStimulus Stimuli,
-    RunCommands Runs)
+    SqliteRunLifecycle Runs)
 {
     internal Submission PrepareActivation(BrainConfig config, BrainReceipt next)
     {

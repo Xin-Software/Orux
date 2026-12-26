@@ -32,7 +32,7 @@ internal sealed partial class SqliteAccounting
         return new(section, bytes.Length, SHA256.HashData(bytes));
     }
 
-    private void ComparePrompt(
+    internal void ComparePrompt(
         string id,
         string run,
         string? provider,

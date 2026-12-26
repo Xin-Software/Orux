@@ -1,64 +1,17 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.RunCommands;
+using static Orux.Persistence.Sqlite.SqliteRunLifecycle;
 
 namespace Orux.Persistence.Sqlite;
 
 internal sealed class ExecutionLifecycle(
     SqliteWriteContext writer,
-    ExecutionRecovery recovery,
-    Catalog catalog,
     ActiveRunRegistry active,
-    RunCommands runs,
-    ToolCommands tools,
+    SqliteRunLifecycle runs,
     WorkflowCalls calls,
-    SessionCommands sessions)
+    SqliteSessions sessions)
 {
-    /// <summary>Lists runs marked as running when recovery begins.</summary>
-    internal List<Run> RunningRecoveries()
-    {
-        lock (writer.Sync)
-            return writer.Execution.Runs.RunningRecoveries().Select(ReadRun).ToList();
-    }
-
-    /// <summary>Lists runs in the suspended state.</summary>
-    internal List<Run> Suspended()
-    {
-        lock (writer.Sync)
-            return writer.Execution.Runs.Suspended().Select(ReadRun).ToList();
-    }
-
-    /// <summary>Records a state observed by the dispatcher.</summary>
-    internal void Observe(Run run, string state, JsonElement? result = null) => writer.Write(
-        () =>
-    {
-        if ((string?)writer.Execution.Runs.GetStateById(run.RunId) != run.State)
-            return 0;
-        if (state == "completed")
-            (state, result) = CompleteRun(run, result);
-        string? json = result is { } value
-            ? JsonSerializer.Serialize(catalog.Secrets.Redact(value)) : null;
-        Change(run.RunId, state, json);
-        if (state is "uncertain" or "failed" or "interrupted")
-            CloseInteraction(run.RunId, "invalidated");
-        // Manual reconciliation has no dispatcher to release the checkout.
-        if (run.State is "uncertain" or "interrupted")
-            tools.ReleaseIfIdle(calls.TraceParent(run.RunId).Root);
-        return 0;
-    });
-
-    /// <summary>Marks a run for resumption after a native operation.</summary>
-    internal void ResumeOperation(string run) => writer.Write(
-        () =>
-    {
-        if (writer.Execution.Runs.GetStateById(run)
-            is string state && state is "suspended" or "running")
-            Change(
-                run,
-                "resuming");
-        return 0;
-    });
-
     internal void CloseInteraction(string run, string state)
     {
         if (writer.Execution.BlockQuestions.UpdateCloseInteraction(run, state) > 0)
@@ -97,16 +50,18 @@ internal sealed class ExecutionLifecycle(
         }
     }
 
-    private (string State, JsonElement? Result) CompleteRun(Run run, JsonElement? result)
+    internal (string State, JsonElement? Result) CompleteRun(Run run, JsonElement? result)
     {
         if (!calls.ValidOutput(run.RunId, result?.GetRawText()))
         {
             writer.Execution.RecordInvalidOutput(run.RunId);
             return ("failed", null);
         }
-        if (recovery.RemainingAge(run) <= TimeSpan.Zero)
+        if (writer.Queries.Get<RemainingAgeQuery, TimeSpan>(
+            new RemainingAgeQuery(run)).Value <= TimeSpan.Zero)
         {
-            string state = recovery.Ambiguous(run.RunId) ? "uncertain" : "failed";
+            string state = writer.Queries.Get<AmbiguousQuery, bool>(
+                new AmbiguousQuery(run.RunId)).Value ? "uncertain" : "failed";
             writer.Execution.RecordTimeout(run.RunId);
             return (state, null);
         }
@@ -124,5 +79,90 @@ internal sealed class ExecutionLifecycle(
             Change(child.Id, child.State == "queued" ? "cancelled" : "cancelling");
             writer.AfterCommit(() => active.Signal(child.Id));
         }
+    }
+}
+
+internal sealed record RunningRecoveriesQuery()
+    : IQuery<List<Run>>;
+
+internal sealed class RunningRecoveriesHandler(SqliteWriteContext writer)
+    : QueryHandler<RunningRecoveriesQuery, List<Run>>
+{
+    /// <inheritdoc />
+    protected override List<Run> Execute(RunningRecoveriesQuery message)
+    {
+        lock (writer.Sync)
+            return writer.Execution.Runs.RunningRecoveries().Select(ReadRun).ToList();
+    }
+}
+
+internal sealed record SuspendedQuery()
+    : IQuery<List<Run>>;
+
+internal sealed class SuspendedHandler(SqliteWriteContext writer)
+    : QueryHandler<SuspendedQuery, List<Run>>
+{
+    /// <inheritdoc />
+    protected override List<Run> Execute(SuspendedQuery message)
+    {
+        lock (writer.Sync)
+            return writer.Execution.Runs.Suspended().Select(ReadRun).ToList();
+    }
+}
+
+internal sealed record ObserveCommand(
+    Run Run,
+    string State,
+    JsonElement? Result)
+    : ICommand<int>;
+
+internal sealed class ObserveHandler(
+    SqliteWriteContext writer,
+    Catalog catalog,
+    SqliteToolOperations tools,
+    WorkflowCalls calls,
+    ExecutionLifecycle ledger)
+    : CommandHandler<ObserveCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(ObserveCommand message)
+    {
+        Run run = message.Run;
+        string state = message.State;
+        JsonElement? result = message.Result;
+        if ((string?)writer.Execution.Runs.GetStateById(run.RunId) != run.State)
+            return 0;
+        if (state == "completed")
+            (state, result) = ledger.CompleteRun(run, result);
+        string? json = result is { } value
+            ? JsonSerializer.Serialize(catalog.Secrets.Redact(value)) : null;
+        ledger.Change(run.RunId, state, json);
+        if (state is "uncertain" or "failed" or "interrupted")
+            ledger.CloseInteraction(run.RunId, "invalidated");
+        // Manual reconciliation has no dispatcher to release the checkout.
+        if (run.State is "uncertain" or "interrupted")
+            tools.ReleaseIfIdle(calls.TraceParent(run.RunId).Root);
+        return 0;
+    }
+}
+
+internal sealed record ResumeOperationCommand(string Run)
+    : ICommand<int>;
+
+internal sealed class ResumeOperationHandler(
+    SqliteWriteContext writer,
+    ExecutionLifecycle ledger)
+    : CommandHandler<ResumeOperationCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(ResumeOperationCommand message)
+    {
+        string run = message.Run;
+        if (writer.Execution.Runs.GetStateById(run)
+            is string state && state is "suspended" or "running")
+            ledger.Change(
+                run,
+                "resuming");
+        return 0;
     }
 }

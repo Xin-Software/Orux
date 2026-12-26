@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -5,10 +6,10 @@ using Orux.Persistence.Sqlite;
 namespace Orux.Hosting;
 
 internal sealed class DiscoveryRequests(
-    BudgetQueries budget,
-    DiscoveryCommands discovery,
-    ReferenceCommands references,
-    ResourceQueries usage,
+    ICommandBus commands,
+    IQueryBus queries,
+    BudgetPolicy budget,
+    DiscoveryCycle discovery,
     BrainLibrary templates,
     ContextRequests contextRequests)
 {
@@ -18,19 +19,21 @@ internal sealed class DiscoveryRequests(
         {
             case "brain/sources":
                 Fields.Object(data);
-                return references.References();
+                return queries.Get<ReferencesQuery, object>(new ReferencesQuery()).Value;
             case "brain/source":
                 Fields.Object(data, "id", "revision", "enabled");
                 if (!data.TryGetProperty("enabled", out JsonElement enabled)
                     || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     throw new ApiError(422, "invalid_reference");
-                return references.ApproveReference(
-                    Fields.Key(BrainFields.Required(data, "id", 128)),
-                    Fields.Number(data, "revision", 0),
-                    enabled.GetBoolean());
+                return commands.Send<ApproveReferenceCommand, object>(
+                    new ApproveReferenceCommand(
+                        Fields.Key(BrainFields.Required(data, "id", 128)),
+                        Fields.Number(data, "revision", 0),
+                        enabled.GetBoolean())).Value;
             case "brain/discovery":
                 Fields.Object(data, "offset");
-                return discovery.DiscoveryStatus(Fields.Number(data, "offset", 0));
+                return queries.Get<DiscoveryStatusQuery, object>(
+                    new DiscoveryStatusQuery(Fields.Number(data, "offset", 0))).Value;
             case "brain/discovery-install":
                 return await templates.InstallDiscovery(data);
             case "brain/discovery-activate":
@@ -50,7 +53,8 @@ internal sealed class DiscoveryRequests(
                 return budget.WeeklyUsage();
             case "brain/charges":
                 Fields.Object(data, "cursor");
-                return budget.Charges(Fields.Text(data, "cursor", 64));
+                return queries.Get<ChargesQuery, object>(
+                    new ChargesQuery(Fields.Text(data, "cursor", 64))).Value;
             case "brain/verify-usage":
                 Fields.Object(data, "attempt", "input", "output");
                 return budget.VerifyUsage(
@@ -58,7 +62,8 @@ internal sealed class DiscoveryRequests(
                     Fields.Number(data, "input", -1),
                     Fields.Number(data, "output", -1));
             case "brain/resources":
-                return usage.BrainResources(data);
+                return queries.Get<BrainResourcesQuery, object>(
+                    new BrainResourcesQuery(data)).Value;
             default:
                 return contextRequests.Contexts(method, data);
         }

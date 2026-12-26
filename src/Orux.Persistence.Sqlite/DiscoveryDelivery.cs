@@ -1,11 +1,13 @@
+using static Orux.Persistence.Sqlite.DiscoveryCycle;
+using Orux.Application;
 using System.Globalization;
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.RunCommands;
+using static Orux.Persistence.Sqlite.SqliteRunLifecycle;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class DiscoveryCommands
+internal sealed partial class DiscoveryCycle
 {
     // A claim and its protected execution are committed by the same admission transaction.
     internal Submission? NextDiscovery()
@@ -23,7 +25,8 @@ internal sealed partial class DiscoveryCommands
                 is not long limit || writer.Brain.Config() is not { Enabled: true })
                 return null;
             string? id = EligibleOpportunity(revision);
-            if (id == null || !Resources.DiscoveryBudgetAvailable((int)limit)
+            if (id == null || !writer.Queries.Get<DiscoveryBudgetAvailableQuery, bool>(
+                new DiscoveryBudgetAvailableQuery((int)limit)).Value
                 || !accounting.CanDiscover(id))
                 return null;
             try
@@ -32,7 +35,8 @@ internal sealed partial class DiscoveryCommands
             }
             catch (ApiError error)
             {
-                FailDiscovery(DiscoveryPrefix + id, error.Message);
+                _ = writer.Commands.Send<FailDiscoveryCommand, int>(
+                    new FailDiscoveryCommand(DiscoveryPrefix + id, error.Message)).Value;
                 return null;
             }
         }
@@ -43,18 +47,11 @@ internal sealed partial class DiscoveryCommands
     {
         if (Sessions.BlockingRun("local", current.SessionId) == null)
             return current;
-        return writer.Write(
-            () =>
-            {
-                BrainRevision next =
-                    Configuration.PinBrain(current.Workflow, current.Version, "none");
-                writer.Discovery.DiscoveryConfig.UpdateAvailableSession(
-                    JsonSerializer.Serialize(next));
-                return next;
-            });
+        return writer.Commands.Send<AvailableSessionCommand, BrainRevision>(
+            new AvailableSessionCommand(current)).Value;
     }
 
-    private static string DiscoveryItem(string activation) =>
+    internal static string DiscoveryItem(string activation) =>
         activation[DiscoveryPrefix.Length..].Split('/')[0];
 
     private string? EligibleOpportunity(BrainRevision revision)
@@ -66,8 +63,8 @@ internal sealed partial class DiscoveryCommands
             return null;
         if (writer.Discovery.DiscoveryItems.ReadEligibleOpportunity(id) == null)
             return id;
-        writer.Write(
-            () => writer.Discovery.DiscoveryItems.UpdateEligibleOpportunity(id));
+        _ = writer.Commands.Send<EligibleOpportunityCommand, int>(
+            new EligibleOpportunityCommand(id)).Value;
         return null;
     }
 
@@ -142,13 +139,8 @@ internal sealed partial class DiscoveryCommands
         }
         if (run.State is "uncertain" or "interrupted")
             state = "uncertain";
-        writer.Write(
-            () =>
-            {
-                int changed = CompleteDiscovery(run.RunId, state, detail, wake);
-                Experiments.CloseExperiment(reference, state, verdict);
-                return changed;
-            });
+        _ = writer.Commands.Send<ReconcileDiscoveryCommand, int>(
+            new ReconcileDiscoveryCommand(run, state, detail, wake, reference, verdict)).Value;
     }
 
     // Queue times use whole seconds. Never run a deferred continuation before its deadline.
@@ -164,7 +156,7 @@ internal sealed partial class DiscoveryCommands
     private string? CapacityWait(string root) =>
         writer.Execution.Invocations.ReadCapacityWait(root) as string;
 
-    private int CompleteDiscovery(string run, string state, string? detail, long? wake)
+    internal int CompleteDiscovery(string run, string state, string? detail, long? wake)
     {
         if (state == "deferred")
             Attention.CheckOperatingLease(run);
@@ -177,7 +169,79 @@ internal sealed partial class DiscoveryCommands
                    wake,
                    detail == "weekly_budget_exhausted" ? Budget.WeeklyReset() : DiscoveryTime);
     }
+}
 
-    internal void FailDiscovery(string eventId, string reason) => writer.Write(
-        () => writer.Discovery.DiscoveryItems.UpdateFailDiscovery(DiscoveryItem(eventId), reason));
+internal sealed record AvailableSessionCommand(BrainRevision Current)
+    : ICommand<BrainRevision>;
+
+internal sealed class AvailableSessionHandler(
+    SqliteWriteContext writer,
+    DiscoveryCycle ledger)
+    : CommandHandler<AvailableSessionCommand, BrainRevision>
+{
+    /// <inheritdoc />
+    protected override BrainRevision Execute(AvailableSessionCommand message)
+    {
+        BrainRevision current = message.Current;
+        BrainRevision next =
+            ledger.Configuration.PinBrain(current.Workflow, current.Version, "none");
+        writer.Discovery.DiscoveryConfig.UpdateAvailableSession(
+            JsonSerializer.Serialize(next));
+        return next;
+    }
+}
+
+internal sealed record EligibleOpportunityCommand(string Id)
+    : ICommand<int>;
+
+internal sealed class EligibleOpportunityHandler(
+    SqliteWriteContext writer)
+    : CommandHandler<EligibleOpportunityCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(EligibleOpportunityCommand message)
+    {
+        string id = message.Id;
+        return writer.Discovery.DiscoveryItems.UpdateEligibleOpportunity(id);
+    }
+}
+
+internal sealed record ReconcileDiscoveryCommand(
+    Run Run,
+    string State,
+    string? Detail,
+    long? Wake,
+    string? Reference,
+    BrainDisposition? Verdict)
+    : ICommand<int>;
+
+internal sealed class ReconcileDiscoveryHandler(DiscoveryCycle ledger)
+    : CommandHandler<ReconcileDiscoveryCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(ReconcileDiscoveryCommand message)
+    {
+        int changed = ledger.CompleteDiscovery(
+            message.Run.RunId,
+            message.State,
+            message.Detail,
+            message.Wake);
+        ledger.Experiments.CloseExperiment(message.Reference, message.State, message.Verdict);
+        return changed;
+    }
+}
+
+internal sealed record FailDiscoveryCommand(string EventId, string Reason)
+    : ICommand<int>;
+
+internal sealed class FailDiscoveryHandler(SqliteWriteContext writer)
+    : CommandHandler<FailDiscoveryCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(FailDiscoveryCommand message)
+    {
+        return writer.Discovery.DiscoveryItems.UpdateFailDiscovery(
+            DiscoveryItem(message.EventId),
+            message.Reason);
+    }
 }

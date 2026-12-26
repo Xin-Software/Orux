@@ -2,25 +2,23 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class MemoryQueries(
+internal sealed partial class MemoryRecallIndex(
     SqliteWriteContext writer,
-    GrantCommands Access,
     Func<BrainProfiles> getProfiles,
-    Func<ActivationQueries> getActivation,
+    Func<ActivationContext> getActivation,
     Func<MemoryRecall> getRecallQueries,
     Catalog Catalog,
-    Func<DiscoveryCommands> getDiscovery,
-    DocumentQueries Documents,
-    EffortQueries Effort,
-    Func<BeliefCommands> getBeliefs,
+    Func<DiscoveryCycle> getDiscovery,
+    DocumentLibrary Documents,
+    Func<BeliefRevision> getBeliefs,
     Func<LearningChanges> getChanges,
     Func<PersonalLearning> getPersonal)
 {
     private BrainProfiles Profiles => getProfiles();
-    private ActivationQueries Activation => getActivation();
+    private ActivationContext Activation => getActivation();
     private MemoryRecall RecallQueries => getRecallQueries();
-    private DiscoveryCommands Discovery => getDiscovery();
-    private BeliefCommands Beliefs => getBeliefs();
+    private DiscoveryCycle Discovery => getDiscovery();
+    private BeliefRevision Beliefs => getBeliefs();
     private LearningChanges Changes => getChanges();
     private PersonalLearning Personal => getPersonal();
 }

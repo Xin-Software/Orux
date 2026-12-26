@@ -3,7 +3,7 @@ using static Orux.Persistence.Sqlite.BrainInbox;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class AttentionCommands
+internal sealed partial class ConversationAttention
 {
     internal const string WorkflowPrefix = " workflow ";
 
@@ -49,6 +49,6 @@ internal sealed partial class AttentionCommands
             origin?.Objective);
     }
 
-    private bool HasSubject(string eventId) =>
+    internal bool HasSubject(string eventId) =>
         writer.Conversation.FocusPins.GetFocusByEvent(eventId) is string;
 }

@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -6,12 +7,12 @@ using System.Text.Json.Nodes;
 namespace Orux.Hosting;
 
 internal sealed class RecordTools(
-    AttentionCommands focus,
-    Commitments commitments,
-    DiscoveryCommands discovery,
-    EffortQueries effortQueries,
-    ReferenceCommands references,
-    BrainStimulus stimuli,
+    ICommandBus commands,
+    IQueryBus queries,
+    ConversationAttention focus,
+    PromiseLedger commitments,
+    DiscoveryCycle discovery,
+    EffortHistory effortQueries,
     AttentionRecords attention,
     ExperienceRecords experience,
     ResourceInspection resources)
@@ -30,8 +31,11 @@ internal sealed class RecordTools(
             "investigate" => experience.Investigate(item, request),
             "compact" or "retire" =>
                 RecordJson.Encode(focus.ManageFocus(item, request, method == "retire")),
-            "compare" => RecordJson.Encode(effortQueries.RelatedExperiences(item, request)),
-            "forecast" => DecisionContracts.Evidence(stimuli.ActivationView(item), true),
+            "compare" => RecordJson.Encode(queries.Get<RelatedExperiencesQuery, object?>(
+                new RelatedExperiencesQuery(item, request)).Value),
+            "forecast" => DecisionContracts.Evidence(
+                queries.Get<ActivationViewQuery, string>(new ActivationViewQuery(item)).Value,
+                true),
             "predict" => RecordJson.Encode(
                 commitments.Predict(
                     new(item.RunId!),
@@ -46,10 +50,13 @@ internal sealed class RecordTools(
         JsonObject request) => method switch
         {
             "interest" => RecordJson.Encode(discovery.RequestInterest(item, request)),
-            "reviewLink" => RecordJson.Encode(discovery.Relate(item, request, assessed: true)),
-            "relate" => RecordJson.Encode(discovery.Relate(item, request)),
+            "reviewLink" => RecordJson.Encode(commands.Send<RelateCommand, object>(
+                new RelateCommand(item, request, Assessed: true)).Value),
+            "relate" => RecordJson.Encode(commands.Send<RelateCommand, object>(
+                new RelateCommand(item, request, Assessed: false)).Value),
             "signal" => RecordJson.Encode(discovery.Signal(item, request)),
-            "explore" => RecordJson.Encode(references.Explore(run, item, request)),
+            "explore" => RecordJson.Encode(commands.Send<ExploreCommand, object>(
+                new ExploreCommand(run, item, request)).Value),
             _ => throw new ApiError(422, "invalid_record_method"),
         };
 }

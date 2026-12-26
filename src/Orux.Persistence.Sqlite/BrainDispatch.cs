@@ -1,12 +1,12 @@
 using Orux.Core;
-using static Orux.Persistence.Sqlite.DiscoveryCommands;
+using static Orux.Persistence.Sqlite.DiscoveryCycle;
 
 namespace Orux.Persistence.Sqlite;
 
 internal sealed class BrainDispatch(
     Catalog Catalog,
-    DiscoveryCommands Discovery,
-    Settlement Settlement,
+    DiscoveryCycle Discovery,
+    SqliteWriteContext writer,
     BrainCycle BrainCycle)
 {
     internal void AdvanceBrain(Action<Submission> admit)
@@ -26,9 +26,14 @@ internal sealed class BrainDispatch(
         catch (ApiError error)
         {
             if (input?.BrainEvent is string id && IsDiscovery(id))
-                Discovery.FailDiscovery(id, error.Message);
+                _ = writer.Commands.Send<FailDiscoveryCommand, int>(
+                    new FailDiscoveryCommand(id, error.Message)).Value;
             else
-                Settlement.RejectBrainEvent(input?.BrainEvent, error.Message);
+                _ = writer.Commands.Send<RejectBrainEventCommand, int>(
+                    new RejectBrainEventCommand(
+                        input?.BrainEvent,
+                        error.Message,
+                        Retry: true)).Value;
         }
     }
 }

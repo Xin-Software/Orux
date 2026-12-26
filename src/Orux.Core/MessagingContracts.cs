@@ -64,3 +64,5 @@ internal interface IEventSink
 {
     void Add(DomainEvent item);
 }
+
+internal interface IRecoverableCommand;

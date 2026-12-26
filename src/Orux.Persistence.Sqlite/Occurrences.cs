@@ -1,9 +1,11 @@
+using static Orux.Persistence.Sqlite.SqliteExecutionRecords;
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class ExecutionQueries
+internal sealed partial class SqliteExecutionRecords
 {
     internal void RecordOccurrenceSemantics(string run, string visit, string type, object data)
     {
@@ -54,34 +56,10 @@ internal sealed partial class ExecutionQueries
         string visit,
         UnsuccessfulCase resultCase,
         bool produced,
-        OperationalOrigin origin) => writer.Write(
-            () =>
-    {
-        string kind = resultCase switch
-        {
-            UnsuccessfulCase.Failure => "failure",
-            UnsuccessfulCase.Cancelled => "cancelled",
-            _ => throw new ArgumentOutOfRangeException(nameof(resultCase))
-        };
-        string payload = JsonSerializer.Serialize(
-            Catalog.Secrets.Redact(
-                JsonSerializer.SerializeToElement(
-                    new OriginObservation(
-                        origin),
-                    JsonSerializerOptions.Web)),
-            JsonSerializerOptions.Web);
-        int changed = writer.Execution.ActivityOccurrences.UpdateRecordOperationalResult(
-                      run,
-                      visit,
-                      kind,
-                      produced ? "produced" : "propagated",
-                      payload);
-        if (changed > 0)
-            writer.Changed(run);
-        return changed;
-    });
+        OperationalOrigin origin) => _ = writer.Commands.Send<RecordOperationalResultCommand, int>(
+            new RecordOperationalResultCommand(run, visit, resultCase, produced, origin)).Value;
 
-    private static ActivityOccurrence ReadOccurrence(
+    internal static ActivityOccurrence ReadOccurrence(
         ActivityOccurrencesMap.OccurrenceRow r) => new(
             r.Visit,
             r.Run,
@@ -112,6 +90,14 @@ internal sealed partial class ExecutionQueries
         string owner,
         string run,
         string? after = null,
+        int limit = 50) =>
+        writer.Queries.Get<OccurrencesQuery, RecordPage<ActivityOccurrence>>(
+            new OccurrencesQuery(owner, run, after, limit)).Value;
+
+    internal RecordPage<ActivityOccurrence> ReadOccurrences(
+        string owner,
+        string run,
+        string? after = null,
         int limit = 50)
     {
         if (limit is < 1 or > 100 || after?.Length > 128)
@@ -133,14 +119,85 @@ internal sealed partial class ExecutionQueries
     }
 
     /// <summary>Gets a single activity occurrence visible to the run owner.</summary>
-    public ActivityOccurrence Occurrence(string owner, string run, string id)
+    public ActivityOccurrence Occurrence(string owner, string run, string id) =>
+        writer.Queries.Get<OccurrenceQuery, ActivityOccurrence>(
+            new OccurrenceQuery(owner, run, id)).Value;
+}
+
+internal sealed record RecordOperationalResultCommand(
+    string Run,
+    string Visit,
+    UnsuccessfulCase ResultCase,
+    bool Produced,
+    OperationalOrigin Origin)
+    : ICommand<int>;
+
+internal sealed class RecordOperationalResultHandler(
+    Catalog Catalog,
+    SqliteWriteContext writer)
+    : CommandHandler<RecordOperationalResultCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(RecordOperationalResultCommand message)
+    {
+        string kind = message.ResultCase switch
+        {
+            UnsuccessfulCase.Failure => "failure",
+            UnsuccessfulCase.Cancelled => "cancelled",
+            _ => throw new ArgumentOutOfRangeException(nameof(message.ResultCase))
+        };
+        string payload = JsonSerializer.Serialize(
+            Catalog.Secrets.Redact(
+                JsonSerializer.SerializeToElement(
+                    new OriginObservation(message.Origin),
+                    JsonSerializerOptions.Web)),
+            JsonSerializerOptions.Web);
+        int changed = writer.Execution.ActivityOccurrences.UpdateRecordOperationalResult(
+                      message.Run,
+                      message.Visit,
+                      kind,
+                      message.Produced ? "produced" : "propagated",
+                      payload);
+        if (changed > 0)
+            writer.Changed(message.Run);
+        return changed;
+    }
+}
+
+internal sealed record OccurrenceQuery(
+    string Owner,
+    string Run,
+    string Id)
+    : IQuery<ActivityOccurrence>;
+
+internal sealed class OccurrenceHandler(
+    SqliteWriteContext writer,
+    SqliteExecutionRecords ledger)
+    : QueryHandler<OccurrenceQuery, ActivityOccurrence>
+{
+    /// <inheritdoc />
+    protected override ActivityOccurrence Execute(OccurrenceQuery message)
     {
         lock (writer.Sync)
         {
-            Runs.Get(owner, run);
-            return writer.Execution.ActivityOccurrences.Occurrence(run, id)
+            ledger.Runs.Get(message.Owner, message.Run);
+            return writer.Execution.ActivityOccurrences.Occurrence(message.Run, message.Id)
                 .Select(ReadOccurrence).SingleOrDefault()
                     ?? throw new ApiError(404, "unknown_occurrence");
         }
     }
+}
+
+internal sealed record OccurrencesQuery(
+    string Owner,
+    string Run,
+    string? After = null,
+    int Limit = 50) : IQuery<RecordPage<ActivityOccurrence>>;
+
+internal sealed class OccurrencesHandler(
+    SqliteExecutionRecords ledger) : QueryHandler<OccurrencesQuery, RecordPage<ActivityOccurrence>>
+{
+    /// <inheritdoc />
+    protected override RecordPage<ActivityOccurrence> Execute(OccurrencesQuery request) =>
+        ledger.ReadOccurrences(request.Owner, request.Run, request.After, request.Limit);
 }

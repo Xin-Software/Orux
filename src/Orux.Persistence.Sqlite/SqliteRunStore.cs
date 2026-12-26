@@ -6,20 +6,20 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed class SqliteRunStore(
     SqliteWriteContext writer,
-    RunReader reader,
     Catalog Catalog,
-    GrantCommands Access,
-    EffortQueries Effort,
+    GrantAuthority Access,
+    EffortHistory Effort,
     BrainAdmission AdmissionQueue,
     SessionCheckouts checkouts,
-    ToolCommands Tools,
-    SessionCommands Sessions,
+    SqliteToolOperations Tools,
+    SqliteSessions Sessions,
     BrainProfiles profiles,
     Action wake) : IRunStore
 {
     /// <inheritdoc />
     public Run? Prior(string owner, string key, string fingerprint) =>
-        reader.Prior(owner, key, fingerprint);
+        writer.Queries.Get<FindPriorRunQuery, Run?>(
+            new FindPriorRunQuery(owner, key, fingerprint)).Value;
 
     /// <inheritdoc />
     public Run InsertRun(string owner, Submission input)
@@ -33,7 +33,7 @@ internal sealed class SqliteRunStore(
             input.Workflow,
             input.Version,
             input.Prompt,
-            RunCommands.Now(),
+            SqliteRunLifecycle.Now(),
             input.SessionId,
             input.Fingerprint,
             Catalog.RunPolicyRevision);
@@ -65,7 +65,7 @@ internal sealed class SqliteRunStore(
         Tools.SaveProviderSnapshot(id, owner);
         writer.Changed(id);
         writer.AfterCommit(wake);
-        return reader.Get(owner, id);
+        return writer.Queries.Get<GetRunQuery, Run>(new GetRunQuery(owner, id)).Value;
     }
 
     /// <inheritdoc />

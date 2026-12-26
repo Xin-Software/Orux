@@ -1,9 +1,10 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class GrantCommands
+internal sealed partial class GrantAuthority
 {
     internal void RefreshEnvironments() =>
         Catalog.Access.RefreshEnvironments?.Invoke(PublishEnvironments);
@@ -16,7 +17,8 @@ internal sealed partial class GrantCommands
                 p => next.Entries.GetValueOrDefault(p.Key)?.Revision != p.Value.Revision))
                 throw new InvalidDataException("Execution resource changed.");
             string revision = Catalog.RevisionWith(next.Entries.Values);
-            writer.Write(() => RecordEnvironments(next, revision));
+            _ = writer.Commands.Send<PublishEnvironmentsCommand, int>(
+            new PublishEnvironmentsCommand(next, revision)).Value;
             Catalog.PublishEnvironments(next, revision);
         }
     }
@@ -31,7 +33,7 @@ internal sealed partial class GrantCommands
 
     // An administrator can add an environment just before a shutdown. Reconstruct the
     // last catalog with current revisions so any other policy change still fails closed.
-    private int RecordEnvironments(ExecutionResources next, string revision)
+    internal int RecordEnvironments(ExecutionResources next, string revision)
     {
         if (writer.Execution.ExecutionCatalog.ReadRecordEnvironments() is string json)
         {
@@ -45,5 +47,20 @@ internal sealed partial class GrantCommands
         }
         return writer.Execution.ExecutionCatalog.InsertRecordEnvironments(
                    JsonSerializer.Serialize(next.Restricted));
+    }
+}
+
+internal sealed record PublishEnvironmentsCommand(
+    ExecutionResources Next,
+    string Revision)
+    : ICommand<int>;
+
+internal sealed class PublishEnvironmentsHandler(GrantAuthority ledger)
+    : CommandHandler<PublishEnvironmentsCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(PublishEnvironmentsCommand message)
+    {
+        return ledger.RecordEnvironments(message.Next, message.Revision);
     }
 }

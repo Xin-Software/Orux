@@ -30,7 +30,10 @@ public sealed class Result<T>
 
 internal interface IUnitOfWork
 {
-    Result<T> Execute<T>(Func<Result<T>> operation, CancellationToken cancellation);
+    Result<T> Execute<T>(
+        Func<Result<T>> operation,
+        CancellationToken cancellation,
+        bool recoverable);
 }
 
 internal interface IRunStore

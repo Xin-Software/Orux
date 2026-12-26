@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class ExecutionQueries
+internal sealed partial class SqliteExecutionRecords
 {
     private const int SharedEvidenceBytes = 1024;
 

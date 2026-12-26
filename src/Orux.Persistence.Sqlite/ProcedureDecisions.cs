@@ -1,3 +1,5 @@
+using static Orux.Persistence.Sqlite.ProcedureAuthority;
+using Orux.Application;
 using System.Security.Cryptography;
 using System.Text;
 using Orux.Core;
@@ -5,17 +7,16 @@ using static Orux.Persistence.Sqlite.BrainInbox;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class ProcedureCommands(
+internal sealed partial class ProcedureAuthority(
     SqliteWriteContext writer,
-    GrantCommands Access,
+    GrantAuthority Access,
     Catalog Catalog,
     IWorkflowDefinitions Definitions,
-    ActivationQueries Activation,
     Func<DecisionJournal> getJournal)
 {
     private DecisionJournal Journal => getJournal();
 
-    private static string Fingerprint(string proposal) =>
+    internal static string Fingerprint(string proposal) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(proposal)));
 
     // File replacement may precede the audit transaction. Let the library reconcile first.
@@ -25,21 +26,8 @@ internal sealed partial class ProcedureCommands(
     internal bool ProcedureCommitted(string run) =>
         writer.Workflow.ProcedureDecisions.ReadProcedureCommitted(run) != null;
 
-    internal bool PublishedProcedure(string run, string proposal)
-    {
-        lock (writer.Sync)
-        {
-            if (!ProcedureCommitted(run))
-                return false;
-            if (writer.Workflow.ProcedureDecisions.GetFingerprintByRun(run) as string
-                != Fingerprint(proposal))
-                throw new ApiError(409, "decision_conflict");
-            return true;
-        }
-    }
-
     // Exercise the actual settlement rules without making contingent commitments visible.
-    private void ValidateProcedure(string run, string decision)
+    internal void ValidateProcedure(string run, string decision)
     {
         writer.Execute("SAVEPOINT validate_procedure");
         ApplyProcedure(run, decision);
@@ -48,31 +36,16 @@ internal sealed partial class ProcedureCommands(
 
     private void ApplyProcedure(string run, string decision)
     {
-        BrainReceipt pending = Activation.Activation(run).Item;
+        BrainReceipt pending =
+            writer.Queries.Get<
+                ActivationQuery,
+                (BrainReceipt Item, BrainSettings Settings, bool External)>(
+                    new ActivationQuery(run)).Value.Item;
         if (pending.RunId != run || !IsOperatorEvent(pending.EventId))
             throw new ApiError(403, "forbidden");
         Journal.SaveDecision(pending, decision);
         Journal.ApplyCommitments(pending, BrainDisposition.Read(decision));
     }
-
-    internal void PrepareProcedure(
-        string run,
-        string id,
-        string grant,
-        string proposal,
-        string decision) => writer.Write(
-            () =>
-        {
-            ValidateProcedure(run, decision);
-            if (writer.Workflow.ProcedureDecisions.InsertPrepareProcedure(
-                    run,
-                    id,
-                    grant,
-                    Fingerprint(proposal),
-                    decision) != 1)
-                throw new ApiError(409, "decision_conflict");
-            return true;
-        });
 
     // The publication journal and decision share the same writer lock and commit boundary.
     internal void StageProcedure(string run, string grant, DefinitionFile file)
@@ -97,5 +70,58 @@ internal sealed partial class ProcedureCommands(
             return;
         ApplyProcedure(record.Run, record.Decision);
         writer.Workflow.ProcedureDecisions.UpdateCommitProcedure(record.Run);
+    }
+}
+
+internal sealed record PublishedProcedureQuery(
+    string Run,
+    string Proposal)
+    : IQuery<bool>;
+
+internal sealed class PublishedProcedureHandler(
+    SqliteWriteContext writer,
+    ProcedureAuthority ledger)
+    : QueryHandler<PublishedProcedureQuery, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(PublishedProcedureQuery message)
+    {
+        lock (writer.Sync)
+        {
+            if (!ledger.ProcedureCommitted(message.Run))
+                return false;
+            if (writer.Workflow.ProcedureDecisions.GetFingerprintByRun(message.Run) as string
+                != Fingerprint(message.Proposal))
+                throw new ApiError(409, "decision_conflict");
+            return true;
+        }
+    }
+}
+
+internal sealed record PrepareProcedureCommand(
+    string Run,
+    string Id,
+    string Grant,
+    string Proposal,
+    string Decision)
+    : ICommand<bool>;
+
+internal sealed class PrepareProcedureHandler(
+    SqliteWriteContext writer,
+    ProcedureAuthority ledger)
+    : CommandHandler<PrepareProcedureCommand, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(PrepareProcedureCommand message)
+    {
+        ledger.ValidateProcedure(message.Run, message.Decision);
+        if (writer.Workflow.ProcedureDecisions.InsertPrepareProcedure(
+                message.Run,
+                message.Id,
+                message.Grant,
+                Fingerprint(message.Proposal),
+                message.Decision) != 1)
+            throw new ApiError(409, "decision_conflict");
+        return true;
     }
 }

@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -13,13 +14,16 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        ActivationQueries brain = context.GetRequiredService<ActivationQueries>();
-        BeliefCommands learning = context.GetRequiredService<BeliefCommands>();
-        (BrainReceipt item, _, bool external) = brain.Activation(context.ExecutionRunId());
-        string kind = external ? "integration" : brain.StimulusKind(item);
+        IQueryBus queries = context.GetRequiredService<IQueryBus>();
+        (BrainReceipt item, _, bool external) = queries.Get<
+            ActivationQuery,
+            (BrainReceipt Item, BrainSettings Settings, bool External)>(
+                new ActivationQuery(context.ExecutionRunId())).Value;
+        string kind = external ? "integration" : queries.Get<StimulusKindQuery, string>(
+            new StimulusKindQuery(item)).Value;
         try
         {
-            return (await Check(brain, learning, item, input, kind), "valid");
+            return (await Check(queries, item, input, kind), "valid");
         }
         catch (ApiError error)
         {
@@ -32,18 +36,17 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
                     proposal = string.Concat(input.EnumerateRunes().Take(4096)),
                     obligation =
                         kind == "prediction" ?
-                            context.GetRequiredService<Commitments>().ReviewDetails(
-                        context.GetRequiredService<ExperimentCommands>()
-                                .ExperimentReference(item) ?? item.EventId) : null,
+                            context.GetRequiredService<PromiseLedger>().ReviewDetails(
+                        queries.Get<ExperimentReferenceQuery, string?>(
+                            new ExperimentReferenceQuery(item)).Value ?? item.EventId) : null,
                 });
             return (request, "invalid");
         }
     }
 
     internal static async Task<string> Check(
-        ActivationQueries brain,
-        BeliefCommands learning,
-        BrainReceipt item,
+        IQueryBus queries,
+            BrainReceipt item,
         string input,
         string kind)
     {
@@ -52,7 +55,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
         {
             (string decision, string status) = await DecisionContracts.Judgement(
                 value,
-                brain.HasObservation(item));
+                queries.Get<HasObservationQuery, bool>(new HasObservationQuery(item)).Value);
             if (status != "valid" || JsonSerializer.Deserialize<JsonElement>(decision)
                 .TryGetProperty("reflect", out _))
                 throw new ApiError(422, "invalid_prediction_output");
@@ -60,7 +63,8 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
         }
         if (kind == "consolidation")
         {
-            learning.CheckCandidate(item.EventId, value);
+            _ = queries.Get<CheckCandidateQuery, string>(
+                new CheckCandidateQuery(item.EventId, value)).Value;
             return value;
         }
         BrainDisposition result = BrainDisposition.Read(value);

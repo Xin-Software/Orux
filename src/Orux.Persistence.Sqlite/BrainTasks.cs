@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.ToolCommands;
+using static Orux.Persistence.Sqlite.SqliteToolOperations;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -32,7 +32,14 @@ internal sealed partial class WorkflowCalls
     internal JsonElement AdmitTask(string run, WorkflowCall request, TaskPermit permit)
     {
         Invocation receipt =
-            AdmitCalls(run, "command", request.Key, [request], true, permit).Single();
+            writer.Commands.Send<AdmitCallsCommand, List<Invocation>>(
+                new AdmitCallsCommand(
+                    run,
+                    "command",
+                    request.Key,
+                    [request],
+                    true,
+                    permit)).Value.Single();
         return JsonSerializer.Deserialize<JsonElement>(AdmissionReceipt(receipt).Output!);
     }
 }

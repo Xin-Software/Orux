@@ -1,6 +1,7 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.ExecutionQueries;
+using static Orux.Persistence.Sqlite.SqliteExecutionRecords;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -30,17 +31,9 @@ internal sealed partial class WorkflowCalls
             """);
 
     /// <summary>Returns the invocation origin and root for a run.</summary>
-    public InvocationOrigin TraceParent(string run)
-    {
-        lock (writer.Sync)
-            return writer.Execution.Invocations.TraceParent(run).Select(r => new InvocationOrigin(
-                r.Root,
-                r.Parent,
-                r.Visit,
-                r.Depth,
-                r.TraceSpan)).SingleOrDefault()
-                ?? new(run);
-    }
+    public InvocationOrigin TraceParent(string run) =>
+        writer.Queries.Get<TraceParentQuery, InvocationOrigin>(
+            new TraceParentQuery(run)).Value;
 
     internal bool InvocationPolicyCurrent(string run)
     {
@@ -61,18 +54,14 @@ internal sealed partial class WorkflowCalls
     }
 
     /// <summary>Checks whether the parent run has any child invocations.</summary>
-    public bool HasCalls(string parent)
-    {
-        lock (writer.Sync)
-            return writer.Execution.Invocations.HasParent(parent) != null;
-    }
+    public bool HasCalls(string parent) =>
+        writer.Queries.Get<HasCallsQuery, bool>(
+            new HasCallsQuery(parent)).Value;
 
     /// <summary>Checks whether the run was created by a child invocation.</summary>
-    public bool IsChild(string run)
-    {
-        lock (writer.Sync)
-            return writer.Execution.Invocations.HasChild(run) != null;
-    }
+    public bool IsChild(string run) =>
+        writer.Queries.Get<IsChildQuery, bool>(
+            new IsChildQuery(run)).Value;
 
     /// <summary>Records and admits a batch of child workflow calls.</summary>
     public IReadOnlyList<Invocation> BeginCalls(
@@ -84,7 +73,8 @@ internal sealed partial class WorkflowCalls
     {
         try
         {
-            return AdmitCalls(parent, visit, bookmark, calls, tools, null);
+            return writer.Commands.Send<AdmitCallsCommand, List<Invocation>>(
+                new AdmitCallsCommand(parent, visit, bookmark, calls, tools, null)).Value;
         }
         catch (InvalidOperationException ex) when (ex.Message is "tool_limit" or "invocation_limit")
         {
@@ -94,86 +84,6 @@ internal sealed partial class WorkflowCalls
         }
     }
 
-    private IReadOnlyList<Invocation> AdmitCalls(
-        string parent,
-        string visit,
-        string bookmark,
-        IReadOnlyList<WorkflowCall> calls,
-        bool tools,
-        TaskPermit? permit) =>
-        writer.Write(
-            () =>
-        {
-            if (
-                calls.Count < 1
-                || calls.Count > Catalog.CallLimits.Batch
-                || calls.Select(c => c.Key).Distinct().Count() != calls.Count
-            )
-                throw new InvalidDataException("invalid_call_batch");
-            if (!Tools.OperationAdmitted(
-                parent))
-                throw new InvalidOperationException(
-                    "caller_unavailable");
-            string owner =
-                writer.Execution.Runs.GetOwnerById(parent)
-                    as string
-                ?? throw new InvalidOperationException("caller_unavailable");
-            string root =
-                writer.Execution.Invocations.GetRootByChild(parent) as string
-                ?? parent;
-            int depth =
-                Convert.ToInt32(
-                    writer.Execution.Invocations.GetDepthByChild(parent)) + 1;
-            foreach (WorkflowCall call in calls)
-            {
-                CallableWorkflow target = ValidateCall(parent, call);
-                if (ExistingCall(parent, visit, bookmark, call, target))
-                    continue;
-                CheckCallLimits(parent, writer.BudgetRoot(parent), depth, tools);
-                Run child = runStore().InsertRun(
-                    owner,
-                    new(
-                        target.Workflow,
-                        target.Version,
-                        call.Input,
-                        Guid.NewGuid().ToString("N"),
-                        null,
-                        target.Revision));
-                Tools.InheritProviderSnapshot(parent, child.RunId);
-                writer.Execution.Invocations.InsertAdmitCalls(
-                    child.RunId,
-                    parent,
-                    root,
-                    depth,
-                    visit,
-                    call.Key,
-                    target.Binding,
-                    target.Revision,
-                    bookmark,
-                    tools,
-                    System.Diagnostics.Activity.Current?.SpanId.ToString());
-                (string Run, string Block, string Visit)? block = Catalog.CurrentBlock.Value;
-                writer.Grant.GrantRuns.InsertAdmitCalls(child.RunId, parent);
-                IEnumerable<string[]> inherited = new[]
-                {
-                    Tools.Scope(parent, ""),
-                    block?.Run == parent ? Tools.Scope(parent, block.Value.Block) : null,
-                    Catalog.Access.For(owner)?.ToArray(),
-                }.OfType<string[]>();
-                Tools.SaveScope(
-                    child.RunId,
-                    "",
-                    inherited.Aggregate(target.Grants.AsEnumerable(), (a, b) => a.Intersect(b)));
-                AssignChildContext(owner, parent, child, root, call, tools, block, permit);
-                Tools.WriteResolution(
-                    parent,
-                    new("workflow", target.Name, 1, target.Revision, target.Description));
-                writer.Changed(parent);
-                writer.Changed(child.RunId);
-            }
-            return ReadInvocations(parent, visit, bookmark);
-        });
-
     internal long TreeActivityCharges(string run) => Convert.ToInt64(
         writer.Execution.Runs.ReadTreeActivityCharges(writer.BudgetRoot(run)));
 
@@ -182,112 +92,14 @@ internal sealed partial class WorkflowCalls
     internal long TreeToolAdmissions(string run) => Convert.ToInt64(
         writer.Execution.Invocations.ReadTreeToolAdmissions(writer.BudgetRoot(run)));
 
-    private List<Invocation> ReadInvocations(
-        string parent,
-        string? visit = null,
-        string? bookmark = null,
-        long? after = null,
-        int? limit = null)
-    {
-        lock (writer.Sync)
-            return writer.Execution.Invocations
-                .ReadInvocationsPage(parent, visit, bookmark, after, limit)
-                .Select(r => new Invocation(
-                    r.Parent,
-                    r.Root,
-                    r.Child,
-                    r.Visit,
-                    r.CallKey,
-                    r.Binding,
-                    r.State,
-                    r.Result)
-                {
-                    InvalidOutput = r.InvalidOutput,
-                    Outcome = r.Outcome,
-                    Operational = r.Operation is null
-                    ? (OperationalValue<JsonElement>?)null
-                    : JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
-                        r.Operation!,
-                        WorkflowDesign.Json),
-                }).ToList();
-    }
-
     /// <summary>Pages through the child invocations of a run.</summary>
     public RecordPage<Invocation> ChildInvocations(
         string owner,
         string parent,
         string? after = null,
-        int limit = 50)
-    {
-        lock (writer.Sync)
-        {
-            Runs.Get(owner, parent);
-            if (limit is < 1 or > 100 || after?.Length > 128)
-                throw new ApiError(
-                    422,
-                    "invalid_record_page");
-            long cursor = after == null ? 0 : Convert.ToInt64(
-                writer.Execution.Invocations.ReadChildInvocations(parent, after)
-                ?? throw new ApiError(422, "invalid_record_cursor"));
-            List<long> sizes = writer.Execution.Invocations.ChildInvocations(
-                                parent,
-                                cursor,
-                                limit + 1);
-            int count = ResultPageSize(sizes, limit);
-            List<Invocation> rows = ReadInvocations(parent, after: cursor, limit: count);
-            return new(rows, sizes.Count > count ? rows[^1].Child : null);
-        }
-    }
-
-    /// <summary>Checks whether the parent visit has an armed call to consume.</summary>
-    public bool Waiting(string parent, string visit)
-    {
-        lock (writer.Sync)
-            return writer.Execution.Invocations.ReadWaiting(parent, visit) != null;
-    }
-
-    /// <summary>Checks for a child call matching the parent visit and bookmark.</summary>
-    public bool MatchesBookmark(string parent, string visit, string bookmark)
-    {
-        lock (writer.Sync)
-            return !Waiting(parent, visit)
-                ? writer.Execution.Invocations.ReadMatchesBookmarkParent(parent, visit, bookmark) ==
-                    null
-                : writer.Execution.Invocations.ReadMatchesBookmark(parent, visit, bookmark) != null;
-    }
-
-    /// <summary>Checks whether a waiting parent has settled child calls.</summary>
-    public bool Ready(string parent, string visit)
-    {
-        lock (writer.Sync)
-            return Waiting(parent, visit)
-                && writer.Execution.Invocations.Ready(parent, visit) == null;
-    }
-
-    /// <summary>Consumes the settled child results for the parent visit.</summary>
-    public IReadOnlyList<Invocation> Consume(string parent, string visit) =>
-        writer.Write(
-            () =>
-        {
-            if (!Ready(parent, visit))
-                throw new InvalidOperationException("call_not_ready");
-            List<Invocation> receipts = ReadInvocations(parent, visit);
-            foreach (Invocation receipt in receipts)
-            {
-                if (receipt.State is ("completed" or "failed") && !InvocationPolicyCurrent(
-                    receipt.Child))
-                    throw new InvalidOperationException("call_authority_changed");
-                writer.Changed(parent);
-            }
-            writer.Execution.Invocations.UpdateConsume(parent, visit);
-            List<Invocation> settled = ReconcileCalls(
-                parent,
-                visit,
-                receipts.Where(r => r.Child != r.Root).ToList());
-            return receipts.Select(
-                r => r.Child == r.Root ? AdmissionReceipt(r)
-                    : settled.Single(s => s.Child == r.Child)).ToList();
-        });
+        int limit = 50) =>
+        writer.Queries.Get<ChildInvocationsQuery, RecordPage<Invocation>>(
+            new ChildInvocationsQuery(owner, parent, after, limit)).Value;
 
     internal static object AcceptedTask(
         string runId,
@@ -305,7 +117,7 @@ internal sealed partial class WorkflowCalls
             correlationId = runId,
         };
 
-    private Invocation AdmissionReceipt(Invocation receipt)
+    internal Invocation AdmissionReceipt(Invocation receipt)
     {
         string output =
             writer.Execution.Runs.AdmissionReceipt(receipt.Child, receipt.Parent)
@@ -333,18 +145,14 @@ internal sealed partial class WorkflowCalls
     }
 
     /// <summary>Checks the parent run tree for unsettled child calls.</summary>
-    public bool HasUnsettledChildren(string parent)
-    {
-        lock (writer.Sync)
-            return writer.Execution.Invocations.ReadHasUnsettledChildrenAncestor(parent) != null;
-    }
+    public bool HasUnsettledChildren(string parent) =>
+        writer.Queries.Get<HasUnsettledChildrenQuery, bool>(
+            new HasUnsettledChildrenQuery(parent)).Value;
 
     /// <summary>Checks the parent visit and its descendants for unsettled child calls.</summary>
-    public bool HasUnsettledChildren(string parent, string visit)
-    {
-        lock (writer.Sync)
-            return writer.Execution.Invocations.ReadHasUnsettledChildren(parent, visit) != null;
-    }
+    public bool HasUnsettledChildren(string parent, string visit) =>
+        writer.Queries.Get<HasUnsettledVisitChildrenQuery, bool>(
+            new HasUnsettledVisitChildrenQuery(parent, visit)).Value;
 
     internal bool ValidOutput(string run, string? result)
     {
@@ -365,7 +173,7 @@ internal sealed partial class WorkflowCalls
         }
     }
 
-    private void CheckCallLimits(string parent, string root, int depth, bool tools)
+    internal void CheckCallLimits(string parent, string root, int depth, bool tools)
     {
         if (
             depth > Catalog.CallLimits.Depth
@@ -390,7 +198,7 @@ internal sealed partial class WorkflowCalls
             writer.Execution.Runs.ReadRunCapacityReached()) >= 256
                 || Convert.ToInt32(writer.Execution.Runs.Count()) >= 10000;
 
-    private CallableWorkflow ValidateCall(string parent, WorkflowCall call)
+    internal CallableWorkflow ValidateCall(string parent, WorkflowCall call)
     {
         if (
             string.IsNullOrEmpty(call.Key)
@@ -405,7 +213,7 @@ internal sealed partial class WorkflowCalls
         return target;
     }
 
-    private bool ExistingCall(
+    internal bool ExistingCall(
         string parent,
         string visit,
         string bookmark,
@@ -433,7 +241,7 @@ internal sealed partial class WorkflowCalls
         return false;
     }
 
-    private void AssignChildContext(
+    internal void AssignChildContext(
         string owner,
         string parent,
         Run child,
@@ -525,7 +333,7 @@ internal sealed partial class WorkflowCalls
         return nested.ToArray();
     }
 
-    private List<Invocation> ReconcileCalls(
+    internal List<Invocation> ReconcileCalls(
         string parent,
         string visit,
         List<Invocation> receipts)
@@ -553,5 +361,284 @@ internal sealed partial class WorkflowCalls
                         : r)
                 .ToList();
         return receipts;
+    }
+}
+
+internal sealed record TraceParentQuery(string Run)
+    : IQuery<InvocationOrigin>;
+
+internal sealed class TraceParentHandler(SqliteWriteContext writer)
+    : QueryHandler<TraceParentQuery, InvocationOrigin>
+{
+    /// <inheritdoc />
+    protected override InvocationOrigin Execute(TraceParentQuery message)
+    {
+        string run = message.Run;
+        lock (writer.Sync)
+            return writer.Execution.Invocations.TraceParent(run).Select(r => new InvocationOrigin(
+                r.Root,
+                r.Parent,
+                r.Visit,
+                r.Depth,
+                r.TraceSpan)).SingleOrDefault()
+                ?? new(run);
+    }
+}
+
+internal sealed record HasCallsQuery(string Parent)
+    : IQuery<bool>;
+
+internal sealed class HasCallsHandler(SqliteWriteContext writer)
+    : QueryHandler<HasCallsQuery, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(HasCallsQuery message)
+    {
+        string parent = message.Parent;
+        lock (writer.Sync)
+            return writer.Execution.Invocations.HasParent(parent) != null;
+    }
+}
+
+internal sealed record IsChildQuery(string Run)
+    : IQuery<bool>;
+
+internal sealed class IsChildHandler(SqliteWriteContext writer)
+    : QueryHandler<IsChildQuery, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(IsChildQuery message)
+    {
+        string run = message.Run;
+        lock (writer.Sync)
+            return writer.Execution.Invocations.HasChild(run) != null;
+    }
+}
+
+internal sealed record AdmitCallsCommand(
+    string Parent,
+    string Visit,
+    string Bookmark,
+    IReadOnlyList<WorkflowCall> Calls,
+    bool Tools,
+    TaskPermit? Permit)
+    : ICommand<List<Invocation>>;
+
+internal sealed class AdmitCallsHandler(
+    Catalog Catalog,
+    SqliteToolOperations Tools,
+    SqliteWriteContext writer,
+    Func<SqliteRunStore> runStore,
+    WorkflowCalls ledger)
+    : CommandHandler<AdmitCallsCommand, List<Invocation>>
+{
+    /// <inheritdoc />
+    protected override List<Invocation> Execute(AdmitCallsCommand message)
+    {
+        string parent = message.Parent;
+        string visit = message.Visit;
+        string bookmark = message.Bookmark;
+        IReadOnlyList<WorkflowCall> calls = message.Calls;
+        bool tools = message.Tools;
+        if (
+            calls.Count < 1
+            || calls.Count > Catalog.CallLimits.Batch
+            || calls.Select(c => c.Key).Distinct().Count() != calls.Count
+        )
+            throw new InvalidDataException("invalid_call_batch");
+        if (!Tools.OperationAdmitted(
+            parent))
+            throw new InvalidOperationException(
+                "caller_unavailable");
+        string owner =
+            writer.Execution.Runs.GetOwnerById(parent)
+                as string
+            ?? throw new InvalidOperationException("caller_unavailable");
+        string root =
+            writer.Execution.Invocations.GetRootByChild(parent) as string
+            ?? parent;
+        int depth =
+            Convert.ToInt32(
+                writer.Execution.Invocations.GetDepthByChild(parent)) + 1;
+        foreach (WorkflowCall call in calls)
+        {
+            CallableWorkflow target = ledger.ValidateCall(parent, call);
+            if (ledger.ExistingCall(parent, visit, bookmark, call, target))
+                continue;
+            ledger.CheckCallLimits(parent, writer.BudgetRoot(parent), depth, tools);
+            Run child = runStore().InsertRun(
+                owner,
+                new(
+                    target.Workflow,
+                    target.Version,
+                    call.Input,
+                    Guid.NewGuid().ToString("N"),
+                    null,
+                    target.Revision));
+            Tools.InheritProviderSnapshot(parent, child.RunId);
+            writer.Execution.Invocations.InsertAdmitCalls(
+                child.RunId,
+                parent,
+                root,
+                depth,
+                visit,
+                call.Key,
+                target.Binding,
+                target.Revision,
+                bookmark,
+                tools,
+                System.Diagnostics.Activity.Current?.SpanId.ToString());
+            (string Run, string Block, string Visit)? block = Catalog.CurrentBlock.Value;
+            writer.Grant.GrantRuns.InsertAdmitCalls(child.RunId, parent);
+            IEnumerable<string[]> inherited = new[]
+            {
+                    Tools.Scope(parent, ""),
+                    block?.Run == parent ? Tools.Scope(parent, block.Value.Block) : null,
+                    Catalog.Access.For(owner)?.ToArray(),
+                }.OfType<string[]>();
+            Tools.SaveScope(
+                child.RunId,
+                "",
+                inherited.Aggregate(target.Grants.AsEnumerable(), (a, b) => a.Intersect(b)));
+            ledger.AssignChildContext(
+                owner,
+                parent,
+                child,
+                root,
+                call,
+                tools,
+                block,
+                message.Permit);
+            Tools.WriteResolution(
+                parent,
+                new("workflow", target.Name, 1, target.Revision, target.Description));
+            writer.Changed(parent);
+            writer.Changed(child.RunId);
+        }
+        return writer.Queries.Get<ReadInvocationsQuery, List<Invocation>>(
+            new ReadInvocationsQuery(parent, visit, bookmark, After: null, Limit: null)).Value;
+    }
+}
+
+internal sealed record ReadInvocationsQuery(
+    string Parent,
+    string? Visit,
+    string? Bookmark,
+    long? After,
+    int? Limit)
+    : IQuery<List<Invocation>>;
+
+internal sealed class ReadInvocationsHandler(SqliteWriteContext writer)
+    : QueryHandler<ReadInvocationsQuery, List<Invocation>>
+{
+    /// <inheritdoc />
+    protected override List<Invocation> Execute(ReadInvocationsQuery message)
+    {
+        lock (writer.Sync)
+            return writer.Execution.Invocations
+                .ReadInvocationsPage(
+                    message.Parent,
+                    message.Visit,
+                    message.Bookmark,
+                    message.After,
+                    message.Limit)
+                .Select(r => new Invocation(
+                    r.Parent,
+                    r.Root,
+                    r.Child,
+                    r.Visit,
+                    r.CallKey,
+                    r.Binding,
+                    r.State,
+                    r.Result)
+                {
+                    InvalidOutput = r.InvalidOutput,
+                    Outcome = r.Outcome,
+                    Operational = r.Operation is null
+                    ? (OperationalValue<JsonElement>?)null
+                    : JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
+                        r.Operation!,
+                        WorkflowDesign.Json),
+                }).ToList();
+    }
+}
+
+internal sealed record ChildInvocationsQuery(
+    string Owner,
+    string Parent,
+    string? After,
+    int Limit)
+    : IQuery<RecordPage<Invocation>>;
+
+internal sealed class ChildInvocationsHandler(
+    SqliteWriteContext writer,
+    WorkflowCalls ledger)
+    : QueryHandler<ChildInvocationsQuery, RecordPage<Invocation>>
+{
+    /// <inheritdoc />
+    protected override RecordPage<Invocation> Execute(ChildInvocationsQuery message)
+    {
+        string parent = message.Parent;
+        string? after = message.After;
+        int limit = message.Limit;
+        lock (writer.Sync)
+        {
+            ledger.Runs.Get(message.Owner, parent);
+            if (limit is < 1 or > 100 || after?.Length > 128)
+                throw new ApiError(
+                    422,
+                    "invalid_record_page");
+            long cursor = after == null ? 0 : Convert.ToInt64(
+                writer.Execution.Invocations.ReadChildInvocations(parent, after)
+                ?? throw new ApiError(422, "invalid_record_cursor"));
+            List<long> sizes = writer.Execution.Invocations.ChildInvocations(
+                                parent,
+                                cursor,
+                                limit + 1);
+            int count = ResultPageSize(sizes, limit);
+            List<Invocation> rows = writer.Queries.Get<ReadInvocationsQuery, List<Invocation>>(
+                new ReadInvocationsQuery(
+                    parent,
+                    After: cursor,
+                    Limit: count,
+                    Visit: null,
+                    Bookmark: null)).Value;
+            return new(rows, sizes.Count > count ? rows[^1].Child : null);
+        }
+    }
+}
+
+internal sealed record HasUnsettledChildrenQuery(string Parent)
+    : IQuery<bool>;
+
+internal sealed class HasUnsettledChildrenHandler(
+    SqliteWriteContext writer)
+    : QueryHandler<HasUnsettledChildrenQuery, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(HasUnsettledChildrenQuery message)
+    {
+        string parent = message.Parent;
+        lock (writer.Sync)
+            return writer.Execution.Invocations.ReadHasUnsettledChildrenAncestor(parent) != null;
+    }
+}
+
+internal sealed record HasUnsettledVisitChildrenQuery(
+    string Parent,
+    string Visit)
+    : IQuery<bool>;
+
+internal sealed class HasUnsettledVisitChildrenHandler(
+    SqliteWriteContext writer)
+    : QueryHandler<HasUnsettledVisitChildrenQuery, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(HasUnsettledVisitChildrenQuery message)
+    {
+        lock (writer.Sync)
+            return writer.Execution.Invocations.ReadHasUnsettledChildren(
+                message.Parent,
+                message.Visit) != null;
     }
 }

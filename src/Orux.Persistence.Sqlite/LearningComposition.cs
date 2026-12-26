@@ -3,16 +3,16 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed class LearningComposition
 {
-    internal BeliefCommands Beliefs { get; }
-    internal ReferenceCommands ResearchQueries { get; }
-    internal ExperimentCommands Experiments { get; }
+    internal BeliefRevision Beliefs { get; }
+    internal ReferenceCollection ResearchQueries { get; }
+    internal ExperimentReviews Experiments { get; }
     internal ReviewQueue Reviews { get; }
-    internal ActivationQueries Activation { get; }
-    internal EvidenceQueries EvidenceQueries { get; }
+    internal ActivationContext Activation { get; }
+    internal ReflectionEvidence ReflectionEvidence { get; }
     internal LearningChanges Changes { get; }
     internal PersonalLearning Personal { get; }
-    internal ProcedureCommands Procedures { get; }
-    internal PublicationQueries Publications { get; }
+    internal ProcedureAuthority Procedures { get; }
+    internal PublicationPolicy Publications { get; }
 
     internal static Orux.Core.IWorkflowDefinitions CreateDefinitions(
         SqliteWriteContext writer,
@@ -28,54 +28,45 @@ internal sealed class LearningComposition
     {
         Beliefs = new(
             writer,
-            runtime.Catalog,
-            runtime.Runs);
+            runtime.Catalog);
         ResearchQueries = new(
-            writer,
-            runtime.Catalog,
-            runtime.Documents);
+            writer);
         Experiments = new(
             writer,
             runtime.Catalog,
             runtime.Discovery,
-            () => runtime.Brain.Commitments);
+            () => runtime.Brain.PromiseLedger);
         Reviews = new(
             writer,
             Experiments);
         Activation = new(
             writer,
             Experiments);
-        EvidenceQueries = new(
+        ReflectionEvidence = new(
             writer,
             runtime.Calls,
             runtime.Catalog,
-            runtime.Discovery,
             runtime.Records,
             runtime.Runs,
-            captureEvidence,
-            Activation);
+            captureEvidence);
         Changes = new(
             writer,
-            runtime.Attention,
             runtime.Discovery,
             runtime.Documents,
             runtime.Effort,
-            runtime.Memory,
-            Activation);
+            runtime.Memory);
         Personal = new(
             writer,
             runtime.Discovery,
             runtime.Documents,
             runtime.Effort,
             ResearchQueries,
-            Changes,
-            Activation);
+            Changes);
         Procedures = new(
             writer,
             runtime.Access,
             runtime.Catalog,
             runtime.Definitions,
-            Activation,
             () => runtime.Brain.Journal);
         Publications = new(
             writer,

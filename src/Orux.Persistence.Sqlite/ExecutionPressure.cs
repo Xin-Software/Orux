@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class EffortQueries
+internal sealed partial class EffortHistory
 {
     internal void PinExecutionLimits(string run) =>
         writer.Execution.Runs.PinExecutionLimits(
@@ -52,7 +52,7 @@ internal sealed partial class EffortQueries
 internal sealed partial class SqliteAccounting
 {
     // A rejected tool call has no admission. Keep only recognised names, never arguments.
-    private void RecordProposals(string attempt, IReadOnlyList<PromptPart> response)
+    internal void RecordProposals(string attempt, IReadOnlyList<PromptPart> response)
     {
         PromptPart[] calls = response
             .Where(p => p.Text == "Tool call" && p.Data.HasValue).ToArray();

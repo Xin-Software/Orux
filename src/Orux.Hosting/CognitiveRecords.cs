@@ -1,3 +1,4 @@
+using Orux.Application;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
 using System.Text.Json.Nodes;
@@ -5,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace Orux.Hosting;
 
 internal sealed class CognitiveRecords(
-    ReferenceCommands references,
+    ICommandBus commands,
     DocumentRequests documents,
     RecallRecords recall,
     RecordTools tools)
@@ -31,7 +32,8 @@ internal sealed class CognitiveRecords(
         try
         {
             if (method == "research")
-                return RecordJson.Encode(references.Research(run, item, input));
+                return RecordJson.Encode(commands.Send<ResearchCommand, object>(
+                    new ResearchCommand(run, item, input)).Value);
             if (method is "remember" or "encode" or "define")
                 return RecordJson.Encode(documents.PersonalChange(item, run, method, input));
             JsonObject request = RecordJson.Object(input);
@@ -53,9 +55,10 @@ internal sealed class CognitiveRecords(
                 correction = "Choose finding, scope, uncertainty OR name, version, payload. "
                     + "Do not mix these forms. For a procedure use the payload schema below. "
                     + "For a revision include id and expectedRevision outside payload.",
-                procedureName = MemoryQueries.ProcedureMemory,
+                procedureName = MemoryRecallIndex.ProcedureMemory,
                 procedureVersion = 1,
-                payloadSchema = MemoryQueries.CueDefinition(MemoryQueries.ProcedureMemory).Schema,
+                payloadSchema = MemoryRecallIndex.CueDefinition(
+                    MemoryRecallIndex.ProcedureMemory).Schema,
             };
             return RecordJson.Encode(response);
         }

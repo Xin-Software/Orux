@@ -5,7 +5,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed partial class SqliteAccounting
 {
     // Update the current activity in the admission transaction. No prompt text is required.
-    private void RecordWindow(string run, string? visit, string attempt, OutputLimit output)
+    internal void RecordWindow(string run, string? visit, string attempt, OutputLimit output)
     {
         if (output.Sections is { } report)
             writer.Usage.Attempts.RecordWindow(

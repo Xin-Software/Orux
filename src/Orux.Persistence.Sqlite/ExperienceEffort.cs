@@ -1,11 +1,12 @@
+using Orux.Application;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.DiscoveryCommands;
-using static Orux.Persistence.Sqlite.MemoryQueries;
+using static Orux.Persistence.Sqlite.DiscoveryCycle;
+using static Orux.Persistence.Sqlite.MemoryRecallIndex;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class EffortQueries
+internal sealed partial class EffortHistory
 {
     // Follow only the selected event's execution trees. A retry, review or investigation
     // may still be running. The post-failure count is a subset, not an additional charge.
@@ -46,16 +47,29 @@ internal sealed partial class EffortQueries
                 WorkComplete = row.WorkComplete,
             }).Single();
 
-    // Only compare retained operator experiences cited by current, visible procedures.
-    // A citation provides context for comparison. It does not prove procedure use.
-    internal object[] ProcedureEffort(BrainReceipt item)
+    internal bool CanCompareEffort(BrainReceipt item) =>
+        (IsOperatorEvent(item.EventId) || IsDiscovery(item.EventId))
+            && writer.Brain.BrainInbox.ReadCanCompareEffort(item.RunId, item.EventId) != null;
+}
+
+internal sealed record ProcedureEffortQuery(BrainReceipt Item)
+    : IQuery<object[]>;
+
+internal sealed class ProcedureEffortHandler(
+    SqliteWriteContext writer,
+    EffortHistory ledger)
+    : QueryHandler<ProcedureEffortQuery, object[]>
+{
+    /// <inheritdoc />
+    protected override object[] Execute(ProcedureEffortQuery message)
     {
+        BrainReceipt item = message.Item;
         lock (writer.Sync)
         {
-            if (item.RunId is not string run || !CanCompareEffort(item))
+            if (item.RunId is not string run || !ledger.CanCompareEffort(item))
                 return [];
             string? profile = IsDiscovery(item.EventId)
-                ? Memory.OriginProfile(run) : Profiles.CommandProfile(run) ?? "none";
+                ? ledger.Memory.OriginProfile(run) : ledger.Profiles.CommandProfile(run) ?? "none";
             return writer.Document.MemoryPresentations.ProcedureEffort(
                        run,
                        ProcedureMemory,
@@ -66,12 +80,8 @@ internal sealed partial class EffortQueries
                                    {
                                        id = x.Id,
                                        revision = x.Revision,
-                                       effort = ExperienceEffort(x.Event),
+                                       effort = ledger.ExperienceEffort(x.Event),
                                    }).ToArray();
         }
     }
-
-    internal bool CanCompareEffort(BrainReceipt item) =>
-        (IsOperatorEvent(item.EventId) || IsDiscovery(item.EventId))
-            && writer.Brain.BrainInbox.ReadCanCompareEffort(item.RunId, item.EventId) != null;
 }

@@ -14,7 +14,7 @@ public sealed partial class Delegation
 
     internal async Task<IResult> Respond(
         HttpContext ctx,
-        EventCommands events,
+        EventIngressStore events,
         ProtectedValues secrets,
         string id)
     {
@@ -84,7 +84,7 @@ public sealed partial class Delegation
     public Task<IResult> Cancel(HttpContext ctx, SqliteDatabase db, string id) =>
         Cancel(ctx, db.Events, id);
 
-    internal async Task<IResult> Cancel(HttpContext ctx, EventCommands events, string id)
+    internal async Task<IResult> Cancel(HttpContext ctx, EventIngressStore events, string id)
     {
         if (contract.Cancel == null)
             throw new ApiError(403, "remote_cancel_disabled");
@@ -114,7 +114,7 @@ public sealed partial class Delegation
     }
 
     private async Task<IResult> SubmitDecision(
-        EventCommands events,
+        EventIngressStore events,
         string id,
         string key,
         HttpRequestMessage request)

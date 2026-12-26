@@ -1,10 +1,11 @@
+using Orux.Application;
 using System.Text.Json.Nodes;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainInbox;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class EffortQueries
+internal sealed partial class EffortHistory
 {
     // Membership applies to the whole stimulus, including work before the first estimate.
     // Only one objective owns its cost. A conversation and a subject may span many tasks.
@@ -24,26 +25,11 @@ internal sealed partial class EffortQueries
     {
         if (!IsOperatorEvent(item.EventId))
             throw new ApiError(403, "operator_required");
-        return writer.Write<object>(
-            () =>
-            {
-                if (!CanCompareEffort(item))
-                    throw new ApiError(409, "brain_changed");
-                string? id = (string?)request["id"];
-                if (id == null)
-                {
-                    if (request.Any(field => field.Key != "search"))
-                        throw new ApiError(422, "task_id_required");
-                    return SearchTasks(item, (string?)request["search"] ?? "");
-                }
-                string task = Fields.Key(id);
-                if (request.Count > 1)
-                    TrackTask(item, task, request);
-                return TaskSamples("", task);
-            });
+        return writer.Commands.Send<BrainTaskCommand, object>(
+            new BrainTaskCommand(item, request)).Value;
     }
 
-    private void TrackTask(BrainReceipt item, string task, JsonObject request)
+    internal void TrackTask(BrainReceipt item, string task, JsonObject request)
     {
         string text = request.ToJsonString();
         Catalog.Secrets.Reject(text);
@@ -64,7 +50,7 @@ internal sealed partial class EffortQueries
         writer.Task.TaskUpdates.InsertTrackTask(task, item.EventId, item.RunId, text);
     }
 
-    private object[] TaskSamples(string query, string? task) =>
+    internal object[] TaskSamples(string query, string? task) =>
         writer.Task.TaskUpdates.TaskSamplesTask(task, query)
             .Select(r => (Id: r.Task, Objective: r.Objective, State: r.State)).ToList().Select(
                 t => new
@@ -80,4 +66,33 @@ internal sealed partial class EffortQueries
                     }).ToList(),
                     effort = ExperienceEffort(null, t.Id),
                 }).ToArray();
+}
+
+internal sealed record BrainTaskCommand(
+    BrainReceipt Item,
+    JsonObject Request)
+    : ICommand<object>;
+
+internal sealed class BrainTaskHandler(EffortHistory ledger)
+    : CommandHandler<BrainTaskCommand, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(BrainTaskCommand message)
+    {
+        BrainReceipt item = message.Item;
+        JsonObject request = message.Request;
+        if (!ledger.CanCompareEffort(item))
+            throw new ApiError(409, "brain_changed");
+        string? id = (string?)request["id"];
+        if (id == null)
+        {
+            if (request.Any(field => field.Key != "search"))
+                throw new ApiError(422, "task_id_required");
+            return ledger.SearchTasks(item, (string?)request["search"] ?? "");
+        }
+        string task = Fields.Key(id);
+        if (request.Count > 1)
+            ledger.TrackTask(item, task, request);
+        return ledger.TaskSamples("", task);
+    }
 }

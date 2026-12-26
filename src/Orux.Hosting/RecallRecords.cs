@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -6,9 +7,9 @@ using System.Text.Json.Nodes;
 namespace Orux.Hosting;
 
 internal sealed class RecallRecords(
-    AttentionCommands focus,
-    DiscoveryCommands discovery,
-    MemoryQueries memories,
+    ICommandBus commands,
+    IQueryBus queries,
+    MemoryRecallIndex memories,
     BrainStimulus stimuli,
     DocumentRequests documents,
     ProcedureChanges procedures)
@@ -30,7 +31,8 @@ internal sealed class RecallRecords(
             RecordJson.Query((string?)request["query"] ?? throw new ApiError(422, "invalid_query"));
         request["query"] = query;
         DocumentMatches matches = limit == 0 ? new([], false) : await Search(request, cancellation);
-        return RecordJson.Encode(memories.Candidates(query, matches, limit));
+        return RecordJson.Encode(queries.Get<CandidatesQuery, object>(
+            new CandidatesQuery(query, matches, limit)).Value);
     }
 
     internal async Task<string> Recall(
@@ -42,7 +44,11 @@ internal sealed class RecallRecords(
         bool retrieve = false)
     {
         if (!retrieve && request["contextId"] is { } id)
-            focus.SelectFocus(item, id.GetValue<string>(), (string?)request["objective"]);
+            _ = commands.Send<SelectFocusCommand, bool>(
+                new SelectFocusCommand(
+                    item,
+                    id.GetValue<string>(),
+                    (string?)request["objective"])).Value;
         string query = RecordJson.Query((string?)request["query"] ?? item.Text);
         request["query"] = query;
         GraphMode mode = retrieve ? SearchMode(request) : GraphMode.Direct;
@@ -67,7 +73,7 @@ internal sealed class RecallRecords(
         PrepareEvidence(item, request, order, retrieve, evidence);
         if (retrieve && settings.RecallLimit > 0)
             evidence["assessments"] = JsonSerializer.SerializeToNode(
-                discovery.FindAssessments(query),
+                queries.Get<FindAssessmentsQuery, object>(new FindAssessmentsQuery(query)).Value,
                 JsonSerializerOptions.Web);
         string result = evidence.ToJsonString();
         memories.RecordRecall(item, result, sources);

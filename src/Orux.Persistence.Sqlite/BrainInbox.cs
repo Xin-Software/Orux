@@ -1,17 +1,15 @@
+using static Orux.Persistence.Sqlite.BrainInbox;
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainConfiguration;
-using static Orux.Persistence.Sqlite.RunCommands;
+using static Orux.Persistence.Sqlite.SqliteRunLifecycle;
 
 namespace Orux.Persistence.Sqlite;
 
 internal sealed partial class BrainInbox(
     SqliteWriteContext writer,
-    GrantCommands Access,
-    AttentionCommands Attention,
-    BudgetQueries Budget,
-    Catalog Catalog,
-    RunCommands Runs)
+    Catalog Catalog)
 {
     internal static BrainReceipt Receipt(BrainInboxMap.ReceiptRow row) =>
         new(
@@ -33,40 +31,11 @@ internal sealed partial class BrainInbox(
     internal BrainReceipt ReceiveBrainMessage(BrainMessage message, string? grant = null)
     {
         Catalog.Secrets.Reject(message.Text);
-        return writer.Write(
-            () =>
-            {
-                BrainReceipt? prior =
-                    writer.Brain.BrainInbox.ReceiveBrainMessage(message.EventId)
-                        .Select(Receipt).SingleOrDefault();
-                if (prior != null)
-                    return CheckRetry(message, prior);
-                BrainConfig config = writer.Brain.RequireBrain();
-                if (!config.Enabled)
-                    throw new ApiError(409, "brain_disabled");
-                if (grant != null)
-                {
-                    if (message.Remember)
-                        throw new ApiError(403, "forbidden");
-                    Access.CheckBrainGrant(grant, message.ConversationId, config, reserve: false);
-                    Budget.CheckSource(message, grant);
-                    Access.CheckBrainGrant(grant, message.ConversationId, config, reserve: true);
-                }
-                writer.Brain.BrainInbox.InsertReceiveBrainMessage(
-                    message.EventId,
-                    message.ConversationId,
-                    message.Text,
-                    message.Remember,
-                    Now());
-                if (grant == null)
-                    Attention.PinFocus(message.EventId, message.ConversationId, message.Text);
-                writer.AfterCommit(Runs.Wake);
-                return writer.Brain.BrainInbox.ReceiveBrainMessage(message.EventId)
-                    .Select(Receipt).Single();
-            });
+        return writer.Commands.Send<ReceiveBrainMessageCommand, BrainReceipt>(
+            new ReceiveBrainMessageCommand(message, grant)).Value;
     }
 
-    private BrainReceipt CheckRetry(BrainMessage message, BrainReceipt prior)
+    internal BrainReceipt CheckRetry(BrainMessage message, BrainReceipt prior)
     {
         if (prior.Text != message.Text || prior.ConversationId != message.ConversationId
             || Remember(prior.EventId) != message.Remember)
@@ -76,13 +45,6 @@ internal sealed partial class BrainInbox(
 
     internal bool Remember(string id) => Convert.ToBoolean(
         writer.Brain.BrainInbox.GetRememberByEvent(id));
-
-    internal BrainReceipt[] BrainHistory(string thread, string? eventId = null)
-    {
-        lock (writer.Sync)
-            return writer.Brain.BrainInbox.BrainHistory(thread, eventId)
-                .Select(Receipt).ToList().AsEnumerable().Reverse().ToArray();
-    }
 
     // Reviews can pass at most three direct requests in the same arrival group.
     internal const string NextQueuedEvent = """
@@ -96,4 +58,68 @@ internal sealed partial class BrainInbox(
         ORDER BY aged DESC,CASE WHEN aged THEN seq END,
             max(priority,1),(seq-1)/4,priority,seq LIMIT 1
         """;
+}
+
+internal sealed record ReceiveBrainMessageCommand(
+    BrainMessage Message,
+    string? Grant)
+    : ICommand<BrainReceipt>;
+
+internal sealed class ReceiveBrainMessageHandler(
+    SqliteWriteContext writer,
+    GrantAuthority Access,
+    BudgetPolicy Budget,
+    ConversationAttention Attention,
+    SqliteRunLifecycle Runs,
+    BrainInbox ledger)
+    : CommandHandler<ReceiveBrainMessageCommand, BrainReceipt>
+{
+    /// <inheritdoc />
+    protected override BrainReceipt Execute(ReceiveBrainMessageCommand requestData)
+    {
+        BrainMessage message = requestData.Message;
+        string? grant = requestData.Grant;
+        BrainReceipt? prior =
+            writer.Brain.BrainInbox.ReceiveBrainMessage(message.EventId)
+                .Select(Receipt).SingleOrDefault();
+        if (prior != null)
+            return ledger.CheckRetry(message, prior);
+        BrainConfig config = writer.Brain.RequireBrain();
+        if (!config.Enabled)
+            throw new ApiError(409, "brain_disabled");
+        if (grant != null)
+        {
+            if (message.Remember)
+                throw new ApiError(403, "forbidden");
+            Access.CheckBrainGrant(grant, message.ConversationId, config, reserve: false);
+            Budget.CheckSource(message, grant);
+            Access.CheckBrainGrant(grant, message.ConversationId, config, reserve: true);
+        }
+        writer.Brain.BrainInbox.InsertReceiveBrainMessage(
+            message.EventId,
+            message.ConversationId,
+            message.Text,
+            message.Remember,
+            Now());
+        if (grant == null)
+            Attention.PinFocus(message.EventId, message.ConversationId, message.Text);
+        writer.AfterCommit(Runs.Wake);
+        return writer.Brain.BrainInbox.ReceiveBrainMessage(message.EventId)
+            .Select(Receipt).Single();
+    }
+}
+
+internal sealed record BrainHistoryQuery(string Thread, string? EventId)
+    : IQuery<BrainReceipt[]>;
+
+internal sealed class BrainHistoryHandler(SqliteWriteContext writer)
+    : QueryHandler<BrainHistoryQuery, BrainReceipt[]>
+{
+    /// <inheritdoc />
+    protected override BrainReceipt[] Execute(BrainHistoryQuery message)
+    {
+        lock (writer.Sync)
+            return writer.Brain.BrainInbox.BrainHistory(message.Thread, message.EventId)
+                .Select(Receipt).ToList().AsEnumerable().Reverse().ToArray();
+    }
 }

@@ -18,7 +18,7 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
 
     internal async Task<IResult> ReceiveVerified(
         HttpContext context,
-        Func<(EventCommands Events, ProtectedValues Values)> resolve)
+        Func<(EventIngressStore Events, ProtectedValues Values)> resolve)
     {
         IHeaderDictionary headers = context.Request.Headers;
         string timestamp = headers["Orux-Timestamp"].ToString();
@@ -40,7 +40,7 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
         string run = Fields.Text(value, "runId", 64) ?? throw new ApiError(422, "missing_run");
         if (!value.TryGetProperty("payload", out JsonElement payload))
             throw new ApiError(422, "missing_payload");
-        (EventCommands events, ProtectedValues values) = resolve();
+        (EventIngressStore events, ProtectedValues values) = resolve();
         if (Fields.Text(value, "type", 64) == "task.changed")
         {
             Fields.Object(payload);

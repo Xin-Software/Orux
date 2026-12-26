@@ -1,9 +1,10 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class SessionCommands
+internal sealed partial class SqliteSessions
 {
     // Snapshots copy references to immutable revisions. A missing baseline is
     // distinct from a reference to an explicit JSON null.
@@ -225,24 +226,10 @@ internal sealed partial class SessionCommands
 
     /// <summary>Reconciles branch state and returns any session conflict.</summary>
     public string? SessionBoundary(string run, string block, string? winner = null) =>
-        writer.Write(
-            () =>
-        {
-            if (writer.Context.Contexts.HasId(run) == null)
-            {
-                if (
-                    writer.Execution.Runs.GetSessionById(Calls.TraceParent(run).Root)
-                    is string
-                )
-                    throw new InvalidDataException("missing_session_context");
-                return null;
-            }
-            if (writer.Context.Contexts.GetErrorById(run) is string error)
-                return error;
-            return ReconcileBranches(run, block, winner);
-        });
+        writer.Commands.Send<SessionBoundaryCommand, string?>(
+            new SessionBoundaryCommand(run, block, winner)).Value;
 
-    private string? ReconcileBranches(string run, string block, string? winner)
+    internal string? ReconcileBranches(string run, string block, string? winner)
     {
         WorkflowDesign graph = Catalog.DesignFor(Blocks.BlockVersion(run))!;
         var flow = ControlFlow.For(graph);
@@ -257,5 +244,35 @@ internal sealed partial class SessionCommands
                 ? flow.Forks[fork].Select(path => run + path).ToArray()
                 : [ContextId(run, winner)];
         return MergeContexts(sources, enclosing);
+    }
+}
+
+internal sealed record SessionBoundaryCommand(
+    string Run,
+    string Block,
+    string? Winner)
+    : ICommand<string?>;
+
+internal sealed class SessionBoundaryHandler(
+    SqliteWriteContext writer,
+    SqliteSessions ledger)
+    : CommandHandler<SessionBoundaryCommand, string?>
+{
+    /// <inheritdoc />
+    protected override string? Execute(SessionBoundaryCommand message)
+    {
+        string run = message.Run;
+        if (writer.Context.Contexts.HasId(run) == null)
+        {
+            if (
+                writer.Execution.Runs.GetSessionById(ledger.Calls.TraceParent(run).Root)
+                is string
+            )
+                throw new InvalidDataException("missing_session_context");
+            return null;
+        }
+        if (writer.Context.Contexts.GetErrorById(run) is string error)
+            return error;
+        return ledger.ReconcileBranches(run, message.Block, message.Winner);
     }
 }

@@ -1,16 +1,11 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class ResourceQueries
+internal sealed partial class ResourceAccounting
 {
-    internal bool DiscoveryBudgetAvailable(int limit)
-    {
-        lock (writer.Sync)
-            return limit < 0 || accounting.RecentDiscoveryRequests() < limit;
-    }
-
     internal object BrainResources(JsonElement request)
     {
         Fields.Object(request, "eventId", "itemId", "runId", "layer", "cursor");
@@ -90,4 +85,31 @@ internal sealed partial class SqliteAccounting
             is long limit and >= 0 && RecentDiscoveryRequests() >= limit)
             throw new InvalidOperationException("discovery_request_limit");
     }
+}
+
+internal sealed record DiscoveryBudgetAvailableQuery(int Limit)
+    : IQuery<bool>;
+
+internal sealed class DiscoveryBudgetAvailableHandler(
+    SqliteWriteContext writer,
+    SqliteAccounting accounting)
+    : QueryHandler<DiscoveryBudgetAvailableQuery, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(DiscoveryBudgetAvailableQuery message)
+    {
+        int limit = message.Limit;
+        lock (writer.Sync)
+            return limit < 0 || accounting.RecentDiscoveryRequests() < limit;
+    }
+}
+
+internal sealed record BrainResourcesQuery(JsonElement Request) : IQuery<object>;
+
+internal sealed class BrainResourcesHandler(
+    ResourceAccounting ledger) : QueryHandler<BrainResourcesQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(BrainResourcesQuery request) =>
+        ledger.BrainResources(request.Request);
 }

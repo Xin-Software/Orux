@@ -1,3 +1,5 @@
+using Orux.Application;
+using static Orux.Persistence.Sqlite.ConversationAttention;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -5,8 +7,9 @@ using Orux.Persistence.Sqlite;
 namespace Orux.Hosting;
 
 internal sealed class ContextRequests(
-    AttentionCommands focus,
-    MemoryQueries memories,
+    ICommandBus commands,
+    IQueryBus queries,
+    ConversationAttention focus,
     CoordinationRequests coordination)
 {
     internal object Contexts(string method, JsonElement data)
@@ -15,30 +18,33 @@ internal sealed class ContextRequests(
         {
             case "brain/relationship-history":
                 Fields.Object(data, "newer", "older", "before");
-                return memories.RelationshipHistory(
-                    Fields.Key(BrainFields.Required(data, "newer", 128)),
-                    Fields.Key(BrainFields.Required(data, "older", 128)),
-                    Fields.Number(data, "before", long.MaxValue));
+                return queries.Get<RelationshipHistoryQuery, object>(
+                    new RelationshipHistoryQuery(
+                        Fields.Key(BrainFields.Required(data, "newer", 128)),
+                        Fields.Key(BrainFields.Required(data, "older", 128)),
+                        Fields.Number(data, "before", long.MaxValue))).Value;
             case "brain/associate":
                 Fields.Object(data, "newer", "older", "kind", "active");
                 if (!data.TryGetProperty("active", out JsonElement active)
                     || active.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     throw new ApiError(422, "invalid_relationship");
-                return memories.Associate(
-                    Fields.Key(BrainFields.Required(data, "newer", 128)),
-                    Fields.Key(BrainFields.Required(data, "older", 128)),
-                    BrainFields.Required(data, "kind", 32),
-                    active.GetBoolean());
+                return commands.Send<AssociateCommand, object>(
+                    new AssociateCommand(
+                        Fields.Key(BrainFields.Required(data, "newer", 128)),
+                        Fields.Key(BrainFields.Required(data, "older", 128)),
+                        BrainFields.Required(data, "kind", 32),
+                        active.GetBoolean())).Value;
             case "brain/contexts":
                 Fields.Object(data, "offset", "limit");
-                return focus.WorkingContexts(
+                return queries.Get<WorkingContextsQuery, List<Focus>>(new WorkingContextsQuery(
                     Fields.Number(data, "offset", 0),
-                    Fields.Number(data, "limit", 64));
+                    Fields.Number(data, "limit", 64))).Value;
             case "brain/limits":
                 Fields.Object(data, "contexts", "detailBytes");
-                return focus.LimitAttention(
-                    Fields.Number(data, "contexts", -1),
-                    Fields.Number(data, "detailBytes", -1));
+                return commands.Send<LimitAttentionCommand, AttentionLimit>(
+                    new LimitAttentionCommand(
+                        Fields.Number(data, "contexts", -1),
+                        Fields.Number(data, "detailBytes", -1))).Value;
             case "brain/focus":
                 Fields.Object(data, "conversationId", "contextId", "objective");
                 return focus.FocusConversation(
@@ -47,17 +53,21 @@ internal sealed class ContextRequests(
                     BrainFields.Required(data, "objective", 256));
             case "brain/context-history":
                 Fields.Object(data, "contextId", "after", "archive");
-                return focus.ContextHistory(
-                    Fields.Key(BrainFields.Required(data, "contextId", 128)),
-                    Fields.Number(data, "after", 0),
-                    IncludeArchive(data));
+                return queries.Get<ContextHistoryQuery, HistoryPage>(
+                    new ContextHistoryQuery(
+                        Fields.Key(BrainFields.Required(data, "contextId", 128)),
+                        Fields.Number(data, "after", 0),
+                        IncludeArchive(data),
+                        PendingOnly: false,
+                        Current: null)).Value;
             case "brain/replace":
                 return ReplaceContext(data);
             case "brain/compact":
                 Fields.Object(data, "contextId", "expectedRevision");
-                return focus.CompactFocus(
-                    Fields.Key(BrainFields.Required(data, "contextId", 128)),
-                    Fields.Number(data, "expectedRevision", -1));
+                return commands.Send<CompactFocusCommand, List<Focus>>(
+                    new CompactFocusCommand(
+                        Fields.Key(BrainFields.Required(data, "contextId", 128)),
+                        Fields.Number(data, "expectedRevision", -1))).Value;
             default:
                 return coordination.Coordination(method, data);
         }
@@ -79,12 +89,11 @@ internal sealed class ContextRequests(
             || events.ValueKind != JsonValueKind.Array || events.GetArrayLength() > 32
             || events.EnumerateArray().Any(e => e.ValueKind != JsonValueKind.String))
             throw new ApiError(422, "invalid_checkpoint");
-        return focus.ReviewFocus(
-            new(
+        return commands.Send<ReviewFocusCommand, List<Focus>>(new ReviewFocusCommand(new(
                 Fields.Key(BrainFields.Required(data, "contextId", 128)),
                 Fields.Number(data, "expectedRevision", -1),
                 BrainFields.Required(data, "level", 16),
                 Fields.Text(data, "summary", 4096) ?? throw new ApiError(422, "invalid_summary"),
-                events.EnumerateArray().Select(e => e.GetString()!).ToArray()));
+                events.EnumerateArray().Select(e => e.GetString()!).ToArray()))).Value;
     }
 }

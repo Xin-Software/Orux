@@ -1,3 +1,5 @@
+using static Orux.Persistence.Sqlite.SqliteAccounting;
+using Orux.Application;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
@@ -5,8 +7,8 @@ namespace Orux.Persistence.Sqlite;
 // One installation owns every admission. Never sum lineage projections for billing.
 internal sealed partial class SqliteAccounting
 {
-    private const long Scale = 1000000000;
-    private const int Week = 604800;
+    internal const long Scale = 1000000000;
+    internal const int Week = 604800;
 
     internal long Period()
     {
@@ -17,7 +19,7 @@ internal sealed partial class SqliteAccounting
         return Math.Max(monday, latest ?? monday);
     }
 
-    private sealed record Balance(
+    internal sealed record Balance(
         long Period,
         long Used,
         long Held,
@@ -35,7 +37,7 @@ internal sealed partial class SqliteAccounting
             (long?)(policy.Gbp * Scale) - Cost - Reserved;
 
         internal string? Restriction(WeeklyBudget policy) =>
-            Ceiling(policy) ?? (AllowsNewWork(policy) ? null : BudgetQueries.HeldReason);
+            Ceiling(policy) ?? (AllowsNewWork(policy) ? null : BudgetPolicy.HeldReason);
 
         internal bool AllowsNewWork(WeeklyBudget policy) =>
             !(policy.OperatingTokens - Used - Held <= 0
@@ -69,9 +71,9 @@ internal sealed partial class SqliteAccounting
         }
     }
 
-    private static long Rate(decimal? value) => (long)(1000 * (value ?? 0));
+    internal static long Rate(decimal? value) => (long)(1000 * (value ?? 0));
 
-    private Balance ReadBalance(long period) =>
+    internal Balance ReadBalance(long period) =>
         writer.Usage.WeeklyCharges.ReadBalance(period).Select(r => new Balance(
             period,
             r.Used,
@@ -85,59 +87,7 @@ internal sealed partial class SqliteAccounting
             r.Breaches,
             r.Calls)).Single();
 
-    internal object Budget()
-    {
-        lock (writer.Sync)
-        {
-            if (Limits.Weekly is not { } policy)
-                return new { enabled = false };
-            Balance b = ReadBalance(Period());
-            return new
-            {
-                enabled = true,
-                scope = "installation",
-                resetAt = DateTimeOffset.FromUnixTimeSeconds(b.Period + Week),
-                requests = b.Calls,
-                recentRequests = writer.Usage.WeeklyCharges.ReadBudget(
-                                b.Period,
-                                clock.GetUtcNow().AddHours(-1).ToString("O")),
-                policy = policy.Operating ? "operating" : "strict",
-                operatingTokens = policy.OperatingTokens,
-                operatingGbp = policy.OperatingGbp,
-                operatingRemainingTokens = policy.OperatingTokens - b.Used - b.Held,
-                operatingRemainingGbp = b.Unpriced == 0
-                    ? policy.OperatingGbp - (b.Cost + b.Reserved) / (decimal)Scale : null,
-                overdrawnTokens = Math.Max(0, b.Used - (policy.OperatingTokens ?? b.Used)),
-                overdrawnGbp = Math.Max(
-                    0,
-                    (b.Cost / (decimal)Scale - policy.OperatingGbp) ?? 0),
-                held = HeldWork(),
-                tokens = policy.Tokens,
-                usedTokens = b.Used,
-                reservedTokens = b.Held,
-                remainingTokens = b.Tokens(policy),
-                gbp = policy.Gbp,
-                calculatedGbp = b.Unpriced == 0 ? b.Cost / (decimal?)Scale : null,
-                reservedGbp = b.Unpriced == 0 ? b.Reserved / (decimal?)Scale : null,
-                remainingGbp = b.Unpriced == 0 ? b.Money(policy) / (decimal)Scale : null,
-                uncertain = b.Unknown,
-                uncertainTokensHeld = b.UnknownTokens,
-                uncertainGbpHeld = b.Unpriced == 0 ? b.UnknownCost / (decimal?)Scale : null,
-                estimatedTokens = (long?)null,
-                restriction = b.Restriction(policy),
-                limits = new { Limits.Tools, Limits.Calls, Limits.Activities },
-            };
-        }
-    }
-
-    internal bool WeeklyAvailable()
-    {
-        lock (writer.Sync)
-            return Limits.Weekly is not { } policy
-                || ReadBalance(Period()).Restriction(policy) == null;
-    }
-
-    private (long Period, BudgetModel Model, OutputLimit Limit) Authorize(
+    internal (long Period, BudgetModel Model, OutputLimit Limit) Authorize(
         WeeklyBudget policy,
         string? provider,
         string? model,
@@ -162,22 +112,111 @@ internal sealed partial class SqliteAccounting
             throw new InvalidOperationException("weekly_budget_exhausted");
         return (b.Period, binding, output.Narrow(available, "weekly"));
     }
-
-    internal object VerifyUsage(string attempt, long input, long output) => writer.Write(
-        () =>
-        {
-            if (writer.Usage.WeeklyCharges.UpdateVerifyUsage(attempt, input, output) != 1)
-                throw new ApiError(409, "weekly_verification_conflict");
-            return new { attempt, input, output };
-        });
 }
 
-internal sealed partial class BudgetQueries
+internal sealed partial class BudgetPolicy
 {
     internal long WeeklyReset() => accounting.Period() + 604800;
-    internal bool WeeklyAvailable() => accounting.WeeklyAvailable();
-    internal object WeeklyUsage() => accounting.Budget();
+    internal bool WeeklyAvailable() => writer.Queries.Get<WeeklyAvailableQuery, bool>(
+        new WeeklyAvailableQuery()).Value;
+    internal object WeeklyUsage() => writer.Queries.Get<BudgetQuery, object>(
+        new BudgetQuery()).Value;
 
     internal object VerifyUsage(string attempt, long input, long output) =>
-        accounting.VerifyUsage(attempt, input, output);
+        writer.Commands.Send<VerifyUsageCommand, object>(
+            new VerifyUsageCommand(attempt, input, output)).Value;
+}
+
+internal sealed record BudgetQuery()
+    : IQuery<object>;
+
+internal sealed class BudgetHandler(
+    SqliteWriteContext writer,
+    TimeProvider clock,
+    SqliteAccounting ledger)
+    : QueryHandler<BudgetQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(BudgetQuery message)
+    {
+        lock (writer.Sync)
+        {
+            if (ledger.Limits.Weekly is not { } policy)
+                return new { enabled = false };
+            Balance b = ledger.ReadBalance(ledger.Period());
+            return new
+            {
+                enabled = true,
+                scope = "installation",
+                resetAt = DateTimeOffset.FromUnixTimeSeconds(b.Period + Week),
+                requests = b.Calls,
+                recentRequests = writer.Usage.WeeklyCharges.ReadBudget(
+                                b.Period,
+                                clock.GetUtcNow().AddHours(-1).ToString("O")),
+                policy = policy.Operating ? "operating" : "strict",
+                operatingTokens = policy.OperatingTokens,
+                operatingGbp = policy.OperatingGbp,
+                operatingRemainingTokens = policy.OperatingTokens - b.Used - b.Held,
+                operatingRemainingGbp = b.Unpriced == 0
+                    ? policy.OperatingGbp - (b.Cost + b.Reserved) / (decimal)Scale : null,
+                overdrawnTokens = Math.Max(0, b.Used - (policy.OperatingTokens ?? b.Used)),
+                overdrawnGbp = Math.Max(
+                    0,
+                    (b.Cost / (decimal)Scale - policy.OperatingGbp) ?? 0),
+                held = ledger.HeldWork(),
+                tokens = policy.Tokens,
+                usedTokens = b.Used,
+                reservedTokens = b.Held,
+                remainingTokens = b.Tokens(policy),
+                gbp = policy.Gbp,
+                calculatedGbp = b.Unpriced == 0 ? b.Cost / (decimal?)Scale : null,
+                reservedGbp = b.Unpriced == 0 ? b.Reserved / (decimal?)Scale : null,
+                remainingGbp = b.Unpriced == 0 ? b.Money(policy) / (decimal)Scale : null,
+                uncertain = b.Unknown,
+                uncertainTokensHeld = b.UnknownTokens,
+                uncertainGbpHeld = b.Unpriced == 0 ? b.UnknownCost / (decimal?)Scale : null,
+                estimatedTokens = (long?)null,
+                restriction = b.Restriction(policy),
+                limits = new { ledger.Limits.Tools, ledger.Limits.Calls, ledger.Limits.Activities },
+            };
+        }
+    }
+}
+
+internal sealed record WeeklyAvailableQuery()
+    : IQuery<bool>;
+
+internal sealed class WeeklyAvailableHandler(
+    SqliteWriteContext writer,
+    SqliteAccounting ledger)
+    : QueryHandler<WeeklyAvailableQuery, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(WeeklyAvailableQuery message)
+    {
+        lock (writer.Sync)
+            return ledger.Limits.Weekly is not { } policy
+                || ledger.ReadBalance(ledger.Period()).Restriction(policy) == null;
+    }
+}
+
+internal sealed record VerifyUsageCommand(
+    string Attempt,
+    long Input,
+    long Output)
+    : ICommand<object>;
+
+internal sealed class VerifyUsageHandler(SqliteWriteContext writer)
+    : CommandHandler<VerifyUsageCommand, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(VerifyUsageCommand message)
+    {
+        string attempt = message.Attempt;
+        long input = message.Input;
+        long output = message.Output;
+        if (writer.Usage.WeeklyCharges.UpdateVerifyUsage(attempt, input, output) != 1)
+            throw new ApiError(409, "weekly_verification_conflict");
+        return new { attempt, input, output };
+    }
 }

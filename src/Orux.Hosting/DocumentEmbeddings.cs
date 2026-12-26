@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Orux.Core;
@@ -7,14 +8,20 @@ namespace Orux.Hosting;
 
 internal sealed class DocumentEmbeddings : BackgroundService
 {
-    private readonly DocumentQueries store;
+    private readonly ICommandBus commands;
+    private readonly IQueryBus queries;
     private readonly Catalog catalog;
     private readonly HttpClient? client;
     internal string? Model { get; }
 
-    internal DocumentEmbeddings(DocumentQueries store, Catalog catalog, IConfiguration config)
+    internal DocumentEmbeddings(
+        ICommandBus commands,
+        IQueryBus queries,
+        Catalog catalog,
+        IConfiguration config)
     {
-        this.store = store;
+        this.commands = commands;
+        this.queries = queries;
         this.catalog = catalog;
         Model = config["ORUX_EMBEDDING_MODEL"];
         string? setting = config["ORUX_EMBEDDING_PORT"];
@@ -43,14 +50,16 @@ internal sealed class DocumentEmbeddings : BackgroundService
             return;
         while (!stoppingToken.IsCancellationRequested)
         {
-            EmbeddingJob? job = store.NextEmbedding(Protocol.Owner, Model);
+            EmbeddingJob? job = queries.Get<NextEmbeddingQuery, EmbeddingJob?>(
+                new NextEmbeddingQuery(Protocol.Owner, Model)).Value;
             if (job != null)
             {
                 float[]? vector = await Embed(job.Input, stoppingToken);
                 stoppingToken.ThrowIfCancellationRequested();
                 try
                 {
-                    store.FinishEmbedding(job, vector);
+                    _ = commands.Send<FinishEmbeddingCommand, int>(
+                        new FinishEmbeddingCommand(job, vector)).Value;
                 }
                 catch (SqliteException e) when (e.SqliteErrorCode == 13)
                 {

@@ -177,8 +177,8 @@ public sealed partial class Delegation : IDisposable
         StartAsync(db.Events, db.Tools, run, prompt, ct);
 
     internal async Task StartAsync(
-        EventCommands events,
-        ToolCommands tools,
+        EventIngressStore events,
+        SqliteToolOperations tools,
         string run,
         string prompt,
         CancellationToken ct)
@@ -221,7 +221,7 @@ public sealed partial class Delegation : IDisposable
         Poll(db.Events, db.Catalog.Secrets, run, id, ct);
 
     internal async Task Poll(
-        EventCommands events,
+        EventIngressStore events,
         ProtectedValues secrets,
         Run run,
         string id,
@@ -317,8 +317,8 @@ public sealed class StartDelegation : ModuleActivity<string, string>
         string input)
     {
         await context.GetRequiredService<Delegation>().StartAsync(
-            context.GetRequiredService<EventCommands>(),
-            context.GetRequiredService<ToolCommands>(),
+            context.GetRequiredService<EventIngressStore>(),
+            context.GetRequiredService<SqliteToolOperations>(),
             context.ExecutionRunId(),
             input,
             OperationTokens.Token(context));

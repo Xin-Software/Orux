@@ -1,25 +1,17 @@
+using static Orux.Persistence.Sqlite.MemoryRecallIndex;
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class MemoryQueries
+internal sealed partial class MemoryRecallIndex
 {
     internal sealed record Candidate(
         string Category,
         int Rank,
         BrainEvidence Source,
         object Content);
-
-    internal object Candidates(string query, DocumentMatches matches, int limit)
-    {
-        lock (writer.Sync)
-            return new
-            {
-                matches.SemanticComplete,
-                Items = FitEvidence(RankedEvidence(query, matches, limit), limit * 3),
-            };
-    }
 
     internal Candidate[] RankedEvidence(string query, DocumentMatches matches, int limit)
     {
@@ -71,5 +63,30 @@ internal sealed partial class MemoryQueries
             result.Add(candidate);
         }
         return result.ToArray();
+    }
+}
+
+internal sealed record CandidatesQuery(
+    string Query,
+    DocumentMatches Matches,
+    int Limit)
+    : IQuery<object>;
+
+internal sealed class CandidatesHandler(
+    SqliteWriteContext writer,
+    MemoryRecallIndex ledger)
+    : QueryHandler<CandidatesQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(CandidatesQuery message)
+    {
+        lock (writer.Sync)
+            return new
+            {
+                message.Matches.SemanticComplete,
+                Items = FitEvidence(
+                    ledger.RankedEvidence(message.Query, message.Matches, message.Limit),
+                    message.Limit * 3),
+            };
     }
 }

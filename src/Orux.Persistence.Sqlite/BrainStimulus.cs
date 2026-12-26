@@ -1,24 +1,25 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.AttentionCommands;
-using static Orux.Persistence.Sqlite.BeliefCommands;
+using static Orux.Persistence.Sqlite.ConversationAttention;
+using static Orux.Persistence.Sqlite.BeliefRevision;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.MemoryQueries;
-using static Orux.Persistence.Sqlite.RunCommands;
+using static Orux.Persistence.Sqlite.MemoryRecallIndex;
+using static Orux.Persistence.Sqlite.SqliteRunLifecycle;
 
 namespace Orux.Persistence.Sqlite;
 
 internal sealed class BrainStimulus(
     SqliteWriteContext writer,
-    AttentionCommands Attention,
+    ConversationAttention Attention,
     WorkflowCalls Calls,
-    DocumentQueries Documents,
-    MemoryQueries Memory,
-    Func<Commitments> getCommitments,
-    BeliefCommands Beliefs,
+    DocumentLibrary Documents,
+    MemoryRecallIndex Memory,
+    Func<PromiseLedger> getCommitments,
+    BeliefRevision Beliefs,
     PersonalLearning Personal)
 {
-    private Commitments Commitments => getCommitments();
+    private PromiseLedger PromiseLedger => getCommitments();
 
     private object? CurrentWork(BrainReceipt item)
     {
@@ -32,34 +33,6 @@ internal sealed class BrainStimulus(
                        .Select(row => new { runId = run, state = row.State, pending = row.Pending })
                            .SingleOrDefault();
     }
-
-    internal string ActivationView(BrainReceipt item)
-    {
-        lock (writer.Sync)
-            return Stimulus(item, null, []);
-    }
-
-    internal object? Attend(
-        BrainReceipt item,
-        int limit,
-        bool retain,
-        string? contextId,
-        string? objective) => writer.Write(
-            () =>
-        {
-            if (IsOperatorEvent(item.EventId) && !Attention.HasExplicitRoute(item.EventId))
-                Attention.PinSelection(
-                    item,
-                    contextId ?? throw new ApiError(422, "context_required"),
-                    objective);
-            if (writer.Conversation.FocusPins.UpdateAttend(
-                    retain ? item.RunId : null,
-                    item.EventId) == 0)
-                throw new ApiError(409, "context_changed");
-            if (!retain && IsOperatorEvent(item.EventId))
-                writer.Conversation.DialogueExclusions.InsertAttend(item.EventId);
-            return Attention.Attention(item, limit);
-        });
 
     internal string Stimulus(
         BrainReceipt next,
@@ -85,7 +58,7 @@ internal sealed class BrainStimulus(
                 origin = JsonSerializer.SerializeToElement(
                     Attention.Origin(WorkKey(next.EventId, next.Text), next.ConversationId),
                     JsonSerializerOptions.Web),
-                obligation = Commitments.ReviewDetails(next.EventId),
+                obligation = PromiseLedger.ReviewDetails(next.EventId),
                 currentWork = CurrentWork(next),
                 outstanding = IsOperatorEvent(next.EventId)
                     ? Calls.OutstandingWork(next.ConversationId) : null,
@@ -130,17 +103,6 @@ internal sealed class BrainStimulus(
             });
     }
 
-    internal string IntegrationStimulus(BrainReceipt item, int limit)
-    {
-        lock (writer.Sync)
-        {
-            var history =
-                writer.Brain.BrainInbox.IntegrationStimulus(item.ConversationId, limit)
-                    .Select(row => new { message = row.Message, reply = row.Reply });
-            return Stimulus(item, RecentTurns(history), []);
-        }
-    }
-
     internal (string, BrainEvidence[]) RecallStimulus(
         BrainReceipt item,
         string query,
@@ -169,22 +131,121 @@ internal sealed class BrainStimulus(
                 settings.RecallLimit,
                 evidenceOrder);
             BrainEvidence[] sources = selected.Select(c => c.Source).ToArray();
-            object? other = consult == null ? null : Attention.ContextHistory(consult);
+            object? other = consult
+                == null ? null : writer.Queries.Get<ContextHistoryQuery, HistoryPage>(
+                    new ContextHistoryQuery(
+                        consult,
+                        After: 0,
+                        Archive: false,
+                        PendingOnly: false,
+                        Current: null)).Value;
             string stimulus = Stimulus(
                 item,
-                retrieve ? null : Attention.Attention(item, settings.HistoryLimit),
+                retrieve ? null : writer.Queries.Get<AttentionQuery, object?>(
+                    new AttentionQuery(item, settings.HistoryLimit)).Value,
                 selected,
                 other,
                 matches.SemanticComplete);
             if (item.RunId != null && !retrieve)
-                writer.Write(
-                    () => writer.Conversation.FocusPins.UpdateRecallStimulus(
-                              retain ? item.RunId : null,
-                              item.EventId));
+                _ = writer.Commands.Send<RecallStimulusCommand, int>(
+            new RecallStimulusCommand(item, retain)).Value;
             Personal.RecordLearningReads(
                 item,
                 selected.Select(c => c.Content).OfType<StoredDocument>());
             return (Attention.WithDialogue(stimulus, selected, mode == GraphMode.Expand), sources);
         }
+    }
+}
+
+internal sealed record ActivationViewQuery(BrainReceipt Item)
+    : IQuery<string>;
+
+internal sealed class ActivationViewHandler(
+    SqliteWriteContext writer,
+    BrainStimulus ledger)
+    : QueryHandler<ActivationViewQuery, string>
+{
+    /// <inheritdoc />
+    protected override string Execute(ActivationViewQuery message)
+    {
+        BrainReceipt item = message.Item;
+        lock (writer.Sync)
+            return ledger.Stimulus(item, null, []);
+    }
+}
+
+internal sealed record AttendCommand(
+    BrainReceipt Item,
+    int Limit,
+    bool Retain,
+    string? ContextId,
+    string? Objective)
+    : ICommand<object?>;
+
+internal sealed class AttendHandler(
+    ConversationAttention Attention,
+    SqliteWriteContext writer)
+    : CommandHandler<AttendCommand, object?>
+{
+    /// <inheritdoc />
+    protected override object? Execute(AttendCommand message)
+    {
+        BrainReceipt item = message.Item;
+        if (IsOperatorEvent(item.EventId) && !writer.Queries.Get<HasExplicitRouteQuery, bool>(
+            new HasExplicitRouteQuery(item.EventId)).Value)
+            Attention.PinSelection(
+                item,
+                message.ContextId ?? throw new ApiError(422, "context_required"),
+                message.Objective);
+        if (writer.Conversation.FocusPins.UpdateAttend(
+                message.Retain ? item.RunId : null,
+                item.EventId) == 0)
+            throw new ApiError(409, "context_changed");
+        if (!message.Retain && IsOperatorEvent(item.EventId))
+            writer.Conversation.DialogueExclusions.InsertAttend(item.EventId);
+        return writer.Queries.Get<AttentionQuery, object?>(
+            new AttentionQuery(item, message.Limit)).Value;
+    }
+}
+
+internal sealed record IntegrationStimulusQuery(
+    BrainReceipt Item,
+    int Limit)
+    : IQuery<string>;
+
+internal sealed class IntegrationStimulusHandler(
+    SqliteWriteContext writer,
+    BrainStimulus ledger)
+    : QueryHandler<IntegrationStimulusQuery, string>
+{
+    /// <inheritdoc />
+    protected override string Execute(IntegrationStimulusQuery message)
+    {
+        lock (writer.Sync)
+        {
+            var history =
+                writer.Brain.BrainInbox.IntegrationStimulus(
+                    message.Item.ConversationId,
+                    message.Limit)
+                    .Select(row => new { message = row.Message, reply = row.Reply });
+            return ledger.Stimulus(message.Item, RecentTurns(history), []);
+        }
+    }
+}
+
+internal sealed record RecallStimulusCommand(
+    BrainReceipt Item,
+    bool Retain)
+    : ICommand<int>;
+
+internal sealed class RecallStimulusHandler(SqliteWriteContext writer)
+    : CommandHandler<RecallStimulusCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(RecallStimulusCommand message)
+    {
+        return writer.Conversation.FocusPins.UpdateRecallStimulus(
+                          message.Retain ? message.Item.RunId : null,
+                          message.Item.EventId);
     }
 }

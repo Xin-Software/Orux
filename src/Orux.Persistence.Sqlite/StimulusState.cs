@@ -1,6 +1,6 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class AttentionCommands
+internal sealed partial class ConversationAttention
 {
     // Only the scheduler owns a hold. A model may legitimately use any reason as a checkpoint.
     internal void InitializeStimulusState()

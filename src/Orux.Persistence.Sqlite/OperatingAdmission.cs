@@ -1,7 +1,8 @@
+using Orux.Application;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainConfiguration;
 using static Orux.Persistence.Sqlite.BrainPolicy;
-using static Orux.Persistence.Sqlite.RunCommands;
+using static Orux.Persistence.Sqlite.SqliteRunLifecycle;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -34,7 +35,7 @@ internal sealed partial class SqliteAccounting
         || (ReadBalance(Period()).Ceiling(policy) == null
             && (Admitted("discovery:" + item) || OpenForNewWork()));
 
-    private object HeldWork() => new
+    internal object HeldWork() => new
     {
         executions = writer.Usage.OperatingHolds.ReadHeldWork(),
         stimuli = writer.Brain.BrainInbox.ReadHeldWorkCount(),
@@ -42,7 +43,7 @@ internal sealed partial class SqliteAccounting
     };
 }
 
-internal sealed partial class BudgetQueries
+internal sealed partial class BudgetPolicy
 {
     internal const string HeldReason = "operating_allowance_exhausted";
 
@@ -52,8 +53,8 @@ internal sealed partial class BudgetQueries
             return;
         bool hold = !accounting.OpenForNewWork() && NeedsInference(config.Active.Version, []);
         if (writer.Brain.BrainInbox.ReadRefreshStimuli(hold) != null)
-            writer.Write(
-                () => writer.Brain.BrainInbox.UpdateRefreshStimuli(hold));
+            _ = writer.Commands.Send<RefreshStimuliCommand, int>(
+            new RefreshStimuliCommand(hold)).Value;
     }
 
     // Check active duplicates per authenticated grant before consuming its input allowance.
@@ -105,5 +106,19 @@ internal sealed partial class BudgetQueries
                     return true;
         }
         return false;
+    }
+}
+
+internal sealed record RefreshStimuliCommand(bool Hold)
+    : ICommand<int>;
+
+internal sealed class RefreshStimuliHandler(SqliteWriteContext writer)
+    : CommandHandler<RefreshStimuliCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(RefreshStimuliCommand message)
+    {
+        bool hold = message.Hold;
+        return writer.Brain.BrainInbox.UpdateRefreshStimuli(hold);
     }
 }

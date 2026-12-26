@@ -1,8 +1,10 @@
+using static Orux.Persistence.Sqlite.SqliteToolOperations;
+using Orux.Application;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class ToolCommands
+internal sealed partial class SqliteToolOperations
 {
     internal void InitializeCheckouts() =>
         writer.Write(
@@ -93,55 +95,18 @@ internal sealed partial class ToolCommands
         EnvironmentAccess access,
         int? exitCode,
         string? error) =>
-        writer.Write(
-            () =>
-        {
-            if (
-                writer.Dispatch.LocalCalls.ReadSettleProcess(run, call) == null
-            )
-                throw new InvalidOperationException("invalid_process_receipt");
-            return writer.Dispatch.ProcessResults.InsertSettleProcess(
-                       call,
-                       access.Environment,
-                       access.Workspace,
-                       AccessMode(access),
-                       exitCode,
-                       error);
-        });
+        _ = writer.Commands.Send<SettleProcessCommand, int>(
+            new SettleProcessCommand(run, call, access, exitCode, error)).Value;
 
     /// <summary>Lists the tool contracts available to the run.</summary>
-    public object AssignedContracts(string run)
-    {
-        lock (writer.Sync)
-        {
-            (string Run, string Block, string Visit)? block = Catalog.CurrentBlock.Value;
-            if (block?.Run != run)
-                return Array.Empty<object>();
-            WorkflowDesign? design = Catalog.DesignFor(
-                writer.Execution.Runs.GetVersionById(run) as string);
-            var contracts = new List<object>();
-            WorkflowRow? row = design?.Rows.SingleOrDefault(r => r.Id == block.Value.Block);
-            if (row == null)
-                return contracts;
-            foreach (string key in row.Tools ?? [])
-                if (Catalog.TryCallable(key, out CallableWorkflow? callable))
-                {
-                    DemandResource(run, "workflow", callable.Name);
-                    contracts.Add(
-                        new
-                        {
-                            callable.Name,
-                            callable.Description,
-                            input = row.CallableParameters(key, callable.Input),
-                            callable.Outcomes,
-                        });
-                }
-            return contracts;
-        }
-    }
+    public object AssignedContracts(string run) =>
+        writer.Queries.Get<AssignedContractsQuery, object>(
+            new AssignedContractsQuery(run)).Value;
 
     /// <summary>Resolves the environment and access for a run.</summary>
-    public EnvironmentAccess SelectedEnvironment(string run) => ResolveEnvironment(run, true);
+    public EnvironmentAccess SelectedEnvironment(string run) =>
+        writer.Commands.Send<SelectEnvironmentCommand, EnvironmentAccess>(
+            new SelectEnvironmentCommand(run)).Value;
 
     private bool CanWriteProject(string run, EnvironmentPolicy policy)
     {
@@ -162,7 +127,7 @@ internal sealed partial class ToolCommands
         }
     }
 
-    private static string AccessMode(EnvironmentAccess access)
+    internal static string AccessMode(EnvironmentAccess access)
     {
         if (access.Environment is ":host" or ":sandbox")
             return "write";
@@ -171,7 +136,7 @@ internal sealed partial class ToolCommands
         return access.Write ? "write" : "read";
     }
 
-    private EnvironmentAccess ResolveEnvironment(string run, bool record)
+    internal EnvironmentAccess ResolveEnvironment(string run, bool record)
     {
         lock (writer.Sync)
         {
@@ -183,17 +148,21 @@ internal sealed partial class ToolCommands
             if (row.Id == null || checkouts.Status(root) is not { Held: true } status)
                 throw new InvalidOperationException("environment_checkout_required");
             if (row.Id is ":host" or ":sandbox")
-                return Profiles.ProfileAccess(run, row, status, record);
+            {
+                EnvironmentAccess access = Profiles.ProfileAccess(run, row, status);
+                if (record)
+                    WriteResolution(run, new("environment", row.Id, 1, row.Revision, row.Id[1..]));
+                return access;
+            }
             Resource? resource = Catalog.Access.Find("environment", row.Id);
             if (
                 resource?.Revision != row.Revision
                 || resource.Capabilities is not EnvironmentPolicy policy
             )
                 throw new InvalidOperationException("environment_revision_changed");
+            DemandResource(run, resource.Type, resource.Id);
             if (record)
-                RecordResource(run, resource);
-            else
-                DemandResource(run, resource.Type, resource.Id);
+                WriteResolution(run, resource);
             bool write = CanWriteProject(run, policy);
             return new(
                 row.Session,
@@ -208,4 +177,85 @@ internal sealed partial class ToolCommands
             };
         }
     }
+}
+
+internal sealed record SettleProcessCommand(
+    string Run,
+    string Call,
+    EnvironmentAccess Access,
+    int? ExitCode,
+    string? Error)
+    : ICommand<int>;
+
+internal sealed class SettleProcessHandler(SqliteWriteContext writer)
+    : CommandHandler<SettleProcessCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(SettleProcessCommand message)
+    {
+        EnvironmentAccess access = message.Access;
+        if (
+            writer.Dispatch.LocalCalls.ReadSettleProcess(message.Run, message.Call) == null
+        )
+            throw new InvalidOperationException("invalid_process_receipt");
+        return writer.Dispatch.ProcessResults.InsertSettleProcess(
+                   message.Call,
+                   access.Environment,
+                   access.Workspace,
+                   AccessMode(access),
+                   message.ExitCode,
+                   message.Error);
+    }
+}
+
+internal sealed record AssignedContractsQuery(string Run)
+    : IQuery<object>;
+
+internal sealed class AssignedContractsHandler(
+    SqliteWriteContext writer,
+    Catalog Catalog,
+    SqliteToolOperations ledger)
+    : QueryHandler<AssignedContractsQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(AssignedContractsQuery message)
+    {
+        string run = message.Run;
+        lock (writer.Sync)
+        {
+            (string Run, string Block, string Visit)? block = Catalog.CurrentBlock.Value;
+            if (block?.Run != run)
+                return Array.Empty<object>();
+            WorkflowDesign? design = Catalog.DesignFor(
+                writer.Execution.Runs.GetVersionById(run) as string);
+            var contracts = new List<object>();
+            WorkflowRow? row = design?.Rows.SingleOrDefault(r => r.Id == block.Value.Block);
+            if (row == null)
+                return contracts;
+            foreach (string key in row.Tools ?? [])
+                if (Catalog.TryCallable(key, out CallableWorkflow? callable))
+                {
+                    ledger.DemandResource(run, "workflow", callable.Name);
+                    contracts.Add(
+                        new
+                        {
+                            callable.Name,
+                            callable.Description,
+                            input = row.CallableParameters(key, callable.Input),
+                            callable.Outcomes,
+                        });
+                }
+            return contracts;
+        }
+    }
+}
+
+internal sealed record SelectEnvironmentCommand(string Run) : ICommand<EnvironmentAccess>;
+
+internal sealed class SelectEnvironmentHandler(SqliteToolOperations tools)
+    : CommandHandler<SelectEnvironmentCommand, EnvironmentAccess>
+{
+    /// <inheritdoc />
+    protected override EnvironmentAccess Execute(SelectEnvironmentCommand message) =>
+        tools.ResolveEnvironment(message.Run, record: true);
 }

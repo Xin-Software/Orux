@@ -211,7 +211,8 @@ index++)
         var seen = new HashSet<string>();
         do
         {
-            JsonElement page = JsonSerializer.SerializeToElement(store.Budget.Charges(cursor));
+            JsonElement page = JsonSerializer.SerializeToElement(
+                store.Queries.Get<ChargesQuery, object>(new ChargesQuery(cursor)).Value);
             foreach (JsonElement charge in page.GetProperty("items").EnumerateArray())
                 Assert.True(seen.Add(charge.GetProperty("attempt").GetString()!));
             cursor = page.GetProperty("cursor").GetString();

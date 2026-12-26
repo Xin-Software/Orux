@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -45,9 +46,13 @@ public sealed class AgentStimulus : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        ActivationQueries brain = context.GetRequiredService<ActivationQueries>();
-        (BrainReceipt item, _, bool external) = brain.Activation(context.ExecutionRunId());
-        string kind = external ? "integration" : brain.StimulusKind(item);
+        IQueryBus queries = context.GetRequiredService<IQueryBus>();
+        (BrainReceipt item, _, bool external) = queries.Get<
+            ActivationQuery,
+            (BrainReceipt Item, BrainSettings Settings, bool External)>(
+                new ActivationQuery(context.ExecutionRunId())).Value;
+        string kind = external ? "integration" : queries.Get<StimulusKindQuery, string>(
+            new StimulusKindQuery(item)).Value;
         string evidence = kind switch
         {
             "operator" => DecisionContracts.Conversation(input),
@@ -76,9 +81,14 @@ public sealed class ValidateJudgement : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        ActivationQueries brain = context.GetRequiredService<ActivationQueries>();
-        BrainReceipt item = brain.Activation(context.ExecutionRunId()).Item;
-        return DecisionContracts.Judgement(input, brain.HasObservation(item));
+        IQueryBus queries = context.GetRequiredService<IQueryBus>();
+        BrainReceipt item =
+            queries.Get<
+                ActivationQuery,
+                (BrainReceipt Item, BrainSettings Settings, bool External)>(
+                    new ActivationQuery(context.ExecutionRunId())).Value.Item;
+        return DecisionContracts.Judgement(input, queries.Get<HasObservationQuery, bool>(
+            new HasObservationQuery(item)).Value);
     }
 }
 
@@ -90,9 +100,13 @@ public sealed class RouteExperiment : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        ActivationQueries brain = context.GetRequiredService<ActivationQueries>();
-        BrainReceipt item = brain.Activation(context.ExecutionRunId()).Item;
-        if (context.GetRequiredService<ExperimentCommands>().ExperimentReference(item)
+        IQueryBus queries = context.GetRequiredService<IQueryBus>();
+        BrainReceipt item =
+            queries.Get<
+                ActivationQuery,
+                (BrainReceipt Item, BrainSettings Settings, bool External)>(
+                    new ActivationQuery(context.ExecutionRunId())).Value.Item;
+        if (queries.Get<ExperimentReferenceQuery, string?>(new ExperimentReferenceQuery(item)).Value
             is not string reference)
             return ValueTask.FromResult((input, "ordinary"));
         string evidence = JsonSerializer.Serialize(
@@ -101,7 +115,7 @@ public sealed class RouteExperiment : ModuleActivity<string, string>
                 stage = "prediction",
                 source = "discovery",
                 eventId = reference,
-                obligation = context.GetRequiredService<Commitments>().ReviewDetails(reference),
+                obligation = context.GetRequiredService<PromiseLedger>().ReviewDetails(reference),
             });
         return ValueTask.FromResult((evidence, "review"));
     }

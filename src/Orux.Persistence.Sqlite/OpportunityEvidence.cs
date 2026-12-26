@@ -1,12 +1,14 @@
+using static Orux.Persistence.Sqlite.DiscoveryCycle;
+using Orux.Application;
 using System.Text.Json.Nodes;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainInbox;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class DiscoveryCommands
+internal sealed partial class DiscoveryCycle
 {
-    private sealed record OpportunityCue(
+    internal sealed record OpportunityCue(
         string Origin,
         string Reason,
         string? Review,
@@ -28,7 +30,7 @@ internal sealed partial class DiscoveryCommands
 
     // The current event owns admission and spending. Earlier cues supply context only.
     // Never grant access to an older transcript or tool invocation through a cue.
-    private void AttachOpportunities(string id, string run) =>
+    internal void AttachOpportunities(string id, string run) =>
         writer.Discovery.DiscoveryCues.InsertAttachOpportunities(id, run);
 
     private object PriorOpportunities(string id) =>
@@ -36,7 +38,7 @@ internal sealed partial class DiscoveryCommands
             .Select(r => new OpportunityCue(r.Origin, r.Reason, r.Reply, r.Focus))
                 .ToList().Select(CueEvidence).ToArray();
 
-    private object CueEvidence(OpportunityCue cue) => new
+    internal object CueEvidence(OpportunityCue cue) => new
     {
         cue.Origin,
         cue.Subject,
@@ -44,27 +46,6 @@ internal sealed partial class DiscoveryCommands
         cue.Review,
         effort = Effort.ExperienceEffort(cue.Origin),
     };
-
-    internal object? Opportunities(BrainReceipt item) => writer.Write<object?>(
-        () =>
-        {
-            if (!AgentIntake() || !IsOperatorEvent(item.EventId) || !Effort.CanCompareEffort(item))
-                return null;
-            List<OpportunityCue> cues =
-                writer.Discovery.OpportunityCues.Opportunities()
-                    .Select(r => new OpportunityCue(r.Origin, r.Reason, r.Reply, r.Focus)).ToList();
-            foreach (OpportunityCue cue in cues)
-                writer.Discovery.OpportunityCues.UpdateOpportunities(item.RunId, cue.Origin);
-            return new
-            {
-                intake = "agent",
-                pending = cues.Select(CueEvidence).ToArray(),
-                recentInvestigations = InvestigationCosts(),
-                deferred =
-                    writer.Discovery.DiscoveryItems.Opportunities()
-                        .Select(r => new { opportunity = r.Key, motivation = r.Reply }).ToList(),
-            };
-        });
 
     internal object InvestigationCosts() =>
         writer.Discovery.DiscoveryItems.InvestigationCosts().Select(r => new
@@ -85,5 +66,38 @@ internal sealed partial class DiscoveryCommands
             throw new ApiError(422, "invalid_assessment");
         if (decision != "discover")
             request["priority"] = "dormant";
+    }
+}
+
+internal sealed record OpportunitiesCommand(BrainReceipt Item)
+    : ICommand<object?>;
+
+internal sealed class OpportunitiesHandler(
+    EffortHistory Effort,
+    SqliteWriteContext writer,
+    DiscoveryCycle ledger)
+    : CommandHandler<OpportunitiesCommand, object?>
+{
+    /// <inheritdoc />
+    protected override object? Execute(OpportunitiesCommand message)
+    {
+        BrainReceipt item = message.Item;
+        if (!ledger.AgentIntake() || !IsOperatorEvent(
+            item.EventId) || !Effort.CanCompareEffort(item))
+            return null;
+        List<OpportunityCue> cues =
+            writer.Discovery.OpportunityCues.Opportunities()
+                .Select(r => new OpportunityCue(r.Origin, r.Reason, r.Reply, r.Focus)).ToList();
+        foreach (OpportunityCue cue in cues)
+            writer.Discovery.OpportunityCues.UpdateOpportunities(item.RunId, cue.Origin);
+        return new
+        {
+            intake = "agent",
+            pending = cues.Select(ledger.CueEvidence).ToArray(),
+            recentInvestigations = ledger.InvestigationCosts(),
+            deferred =
+                writer.Discovery.DiscoveryItems.Opportunities()
+                    .Select(r => new { opportunity = r.Key, motivation = r.Reply }).ToList(),
+        };
     }
 }

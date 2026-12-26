@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -6,11 +7,9 @@ using System.Text.Json.Nodes;
 namespace Orux.Hosting;
 
 internal sealed class ExperienceRecords(
-    DiscoveryCommands discovery,
-    EffortQueries effortQueries,
-    EvidenceQueries evidence,
-    ExperimentCommands experiments,
-    MemoryQueries memories)
+    ICommandBus commands,
+    IQueryBus queries,
+    MemoryRecallIndex memories)
 {
     internal void AddExperience(
         JsonObject view,
@@ -18,7 +17,8 @@ internal sealed class ExperienceRecords(
         string situation,
         BrainSettings settings)
     {
-        if (discovery.Opportunities(item) is { } evidence)
+        if (commands.Send<OpportunitiesCommand, object?>(
+            new OpportunitiesCommand(item)).Value is { } evidence)
             view["opportunities"] = JsonSerializer.SerializeToNode(
                 evidence,
                 JsonSerializerOptions.Web);
@@ -31,7 +31,8 @@ internal sealed class ExperienceRecords(
 
     internal void AddPredictions(JsonObject view, BrainReceipt item, string? subject)
     {
-        object[] pending = experiments.ActivePredictions(item, subject);
+        object[] pending = queries.Get<ActivePredictionsQuery, object[]>(
+            new ActivePredictionsQuery(item, subject)).Value;
         int available = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes)
             - Capacity.SerializedSize(view) - 32;
         var predictions = new JsonArray();
@@ -47,7 +48,8 @@ internal sealed class ExperienceRecords(
 
     internal string Investigate(BrainReceipt item, JsonObject request)
     {
-        JsonObject page = RecordJson.Object(RecordJson.Encode(evidence.Investigate(item, request)));
+        JsonObject page = RecordJson.Object(RecordJson.Encode(queries.Get<InvestigateQuery, object>(
+            new InvestigateQuery(item, request)).Value));
         string? excerpt = (string?)page["excerpt"];
         if (page["tools"] is JsonArray tools)
             excerpt = string.Join(' ', tools.Reverse().Select(tool => (string?)tool?["excerpt"]));
@@ -62,7 +64,8 @@ internal sealed class ExperienceRecords(
         string situation,
         bool compact = false)
     {
-        object? sample = effortQueries.ComparableEffort(item, situation, compact: compact);
+        object? sample = queries.Get<ComparableEffortQuery, object?>(
+            new ComparableEffortQuery(item, situation, Compact: compact, Search: false)).Value;
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
         if (sample != null && Capacity.SerializedSize(view)
             + Capacity.SerializedSize(sample) + 32 <= limit)
@@ -75,7 +78,8 @@ internal sealed class ExperienceRecords(
     {
         if (view["reminders"] == null)
             return;
-        object[] samples = effortQueries.ProcedureEffort(item);
+        object[] samples = queries.Get<ProcedureEffortQuery, object[]>(
+            new ProcedureEffortQuery(item)).Value;
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
         if (samples.Length > 0 && Capacity.SerializedSize(view)
             + Capacity.SerializedSize(samples) + 32 <= limit)
@@ -88,7 +92,7 @@ internal sealed class ExperienceRecords(
     {
         int available = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes)
             - Capacity.SerializedSize(view);
-        List<MemoryQueries.Reminder> reminders = memories.Reminders(item, situation, available);
+        List<MemoryRecallIndex.Reminder> reminders = memories.Reminders(item, situation, available);
         if (reminders.Count != 0)
             view["reminders"] = JsonSerializer.SerializeToNode(
                 reminders,

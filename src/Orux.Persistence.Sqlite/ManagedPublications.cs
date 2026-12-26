@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 
@@ -6,8 +7,8 @@ namespace Orux.Persistence.Sqlite;
 internal sealed partial class SqliteWorkflowDefinitions
 {
     public void DiscardUnpublished() =>
-        writer.Write(
-            () => writer.Workflow.PendingPublications.DeleteDiscardUnpublished());
+        _ = writer.Commands.Send<DiscardUnpublishedCommand, int>(
+            new DiscardUnpublishedCommand()).Value;
 
     public WorkflowDraft Publish(
         DefinitionFile file,
@@ -19,27 +20,25 @@ internal sealed partial class SqliteWorkflowDefinitions
         // process exit between replacement and the transaction that publishes the revision.
         lock (writer.Sync)
         {
-            writer.Write(() => StagePublication(file, draft, publication));
+            _ = writer.Commands.Send<StageWorkflowPublicationCommand, int>(
+            new StageWorkflowPublicationCommand(file, draft, publication)).Value;
             try
             {
                 replace();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                writer.Write(() => ClearPublication(file.Id));
+                _ = writer.Commands.Send<DiscardStagedPublicationCommand, int>(
+            new DiscardStagedPublicationCommand(file)).Value;
                 throw;
             }
             // Replacement succeeded. The staged journal can finish the audit on restart.
-            return writer.WriteRecoverable(
-                () =>
-                {
-                    writer.Workflow.WriteDefinition(file, true);
-                    return CompletePublication(file)!;
-                });
+            return writer.Commands.Send<FinishWorkflowPublicationCommand, WorkflowDraft>(
+            new FinishWorkflowPublicationCommand(file)).Value;
         }
     }
 
-    private int StagePublication(
+    internal int StagePublication(
         DefinitionFile file,
         WorkflowDraft draft,
         ManagedPublication publication)
@@ -57,10 +56,10 @@ internal sealed partial class SqliteWorkflowDefinitions
                    DateTimeOffset.UtcNow.ToString("O"));
     }
 
-    private int ClearPublication(string id) =>
+    internal int ClearPublication(string id) =>
         writer.Workflow.PendingPublications.DeleteClearPublication(id);
 
-    private WorkflowDraft? CompletePublication(DefinitionFile file)
+    internal WorkflowDraft? CompletePublication(DefinitionFile file)
     {
         WorkflowDraft? pending = writer.Workflow.PendingPublications.CompletePublication(
                                 file.Id,
@@ -78,19 +77,19 @@ JsonSerializer.Deserialize<JsonElement>(r.Design))).SingleOrDefault();
     }
 }
 
-internal sealed class PublicationQueries(
+internal sealed class PublicationPolicy(
     SqliteWriteContext writer,
-    GrantCommands Access,
+    GrantAuthority Access,
     Catalog Catalog,
-    ProcedureCommands Procedures)
+    ProcedureAuthority Procedures)
 {
     internal void CheckPublication(ManagedPublication publication, DefinitionFile file)
     {
         string id = file.Id;
         bool create = publication.Create;
-        Access.CheckGrant(
+        Access.AuthorizeAndAudit(
             publication.Author,
-            create ? ProcedureCommands.CreateOperation : ProcedureCommands.ReviseOperation,
+            create ? ProcedureAuthority.CreateOperation : ProcedureAuthority.ReviseOperation,
             id);
         if (create && (publication.BrainRun == null || !Procedures.Vacant(id)))
             throw new ApiError(409, "workflow_changed");
@@ -98,7 +97,8 @@ internal sealed class PublicationQueries(
             throw new ApiError(403, "forbidden");
         if (publication.BrainRun is not { } run)
             return;
-        if (Procedures.ProcedureGrant(run, id, create) != publication.Author)
+        if (writer.Queries.Get<ProcedureGrantQuery, string>(
+            new ProcedureGrantQuery(run, id, create)).Value != publication.Author)
             throw new ApiError(403, "forbidden");
         Procedures.StageProcedure(run, publication.Author, file);
     }
@@ -122,4 +122,78 @@ internal sealed class PublicationQueries(
                     after = Catalog.DesignFor(version),
                 }).SingleOrDefault() ?? throw new ApiError(404, "unknown_publication");
     }
+}
+
+internal sealed record DiscardUnpublishedCommand()
+    : ICommand<int>;
+
+internal sealed class DiscardUnpublishedHandler(SqliteWriteContext writer)
+    : CommandHandler<DiscardUnpublishedCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(DiscardUnpublishedCommand message)
+    {
+        return writer.Workflow.PendingPublications.DeleteDiscardUnpublished();
+    }
+}
+
+internal sealed record DiscardStagedPublicationCommand(
+    DefinitionFile File)
+    : ICommand<int>;
+
+internal sealed class DiscardStagedPublicationHandler(
+    SqliteWorkflowDefinitions ledger)
+    : CommandHandler<DiscardStagedPublicationCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(DiscardStagedPublicationCommand message)
+    {
+        DefinitionFile file = message.File;
+        return ledger.ClearPublication(file.Id);
+    }
+}
+
+internal sealed record FinishWorkflowPublicationCommand(
+    DefinitionFile File)
+    : ICommand<WorkflowDraft>, IRecoverableCommand;
+
+internal sealed class FinishWorkflowPublicationHandler(
+    SqliteWriteContext writer,
+    SqliteWorkflowDefinitions ledger)
+    : CommandHandler<FinishWorkflowPublicationCommand, WorkflowDraft>
+{
+    /// <inheritdoc />
+    protected override WorkflowDraft Execute(FinishWorkflowPublicationCommand message)
+    {
+        DefinitionFile file = message.File;
+        writer.Workflow.WriteDefinition(file, true);
+        return ledger.CompletePublication(file)!;
+    }
+}
+
+internal sealed record StageWorkflowPublicationCommand(
+    DefinitionFile File,
+    WorkflowDraft Draft,
+    ManagedPublication Publication)
+    : ICommand<int>;
+
+internal sealed class StageWorkflowPublicationHandler(
+    SqliteWorkflowDefinitions ledger)
+    : CommandHandler<StageWorkflowPublicationCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(StageWorkflowPublicationCommand message)
+    {
+        return ledger.StagePublication(message.File, message.Draft, message.Publication);
+    }
+}
+
+internal sealed record ComparePublicationQuery(JsonElement Data) : IQuery<object>;
+
+internal sealed class ComparePublicationHandler(
+    PublicationPolicy ledger) : QueryHandler<ComparePublicationQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(ComparePublicationQuery request) =>
+        ledger.ComparePublication(request.Data);
 }

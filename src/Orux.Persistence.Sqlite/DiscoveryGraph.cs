@@ -1,12 +1,14 @@
+using static Orux.Persistence.Sqlite.DiscoveryCycle;
+using Orux.Application;
 using System.Text.Json.Nodes;
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.AttentionCommands;
-using static Orux.Persistence.Sqlite.MemoryQueries;
+using static Orux.Persistence.Sqlite.ConversationAttention;
+using static Orux.Persistence.Sqlite.MemoryRecallIndex;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class DiscoveryCommands
+internal sealed partial class DiscoveryCycle
 {
     private bool ReviewRelationship(string origin) =>
         writer.Conversation.DialogueTurns.ReadReviewRelationship(origin)
@@ -20,7 +22,7 @@ internal sealed partial class DiscoveryCommands
     internal sealed record LinkTurn(long Seq, string Event, string Message, string? Reply);
 
     // A background run can inspect only this slice of the originating operator route.
-    private List<LinkTurn> LinkTurns(BrainReceipt item)
+    internal List<LinkTurn> LinkTurns(BrainReceipt item)
     {
         if (!IsDiscovery(item.EventId))
             throw new ApiError(403, "discovery_required");
@@ -51,51 +53,11 @@ internal sealed partial class DiscoveryCommands
         return turns.FirstOrDefault()?.Seq == scope.Seq ? turns : [];
     }
 
-    internal object? LinkView(BrainReceipt item)
-    {
-        lock (writer.Sync)
-        {
-            List<LinkTurn> turns = LinkTurns(item);
-            if (turns.Count < 2)
-                return null;
-            var edges = new List<Relationship>();
-            var history = new List<LinkReview>();
-            foreach (LinkTurn newer in turns)
-                foreach (LinkTurn older in turns.Where(t => t.Seq < newer.Seq))
-                {
-                    edges.AddRange(PairLinks(newer, older));
-                    history.AddRange(Memory.RecentReviews(newer, older, turns));
-                }
-            IEnumerable<LinkTurn> ordered = turns.OrderBy(t => t.Seq);
-            object? block = Conversation.DiscoveryBlock(item);
-            return new { turns = ordered, edges, history, block };
-        }
-    }
-
-    private List<Relationship> PairLinks(LinkTurn newer, LinkTurn older) =>
+    internal List<Relationship> PairLinks(LinkTurn newer, LinkTurn older) =>
         writer.Relationship.ExchangeLinks.PairLinks(newer.Seq, older.Seq)
             .Select(r => new Relationship(newer.Event, r.Kind, older.Event, r.Origin)).ToList();
 
-    internal object Relate(
-        BrainReceipt item,
-        JsonObject request,
-        bool assessed = false) => writer.Write<object>(
-            () =>
-        {
-            List<LinkTurn> turns = LinkTurns(item);
-            LinkTurn? newer = turns.Find(t => t.Event == (string?)request["newer"]);
-            LinkTurn? older = turns.Find(t => t.Event == (string?)request["older"]);
-            if (newer == null || older == null || newer.Seq <= older.Seq)
-                throw new ApiError(422, "invalid_relationship");
-            string kind = (string?)request["kind"] ?? "";
-            string previous = (string?)request["previous"] ?? "";
-            if (kind != "none" && !RelationshipKind(kind))
-                throw new ApiError(422, "invalid_relationship");
-            LinkAssessment? review = assessed ? Memory.Assessment(request, turns) : null;
-            return ChangeLink(item, newer, older, previous, kind, review);
-        });
-
-    private object ChangeLink(
+    internal object ChangeLink(
         BrainReceipt item,
         LinkTurn newer,
         LinkTurn older,
@@ -130,5 +92,68 @@ internal sealed partial class DiscoveryCommands
         if (review != null)
             Memory.SaveAssessment(item.Text, a, b, review);
         return new { recorded = kind, revision = Memory.LatestReview(a, b), replay = false };
+    }
+}
+
+internal sealed record LinkViewQuery(BrainReceipt Item)
+    : IQuery<object?>;
+
+internal sealed class LinkViewHandler(
+    SqliteWriteContext writer,
+    MemoryRecallIndex Memory,
+    SqliteConversation Conversation,
+    DiscoveryCycle ledger)
+    : QueryHandler<LinkViewQuery, object?>
+{
+    /// <inheritdoc />
+    protected override object? Execute(LinkViewQuery message)
+    {
+        BrainReceipt item = message.Item;
+        lock (writer.Sync)
+        {
+            List<LinkTurn> turns = ledger.LinkTurns(item);
+            if (turns.Count < 2)
+                return null;
+            var edges = new List<Relationship>();
+            var history = new List<LinkReview>();
+            foreach (LinkTurn newer in turns)
+                foreach (LinkTurn older in turns.Where(t => t.Seq < newer.Seq))
+                {
+                    edges.AddRange(ledger.PairLinks(newer, older));
+                    history.AddRange(Memory.RecentReviews(newer, older, turns));
+                }
+            IEnumerable<LinkTurn> ordered = turns.OrderBy(t => t.Seq);
+            object? block = Conversation.DiscoveryBlock(item);
+            return new { turns = ordered, edges, history, block };
+        }
+    }
+}
+
+internal sealed record RelateCommand(
+    BrainReceipt Item,
+    JsonObject Request,
+    bool Assessed)
+    : ICommand<object>;
+
+internal sealed class RelateHandler(
+    MemoryRecallIndex Memory,
+    DiscoveryCycle ledger)
+    : CommandHandler<RelateCommand, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(RelateCommand message)
+    {
+        JsonObject request = message.Request;
+        List<LinkTurn> turns = ledger.LinkTurns(message.Item);
+        LinkTurn? newer = turns.Find(t => t.Event == (string?)request["newer"]);
+        LinkTurn? older = turns.Find(t => t.Event == (string?)request["older"]);
+        if (newer == null || older == null || newer.Seq <= older.Seq)
+            throw new ApiError(422, "invalid_relationship");
+        string kind = (string?)request["kind"] ?? "";
+        string previous = (string?)request["previous"] ?? "";
+        if (kind != "none" && !RelationshipKind(kind))
+            throw new ApiError(422, "invalid_relationship");
+        LinkAssessment? review = message.Assessed ? Memory.Assessment(request, turns) : null;
+        return ledger.ChangeLink(message.Item, newer, older, previous, kind, review);
     }
 }

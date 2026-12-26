@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class AttentionCommands
+internal sealed partial class ConversationAttention
 {
     internal void RecordDialogue(BrainReceipt item, string version)
     {

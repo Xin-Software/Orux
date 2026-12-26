@@ -64,11 +64,11 @@ public sealed class StimulusTests : IDisposable
                 """
                 UPDATE brain_inbox SET state='queued',attempts=1,reason=$value;
                 """,
-                BudgetQueries.HeldReason);
+                BudgetPolicy.HeldReason);
         }
         using SqliteDatabase reopened = new(Path);
         Assert.Equal("task", Query(BrainInbox.NextQueuedEvent));
-        Assert.Equal(BudgetQueries.HeldReason, Query("SELECT reason FROM brain_inbox"));
+        Assert.Equal(BudgetPolicy.HeldReason, Query("SELECT reason FROM brain_inbox"));
         Query("UPDATE brain_inbox SET operating_held=1,reason='continue'");
         Assert.Null(Query(BrainInbox.NextQueuedEvent));
     }
@@ -141,7 +141,8 @@ i++)
             Query("UPDATE brain_inbox SET state='handled' WHERE state='running'");
         }
         JsonElement groups =
-            JsonSerializer.SerializeToElement(resumed.Discovery.FindAssessments("Build"));
+            JsonSerializer.SerializeToElement(resumed.Queries.Get<FindAssessmentsQuery, object>(
+                new FindAssessmentsQuery("Build")).Value);
         JsonElement group = Assert.Single(groups.EnumerateArray());
         Assert.Equal(2, group.GetProperty("origins").GetInt32());
         Assert.Equal("dormant", group.GetProperty("priority").GetString());
@@ -172,7 +173,8 @@ i++)
         store.Attention.CheckOperatingLease(run);
         Assert.Equal(0L, Query("SELECT count(*) FROM active_admissions"));
         Assert.Equal(1L, Query("SELECT count(*) FROM operating_admissions"));
-        object progress = store.Brain.Resources.ObjectiveProgress(task with { RunId = run });
+        object progress = store.Queries.Get<ObjectiveProgressQuery, object>(
+            new ObjectiveProgressQuery(task with { RunId = run })).Value;
         JsonElement view = JsonSerializer.SerializeToElement(progress);
         Assert.Equal(1, view.GetProperty("cumulative").GetProperty("activations").GetInt32());
     }
@@ -188,10 +190,12 @@ i++)
             INSERT INTO working_memory
             SELECT 's'||n,'project',1,'detailed',2,datetime('now'),n,'' FROM turns;
             """);
-        JsonElement view = JsonSerializer.SerializeToElement(store.Attention.AttentionCues("s1"));
+        JsonElement view = JsonSerializer.SerializeToElement(
+            store.Queries.Get<AttentionCuesQuery, object>(new AttentionCuesQuery("s1")).Value);
         Assert.Equal("s1", view.GetProperty("contexts")[0].GetProperty("id").GetString());
         Assert.Equal("s2", view.GetProperty("older")[0].GetProperty("id").GetString());
-        Assert.Equal(15L, store.Attention.SubjectCount());
+        Assert.Equal(15L, store.Queries.Get<SubjectCountQuery, long>(
+            new SubjectCountQuery()).Value);
     }
 
     /// <summary>Removes older turns before current tool batches.</summary>

@@ -1,8 +1,9 @@
+using Orux.Application;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class SessionCommands
+internal sealed partial class SqliteSessions
 {
     // The nearest explicit session owns resource selection. Invocation ancestry,
     // cancellation, scope and accounting always use the original execution tree.
@@ -11,11 +12,9 @@ internal sealed partial class SessionCommands
         ?? Calls.TraceParent(run).Root;
 
     /// <summary>Gets the directory that the parent delegated.</summary>
-    public string? WorkspaceDirectory(string run)
-    {
-        lock (writer.Sync)
-            return writer.Session.ChildSessions.ReadWorkspaceDirectory(SessionRun(run)) as string;
-    }
+    public string? WorkspaceDirectory(string run) =>
+        writer.Queries.Get<WorkspaceDirectoryQuery, string?>(
+            new WorkspaceDirectoryQuery(run)).Value;
 
     internal bool DelegatedReadOnly(string run) =>
         writer.Session.ChildSessions.ReadDelegatedReadOnly(SessionRun(run)) != null;
@@ -33,12 +32,15 @@ internal sealed partial class SessionCommands
             ?? throw new InvalidOperationException("parent_session_required");
         selection = ResolveSelection(parent, selection);
         string? directory = selection.Directory;
-        string? environment = selection.InheritEnvironment
-            ? Tools.SelectedEnvironment(parent).Environment : selection.Environment;
+        string? inherited = WorkspaceDirectory(parent);
+        // Child admission already owns the transaction for this resolution.
+        string? selected = selection.InheritEnvironment || inherited != null
+            ? Tools.ResolveEnvironment(parent, record: true).Environment : null;
+        string? environment = selection.InheritEnvironment ? selected : selection.Environment;
         bool readOnly = selection.ReadOnly;
-        if (WorkspaceDirectory(parent) is { } inherited)
+        if (inherited != null)
         {
-            if (environment != Tools.SelectedEnvironment(parent).Environment)
+            if (environment != selected)
                 throw new InvalidOperationException("child_environment_mismatch");
             directory = directory == null ? inherited : inherited + "/" + directory;
         }
@@ -82,29 +84,8 @@ internal sealed partial class SessionCommands
 
     /// <summary>Lists child sessions and optionally closes an idle child.</summary>
     public object ChildSessions(string owner, string parent, string? close) =>
-        writer.Write(
-            () =>
-        {
-            Session(owner, parent);
-            if (close != null)
-            {
-                string child =
-                    writer.Session.ChildSessions.ReadChildSessionsSession(parent, close) as string
-                    ?? throw new ApiError(404, "unknown_child_session");
-                if (
-                    writer.Session.ChildSessions.ReadChildSessions(child, parent) != null
-                )
-                    throw new ApiError(409, "child_session_busy");
-                writer.Session.ChildSessions.UpdateChildSessions(child);
-            }
-            return writer.Session.ChildSessions.ChildSessions(parent).Select(r => new
-            {
-                name = r.Name,
-                sessionId = r.Session,
-                closed = r.Closed,
-                environmentId = r.Environment,
-            }).ToList();
-        });
+        writer.Commands.Send<ChildSessionsCommand, object>(
+            new ChildSessionsCommand(owner, parent, close)).Value;
 
     private ChildSession ResolveSelection(string parent, ChildSession selection)
     {
@@ -205,5 +186,62 @@ internal sealed partial class SessionCommands
             )
         )
             throw new InvalidOperationException("invalid_child_directory");
+    }
+}
+
+internal sealed record WorkspaceDirectoryQuery(string Run)
+    : IQuery<string?>;
+
+internal sealed class WorkspaceDirectoryHandler(
+    SqliteWriteContext writer,
+    SqliteSessions ledger)
+    : QueryHandler<WorkspaceDirectoryQuery, string?>
+{
+    /// <inheritdoc />
+    protected override string? Execute(WorkspaceDirectoryQuery message)
+    {
+        string run = message.Run;
+        lock (writer.Sync)
+            return writer.Session.ChildSessions.ReadWorkspaceDirectory(
+                ledger.SessionRun(run)) as string;
+    }
+}
+
+internal sealed record ChildSessionsCommand(
+    string Owner,
+    string Parent,
+    string? Close)
+    : ICommand<object>;
+
+internal sealed class ChildSessionsHandler(
+    SqliteWriteContext writer,
+    SqliteSessions ledger)
+    : CommandHandler<ChildSessionsCommand, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(ChildSessionsCommand message)
+    {
+        string parent = message.Parent;
+        ledger.Session(message.Owner, parent);
+        if (message.Close != null)
+        {
+            string child =
+                writer.Session.ChildSessions.ReadChildSessionsSession(
+                    parent,
+                    message.Close) as string
+                ?? throw new ApiError(404, "unknown_child_session");
+            if (
+                writer.Session.ChildSessions.ReadChildSessions(child, parent) != null
+            )
+                throw new ApiError(409, "child_session_busy");
+            writer.Session.ChildSessions.UpdateChildSessions(child);
+        }
+        return writer.Session.ChildSessions.ChildSessions(parent).Select(r => new
+        {
+            name = r.Name,
+            sessionId = r.Session,
+            closed = r.Closed,
+            environmentId = r.Environment,
+        }).ToList();
     }
 }

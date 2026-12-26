@@ -1,14 +1,14 @@
+using Orux.Application;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.RunCommands;
+using static Orux.Persistence.Sqlite.SqliteRunLifecycle;
 
 namespace Orux.Persistence.Sqlite;
 
 internal sealed class BrainCycle(
     SqliteWriteContext writer,
     Settlement settlement,
-    BrainAdmission brain,
-    AttentionCommands attention)
+    BrainAdmission brain)
 {
     internal Submission? Next()
     {
@@ -29,12 +29,8 @@ internal sealed class BrainCycle(
                 return null;
             if (EventGrant(next.EventId) == null && (!IsOperatorEvent(next.EventId)
                 || writer.Conversation.FocusPins.HasEvent(next.EventId) == null))
-                writer.Write(
-                    () =>
-                    {
-                        attention.PinFocus(next.EventId, next.ConversationId, next.Text);
-                        return true;
-                    });
+                _ = writer.Commands.Send<PinBrainFocusCommand, bool>(
+            new PinBrainFocusCommand(next)).Value;
             return brain.PrepareActivation(config, next);
         }
     }
@@ -44,7 +40,36 @@ internal sealed class BrainCycle(
         string now = Now();
         if (writer.Brain.BrainInbox.ReadWakeDeferred(now) == null)
             return;
-        writer.Write(
-            () => writer.Brain.BrainInbox.UpdateWakeDeferred(now));
+        _ = writer.Commands.Send<WakeDeferredCommand, int>(
+            new WakeDeferredCommand(now)).Value;
+    }
+}
+
+internal sealed record PinBrainFocusCommand(BrainReceipt Next)
+    : ICommand<bool>;
+
+internal sealed class PinBrainFocusHandler(ConversationAttention attention)
+    : CommandHandler<PinBrainFocusCommand, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(PinBrainFocusCommand message)
+    {
+        BrainReceipt next = message.Next;
+        attention.PinFocus(next.EventId, next.ConversationId, next.Text);
+        return true;
+    }
+}
+
+internal sealed record WakeDeferredCommand(string Now)
+    : ICommand<int>;
+
+internal sealed class WakeDeferredHandler(SqliteWriteContext writer)
+    : CommandHandler<WakeDeferredCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(WakeDeferredCommand message)
+    {
+        string now = message.Now;
+        return writer.Brain.BrainInbox.UpdateWakeDeferred(now);
     }
 }

@@ -1,15 +1,15 @@
+using Orux.Application;
+using static Orux.Persistence.Sqlite.ConversationAttention;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 
 namespace Orux.Hosting;
 
-internal sealed class LocalRecords(
-    AttentionCommands focus,
-    WorkflowCalls calls,
-    Commitments commitments,
+internal sealed partial class LocalRecords(
+    ICommandBus commands,
+    IQueryBus queries,
     DocumentRequests documents,
     CognitiveRecords cognition,
     HistoryRecords history,
@@ -28,7 +28,8 @@ internal sealed class LocalRecords(
         return method switch
         {
             "catalogue" => Catalogue(item, settings),
-            "contexts" => RecordJson.Encode(focus.WorkingContexts()),
+            "contexts" => RecordJson.Encode(queries.Get<WorkingContextsQuery, List<Focus>>(
+                new WorkingContextsQuery()).Value),
             "context-history" => ReadHistory(RecordJson.Object(input)),
             "search" =>
                 RecordJson.Encode(await recall.Search(RecordJson.Object(input), cancellation)),
@@ -48,10 +49,11 @@ internal sealed class LocalRecords(
                 evidenceOrder,
                 cancellation),
             "obligations" => RecordJson.Encode(
-                commitments.RecordObligations(
-                    item.RunId!,
-                    JsonSerializer.Deserialize<JsonElement>(
-                    input))),
+                commands.Send<RecordObligationsCommand, object[]>(
+                    new RecordObligationsCommand(
+                        item.RunId!,
+                        JsonSerializer.Deserialize<JsonElement>(
+                    input))).Value),
             "history" =>
                 await history.History(item, RecordJson.Object(input), settings, cancellation),
             "checkpoint" or "learn" or "replace" =>
@@ -68,58 +70,11 @@ internal sealed class LocalRecords(
     }
 
     private string ReadHistory(JsonObject request) => RecordJson.Encode(
-        focus.ContextHistory(
-            Fields.Key((string?)request["contextId"]),
-            (long?)request["after"] ?? 0,
-            (bool?)request["archive"] ?? false));
-
-    private string Catalogue(BrainReceipt item, BrainSettings settings)
-    {
-        if (!BrainInbox.IsOperatorEvent(item.EventId) || settings.HistoryLimit == 0)
-            return "";
-        if (focus.HasExplicitRoute(item.EventId))
-            return "";
-        string? previous = focus.PreviousSubject(item.ConversationId);
-        List<AttentionCommands.Focus> contexts =
-            focus.WorkingContexts(previous: previous);
-        if (contexts.Count == 0)
-            return "";
-        string[] terms = Regex.Matches(item.Text, @"[\p{L}\p{N}]{3,64}")
-            .Select(m => m.Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(32).ToArray();
-        var candidates = contexts.Select(
-            c => new
-            {
-                c.Id,
-                c.Objective,
-                matches = terms.Where(
-                    t => c.Objective.Contains(t, StringComparison.OrdinalIgnoreCase)
-                        || c.Cue.Contains(t, StringComparison.OrdinalIgnoreCase)).ToArray(),
-                cue = Preview(c.Cue),
-                c.Level,
-                c.Visits,
-                c.LastUse,
-                c.Intervening,
-                c.Pending,
-                c.DetailBytes,
-                c.Responsibilities,
-                c.Accesses,
-            }).OrderByDescending(c => c.matches.Length).ThenByDescending(c => c.Id == previous);
-        return RecordJson.Encode(
-            new
-            {
-                stage = "attention",
-                item.EventId,
-                source = "operator",
-                message = item.Text,
-                item.ConversationId,
-                previous,
-                limits = focus.LimitsForAttention(),
-                obligations = calls.OutstandingObligations(),
-                contexts = candidates.Take(32),
-                count = focus.SubjectCount(),
-            });
-    }
-
-    private static string Preview(string cue) =>
-        cue.Length <= 128 ? cue : string.Concat(cue.EnumerateRunes().Take(127)) + "…";
+        queries.Get<ContextHistoryQuery, HistoryPage>(
+            new ContextHistoryQuery(
+                Fields.Key((string?)request["contextId"]),
+                (long?)request["after"] ?? 0,
+                (bool?)request["archive"] ?? false,
+                PendingOnly: false,
+                Current: null)).Value);
 }

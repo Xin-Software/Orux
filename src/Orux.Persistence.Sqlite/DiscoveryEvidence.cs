@@ -1,12 +1,14 @@
+using static Orux.Persistence.Sqlite.DiscoveryCycle;
+using Orux.Application;
 using System.Text.Json.Nodes;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.AttentionCommands;
+using static Orux.Persistence.Sqlite.ConversationAttention;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.EvidenceQueries;
+using static Orux.Persistence.Sqlite.ReflectionEvidence;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class DiscoveryCommands
+internal sealed partial class DiscoveryCycle
 {
     internal object DiscoveryView(BrainReceipt item)
     {
@@ -58,13 +60,13 @@ internal sealed partial class DiscoveryCommands
                     null ? null : writer.Document.MemoryPresentations.DiscoveryView(source.Run)
                     .Select(r => new { id = r.Id, revision = r.Revision }).ToList(),
                 interest = source.Interest == null ? null : JsonNode.Parse(source.Interest),
-                review = Commitments.ReviewDetails(source.Reference),
+                review = PromiseLedger.ReviewDetails(source.Reference),
                 improvement = source.Reason == "observation"
                     ? ImprovementEvidence(source.Reference) : null,
                 finding = source.Reason == "finding"
                     ? FindingCue(item, source.Reference, source.Revision) : null,
                 observation = source.Run == null ? null
-                    : EvidenceQueries.RunEvidence(
+                    : ReflectionEvidence.RunEvidence(
                         source.Origin,
                         source.Run,
                         Math.Min(4096, EvidenceBudget)),
@@ -88,7 +90,7 @@ internal sealed partial class DiscoveryCommands
         followup = writer.Discovery.DiscoveryItems.GetIdByParent(item),
     };
 
-    private object? FindingCue(BrainReceipt item, string id, long revision)
+    internal object? FindingCue(BrainReceipt item, string id, long revision)
     {
         if (Documents.CurrentDocument(new("local", true), id) != revision)
             return null;
@@ -128,50 +130,18 @@ internal sealed partial class DiscoveryCommands
             throw new ApiError(403, "forbidden");
         AssessInterest(request);
         string text = ValidateInterest(request);
-        return writer.Write(
-            () =>
-            {
-                string origin = item.EventId;
-                string? parent = null;
-                if (IsDiscovery(origin))
-                {
-                    parent = item.Text;
-                    origin = writer.Discovery.DiscoveryItems.ReadRequestInterest(
-                                parent,
-                                item.RunId) as string
-                                    ?? throw new ApiError(409, "discovery_inactive");
-                    CheckTangent(origin, parent, text);
-                }
-                else if (writer.Brain.BrainInbox.ReadRequestInterest(origin, item.RunId) == null)
-                    throw new ApiError(409, "brain_changed");
-                string id = OfferDiscovery(
-                    new(origin, "interest", parent ?? "", Parent: parent, Interest: text))
-                        ?? throw new ApiError(409, "discovery_unavailable");
-                if ((string?)writer.Discovery.DiscoveryItems.GetInterestById(id) != text)
-                    throw new ApiError(409, "interest_conflict");
-                if (parent != null)
-                    writer.Discovery.DiscoveryItems.UpdateRequestInterest(id, parent);
-                else if (AgentIntake())
-                    AttachOpportunities(id, item.RunId!);
-                return new { itemId = id };
-            });
+        return writer.Commands.Send<RequestInterestCommand, object>(
+            new RequestInterestCommand(item, text)).Value;
     }
 
     // One branch per parent. A tangent cannot restart its own topic or extend its lifetime.
-    private void CheckTangent(string origin, string parent, string text)
+    internal void CheckTangent(string origin, string parent, string text)
     {
         if (writer.Discovery.DiscoveryItems.ReadCheckTangent(origin, parent, text) != null)
             throw new ApiError(409, "interest_cycle");
     }
 
-    // Reconsideration changes the assessment, never the number of contributing roots.
-    internal object FindAssessments(string query)
-    {
-        lock (writer.Sync)
-            return Assessments(query);
-    }
-
-    private object Assessments(string query) =>
+    internal object Assessments(string query) =>
         writer.Discovery.DiscoveryItems.Assessments(query).Select(r => new
         {
             opportunity = r.Topic,
@@ -183,7 +153,7 @@ internal sealed partial class DiscoveryCommands
             lastEffort = Effort.ExperienceEffort(r.Origin),
         }).ToList();
 
-    private static bool HasSupport(StoredDocument doc) =>
+    internal static bool HasSupport(StoredDocument doc) =>
         doc.EvidenceEvents is { Length: > 0 } || doc.References is { Length: > 0 };
 
     internal object Signal(BrainReceipt item, JsonObject request)
@@ -195,35 +165,137 @@ internal sealed partial class DiscoveryCommands
         if (string.IsNullOrWhiteSpace(relevance) || relevance.Length > 256)
             throw new ApiError(422, "invalid_signal");
         Catalog.Secrets.Reject(relevance);
-        return writer.Write(
-            () =>
-            {
-                StoredDocument doc = Documents.ReadDocument("local", id);
-                if (!HasSupport(doc) || !Personal.ReadRevision(item, doc)
-                    || doc.Revision != (long?)request["revision"])
-                    throw new ApiError(409, "evidence_conflict");
-                int added = writer.Discovery.DiscoverySignals.InsertSignal(
-                                item.Text,
-                                id,
-                                doc.Revision,
-                                relevance);
-                return new { added };
-            });
+        return writer.Commands.Send<SignalCommand, object>(
+            new SignalCommand(item, request, id, relevance)).Value;
     }
+}
 
-    internal object DiscoverySignals(BrainReceipt item) => writer.Write(
-        () =>
+internal sealed record RequestInterestCommand(
+    BrainReceipt Item,
+    string Text)
+    : ICommand<object>;
+
+internal sealed class RequestInterestHandler(
+    SqliteWriteContext writer,
+    DiscoveryCycle ledger)
+    : CommandHandler<RequestInterestCommand, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(RequestInterestCommand message)
+    {
+        BrainReceipt item = message.Item;
+        string text = message.Text;
+        string origin = item.EventId;
+        string? parent = null;
+        if (IsDiscovery(origin))
         {
-            var signals = writer.Discovery.DiscoverySignals.DiscoverySignals().Select(r => new
+            parent = item.Text;
+            origin = writer.Discovery.DiscoveryItems.ReadRequestInterest(
+                        parent,
+                        item.RunId) as string
+                            ?? throw new ApiError(409, "discovery_inactive");
+            ledger.CheckTangent(origin, parent, text);
+        }
+        else if (writer.Brain.BrainInbox.ReadRequestInterest(origin, item.RunId) == null)
+            throw new ApiError(409, "brain_changed");
+        string id = ledger.OfferDiscovery(
+            new(origin, "interest", parent ?? "", Parent: parent, Interest: text))
+                ?? throw new ApiError(409, "discovery_unavailable");
+        if ((string?)writer.Discovery.DiscoveryItems.GetInterestById(id) != text)
+            throw new ApiError(409, "interest_conflict");
+        if (parent != null)
+            writer.Discovery.DiscoveryItems.UpdateRequestInterest(id, parent);
+        else if (ledger.AgentIntake())
+            ledger.AttachOpportunities(id, item.RunId!);
+        return new { itemId = id };
+    }
+}
+
+internal sealed record FindAssessmentsQuery(string Query)
+    : IQuery<object>;
+
+internal sealed class FindAssessmentsHandler(
+    SqliteWriteContext writer,
+    DiscoveryCycle ledger)
+    : QueryHandler<FindAssessmentsQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(FindAssessmentsQuery message)
+    {
+        string query = message.Query;
+        lock (writer.Sync)
+            return ledger.Assessments(query);
+    }
+}
+
+internal sealed record SignalCommand(
+    BrainReceipt Item,
+    JsonObject Request,
+    string Id,
+    string Relevance)
+    : ICommand<object>;
+
+internal sealed class SignalHandler(
+    DocumentLibrary Documents,
+    SqliteWriteContext writer,
+    DiscoveryCycle ledger)
+    : CommandHandler<SignalCommand, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(SignalCommand message)
+    {
+        StoredDocument doc = Documents.ReadDocument("local", message.Id);
+        if (!HasSupport(doc) || !ledger.Personal.ReadRevision(message.Item, doc)
+            || doc.Revision != (long?)message.Request["revision"])
+            throw new ApiError(409, "evidence_conflict");
+        int added = writer.Discovery.DiscoverySignals.InsertSignal(
+                        message.Item.Text,
+                        message.Id,
+                        doc.Revision,
+                        message.Relevance);
+        return new { added };
+    }
+}
+
+internal sealed record DiscoverySignalsCommand(BrainReceipt Item)
+    : ICommand<object>;
+
+internal sealed class DiscoverySignalsHandler(
+    SqliteWriteContext writer,
+    DiscoveryCycle ledger)
+    : CommandHandler<DiscoverySignalsCommand, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(DiscoverySignalsCommand message)
+    {
+        BrainReceipt item = message.Item;
+        var signals = writer.Discovery.DiscoverySignals.DiscoverySignals().Select(r => new
+        {
+            Item = r.Item,
+            Id = r.Document,
+            Revision = r.Revision,
+            Relevance = r.Relevance,
+        }).ToList();
+        foreach (var s in signals)
+            writer.Discovery.DiscoveryPresented.InsertDiscoverySignals(item.RunId, s.Item);
+        return signals.Select(
+            s => new
             {
-                Item = r.Item,
-                Id = r.Document,
-                Revision = r.Revision,
-                Relevance = r.Relevance,
-            }).ToList();
-            foreach (var s in signals)
-                writer.Discovery.DiscoveryPresented.InsertDiscoverySignals(item.RunId, s.Item);
-            return signals.Select(
-                s => new { s.Relevance, evidence = FindingCue(item, s.Id, s.Revision) }).ToArray();
-        });
+                s.Relevance,
+                evidence = ledger.FindingCue(
+                item,
+                s.Id,
+                s.Revision)
+            }).ToArray();
+    }
+}
+
+internal sealed record DiscoveryViewQuery(BrainReceipt Item) : IQuery<object>;
+
+internal sealed class DiscoveryViewHandler(
+    DiscoveryCycle ledger) : QueryHandler<DiscoveryViewQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(DiscoveryViewQuery request) =>
+        ledger.DiscoveryView(request.Item);
 }

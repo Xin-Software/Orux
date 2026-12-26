@@ -1,3 +1,4 @@
+using Orux.Application;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
@@ -61,26 +62,15 @@ internal sealed class SessionStore(SqliteWriteContext db, Catalog catalog)
         return Get(owner, id);
     }
 
-    internal List<RunSession> List(string owner, bool archived)
-    {
-        lock (db.Sync)
-            return Sessions.List(owner, archived).Select(r => ReadSession(r) with
-            {
-                LatestRun = r.LatestWorkflow is null
-                ? null
-                : new SessionRunSummary(r.LatestWorkflow!, r.State, r.Created),
-            }).ToList();
-    }
+    internal List<RunSession> List(string owner, bool archived) =>
+        db.Queries.Get<ListSessionsQuery, List<RunSession>>(
+            new ListSessionsQuery(owner, archived)).Value;
 
-    internal RunSession Get(string owner, string id)
-    {
-        lock (db.Sync)
-            return Sessions.Session(owner, id)
-                .Select(ReadSession).SingleOrDefault()
-                    ?? throw new ApiError(404, "unknown_session");
-    }
+    internal RunSession Get(string owner, string id) =>
+        db.Queries.Get<GetSessionQuery, RunSession>(
+            new GetSessionQuery(owner, id)).Value;
 
-    private RunSession ReadSession(SessionsMap.SessionRow r)
+    internal RunSession ReadSession(SessionsMap.SessionRow r)
     {
         string workflow = r.Workflow;
         bool draft = r.Version is not null;
@@ -108,10 +98,68 @@ internal sealed class SessionStore(SqliteWriteContext db, Catalog catalog)
     }
 
     internal RunSession Label(string owner, string id, string? title, bool? archived) =>
-        db.Write(() =>
-        {
-            RunSession next = Get(owner, id).WithLabel(title, archived, catalog.Secrets);
-            Sessions.SetLabel(id, next.Title, next.Archived);
-            return next;
-        });
+        db.Commands.Send<LabelCommand, RunSession>(
+            new LabelCommand(owner, id, title, archived)).Value;
+}
+
+internal sealed record ListSessionsQuery(string Owner, bool Archived)
+    : IQuery<List<RunSession>>;
+
+internal sealed class ListSessionsHandler(
+    SqliteWriteContext db,
+    SessionStore ledger)
+    : QueryHandler<ListSessionsQuery, List<RunSession>>
+{
+    /// <inheritdoc />
+    protected override List<RunSession> Execute(ListSessionsQuery message)
+    {
+        lock (db.Sync)
+            return ledger.Sessions.List(
+                message.Owner,
+                message.Archived).Select(r => ledger.ReadSession(r) with
+                {
+                    LatestRun = r.LatestWorkflow is null
+                ? null
+                : new SessionRunSummary(r.LatestWorkflow!, r.State, r.Created),
+                }).ToList();
+    }
+}
+
+internal sealed record GetSessionQuery(string Owner, string Id)
+    : IQuery<RunSession>;
+
+internal sealed class GetSessionHandler(
+    SqliteWriteContext db,
+    SessionStore ledger)
+    : QueryHandler<GetSessionQuery, RunSession>
+{
+    /// <inheritdoc />
+    protected override RunSession Execute(GetSessionQuery message)
+    {
+        lock (db.Sync)
+            return ledger.Sessions.Session(message.Owner, message.Id)
+                .Select(ledger.ReadSession).SingleOrDefault()
+                    ?? throw new ApiError(404, "unknown_session");
+    }
+}
+
+internal sealed record LabelCommand(
+    string Owner,
+    string Id,
+    string? Title,
+    bool? Archived)
+    : ICommand<RunSession>;
+
+internal sealed class LabelHandler(Catalog catalog, SessionStore ledger)
+    : CommandHandler<LabelCommand, RunSession>
+{
+    /// <inheritdoc />
+    protected override RunSession Execute(LabelCommand message)
+    {
+        RunSession next = ledger.Get(
+            message.Owner,
+            message.Id).WithLabel(message.Title, message.Archived, catalog.Secrets);
+        ledger.Sessions.SetLabel(message.Id, next.Title, next.Archived);
+        return next;
+    }
 }

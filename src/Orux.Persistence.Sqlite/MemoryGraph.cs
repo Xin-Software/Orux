@@ -1,11 +1,13 @@
+using static Orux.Persistence.Sqlite.MemoryRecallIndex;
+using Orux.Application;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.EffortQueries;
+using static Orux.Persistence.Sqlite.EffortHistory;
 
 namespace Orux.Persistence.Sqlite;
 
 internal enum GraphMode { Direct, Expand }
 
-internal sealed partial class MemoryQueries
+internal sealed partial class MemoryRecallIndex
 {
     // Source rows are the nodes. Keep only derived adjacency, never another transcript.
     internal void InitializeMemoryGraph() => writer.Write(
@@ -84,21 +86,37 @@ internal sealed partial class MemoryQueries
 
     internal static bool RelationshipKind(string kind) =>
         kind is "supersedes" or "supports" or "contradicts" or "related";
+}
 
-    internal object Associate(string newer, string older, string kind, bool active) =>
-        writer.Write<object>(
-            () =>
-            {
-                if (!RelationshipKind(kind))
-                    throw new ApiError(422, "invalid_relationship");
-                int count = writer.Relationship.ExchangeLinks.InsertAssociate(
-                                newer,
-                                older,
-                                kind,
-                                active);
-                if (count != 1)
-                    throw new ApiError(422, "invalid_relationship");
-                Access.Audit(null, "brain/associate", newer);
-                return new { newer, older, kind, active };
-            });
+internal sealed record AssociateCommand(
+    string Newer,
+    string Older,
+    string Kind,
+    bool Active)
+    : ICommand<object>;
+
+internal sealed class AssociateHandler(
+    SqliteWriteContext writer,
+    GrantAuthority Access)
+    : CommandHandler<AssociateCommand, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(AssociateCommand message)
+    {
+        string newer = message.Newer;
+        string older = message.Older;
+        string kind = message.Kind;
+        bool active = message.Active;
+        if (!RelationshipKind(kind))
+            throw new ApiError(422, "invalid_relationship");
+        int count = writer.Relationship.ExchangeLinks.InsertAssociate(
+                        newer,
+                        older,
+                        kind,
+                        active);
+        if (count != 1)
+            throw new ApiError(422, "invalid_relationship");
+        Access.Audit(null, "brain/associate", newer);
+        return new { newer, older, kind, active };
+    }
 }

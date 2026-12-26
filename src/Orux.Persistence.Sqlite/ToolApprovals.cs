@@ -1,14 +1,15 @@
+using Orux.Application;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.RunCommands;
+using static Orux.Persistence.Sqlite.SqliteRunLifecycle;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class ToolCommands
+internal sealed partial class SqliteToolOperations
 {
-    private (string Proposal, string Digest) ToolProposal(
+    internal (string Proposal, string Digest) ToolProposal(
         string run,
         string visit,
         Resource tool,
@@ -66,43 +67,85 @@ internal sealed partial class ToolCommands
         string block,
         Resource tool,
         JsonElement arguments,
-        string? operationId = null) => writer.Write(
-            () =>
-    {
-        string id = operationId ?? visit;
-        (string? proposal, string? digest) = ToolProposal(run, id, tool, arguments);
-        writer.Execution.BlockQuestions.InsertStageToolApproval(
-            id,
-            run,
-            block,
-            "Approve " + tool.Id + " once?",
-            proposal,
-            "[\"approve\",\"reject\"]",
-            Now(),
-            DateTimeOffset.UtcNow.AddHours(
-                1).ToString(
-                    "O"),
-            visit);
-        writer.Dispatch.ToolApprovals.InsertStageToolApproval(id, digest);
-        writer.Changed(run);
-        return 0;
-    });
+        string? operationId = null) => _ = writer.Commands.Send<StageToolApprovalCommand, int>(
+            new StageToolApprovalCommand(run, visit, block, tool, arguments, operationId)).Value;
 
     /// <summary>Consumes a matching approval before running a tool call.</summary>
     public void ConsumeToolApproval(
         string run,
         string call,
         Resource tool,
-        JsonElement arguments) => writer.Write(
-            () =>
+        JsonElement arguments) => _ = writer.Commands.Send<ConsumeToolApprovalCommand, int>(
+            new ConsumeToolApprovalCommand(run, call, tool, arguments)).Value;
+}
+
+internal sealed record StageToolApprovalCommand(
+    string Run,
+    string Visit,
+    string Block,
+    Resource Tool,
+    JsonElement Arguments,
+    string? OperationId)
+    : ICommand<int>;
+
+internal sealed class StageToolApprovalHandler(
+    SqliteWriteContext writer,
+    SqliteToolOperations ledger)
+    : CommandHandler<StageToolApprovalCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(StageToolApprovalCommand message)
     {
+        string run = message.Run;
+        string id = message.OperationId ?? message.Visit;
+        (string? proposal, string? digest) = ledger.ToolProposal(
+            run,
+            id,
+            message.Tool,
+            message.Arguments);
+        writer.Execution.BlockQuestions.InsertStageToolApproval(
+            id,
+            run,
+            message.Block,
+            "Approve " + message.Tool.Id + " once?",
+            proposal,
+            "[\"approve\",\"reject\"]",
+            Now(),
+            DateTimeOffset.UtcNow.AddHours(
+                1).ToString(
+                    "O"),
+            message.Visit);
+        writer.Dispatch.ToolApprovals.InsertStageToolApproval(id, digest);
+        writer.Changed(run);
+        return 0;
+    }
+}
+
+internal sealed record ConsumeToolApprovalCommand(
+    string Run,
+    string Call,
+    Resource Tool,
+    JsonElement Arguments)
+    : ICommand<int>;
+
+internal sealed class ConsumeToolApprovalHandler(
+    Catalog Catalog,
+    SqliteWriteContext writer,
+    SqliteToolOperations ledger)
+    : CommandHandler<ConsumeToolApprovalCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(ConsumeToolApprovalCommand message)
+    {
+        string run = message.Run;
         (string Run, string Block, string Visit)? block = Catalog.CurrentBlock.Value;
         if (block?.Run != run)
             throw new InvalidOperationException("tool_approval_required");
         string id = ToolInvocationScope.ApprovalId ?? block.Value.Visit;
-        (string _, string? digest) = ToolProposal(run, id, tool, arguments);
-        if (!OperationAdmitted(run) || writer.Dispatch.ToolApprovals.UpdateConsumeToolApproval(
-                            call,
+        (string _, string? digest) = ledger.ToolProposal(run, id, message.Tool, message.Arguments);
+        if (!ledger.OperationAdmitted(
+            run) || writer.Dispatch.ToolApprovals.UpdateConsumeToolApproval(
+                            message.Call,
                             digest,
                             id,
                             run,
@@ -111,5 +154,5 @@ internal sealed partial class ToolCommands
             throw new InvalidOperationException("tool_approval_required");
         writer.Changed(run);
         return 0;
-    });
+    }
 }

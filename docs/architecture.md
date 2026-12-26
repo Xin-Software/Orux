@@ -123,15 +123,20 @@ Use the store for operations that change several tables together. For example, `
 the document and its search entry together. `WorkflowStore` checks the draft revision before assigning a new one.
 `SqliteDatabase` owns the connection, schema checks and disposal.
 `ExecutionComposition` wires the execution handlers and creates `LearningComposition` and `BrainComposition` once per database.
-Only startup code uses these objects. The host injects individual handlers into routes and workflow activities.
+Only startup code uses these objects. Routes and activities receive buses and the runtime contracts they need.
 Use `SqliteDatabase.Admission` for existing run lookups and cancellation.
 Use `Dispatch` for scheduling, `SessionStore` for sessions and `ExecutionRecords` for evidence.
 Dispose the database after its handlers finish.
 
-### Root admission
+### Command and query dispatch
 
 Register a singleton `SqliteDatabase` and call `services.AddOruxApplication()` for embedded use.
-HTTP, WebSocket and brain callers use the same `ICommandBus`.
+Registration discovers the application and SQLite handlers. Each request has one handler.
+Use `ICommandBus` for changes and `IQueryBus` for reads. A grant check that records an audit entry is a command.
+Keep the request and handler together by feature. Add shared database operations to the relevant store.
+The runtime interfaces adapt scheduler, workflow and tool calls to the same pipeline.
+The database owns a service provider for standalone calls through those interfaces.
+Hosted requests use the host provider. Both providers share the database writer.
 Send `AdmitRun` with a validated submission. Check `result.Error` before reading `result.Value`.
 The value accessor throws the original API rejection for callers that use exception handling.
 
@@ -152,11 +157,13 @@ Queries dispatch directly to one read handler. They do not start a write transac
 
 ### Other ledger operations
 
-Existing operations coordinate writes across aggregates through the same `SqliteWriteContext`.
-For example, `WorkflowCalls` admits children, binds forecasts and creates sessions in one transaction.
-`DecisionJournal` records the decision. `DispositionCommands` commits a disposition with its dialogue, checkpoint and outstanding obligations.
+Each command coordinates its writes across aggregates through one `SqliteWriteContext`.
+For example, `AdmitCallsHandler` admits children, binds forecasts and creates sessions in one transaction.
+`DecisionJournal` records the decision. `CommitDispositionHandler` commits a disposition with its dialogue, checkpoint and outstanding obligations.
 Keep post-commit notifications outside the transaction. Preserve the distinction between rollback and uncertain execution.
-Legacy services use deferred references during construction. Constructors must not invoke these references.
+Workflow publication uses separate commands to stage the journal and finish publication.
+The publisher replaces the file between these commands. Recovery can complete an interrupted publication.
+Use `IRecoverableCommand` only for local changes or effects covered by a durable journal.
 
 Each map owns SQL for a table, including joins for its read models. Use named parameters for values.
 Give computed columns explicit names. Use a projection with named properties for nullable results and SQLite expressions.

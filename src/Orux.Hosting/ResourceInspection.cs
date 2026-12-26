@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -6,8 +7,8 @@ using System.Text.Json.Nodes;
 namespace Orux.Hosting;
 
 internal sealed class ResourceInspection(
-    BudgetQueries budget,
-    ResourceQueries usage)
+    IQueryBus queries,
+    BudgetPolicy budget)
 {
     internal string InspectResources(BrainReceipt item, bool includeBudget)
     {
@@ -20,9 +21,10 @@ internal sealed class ResourceInspection(
                 0,
                 (long)(reset.GetValue<DateTimeOffset>() - observed).TotalSeconds);
         snapshot["progress"] = JsonSerializer.SerializeToNode(
-            usage.ObjectiveProgress(item),
+            queries.Get<ObjectiveProgressQuery, object>(new ObjectiveProgressQuery(item)).Value,
             JsonSerializerOptions.Web);
-        snapshot["pressure"] = JsonSerializer.SerializeToNode(usage.ResourcePressure());
+        snapshot["pressure"] = JsonSerializer.SerializeToNode(
+            queries.Get<ResourcePressureQuery, object>(new ResourcePressureQuery()).Value);
         GCMemoryInfo memory = GC.GetGCMemoryInfo();
         snapshot["runtime"] = JsonSerializer.SerializeToNode(
             new

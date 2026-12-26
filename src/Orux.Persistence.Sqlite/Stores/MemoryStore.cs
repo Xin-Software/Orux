@@ -1,12 +1,13 @@
+using Orux.Application;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
 internal sealed class MemoryStore(SqliteWriteContext db)
 {
-    private OperatorMemoriesMap OperatorMemories { get; } = new(db);
-    private MemoryRevisionsMap MemoryRevisions { get; } = new(db);
-    private MemorySearchMap MemorySearch { get; } = new(db);
+    internal OperatorMemoriesMap OperatorMemories { get; } = new(db);
+    internal MemoryRevisionsMap MemoryRevisions { get; } = new(db);
+    internal MemorySearchMap MemorySearch { get; } = new(db);
 
     internal MemoryRevision Save(string owner, string run, string text, long expectedRevision)
     {
@@ -24,19 +25,8 @@ internal sealed class MemoryStore(SqliteWriteContext db)
 
     /// <summary>Removes the saved text and its revisions without changing the source run.</summary>
     internal MemoryRevision Forget(string owner, string run, long expectedRevision) =>
-        db.Write(
-            () =>
-            {
-                long id = OperatorMemories.FindVisibleId(
-                                owner,
-                                run,
-                                expectedRevision) ?? throw new ApiError(409, "memory_conflict");
-                MemorySearch.Delete(id);
-                MemoryRevisions.Delete(id);
-                // Preserve the revision so an old edit cannot recreate forgotten content.
-                OperatorMemories.MarkForgotten(id);
-                return new MemoryRevision(run, expectedRevision + 1);
-            });
+        db.Commands.Send<ForgetMemoryCommand, MemoryRevision>(
+            new ForgetMemoryCommand(owner, run, expectedRevision)).Value;
 
     /// <summary>Finds current operator memories by literal phrase or recent activity.</summary>
     internal MemoryPage Search(
@@ -83,7 +73,8 @@ internal sealed class MemoryStore(SqliteWriteContext db)
         if (string.IsNullOrWhiteSpace(text) || text.Length > 2048 || text.Contains('\0'))
             throw new ApiError(422, "invalid_memory");
         catalog.Secrets.Reject(text);
-        return db.Write(() => Save(owner, run, text, expectedRevision));
+        return db.Commands.Send<SaveMemoryCommand, MemoryRevision>(
+            new SaveMemoryCommand(owner, run, text, expectedRevision)).Value;
     }
 
     internal void Initialize()
@@ -104,5 +95,46 @@ internal sealed class MemoryStore(SqliteWriteContext db)
             );
             CREATE VIRTUAL TABLE IF NOT EXISTS memory_search USING fts5(content);
             """);
+    }
+}
+
+internal sealed record ForgetMemoryCommand(
+    string Owner,
+    string Run,
+    long ExpectedRevision)
+    : ICommand<MemoryRevision>;
+
+internal sealed class ForgetMemoryHandler(MemoryStore ledger)
+    : CommandHandler<ForgetMemoryCommand, MemoryRevision>
+{
+    /// <inheritdoc />
+    protected override MemoryRevision Execute(ForgetMemoryCommand message)
+    {
+        long id = ledger.OperatorMemories.FindVisibleId(
+                        message.Owner,
+                        message.Run,
+                        message.ExpectedRevision) ?? throw new ApiError(409, "memory_conflict");
+        ledger.MemorySearch.Delete(id);
+        ledger.MemoryRevisions.Delete(id);
+        // Preserve the revision so an old edit cannot recreate forgotten content.
+        ledger.OperatorMemories.MarkForgotten(id);
+        return new MemoryRevision(message.Run, message.ExpectedRevision + 1);
+    }
+}
+
+internal sealed record SaveMemoryCommand(
+    string Owner,
+    string Run,
+    string Text,
+    long ExpectedRevision)
+    : ICommand<MemoryRevision>;
+
+internal sealed class SaveMemoryHandler(MemoryStore ledger)
+    : CommandHandler<SaveMemoryCommand, MemoryRevision>
+{
+    /// <inheritdoc />
+    protected override MemoryRevision Execute(SaveMemoryCommand message)
+    {
+        return ledger.Save(message.Owner, message.Run, message.Text, message.ExpectedRevision);
     }
 }

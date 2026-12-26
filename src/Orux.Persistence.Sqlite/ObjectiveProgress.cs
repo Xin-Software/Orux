@@ -1,54 +1,19 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.DiscoveryCommands;
+using static Orux.Persistence.Sqlite.DiscoveryCycle;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class ResourceQueries(
+internal sealed partial class ResourceAccounting(
     SqliteWriteContext writer,
-    BudgetQueries Budget,
-    DiscoveryCommands Discovery,
-    EffortQueries Effort,
-    ExecutionQueries Records,
+    BudgetPolicy Budget,
+    EffortHistory Effort,
+    SqliteExecutionRecords Records,
     SqliteAccounting accounting)
 {
-    // The authenticated activation fixes the scope. Never accept another run from the model.
-    internal object ObjectiveProgress(BrainReceipt item)
-    {
-        lock (writer.Sync)
-        {
-            string run = item.RunId!;
-            bool discovery = IsDiscovery(item.EventId);
-            return new
-            {
-                item.EventId,
-                runId = run,
-                layer = discovery ? "discovery" : "foreground",
-                objective = CurrentObjective(item, discovery),
-                elapsedSeconds = writer.Execution.Runs.ReadObjectiveProgress(run),
-                environment =
-                    writer.Session.Sessions.ReadObjectiveProgress(run) ?? "none",
-                context =
-                    writer.Execution.ActivityOccurrences.ObjectiveProgress(run)
-                        .Select(r => JsonSerializer.Deserialize<JsonElement?>(r)).SingleOrDefault(),
-                usage = accounting.UsageForRun(run, true),
-                cumulative = CumulativeProgress(item, discovery),
-                procedureEffort = Effort.ProcedureEffort(item),
-                recentInvestigations = discovery ? Discovery.InvestigationCosts() : null,
-                limits = Effort.ExecutionPressure(run),
-                commands = RecentCommands(run),
-                children = writer.Execution.Invocations.ObjectiveProgress(run).Select(r => new
-                {
-                    runId = r.Id,
-                    workflow = r.Workflow,
-                    state = r.State,
-                }).ToList(),
-            };
-        }
-    }
-
     // The two indexes bind continuations to an event or item, independent of session reuse.
-    private object CumulativeProgress(BrainReceipt item, bool discovery) =>
+    internal object CumulativeProgress(BrainReceipt item, bool discovery) =>
         writer.Usage.Attempts.CumulativeProgress(
                                 discovery,
                                 discovery ? item.Text : item.EventId).Select(r => new
@@ -62,7 +27,7 @@ internal sealed partial class ResourceQueries(
                                     nonzeroExits = r.NonzeroExits,
                                 }).Single();
 
-    private object RecentCommands(string run) =>
+    internal object RecentCommands(string run) =>
         writer.Dispatch.LocalCalls.RecentCommands(run).Select(r => new
         {
             callId = r.Id,
@@ -72,12 +37,69 @@ internal sealed partial class ResourceQueries(
             settled = r.Settled,
         }).ToList();
 
-    private object? CurrentObjective(BrainReceipt item, bool discovery) =>
+    internal object? CurrentObjective(BrainReceipt item, bool discovery) =>
         discovery
             ? writer.Discovery.DiscoveryItems.ReadCurrentObjective(item.RunId)
             : writer.Conversation.FocusPins.GetObjectiveByEvent(item.EventId);
+}
 
-    internal object ResourcePressure()
+internal sealed record ObjectiveProgressQuery(BrainReceipt Item)
+    : IQuery<object>;
+
+internal sealed class ObjectiveProgressHandler(
+    SqliteWriteContext writer,
+    SqliteAccounting accounting,
+    EffortHistory Effort,
+    DiscoveryCycle Discovery,
+    ResourceAccounting ledger)
+    : QueryHandler<ObjectiveProgressQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(ObjectiveProgressQuery message)
+    {
+        BrainReceipt item = message.Item;
+        lock (writer.Sync)
+        {
+            string run = item.RunId!;
+            bool discovery = IsDiscovery(item.EventId);
+            return new
+            {
+                item.EventId,
+                runId = run,
+                layer = discovery ? "discovery" : "foreground",
+                objective = ledger.CurrentObjective(item, discovery),
+                elapsedSeconds = writer.Execution.Runs.ReadObjectiveProgress(run),
+                environment =
+                    writer.Session.Sessions.ReadObjectiveProgress(run) ?? "none",
+                context =
+                    writer.Execution.ActivityOccurrences.ObjectiveProgress(run)
+                        .Select(r => JsonSerializer.Deserialize<JsonElement?>(r)).SingleOrDefault(),
+                usage = accounting.UsageForRun(run, true),
+                cumulative = ledger.CumulativeProgress(item, discovery),
+                procedureEffort = writer.Queries.Get<ProcedureEffortQuery, object[]>(
+                    new ProcedureEffortQuery(item)).Value,
+                recentInvestigations = discovery ? Discovery.InvestigationCosts() : null,
+                limits = Effort.ExecutionPressure(run),
+                commands = ledger.RecentCommands(run),
+                children = writer.Execution.Invocations.ObjectiveProgress(run).Select(r => new
+                {
+                    runId = r.Id,
+                    workflow = r.Workflow,
+                    state = r.State,
+                }).ToList(),
+            };
+        }
+    }
+}
+
+internal sealed record ResourcePressureQuery()
+    : IQuery<object>;
+
+internal sealed class ResourcePressureHandler(SqliteWriteContext writer)
+    : QueryHandler<ResourcePressureQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(ResourcePressureQuery message)
     {
         lock (writer.Sync)
             return new

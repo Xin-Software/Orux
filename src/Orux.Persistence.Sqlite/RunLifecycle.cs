@@ -1,70 +1,16 @@
+using static Orux.Persistence.Sqlite.SqliteRunLifecycle;
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class RunCommands
+internal sealed partial class SqliteRunLifecycle
 {
-    /// <summary>Indicates whether the run still matches the current execution policy.</summary>
-    public bool PolicyCurrent(Run run)
-    {
-        lock (writer.Sync)
-        {
-            if (!Calls.InvocationPolicyCurrent(run.RunId) || !(
-                Catalog.Builtins.GetValueOrDefault(run.Workflow) == run.WorkflowVersion
-                || Catalog.Known(run.WorkflowVersion)
-            ))
-                return false;
-            if (!Tools.HasProviderSnapshot(run.RunId))
-                return false;
-            return writer.Execution.Runs.GetRevisionByRun(run.RunId) as string ==
-                Catalog.RunPolicyRevision
-                    && Tools.ProviderSnapshotCurrent(run.RunId);
-        }
-    }
-
-    /// <inheritdoc />
-    public Run? Prior(string owner, string key, string fingerprint) =>
-        reader.Prior(owner, key, fingerprint);
-
-    /// <inheritdoc />
-    public Run Get(string owner, string id) => reader.Get(owner, id);
-
-    /// <summary>Lists runs for the owner.</summary>
-    public List<Run> List(string owner)
-    {
-        lock (writer.Sync)
-            return writer.Execution.Runs.List(owner)
-                .Select(r => ReadRun(r) with { ResultOmitted = r.Omitted }).ToList();
-    }
-
-    /// <summary>Requests cancellation of a run owned by the caller.</summary>
-    public Run Cancel(string owner, string id) => writer.Write(
-        () =>
-    {
-        Run run = Get(owner, id);
-        if (run.State is "queued" or "running" or "resuming" or "suspended")
-        {
-            Change(id, run.State == "queued" ? "cancelled" : "cancelling");
-            CloseInteraction(id, "cancelled");
-        }
-        Run result = Get(owner, id);
-        if (result.State == "cancelling")
-            writer.AfterCommit(() => Active.Signal(id));
-        return result;
-    });
-
     /// <summary>Lists decisions that match the supplied filters.</summary>
-    public List<Decision> Interactions(string owner, string? id = null, string? run = null)
-    {
-        lock (writer.Sync)
-            return Blocks.Questions(
-                owner,
-                id,
-                run).OrderByDescending(
-                    i => i.State == "pending").ThenBy(
-                        i => i.CreatedAt).ToList();
-    }
+    public List<Decision> Interactions(string owner, string? id = null, string? run = null) =>
+        writer.Queries.Get<InteractionsQuery, List<Decision>>(
+            new InteractionsQuery(owner, id, run)).Value;
 
     /// <summary>Records a response to a pending decision.</summary>
     public Decision Respond(
@@ -72,41 +18,16 @@ internal sealed partial class RunCommands
         string id,
         string response,
         long revision,
-        string key) => writer.Write(
-            () =>
-    {
-        Catalog.Secrets.Reject(response);
-        Decision interaction = Interactions(
-            owner,
-            id).SingleOrDefault() ?? throw new ApiError(
-                404,
-                "unknown_interaction");
-        if (interaction.State == "resolved"
-            && interaction.Response == response
-            && revision == 1
-            && writer.Execution.BlockQuestions.ReadRespond(id, owner) as string == key)
-            return interaction;
-        if (interaction.State != "pending" || revision != 1 || DateTimeOffset.Parse(
-            interaction.ExpiresAt) <= DateTimeOffset.UtcNow)
-            throw new ApiError(
-                409,
-                "interaction_closed_or_stale");
-        ValidateResponse(interaction, response);
-        writer.Execution.BlockQuestions.UpdateRespond(id, response, key, owner);
-        writer.DescendantProjectionChanged(interaction.RunId);
-        if ((string?)writer.Execution.Runs.GetStateById(interaction.RunId) == "suspended")
-            Change(
-                interaction.RunId,
-                "resuming");
-        return Blocks.Questions(owner, id, null).Single();
-
-    });
+        string key) => writer.Commands.Send<RespondToInteractionCommand, Decision>(
+            new RespondToInteractionCommand(owner, id, response, revision, key)).Value;
 
     /// <summary>Claims the next dispatchable run and returns its prompt.</summary>
-    public (Run Run, string Prompt)? Next() => Claim(false);
+    public (Run Run, string Prompt)? Next() => writer.Commands.Send<ClaimCommand, (Run, string)?>(
+        new ClaimCommand(false, Discovery: null)).Value;
 
     /// <inheritdoc/>
-    public (Run Run, string Prompt)? NextForeground() => Claim(true, false);
+    public (Run Run, string Prompt)? NextForeground() =>
+        writer.Commands.Send<ClaimCommand, (Run, string)?>(new ClaimCommand(true, false)).Value;
 
     internal readonly TaskCompletionSource discoveryReady = new(
         TaskCreationOptions.RunContinuationsAsynchronously);
@@ -120,9 +41,10 @@ internal sealed partial class RunCommands
     }
 
     (Run Run, string Prompt)? IDiscoveryDispatch.NextDiscoveryRun(bool discovery) =>
-        Claim(false, discovery);
+        writer.Commands.Send<ClaimCommand, (Run, string)?>(
+            new ClaimCommand(false, discovery)).Value;
 
-    private void ExpireExecutions()
+    internal void ExpireExecutions()
     {
         foreach ((string Id, string State) run in writer.Execution.Runs.ExpireExecutions(
                                 DateTimeOffset.UtcNow.AddSeconds(
@@ -143,35 +65,6 @@ internal sealed partial class RunCommands
             Change(id, "cancelling");
         }
     }
-
-    private (Run Run, string Prompt)? Claim(
-        bool foreground,
-        bool? discovery = null) => writer.Write<(Run, string)?>(
-            () =>
-    {
-        ExpireExecutions();
-        (Run Run, string Prompt) next = writer.Execution.Runs.Claim(
-                            foreground,
-                            discovery,
-                            writer.Usage.OperatingHolds.ReadClaim() == null
-            || accounting.OpenForNewWork())
-            .Select(r => (Run: ReadRun(r), Prompt: r.Prompt)).SingleOrDefault();
-        if (next.Run == null || !Budget.ReleaseExecution(next.Run))
-            return null;
-        Tools.Acquire(next.Run.RunId);
-        if (
-            next.Run.State == "queued"
-            || next.Run.State == "resuming"
-            && (
-                Catalog.DesignFor(next.Run.WorkflowVersion) != null
-                || writer.Execution.Invocations.ReadClaim(next.Run.RunId) != null))
-        {
-            Change(next.Run.RunId, "running");
-            next.Run = next.Run with { State = "running" };
-        }
-        writer.Execution.Dispatching.InsertClaim(next.Run.RunId);
-        return next;
-    });
 
     /// <summary>Waits until work is available for dispatch.</summary>
     public Task WaitForWork(
@@ -202,13 +95,8 @@ internal sealed partial class RunCommands
     /// <summary>Releases the dispatcher claim for the run.</summary>
     public void Release(string run)
     {
-        writer.Write(
-            () =>
-        {
-            writer.Execution.Dispatching.DeleteRelease(run);
-            Tools.ReleaseIfIdle(Calls.TraceParent(run).Root);
-            return 0;
-        });
+        _ = writer.Commands.Send<ReleaseCommand, int>(
+            new ReleaseCommand(run)).Value;
     }
 
     internal static JsonElement? ReadResult(string? result) =>
@@ -228,7 +116,7 @@ internal sealed partial class RunCommands
 
     internal static string Now() => DateTimeOffset.UtcNow.ToString("O");
 
-    private static void ValidateResponse(Decision interaction, string response)
+    internal static void ValidateResponse(Decision interaction, string response)
     {
         if (interaction.ResponseSchema is { } schema)
         {
@@ -259,19 +147,20 @@ internal sealed partial class RunCommands
 
     /// <summary>Lists runs marked as running when recovery begins.</summary>
     public List<Run> RunningRecoveries() =>
-        ExecutionLifecycle.RunningRecoveries();
+        writer.Queries.Get<RunningRecoveriesQuery, List<Run>>(new RunningRecoveriesQuery()).Value;
 
     /// <summary>Lists runs in the suspended state.</summary>
     public List<Run> Suspended() =>
-        ExecutionLifecycle.Suspended();
+        writer.Queries.Get<SuspendedQuery, List<Run>>(new SuspendedQuery()).Value;
 
     /// <summary>Records a state observed by the dispatcher.</summary>
     public void Observe(Run run, string state, JsonElement? result = null) =>
-        ExecutionLifecycle.Observe(run, state, result);
+        _ = writer.Commands.Send<ObserveCommand, int>(new ObserveCommand(run, state, result)).Value;
 
     /// <summary>Marks a run for resumption after a native operation.</summary>
     public void ResumeOperation(string run) =>
-        ExecutionLifecycle.ResumeOperation(run);
+        _ = writer.Commands.Send<ResumeOperationCommand, int>(
+            new ResumeOperationCommand(run)).Value;
 
     internal void Change(string id, string state, string? result = null) =>
         ExecutionLifecycle.Change(id, state, result);
@@ -288,4 +177,135 @@ internal sealed partial class RunCommands
     bool IRunDispatch.HasExternalIntent(string run) => Events.HasExternalIntent(run);
     bool IRunDispatch.LocalUncertain(string run) => Tools.LocalUncertain(run);
     string IRunDispatch.CancellationOutcome(string run) => Events.CancellationOutcome(run);
+}
+
+internal sealed record InteractionsQuery(
+    string Owner,
+    string? Id,
+    string? Run)
+    : IQuery<List<Decision>>;
+
+internal sealed class InteractionsHandler(
+    SqliteWriteContext writer,
+    SqliteBlockState Blocks)
+    : QueryHandler<InteractionsQuery, List<Decision>>
+{
+    /// <inheritdoc />
+    protected override List<Decision> Execute(InteractionsQuery message)
+    {
+        lock (writer.Sync)
+            return Blocks.Questions(
+                message.Owner,
+                message.Id,
+                message.Run).OrderByDescending(
+                    i => i.State == "pending").ThenBy(
+                        i => i.CreatedAt).ToList();
+    }
+}
+
+internal sealed record RespondToInteractionCommand(
+    string Owner,
+    string Id,
+    string Response,
+    long Revision,
+    string Key)
+    : ICommand<Decision>;
+
+internal sealed class RespondToInteractionHandler(
+    Catalog Catalog,
+    SqliteWriteContext writer,
+    SqliteBlockState Blocks,
+    SqliteRunLifecycle ledger)
+    : CommandHandler<RespondToInteractionCommand, Decision>
+{
+    /// <inheritdoc />
+    protected override Decision Execute(RespondToInteractionCommand message)
+    {
+        string owner = message.Owner;
+        string id = message.Id;
+        string response = message.Response;
+        Catalog.Secrets.Reject(response);
+        Decision interaction = ledger.Interactions(
+            owner,
+            id).SingleOrDefault() ?? throw new ApiError(
+                404,
+                "unknown_interaction");
+        if (interaction.State == "resolved"
+            && interaction.Response == response
+            && message.Revision == 1
+            && writer.Execution.BlockQuestions.ReadRespond(id, owner) as string == message.Key)
+            return interaction;
+        if (interaction.State != "pending" || message.Revision != 1 || DateTimeOffset.Parse(
+            interaction.ExpiresAt) <= DateTimeOffset.UtcNow)
+            throw new ApiError(
+                409,
+                "interaction_closed_or_stale");
+        ValidateResponse(interaction, response);
+        writer.Execution.BlockQuestions.UpdateRespond(id, response, message.Key, owner);
+        writer.DescendantProjectionChanged(interaction.RunId);
+        if ((string?)writer.Execution.Runs.GetStateById(interaction.RunId) == "suspended")
+            ledger.Change(
+                interaction.RunId,
+                "resuming");
+        return Blocks.Questions(owner, id, null).Single();
+    }
+}
+
+internal sealed record ClaimCommand(bool Foreground, bool? Discovery)
+    : ICommand<(Run, string)?>;
+
+internal sealed class ClaimHandler(
+    SqliteWriteContext writer,
+    SqliteAccounting accounting,
+    BudgetPolicy Budget,
+    SqliteToolOperations Tools,
+    Catalog Catalog,
+    SqliteRunLifecycle ledger)
+    : CommandHandler<ClaimCommand, (Run, string)?>
+{
+    /// <inheritdoc />
+    protected override (Run, string)? Execute(ClaimCommand message)
+    {
+        ledger.ExpireExecutions();
+        (Run Run, string Prompt) next = writer.Execution.Runs.Claim(
+                            message.Foreground,
+                            message.Discovery,
+                            writer.Usage.OperatingHolds.ReadClaim() == null
+            || accounting.OpenForNewWork())
+            .Select(r => (Run: ReadRun(r), Prompt: r.Prompt)).SingleOrDefault();
+        if (next.Run == null || !Budget.ReleaseExecution(next.Run))
+            return null;
+        Tools.Acquire(next.Run.RunId);
+        if (
+            next.Run.State == "queued"
+            || next.Run.State == "resuming"
+            && (
+                Catalog.DesignFor(next.Run.WorkflowVersion) != null
+                || writer.Execution.Invocations.ReadClaim(next.Run.RunId) != null))
+        {
+            ledger.Change(next.Run.RunId, "running");
+            next.Run = next.Run with { State = "running" };
+        }
+        writer.Execution.Dispatching.InsertClaim(next.Run.RunId);
+        return next;
+    }
+}
+
+internal sealed record ReleaseCommand(string Run)
+    : ICommand<int>;
+
+internal sealed class ReleaseHandler(
+    SqliteWriteContext writer,
+    SqliteToolOperations Tools,
+    WorkflowCalls Calls)
+    : CommandHandler<ReleaseCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(ReleaseCommand message)
+    {
+        string run = message.Run;
+        writer.Execution.Dispatching.DeleteRelease(run);
+        Tools.ReleaseIfIdle(Calls.TraceParent(run).Root);
+        return 0;
+    }
 }

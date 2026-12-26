@@ -1,11 +1,13 @@
+using static Orux.Persistence.Sqlite.ConversationAttention;
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.RunCommands;
+using static Orux.Persistence.Sqlite.SqliteRunLifecycle;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class AttentionCommands
+internal sealed partial class ConversationAttention
 {
     internal sealed record AttentionLimit(long Contexts, long DetailBytes);
     private sealed record Episode(string EventId, string Message, string Reply);
@@ -82,39 +84,10 @@ internal sealed partial class AttentionCommands
     }
 
     // Orientation needs a few cues. Avoid per-subject access and obligation queries here.
-    private const int RecentSubjects = 12;
-
-    internal object AttentionCues(string? previous)
-    {
-        lock (writer.Sync)
-        {
-            var cues =
-                writer.Conversation.FocusEpisodes.AttentionCues(previous, RecentSubjects)
-                    .Select(r => new
-                    {
-                        id = r.Id,
-                        objective = r.Objective,
-                        revision = r.Revision,
-                        cue = r.Cue,
-                        pending = r.Pending,
-                        count = r.Count,
-                        bytes = r.Bytes,
-                    }).ToList();
-            return new
-            {
-                limits = LimitsForAttention(),
-                count = cues.FirstOrDefault()?.count ?? 0,
-                bytes = cues.FirstOrDefault()?.bytes ?? 0,
-                older = cues.FirstOrDefault()?.count > RecentSubjects
-                    ? OlderSubjects(previous) : null,
-                contexts = cues.Select(
-                    c => new { c.id, c.objective, c.revision, c.pending, c.cue }),
-            };
-        }
-    }
+    internal const int RecentSubjects = 12;
 
     // Surface older work outside the recent page. Age is a cue, never a retirement decision.
-    private object OlderSubjects(string? previous) =>
+    internal object OlderSubjects(string? previous) =>
         writer.Conversation.WorkingMemory.OlderSubjects(
                                 previous,
                                 RecentSubjects).Select(r => new
@@ -127,12 +100,6 @@ internal sealed partial class AttentionCommands
                                     pending = r.Pending,
                                     hasObligations = r.HasObligations,
                                 }).ToList();
-
-    internal long SubjectCount()
-    {
-        lock (writer.Sync)
-            return (long)writer.Conversation.WorkingMemory.ReadSubjectCount()!;
-    }
 
     internal List<Focus> WorkingContexts(
         long offset = 0,
@@ -182,33 +149,11 @@ internal sealed partial class AttentionCommands
     private List<string> Responsibilities(string id) =>
         writer.Promise.BrainPromises.Responsibilities(id);
 
-    internal AttentionLimit LimitsForAttention()
-    {
-        lock (writer.Sync)
-            return writer.Conversation.AttentionLimits.LimitsForAttention()
-                .Select(r => new AttentionLimit(r.Contexts, r.Bytes)).Single();
-    }
-
-    internal object LimitAttention(long contexts, long bytes) => writer.Write(
-        () =>
-        {
-            if (contexts is < 0 or > int.MaxValue || bytes is < 4096 or > 16777216)
-                throw new ApiError(422, "invalid_attention_limit");
-            writer.Conversation.AttentionLimits.UpdateLimitAttention(contexts, bytes);
-            FitAttention(null);
-            Journal.CapacityChanged();
-            return LimitsForAttention();
-        });
-
     internal object FocusConversation(string thread, string id, string objective)
     {
         Catalog.Secrets.Reject(objective);
-        return writer.Write(
-            () =>
-            {
-                writer.Conversation.FocusRoutes.InsertFocusConversation(thread, id, objective);
-                return new { conversationId = thread, contextId = id };
-            });
+        return writer.Commands.Send<FocusConversationCommand, object>(
+            new FocusConversationCommand(thread, id, objective)).Value;
     }
 
     internal void PinFocus(string eventId, string thread, string message)
@@ -219,23 +164,6 @@ internal sealed partial class AttentionCommands
             return;
         }
         writer.Conversation.FocusPins.InsertPinFocus(eventId, thread, Excerpt(message, 128));
-    }
-
-    internal bool HasExplicitRoute(string eventId)
-    {
-        lock (writer.Sync)
-            return writer.Conversation.FocusPins.ReadHasExplicitRoute(eventId) != null;
-    }
-
-    internal string? PreviousSubject(string thread)
-    {
-        lock (writer.Sync)
-            return writer.Conversation.FocusEpisodes.ReadPreviousSubject(thread) as string;
-    }
-
-    internal void SelectFocus(BrainReceipt item, string id, string? objective)
-    {
-        writer.Write(() => PinSelection(item, id, objective));
     }
 
     internal bool PinSelection(BrainReceipt item, string id, string? objective)
@@ -258,25 +186,14 @@ internal sealed partial class AttentionCommands
         return true;
     }
 
-    internal (string Id, string Objective) RouteFocus(BrainReceipt item)
-    {
-        lock (writer.Sync)
-            return writer.Conversation.FocusPins.RouteFocus(item.EventId)
-                .Select(r => (r.Focus, r.Objective)).Single();
-    }
-
     internal static string Excerpt(string text, int limit) =>
         text.Length <= limit ? text : string.Concat(text.EnumerateRunes().Take(limit)) + "…";
 
-    internal object? Attention(BrainReceipt item, int limit)
+    internal object ReadAttention(BrainReceipt item, int limit)
     {
-        lock (writer.Sync)
-            return HasSubject(item.EventId) ? ReadAttention(item, limit) : null;
-    }
-
-    private object ReadAttention(BrainReceipt item, int limit)
-    {
-        (string id, string objective) = RouteFocus(item);
+        (string id, string objective) = writer.Queries.Get<
+            RouteFocusQuery,
+            (string Id, string Objective)>(new RouteFocusQuery(item)).Value;
         string cue = limit == 0 ? "" : writer.Conversation.WorkingMemory.ReadAttention(id) as string
             ?? "";
         IEnumerable<Episode> history =
@@ -298,7 +215,9 @@ internal sealed partial class AttentionCommands
     {
         if (!HasSubject(item.EventId))
             return;
-        (string id, string objective) = RouteFocus(item);
+        (string id, string objective) = writer.Queries.Get<
+            RouteFocusQuery,
+            (string Id, string Objective)>(new RouteFocusQuery(item)).Value;
         // Allocate in settlement order. Arrival order can differ after a deferral.
         writer.Conversation.FocusEpisodes.InsertRecordEpisode(
             item.EventId,
@@ -309,9 +228,10 @@ internal sealed partial class AttentionCommands
         FitAttention(id, emergency);
     }
 
-    private void FitAttention(string? current, bool emergency = true)
+    internal void FitAttention(string? current, bool emergency = true)
     {
-        AttentionLimit limits = LimitsForAttention();
+        AttentionLimit limits = writer.Queries.Get<LimitsForAttentionQuery, AttentionLimit>(
+            new LimitsForAttentionQuery()).Value;
         while (OverCapacity(limits))
         {
             if (!emergency)
@@ -327,17 +247,7 @@ internal sealed partial class AttentionCommands
         }
     }
 
-    internal object CompactFocus(string id, long expected) => writer.Write(
-        () =>
-        {
-            VerifyReplacement(id, expected);
-            if (!ReduceFocus(id, true))
-                throw new ApiError(409, "context_retired");
-            VerifyDetailLimit();
-            return WorkingContexts();
-        });
-
-    private bool ReduceFocus(string id, bool allowRetirement)
+    internal bool ReduceFocus(string id, bool allowRetirement)
     {
         string? level = writer.Conversation.WorkingMemory.GetLevelById(id) as string;
         string? next = level switch
@@ -377,4 +287,233 @@ internal sealed partial class AttentionCommands
         excerpts.Reverse();
         return string.Join("\n", excerpts);
     }
+}
+
+internal sealed record AttentionCuesQuery(string? Previous)
+    : IQuery<object>;
+
+internal sealed class AttentionCuesHandler(
+    SqliteWriteContext writer,
+    ConversationAttention ledger)
+    : QueryHandler<AttentionCuesQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(AttentionCuesQuery message)
+    {
+        string? previous = message.Previous;
+        lock (writer.Sync)
+        {
+            var cues =
+                writer.Conversation.FocusEpisodes.AttentionCues(previous, RecentSubjects)
+                    .Select(r => new
+                    {
+                        id = r.Id,
+                        objective = r.Objective,
+                        revision = r.Revision,
+                        cue = r.Cue,
+                        pending = r.Pending,
+                        count = r.Count,
+                        bytes = r.Bytes,
+                    }).ToList();
+            return new
+            {
+                limits = writer.Queries.Get<LimitsForAttentionQuery, AttentionLimit>(
+                    new LimitsForAttentionQuery()).Value,
+                count = cues.FirstOrDefault()?.count ?? 0,
+                bytes = cues.FirstOrDefault()?.bytes ?? 0,
+                older = cues.FirstOrDefault()?.count > RecentSubjects
+                    ? ledger.OlderSubjects(previous) : null,
+                contexts = cues.Select(
+                    c => new { c.id, c.objective, c.revision, c.pending, c.cue }),
+            };
+        }
+    }
+}
+
+internal sealed record SubjectCountQuery()
+    : IQuery<long>;
+
+internal sealed class SubjectCountHandler(SqliteWriteContext writer)
+    : QueryHandler<SubjectCountQuery, long>
+{
+    /// <inheritdoc />
+    protected override long Execute(SubjectCountQuery message)
+    {
+        lock (writer.Sync)
+            return (long)writer.Conversation.WorkingMemory.ReadSubjectCount()!;
+    }
+}
+
+internal sealed record LimitsForAttentionQuery()
+    : IQuery<AttentionLimit>;
+
+internal sealed class LimitsForAttentionHandler(SqliteWriteContext writer)
+    : QueryHandler<LimitsForAttentionQuery, AttentionLimit>
+{
+    /// <inheritdoc />
+    protected override AttentionLimit Execute(LimitsForAttentionQuery message)
+    {
+        lock (writer.Sync)
+            return writer.Conversation.AttentionLimits.LimitsForAttention()
+                .Select(r => new AttentionLimit(r.Contexts, r.Bytes)).Single();
+    }
+}
+
+internal sealed record LimitAttentionCommand(long Contexts, long Bytes)
+    : ICommand<AttentionLimit>;
+
+internal sealed class LimitAttentionHandler(
+    SqliteWriteContext writer,
+    ConversationAttention ledger)
+    : CommandHandler<LimitAttentionCommand, AttentionLimit>
+{
+    /// <inheritdoc />
+    protected override AttentionLimit Execute(LimitAttentionCommand message)
+    {
+        if (message.Contexts is < 0 or > int.MaxValue || message.Bytes is < 4096 or > 16777216)
+            throw new ApiError(422, "invalid_attention_limit");
+        writer.Conversation.AttentionLimits.UpdateLimitAttention(message.Contexts, message.Bytes);
+        ledger.FitAttention(null);
+        ledger.Journal.CapacityChanged();
+        return writer.Queries.Get<LimitsForAttentionQuery, AttentionLimit>(
+            new LimitsForAttentionQuery()).Value;
+    }
+}
+
+internal sealed record FocusConversationCommand(
+    string Thread,
+    string Id,
+    string Objective)
+    : ICommand<object>;
+
+internal sealed class FocusConversationHandler(SqliteWriteContext writer)
+    : CommandHandler<FocusConversationCommand, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(FocusConversationCommand message)
+    {
+        string thread = message.Thread;
+        string id = message.Id;
+        writer.Conversation.FocusRoutes.InsertFocusConversation(thread, id, message.Objective);
+        return new { conversationId = thread, contextId = id };
+    }
+}
+
+internal sealed record HasExplicitRouteQuery(string EventId)
+    : IQuery<bool>;
+
+internal sealed class HasExplicitRouteHandler(SqliteWriteContext writer)
+    : QueryHandler<HasExplicitRouteQuery, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(HasExplicitRouteQuery message)
+    {
+        string eventId = message.EventId;
+        lock (writer.Sync)
+            return writer.Conversation.FocusPins.ReadHasExplicitRoute(eventId) != null;
+    }
+}
+
+internal sealed record PreviousSubjectQuery(string Thread)
+    : IQuery<string?>;
+
+internal sealed class PreviousSubjectHandler(SqliteWriteContext writer)
+    : QueryHandler<PreviousSubjectQuery, string?>
+{
+    /// <inheritdoc />
+    protected override string? Execute(PreviousSubjectQuery message)
+    {
+        string thread = message.Thread;
+        lock (writer.Sync)
+            return writer.Conversation.FocusEpisodes.ReadPreviousSubject(thread) as string;
+    }
+}
+
+internal sealed record SelectFocusCommand(
+    BrainReceipt Item,
+    string Id,
+    string? Objective)
+    : ICommand<bool>;
+
+internal sealed class SelectFocusHandler(ConversationAttention ledger)
+    : CommandHandler<SelectFocusCommand, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(SelectFocusCommand message)
+    {
+        return ledger.PinSelection(message.Item, message.Id, message.Objective);
+    }
+}
+
+internal sealed record RouteFocusQuery(BrainReceipt Item)
+    : IQuery<(string Id, string Objective)>;
+
+internal sealed class RouteFocusHandler(SqliteWriteContext writer)
+    : QueryHandler<RouteFocusQuery, (string Id, string Objective)>
+{
+    /// <inheritdoc />
+    protected override (string Id, string Objective) Execute(RouteFocusQuery message)
+    {
+        BrainReceipt item = message.Item;
+        lock (writer.Sync)
+            return writer.Conversation.FocusPins.RouteFocus(item.EventId)
+                .Select(r => (r.Focus, r.Objective)).Single();
+    }
+}
+
+internal sealed record AttentionQuery(BrainReceipt Item, int Limit)
+    : IQuery<object?>;
+
+internal sealed class AttentionHandler(
+    SqliteWriteContext writer,
+    ConversationAttention ledger)
+    : QueryHandler<AttentionQuery, object?>
+{
+    /// <inheritdoc />
+    protected override object? Execute(AttentionQuery message)
+    {
+        lock (writer.Sync)
+            return ledger.HasSubject(
+                message.Item.EventId) ? ledger.ReadAttention(message.Item, message.Limit) : null;
+    }
+}
+
+internal sealed record CompactFocusCommand(string Id, long Expected)
+    : ICommand<List<Focus>>;
+
+internal sealed class CompactFocusHandler(ConversationAttention ledger)
+    : CommandHandler<CompactFocusCommand, List<Focus>>
+{
+    /// <inheritdoc />
+    protected override List<Focus> Execute(CompactFocusCommand message)
+    {
+        ledger.VerifyReplacement(message.Id, message.Expected);
+        if (!ledger.ReduceFocus(message.Id, true))
+            throw new ApiError(409, "context_retired");
+        ledger.VerifyDetailLimit();
+        return ledger.WorkingContexts();
+    }
+}
+
+internal sealed record FindSubjectsQuery(string Query, long Offset) : IQuery<object>;
+
+internal sealed class FindSubjectsHandler(
+    ConversationAttention ledger) : QueryHandler<FindSubjectsQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(FindSubjectsQuery request) =>
+        ledger.FindSubjects(request.Query, request.Offset);
+}
+
+internal sealed record WorkingContextsQuery(
+    long Offset = 0,
+    long Limit = 64,
+    string? Previous = null) : IQuery<List<Focus>>;
+
+internal sealed class WorkingContextsHandler(
+    ConversationAttention ledger) : QueryHandler<WorkingContextsQuery, List<Focus>>
+{
+    /// <inheritdoc />
+    protected override List<Focus> Execute(WorkingContextsQuery request) =>
+        ledger.WorkingContexts(request.Offset, request.Limit, request.Previous);
 }

@@ -1,3 +1,5 @@
+using static Orux.Persistence.Sqlite.SqliteAccounting;
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 namespace Orux.Persistence.Sqlite;
@@ -12,77 +14,33 @@ internal sealed partial class SqliteAccounting(
 {
     /// <summary>Gets the execution limits for the current policy.</summary>
     public ExecutionLimits Limits { get; } = limits;
-    public void SetReason(string run, string reason) => writer.Write(
-        () =>
-    {
-        int inserted = writer.Execution.Runs.TrySetReason(run, reason);
-        if (inserted != 0)
-            writer.Changed(run);
-        return inserted;
-    });
+    public void SetReason(string run, string reason) =>
+        _ = writer.Commands.Send<SetReasonCommand, int>(
+            new SetReasonCommand(run, reason)).Value;
 
     public void RecordRefusal(
         string run,
         string reason,
         int limit,
         int requested,
-        string unit) => RecordRefusal(run, reason, limit, requested, unit, 0);
-
-    internal void RecordRefusal(
-        string run,
-        string reason,
-        int limit,
-        int requested,
-        string unit,
-        long remaining) => writer.Write(
-            () =>
-        {
-            int added = writer.Execution.Runs.TrySetReason(run, reason);
-            if (added != 0 && catalog.CurrentBlock.Value is { } block && block.Run == run)
-                writer.Execution.ActivityOccurrences.UpdateRecordRefusal(
-                    run,
-                    block.Visit,
-                    limit,
-                    requested,
-                    unit,
-                    remaining);
-            writer.Changed(run);
-            return added;
-        });
+        string unit) => _ = writer.Commands.Send<RecordRefusalCommand, int>(
+            new RecordRefusalCommand(run, reason, limit, requested, unit, 0)).Value;
 
     public void RecordCompaction(
         string run,
         int omittedMessages,
         int beforeBytes,
-        int afterBytes) => writer.Write(
-            () =>
-    {
-        (string Run, string Block, string Visit)? occurrence = catalog.CurrentBlock.Value;
-        if (occurrence?.Run == run)
-            writer.Execution.ActivityOccurrences.UpdateRecordCompaction(
-                run,
-                occurrence.Value.Visit,
-                JsonSerializer.Serialize(
-                    new { omittedMessages, beforeBytes, afterBytes }));
-        writer.Changed(run);
-        return 0;
-    });
+        int afterBytes) => _ = writer.Commands.Send<RecordCompactionCommand, int>(
+            new RecordCompactionCommand(run, omittedMessages, beforeBytes, afterBytes)).Value;
 
     public void RecordModelResponse(
         string run,
         string attempt,
-        IReadOnlyList<PromptPart> response) => writer.Write(
-            () =>
-    {
-        if (writer.Usage.Attempts.ReadModelEvidence(run, attempt) == null)
-            throw new InvalidOperationException("unknown_attempt");
-        CaptureModelEvidence(attempt, "response", response);
-        RecordProposals(attempt, response);
-        writer.Changed(run);
-        return 0;
-    });
+        IReadOnlyList<PromptPart> response) =>
+            _ = writer.Commands.Send<RecordModelResponseCommand, int>(
+            new RecordModelResponseCommand(run, attempt, response)).Value;
 
-    private void CaptureModelEvidence(
+    internal void CaptureModelEvidence(
         string attempt,
         string direction,
         IReadOnlyList<PromptPart>? parts)
@@ -164,27 +122,17 @@ internal sealed partial class SqliteAccounting(
             PRIMARY KEY(receipt,attempt)) WITHOUT ROWID;
         """));
 
-    public Usage GetUsage(string owner, string run, bool inclusive = true)
-    {
-        lock (writer.Sync)
-        {
-            if (writer.Execution.Runs.ReadGetUsage(run, owner) == null)
-                throw new ApiError(404, "unknown_run");
-            return UsageForRun(run, inclusive);
-        }
-    }
+    public Usage GetUsage(string owner, string run, bool inclusive = true) =>
+        writer.Queries.Get<GetUsageQuery, Usage>(
+            new GetUsageQuery(owner, run, inclusive)).Value;
 
-    public bool HasAttempts(string run)
-    {
-        lock (writer.Sync)
-            return UsageForRun(run).Calls > 0;
-    }
+    public bool HasAttempts(string run) =>
+        writer.Queries.Get<HasAttemptsQuery, bool>(
+            new HasAttemptsQuery(run)).Value;
 
-    public bool HasOpenAttempt(string run)
-    {
-        lock (writer.Sync)
-            return UsageForRun(run).Unsettled > 0;
-    }
+    public bool HasOpenAttempt(string run) =>
+        writer.Queries.Get<HasOpenAttemptQuery, bool>(
+            new HasOpenAttemptQuery(run)).Value;
 
     internal Usage UsageForRun(
         string run,
@@ -206,16 +154,23 @@ internal sealed partial class SqliteAccounting(
         int outputCap,
         int? estimatedBytes = null,
         IReadOnlyList<PromptPart>? prompt = null) =>
-             ReserveAttempt(run, inputCap, new(outputCap, "fixed"), prompt, false).Attempt;
+             writer.Commands.Send<ReserveAttemptCommand, ModelReservation>(
+                 new ReserveAttemptCommand(
+                     run,
+                     inputCap,
+                     new(outputCap, "fixed"),
+                     prompt,
+                     false)).Value.Attempt;
 
     public ModelReservation ReserveModel(
         string run,
         int inputCap,
         OutputLimit output,
         IReadOnlyList<PromptPart>? prompt = null) =>
-             ReserveAttempt(run, inputCap, output, prompt, true);
+             writer.Commands.Send<ReserveAttemptCommand, ModelReservation>(
+                 new ReserveAttemptCommand(run, inputCap, output, prompt, true)).Value;
 
-    private (string? Provider, string? Model) ReadModelBinding(string run, string? visit)
+    internal (string? Provider, string? Model) ReadModelBinding(string run, string? visit)
     {
         string? binding =
             writer.Execution.ActivityOccurrences.ReadModelBinding(visit, run) as string;
@@ -228,63 +183,6 @@ internal sealed partial class SqliteAccounting(
                 && property.ValueKind == JsonValueKind.String ? property.GetString() : null;
         return (Setting("provider"), Setting("model"));
     }
-
-    private ModelReservation ReserveAttempt(
-        string run,
-        int inputCap,
-        OutputLimit output,
-        IReadOnlyList<PromptPart>? prompt,
-        bool allowReduction) => writer.Write(
-            () =>
-    {
-        string id = Guid.NewGuid().ToString("N");
-        (string Run, string Block, string Visit)? block = catalog.CurrentBlock.Value;
-        string? visit = block?.Run == run ? block?.Visit : null;
-        (string? provider, string? model) = ReadModelBinding(run, visit);
-        BudgetModel? tariff = null;
-        long period = 0;
-        if (Limits.Weekly is { } policy)
-        {
-            if (policy.Operating && !AdmitOperating(run))
-                throw new InvalidOperationException(BudgetQueries.HeldReason);
-            (period, tariff, output) = Authorize(
-                policy,
-                provider,
-                model,
-                output);
-            inputCap = tariff.InputBound;
-        }
-        OutputLimit effective = CheckReservation(run, inputCap, output, allowReduction);
-        writer.Usage.Attempts.InsertReserveAttempt(
-            id,
-            run,
-            inputCap,
-            effective.Tokens ?? 0,
-            block?.Run == run ? block?.Block : null,
-            visit,
-            DateTimeOffset.UtcNow.ToString("O"),
-            provider,
-            model,
-            effective.Source);
-        RecordWindow(run, visit, id, output);
-        if (tariff != null)
-            writer.Usage.WeeklyCharges.InsertReserveAttempt(
-                id,
-                period,
-                tariff.PriceVersion,
-                Rate(tariff.InputPerMillion),
-                Rate(tariff.OutputPerMillion));
-        if (Limits.Weekly is { Operating: true } terms)
-            writer.Usage.OperatingPeriods.InsertReserveAttempt(
-                period,
-                terms.OperatingTokens,
-                (long?)(terms.OperatingGbp * Scale));
-        CaptureModelEvidence(id, "request", prompt);
-        ComparePrompt(id, run, provider, model, prompt);
-        TraceRecall(run, id, prompt);
-        writer.SharedCallBudgetChanged(run);
-        return new ModelReservation(id, effective);
-    });
 
     public bool Settle(
         string run,
@@ -318,51 +216,20 @@ internal sealed partial class SqliteAccounting(
         string? finish,
         bool estimatedInput,
         CacheWrites? writes) =>
-        writer.Write(
-            () =>
-    {
-        string prior = writer.Usage.Attempts.ReadSettleReportedState(run, attempt) as string
-        ?? throw new InvalidOperationException("unknown_attempt");
-        if (prior != "reserved")
-        {
-            object? identical = writer.Usage.Attempts.ReadSettleReported(
-                                attempt,
-                                input,
-                                output,
-                                cached,
-                                reasoning,
-                                writes?.Total,
-                                writes?.Short,
-                                writes?.Extended);
-            if (identical == null)
-                throw new InvalidOperationException("settlement_conflict");
-            return prior == "settled";
-        }
-        if (writer.Usage.WeeklyCharges.ReadSettleReported(attempt, input, output) != null)
-            throw new InvalidOperationException("settlement_conflict");
-        writer.Usage.Report(attempt, cached, reasoning, writes);
-        bool settled = writer.Usage.Attempts.UpdateSettleReportedInput(
-                       run,
-                       attempt,
-                       input,
-                       output,
-                       cached,
-                       reasoning,
-                       estimatedInput
-                           && writer.Usage.WeeklyCharges.HasAttempt(attempt) == null) == 1;
-        if (!settled)
-            writer.Usage.Attempts.UpdateSettleReportedState(run, attempt, input, output);
-        writer.Usage.Attempts.UpdateSettleReported(
-            run,
-            attempt,
-            settled ? DateTimeOffset.UtcNow.ToString("O") : null,
-            elapsedMs,
-            finish == null ? null : catalog.Secrets.Redact(finish));
-        writer.DescendantProjectionChanged(run);
-        return settled;
-    });
+        writer.Commands.Send<SettleReportedCommand, bool>(
+            new SettleReportedCommand(
+                run,
+                attempt,
+                input,
+                output,
+                cached,
+                reasoning,
+                elapsedMs,
+                finish,
+                estimatedInput,
+                writes)).Value;
 
-    private OutputLimit CheckReservation(
+    internal OutputLimit CheckReservation(
         string run,
         int inputCap,
         OutputLimit output,
@@ -408,13 +275,20 @@ internal sealed partial class SqliteAccounting(
                     || writer.Usage.Attempts.ReadCheckUnsettledAttempts(root) != null)
             throw new InvalidOperationException("usage_uncertain");
     }
-
 }
 
-internal sealed partial class ExecutionQueries
+internal sealed partial class SqliteExecutionRecords
 {
     /// <summary>Returns available request or response evidence for a model attempt.</summary>
     public ModelValueEvidence ModelEvidence(
+        string owner,
+        string run,
+        string attempt,
+        string direction) =>
+        writer.Queries.Get<ModelEvidenceQuery, ModelValueEvidence>(
+            new ModelEvidenceQuery(owner, run, attempt, direction)).Value;
+
+    internal ModelValueEvidence ReadModelEvidence(
         string owner,
         string run,
         string attempt,
@@ -468,4 +342,323 @@ internal sealed partial class ExecutionQueries
             elapsedMs,
             finish,
             estimatedInput);
+}
+
+internal sealed record SetReasonCommand(string Run, string Reason)
+    : ICommand<int>;
+
+internal sealed class SetReasonHandler(SqliteWriteContext writer)
+    : CommandHandler<SetReasonCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(SetReasonCommand message)
+    {
+        int inserted = writer.Execution.Runs.TrySetReason(message.Run, message.Reason);
+        if (inserted != 0)
+            writer.Changed(message.Run);
+        return inserted;
+    }
+}
+
+internal sealed record RecordRefusalCommand(
+    string Run,
+    string Reason,
+    int Limit,
+    int Requested,
+    string Unit,
+    long Remaining)
+    : ICommand<int>;
+
+internal sealed class RecordRefusalHandler(
+    SqliteWriteContext writer,
+    Catalog catalog)
+    : CommandHandler<RecordRefusalCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(RecordRefusalCommand message)
+    {
+        string run = message.Run;
+        int added = writer.Execution.Runs.TrySetReason(run, message.Reason);
+        if (added != 0 && catalog.CurrentBlock.Value is { } block && block.Run == run)
+            writer.Execution.ActivityOccurrences.UpdateRecordRefusal(
+                run,
+                block.Visit,
+                message.Limit,
+                message.Requested,
+                message.Unit,
+                message.Remaining);
+        writer.Changed(run);
+        return added;
+    }
+}
+
+internal sealed record RecordCompactionCommand(
+    string Run,
+    int OmittedMessages,
+    int BeforeBytes,
+    int AfterBytes)
+    : ICommand<int>;
+
+internal sealed class RecordCompactionHandler(
+    Catalog catalog,
+    SqliteWriteContext writer)
+    : CommandHandler<RecordCompactionCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(RecordCompactionCommand message)
+    {
+        string run = message.Run;
+        int omittedMessages = message.OmittedMessages;
+        int beforeBytes = message.BeforeBytes;
+        int afterBytes = message.AfterBytes;
+        (string Run, string Block, string Visit)? occurrence = catalog.CurrentBlock.Value;
+        if (occurrence?.Run == run)
+            writer.Execution.ActivityOccurrences.UpdateRecordCompaction(
+                run,
+                occurrence.Value.Visit,
+                JsonSerializer.Serialize(
+                    new { omittedMessages, beforeBytes, afterBytes }));
+        writer.Changed(run);
+        return 0;
+    }
+}
+
+internal sealed record RecordModelResponseCommand(
+    string Run,
+    string Attempt,
+    IReadOnlyList<PromptPart> Response)
+    : ICommand<int>;
+
+internal sealed class RecordModelResponseHandler(
+    SqliteWriteContext writer,
+    SqliteAccounting ledger)
+    : CommandHandler<RecordModelResponseCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(RecordModelResponseCommand message)
+    {
+        string attempt = message.Attempt;
+        if (writer.Usage.Attempts.ReadModelEvidence(message.Run, attempt) == null)
+            throw new InvalidOperationException("unknown_attempt");
+        ledger.CaptureModelEvidence(attempt, "response", message.Response);
+        ledger.RecordProposals(attempt, message.Response);
+        writer.Changed(message.Run);
+        return 0;
+    }
+}
+
+internal sealed record GetUsageQuery(
+    string Owner,
+    string Run,
+    bool Inclusive)
+    : IQuery<Usage>;
+
+internal sealed class GetUsageHandler(
+    SqliteWriteContext writer,
+    SqliteAccounting ledger)
+    : QueryHandler<GetUsageQuery, Usage>
+{
+    /// <inheritdoc />
+    protected override Usage Execute(GetUsageQuery message)
+    {
+        lock (writer.Sync)
+        {
+            if (writer.Execution.Runs.ReadGetUsage(message.Run, message.Owner) == null)
+                throw new ApiError(404, "unknown_run");
+            return ledger.UsageForRun(message.Run, message.Inclusive);
+        }
+    }
+}
+
+internal sealed record HasAttemptsQuery(string Run)
+    : IQuery<bool>;
+
+internal sealed class HasAttemptsHandler(
+    SqliteWriteContext writer,
+    SqliteAccounting ledger)
+    : QueryHandler<HasAttemptsQuery, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(HasAttemptsQuery message)
+    {
+        string run = message.Run;
+        lock (writer.Sync)
+            return ledger.UsageForRun(run).Calls > 0;
+    }
+}
+
+internal sealed record HasOpenAttemptQuery(string Run)
+    : IQuery<bool>;
+
+internal sealed class HasOpenAttemptHandler(
+    SqliteWriteContext writer,
+    SqliteAccounting ledger)
+    : QueryHandler<HasOpenAttemptQuery, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(HasOpenAttemptQuery message)
+    {
+        string run = message.Run;
+        lock (writer.Sync)
+            return ledger.UsageForRun(run).Unsettled > 0;
+    }
+}
+
+internal sealed record ReserveAttemptCommand(
+    string Run,
+    int InputCap,
+    OutputLimit Output,
+    IReadOnlyList<PromptPart>? Prompt,
+    bool AllowReduction)
+    : ICommand<ModelReservation>;
+
+internal sealed class ReserveAttemptHandler(
+    Catalog catalog,
+    SqliteWriteContext writer,
+    SqliteAccounting ledger)
+    : CommandHandler<ReserveAttemptCommand, ModelReservation>
+{
+    /// <inheritdoc />
+    protected override ModelReservation Execute(ReserveAttemptCommand message)
+    {
+        string run = message.Run;
+        int inputCap = message.InputCap;
+        OutputLimit output = message.Output;
+        IReadOnlyList<PromptPart>? prompt = message.Prompt;
+        string id = Guid.NewGuid().ToString("N");
+        (string Run, string Block, string Visit)? block = catalog.CurrentBlock.Value;
+        string? visit = block?.Run == run ? block?.Visit : null;
+        (string? provider, string? model) = ledger.ReadModelBinding(run, visit);
+        BudgetModel? tariff = null;
+        long period = 0;
+        if (ledger.Limits.Weekly is { } policy)
+        {
+            if (policy.Operating && !ledger.AdmitOperating(run))
+                throw new InvalidOperationException(BudgetPolicy.HeldReason);
+            (period, tariff, output) = ledger.Authorize(
+                policy,
+                provider,
+                model,
+                output);
+            inputCap = tariff.InputBound;
+        }
+        OutputLimit effective = ledger.CheckReservation(
+            run,
+            inputCap,
+            output,
+            message.AllowReduction);
+        writer.Usage.Attempts.InsertReserveAttempt(
+            id,
+            run,
+            inputCap,
+            effective.Tokens ?? 0,
+            block?.Run == run ? block?.Block : null,
+            visit,
+            DateTimeOffset.UtcNow.ToString("O"),
+            provider,
+            model,
+            effective.Source);
+        ledger.RecordWindow(run, visit, id, output);
+        if (tariff != null)
+            writer.Usage.WeeklyCharges.InsertReserveAttempt(
+                id,
+                period,
+                tariff.PriceVersion,
+                Rate(tariff.InputPerMillion),
+                Rate(tariff.OutputPerMillion));
+        if (ledger.Limits.Weekly is { Operating: true } terms)
+            writer.Usage.OperatingPeriods.InsertReserveAttempt(
+                period,
+                terms.OperatingTokens,
+                (long?)(terms.OperatingGbp * Scale));
+        ledger.CaptureModelEvidence(id, "request", prompt);
+        ledger.ComparePrompt(id, run, provider, model, prompt);
+        ledger.TraceRecall(run, id, prompt);
+        writer.SharedCallBudgetChanged(run);
+        return new ModelReservation(id, effective);
+    }
+}
+
+internal sealed record SettleReportedCommand(
+    string Run,
+    string Attempt,
+    long? Input,
+    long? Output,
+    long? Cached,
+    long? Reasoning,
+    double? ElapsedMs,
+    string? Finish,
+    bool EstimatedInput,
+    CacheWrites? Writes)
+    : ICommand<bool>;
+
+internal sealed class SettleReportedHandler(
+    SqliteWriteContext writer,
+    Catalog catalog)
+    : CommandHandler<SettleReportedCommand, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(SettleReportedCommand message)
+    {
+        string run = message.Run;
+        string attempt = message.Attempt;
+        long? input = message.Input;
+        long? output = message.Output;
+        long? cached = message.Cached;
+        long? reasoning = message.Reasoning;
+        CacheWrites? writes = message.Writes;
+        string prior = writer.Usage.Attempts.ReadSettleReportedState(run, attempt) as string
+        ?? throw new InvalidOperationException("unknown_attempt");
+        if (prior != "reserved")
+        {
+            object? identical = writer.Usage.Attempts.ReadSettleReported(
+                                attempt,
+                                input,
+                                output,
+                                cached,
+                                reasoning,
+                                writes?.Total,
+                                writes?.Short,
+                                writes?.Extended);
+            if (identical == null)
+                throw new InvalidOperationException("settlement_conflict");
+            return prior == "settled";
+        }
+        if (writer.Usage.WeeklyCharges.ReadSettleReported(attempt, input, output) != null)
+            throw new InvalidOperationException("settlement_conflict");
+        writer.Usage.Report(attempt, cached, reasoning, writes);
+        bool settled = writer.Usage.Attempts.UpdateSettleReportedInput(
+                       run,
+                       attempt,
+                       input,
+                       output,
+                       cached,
+                       reasoning,
+                       message.EstimatedInput
+                           && writer.Usage.WeeklyCharges.HasAttempt(attempt) == null) == 1;
+        if (!settled)
+            writer.Usage.Attempts.UpdateSettleReportedState(run, attempt, input, output);
+        writer.Usage.Attempts.UpdateSettleReported(
+            run,
+            attempt,
+            settled ? DateTimeOffset.UtcNow.ToString("O") : null,
+            message.ElapsedMs,
+            message.Finish == null ? null : catalog.Secrets.Redact(message.Finish));
+        writer.DescendantProjectionChanged(run);
+        return settled;
+    }
+}
+
+internal sealed record ModelEvidenceQuery(
+    string Owner,
+    string Run,
+    string Attempt,
+    string Direction) : IQuery<ModelValueEvidence>;
+
+internal sealed class ModelEvidenceHandler(
+    SqliteExecutionRecords ledger) : QueryHandler<ModelEvidenceQuery, ModelValueEvidence>
+{
+    /// <inheritdoc />
+    protected override ModelValueEvidence Execute(ModelEvidenceQuery request) =>
+        ledger.ReadModelEvidence(request.Owner, request.Run, request.Attempt, request.Direction);
 }

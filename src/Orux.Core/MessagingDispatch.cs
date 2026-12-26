@@ -46,7 +46,7 @@ internal sealed class UnitOfWorkMiddleware<TCommand, T>(IUnitOfWork transaction)
 {
     /// <inheritdoc />
     public Result<T> Handle(TCommand command, Func<Result<T>> next, CancellationToken cancellation)
-        => transaction.Execute(next, cancellation);
+        => transaction.Execute(next, cancellation, command is IRecoverableCommand);
 }
 
 internal sealed class EventSink : IEventSink

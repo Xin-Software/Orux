@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Orux.Core;
+using Orux.Core.Messaging;
 using Orux.Persistence.Sqlite;
 using Xunit;
 
@@ -368,6 +369,27 @@ update++)
         Assert.Equal(review.RunId, store.Runs.Next()!.Value.Run.RunId);
         Assert.Null(store.Sessions.Checkpoint(review.RunId, "agent", "profile"));
         Assert.Null(store.Sessions.Checkpoint(review.RunId, "agent", "other-profile"));
+    }
+
+    /// <summary>Child selection records the environment in the admission transaction.</summary>
+    [Fact]
+    public void InheritedEnvironmentRollsBackWithChildAdmission()
+    {
+        RunSession session = store.Sessions.CreateSession("o", "echo", environmentId: "a");
+        Queue(session);
+        string run = store.Runs.Next()!.Value.Run.RunId;
+        int before = store.Tools.Resolved("o", run).Count;
+        Result<bool> RejectChild()
+        {
+            EnvironmentAccess selection = store.Tools.ResolveEnvironment(run, record: true);
+            Assert.Equal("a", selection.Environment);
+            Assert.True(store.Tools.Resolved("o", run).Count > before);
+            return Result<bool>.Failure(new(409, "rejected"));
+        }
+
+        Result<bool> result = store.UnitOfWork.Execute(RejectChild, default, false);
+        Assert.Equal("rejected", result.Error?.Code);
+        Assert.Equal(before, store.Tools.Resolved("o", run).Count);
     }
 
     /// <summary>Checks the child write boundary on an inherited checkout.</summary>

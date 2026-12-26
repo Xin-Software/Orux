@@ -1,3 +1,5 @@
+using Orux.Application;
+using static Orux.Persistence.Sqlite.ConversationAttention;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
 using System.Text.Json.Nodes;
@@ -5,11 +7,8 @@ using System.Text.Json.Nodes;
 namespace Orux.Hosting;
 
 internal sealed class HistoryRecords(
-    AttentionCommands focus,
-    WorkflowCalls calls,
-    Commitments commitments,
-    EffortQueries effortQueries,
-    EvidenceQueries evidence,
+    IQueryBus queries,
+    PromiseLedger commitments,
     DocumentRequests documents)
 {
     internal async Task<string> History(
@@ -20,11 +19,15 @@ internal sealed class HistoryRecords(
     {
         if (request["reflect"] is not { } id)
             return "";
-        AttentionCommands.HistoryPage page = focus.ContextHistory(
-            id.GetValue<string>(),
-            pendingOnly: true,
-            current: item);
-        object? current = focus.CurrentExperience(item, page);
+        ConversationAttention.HistoryPage page = queries.Get<ContextHistoryQuery, HistoryPage>(
+            new ContextHistoryQuery(
+                id.GetValue<string>(),
+                PendingOnly: true,
+                Current: item,
+                After: 0,
+                Archive: false)).Value;
+        object? current = queries.Get<CurrentExperienceQuery, object?>(
+            new CurrentExperienceQuery(item, page)).Value;
         DocumentMatches memories = settings.RecallLimit == 0 ? new([], false)
             : await documents.RecallPersonal(RecordJson.Query(page.Objective), cancellation);
         return RecordJson.Encode(
@@ -36,13 +39,16 @@ internal sealed class HistoryRecords(
                 context = page,
                 current,
                 observations =
-                    evidence.ReflectionEvidence(page, current == null ? null : item),
-                comparison = effortQueries.RelatedExperiences(item, request),
+                    queries.Get<ReflectionEvidenceQuery, object>(
+                        new ReflectionEvidenceQuery(page, current == null ? null : item)).Value,
+                comparison = queries.Get<RelatedExperiencesQuery, object?>(
+                    new RelatedExperiencesQuery(item, request)).Value,
                 review = current == null ? null : commitments.ReviewDetails(item.EventId),
                 evaluation = current == null ? null : (string?)request["evaluation"],
                 explanation = current == null ? null : (string?)request["reply"],
                 memories = memories.Items.Take(settings.RecallLimit),
-                obligations = calls.OutstandingObligations(),
+                obligations = queries.Get<OutstandingObligationsQuery, object>(
+                    new OutstandingObligationsQuery(Thread: null, Limit: 32)).Value,
             });
     }
 }

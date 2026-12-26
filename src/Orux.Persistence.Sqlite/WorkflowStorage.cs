@@ -1,10 +1,11 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.RunCommands;
+using static Orux.Persistence.Sqlite.SqliteRunLifecycle;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class BlockCommands
+internal sealed partial class SqliteBlockState
 {
     internal void InitializeWorkflows()
     {
@@ -77,62 +78,25 @@ internal sealed partial class BlockCommands
 
     /// <summary>Starts an activity visit and returns its occurrence number.</summary>
     public int BeginVisit(string run, string visit, WorkflowRow row) =>
-        writer.Write(
-            () =>
-        {
-            writer.Execution.ActivityOccurrences.InsertBeginVisit(
-                run,
-                visit,
-                row.Id,
-                row.Title,
-                Now());
-            writer.Changed(run);
-            return Convert.ToInt32(
-                writer.Execution.ActivityOccurrences.GetNumberByVisit(visit));
-        });
+        writer.Commands.Send<BeginVisitCommand, int>(
+            new BeginVisitCommand(run, visit, row)).Value;
 
     /// <summary>Records the input supplied to an activity visit.</summary>
     public void VisitInput(
         string visit,
         string field,
-        string value) => CaptureValue(
-            visit,
-            "input",
-            field,
-            value);
+        string value) => _ = writer.Commands.Send<CaptureValueCommand, int>(
+            new CaptureValueCommand(visit, "input", field, value, ResultCase: "success")).Value;
 
     /// <summary>Records an activity output for the selected port and result case.</summary>
     public void VisitOutput(
         string visit,
         string output,
         string port = "result",
-        string resultCase = "success") => CaptureValue(
-            visit,
-            "output",
-            port,
-            output,
-            resultCase);
+        string resultCase = "success") => _ = writer.Commands.Send<CaptureValueCommand, int>(
+            new CaptureValueCommand(visit, "output", port, output, resultCase)).Value;
 
-    private void CaptureValue(
-        string visit,
-        string direction,
-        string port,
-        string value,
-        string resultCase = "success") => writer.Write(
-            () =>
-    {
-        if (writer.Execution.ActivityOccurrences.GetRunByVisit(visit) is string run)
-            writer.Changed(
-                run);
-        CapturedEvidence evidence = EvidenceCapture.Capture(
-            captureEvidence,
-            Catalog.Secrets,
-            JsonSerializer.Deserialize<JsonElement>(
-                value));
-        return WriteEvidence(visit, direction, port, evidence, resultCase);
-    });
-
-    private int WriteEvidence(
+    internal int WriteEvidence(
         string visit,
         string direction,
         string port,
@@ -162,29 +126,21 @@ internal sealed partial class BlockCommands
             captureEvidence,
             Catalog.Secrets,
             output);
-        writer.Write(
-            () =>
-            {
-                foreach (WorkflowRoute route in routes)
-                {
-                    WriteEvidence(visit, "output", route.Id, evidence, "success");
-                    if (route.To == "$finish")
-                        SetReplyCore(run, visit, row.Outcome);
-                    else
-                        Tools.RouteGrants(run, row.Id, route.To!, route.Grants);
-                    Records.RecordOccurrenceSemantics(
-                        run,
-                        visit,
-                        "block.routed",
-                        new { exit = route.Id });
-                }
-                writer.Changed(run);
-                return 0;
-            });
+        _ = writer.Commands.Send<RouteVisitCommand, int>(
+            new RouteVisitCommand(run, visit, row, routes, evidence)).Value;
     }
 
     /// <summary>Gets captured input or output evidence for an activity visit.</summary>
     public ValueEvidence EvidenceValue(
+        string owner,
+        string run,
+        string occurrence,
+        string direction,
+        string port) =>
+        writer.Queries.Get<EvidenceValueQuery, ValueEvidence>(
+            new EvidenceValueQuery(owner, run, occurrence, direction, port)).Value;
+
+    internal ValueEvidence ReadEvidenceValue(
         string owner,
         string run,
         string occurrence,
@@ -223,18 +179,9 @@ internal sealed partial class BlockCommands
     }
 
     /// <summary>Expires captured evidence for a run owned by the caller.</summary>
-    public void ExpireEvidence(string owner, string run) => writer.Write(
-        () =>
-    {
-        Run execution = Runs.Get(owner, run);
-        if (execution.State is not ("completed" or "failed" or "cancelled") || Runs.Ambiguous(run))
-            throw new ApiError(409, "execution_evidence_protected");
-        writer.Execution.OccurrenceEvidence.UpdateExpireEvidence(run);
-        writer.Dispatch.LocalCalls.UpdateExpireEvidence(run);
-        writer.Usage.ModelEvidence.UpdateExpireEvidence(run);
-        writer.Changed(run);
-        return 0;
-    });
+    public void ExpireEvidence(string owner, string run) =>
+        _ = writer.Commands.Send<ExpireEvidenceCommand, int>(
+            new ExpireEvidenceCommand(owner, run)).Value;
 
     private JsonElement? EvidenceContract(
         string run,
@@ -257,4 +204,143 @@ internal sealed partial class BlockCommands
         }
         return contract;
     }
+}
+
+internal sealed record BeginVisitCommand(
+    string Run,
+    string Visit,
+    WorkflowRow Row)
+    : ICommand<int>;
+
+internal sealed class BeginVisitHandler(SqliteWriteContext writer)
+    : CommandHandler<BeginVisitCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(BeginVisitCommand message)
+    {
+        writer.Execution.ActivityOccurrences.InsertBeginVisit(
+            message.Run,
+            message.Visit,
+            message.Row.Id,
+            message.Row.Title,
+            Now());
+        writer.Changed(message.Run);
+        return Convert.ToInt32(
+            writer.Execution.ActivityOccurrences.GetNumberByVisit(message.Visit));
+    }
+}
+
+internal sealed record CaptureValueCommand(
+    string Visit,
+    string Direction,
+    string Port,
+    string Value,
+    string ResultCase)
+    : ICommand<int>;
+
+internal sealed class CaptureValueHandler(
+    SqliteWriteContext writer,
+    EvidencePolicy evidencePolicy,
+    Catalog Catalog,
+    SqliteBlockState ledger)
+    : CommandHandler<CaptureValueCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(CaptureValueCommand message)
+    {
+        if (writer.Execution.ActivityOccurrences.GetRunByVisit(message.Visit) is string run)
+            writer.Changed(run);
+        CapturedEvidence evidence = EvidenceCapture.Capture(
+            evidencePolicy.Capture,
+            Catalog.Secrets,
+            JsonSerializer.Deserialize<JsonElement>(
+                message.Value));
+        return ledger.WriteEvidence(
+            message.Visit,
+            message.Direction,
+            message.Port,
+            evidence,
+            message.ResultCase);
+    }
+}
+
+internal sealed record RouteVisitCommand(
+    string Run,
+    string Visit,
+    WorkflowRow Row,
+    WorkflowRoute[] Routes,
+    CapturedEvidence Evidence)
+    : ICommand<int>;
+
+internal sealed class RouteVisitHandler(
+    SqliteToolOperations Tools,
+    SqliteWriteContext writer,
+    SqliteBlockState ledger)
+    : CommandHandler<RouteVisitCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(RouteVisitCommand message)
+    {
+        string run = message.Run;
+        string visit = message.Visit;
+        foreach (WorkflowRoute route in message.Routes)
+        {
+            ledger.WriteEvidence(visit, "output", route.Id, message.Evidence, "success");
+            if (route.To == "$finish")
+                ledger.SetReplyCore(run, visit, message.Row.Outcome);
+            else
+                Tools.RouteGrants(run, message.Row.Id, route.To!, route.Grants);
+            ledger.Records.RecordOccurrenceSemantics(
+                run,
+                visit,
+                "block.routed",
+                new { exit = route.Id });
+        }
+        writer.Changed(run);
+        return 0;
+    }
+}
+
+internal sealed record ExpireEvidenceCommand(string Owner, string Run)
+    : ICommand<int>;
+
+internal sealed class ExpireEvidenceHandler(
+    SqliteWriteContext writer,
+    SqliteBlockState ledger)
+    : CommandHandler<ExpireEvidenceCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(ExpireEvidenceCommand message)
+    {
+        string run = message.Run;
+        Run execution = ledger.Runs.Get(message.Owner, run);
+        if (execution.State is not ("completed" or "failed" or "cancelled")
+            || ledger.Runs.Ambiguous(run))
+            throw new ApiError(409, "execution_evidence_protected");
+        writer.Execution.OccurrenceEvidence.UpdateExpireEvidence(run);
+        writer.Dispatch.LocalCalls.UpdateExpireEvidence(run);
+        writer.Usage.ModelEvidence.UpdateExpireEvidence(run);
+        writer.Changed(run);
+        return 0;
+    }
+}
+
+internal sealed record EvidenceValueQuery(
+    string Owner,
+    string Run,
+    string Occurrence,
+    string Direction,
+    string Port) : IQuery<ValueEvidence>;
+
+internal sealed class EvidenceValueHandler(
+    SqliteBlockState ledger) : QueryHandler<EvidenceValueQuery, ValueEvidence>
+{
+    /// <inheritdoc />
+    protected override ValueEvidence Execute(EvidenceValueQuery request) =>
+        ledger.ReadEvidenceValue(
+            request.Owner,
+            request.Run,
+            request.Occurrence,
+            request.Direction,
+            request.Port);
 }

@@ -1,11 +1,13 @@
+using static Orux.Persistence.Sqlite.ConversationAttention;
+using Orux.Application;
 using System.Text.Json.Nodes;
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.RunCommands;
+using static Orux.Persistence.Sqlite.SqliteRunLifecycle;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class AttentionCommands
+internal sealed partial class ConversationAttention
 {
     internal sealed record Observation(
         long Seq,
@@ -25,78 +27,18 @@ internal sealed partial class AttentionCommands
         Observation[] Turns,
         bool More);
 
-    internal HistoryPage ContextHistory(
-        string id,
-        long after = 0,
-        bool archive = false,
-        bool pendingOnly = false,
-        BrainReceipt? current = null)
-    {
-        lock (writer.Sync)
-        {
-            HistoryPage page =
-                writer.Conversation.WorkingMemory.ContextHistory(id, archive)
-                    .Select(r => new HistoryPage(
-                        id,
-                        r.Objective,
-                        r.Revision,
-                        r.Level,
-                        r.Cue,
-                        [],
-                        false)).SingleOrDefault() ?? NewSubject(id, current);
-            List<Observation> rows = writer.Conversation.FocusEpisodes.ContextHistory(
-                                id,
-                                after,
-                                archive,
-                                pendingOnly).Select(r => new Observation(
-                                    r.Seq,
-                                    r.Event,
-                                    r.Message,
-                                    r.Reply,
-                                    r.Processed,
-                                    r.Archived,
-                                    r.Run)).ToList();
-            int budget = Math.Min(Capacity.Current.ValueBytes, Capacity.Current.RequestBytes) / 2;
-            Observation[] turns = rows.Take(32).TakeWhile(
-                row => (budget -= JsonSerializer.SerializeToUtf8Bytes(row).Length) >= 0).ToArray();
-            if (rows.Count > 0 && turns.Length == 0)
-                throw new ApiError(413, "context_turn_too_large");
-            return page with { Turns = turns, More = rows.Count > turns.Length };
-        }
-    }
-
-    private HistoryPage NewSubject(string id, BrainReceipt? item)
+    internal HistoryPage NewSubject(string id, BrainReceipt? item)
     {
         if (item == null || !SelectedSubject(item, id))
             throw new ApiError(404, "unknown_context");
         long revision = writer.Conversation.WorkingMemory.GetRevisionById(id) as long? ?? 0;
-        return new(id, RouteFocus(item).Objective, revision, "new", "", [], false);
+        string objective = writer.Queries.Get<RouteFocusQuery, (string Id, string Objective)>(
+            new RouteFocusQuery(item)).Value.Objective;
+        return new(id, objective, revision, "new", "", [], false);
     }
 
-    private bool SelectedSubject(BrainReceipt item, string id) =>
+    internal bool SelectedSubject(BrainReceipt item, string id) =>
         writer.Conversation.FocusPins.ReadSelectedSubject(item.EventId, id, item.RunId) != null;
-
-    internal object? CurrentExperience(BrainReceipt item, HistoryPage page)
-    {
-        lock (writer.Sync)
-        {
-            if (!SelectedSubject(item, page.Id))
-                return null;
-            BrainDisposition? decision = Journal.Decision(item) is string saved
-                ? BrainDisposition.Read(saved) : null;
-            return new
-            {
-                item.EventId,
-                item.RunId,
-                contextId = page.Id,
-                message = item.Text,
-                checkpointEligible = decision != null && !page.More && page.Turns.Length < 32,
-                proposedReply = decision?.Reply,
-                decision,
-                item.Sources,
-            };
-        }
-    }
 
     internal object ManageFocus(BrainReceipt item, JsonObject request, bool retire)
     {
@@ -109,16 +51,10 @@ internal sealed partial class AttentionCommands
         string[] events = request["events"]?.Deserialize<string[]>() ?? [];
         string summary = (string?)request["summary"] ?? "";
         var replacement = new Replacement(id, expected, level, summary, events);
-        Changes.CommitLearning(item, [], replacement, null, null);
+        _ = writer.Commands.Send<CommitLearningCommand, StoredDocument[]>(
+            new CommitLearningCommand(item, [], replacement, null, null)).Value;
         return new { contextId = id, revision = expected + 1, level };
     }
-
-    internal object ReviewFocus(Replacement replacement) => writer.Write(
-        () =>
-        {
-            ReplaceFocus(replacement);
-            return WorkingContexts();
-        });
 
     // The caller commits learning and replacement in the same write transaction.
     internal void ReplaceFocus(Replacement replacement, BrainReceipt? active = null)
@@ -174,12 +110,14 @@ internal sealed partial class AttentionCommands
     private void EnsureSubject(BrainReceipt item, string id) =>
         writer.Conversation.WorkingMemory.InsertEnsureSubject(
             id,
-            RouteFocus(item).Objective,
+            writer.Queries.Get<RouteFocusQuery, (string Id, string Objective)>(
+                new RouteFocusQuery(item)).Value.Objective,
             Now());
 
-    private void VerifyDetailLimit()
+    internal void VerifyDetailLimit()
     {
-        AttentionLimit limits = LimitsForAttention();
+        AttentionLimit limits = writer.Queries.Get<LimitsForAttentionQuery, AttentionLimit>(
+            new LimitsForAttentionQuery()).Value;
         if (OverCapacity(limits))
             throw new ApiError(409, "attention_capacity");
     }
@@ -188,11 +126,113 @@ internal sealed partial class AttentionCommands
         writer.Conversation.WorkingMemory.ReadOverCapacity(limits.Contexts, limits.DetailBytes)
             != null;
 
-    private void VerifyReplacement(string id, long expected, string? activeEvent = null)
+    internal void VerifyReplacement(string id, long expected, string? activeEvent = null)
     {
         if (writer.Conversation.WorkingMemory.ReadVerifyReplacement(id, expected) == null)
             throw new ApiError(409, "context_changed");
         if (writer.Conversation.FocusPins.ReadVerifyReplacement(id, activeEvent) != null)
             throw new ApiError(409, "context_active");
+    }
+}
+
+internal sealed record ContextHistoryQuery(
+    string Id,
+    long After,
+    bool Archive,
+    bool PendingOnly,
+    BrainReceipt? Current)
+    : IQuery<HistoryPage>;
+
+internal sealed class ContextHistoryHandler(
+    SqliteWriteContext writer,
+    ConversationAttention ledger)
+    : QueryHandler<ContextHistoryQuery, HistoryPage>
+{
+    /// <inheritdoc />
+    protected override HistoryPage Execute(ContextHistoryQuery message)
+    {
+        string id = message.Id;
+        lock (writer.Sync)
+        {
+            HistoryPage page =
+                writer.Conversation.WorkingMemory.ContextHistory(id, message.Archive)
+                    .Select(r => new HistoryPage(
+                        id,
+                        r.Objective,
+                        r.Revision,
+                        r.Level,
+                        r.Cue,
+                        [],
+                        false)).SingleOrDefault() ?? ledger.NewSubject(id, message.Current);
+            List<Observation> rows = writer.Conversation.FocusEpisodes.ContextHistory(
+                                id,
+                                message.After,
+                                message.Archive,
+                                message.PendingOnly).Select(r => new Observation(
+                                    r.Seq,
+                                    r.Event,
+                                    r.Message,
+                                    r.Reply,
+                                    r.Processed,
+                                    r.Archived,
+                                    r.Run)).ToList();
+            int budget = Math.Min(Capacity.Current.ValueBytes, Capacity.Current.RequestBytes) / 2;
+            Observation[] turns = rows.Take(32).TakeWhile(
+                row => (budget -= JsonSerializer.SerializeToUtf8Bytes(row).Length) >= 0).ToArray();
+            if (rows.Count > 0 && turns.Length == 0)
+                throw new ApiError(413, "context_turn_too_large");
+            return page with { Turns = turns, More = rows.Count > turns.Length };
+        }
+    }
+}
+
+internal sealed record CurrentExperienceQuery(
+    BrainReceipt Item,
+    HistoryPage Page)
+    : IQuery<object?>;
+
+internal sealed class CurrentExperienceHandler(
+    SqliteWriteContext writer,
+    ConversationAttention ledger)
+    : QueryHandler<CurrentExperienceQuery, object?>
+{
+    /// <inheritdoc />
+    protected override object? Execute(CurrentExperienceQuery message)
+    {
+        BrainReceipt item = message.Item;
+        HistoryPage page = message.Page;
+        lock (writer.Sync)
+        {
+            if (!ledger.SelectedSubject(item, page.Id))
+                return null;
+            BrainDisposition? decision = ledger.Journal.Decision(item) is string saved
+                ? BrainDisposition.Read(saved) : null;
+            return new
+            {
+                item.EventId,
+                item.RunId,
+                contextId = page.Id,
+                message = item.Text,
+                checkpointEligible = decision != null && !page.More && page.Turns.Length < 32,
+                proposedReply = decision?.Reply,
+                decision,
+                item.Sources,
+            };
+        }
+    }
+}
+
+internal sealed record ReviewFocusCommand(Replacement Replacement)
+    : ICommand<List<Focus>>;
+
+internal sealed class ReviewFocusHandler(ConversationAttention ledger)
+    : CommandHandler<ReviewFocusCommand, List<Focus>>
+{
+    /// <inheritdoc />
+    protected override List<Focus> Execute(ReviewFocusCommand message)
+    {
+        Replacement replacement = message.Replacement;
+        ledger.ReplaceFocus(replacement);
+        return ledger.WorkingContexts();
     }
 }

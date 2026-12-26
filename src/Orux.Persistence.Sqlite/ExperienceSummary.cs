@@ -1,7 +1,7 @@
-using static Orux.Persistence.Sqlite.MemoryQueries;
+using static Orux.Persistence.Sqlite.MemoryRecallIndex;
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class EffortQueries
+internal sealed partial class EffortHistory
 {
     // A source event can contain several commands. Never infer use from a presentation.
     internal sealed record ExperienceSummary(
@@ -14,7 +14,7 @@ internal sealed partial class EffortQueries
         double MeanSeconds,
         double? TimeVariation);
 
-    private static ExperienceSummary? SummariseExperience(Effort[] samples)
+    internal static ExperienceSummary? SummariseExperience(Effort[] samples)
     {
         if (samples.Length == 0)
             return null;
@@ -53,6 +53,6 @@ internal sealed partial class EffortQueries
                 .ToArray());
     }
 
-    private static bool HasMeasuredWork(Effort e) =>
+    internal static bool HasMeasuredWork(Effort e) =>
         e.WorkComplete && e.InputTokens + e.OutputTokens > 0;
 }

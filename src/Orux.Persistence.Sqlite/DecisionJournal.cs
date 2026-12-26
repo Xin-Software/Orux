@@ -1,3 +1,4 @@
+using Orux.Application;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
@@ -5,17 +6,14 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class DecisionJournal(
     SqliteWriteContext writer,
     Catalog Catalog,
-    RunCommands Runs,
-    SessionCommands Sessions,
+    SqliteRunLifecycle Runs,
+    SqliteSessions Sessions,
     ExecutionRecovery ExecutionRecovery,
-    Func<Commitments> getCommitments,
-    ProcedureCommands Procedures,
+    Func<PromiseLedger> getCommitments,
+    ProcedureAuthority Procedures,
     BrainInbox Inbox)
 {
-    private Commitments Commitments => getCommitments();
-
-    internal void CheckpointDecision(BrainReceipt item, string decision) => writer.Write(
-        () => SaveDecision(item, decision));
+    private PromiseLedger PromiseLedger => getCommitments();
 
     internal bool SaveDecision(BrainReceipt item, string decision)
     {
@@ -59,9 +57,24 @@ internal sealed class DecisionJournal(
     {
         if (disposition.State == "handled" && Inbox.Remember(pending.EventId))
             writer.Memory.Save("local", pending.RunId!, pending.Text, 0);
-        Commitments.SettlePromise(pending, disposition);
+        PromiseLedger.SettlePromise(pending, disposition);
     }
 
     internal string? RecoverDecision(BrainReceipt pending, Run run) =>
         Decision(pending) is string saved && CanRecoverDecision(run) ? saved : null;
+}
+
+internal sealed record CheckpointDecisionCommand(
+    BrainReceipt Item,
+    string Decision)
+    : ICommand<bool>;
+
+internal sealed class CheckpointDecisionHandler(DecisionJournal ledger)
+    : CommandHandler<CheckpointDecisionCommand, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(CheckpointDecisionCommand message)
+    {
+        return ledger.SaveDecision(message.Item, message.Decision);
+    }
 }

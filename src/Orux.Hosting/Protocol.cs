@@ -49,12 +49,13 @@ public static class Protocol
 
     internal static async Task<object?> ManageWorkflow(
         HttpContext ctx,
-        PublicationQueries publications,
+        IQueryBus queries,
         string method,
         JsonElement p)
     {
         if (method == "workflow/manage/compare")
-            return publications.ComparePublication(p);
+            return queries.Get<ComparePublicationQuery, object>(
+                new ComparePublicationQuery(p)).Value;
         return await ctx.RequestServices.GetRequiredService<WorkflowLibrary>()
             .Manage(method[16..], p, Owner, GrantAccess.Id(ctx));
     }
@@ -69,7 +70,7 @@ public static class Protocol
 
     internal static object? ExecutionRecord(
         IExecutionRecords queries,
-        BlockCommands blocks,
+        SqliteBlockState blocks,
         string method,
         JsonElement p)
     {
@@ -307,18 +308,18 @@ public static class Protocol
             db.Records,
             db.Runs,
             db.Sessions,
-            db.Learning.Publications).Open(ctx, fallback);
+            db.Queries).Open(ctx, fallback);
     }
 }
 
 internal sealed class SocketEndpoint(
     ICommandBus commands,
     Catalog catalog,
-    GrantCommands access,
-    ExecutionQueries records,
-    RunCommands runs,
-    SessionCommands sessions,
-    PublicationQueries publications)
+    GrantAuthority access,
+    SqliteExecutionRecords records,
+    SqliteRunLifecycle runs,
+    SqliteSessions sessions,
+    IQueryBus queries)
 {
     internal async Task Open(HttpContext ctx, string? fallback)
     {
@@ -332,11 +333,12 @@ internal sealed class SocketEndpoint(
     }
 
     internal Catalog Catalog => catalog;
-    internal GrantCommands Access => access;
-    internal ExecutionQueries Records => records;
-    internal RunCommands Runs => runs;
-    internal SessionCommands Sessions => sessions;
-    internal PublicationQueries Publications => publications;
+    internal GrantAuthority Access => access;
+    internal SqliteExecutionRecords Records => records;
+    internal SqliteRunLifecycle Runs => runs;
+    internal SqliteSessions Sessions => sessions;
+    internal IQueryBus Queries => queries;
+    internal ICommandBus Commands => commands;
 
     internal async Task<object?> SessionRequest(
         HttpContext ctx,
@@ -565,7 +567,7 @@ internal sealed class RpcSession(
                 throw new RpcError(-32001, "initialize_required");
             if (bytes.Length > RequestLimit(method))
                 throw new RpcError(-32600, "request_too_large");
-            GrantAccess.Authorize(ctx, endpoint.Access, method, p);
+            GrantAccess.Authorize(ctx, endpoint.Commands, endpoint.Queries, method, p);
             endpoint.Catalog.Access.Providers?.Refresh();
             endpoint.Access.RefreshEnvironments();
             object? result = await Dispatch(method, p);
@@ -595,7 +597,7 @@ internal sealed class RpcSession(
         catch (ApiError error)
         {
             if (error.Status == 403)
-                GrantAccess.Denied(ctx, endpoint.Access, method);
+                GrantAccess.Denied(ctx, endpoint.Commands, method);
             message = Error(id, error.Status == 422 ? -32602 : -32000, error.Message);
         }
         return message;
@@ -604,12 +606,12 @@ internal sealed class RpcSession(
     private async Task<object?> Dispatch(string method, JsonElement p)
     {
         if (method.StartsWith("token/", StringComparison.Ordinal))
-            return GrantAccess.Manage(ctx, endpoint.Access, method, p);
+            return GrantAccess.Manage(ctx, endpoint.Commands, method, p);
         if (method.StartsWith("brain/", StringComparison.Ordinal))
             return await ctx.RequestServices.GetRequiredService<BrainApi>()
                 .Request(method, p, GrantAccess.Id(ctx));
         if (method.StartsWith("workflow/manage/", StringComparison.Ordinal))
-            return await ManageWorkflow(ctx, endpoint.Publications, method, p);
+            return await ManageWorkflow(ctx, endpoint.Queries, method, p);
         if (AllowedFields.TryGetValue(method, out string[]? allowed))
             Fields.Object(p, allowed);
         return method.Split('/', 2)[0] switch

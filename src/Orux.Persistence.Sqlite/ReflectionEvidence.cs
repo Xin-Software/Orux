@@ -1,79 +1,26 @@
+using static Orux.Persistence.Sqlite.ReflectionEvidence;
+using Orux.Application;
 using System.Text.Json.Nodes;
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.AttentionCommands;
-using static Orux.Persistence.Sqlite.DiscoveryCommands;
+using static Orux.Persistence.Sqlite.ConversationAttention;
+using static Orux.Persistence.Sqlite.DiscoveryCycle;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class EvidenceQueries(
+internal sealed class ReflectionEvidence(
     SqliteWriteContext writer,
     WorkflowCalls Calls,
     Catalog Catalog,
-    DiscoveryCommands Discovery,
-    ExecutionQueries Records,
-    RunCommands Runs,
-    bool captureEvidence,
-    ActivationQueries Activation)
+    SqliteExecutionRecords Records,
+    SqliteRunLifecycle Runs,
+    bool captureEvidence)
 {
-    // Derive every run from the authorised subject page. Never accept model-supplied run IDs.
-    internal object ReflectionEvidence(HistoryPage page, BrainReceipt? current)
-    {
-        lock (writer.Sync)
-        {
-            IEnumerable<(string EventId, string RunId)> sources = page.Turns
-                .Reverse().Select(t => (t.EventId, t.RunId));
-            if (current != null)
-                sources = sources.Prepend((current.EventId, current.RunId!));
-            int budget = EvidenceBudget - 64;
-            var items = new List<object>();
-            foreach ((string eventId, string run) in sources)
-            {
-                object evidence = RunEvidence(eventId, run, budget);
-                budget -= Capacity.SerializedSize(evidence) + 1;
-                if (budget < 0 || items.Count >= 8)
-                    return new { items, more = true };
-                items.Add(evidence);
-            }
-            return new { items, more = false };
-        }
-    }
-
     internal static int EvidenceBudget => Math.Min(
         16384,
         Math.Min(Capacity.Current.ValueBytes, Capacity.Current.RequestBytes) / 4);
 
-    internal object Investigate(BrainReceipt item, JsonObject request)
-    {
-        lock (writer.Sync)
-        {
-            if (Activation.Activation(item.RunId!).External)
-                throw new ApiError(403, "forbidden");
-            string id = (string?)request["eventId"] ?? item.EventId;
-            if (IsDiscovery(item.EventId))
-            {
-                string? origin = Discovery.DiscoveryOrigin(item.EventId);
-                if (id == item.EventId)
-                    id = origin ?? throw new ApiError(403, "outside_discovery_scope");
-                if (id != origin && !Discovery.DiscoveryMember(item.Text, id))
-                    throw new ApiError(403, "outside_discovery_scope");
-            }
-            string run = id == item.EventId ? item.RunId! : EvidenceRun(item, id);
-            object result = request["callId"] is { } key
-                ? ObservationPage(run, key.GetValue<string>(), request)
-                : RunEvidence(
-                    id,
-                    run,
-                    EvidenceBudget,
-                    (string?)request["cursor"],
-                    (string?)request["childCursor"]);
-            if (Capacity.SerializedSize(result) > EvidenceBudget)
-                throw new ApiError(413, "evidence_page_too_large");
-            return result;
-        }
-    }
-
-    private string EvidenceRun(BrainReceipt item, string id)
+    internal string EvidenceRun(BrainReceipt item, string id)
     {
         if (IsDiscovery(item.EventId)
             && writer.Discovery.DiscoveryItems.ReadEvidenceRun(item.RunId, id) is string run)
@@ -85,7 +32,7 @@ internal sealed class EvidenceQueries(
         writer.Conversation.FocusEpisodes.ReadRetainedRun(id) as string
             ?? throw new ApiError(404, "unknown_experience");
 
-    private object ObservationPage(string run, string call, JsonObject request)
+    internal object ObservationPage(string run, string call, JsonObject request)
     {
         ToolValueEvidence result = Records.ToolEvidence("local", run, call);
         int offset = (int?)request["offset"] ?? 0;
@@ -234,4 +181,87 @@ internal sealed class EvidenceQueries(
             call,
             DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                 .Select(r => Catalog.Secrets.Redact(r)).SingleOrDefault();
+}
+
+internal sealed record ReflectionEvidenceQuery(
+    HistoryPage Page,
+    BrainReceipt? Current)
+    : IQuery<object>;
+
+internal sealed class ReflectionEvidenceHandler(
+    SqliteWriteContext writer,
+    ReflectionEvidence ledger)
+    : QueryHandler<ReflectionEvidenceQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(ReflectionEvidenceQuery message)
+    {
+        BrainReceipt? current = message.Current;
+        lock (writer.Sync)
+        {
+            IEnumerable<(string EventId, string RunId)> sources = message.Page.Turns
+                .Reverse().Select(t => (t.EventId, t.RunId));
+            if (current != null)
+                sources = sources.Prepend((current.EventId, current.RunId!));
+            int budget = EvidenceBudget - 64;
+            var items = new List<object>();
+            foreach ((string eventId, string run) in sources)
+            {
+                object evidence = ledger.RunEvidence(eventId, run, budget);
+                budget -= Capacity.SerializedSize(evidence) + 1;
+                if (budget < 0 || items.Count >= 8)
+                    return new { items, more = true };
+                items.Add(evidence);
+            }
+            return new { items, more = false };
+        }
+    }
+}
+
+internal sealed record InvestigateQuery(
+    BrainReceipt Item,
+    JsonObject Request)
+    : IQuery<object>;
+
+internal sealed class InvestigateHandler(
+    SqliteWriteContext writer,
+    DiscoveryCycle Discovery,
+    ReflectionEvidence ledger)
+    : QueryHandler<InvestigateQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(InvestigateQuery message)
+    {
+        BrainReceipt item = message.Item;
+        JsonObject request = message.Request;
+        lock (writer.Sync)
+        {
+            if (writer.Queries.Get<
+                ActivationQuery,
+                (BrainReceipt Item, BrainSettings Settings, bool External)>(
+                    new ActivationQuery(item.RunId!)).Value.External)
+                throw new ApiError(403, "forbidden");
+            string id = (string?)request["eventId"] ?? item.EventId;
+            if (IsDiscovery(item.EventId))
+            {
+                string? origin = Discovery.DiscoveryOrigin(item.EventId);
+                if (id == item.EventId)
+                    id = origin ?? throw new ApiError(403, "outside_discovery_scope");
+                if (id != origin && !Discovery.DiscoveryMember(item.Text, id))
+                    throw new ApiError(403, "outside_discovery_scope");
+            }
+            string run = id == item.EventId ? item.RunId! : ledger.EvidenceRun(item, id);
+            object result = request["callId"] is { } key
+                ? ledger.ObservationPage(run, key.GetValue<string>(), request)
+                : ledger.RunEvidence(
+                    id,
+                    run,
+                    EvidenceBudget,
+                    (string?)request["cursor"],
+                    (string?)request["childCursor"]);
+            if (Capacity.SerializedSize(result) > EvidenceBudget)
+                throw new ApiError(413, "evidence_page_too_large");
+            return result;
+        }
+    }
 }

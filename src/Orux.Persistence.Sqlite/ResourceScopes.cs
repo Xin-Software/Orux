@@ -1,9 +1,11 @@
+using static Orux.Persistence.Sqlite.SqliteToolOperations;
+using Orux.Application;
 using Orux.Core;
 using System.Text.Json;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class ToolCommands
+internal sealed partial class SqliteToolOperations
 {
     internal string[]? Scope(string run, string block) =>
         writer.Dispatch.ResourceScopes.ReadScope(run, block)
@@ -16,26 +18,11 @@ internal sealed partial class ToolCommands
             JsonSerializer.Serialize(keys.Distinct().Order(StringComparer.Ordinal)));
 
     /// <summary>Checks that the run's active scopes permit access to the resource.</summary>
-    public void DemandResource(string run, string type, string id)
-    {
-        lock (writer.Sync)
-        {
-            string owner = writer.Execution.Runs.GetOwnerById(run) as string
-                ?? throw new InvalidOperationException("unknown_run");
-            string key = type + "/" + id;
-            (string Run, string Block, string Visit)? active = Catalog.CurrentBlock.Value;
-            if (!Calls.InvocationPolicyCurrent(run) || !Catalog.Permits(owner, key)
-                || ScopeDenies(run, "", key) || ActiveScopeDenies())
-                throw Denied();
-            if (type == "provider" && !SnapshotPermits(run, id))
-                throw Denied();
+    public void DemandResource(string run, string type, string id) =>
+        _ = writer.Queries.Get<DemandResourceQuery, Unit>(
+            new DemandResourceQuery(run, type, id)).Value;
 
-            bool ActiveScopeDenies() =>
-                active?.Run == run && ScopeDenies(run, active.Value.Block, key);
-        }
-    }
-
-    private bool ScopeDenies(string run, string block, string key) =>
+    internal bool ScopeDenies(string run, string block, string key) =>
         Scope(run, block) is { } scope && !scope.Contains(key);
 
     internal bool HasProviderSnapshot(string run) =>
@@ -54,7 +41,7 @@ internal sealed partial class ToolCommands
                 resource.Revision);
     }
 
-    private bool SnapshotPermits(string run, string provider)
+    internal bool SnapshotPermits(string run, string provider)
     {
         string? revision =
             writer.Dispatch.SnapshotProviders.ReadSnapshotPermits(run, provider) as string;
@@ -85,17 +72,8 @@ internal sealed partial class ToolCommands
         string target,
         string value,
         string[]? grants,
-        bool persistValue = true) => writer.Write(
-            () =>
-        {
-            RouteGrants(run, source, target, grants);
-            if (!persistValue)
-                return 0;
-            return writer.Execution.BlockValues.InsertPutBlockValue(
-                       run,
-                       "input." + target,
-                       Catalog.Secrets.Redact(value));
-        });
+        bool persistValue = true) => _ = writer.Commands.Send<RouteInputCommand, int>(
+            new RouteInputCommand(run, source, target, value, grants, persistValue)).Value;
 
     internal void RouteGrants(string run, string source, string target, string[]? grants)
     {
@@ -108,5 +86,69 @@ internal sealed partial class ToolCommands
                 run,
                 target,
                 scopes.Skip(1).Aggregate(scopes[0].AsEnumerable(), (a, b) => a.Intersect(b)));
+    }
+}
+
+internal sealed record DemandResourceQuery(
+    string Run,
+    string Type,
+    string Id)
+    : IQuery<Unit>;
+
+internal sealed class DemandResourceHandler(
+    SqliteWriteContext writer,
+    Catalog Catalog,
+    SqliteToolOperations ledger)
+    : QueryHandler<DemandResourceQuery, Unit>
+{
+    /// <inheritdoc />
+    protected override Unit Execute(DemandResourceQuery message)
+    {
+        string run = message.Run;
+        lock (writer.Sync)
+        {
+            string owner = writer.Execution.Runs.GetOwnerById(run) as string
+                ?? throw new InvalidOperationException("unknown_run");
+            string key = message.Type + "/" + message.Id;
+            (string Run, string Block, string Visit)? active = Catalog.CurrentBlock.Value;
+            if (!ledger.Calls.InvocationPolicyCurrent(run) || !Catalog.Permits(owner, key)
+                || ledger.ScopeDenies(run, "", key) || ActiveScopeDenies())
+                throw Denied();
+            if (message.Type == "provider" && !ledger.SnapshotPermits(run, message.Id))
+                throw Denied();
+
+            bool ActiveScopeDenies() =>
+                active?.Run == run && ledger.ScopeDenies(run, active.Value.Block, key);
+        }
+
+        return default;
+    }
+}
+
+internal sealed record RouteInputCommand(
+    string Run,
+    string Source,
+    string Target,
+    string Value,
+    string[]? Grants,
+    bool PersistValue)
+    : ICommand<int>;
+
+internal sealed class RouteInputHandler(
+    SqliteWriteContext writer,
+    Catalog Catalog,
+    SqliteToolOperations ledger)
+    : CommandHandler<RouteInputCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(RouteInputCommand message)
+    {
+        ledger.RouteGrants(message.Run, message.Source, message.Target, message.Grants);
+        if (!message.PersistValue)
+            return 0;
+        return writer.Execution.BlockValues.InsertPutBlockValue(
+                   message.Run,
+                   "input." + message.Target,
+                   Catalog.Secrets.Redact(message.Value));
     }
 }

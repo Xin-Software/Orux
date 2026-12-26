@@ -1,15 +1,16 @@
+using static Orux.Persistence.Sqlite.BeliefRevision;
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.RunCommands;
+using static Orux.Persistence.Sqlite.SqliteRunLifecycle;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class BeliefCommands(
+internal sealed class BeliefRevision(
     SqliteWriteContext writer,
-    Catalog Catalog,
-    RunCommands Runs)
+    Catalog Catalog)
 {
-    private const string LearningPrefix = " consolidate ";
+    internal const string LearningPrefix = " consolidate ";
 
     internal static bool IsLearning(string id) =>
         id.StartsWith(LearningPrefix, StringComparison.Ordinal);
@@ -49,45 +50,17 @@ internal sealed class BeliefCommands(
         if (ids.Length < 2)
             throw new ApiError(422, "invalid_evidence");
         string events = JsonSerializer.Serialize(ids);
-        return writer.Write(
-            () =>
-            {
-                if (!writer.Brain.RequireBrain().Enabled)
-                    throw new ApiError(409, "brain_disabled");
-                if (writer.Conversation.FocusEpisodes.ReadConsolidate(events)
-                    is not long count || count != ids.Length)
-                    throw new ApiError(422, "invalid_evidence");
-                RequireNewEvidence(topic, events);
-                string id = LearningPrefix + Guid.NewGuid().ToString("N");
-                writer.Brain.BrainInbox.InsertConsolidate(id, topic, Now());
-                writer.Conversation.BrainBeliefs.InsertConsolidate(id, topic, events);
-                writer.AfterCommit(Runs.Wake);
-                return Beliefs(topic, 0)[0];
-            });
+        return writer.Commands.Send<ConsolidateCommand, object>(
+            new ConsolidateCommand(topic, events, ids)).Value;
     }
 
-    private void RequireNewEvidence(string topic, string events)
+    internal void RequireNewEvidence(string topic, string events)
     {
         if (writer.Conversation.BrainBeliefs.ReadRequireNewEvidenceTopic(topic) != null)
             throw new ApiError(409, "belief_pending");
         if (writer.Conversation.BrainBeliefs.ReadRequireNewEvidence(events, topic) == null)
             throw new ApiError(409, "no_new_evidence");
     }
-
-    internal object ReviewBelief(string topic, string id, string decision) => writer.Write(
-        () =>
-        {
-            if (decision is not ("approve" or "reject"))
-                throw new ApiError(422, "invalid_decision");
-            if (decision == "approve")
-                writer.Conversation.BrainBeliefs.UpdateReviewBeliefDecision(topic);
-            if (writer.Conversation.BrainBeliefs.UpdateReviewBelief(
-                    decision == "approve" ? "approved" : "rejected",
-                    topic,
-                    LearningPrefix + id) != 1)
-                throw new ApiError(409, "belief_changed");
-            return Beliefs(topic, 0)[0];
-        });
 
     internal sealed record Belief(string Topic, string Run, string Text, string Id);
 
@@ -151,26 +124,101 @@ internal sealed class BeliefCommands(
         return JsonSerializer.Serialize(new { belief, opposed });
     }
 
-    internal bool SaveCandidate(string id, string reply)
-    {
-        return writer.Write(
-            () =>
-            {
-                writer.Brain.BrainInbox.UpdateSaveCandidate(id, CheckCandidate(id, reply));
-                return true;
-            });
-    }
-
     private IEnumerable<string> ExperienceIds(string id) =>
         writer.Conversation.BrainBeliefs.ExperienceIds(id);
+}
 
-    internal object[] Beliefs(string topic, long offset)
+internal sealed record ConsolidateCommand(
+    string Topic,
+    string Events,
+    string[] Ids)
+    : ICommand<object>;
+
+internal sealed class ConsolidateHandler(
+    SqliteWriteContext writer,
+    SqliteRunLifecycle Runs,
+    BeliefRevision ledger)
+    : CommandHandler<ConsolidateCommand, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(ConsolidateCommand message)
+    {
+        string topic = message.Topic;
+        string events = message.Events;
+        if (!writer.Brain.RequireBrain().Enabled)
+            throw new ApiError(409, "brain_disabled");
+        if (writer.Conversation.FocusEpisodes.ReadConsolidate(events)
+            is not long count || count != message.Ids.Length)
+            throw new ApiError(422, "invalid_evidence");
+        ledger.RequireNewEvidence(topic, events);
+        string id = LearningPrefix + Guid.NewGuid().ToString("N");
+        writer.Brain.BrainInbox.InsertConsolidate(id, topic, Now());
+        writer.Conversation.BrainBeliefs.InsertConsolidate(id, topic, events);
+        writer.AfterCommit(Runs.Wake);
+        return writer.Queries.Get<BeliefsQuery, object[]>(new BeliefsQuery(topic, 0)).Value[0];
+    }
+}
+
+internal sealed record ReviewBeliefCommand(
+    string Topic,
+    string Id,
+    string Decision)
+    : ICommand<object>;
+
+internal sealed class ReviewBeliefHandler(
+    SqliteWriteContext writer)
+    : CommandHandler<ReviewBeliefCommand, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(ReviewBeliefCommand message)
+    {
+        string topic = message.Topic;
+        string decision = message.Decision;
+        if (decision is not ("approve" or "reject"))
+            throw new ApiError(422, "invalid_decision");
+        if (decision == "approve")
+            writer.Conversation.BrainBeliefs.UpdateReviewBeliefDecision(topic);
+        if (writer.Conversation.BrainBeliefs.UpdateReviewBelief(
+                decision == "approve" ? "approved" : "rejected",
+                topic,
+                LearningPrefix + message.Id) != 1)
+            throw new ApiError(409, "belief_changed");
+        return writer.Queries.Get<BeliefsQuery, object[]>(new BeliefsQuery(topic, 0)).Value[0];
+    }
+}
+
+internal sealed record SaveCandidateCommand(string Id, string Reply)
+    : ICommand<bool>;
+
+internal sealed class SaveCandidateHandler(
+    SqliteWriteContext writer,
+    BeliefRevision ledger)
+    : CommandHandler<SaveCandidateCommand, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(SaveCandidateCommand message)
+    {
+        writer.Brain.BrainInbox.UpdateSaveCandidate(
+            message.Id,
+            ledger.CheckCandidate(message.Id, message.Reply));
+        return true;
+    }
+}
+
+internal sealed record BeliefsQuery(string Topic, long Offset)
+    : IQuery<object[]>;
+
+internal sealed class BeliefsHandler(SqliteWriteContext writer)
+    : QueryHandler<BeliefsQuery, object[]>
+{
+    /// <inheritdoc />
+    protected override object[] Execute(BeliefsQuery message)
     {
         lock (writer.Sync)
             return writer.Conversation.BrainBeliefs.Beliefs(
                        LearningPrefix.Length + 1,
-                       topic,
-                       offset).Select(row => (object)new
+                       message.Topic,
+                       message.Offset).Select(row => (object)new
                        {
                            id = row.Id,
                            run = row.Run,
@@ -180,4 +228,14 @@ internal sealed class BeliefCommands(
                            state = row.State,
                        }).ToList().ToArray();
     }
+}
+
+internal sealed record CheckCandidateQuery(string Id, string Reply) : IQuery<string>;
+
+internal sealed class CheckCandidateHandler(
+    BeliefRevision ledger) : QueryHandler<CheckCandidateQuery, string>
+{
+    /// <inheritdoc />
+    protected override string Execute(CheckCandidateQuery request) =>
+        ledger.CheckCandidate(request.Id, request.Reply);
 }

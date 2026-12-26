@@ -10,6 +10,7 @@ public sealed partial class SqliteDatabase : IDisposable
     private readonly SqliteConnection db;
     private readonly SqliteWriteContext writer;
     private readonly ExecutionComposition runtime;
+    private readonly Microsoft.Extensions.DependencyInjection.ServiceProvider messages;
 
     /// <summary>Gets the resource accounting service used by the store.</summary>
     public IResourceAccounting Accounting => runtime.Accounting;
@@ -51,6 +52,9 @@ public sealed partial class SqliteDatabase : IDisposable
             writer = new(db, Catalog);
             runtime =
                 new(writer, Catalog, Limits, Active, captureEvidence, clock ?? TimeProvider.System);
+            this.captureEvidence = captureEvidence;
+            this.clock = clock ?? TimeProvider.System;
+            messages = CreateServices();
             ConfigureStorage(databaseMiB);
             int schema = CheckSchema(db, Catalog.Access.Owner);
             Initialize(schema);
@@ -58,6 +62,7 @@ public sealed partial class SqliteDatabase : IDisposable
         }
         catch
         {
+            messages?.Dispose();
             db.Dispose();
             throw;
         }
@@ -98,6 +103,7 @@ public sealed partial class SqliteDatabase : IDisposable
     /// <summary>Releases the database connection and dispatch signal.</summary>
     public void Dispose()
     {
+        messages.Dispose();
         Active.CancellationSettled -= Runs.Wake;
         db.Dispose();
         Runs.Stop();

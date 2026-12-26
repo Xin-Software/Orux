@@ -4,7 +4,7 @@ using static Orux.Persistence.Sqlite.PersonalLearning;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class DiscoveryCommands
+internal sealed partial class DiscoveryCycle
 {
     private const string DiscoveryPrefix = " discovery ";
 
@@ -98,7 +98,7 @@ internal sealed partial class DiscoveryCommands
                    work.Revision) as string;
     }
 
-    private bool AgentIntake() =>
+    internal bool AgentIntake() =>
         writer.Discovery.DiscoveryConfig.ReadAgentIntake() is "agent";
 
     internal void OfferFinding(BrainReceipt item, StoredDocument document)

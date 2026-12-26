@@ -2,16 +2,16 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class ExecutionQueries(
+internal sealed partial class SqliteExecutionRecords(
     SqliteWriteContext writer,
-    BlockCommands Blocks,
+    SqliteBlockState Blocks,
     Func<WorkflowCalls> getCalls,
     Catalog Catalog,
     ExecutionLimits Limits,
-    Func<RunCommands> getRuns,
+    Func<SqliteRunLifecycle> getRuns,
     SqliteAccounting accounting) :
     IExecutionRecords
 {
-    private WorkflowCalls Calls => getCalls();
-    private RunCommands Runs => getRuns();
+    internal WorkflowCalls Calls => getCalls();
+    internal SqliteRunLifecycle Runs => getRuns();
 }

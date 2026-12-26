@@ -1,8 +1,9 @@
+using Orux.Application;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class ToolCommands
+internal sealed partial class SqliteToolOperations
 {
     internal void BindCommand(string id, CommandBinding command)
     {
@@ -20,7 +21,7 @@ internal sealed partial class ToolCommands
             environment.Revision);
     }
 
-    private Grant? CommandParent(string version, string environment, string revision) =>
+    internal Grant? CommandParent(string version, string environment, string revision) =>
         writer.Grant.BearerGrants.CommandParent(
             version,
             environment,
@@ -28,27 +29,50 @@ internal sealed partial class ToolCommands
             DateTimeOffset.UtcNow.ToUnixTimeSeconds())
             .Select(GrantStore.ReadGrant).SingleOrDefault();
 
-    CommandCredential? ICommandCredentials.Issue(string run, EnvironmentAccess access) =>
-        writer.Write<CommandCredential?>(
-            () =>
-            {
-                // A delegated or scoped run must never acquire the operator's authority.
-                string? version = writer.Execution.Runs.ReadIssue(run) as string;
-                if (version == null ||
-                    CommandParent(version, access.Environment, access.Revision) is not { } parent)
-                    return null;
-                Grant child = parent with
-                {
-                    Id = Guid.NewGuid().ToString("N"),
-                    ParentId = parent.Id,
-                    Depth = parent.Depth + 1,
-                    ExpiresAt = Math.Min(
-                        parent.ExpiresAt,
-                        DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60),
-                    Command = null,
-                };
-                string token = Access.StoreGrant(child)!;
-                Access.Audit(parent.Id, "command/issue", run);
-                return new(token, () => Access.ManageGrant(null, "token/revoke", child.Id));
-            });
+    CommandCredential? ICommandCredentials.Issue(string run, EnvironmentAccess access)
+    {
+        IssuedGrant? grant = writer.Commands.Send<IssueCommand, IssuedGrant?>(
+            new IssueCommand(run, access)).Value;
+        return grant == null ? null : new(grant.Token, () =>
+            _ = writer.Commands.Send<RevokeGrantCommand, Grant>(
+                new RevokeGrantCommand(null, grant.Id)).Value);
+    }
 }
+
+internal sealed record IssueCommand(string Run, EnvironmentAccess Access)
+    : ICommand<IssuedGrant?>;
+
+internal sealed class IssueHandler(
+    SqliteWriteContext writer,
+    GrantAuthority Access,
+    SqliteToolOperations ledger)
+    : CommandHandler<IssueCommand, IssuedGrant?>
+{
+    /// <inheritdoc />
+    protected override IssuedGrant? Execute(IssueCommand message)
+    {
+        // A delegated or scoped run must never acquire the operator's authority.
+        string? version = writer.Execution.Runs.ReadIssue(message.Run) as string;
+        if (version == null ||
+            ledger.CommandParent(
+                version,
+                message.Access.Environment,
+                message.Access.Revision) is not { } parent)
+            return null;
+        Grant child = parent with
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            ParentId = parent.Id,
+            Depth = parent.Depth + 1,
+            ExpiresAt = Math.Min(
+                parent.ExpiresAt,
+                DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60),
+            Command = null,
+        };
+        string token = Access.StoreGrant(child)!;
+        Access.Audit(parent.Id, "command/issue", message.Run);
+        return new(token, child.Id);
+    }
+}
+
+internal sealed record IssuedGrant(string Token, string Id);

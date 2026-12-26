@@ -1,10 +1,10 @@
 using Orux.Core;
-using static Orux.Persistence.Sqlite.AttentionCommands;
-using static Orux.Persistence.Sqlite.MemoryQueries;
+using static Orux.Persistence.Sqlite.ConversationAttention;
+using static Orux.Persistence.Sqlite.MemoryRecallIndex;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class DocumentQueries
+internal sealed partial class DocumentLibrary
 {
     internal void InitializeDocumentGraph()
     {

@@ -1,13 +1,12 @@
 using Orux.Core;
-using static Orux.Persistence.Sqlite.ToolCommands;
+using static Orux.Persistence.Sqlite.SqliteToolOperations;
 
 namespace Orux.Persistence.Sqlite;
 
 internal sealed class BrainProfiles(
     SqliteWriteContext writer,
     WorkflowCalls Calls,
-    Catalog Catalog,
-    ToolCommands Tools)
+    Catalog Catalog)
 {
     internal BrainProfile[] Profiles() =>
         [Describe("host"), Describe("sandbox"), Describe("none")];
@@ -83,8 +82,7 @@ internal sealed class BrainProfiles(
     internal EnvironmentAccess ProfileAccess(
         string run,
         (string Session, string Id, string Revision) row,
-        CheckoutStatus status,
-        bool record)
+        CheckoutStatus status)
     {
         string name = row.Id[1..];
         BrainProfile profile = RequireProfile(name);
@@ -92,13 +90,6 @@ internal sealed class BrainProfiles(
             throw new InvalidOperationException("environment_revision_changed");
         if (CommandProfile(run) != name && !Calls.ApprovedTaskSession(run, row.Session))
             throw Denied();
-        if (record)
-            writer.Write(
-                () =>
-                {
-                    Tools.WriteResolution(run, new("environment", row.Id, 1, row.Revision, name));
-                    return 0;
-                });
         return new(row.Session, row.Id, row.Revision, null, true, status.PotentiallyModified)
         {
             Network = profile.Network,

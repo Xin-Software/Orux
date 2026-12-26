@@ -1,3 +1,5 @@
+using Orux.Application;
+using static Orux.Persistence.Sqlite.ConversationAttention;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
 using System.Text.Json.Nodes;
@@ -5,9 +7,9 @@ using System.Text.Json.Nodes;
 namespace Orux.Hosting;
 
 internal sealed class AttentionRecords(
-    AttentionCommands focus,
+    ICommandBus commands,
+    IQueryBus queries,
     SqliteConversation conversation,
-    BrainStimulus stimuli,
     ExperienceRecords experience)
 {
     internal string Attend(BrainReceipt item, BrainSettings settings, JsonObject request)
@@ -26,21 +28,25 @@ internal sealed class AttentionRecords(
             throw new ApiError(422, "checkpoint_required");
         if (request["search"] is { } search)
             return RecordJson.Encode(
-                focus.FindSubjects(
+                queries.Get<FindSubjectsQuery, object>(new FindSubjectsQuery(
                     search.GetValue<string>(),
-                    (long?)request["offset"] ?? 0));
+                    (long?)request["offset"] ?? 0)).Value);
         if (request["consult"] is { } consult)
             return RecordJson.Encode(
-                focus.ContextHistory(
-                    Fields.Key(consult.GetValue<string>()),
-                    (long?)request["after"] ?? 0,
-                    (bool?)request["archive"] ?? false));
-        object? attention = stimuli.Attend(
-            item,
-            settings.HistoryLimit,
-            (bool?)request["retain"] ?? true,
-            (string?)request["contextId"],
-            (string?)request["objective"]);
+                queries.Get<ContextHistoryQuery, HistoryPage>(
+                    new ContextHistoryQuery(
+                        Fields.Key(consult.GetValue<string>()),
+                        (long?)request["after"] ?? 0,
+                        (bool?)request["archive"] ?? false,
+                        PendingOnly: false,
+                        Current: null)).Value);
+        object? attention = commands.Send<AttendCommand, object?>(
+            new AttendCommand(
+                item,
+                settings.HistoryLimit,
+                (bool?)request["retain"] ?? true,
+                (string?)request["contextId"],
+                (string?)request["objective"])).Value;
         if (attention == null)
             return RecordJson.Encode(null);
         JsonObject view = RecordJson.Object(RecordJson.Encode(attention));

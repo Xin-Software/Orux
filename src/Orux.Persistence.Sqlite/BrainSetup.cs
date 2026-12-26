@@ -3,9 +3,9 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed class BrainSetup(
     SqliteWriteContext writer,
-    AttentionCommands Attention,
-    DiscoveryCommands Discovery,
-    EffortQueries Effort)
+    ConversationAttention Attention,
+    DiscoveryCycle Discovery,
+    EffortHistory Effort)
 {
     internal void InitializeBrain()
     {

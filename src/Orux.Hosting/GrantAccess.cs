@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -16,8 +17,10 @@ internal static class GrantAccess
         if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
             || !BearerToken.Valid(header[7..]))
             return false;
-        GrantCommands db = ctx.RequestServices.GetRequiredService<GrantCommands>();
-        if (db.AuthenticateGrant(header[7..]) is not { } id)
+
+        IQueryBus queries = ctx.RequestServices.GetRequiredService<IQueryBus>();
+        if (queries.Get<AuthenticateGrantQuery, string?>(
+                new AuthenticateGrantQuery(header[7..])).Value is not { } id)
             return false;
         ctx.Items[Key] = id;
         string? route = (ctx.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText;
@@ -32,22 +35,32 @@ internal static class GrantAccess
             _ => throw new ApiError(403, "forbidden"),
         };
         if (operation != null)
-            db.CheckGrant(id, operation, resource);
+            _ = ctx.RequestServices.GetRequiredService<ICommandBus>().Send<CheckGrantCommand, Unit>(
+                new CheckGrantCommand(id, operation, resource)).Value;
         return true;
     }
 
     // Never write raw method names or rejected resource values into the audit log.
-    internal static void Denied(HttpContext ctx, GrantCommands db, string method)
+    internal static void Denied(HttpContext ctx, ICommandBus commands, string method)
     {
         if (Id(ctx) is { } id)
-            db.RecordDenial(id, Targets.ContainsKey(method) ? method : "restricted");
+            _ = commands.Send<RecordDenialCommand, Unit>(
+                    new RecordDenialCommand(
+                        id,
+                        Targets.ContainsKey(method) ? method : "restricted")).Value;
     }
 
-    internal static void Authorize(HttpContext ctx, GrantCommands db, string method, JsonElement p)
+    internal static void Authorize(
+        HttpContext ctx,
+        ICommandBus commands,
+        IQueryBus queries,
+        string method,
+        JsonElement p)
     {
         if (Id(ctx) is not { } id)
             return;
-        if (!db.GrantCurrent(id))
+        if (!queries.Get<GrantCurrentQuery, bool>(
+            new GrantCurrentQuery(id)).Value)
             throw new ApiError(401, "unauthorized");
         if (method.StartsWith("token/", StringComparison.Ordinal))
             return;
@@ -61,7 +74,8 @@ internal static class GrantAccess
         if (method == "brain/send" && p.TryGetProperty("remember", out JsonElement remember)
             && remember.ValueKind != JsonValueKind.False)
             throw new ApiError(403, "forbidden");
-        db.CheckGrant(id, method, resource);
+        _ = commands.Send<CheckGrantCommand, Unit>(
+            new CheckGrantCommand(id, method, resource)).Value;
     }
 
     internal static Submission SubmissionFor(
@@ -78,26 +92,39 @@ internal static class GrantAccess
         string version = Fields.Text(data, "workflowVersion", 128)
             ?? throw new ApiError(403, "forbidden");
         if (!ctx.WebSockets.IsWebSocketRequest)
-            ctx.RequestServices.GetRequiredService<GrantCommands>().CheckGrant(
-                id,
-                "run/submit",
-                version);
+            _ = ctx.RequestServices.GetRequiredService<ICommandBus>().Send<CheckGrantCommand, Unit>(
+                new CheckGrantCommand(id, "run/submit", version)).Value;
         return Submission.ParseForGrant(data, key, db, Protocol.Owner, id);
     }
 
-    internal static object Manage(HttpContext ctx, GrantCommands db, string method, JsonElement p)
+    internal static object Manage(
+        HttpContext ctx,
+        ICommandBus commands,
+        string method,
+        JsonElement p)
     {
         string? caller = Id(ctx);
         switch (method)
         {
-            case "token/current" or "token/list":
+            case "token/current":
                 Fields.Object(p);
-                return db.ManageGrant(caller, method, null);
-            case "token/inspect" or "token/revoke":
+                return commands.Send<CurrentGrantCommand, object>(
+                    new CurrentGrantCommand(caller)).Value;
+            case "token/list":
+                Fields.Object(p);
+                return commands.Send<ListGrantsCommand, List<Grant>>(
+                    new ListGrantsCommand(caller)).Value;
+            case "token/inspect":
                 Fields.Object(p, "id");
-                return db.ManageGrant(caller, method, Fields.Text(p, "id", 64));
+                return commands.Send<InspectGrantCommand, Grant>(
+                    new InspectGrantCommand(caller, Fields.Text(p, "id", 64))).Value;
+            case "token/revoke":
+                Fields.Object(p, "id");
+                return commands.Send<RevokeGrantCommand, Grant>(
+                    new RevokeGrantCommand(caller, Fields.Text(p, "id", 64))).Value;
             case "token/create":
-                return db.CreateGrant(caller, Parse(p, caller));
+                return commands.Send<CreateGrantCommand, object>(
+                    new CreateGrantCommand(caller, Parse(p, caller))).Value;
             default:
                 throw new ApiError(404, "unknown_token_method");
         }

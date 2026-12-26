@@ -1,3 +1,5 @@
+using static Orux.Persistence.Sqlite.SqliteConversation;
+using Orux.Application;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
@@ -45,17 +47,17 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
             return true;
         });
 
-    private const int BlockSize = 4;
+    internal const int BlockSize = 4;
 
     internal bool ClosedBlock(string origin) =>
         writer.Conversation.DialogueTurns.ReadClosedBlock(
                                 origin,
                                 BlockSize) != null;
 
-    private sealed record Extract(string EventId, string Message, string Reply);
+    internal sealed record Extract(string EventId, string Message, string Reply);
 
     // Leaf summaries excerpt each exchange. Older pairs retain the edges of both children.
-    private List<Extract> ExtractBlock(string thread, string? route, long end, long size)
+    internal List<Extract> ExtractBlock(string thread, string? route, long end, long size)
     {
         long start = end - size + 1;
         long middle = start + size / 2;
@@ -67,8 +69,8 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
                    middle,
                    end).Select(r => new Extract(
                        r.Event,
-                       AttentionCommands.Excerpt(r.Message, 96),
-                       AttentionCommands.Excerpt(r.Reply, 64))).ToList();
+                       ConversationAttention.Excerpt(r.Message, 96),
+                       ConversationAttention.Excerpt(r.Reply, 64))).ToList();
     }
 
     internal object? DiscoveryBlock(BrainReceipt item)
@@ -83,15 +85,25 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
         return scope == null ? null
             : ExtractBlock(scope.Thread, scope.Route, scope.End, BlockSize);
     }
+}
 
-    internal object[] Blocks(BrainReceipt item, int recent)
+internal sealed record BlocksQuery(BrainReceipt Item, int Recent)
+    : IQuery<object[]>;
+
+internal sealed class BlocksHandler(
+    SqliteWriteContext writer,
+    SqliteConversation ledger)
+    : QueryHandler<BlocksQuery, object[]>
+{
+    /// <inheritdoc />
+    protected override object[] Execute(BlocksQuery message)
     {
         lock (writer.Sync)
         {
-            string thread = item.ConversationId;
-            string? route = Route(item.EventId);
+            string thread = message.Item.ConversationId;
+            string? route = ledger.Route(message.Item.EventId);
             long count = (long)writer.Conversation.DialogueTurns.ReadBlocks(thread, route)!;
-            long end = (count - recent) / BlockSize * BlockSize;
+            long end = (count - message.Recent) / BlockSize * BlockSize;
             var blocks = new List<object>();
             while (end >= BlockSize && blocks.Count < 6)
             {
@@ -99,7 +111,7 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
                 if (blocks.Count > 0)
                     while (end % (size * 2) == 0)
                         size *= 2;
-                List<Extract> sources = ExtractBlock(thread, route, end, size);
+                List<Extract> sources = ledger.ExtractBlock(thread, route, end, size);
                 blocks.Add(new { start = end - size + 1, end, sources });
                 end -= size;
             }
@@ -107,17 +119,31 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
             return blocks.ToArray();
         }
     }
+}
 
-    internal object[] RecentTurns(BrainReceipt item, int limit, int remaining)
+internal sealed record RecentTurnsQuery(
+    BrainReceipt Item,
+    int Limit,
+    int Remaining)
+    : IQuery<object[]>;
+
+internal sealed class RecentTurnsHandler(
+    SqliteWriteContext writer,
+    SqliteConversation ledger)
+    : QueryHandler<RecentTurnsQuery, object[]>
+{
+    /// <inheritdoc />
+    protected override object[] Execute(RecentTurnsQuery message)
     {
+        int remaining = message.Remaining;
         lock (writer.Sync)
         {
-            string? route = Route(item.EventId);
+            string? route = ledger.Route(message.Item.EventId);
             var turns = new List<object>();
             foreach (var turn in writer.Conversation.DialogueTurns.RecentTurns(
-                                item.ConversationId,
+                                message.Item.ConversationId,
                                 route,
-                                limit).Select(row => new
+                                message.Limit).Select(row => new
                                 {
                                     eventId = row.Event,
                                     message = row.Message,

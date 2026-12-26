@@ -1,6 +1,8 @@
+using static Orux.Persistence.Sqlite.DelegatedTasks;
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.ToolCommands;
+using static Orux.Persistence.Sqlite.SqliteToolOperations;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -20,53 +22,13 @@ internal sealed class DelegatedTasks(
     SqliteWriteContext writer,
     Catalog catalog,
     BrainProfiles profiles,
-    ProcedureCommands learning,
-    GrantCommands grants,
+    ProcedureAuthority learning,
     WorkflowCalls calls)
 {
-    private static string Argument(JsonElement data, string field) =>
+    internal static string Argument(JsonElement data, string field) =>
         Fields.Text(data, field, 128) ?? throw new ApiError(422, "missing_" + field);
 
-    internal object PermitTask(JsonElement data) => writer.Write(
-        () =>
-        {
-            string brain = writer.Brain.RequireBrain().Active.Version;
-            string workflow = Argument(data, "workflow");
-            string version = Argument(data, "version");
-            string? environment = Fields.Text(data, "environment", 64);
-            long? expires = data.TryGetProperty("expiresAt", out _)
-                ? Fields.Number(data, "expiresAt", 0) : null;
-            if (!data.TryGetProperty("enabled", out JsonElement enabled)
-                || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                throw new ApiError(422, "invalid_enabled");
-            if (enabled.GetBoolean())
-            {
-                if (expires <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
-                    throw new ApiError(422, "invalid_expiry");
-                TaskTarget(workflow, version);
-                writer.Brain.BrainPermits.InsertPermitTask(
-                    brain,
-                    workflow,
-                    version,
-                    environment,
-                    TaskRevision(environment),
-                    expires);
-            }
-            else
-                writer.Brain.BrainPermits.DeletePermitTask(brain, workflow, version);
-            grants.Audit(null, "brain/permit", version);
-            return new
-            {
-                brain,
-                workflow,
-                version,
-                environment,
-                expiresAt = expires,
-                enabled = enabled.GetBoolean(),
-            };
-        });
-
-    private string? TaskRevision(string? environment)
+    internal string? TaskRevision(string? environment)
     {
         if (environment == null)
             return null;
@@ -80,7 +42,7 @@ internal sealed class DelegatedTasks(
                     ?? throw new ApiError(403, "environment_unavailable");
     }
 
-    private CallableWorkflow TaskTarget(string workflow, string version)
+    internal CallableWorkflow TaskTarget(string workflow, string version)
     {
         if (learning.ProtectedWorkflow(workflow))
             throw new ApiError(403, "protected_workflow");
@@ -91,19 +53,13 @@ internal sealed class DelegatedTasks(
         return target;
     }
 
-    private List<TaskPermit> Permits(string brain, long offset, string? version = null) =>
+    internal List<TaskPermit> Permits(string brain, long offset, string? version = null) =>
         writer.Brain.BrainPermits.Permits(brain, version, offset).Select(r => new TaskPermit(
             r.Workflow,
             r.Version,
             r.Environment,
             r.Revision,
             r.Expires)).ToList();
-
-    internal object PermittedTasks(long offset = 0)
-    {
-        lock (writer.Sync)
-            return Permits(writer.Brain.RequireBrain().Active.Version, offset);
-    }
 
     internal object DiscoverTasks(string brain, long offset) =>
         EligibleTasks(brain).Skip((int)Math.Min(offset, int.MaxValue)).Take(8).ToList();
@@ -180,12 +136,96 @@ internal sealed class DelegatedTasks(
         }
         catch (Exception error) when (error is ApiError or InvalidOperationException)
         {
-            writer.Write(() => writer.Promise.BindForecast(
-                run,
-                key,
-                null,
-                call));
+            _ = writer.Commands.Send<AttemptTaskCommand, int>(
+            new AttemptTaskCommand(call, run, key)).Value;
             throw;
         }
+    }
+}
+
+internal sealed record PermitTaskCommand(JsonElement Data)
+    : ICommand<object>;
+
+internal sealed class PermitTaskHandler(
+    SqliteWriteContext writer,
+    GrantAuthority grants,
+    DelegatedTasks ledger)
+    : CommandHandler<PermitTaskCommand, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(PermitTaskCommand message)
+    {
+        JsonElement data = message.Data;
+        string brain = writer.Brain.RequireBrain().Active.Version;
+        string workflow = Argument(data, "workflow");
+        string version = Argument(data, "version");
+        string? environment = Fields.Text(data, "environment", 64);
+        long? expires = data.TryGetProperty("expiresAt", out _)
+            ? Fields.Number(data, "expiresAt", 0) : null;
+        if (!data.TryGetProperty("enabled", out JsonElement enabled)
+            || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new ApiError(422, "invalid_enabled");
+        if (enabled.GetBoolean())
+        {
+            if (expires <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                throw new ApiError(422, "invalid_expiry");
+            ledger.TaskTarget(workflow, version);
+            writer.Brain.BrainPermits.InsertPermitTask(
+                brain,
+                workflow,
+                version,
+                environment,
+                ledger.TaskRevision(environment),
+                expires);
+        }
+        else
+            writer.Brain.BrainPermits.DeletePermitTask(brain, workflow, version);
+        grants.Audit(null, "brain/permit", version);
+        return new
+        {
+            brain,
+            workflow,
+            version,
+            environment,
+            expiresAt = expires,
+            enabled = enabled.GetBoolean(),
+        };
+    }
+}
+
+internal sealed record PermittedTasksQuery(long Offset)
+    : IQuery<object>;
+
+internal sealed class PermittedTasksHandler(
+    SqliteWriteContext writer,
+    DelegatedTasks ledger)
+    : QueryHandler<PermittedTasksQuery, object>
+{
+    /// <inheritdoc />
+    protected override object Execute(PermittedTasksQuery message)
+    {
+        long offset = message.Offset;
+        lock (writer.Sync)
+            return ledger.Permits(writer.Brain.RequireBrain().Active.Version, offset);
+    }
+}
+
+internal sealed record AttemptTaskCommand(
+    string Call,
+    string Run,
+    string Key)
+    : ICommand<int>;
+
+internal sealed class AttemptTaskHandler(SqliteWriteContext writer)
+    : CommandHandler<AttemptTaskCommand, int>
+{
+    /// <inheritdoc />
+    protected override int Execute(AttemptTaskCommand message)
+    {
+        return writer.Promise.BindForecast(
+            message.Run,
+            message.Key,
+            null,
+            message.Call);
     }
 }

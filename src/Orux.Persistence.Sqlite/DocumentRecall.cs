@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.RegularExpressions;
 using Orux.Core;
 
@@ -5,18 +6,8 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed record DocumentFilter(string Owner, bool Personal, string? Name = null);
 
-internal sealed partial class DocumentQueries
+internal sealed partial class DocumentLibrary
 {
-    internal IReadOnlyList<StoredDocument> RecallPersonal(string owner, string query, int limit)
-    {
-        lock (writer.Sync)
-            return MatchDocuments(new(owner, true), query, out _)
-                .Select(id => ReadDocument(owner, id))
-                .DistinctBy(document => document.RunId)
-                .Take(Math.Clamp(limit, 0, 10))
-                .ToList();
-    }
-
     internal DocumentMatches SearchDocuments(
         DocumentFilter filter,
         string query,
@@ -89,5 +80,28 @@ internal sealed partial class DocumentQueries
                     filter.Name,
                     terms));
         return ids;
+    }
+}
+
+internal sealed record RecallPersonalQuery(
+    string Owner,
+    string Query,
+    int Limit)
+    : IQuery<IReadOnlyList<StoredDocument>>;
+
+internal sealed class RecallPersonalHandler(
+    SqliteWriteContext writer,
+    DocumentLibrary ledger)
+    : QueryHandler<RecallPersonalQuery, IReadOnlyList<StoredDocument>>
+{
+    /// <inheritdoc />
+    protected override IReadOnlyList<StoredDocument> Execute(RecallPersonalQuery message)
+    {
+        lock (writer.Sync)
+            return ledger.MatchDocuments(new(message.Owner, true), message.Query, out _)
+                .Select(id => ledger.ReadDocument(message.Owner, id))
+                .DistinctBy(document => document.RunId)
+                .Take(Math.Clamp(message.Limit, 0, 10))
+                .ToList();
     }
 }

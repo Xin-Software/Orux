@@ -6,8 +6,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class ExecutionComposition
 {
     internal SqliteRunStore RunStore { get; }
-    private readonly RunReader reader;
-    private readonly SessionCheckouts checkouts;
+    internal readonly SessionCheckouts checkouts;
     private readonly ActiveRunRegistry Active;
     private readonly SqliteWriteContext writer;
     private readonly bool captureEvidence;
@@ -18,20 +17,20 @@ internal sealed class ExecutionComposition
     internal SqliteConversation Conversation { get; }
     internal LearningComposition Learning { get; }
     internal BrainComposition Brain { get; }
-    internal BudgetQueries Budget { get; }
-    internal GrantCommands Access { get; }
-    internal DocumentQueries Documents { get; }
-    internal SessionCommands Sessions { get; }
-    internal ToolCommands Tools { get; }
-    internal BlockCommands Blocks { get; }
-    internal ExecutionQueries Records { get; }
-    internal EventCommands Events { get; }
+    internal BudgetPolicy Budget { get; }
+    internal GrantAuthority Access { get; }
+    internal DocumentLibrary Documents { get; }
+    internal SqliteSessions Sessions { get; }
+    internal SqliteToolOperations Tools { get; }
+    internal SqliteBlockState Blocks { get; }
+    internal SqliteExecutionRecords Records { get; }
+    internal EventIngressStore Events { get; }
     internal WorkflowCalls Calls { get; }
-    internal RunCommands Runs { get; }
-    internal EffortQueries Effort { get; }
-    internal MemoryQueries Memory { get; }
-    internal AttentionCommands Attention { get; }
-    internal DiscoveryCommands Discovery { get; }
+    internal SqliteRunLifecycle Runs { get; }
+    internal EffortHistory Effort { get; }
+    internal MemoryRecallIndex Memory { get; }
+    internal ConversationAttention Attention { get; }
+    internal DiscoveryCycle Discovery { get; }
     internal ExecutionRecovery ExecutionRecovery { get; }
     internal ExecutionLifecycle ExecutionLifecycle { get; }
 
@@ -49,11 +48,11 @@ internal sealed class ExecutionComposition
         Limits = limits;
         Active = active;
         checkouts = new(writer);
-        reader = new(writer, checkouts);
         Accounting = new(writer, limits, CurrentInvocation, catalog, captureEvidence, clock);
         Definitions = LearningComposition.CreateDefinitions(writer, this);
         Conversation = new(writer, catalog);
-        ExecutionRecovery = new(writer, limits, Accounting);
+        ExecutionRecovery = new(
+            writer);
         // Deferred dependencies are only used after all three constructors return.
         Budget = CreateBudget();
         Access = CreateAccess();
@@ -74,7 +73,6 @@ internal sealed class ExecutionComposition
         Brain = new(this, writer);
         RunStore = new(
             writer,
-            reader,
             Catalog,
             Access,
             Effort,
@@ -86,25 +84,23 @@ internal sealed class ExecutionComposition
             Runs.Wake);
     }
 
-    private BudgetQueries CreateBudget() => new(
+    private BudgetPolicy CreateBudget() => new(
         writer,
         Catalog,
         Limits,
         Accounting);
 
-    private GrantCommands CreateAccess() => new(
+    private GrantAuthority CreateAccess() => new(
         writer,
         () => Brain.Policy,
         Catalog,
         () => Tools);
 
-    private DocumentQueries CreateDocuments() => new(
+    private DocumentLibrary CreateDocuments() => new(
         writer,
-        Access,
-        () => Brain.Commitments,
         Catalog);
 
-    private SessionCommands CreateSessions() => new(
+    private SqliteSessions CreateSessions() => new(
         writer,
         Active,
         () => Blocks,
@@ -115,27 +111,24 @@ internal sealed class ExecutionComposition
         () => Tools,
         checkouts);
 
-    private ToolCommands CreateTools() => new(
+    private SqliteToolOperations CreateTools() => new(
         writer,
-        Access,
         () => Brain.Profiles,
         () => Brain.Guidance,
         Budget,
         () => Calls,
         Catalog,
         Documents,
-        () => Learning.EvidenceQueries,
+        () => Learning.ReflectionEvidence,
         Limits,
         () => Runs,
         Sessions,
-        captureEvidence,
         checkouts,
-        () => Brain.Commitments,
+        () => Brain.PromiseLedger,
         () => Brain.DelegatedTasks);
 
-    private BlockCommands CreateBlocks() => new(
+    private SqliteBlockState CreateBlocks() => new(
         writer,
-        Active,
         () => Calls,
         Catalog,
         () => Records,
@@ -144,7 +137,7 @@ internal sealed class ExecutionComposition
         Tools,
         captureEvidence);
 
-    private ExecutionQueries CreateRecords() => new(
+    private SqliteExecutionRecords CreateRecords() => new(
         writer,
         Blocks,
         () => Calls,
@@ -153,12 +146,11 @@ internal sealed class ExecutionComposition
         () => Runs,
         Accounting);
 
-    private EventCommands CreateEvents() => new(
+    private EventIngressStore CreateEvents() => new(
         writer,
         () => Runs);
 
     private WorkflowCalls CreateCalls() => new(
-        () => RunStore,
         writer,
         Access,
         () => Attention,
@@ -174,12 +166,9 @@ internal sealed class ExecutionComposition
         Accounting,
         checkouts);
 
-    private RunCommands CreateRuns() => new(
+    private SqliteRunLifecycle CreateRuns() => new(
         writer,
-        reader,
         Active,
-        Blocks,
-        Budget,
         Calls,
         Catalog,
         () => Discovery,
@@ -188,11 +177,9 @@ internal sealed class ExecutionComposition
         Records,
         Sessions,
         Tools,
-        Accounting,
-        ExecutionRecovery,
         () => ExecutionLifecycle);
 
-    private EffortQueries CreateEffort() => new(
+    private EffortHistory CreateEffort() => new(
         writer,
         () => Brain.Profiles,
         () => Learning.Activation,
@@ -205,21 +192,19 @@ internal sealed class ExecutionComposition
         () => Memory,
         Accounting);
 
-    private MemoryQueries CreateMemory() => new(
+    private MemoryRecallIndex CreateMemory() => new(
         writer,
-        Access,
         () => Brain.Profiles,
         () => Learning.Activation,
         () => Brain.RecallQueries,
         Catalog,
         () => Discovery,
         Documents,
-        Effort,
         () => Learning.Beliefs,
         () => Learning.Changes,
         () => Learning.Personal);
 
-    private AttentionCommands CreateAttention() => new(
+    private ConversationAttention CreateAttention() => new(
         writer,
         () => Brain.Journal,
         Catalog,
@@ -230,9 +215,9 @@ internal sealed class ExecutionComposition
         Limits,
         Memory);
 
-    private DiscoveryCommands CreateDiscovery() => new(
+    private DiscoveryCycle CreateDiscovery() => new(
         writer,
-        () => Brain.Commitments,
+        () => Brain.PromiseLedger,
         Attention,
         () => Brain.Configuration,
         () => Brain.Resources,
@@ -241,7 +226,7 @@ internal sealed class ExecutionComposition
         Conversation,
         Documents,
         Effort,
-        () => Learning.EvidenceQueries,
+        () => Learning.ReflectionEvidence,
         () => Learning.Experiments,
         () => Learning.Personal,
         Memory,
@@ -251,11 +236,8 @@ internal sealed class ExecutionComposition
 
     private ExecutionLifecycle CreateExecutionLifecycle() => new(
         writer,
-        ExecutionRecovery,
-        Catalog,
         Active,
         Runs,
-        Tools,
         Calls,
         Sessions);
 

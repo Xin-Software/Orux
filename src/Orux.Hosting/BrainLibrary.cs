@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -6,9 +7,10 @@ using Orux.Workflows;
 namespace Orux.Hosting;
 
 internal sealed class BrainLibrary(
+    ICommandBus commands,
+    IQueryBus queries,
     Catalog catalog,
-    BrainConfiguration configuration,
-    DiscoveryCommands discovery,
+    DiscoveryCycle discovery,
     BrainProfiles profiles,
     WorkflowLibrary library)
 {
@@ -62,7 +64,7 @@ internal sealed class BrainLibrary(
         })
             if (field != null)
                 catalog.Secrets.Reject(field);
-        if (configuration.BrainInstalled())
+        if (queries.Get<BrainInstalledQuery, bool>(new BrainInstalledQuery()).Value)
             throw new ApiError(409, "brain_already_configured");
         string? template = Fields.Text(data, "template", 16);
         bool learn = SetupDiscovery(data);
@@ -79,7 +81,8 @@ internal sealed class BrainLibrary(
         (string Workflow, string Version)? discovery = learn ? await PrepareDiscovery(settings)
             : null;
         string version = await PublishCoordinator(id, design);
-        configuration.ConfigureBrain(settings, id, version, profile, discovery);
+        _ = commands.Send<ConfigureBrainCommand, int>(
+            new ConfigureBrainCommand(settings, id, version, profile, discovery)).Value;
     }
 
     private static bool SetupDiscovery(JsonElement data)
@@ -93,7 +96,8 @@ internal sealed class BrainLibrary(
 
     private Task<string> PublishCoordinator(string id, JsonElement design)
     {
-        WorkflowDraft? draft = configuration.ReserveBrainSetup(id, design);
+        WorkflowDraft? draft = commands.Send<ReserveBrainSetupCommand, WorkflowDraft?>(
+            new ReserveBrainSetupCommand(id, design)).Value;
         return draft?.Basis is { } version
             ? Task.FromResult(version)
             : library.InstallTemplate(id, design, draft, discardOnFailure: true);
@@ -103,7 +107,8 @@ internal sealed class BrainLibrary(
     {
         Fields.Object(data, "hourly", "intake");
         (string workflow, string version) =
-            await PrepareDiscovery(configuration.InstalledSettings());
+            await PrepareDiscovery(queries.Get<InstalledSettingsQuery, BrainSettings>(
+                new InstalledSettingsQuery()).Value);
         return discovery.InstallDiscovery(
             workflow,
             version,
@@ -124,7 +129,8 @@ internal sealed class BrainLibrary(
 
     internal async Task<JsonElement> PreviewTemplate(JsonElement data)
     {
-        BrainSettings settings = configuration.InstalledSettings();
+        BrainSettings settings = queries.Get<InstalledSettingsQuery, BrainSettings>(
+            new InstalledSettingsQuery()).Value;
         if (Fields.Text(data, "capability", 64) is not { } name)
             return await Template(settings, InstallRequested(data));
         Fields.Object(data, "capability");
@@ -171,7 +177,7 @@ internal sealed class BrainLibrary(
         string template = "DefaultBrain")
     {
         WorkflowDesign graph = ReadDesign(template, settings);
-        bool fresh = !configuration.BrainInstalled();
+        bool fresh = !queries.Get<BrainInstalledQuery, bool>(new BrainInstalledQuery()).Value;
         var bindings = new Dictionary<string, string>();
         foreach (string name in graph.Rows.SelectMany(Dependencies).Distinct())
         {
@@ -242,7 +248,8 @@ internal sealed class BrainLibrary(
         if (errors.Length > 0)
             throw new ApiError(422, id + ": " + errors[0]);
         JsonElement design = JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json);
-        WorkflowDraft? draft = configuration.LibraryDraft(id);
+        WorkflowDraft? draft = queries.Get<LibraryDraftQuery, WorkflowDraft?>(
+            new LibraryDraftQuery(id)).Value;
         if (draft != null && !JsonElement.DeepEquals(design, draft.Design))
             throw new ApiError(409, "existing_brain_library_draft: " + id);
         return await library.InstallTemplate(id, design, draft, discardOnFailure: false);

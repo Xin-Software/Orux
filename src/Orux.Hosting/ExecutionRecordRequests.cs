@@ -7,9 +7,9 @@ namespace Orux.Hosting;
 
 internal sealed class ExecutionRecordRequests(
     IRunAdmission runs,
-    ExecutionQueries records,
-    BlockCommands blocks,
-    ToolCommands tools,
+    SqliteExecutionRecords records,
+    SqliteBlockState blocks,
+    SqliteToolOperations tools,
     Catalog catalog)
 {
     internal object? Handle(string method, JsonElement p)

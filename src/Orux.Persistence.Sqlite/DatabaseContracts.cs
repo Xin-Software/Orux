@@ -4,6 +4,10 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class SqliteDatabase
 {
+    internal Orux.Application.ICommandBus Commands => writer.Commands;
+
+    internal Orux.Application.IQueryBus Queries => writer.Queries;
+
     internal SqliteRunStore RunStore => runtime.RunStore;
     internal SqliteUnitOfWork UnitOfWork => new(writer);
 
@@ -31,20 +35,20 @@ public sealed partial class SqliteDatabase
     /// <summary>Gets the governed tool and resource contracts.</summary>
     public IToolOperations ToolOperations => Tools;
 
-    internal BudgetQueries Budget => runtime.Budget;
-    internal GrantCommands Access => runtime.Access;
-    internal DocumentQueries Documents => runtime.Documents;
-    internal SessionCommands Sessions => runtime.Sessions;
-    internal ToolCommands Tools => runtime.Tools;
-    internal BlockCommands Blocks => runtime.Blocks;
-    internal ExecutionQueries Records => runtime.Records;
-    internal EventCommands Events => runtime.Events;
+    internal BudgetPolicy Budget => runtime.Budget;
+    internal GrantAuthority Access => runtime.Access;
+    internal DocumentLibrary Documents => runtime.Documents;
+    internal SqliteSessions Sessions => runtime.Sessions;
+    internal SqliteToolOperations Tools => runtime.Tools;
+    internal SqliteBlockState Blocks => runtime.Blocks;
+    internal SqliteExecutionRecords Records => runtime.Records;
+    internal EventIngressStore Events => runtime.Events;
     internal WorkflowCalls Calls => runtime.Calls;
-    internal RunCommands Runs => runtime.Runs;
-    internal EffortQueries Effort => runtime.Effort;
-    internal MemoryQueries Memory => runtime.Memory;
-    internal AttentionCommands Attention => runtime.Attention;
-    internal DiscoveryCommands Discovery => runtime.Discovery;
+    internal SqliteRunLifecycle Runs => runtime.Runs;
+    internal EffortHistory Effort => runtime.Effort;
+    internal MemoryRecallIndex Memory => runtime.Memory;
+    internal ConversationAttention Attention => runtime.Attention;
+    internal DiscoveryCycle Discovery => runtime.Discovery;
     internal SqliteConversation Conversation => runtime.Conversation;
     internal BrainComposition Brain => runtime.Brain;
     internal LearningComposition Learning => runtime.Learning;

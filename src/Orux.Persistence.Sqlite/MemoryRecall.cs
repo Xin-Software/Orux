@@ -4,7 +4,7 @@ using Orux.Core;
 namespace Orux.Persistence.Sqlite;
 
 internal sealed class MemoryRecall(
-    DocumentQueries Documents)
+    DocumentLibrary Documents)
 {
     internal OperatorMemory[] Recall(string text, int limit)
     {

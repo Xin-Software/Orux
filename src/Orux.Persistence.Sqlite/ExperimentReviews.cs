@@ -1,18 +1,19 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.DiscoveryCommands;
-using static Orux.Persistence.Sqlite.RunCommands;
+using static Orux.Persistence.Sqlite.DiscoveryCycle;
+using static Orux.Persistence.Sqlite.SqliteRunLifecycle;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class ExperimentCommands(
+internal sealed class ExperimentReviews(
     SqliteWriteContext writer,
     Catalog Catalog,
-    DiscoveryCommands Discovery,
-    Func<Commitments> getCommitments)
+    DiscoveryCycle Discovery,
+    Func<PromiseLedger> getCommitments)
 {
-    private Commitments Commitments => getCommitments();
+    private PromiseLedger PromiseLedger => getCommitments();
 
     // Pin the review policy to the coordinator that created the experiment.
     internal bool BackgroundExperiment(string version, string? kind) =>
@@ -80,10 +81,10 @@ internal sealed class ExperimentCommands(
         if (review.State == "ignored")
             return;
         if (!Reconsidering(reference))
-            Commitments.ConfirmDelivery(id, review, "queued");
+            PromiseLedger.ConfirmDelivery(id, review, "queued");
         if (verdict.Evaluation != null
             && writer.Promise.BrainPromises.GetEvaluationById(id) is not string)
-            Commitments.EvaluatePrediction(id, verdict.Evaluation);
+            PromiseLedger.EvaluatePrediction(id, verdict.Evaluation);
         writer.Brain.BrainInbox.UpdateCloseExperiment(reference, verdict.Reply, verdict.Reason);
         Discovery.OfferReview(review, verdict);
     }
@@ -102,4 +103,26 @@ internal sealed class ExperimentCommands(
                            forecast = JsonSerializer.Deserialize<JsonElement>(row.Proposal),
                        }).ToList().ToArray();
     }
+}
+
+internal sealed record ActivePredictionsQuery(
+    BrainReceipt Item,
+    string? Subject) : IQuery<object[]>;
+
+internal sealed class ActivePredictionsHandler(
+    ExperimentReviews ledger) : QueryHandler<ActivePredictionsQuery, object[]>
+{
+    /// <inheritdoc />
+    protected override object[] Execute(ActivePredictionsQuery request) =>
+        ledger.ActivePredictions(request.Item, request.Subject);
+}
+
+internal sealed record ExperimentReferenceQuery(BrainReceipt Item) : IQuery<string?>;
+
+internal sealed class ExperimentReferenceHandler(
+    ExperimentReviews ledger) : QueryHandler<ExperimentReferenceQuery, string?>
+{
+    /// <inheritdoc />
+    protected override string? Execute(ExperimentReferenceQuery request) =>
+        ledger.ExperimentReference(request.Item);
 }

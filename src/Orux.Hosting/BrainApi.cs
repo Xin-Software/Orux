@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -5,11 +6,10 @@ using Orux.Persistence.Sqlite;
 namespace Orux.Hosting;
 
 internal sealed class BrainApi(
+    ICommandBus commands,
+    IQueryBus queries,
     Catalog catalog,
-    BrainConfiguration configuration,
-    DelegatedTasks delegatedTasks,
     BrainInbox inbox,
-    ProcedureCommands authority,
     BrainProfiles profiles,
     BrainLibrary templates,
     DiscoveryRequests discoveryRequests)
@@ -25,14 +25,16 @@ internal sealed class BrainApi(
                 return profiles.Profiles();
             case "brain/profile":
                 Fields.Object(data, "profile");
-                configuration.ChangeProfile(BrainFields.Required(data, "profile", 16));
+                _ = commands.Send<ChangeProfileCommand, int>(
+                    new ChangeProfileCommand(BrainFields.Required(data, "profile", 16))).Value;
                 break;
             case "brain/permit":
                 Fields.Object(data, "workflow", "version", "environment", "enabled", "expiresAt");
-                return delegatedTasks.PermitTask(data);
+                return commands.Send<PermitTaskCommand, object>(new PermitTaskCommand(data)).Value;
             case "brain/permits":
                 Fields.Object(data, "offset");
-                return delegatedTasks.PermittedTasks(Fields.Number(data, "offset", 0));
+                return queries.Get<PermittedTasksQuery, object>(
+                    new PermittedTasksQuery(Fields.Number(data, "offset", 0))).Value;
             case "brain/status":
                 Fields.Object(data);
                 break;
@@ -43,22 +45,25 @@ internal sealed class BrainApi(
                 return await templates.PreviewTemplate(data);
             case "brain/authority":
                 Fields.Object(data, "version", "grantId");
-                return authority.BindProcedures(
-                    BrainFields.Required(data, "version", 100),
-                    Fields.Text(data, "grantId", 128));
+                return commands.Send<BindProceduresCommand, object>(
+                    new BindProceduresCommand(
+                        BrainFields.Required(data, "version", 100),
+                        Fields.Text(data, "grantId", 128))).Value;
             case "brain/activate":
                 Fields.Object(data, "workflow", "version");
-                configuration.ActivateBrain(
-                    BrainFields.Required(data, "workflow", 64),
-                    BrainFields.Required(data, "version", 100));
+                _ = commands.Send<ActivateBrainCommand, int>(
+                    new ActivateBrainCommand(
+                        BrainFields.Required(data, "workflow", 64),
+                        BrainFields.Required(data, "version", 100))).Value;
                 break;
             case "brain/disable":
                 Fields.Object(data);
-                configuration.DisableBrain();
+                _ = commands.Send<DisableBrainCommand, int>(new DisableBrainCommand()).Value;
                 break;
             case "brain/restore":
                 Fields.Object(data, "target");
-                configuration.RestoreBrain(BrainFields.Required(data, "target", 16));
+                _ = commands.Send<RestoreBrainCommand, int>(
+                    new RestoreBrainCommand(BrainFields.Required(data, "target", 16))).Value;
                 break;
             case "brain/send":
                 return Present(Send(data, grant), grant);
@@ -67,7 +72,7 @@ internal sealed class BrainApi(
             default:
                 return await discoveryRequests.DiscoveryManagement(method, data);
         }
-        return configuration.BrainStatus();
+        return queries.Get<BrainStatusQuery, object>(new BrainStatusQuery()).Value;
     }
 
     // A space is outside Fields.Key, so external IDs cannot forge the internal namespace.
@@ -83,7 +88,9 @@ internal sealed class BrainApi(
         string thread = Fields.Key(BrainFields.Required(data, "conversationId", 128));
         string? id = Fields.Text(data, "eventId", 128);
         string? key = id == null ? null : Prefix(grant) + Fields.Key(id);
-        return inbox.BrainHistory(Prefix(grant) + thread, key).Select(r => Present(r, grant));
+        return queries.Get<BrainHistoryQuery, BrainReceipt[]>(
+            new BrainHistoryQuery(Prefix(grant) + thread, key)).Value.Select(
+                r => Present(r, grant));
     }
 
     private static string Prefix(string? grant) => grant == null ? "" : $"@{grant} ";

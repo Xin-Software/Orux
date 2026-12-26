@@ -213,9 +213,9 @@ file static class HostCredentials
             builder.Services.AddSingleton(
                 sp => new ResumeInput(
                 "wait-event",
-                sp.GetRequiredService<EventCommands>().EventValue,
+                sp.GetRequiredService<EventIngressStore>().EventValue,
                 "Wait for event",
-                sp.GetRequiredService<EventCommands>().HasEventReceipt));
+                sp.GetRequiredService<EventIngressStore>().HasEventReceipt));
             ingress = new EventIngress(
                 source,
                 new[] { eventSecret, previous }.OfType<string>().ToArray(),
@@ -511,10 +511,7 @@ internal static class HostStorage
         builder.Services.AddSingleton<DocumentRequests>();
         builder.Services.AddSingleton<ExecutionRecordRequests>();
         builder.Services.AddSingleton<SocketEndpoint>();
-        builder.Services.AddSingleton(
-            sp =>
-                new DocumentEmbeddings(sp.GetRequiredService<DocumentQueries>(), catalog, config));
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<DocumentEmbeddings>());
+        RecordServices.AddEmbeddings(builder.Services, catalog, config);
         builder.Services.AddSingleton<IRunAdmission>(
             sp => sp.GetRequiredService<SqliteDatabase>().Admission);
         builder.Services.AddSingleton<ISessionQueries>(
@@ -560,7 +557,7 @@ file static class ServiceRoutes
         if (ingress != null)
             app.MapPost(
                 "/v1/events",
-                (HttpContext ctx, EventCommands events, Catalog catalog, Execution execution) =>
+                (HttpContext ctx, EventIngressStore events, Catalog catalog, Execution execution) =>
                     execution.Ready ? ingress.ReceiveVerified(ctx, () => (events, catalog.Secrets))
                         : throw new ApiError(503, "starting"));
         app.MapPost("/v1/runs/{id}/reconcile", Recovery.Reconcile);
@@ -582,7 +579,7 @@ file static class ServiceRoutes
                 async (context, next) =>
                 {
                     if (context.Request.Path.StartsWithSegments("/v1"))
-                        context.RequestServices.GetRequiredService<GrantCommands>()
+                        context.RequestServices.GetRequiredService<GrantAuthority>()
                             .RefreshEnvironments();
                     await next();
                 });
@@ -617,7 +614,7 @@ file static class ServiceRoutes
             });
         app.MapGet(
             "/v1/runs/{id}/resources",
-            (string id, ToolCommands db) => db.Resolved(Protocol.Owner, id));
+            (string id, SqliteToolOperations db) => db.Resolved(Protocol.Owner, id));
         app.MapGet(
             "/v1/capabilities",
             () => Protocol.Capabilities(catalog));
@@ -627,10 +624,10 @@ file static class ServiceRoutes
     {
         app.MapGet(
             "/v1/runs/{id}/metrics",
-            (ExecutionQueries db, string id) => db.Metrics(Protocol.Owner, id));
+            (SqliteExecutionRecords db, string id) => db.Metrics(Protocol.Owner, id));
         app.MapPost(
             "/v1/runs/{id}/metrics",
-            async (HttpContext ctx, ExecutionQueries db, string id) =>
+            async (HttpContext ctx, SqliteExecutionRecords db, string id) =>
             {
                 using JsonDocument document = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
@@ -651,14 +648,14 @@ file static class ServiceRoutes
             });
         app.MapGet(
             "/v1/history",
-            (ExecutionQueries db, string workflow, int? limit) =>
+            (SqliteExecutionRecords db, string workflow, int? limit) =>
                 db.History(Protocol.Owner, workflow, limit ?? 16));
         app.MapGet(
             "/v1/runs/{id}/annotations",
-            (ExecutionQueries db, string id) => db.Annotations(Protocol.Owner, id));
+            (SqliteExecutionRecords db, string id) => db.Annotations(Protocol.Owner, id));
         app.MapPost(
             "/v1/runs/{id}/annotations",
-            async (HttpContext ctx, ExecutionQueries db, string id) =>
+            async (HttpContext ctx, SqliteExecutionRecords db, string id) =>
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
@@ -763,7 +760,7 @@ internal static class ExecutionRoutes
                 ? count : throw new ApiError(422, "invalid_record_page");
         return Protocol.ExecutionRecord(
             db,
-            request.HttpContext.RequestServices.GetRequiredService<BlockCommands>(),
+            request.HttpContext.RequestServices.GetRequiredService<SqliteBlockState>(),
             "execution/" + action,
             JsonSerializer.SerializeToElement(fields));
     }

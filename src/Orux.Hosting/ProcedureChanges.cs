@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Text.Json.Nodes;
 using System.Text.Json;
 using Orux.Core;
@@ -7,11 +8,13 @@ using Orux.Workflows;
 namespace Orux.Hosting;
 
 internal sealed class ProcedureChanges(
-    ProcedureCommands learning,
+    ICommandBus commands,
+    IQueryBus queries,
     IRunAdmission runs,
     WorkflowLibrary library)
 {
-    internal object Available(BrainReceipt item) => learning.AvailableProcedures(item.RunId!);
+    internal object Available(BrainReceipt item) => queries.Get<AvailableProceduresQuery, object>(
+        new AvailableProceduresQuery(item.RunId!)).Value;
 
     internal async Task Revise(
         BrainReceipt item,
@@ -22,10 +25,13 @@ internal sealed class ProcedureChanges(
             || Fields.Text(request, "id", 64) is not string id)
             throw new ApiError(422, "invalid_procedure");
         string proposal = decision + request.GetRawText();
-        if (learning.PublishedProcedure(item.RunId!, proposal))
+        if (queries.Get<PublishedProcedureQuery, bool>(
+            new PublishedProcedureQuery(item.RunId!, proposal)).Value)
             return;
-        string grant = learning.ProcedureGrant(item.RunId!, id);
-        learning.PrepareProcedure(item.RunId!, id, grant, proposal, decision);
+        string grant = queries.Get<ProcedureGrantQuery, string>(
+            new ProcedureGrantQuery(item.RunId!, id, Create: false)).Value;
+        _ = commands.Send<PrepareProcedureCommand, bool>(
+            new PrepareProcedureCommand(item.RunId!, id, grant, proposal, decision)).Value;
         await library.Manage("revise", request, Protocol.Owner, grant, item.RunId);
     }
 
@@ -67,8 +73,15 @@ internal sealed class ProcedureChanges(
 
     private string PrepareDecision(string run, string input, Proposal proposal)
     {
-        string grant = learning.ProcedureGrant(run, proposal.Id, proposal.Create);
-        learning.PrepareProcedure(run, proposal.Id, grant, input, proposal.Settlement());
+        string grant = queries.Get<ProcedureGrantQuery, string>(
+            new ProcedureGrantQuery(run, proposal.Id, proposal.Create)).Value;
+        _ = commands.Send<PrepareProcedureCommand, bool>(
+            new PrepareProcedureCommand(
+                run,
+                proposal.Id,
+                grant,
+                input,
+                proposal.Settlement())).Value;
         return grant;
     }
 
@@ -82,7 +95,8 @@ internal sealed class ProcedureChanges(
             Protocol.Owner,
             grant,
             run);
-        learning.PermitTrial(run, target, grant, proposal.Create);
+        _ = commands.Send<PermitTrialCommand, int>(
+            new PermitTrialCommand(run, target, grant, proposal.Create)).Value;
         return proposal.Tests.Select(
             (test, index) => new WorkflowCall(
                 $"test-{index}",
@@ -96,7 +110,8 @@ internal sealed class ProcedureChanges(
         Func<IReadOnlyList<Invocation>> consume)
     {
         Proposal proposal = Proposal.Read(input);
-        if (learning.PublishedProcedure(run, input))
+        if (queries.Get<PublishedProcedureQuery, bool>(
+            new PublishedProcedureQuery(run, input)).Value)
             return proposal.Decision.ToJsonString();
         IReadOnlyList<Invocation> trials = consume();
         if (trials.Count != proposal.Tests.Count)

@@ -1,17 +1,16 @@
+using Orux.Application;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.AttentionCommands;
+using static Orux.Persistence.Sqlite.ConversationAttention;
 using static Orux.Persistence.Sqlite.BrainConfiguration;
 using static Orux.Persistence.Sqlite.WorkflowCalls;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class ToolCommands
+internal sealed partial class SqliteToolOperations
 {
-    bool ICommandRequests.CanConnect(string run)
-    {
-        lock (writer.Sync)
-            return Profiles.CommandProfile(run) != null;
-    }
+    bool ICommandRequests.CanConnect(string run) =>
+        writer.Queries.Get<CanConnectQuery, bool>(
+            new CanConnectQuery(run)).Value;
 
     object ICommandRequests.Request(ShellCaller caller, IShellRequest request)
     {
@@ -24,30 +23,30 @@ internal sealed partial class ToolCommands
                     == null)
                 throw Denied();
             DemandResource(run, "tool", BuiltInTools.Shell);
-            var scope = new ShellScope(this, caller, config.Active.Version);
-            return ExecutionRequests.Handle(scope, request);
+            // Materialize shell results under the live call guard.
+            return request switch
+            {
+                ListWork work => TaskStatus(work.Offset, work.Parent, work.Key),
+                ListInteractions list => TaskInteractions(list.Offset),
+                ListWorkflows list => DelegatedTasks.DiscoverTasks(
+                    config.Active.Version,
+                    list.Offset),
+                GetDocument { Revision: null } read => Documents.Personal(read.Id),
+                ListPromises { Id: null } list => writer.Queries.Get<PromisesQuery, object[]>(
+                    new PromisesQuery(null, list.Offset, 4)).Value,
+                SearchEvidence search => writer.Queries.Get<ShellEvidenceQuery, object>(
+                    new ShellEvidenceQuery(search.Text, search.Offset)).Value,
+                PredictAction action => writer.Commands.Send<ForecastCommand, object>(
+                    new ForecastCommand(run, call, action)).Value,
+                ReportEffect report => writer.Commands.Send<ObserveEffectCommand, object>(
+                    new ObserveEffectCommand(caller, report)).Value,
+                DelegateTask task => DelegatedTasks.AttemptTask(
+                    caller,
+                    config.Active.Version,
+                    task),
+                _ => throw new ApiError(403, "forbidden"),
+            };
         }
-    }
-
-    private IRecordReader Reader => Documents;
-
-    private sealed class ShellScope(
-        ToolCommands store,
-        ShellCaller caller,
-        string brain) : IShellScope
-    {
-        public IRecordReader Reader => store.Reader;
-        public object Work(ListWork query) =>
-            store.TaskStatus(query.Offset, query.Parent, query.Key);
-        public object Interactions(ListInteractions query) => store.TaskInteractions(query.Offset);
-        public object Workflows(ListWorkflows query) =>
-            store.DelegatedTasks.DiscoverTasks(brain, query.Offset);
-        public object Delegate(DelegateTask command) =>
-            store.DelegatedTasks.AttemptTask(caller, brain, command);
-        public object Observe(ReportEffect command) =>
-            store.Commitments.ObserveEffect(caller, command);
-        public object Predict(PredictAction command) =>
-            store.Commitments.Forecast(caller.Run, caller.Call, command);
     }
 
     // Only independent work descended from an operator activation is visible.
@@ -87,4 +86,21 @@ internal sealed partial class ToolCommands
                 r.ParentSession,
                 r.Version),
         }).ToList();
+}
+
+internal sealed record CanConnectQuery(string Run)
+    : IQuery<bool>;
+
+internal sealed class CanConnectHandler(
+    SqliteWriteContext writer,
+    SqliteToolOperations ledger)
+    : QueryHandler<CanConnectQuery, bool>
+{
+    /// <inheritdoc />
+    protected override bool Execute(CanConnectQuery message)
+    {
+        string run = message.Run;
+        lock (writer.Sync)
+            return ledger.Profiles.CommandProfile(run) != null;
+    }
 }

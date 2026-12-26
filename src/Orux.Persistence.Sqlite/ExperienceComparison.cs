@@ -1,13 +1,14 @@
+using Orux.Application;
 using System.Text.Json.Nodes;
 using System.Text.Json;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.DiscoveryCommands;
-using static Orux.Persistence.Sqlite.MemoryQueries;
+using static Orux.Persistence.Sqlite.DiscoveryCycle;
+using static Orux.Persistence.Sqlite.MemoryRecallIndex;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class EffortQueries
+internal sealed partial class EffortHistory
 {
     // A comparison is an explicit investigation. It can cross retirement boundaries,
     // but only retained operator episodes and personal discoveries are eligible.
@@ -21,7 +22,12 @@ internal sealed partial class EffortQueries
             throw new ApiError(422, "invalid_comparison");
         lock (writer.Sync)
         {
-            int limit = Math.Min(8, Activation.Activation(item.RunId!).Settings.RecallLimit);
+            int limit = Math.Min(
+                8,
+                writer.Queries.Get<
+                    ActivationQuery,
+                    (BrainReceipt Item, BrainSettings Settings, bool External)>(
+                        new ActivationQuery(item.RunId!)).Value.Settings.RecallLimit);
             if (limit == 0)
                 return null;
             List<string> matches = Documents.MatchDocuments(new("local", true), topic, out _);
@@ -65,4 +71,16 @@ internal sealed partial class EffortQueries
             throw new ApiError(422, "invalid_evidence");
         return selection.Distinct().ToArray();
     }
+}
+
+internal sealed record RelatedExperiencesQuery(
+    BrainReceipt Item,
+    JsonObject Request) : IQuery<object?>;
+
+internal sealed class RelatedExperiencesHandler(
+    EffortHistory ledger) : QueryHandler<RelatedExperiencesQuery, object?>
+{
+    /// <inheritdoc />
+    protected override object? Execute(RelatedExperiencesQuery request) =>
+        ledger.RelatedExperiences(request.Item, request.Request);
 }

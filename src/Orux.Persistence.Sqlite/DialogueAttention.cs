@@ -1,10 +1,11 @@
+using Orux.Application;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.MemoryQueries;
+using static Orux.Persistence.Sqlite.MemoryRecallIndex;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class AttentionCommands
+internal sealed partial class ConversationAttention
 {
     internal sealed record DialogueMatch(long Seq, string EventId, string Message, int Strength);
 
@@ -91,4 +92,16 @@ internal sealed partial class AttentionCommands
         }
         return null;
     }
+}
+
+internal sealed record DialogueAttentionQuery(
+    BrainReceipt Item,
+    BrainSettings Settings) : IQuery<object?>;
+
+internal sealed class DialogueAttentionHandler(
+    ConversationAttention ledger) : QueryHandler<DialogueAttentionQuery, object?>
+{
+    /// <inheritdoc />
+    protected override object? Execute(DialogueAttentionQuery request) =>
+        ledger.DialogueAttention(request.Item, request.Settings);
 }

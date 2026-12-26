@@ -2,12 +2,12 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class GrantCommands(
+internal sealed partial class GrantAuthority(
     SqliteWriteContext writer,
     Func<BrainPolicy> getPolicy,
     Catalog Catalog,
-    Func<ToolCommands> getTools)
+    Func<SqliteToolOperations> getTools)
 {
     private BrainPolicy Policy => getPolicy();
-    private ToolCommands Tools => getTools();
+    internal SqliteToolOperations Tools => getTools();
 }
