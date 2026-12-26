@@ -1,7 +1,7 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainInbox;
 using static Orux.Persistence.Sqlite.DiscoveryCommands;
 using static Orux.Persistence.Sqlite.EffortQueries;
 using static Orux.Persistence.Sqlite.LearningCommands;
@@ -40,7 +40,7 @@ internal sealed partial class MemoryQueries
         {
             if (available <= 0 || item.RunId == null || string.IsNullOrWhiteSpace(situation))
                 return [];
-            (BrainReceipt current, BrainSettings settings, bool external) = Brain.Activation(
+            (BrainReceipt current, BrainSettings settings, bool external) = Activation.Activation(
                 item.RunId);
             if (external || current.EventId != item.EventId || settings.RecallLimit <= 0)
                 return [];
@@ -50,7 +50,7 @@ internal sealed partial class MemoryQueries
             if (words.Length == 0 || writer.Document.MemoryTerms.ReadReminders() == null)
                 return [];
             string profile = IsDiscovery(item.EventId)
-                ? OriginProfile(item.RunId) : Brain.CommandProfile(item.RunId) ?? "none";
+                ? OriginProfile(item.RunId) : Profiles.CommandProfile(item.RunId) ?? "none";
             int allowance = Math.Min(EvidenceBudget / 8, 1024);
             List<Reminder> matches = Associated(words, profile, item.RunId);
             if (matches.Count == 0)

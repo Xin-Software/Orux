@@ -1,7 +1,7 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainInbox;
 using static Orux.Persistence.Sqlite.DiscoveryCommands;
 using static Orux.Persistence.Sqlite.MemoryQueries;
 
@@ -21,7 +21,7 @@ internal sealed partial class EffortQueries
             throw new ApiError(422, "invalid_comparison");
         lock (writer.Sync)
         {
-            int limit = Math.Min(8, Brain.Activation(item.RunId!).Settings.RecallLimit);
+            int limit = Math.Min(8, Activation.Activation(item.RunId!).Settings.RecallLimit);
             if (limit == 0)
                 return null;
             List<string> matches = Documents.MatchDocuments(new("local", true), topic, out _);

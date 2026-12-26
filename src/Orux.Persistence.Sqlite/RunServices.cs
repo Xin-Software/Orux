@@ -19,7 +19,20 @@ public sealed partial class SqliteDatabase
     internal AttentionCommands Attention { get; }
     internal DiscoveryCommands Discovery { get; }
     internal LearningCommands Learning { get; }
-    internal BrainOperations Brain { get; }
+    internal BrainPolicy Policy { get; }
+    internal BrainProfiles Profiles { get; }
+    internal BrainGuidance Guidance { get; }
+    internal BrainConfiguration Configuration { get; }
+    internal BrainSetup Setup { get; }
+    internal BrainInbox Inbox { get; }
+    internal ActivationQueries Activation { get; }
+    internal MemoryRecall RecallQueries { get; }
+    internal ResourceQueries Resources { get; }
+    internal DecisionJournal Journal { get; }
+    internal DispositionCommands Disposition { get; }
+    internal BrainStimulus Stimuli { get; }
+    internal BrainAdmission AdmissionQueue { get; }
+    internal BrainDispatch DispatchQueue { get; }
     internal Commitments Commitments { get; }
     internal DelegatedTasks DelegatedTasks { get; }
     internal ExecutionRecovery ExecutionRecovery { get; }
@@ -35,7 +48,7 @@ public sealed partial class SqliteDatabase
 
     private GrantCommands CreateAccess() => new(
         writer,
-        () => Brain,
+        () => Policy,
         Catalog,
         () => Tools);
 
@@ -49,7 +62,7 @@ public sealed partial class SqliteDatabase
         writer,
         Active,
         () => Blocks,
-        () => Brain,
+        () => Profiles,
         () => Calls,
         Catalog,
         () => Runs,
@@ -59,7 +72,8 @@ public sealed partial class SqliteDatabase
     private ToolCommands CreateTools() => new(
         writer,
         Access,
-        () => Brain,
+        () => Profiles,
+        () => Guidance,
         Budget,
         () => Calls,
         Catalog,
@@ -102,7 +116,7 @@ public sealed partial class SqliteDatabase
         Access,
         () => Attention,
         Blocks,
-        () => Brain,
+        () => Profiles,
         Budget,
         Catalog,
         () => Learning,
@@ -118,7 +132,8 @@ public sealed partial class SqliteDatabase
         Access,
         Active,
         Blocks,
-        () => Brain,
+        () => Profiles,
+        () => AdmissionQueue,
         Budget,
         Calls,
         Catalog,
@@ -136,7 +151,8 @@ public sealed partial class SqliteDatabase
 
     private EffortQueries CreateEffort() => new(
         writer,
-        () => Brain,
+        () => Profiles,
+        () => Activation,
         Calls,
         Catalog,
         () => Discovery,
@@ -149,7 +165,9 @@ public sealed partial class SqliteDatabase
     private MemoryQueries CreateMemory() => new(
         writer,
         Access,
-        () => Brain,
+        () => Profiles,
+        () => Activation,
+        () => RecallQueries,
         Catalog,
         () => Discovery,
         Documents,
@@ -158,7 +176,7 @@ public sealed partial class SqliteDatabase
 
     private AttentionCommands CreateAttention() => new(
         writer,
-        () => Brain,
+        () => Journal,
         Catalog,
         Conversation,
         () => Discovery,
@@ -170,7 +188,8 @@ public sealed partial class SqliteDatabase
         writer,
         () => Commitments,
         Attention,
-        () => Brain,
+        () => Configuration,
+        () => Resources,
         Budget,
         Catalog,
         Conversation,
@@ -186,7 +205,8 @@ public sealed partial class SqliteDatabase
         writer,
         Access,
         Attention,
-        () => Brain,
+        () => Activation,
+        () => Journal,
         Calls,
         Catalog,
         Definitions,
@@ -199,30 +219,106 @@ public sealed partial class SqliteDatabase
         captureEvidence,
         () => Commitments);
 
-    private BrainOperations CreateBrain() => new(
+    private BrainPolicy CreatePolicy() => new(
+        Catalog);
+
+    private BrainProfiles CreateProfiles() => new(
+        writer,
+        Calls,
+        Catalog,
+        Runs,
+        Tools);
+
+    private BrainGuidance CreateGuidance() => new(
+        writer,
+        Calls,
+        Catalog,
+        Limits,
+        accounting,
+        Profiles);
+
+    private BrainConfiguration CreateConfiguration() => new(
+        writer,
+        Catalog,
+        Definitions,
+        Discovery,
+        Runs,
+        Sessions,
+        Policy,
+        Profiles);
+
+    private BrainSetup CreateSetup() => new(
+        writer,
+        Attention,
+        Discovery,
+        Effort);
+
+    private BrainInbox CreateInbox() => new(
         writer,
         Access,
         Attention,
         Budget,
-        Calls,
         Catalog,
-        Conversation,
-        Definitions,
+        Runs);
+
+    private ActivationQueries CreateActivation() => new(
+        writer,
+        Learning);
+
+    private MemoryRecall CreateRecallQueries() => new(
+        Documents);
+
+    private ResourceQueries CreateResources() => new(
+        writer,
+        Budget,
         Discovery,
-        Documents,
         Effort,
-        Learning,
-        Limits,
-        Memory,
         Records,
+        accounting);
+
+    private DecisionJournal CreateJournal() => new(
+        writer,
+        Catalog,
         Runs,
         Sessions,
-        Tools,
-        accounting,
         ExecutionRecovery,
+        () => Commitments,
+        Learning,
+        Inbox);
+
+    private DispositionCommands CreateDisposition() => new(
+        writer,
+        Attention,
+        Conversation,
+        Discovery,
+        Learning,
+        Journal);
+
+    private BrainStimulus CreateStimuli() => new(
+        writer,
+        Attention,
+        Calls,
+        Documents,
+        Memory,
+        () => Commitments,
+        Learning);
+
+    private BrainAdmission CreateAdmissionQueue() => new(
+        writer,
+        Access,
+        Budget,
+        Discovery,
+        Limits,
+        accounting,
+        Learning,
+        Stimuli,
+        Runs);
+
+    private BrainDispatch CreateDispatchQueue() => new(
+        Catalog,
+        Discovery,
         () => Settlement,
-        () => BrainCycle,
-        () => Commitments);
+        () => BrainCycle);
 
     private bool CurrentInvocation(string run) => Calls.InvocationPolicyCurrent(run);
 

@@ -503,7 +503,8 @@ internal static class HostStorage
             bool.Parse(config["ORUX_CAPTURE_EVIDENCE"] ?? "true")));
         builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Documents);
         builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Learning);
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Brain);
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Activation);
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().DispatchQueue);
         builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Commitments);
         builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Access);
         builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Records);
@@ -723,7 +724,7 @@ internal static class ExecutionRoutes
         return store.Admit(Protocol.Owner, submission);
     }
 
-    internal static void DispatchBrain(BrainOperations brain, IRunAdmission runs) =>
+    internal static void DispatchBrain(BrainDispatch brain, IRunAdmission runs) =>
         brain.AdvanceBrain(input => runs.Admit(Protocol.Owner, input));
 
     internal static void MapRecords(WebApplication app)
@@ -817,7 +818,7 @@ internal static class ExecutionRoutes
 }
 
 file sealed class BrainWorker(
-    BrainOperations brain,
+    BrainDispatch brain,
     IRunAdmission runs,
     ILogger<BrainWorker> log) : IExecutionMaintenance
 {

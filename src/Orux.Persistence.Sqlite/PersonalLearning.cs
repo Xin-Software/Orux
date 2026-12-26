@@ -15,7 +15,7 @@ internal sealed partial class LearningCommands
     {
         lock (writer.Sync)
         {
-            (_, BrainSettings settings, bool external) = Brain.Activation(item.RunId!);
+            (_, BrainSettings settings, bool external) = Activation.Activation(item.RunId!);
             if (external)
                 throw new ApiError(403, "forbidden");
             return writer.Document.Documents.PendingDiscoveries(
@@ -47,7 +47,7 @@ internal sealed partial class LearningCommands
         string? model) => writer.Write<object>(
             () =>
         {
-            if (Brain.Activation(item.RunId!).External)
+            if (Activation.Activation(item.RunId!).External)
                 throw new ApiError(403, "forbidden");
             string digest = Convert.ToHexString(
                 SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(change)));
@@ -108,7 +108,7 @@ internal sealed partial class LearningCommands
     {
         lock (writer.Sync)
         {
-            (_, BrainSettings settings, bool external) = Brain.Activation(item.RunId!);
+            (_, BrainSettings settings, bool external) = Activation.Activation(item.RunId!);
             StoredDocument current = Documents.ReadDocument("local", id);
             if (external || current.EvidenceEvents == null)
                 throw new ApiError(403, "forbidden");
@@ -187,7 +187,7 @@ internal sealed partial class LearningCommands
         DocumentDefinition definition) => writer.Write(
             () =>
         {
-            if (Brain.Activation(item.RunId!).External)
+            if (Activation.Activation(item.RunId!).External)
                 throw new ApiError(403, "forbidden");
             string digest = Convert.ToHexString(
                 SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition)));

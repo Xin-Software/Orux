@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class BrainOperations
+internal sealed partial class ResourceQueries
 {
     internal bool DiscoveryBudgetAvailable(int limit)
     {
@@ -42,7 +42,7 @@ internal sealed partial class BrainOperations
                            }).ToList();
             return new
             {
-                agent = RequireBrain().Settings.Identity,
+                agent = writer.Brain.RequireBrain().Settings.Identity,
                 weekly = Budget.WeeklyUsage(),
                 hourlyRequests = accounting.RecentDiscoveryRequests(),
                 items = rows.Take(4).Select(

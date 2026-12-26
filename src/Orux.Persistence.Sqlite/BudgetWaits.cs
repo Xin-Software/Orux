@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainInbox;
 using static Orux.Persistence.Sqlite.LearningCommands;
 
 namespace Orux.Persistence.Sqlite;

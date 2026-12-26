@@ -20,10 +20,10 @@ internal sealed partial class DiscoveryCommands
                 return null;
             }
             if (writer.Discovery.DiscoveryConfig.ReadNextDiscovery()
-                is not long limit || Brain.Config() is not { Enabled: true })
+                is not long limit || writer.Brain.Config() is not { Enabled: true })
                 return null;
             string? id = EligibleOpportunity(revision);
-            if (id == null || !Brain.DiscoveryBudgetAvailable((int)limit)
+            if (id == null || !Resources.DiscoveryBudgetAvailable((int)limit)
                 || !accounting.CanDiscover(id))
                 return null;
             try
@@ -46,7 +46,7 @@ internal sealed partial class DiscoveryCommands
         return writer.Write(
             () =>
             {
-                BrainRevision next = Brain.PinBrain(current.Workflow, current.Version, "none");
+                BrainRevision next = Configuration.PinBrain(current.Workflow, current.Version, "none");
                 writer.Discovery.DiscoveryConfig.UpdateAvailableSession(
                     JsonSerializer.Serialize(next));
                 return next;
@@ -91,7 +91,7 @@ internal sealed partial class DiscoveryCommands
     internal void ClaimDiscovery(Submission input, string run)
     {
         string id = DiscoveryItem(input.BrainEvent!);
-        if (!Brain.RequireBrain().Enabled || DiscoveryRevision()?.SessionId != input.SessionId
+        if (!writer.Brain.RequireBrain().Enabled || DiscoveryRevision()?.SessionId != input.SessionId
             || writer.Discovery.DiscoveryItems.UpdateClaimDiscovery(run, id) != 1)
             throw new ApiError(409, "brain_changed");
         writer.Brain.BrainInbox.UpdateClaimDiscovery(run, id, input.BrainEvent, Now());

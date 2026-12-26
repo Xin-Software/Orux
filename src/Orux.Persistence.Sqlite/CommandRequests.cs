@@ -1,6 +1,6 @@
 using Orux.Core;
 using static Orux.Persistence.Sqlite.AttentionCommands;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainConfiguration;
 using static Orux.Persistence.Sqlite.WorkflowCalls;
 
 namespace Orux.Persistence.Sqlite;
@@ -10,16 +10,16 @@ internal sealed partial class ToolCommands
     bool ICommandRequests.CanConnect(string run)
     {
         lock (writer.Sync)
-            return Brain.CommandProfile(run) != null;
+            return Profiles.CommandProfile(run) != null;
     }
 
     object ICommandRequests.Request(ShellCaller caller, IShellRequest request)
     {
         lock (writer.Sync)
         {
-            BrainConfig config = Brain.RequireBrain();
+            BrainConfig config = writer.Brain.RequireBrain();
             (string run, string call) = caller;
-            if (!config.Enabled || !OperationAdmitted(run) || Brain.CommandProfile(run) == null
+            if (!config.Enabled || !OperationAdmitted(run) || Profiles.CommandProfile(run) == null
                 || writer.Dispatch.LocalCalls.ReadRequest(run, call, config.Active.SessionId)
                     == null)
                 throw Denied();

@@ -72,7 +72,7 @@ internal sealed partial class RunCommands
         if (input.BrainEvent != null)
         {
             Effort.PinExecutionLimits(id);
-            Brain.AttachActivation(input, id);
+            AdmissionQueue.AttachActivation(input, id);
         }
         if (input.SessionId != null)
             checkouts.Request(id, input.SessionId);
@@ -346,7 +346,7 @@ internal sealed partial class RunCommands
         string? revision =
             writer.Session.Sessions.GetRevisionBySession(session) as string;
         if (environment is ":host" or ":sandbox"
-            && Brain.RequireProfile(environment[1..]).Revision == revision)
+            && Profiles.RequireProfile(environment[1..]).Revision == revision)
             return;
         if (!Catalog.Discover(owner).Any(
             r => r.Type == "environment" && r.Id == environment && r.Revision == revision))

@@ -49,7 +49,7 @@ internal sealed partial class LearningCommands
         return writer.Write(
             () =>
             {
-                if (!Brain.RequireBrain().Enabled)
+                if (!writer.Brain.RequireBrain().Enabled)
                     throw new ApiError(409, "brain_disabled");
                 if (writer.Conversation.FocusEpisodes.ReadConsolidate(events)
                     is not long count || count != ids.Length)

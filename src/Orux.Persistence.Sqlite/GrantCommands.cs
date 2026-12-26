@@ -4,10 +4,10 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed partial class GrantCommands(
     SqliteWriteContext writer,
-    Func<BrainOperations> getBrain,
+    Func<BrainPolicy> getPolicy,
     Catalog Catalog,
     Func<ToolCommands> getTools)
 {
-    private BrainOperations Brain => getBrain();
+    private BrainPolicy Policy => getPolicy();
     private ToolCommands Tools => getTools();
 }

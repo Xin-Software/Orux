@@ -33,7 +33,7 @@ internal sealed partial class LearningCommands
         string? operation) => writer.WriteRecoverable(
             () =>
         {
-            if (Brain.Activation(item.RunId!).External)
+            if (Activation.Activation(item.RunId!).External)
                 throw new ApiError(403, "forbidden");
             if (changes.Length > 8 || (replacement?.Events.Length == 0 && changes.Length > 0))
                 throw new ApiError(422, "invalid_learning");

@@ -4,24 +4,14 @@ using static Orux.Persistence.Sqlite.DiscoveryCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class BrainOperations
+internal sealed partial class ResourceQueries(
+    SqliteWriteContext writer,
+    BudgetQueries Budget,
+    DiscoveryCommands Discovery,
+    EffortQueries Effort,
+    ExecutionQueries Records,
+    SqliteAccounting accounting)
 {
-    // Only Discovery receives routine updates. Foreground work can request Progress.
-    string? IBrainGuidance.EffortFor(string run)
-    {
-        lock (writer.Sync)
-        {
-            if (writer.Brain.BrainInbox.ReadEffortFor(run) is not string id || !IsDiscovery(id))
-                return null;
-            Usage usage = accounting.UsageForRun(run, true);
-            if (usage.Calls == 0)
-                return null;
-            return $"Activation effort so far: requests={usage.Calls}, "
-                + $"{usage.ReportedInput} input tokens, {usage.ReportedOutput} output tokens, "
-                + $"{usage.Unsettled} unsettled requests.";
-        }
-    }
-
     // The authenticated activation fixes the scope. Never accept another run from the model.
     internal object ObjectiveProgress(BrainReceipt item)
     {

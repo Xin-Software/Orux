@@ -82,7 +82,20 @@ public sealed partial class SqliteDatabase : IDisposable
         Attention = CreateAttention();
         Discovery = CreateDiscovery();
         Learning = CreateLearning();
-        Brain = CreateBrain();
+        Policy = CreatePolicy();
+        Profiles = CreateProfiles();
+        Guidance = CreateGuidance();
+        Configuration = CreateConfiguration();
+        Setup = CreateSetup();
+        Inbox = CreateInbox();
+        Activation = CreateActivation();
+        RecallQueries = CreateRecallQueries();
+        Resources = CreateResources();
+        Journal = CreateJournal();
+        Disposition = CreateDisposition();
+        Stimuli = CreateStimuli();
+        AdmissionQueue = CreateAdmissionQueue();
+        DispatchQueue = CreateDispatchQueue();
         ExecutionLifecycle = new(
             writer,
             ExecutionRecovery,
@@ -92,10 +105,10 @@ public sealed partial class SqliteDatabase : IDisposable
             Tools,
             Calls,
             Sessions);
-        Settlement = new(writer, Runs, Learning, Access, Brain, Tools, Limits);
-        BrainCycle = new(writer, Settlement, Brain, Attention);
-        DelegatedTasks = new(writer, Catalog, Brain, Learning, Access, Calls);
-        Commitments = new(writer, Catalog, Brain, Attention, Learning, Runs);
+        Settlement = new(writer, Runs, Learning, Access, Disposition, Journal, Tools, Limits);
+        BrainCycle = new(writer, Settlement, AdmissionQueue, Attention);
+        DelegatedTasks = new(writer, Catalog, Profiles, Learning, Access, Calls);
+        Commitments = new(writer, Catalog, Activation, Profiles, Attention, Learning, Runs);
         ConfigureStorage(databaseMiB);
         int schema;
         try
@@ -208,7 +221,7 @@ public sealed partial class SqliteDatabase : IDisposable
         Calls.InitializeInvocations();
         writer.Grant.Initialize();
         writer.Memory.Initialize();
-        Brain.InitializeBrain();
+        Setup.InitializeBrain();
         Attention.InitializeAttention();
         Attention.InitializeDialogueSearch();
         Conversation.Initialize();

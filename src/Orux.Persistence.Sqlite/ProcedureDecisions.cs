@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainInbox;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -40,11 +40,11 @@ internal sealed partial class LearningCommands
 
     private void ApplyProcedure(string run, string decision)
     {
-        BrainReceipt pending = Brain.Activation(run).Item;
+        BrainReceipt pending = Activation.Activation(run).Item;
         if (pending.RunId != run || !IsOperatorEvent(pending.EventId))
             throw new ApiError(403, "forbidden");
-        Brain.SaveDecision(pending, decision);
-        Brain.ApplyCommitments(pending, BrainDisposition.Read(decision));
+        Journal.SaveDecision(pending, decision);
+        Journal.ApplyCommitments(pending, BrainDisposition.Read(decision));
     }
 
     internal void PrepareProcedure(

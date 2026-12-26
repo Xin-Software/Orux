@@ -25,7 +25,7 @@ internal sealed partial class MemoryQueries
     {
         if (limit == 0)
             return [];
-        IEnumerable<Candidate> notes = Brain.Recall(query, limit).Select(
+        IEnumerable<Candidate> notes = RecallQueries.Recall(query, limit).Select(
             (m, i) => new Candidate("note", i + 1, new(m.RunId, m.Revision), m));
         IEnumerable<Candidate> documents = matches.Items
             .DistinctBy(d => (d.Id, d.Revision))

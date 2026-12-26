@@ -5,7 +5,8 @@ namespace Orux.Persistence.Sqlite;
 internal sealed partial class ToolCommands(
     SqliteWriteContext writer,
     GrantCommands Access,
-    Func<BrainOperations> getBrain,
+    Func<BrainProfiles> getProfiles,
+    Func<IBrainGuidance> getGuidance,
     BudgetQueries Budget,
     Func<WorkflowCalls> getCalls,
     Catalog Catalog,
@@ -23,7 +24,8 @@ internal sealed partial class ToolCommands(
     ICommandCredentials,
     IBrainGuidance
 {
-    private BrainOperations Brain => getBrain();
+    private BrainProfiles Profiles => getProfiles();
+    private IBrainGuidance Guidance => getGuidance();
     private WorkflowCalls Calls => getCalls();
     private LearningCommands Learning => getLearning();
     private RunCommands Runs => getRuns();

@@ -7,7 +7,8 @@ internal sealed partial class RunCommands(
     GrantCommands Access,
     ActiveRunRegistry Active,
     BlockCommands Blocks,
-    Func<BrainOperations> getBrain,
+    Func<BrainProfiles> getProfiles,
+    Func<BrainAdmission> getAdmissionQueue,
     BudgetQueries Budget,
     WorkflowCalls Calls,
     Catalog Catalog,
@@ -27,7 +28,8 @@ internal sealed partial class RunCommands(
     IDiscoveryDispatch,
     IHumanInteractions
 {
-    private BrainOperations Brain => getBrain();
+    private BrainProfiles Profiles => getProfiles();
+    private BrainAdmission AdmissionQueue => getAdmissionQueue();
     private DiscoveryCommands Discovery => getDiscovery();
     private EffortQueries Effort => getEffort();
     private ExecutionLifecycle ExecutionLifecycle => getExecutionLifecycle();

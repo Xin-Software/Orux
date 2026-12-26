@@ -1,8 +1,8 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainInbox;
 using static Orux.Persistence.Sqlite.DocumentQueries;
 using static Orux.Persistence.Sqlite.EffortQueries;
 using static Orux.Persistence.Sqlite.MemoryQueries;

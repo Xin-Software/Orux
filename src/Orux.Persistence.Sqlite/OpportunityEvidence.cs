@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainInbox;
 
 namespace Orux.Persistence.Sqlite;
 

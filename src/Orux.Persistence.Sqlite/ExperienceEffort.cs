@@ -1,5 +1,5 @@
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainInbox;
 using static Orux.Persistence.Sqlite.DiscoveryCommands;
 using static Orux.Persistence.Sqlite.MemoryQueries;
 
@@ -55,7 +55,7 @@ internal sealed partial class EffortQueries
             if (item.RunId is not string run || !CanCompareEffort(item))
                 return [];
             string? profile = IsDiscovery(item.EventId)
-                ? Memory.OriginProfile(run) : Brain.CommandProfile(run) ?? "none";
+                ? Memory.OriginProfile(run) : Profiles.CommandProfile(run) ?? "none";
             return writer.Document.MemoryPresentations.ProcedureEffort(
                        run,
                        ProcedureMemory,

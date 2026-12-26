@@ -9,7 +9,7 @@ internal sealed partial class RecordOperations
 {
     private string SubjectInput(BrainReceipt item, BrainSettings settings)
     {
-        if (settings.HistoryLimit <= 0 || store.Brain.StimulusKind(item) != "operator")
+        if (settings.HistoryLimit <= 0 || store.Activation.StimulusKind(item) != "operator")
             return "";
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
         object[] turns = store.Conversation.RecentTurns(item, settings.HistoryLimit, limit / 3);
@@ -27,8 +27,8 @@ internal sealed partial class RecordOperations
         BrainSettings settings,
         string subjectHint)
     {
-        JsonObject view = Object(store.Brain.ActivationView(item));
-        string kind = store.Brain.StimulusKind(item);
+        JsonObject view = Object(store.Stimuli.ActivationView(item));
+        string kind = store.Activation.StimulusKind(item);
         view["stage"] = kind;
         AddPressureCues(view);
         string situation = item.Text;
@@ -211,7 +211,7 @@ internal sealed partial class RecordOperations
                     Fields.Key(consult.GetValue<string>()),
                     (long?)request["after"] ?? 0,
                     (bool?)request["archive"] ?? false));
-        object? attention = store.Brain.Attend(
+        object? attention = store.Stimuli.Attend(
             item,
             settings.HistoryLimit,
             (bool?)request["retain"] ?? true,
@@ -229,7 +229,7 @@ internal sealed partial class RecordOperations
     {
         try
         {
-            return await ValidateSettlement.Check(store.Brain, store.Learning, item, input, kind);
+            return await ValidateSettlement.Check(store.Activation, store.Learning, item, input, kind);
         }
         catch (ApiError error)
         {
@@ -307,7 +307,7 @@ internal sealed partial class RecordOperations
             "compact" or "retire" =>
                 Encode(store.Attention.ManageFocus(item, request, method == "retire")),
             "compare" => Encode(store.Effort.RelatedExperiences(item, request)),
-            "forecast" => DecisionContracts.Evidence(store.Brain.ActivationView(item), true),
+            "forecast" => DecisionContracts.Evidence(store.Stimuli.ActivationView(item), true),
             "predict" => Encode(
                 store.Commitments.Predict(
                     new(item.RunId!),

@@ -4,7 +4,7 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed partial class AttentionCommands(
     SqliteWriteContext writer,
-    Func<BrainOperations> getBrain,
+    Func<DecisionJournal> getJournal,
     Catalog Catalog,
     SqliteConversation Conversation,
     Func<DiscoveryCommands> getDiscovery,
@@ -12,7 +12,7 @@ internal sealed partial class AttentionCommands(
     ExecutionLimits Limits,
     MemoryQueries Memory)
 {
-    private BrainOperations Brain => getBrain();
+    private DecisionJournal Journal => getJournal();
     private DiscoveryCommands Discovery => getDiscovery();
     private LearningCommands Learning => getLearning();
 }

@@ -1,5 +1,5 @@
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainInbox;
 using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
@@ -7,7 +7,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class BrainCycle(
     SqliteWriteContext writer,
     Settlement settlement,
-    BrainOperations brain,
+    BrainAdmission brain,
     AttentionCommands attention)
 {
     internal Submission? Next()

@@ -1,6 +1,6 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class BrainOperations
+internal sealed partial class BrainInbox
 {
     internal const string ReviewPrefix = " review ";
 

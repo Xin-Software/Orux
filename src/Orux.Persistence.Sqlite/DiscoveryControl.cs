@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainPolicy;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -26,7 +26,7 @@ internal sealed partial class DiscoveryCommands
                 paused = writer.Discovery.DiscoveryConfig.ReadDiscoveryStatusPaused() is 1L,
                 hourly = hourly < 0 ? (int?)null : hourly,
                 budgetAvailable =
-                    Brain.DiscoveryBudgetAvailable(hourly) && Budget.WeeklyAvailable(),
+                    Resources.DiscoveryBudgetAvailable(hourly) && Budget.WeeklyAvailable(),
                 overflow = writer.Discovery.DiscoveryConfig.ReadDiscoveryStatus(),
                 items =
                     writer.Discovery.DiscoveryItems.DiscoveryStatus(Math.Max(0, offset))
@@ -77,13 +77,13 @@ internal sealed partial class DiscoveryCommands
         string? intake,
         bool paused)
     {
-        Brain.RequireBrain();
+        writer.Brain.RequireBrain();
         if (Catalog.DesignFor(version) is not { } graph || graph.Id != workflow
             || !DiscoveryAllowed(graph, []))
             throw new ApiError(422, "unsafe_discovery_workflow");
         BrainRevision revision = DiscoveryRevision() is { } prior
             && prior.Version == version
-            ? prior : Brain.PinBrain(workflow, version, "none");
+            ? prior : Configuration.PinBrain(workflow, version, "none");
         return writer.Discovery.DiscoveryConfig.InsertSaveDiscovery(
                    JsonSerializer.Serialize(revision),
                    hourly == -1 ? writer.Discovery.DiscoveryConfig.ReadSaveDiscovery() ?? 24

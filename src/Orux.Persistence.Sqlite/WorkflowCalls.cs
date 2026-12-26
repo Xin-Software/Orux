@@ -7,7 +7,7 @@ internal sealed partial class WorkflowCalls(
     GrantCommands Access,
     Func<AttentionCommands> getAttention,
     BlockCommands Blocks,
-    Func<BrainOperations> getBrain,
+    Func<BrainProfiles> getProfiles,
     BudgetQueries Budget,
     Catalog Catalog,
     Func<LearningCommands> getLearning,
@@ -20,7 +20,7 @@ internal sealed partial class WorkflowCalls(
     IWorkflowInvocations
 {
     private AttentionCommands Attention => getAttention();
-    private BrainOperations Brain => getBrain();
+    private BrainProfiles Profiles => getProfiles();
     private LearningCommands Learning => getLearning();
     private RunCommands Runs => getRuns();
 }

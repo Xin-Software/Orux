@@ -140,7 +140,6 @@ internal sealed partial class ToolCommands
 
     string? IToolOperations.WorkspaceDirectory(string run) => Sessions.WorkspaceDirectory(run);
 
-    private IBrainGuidance Guidance => Brain;
     string? IBrainGuidance.InstructionsFor(string run) => Guidance.InstructionsFor(run);
     IRegisteredTool? IBrainGuidance.ShellFor(string run) => Guidance.ShellFor(run);
     string? IBrainGuidance.EffortFor(string run) => Guidance.EffortFor(run);

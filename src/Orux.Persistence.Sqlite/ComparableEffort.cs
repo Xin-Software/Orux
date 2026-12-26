@@ -28,9 +28,9 @@ internal sealed partial class EffortQueries
     {
         lock (writer.Sync)
         {
-            if (!CanCompareEffort(item) || Brain.RequireBrain().Settings.RecallLimit <= 0)
+            if (!CanCompareEffort(item) || writer.Brain.RequireBrain().Settings.RecallLimit <= 0)
                 return null;
-            if (compact && Brain.Activation(item.RunId!).Item3)
+            if (compact && Activation.Activation(item.RunId!).Item3)
                 return null;
             HashSet<string> terms = EffortTerms(query);
             if (terms.Count == 0)
@@ -40,7 +40,7 @@ internal sealed partial class EffortQueries
             if (origin == null)
                 return null;
             string profile = discovery
-                ? Memory.OriginProfile(item.RunId!) : Brain.CommandProfile(item.RunId!) ?? "none";
+                ? Memory.OriginProfile(item.RunId!) : Profiles.CommandProfile(item.RunId!) ?? "none";
             Effort[] samples = RecentWork(origin, profile)
                 .Select(w => new { w.Event, Score = Similarity(terms, w.Text, search) })
                 .Where(w => w.Score > 0)

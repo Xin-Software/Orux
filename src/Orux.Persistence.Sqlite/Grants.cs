@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
+using System.Text;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainConfiguration;
 using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
@@ -102,7 +102,7 @@ internal sealed partial class GrantCommands
         if (!grant.ApproveCustomBrain)
             throw new ApiError(403, "forbidden");
         if (Catalog.DesignFor(grant.BrainVersion) is not { } design ||
-            !Brain.CoordinatorAllowed(design, [], integration: true))
+            !Policy.CoordinatorAllowed(design, [], integration: true))
             throw new ApiError(422, "incompatible_integration");
     }
 
@@ -141,7 +141,7 @@ internal sealed partial class GrantCommands
                 ? requested with { Depth = 1 }
                 : InheritGrant(requested, ActiveGrant(caller));
             if (grant.BrainVersion != null)
-                CheckBrainRevision(grant, Brain.RequireBrain());
+                CheckBrainRevision(grant, writer.Brain.RequireBrain());
             string? token = StoreGrant(grant);
             if (grant.ApproveCustomBrain)
                 writer.Grant.CustomBrainGrants.InsertCreateGrant(grant.Id);

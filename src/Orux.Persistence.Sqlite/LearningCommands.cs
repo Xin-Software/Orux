@@ -6,7 +6,8 @@ internal sealed partial class LearningCommands(
     SqliteWriteContext writer,
     GrantCommands Access,
     AttentionCommands Attention,
-    Func<BrainOperations> getBrain,
+    Func<ActivationQueries> getActivation,
+    Func<DecisionJournal> getJournal,
     WorkflowCalls Calls,
     Catalog Catalog,
     IWorkflowDefinitions Definitions,
@@ -19,6 +20,7 @@ internal sealed partial class LearningCommands(
     bool captureEvidence,
     Func<Commitments> getCommitments)
 {
-    private BrainOperations Brain => getBrain();
+    private ActivationQueries Activation => getActivation();
+    private DecisionJournal Journal => getJournal();
     private Commitments Commitments => getCommitments();
 }

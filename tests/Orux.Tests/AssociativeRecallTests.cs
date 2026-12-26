@@ -203,11 +203,11 @@ public sealed class AssociativeRecallTests : IDisposable
             null,
             false,
             default);
-        next.Brain.RecallStimulus(
+        next.Stimuli.RecallStimulus(
             later,
             doc.Id,
             matches,
-            next.Brain.InstalledSettings(),
+            next.Configuration.InstalledSettings(),
             retrieve: true);
         Assert.Equal(2L, Save(next, later, update).Revision);
         BrainReceipt third = Start(next, "third");
@@ -384,7 +384,7 @@ i++)
         Assert.Contains("reconsiderWhen", invalid);
         string result = await records.Execute(author, "encode", "", input, default);
         Assert.Contains("orux.procedure", result);
-        Save(store, store.Brain.Activation(author).Item, Procedure());
+        Save(store, store.Activation.Activation(author).Item, Procedure());
         string run = Start(store, "operator").RunId!;
         string view = await records.Execute(run, "orientSubject", "", "", default);
         Assert.Contains("Use profile A", view);

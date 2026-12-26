@@ -6,7 +6,8 @@ internal sealed partial class DiscoveryCommands(
     SqliteWriteContext writer,
     Func<Commitments> getCommitments,
     AttentionCommands Attention,
-    Func<BrainOperations> getBrain,
+    Func<BrainConfiguration> getConfiguration,
+    Func<ResourceQueries> getResources,
     BudgetQueries Budget,
     Catalog Catalog,
     SqliteConversation Conversation,
@@ -19,6 +20,7 @@ internal sealed partial class DiscoveryCommands(
     SqliteAccounting accounting)
 {
     private Commitments Commitments => getCommitments();
-    private BrainOperations Brain => getBrain();
+    private BrainConfiguration Configuration => getConfiguration();
+    private ResourceQueries Resources => getResources();
     private LearningCommands Learning => getLearning();
 }

@@ -1,5 +1,5 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.AttentionCommands;
 using static Orux.Persistence.Sqlite.MemoryQueries;
@@ -24,7 +24,7 @@ internal sealed partial class DiscoveryCommands
     {
         if (!IsDiscovery(item.EventId))
             throw new ApiError(403, "discovery_required");
-        int limit = Math.Min(8, Brain.RequireBrain().Settings.HistoryLimit);
+        int limit = Math.Min(8, writer.Brain.RequireBrain().Settings.HistoryLimit);
         var scope = writer.Discovery.DiscoveryItems.LinkTurns(item.RunId).Select(r => new
         {
             Thread = r.Thread,

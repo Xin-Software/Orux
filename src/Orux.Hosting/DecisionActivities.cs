@@ -46,7 +46,7 @@ public sealed class AgentStimulus : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        BrainOperations brain = context.GetRequiredService<BrainOperations>();
+        ActivationQueries brain = context.GetRequiredService<ActivationQueries>();
         (BrainReceipt item, _, bool external) = brain.Activation(context.ExecutionRunId());
         string kind = external ? "integration" : brain.StimulusKind(item);
         string evidence = kind switch
@@ -77,7 +77,7 @@ public sealed class ValidateJudgement : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        BrainOperations brain = context.GetRequiredService<BrainOperations>();
+        ActivationQueries brain = context.GetRequiredService<ActivationQueries>();
         BrainReceipt item = brain.Activation(context.ExecutionRunId()).Item;
         return DecisionContracts.Judgement(input, brain.HasObservation(item));
     }
@@ -91,7 +91,7 @@ public sealed class RouteExperiment : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        BrainOperations brain = context.GetRequiredService<BrainOperations>();
+        ActivationQueries brain = context.GetRequiredService<ActivationQueries>();
         BrainReceipt item = brain.Activation(context.ExecutionRunId()).Item;
         if (context.GetRequiredService<LearningCommands>().ExperimentReference(item)
             is not string reference)

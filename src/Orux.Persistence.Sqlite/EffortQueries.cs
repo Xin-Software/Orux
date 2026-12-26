@@ -4,7 +4,8 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed partial class EffortQueries(
     SqliteWriteContext writer,
-    Func<BrainOperations> getBrain,
+    Func<BrainProfiles> getProfiles,
+    Func<ActivationQueries> getActivation,
     WorkflowCalls Calls,
     Catalog Catalog,
     Func<DiscoveryCommands> getDiscovery,
@@ -14,7 +15,8 @@ internal sealed partial class EffortQueries(
     Func<MemoryQueries> getMemory,
     SqliteAccounting accounting)
 {
-    private BrainOperations Brain => getBrain();
+    private BrainProfiles Profiles => getProfiles();
+    private ActivationQueries Activation => getActivation();
     private DiscoveryCommands Discovery => getDiscovery();
     private LearningCommands Learning => getLearning();
     private MemoryQueries Memory => getMemory();

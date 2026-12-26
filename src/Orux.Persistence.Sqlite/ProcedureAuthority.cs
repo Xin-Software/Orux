@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainConfiguration;
+using static Orux.Persistence.Sqlite.BrainInbox;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -13,13 +14,13 @@ internal sealed partial class LearningCommands
     internal object BindProcedures(string version, string? grantId) => writer.Write(
         () =>
         {
-            BrainConfig config = Brain.RequireBrain();
+            BrainConfig config = writer.Brain.RequireBrain();
             if (version != config.Active.Version)
                 throw new ApiError(409, "brain_changed");
             if (grantId != null && !Access.ActiveGrant(grantId).Scopes.Any(
                 scope => scope.Operation is ReviseOperation or CreateOperation))
                 throw new ApiError(403, "forbidden");
-            Brain.StoreBrain(
+            writer.Brain.StoreBrain(
                 config with
                 {
                     Procedures = grantId == null ? null : new ProcedureBinding(version, grantId),
@@ -30,7 +31,7 @@ internal sealed partial class LearningCommands
 
     private Grant? ProcedureAuthority(string run)
     {
-        BrainConfig config = Brain.RequireBrain();
+        BrainConfig config = writer.Brain.RequireBrain();
         if (!config.Enabled || config.Procedures is not { } binding
             || binding.Version != config.Active.Version || !Access.GrantCurrent(binding.GrantId))
             return null;

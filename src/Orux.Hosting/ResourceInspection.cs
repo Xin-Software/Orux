@@ -23,9 +23,9 @@ internal sealed partial class RecordOperations
                 0,
                 (long)(reset.GetValue<DateTimeOffset>() - observed).TotalSeconds);
         snapshot["progress"] = JsonSerializer.SerializeToNode(
-            store.Brain.ObjectiveProgress(item),
+            store.Resources.ObjectiveProgress(item),
             JsonSerializerOptions.Web);
-        snapshot["pressure"] = JsonSerializer.SerializeToNode(store.Brain.ResourcePressure());
+        snapshot["pressure"] = JsonSerializer.SerializeToNode(store.Resources.ResourcePressure());
         GCMemoryInfo memory = GC.GetGCMemoryInfo();
         snapshot["runtime"] = JsonSerializer.SerializeToNode(
             new

@@ -15,10 +15,10 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
         {
             case "brain/profiles":
                 Fields.Object(data);
-                return store.Brain.Profiles();
+                return store.Profiles.Profiles();
             case "brain/profile":
                 Fields.Object(data, "profile");
-                store.Brain.ChangeProfile(Required(data, "profile", 16));
+                store.Configuration.ChangeProfile(Required(data, "profile", 16));
                 break;
             case "brain/permit":
                 Fields.Object(data, "workflow", "version", "environment", "enabled", "expiresAt");
@@ -41,17 +41,17 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
                     Fields.Text(data, "grantId", 128));
             case "brain/activate":
                 Fields.Object(data, "workflow", "version");
-                store.Brain.ActivateBrain(
+                store.Configuration.ActivateBrain(
                     Required(data, "workflow", 64),
                     Required(data, "version", 100));
                 break;
             case "brain/disable":
                 Fields.Object(data);
-                store.Brain.DisableBrain();
+                store.Configuration.DisableBrain();
                 break;
             case "brain/restore":
                 Fields.Object(data, "target");
-                store.Brain.RestoreBrain(Required(data, "target", 16));
+                store.Configuration.RestoreBrain(Required(data, "target", 16));
                 break;
             case "brain/send":
                 return Present(Send(data, grant), grant);
@@ -60,7 +60,7 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
             default:
                 return await DiscoveryManagement(method, data);
         }
-        return store.Brain.BrainStatus();
+        return store.Configuration.BrainStatus();
     }
 
     private async Task<object> DiscoveryManagement(string method, JsonElement data)
@@ -109,7 +109,7 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
                     Fields.Number(data, "input", -1),
                     Fields.Number(data, "output", -1));
             case "brain/resources":
-                return store.Brain.BrainResources(data);
+                return store.Resources.BrainResources(data);
             default:
                 return Contexts(method, data);
         }
@@ -276,7 +276,7 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
         string thread = Fields.Key(Required(data, "conversationId", 128));
         string? id = Fields.Text(data, "eventId", 128);
         string? key = id == null ? null : Prefix(grant) + Fields.Key(id);
-        return store.Brain.BrainHistory(Prefix(grant) + thread, key).Select(r => Present(r, grant));
+        return store.Inbox.BrainHistory(Prefix(grant) + thread, key).Select(r => Present(r, grant));
     }
 
     private static string Prefix(string? grant) => grant == null ? "" : $"@{grant} ";
@@ -301,7 +301,7 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
                 throw new ApiError(422, "invalid_remember");
             remember = save.GetBoolean();
         }
-        return store.Brain.ReceiveBrainMessage(
+        return store.Inbox.ReceiveBrainMessage(
             new(
                 Prefix(grant) + Fields.Key(Required(data, "eventId", 128)),
                 Prefix(grant) + Fields.Key(Required(data, "conversationId", 128)),
@@ -340,7 +340,7 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
             "discovery",
             "template");
         string profile = Fields.Text(data, "profile", 16) ?? "none";
-        store.Brain.RequireProfile(profile);
+        store.Profiles.RequireProfile(profile);
         long history = Fields.Number(data, "historyLimit", 6);
         long recall = Fields.Number(data, "recallLimit", 3);
         if (history > int.MaxValue || recall > 8)
@@ -360,7 +360,7 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
         })
             if (field != null)
                 store.Catalog.Secrets.Reject(field);
-        if (store.Brain.BrainInstalled())
+        if (store.Configuration.BrainInstalled())
             throw new ApiError(409, "brain_already_configured");
         string? template = Fields.Text(data, "template", 16);
         bool learn = SetupDiscovery(data);
@@ -377,7 +377,7 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
         (string Workflow, string Version)? discovery = learn ? await PrepareDiscovery(settings)
             : null;
         string version = await PublishCoordinator(id, design);
-        store.Brain.ConfigureBrain(settings, id, version, profile, discovery);
+        store.Configuration.ConfigureBrain(settings, id, version, profile, discovery);
     }
 
     private static bool SetupDiscovery(JsonElement data)
@@ -391,7 +391,7 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
 
     private Task<string> PublishCoordinator(string id, JsonElement design)
     {
-        WorkflowDraft? draft = store.Brain.ReserveBrainSetup(id, design);
+        WorkflowDraft? draft = store.Configuration.ReserveBrainSetup(id, design);
         return draft?.Basis is { } version
             ? Task.FromResult(version)
             : library.InstallTemplate(id, design, draft, discardOnFailure: true);

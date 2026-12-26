@@ -1,5 +1,5 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.AttentionCommands;
 using static Orux.Persistence.Sqlite.DiscoveryCommands;
@@ -39,7 +39,7 @@ internal sealed partial class LearningCommands
     {
         lock (writer.Sync)
         {
-            if (Brain.Activation(item.RunId!).External)
+            if (Activation.Activation(item.RunId!).External)
                 throw new ApiError(403, "forbidden");
             string id = (string?)request["eventId"] ?? item.EventId;
             if (IsDiscovery(item.EventId))

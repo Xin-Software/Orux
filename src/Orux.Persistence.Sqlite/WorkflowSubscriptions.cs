@@ -1,6 +1,6 @@
 using Orux.Core;
 using static Orux.Persistence.Sqlite.AttentionCommands;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainInbox;
 using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
@@ -12,7 +12,7 @@ internal sealed partial class WorkflowCalls
         return writer.Write(
             () =>
             {
-                Brain.RequireBrain();
+                writer.Brain.RequireBrain();
                 Runs.Get("local", run);
                 if (writer.Execution.Invocations.ReadSubscribeWorkflow(run) == null)
                     throw new ApiError(422, "not_delegated");

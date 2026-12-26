@@ -183,7 +183,7 @@ internal sealed partial class ToolCommands
             if (row.Id == null || checkouts.Status(root) is not { Held: true } status)
                 throw new InvalidOperationException("environment_checkout_required");
             if (row.Id is ":host" or ":sandbox")
-                return Brain.ProfileAccess(run, row, status, record);
+                return Profiles.ProfileAccess(run, row, status, record);
             Resource? resource = Catalog.Access.Find("environment", row.Id);
             if (
                 resource?.Revision != row.Revision

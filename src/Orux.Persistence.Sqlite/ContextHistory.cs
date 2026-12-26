@@ -1,5 +1,5 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 using Orux.Core;
 using static Orux.Persistence.Sqlite.RunCommands;
 
@@ -82,7 +82,7 @@ internal sealed partial class AttentionCommands
         {
             if (!SelectedSubject(item, page.Id))
                 return null;
-            BrainDisposition? decision = Brain.Decision(item) is string saved
+            BrainDisposition? decision = Journal.Decision(item) is string saved
                 ? BrainDisposition.Read(saved) : null;
             return new
             {
@@ -159,12 +159,12 @@ internal sealed partial class AttentionCommands
     // Carry the checkpoint across recovery without recording a proposal as a settled reply.
     private void CheckpointExperience(BrainReceipt item, string id)
     {
-        if (!SelectedSubject(item, id) || Brain.Decision(item) == null)
+        if (!SelectedSubject(item, id) || Journal.Decision(item) == null)
             throw new ApiError(409, "invalid_checkpoint");
         if (!Learning.ProcedureCommitted(item.RunId!))
         {
             writer.Execute("SAVEPOINT check_disposition");
-            Brain.ApplyCommitments(item, BrainDisposition.Read(Brain.Decision(item)!));
+            Journal.ApplyCommitments(item, BrainDisposition.Read(Journal.Decision(item)!));
             writer.Execute("ROLLBACK TO check_disposition; RELEASE check_disposition");
         }
         writer.Conversation.FocusPins.UpdateCheckpointExperience(item.EventId);

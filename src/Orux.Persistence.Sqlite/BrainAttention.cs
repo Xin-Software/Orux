@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainInbox;
 using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
@@ -196,7 +196,7 @@ internal sealed partial class AttentionCommands
                 throw new ApiError(422, "invalid_attention_limit");
             writer.Conversation.AttentionLimits.UpdateLimitAttention(contexts, bytes);
             FitAttention(null);
-            Brain.CapacityChanged();
+            Journal.CapacityChanged();
             return LimitsForAttention();
         });
 
@@ -358,7 +358,7 @@ internal sealed partial class AttentionCommands
     {
         writer.Conversation.WorkingMemory.UpdateStoreRepresentation(id, level, summary);
         Discovery.OfferReduction(id);
-        Brain.CapacityChanged();
+        Journal.CapacityChanged();
         if (level == "retired")
             writer.Conversation.FocusEpisodes.UpdateStoreRepresentation(id);
     }

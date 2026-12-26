@@ -13,7 +13,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        BrainOperations brain = context.GetRequiredService<BrainOperations>();
+        ActivationQueries brain = context.GetRequiredService<ActivationQueries>();
         LearningCommands learning = context.GetRequiredService<LearningCommands>();
         (BrainReceipt item, _, bool external) = brain.Activation(context.ExecutionRunId());
         string kind = external ? "integration" : brain.StimulusKind(item);
@@ -40,7 +40,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
     }
 
     internal static async Task<string> Check(
-        BrainOperations brain,
+        ActivationQueries brain,
         LearningCommands learning,
         BrainReceipt item,
         string input,

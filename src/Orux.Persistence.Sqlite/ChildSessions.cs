@@ -69,7 +69,7 @@ internal sealed partial class SessionCommands
             throw new InvalidOperationException("child_session_busy");
         writer.Execution.Runs.UpdateAssignChildContext(child, session);
         if (profile != null)
-            Brain.PinProfile(session, profile);
+            Profiles.PinProfile(session, profile);
         checkouts.Request(root, session);
         if (child == root)
             return;

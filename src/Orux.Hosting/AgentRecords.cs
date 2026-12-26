@@ -76,7 +76,7 @@ internal sealed partial class RecordOperations(
         string input,
         CancellationToken cancellation)
     {
-        (BrainReceipt item, BrainSettings settings, bool external) = store.Brain.Activation(run);
+        (BrainReceipt item, BrainSettings settings, bool external) = store.Activation.Activation(run);
         if (external && method == "settle")
             return await Settle(item, input, "integration");
         if (external)
@@ -92,7 +92,7 @@ internal sealed partial class RecordOperations(
         if (method == "orientSubject")
             return Orient(item, settings, input);
         if (method == "settle")
-            return await Settle(item, input, store.Brain.StimulusKind(item));
+            return await Settle(item, input, store.Activation.StimulusKind(item));
         return await ExecuteLocal(run, item, settings, method, input, evidenceOrder, cancellation);
     }
 
@@ -161,7 +161,7 @@ internal sealed partial class RecordOperations(
         {
             "catalogue" or "history" or "subjectInput" => "",
             "orientSubject" or "recall" =>
-                store.Brain.IntegrationStimulus(item, settings.HistoryLimit),
+                store.Stimuli.IntegrationStimulus(item, settings.HistoryLimit),
             "learn" or "checkpoint" => input,
             _ => throw new ApiError(403, "forbidden"),
         };
@@ -185,7 +185,7 @@ internal sealed partial class RecordOperations(
 
     private string Catalogue(BrainReceipt item, BrainSettings settings)
     {
-        if (!BrainOperations.IsOperatorEvent(item.EventId) || settings.HistoryLimit == 0)
+        if (!BrainInbox.IsOperatorEvent(item.EventId) || settings.HistoryLimit == 0)
             return "";
         if (store.Attention.HasExplicitRoute(item.EventId))
             return "";
@@ -260,7 +260,7 @@ internal sealed partial class RecordOperations(
             : await Search(request, cancellation);
         int turns = (int?)request["turns"] ?? settings.HistoryLimit;
         string order = (string?)request["evidenceOrder"] ?? evidenceOrder;
-        (string stimulus, BrainEvidence[] sources) = store.Brain.RecallStimulus(
+        (string stimulus, BrainEvidence[] sources) = store.Stimuli.RecallStimulus(
             item,
             query,
             matches,
@@ -301,7 +301,7 @@ internal sealed partial class RecordOperations(
             foreach (string key in evidence.Select(p => p.Key).Except(keep).ToArray())
                 evidence.Remove(key);
         }
-        else if (BrainOperations.IsOperatorEvent(item.EventId))
+        else if (BrainInbox.IsOperatorEvent(item.EventId))
             evidence["procedures"] = JsonSerializer.SerializeToNode(
                 procedures.Available(item),
                 WorkflowDesign.Json);
@@ -424,7 +424,7 @@ internal sealed partial class RecordOperations(
                 result,
                 JsonSerializer.SerializeToElement(procedure));
         if (checkpoint && (learning != null || reflect))
-            store.Brain.CheckpointDecision(item, result);
+            store.Journal.CheckpointDecision(item, result);
         if (learning != null)
             documents.CommitLearning(
                 item,

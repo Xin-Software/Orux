@@ -67,10 +67,10 @@ public sealed class StimulusTests : IDisposable
                 BudgetQueries.HeldReason);
         }
         using SqliteDatabase reopened = new(Path);
-        Assert.Equal("task", Query(BrainOperations.NextQueuedEvent));
+        Assert.Equal("task", Query(BrainInbox.NextQueuedEvent));
         Assert.Equal(BudgetQueries.HeldReason, Query("SELECT reason FROM brain_inbox"));
         Query("UPDATE brain_inbox SET operating_held=1,reason='continue'");
-        Assert.Null(Query(BrainOperations.NextQueuedEvent));
+        Assert.Null(Query(BrainInbox.NextQueuedEvent));
     }
 
     /// <summary>Unsuccessful foreground work cannot launch background research.</summary>
@@ -172,7 +172,7 @@ i++)
         store.Attention.CheckOperatingLease(run);
         Assert.Equal(0L, Query("SELECT count(*) FROM active_admissions"));
         Assert.Equal(1L, Query("SELECT count(*) FROM operating_admissions"));
-        object progress = store.Brain.ObjectiveProgress(task with { RunId = run });
+        object progress = store.Resources.ObjectiveProgress(task with { RunId = run });
         JsonElement view = JsonSerializer.SerializeToElement(progress);
         Assert.Equal(1, view.GetProperty("cumulative").GetProperty("activations").GetInt32());
     }

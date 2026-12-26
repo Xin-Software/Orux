@@ -3,7 +3,12 @@ using static Orux.Persistence.Sqlite.ToolCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class BrainOperations
+internal sealed class BrainProfiles(
+    SqliteWriteContext writer,
+    WorkflowCalls Calls,
+    Catalog Catalog,
+    RunCommands Runs,
+    ToolCommands Tools)
 {
     internal BrainProfile[] Profiles() =>
         [Describe("host"), Describe("sandbox"), Describe("none")];
@@ -30,7 +35,7 @@ internal sealed partial class BrainOperations
         return profile;
     }
 
-    private string SessionProfile(BrainRevision brain) =>
+    internal string SessionProfile(BrainRevision brain) =>
         writer.Session.Sessions.ReadSessionProfile(brain.SessionId) as string ?? "none";
 
     internal string CurrentProfile(BrainRevision brain)
@@ -41,7 +46,7 @@ internal sealed partial class BrainOperations
         return name;
     }
 
-    private bool MatchesProfile(BrainRevision brain, string name)
+    internal bool MatchesProfile(BrainRevision brain, string name)
     {
         if (SessionProfile(brain) != name)
             return false;
@@ -59,33 +64,10 @@ internal sealed partial class BrainOperations
         writer.Session.Sessions.PinEnvironment(session, ":" + name, profile.Revision);
     }
 
-    internal void ChangeProfile(string name) =>
-        writer.Write(
-            () =>
-            {
-                BrainConfig config = RequireBrain();
-                BrainRevision current = config.Active;
-                if (MatchesProfile(current, name))
-                    return 0;
-                BrainRevision next = PinBrain(current.Workflow, current.Version, name);
-                return StoreBrain(config with { Active = next });
-            });
-
     // Only the actual operator activation gets the command bridge. Neither a synchronous
     // descendant nor a task with its own Shell grant can inherit that authority.
     internal string? CommandProfile(string run) =>
         writer.Brain.BrainInbox.ReadCommandProfile(run) as string;
-
-    IRegisteredTool? IBrainGuidance.ShellFor(string run)
-    {
-        lock (writer.Sync)
-        {
-            if (CommandProfile(run) is not { } name)
-                return null;
-            RequireProfile(name);
-            return Catalog.Access.BrainCommands!.Shell(name);
-        }
-    }
 
     internal EnvironmentAccess ProfileAccess(
         string run,

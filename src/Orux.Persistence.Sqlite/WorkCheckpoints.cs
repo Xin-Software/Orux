@@ -6,7 +6,7 @@ internal sealed partial class SqliteConversation
 {
     internal object DraftCheckpoint(BrainReceipt item, string body, long expected)
     {
-        if (!BrainOperations.IsOperatorEvent(item.EventId))
+        if (!BrainInbox.IsOperatorEvent(item.EventId))
             throw new ApiError(403, "operator_required");
         if (body.Length > 2048)
             throw new ApiError(422, "checkpoint_too_long");

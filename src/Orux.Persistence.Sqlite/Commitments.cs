@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainInbox;
 using static Orux.Persistence.Sqlite.MemoryQueries;
 using static Orux.Persistence.Sqlite.RunCommands;
 using static Orux.Persistence.Sqlite.ToolCommands;
@@ -10,7 +10,8 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class Commitments(
     SqliteWriteContext writer,
     Catalog catalog,
-    BrainOperations brain,
+    ActivationQueries brain,
+    BrainProfiles profiles,
     AttentionCommands attention,
     LearningCommands learning,
     RunCommands runs)
@@ -248,7 +249,7 @@ internal sealed class Commitments(
                 procedure.Id,
                 procedure.Revision,
                 run,
-                brain.CommandProfile(run) ?? "none") == null)
+                profiles.CommandProfile(run) ?? "none") == null)
             throw new ApiError(409, "procedure_unavailable");
     }
 

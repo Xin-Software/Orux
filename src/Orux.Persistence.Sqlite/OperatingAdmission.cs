@@ -1,5 +1,6 @@
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainConfiguration;
+using static Orux.Persistence.Sqlite.BrainPolicy;
 using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.BrainConfiguration;
+using static Orux.Persistence.Sqlite.BrainInbox;
 using static Orux.Persistence.Sqlite.LearningCommands;
 using static Orux.Persistence.Sqlite.RunCommands;
 
@@ -11,7 +12,8 @@ internal sealed class Settlement(
     RunCommands runs,
     LearningCommands learning,
     GrantCommands grants,
-    BrainOperations brain,
+    DispositionCommands brain,
+    DecisionJournal journal,
     ToolCommands tools,
     ExecutionLimits limits)
 {
@@ -27,7 +29,7 @@ internal sealed class Settlement(
         }
         string? reply = run.Result is { ValueKind: JsonValueKind.String } text
             ? text.GetString() : null;
-        if (brain.RecoverDecision(pending, run) is string saved)
+        if (journal.RecoverDecision(pending, run) is string saved)
             return SettleDecision(pending, run, saved);
         if (run.State == "failed" && tools.AwaitAllowance(pending, run))
             return true;

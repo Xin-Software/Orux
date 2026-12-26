@@ -106,7 +106,7 @@ internal sealed class BrainInboxMap(SqliteWriteContext db)
             $"""
             SELECT event,thread,message,state,run,reply, CASE WHEN state='queued' AND
                 operating_held THEN 'operating_allowance_exhausted' ELSE reason END AS Reason,
-                sources FROM brain_inbox WHERE event=({BrainOperations.NextQueuedEvent})
+                sources FROM brain_inbox WHERE event=({BrainInbox.NextQueuedEvent})
             """);
 
     internal List<ReceiptRow> NextBrainActivationEvent() =>
@@ -229,7 +229,7 @@ internal sealed class BrainInboxMap(SqliteWriteContext db)
         db.Scalar<long?>("SELECT 1 FROM brain_inbox WHERE state='queued' LIMIT 1");
 
     internal object? ReadRejectBrainEvent() =>
-        db.Scalar(BrainOperations.NextQueuedEvent);
+        db.Scalar(BrainInbox.NextQueuedEvent);
 
     internal object? ReadRejectBrainEventEvent() =>
         db.Scalar("SELECT event FROM brain_inbox WHERE state='running' LIMIT 1");

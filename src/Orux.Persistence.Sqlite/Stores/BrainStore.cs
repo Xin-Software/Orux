@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
-using ConfigRecord = Orux.Persistence.Sqlite.BrainOperations.BrainConfig;
+using ConfigRecord = Orux.Persistence.Sqlite.BrainConfiguration.BrainConfig;
 
 namespace Orux.Persistence.Sqlite;
 

@@ -19,7 +19,7 @@ internal sealed record TaskPermit(
 internal sealed class DelegatedTasks(
     SqliteWriteContext writer,
     Catalog catalog,
-    BrainOperations profiles,
+    BrainProfiles profiles,
     LearningCommands learning,
     GrantCommands grants,
     WorkflowCalls calls)
