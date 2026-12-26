@@ -2,6 +2,10 @@ using System.Text.Json;
 
 namespace Orux.Core;
 
+// Only the failed transaction rolled back. The dispatcher must still check other effects.
+internal sealed class WriteRolledBackException(Exception cause)
+    : Exception("The workflow write rolled back.", cause);
+
 /// <summary>Admits, queries, and cancels runs for an owner.</summary>
 public interface IRunAdmission
 {

@@ -84,7 +84,12 @@ internal sealed class SqliteWriteContext
     }
     internal void AfterCommit(Action action) => committed.Add(action);
 
-    internal T Write<T>(Func<T> operation)
+    internal T Write<T>(Func<T> operation) => Write(operation, false);
+
+    // Only for database-local changes or effects already covered by a durable journal.
+    internal T WriteRecoverable<T>(Func<T> operation) => Write(operation, true);
+
+    private T Write<T>(Func<T> operation, bool recoverable)
     {
         T value;
         Action[] notifications;
@@ -96,9 +101,7 @@ internal sealed class SqliteWriteContext
             current = transaction;
             try
             {
-                value = operation();
-                foreach (string run in changed)
-                    Execution.Runs.UpdateRecordRevision(run);
+                value = Apply(transaction, operation, recoverable);
                 notifications = [.. committed];
                 transaction.Commit();
             }
@@ -122,6 +125,30 @@ internal sealed class SqliteWriteContext
             }
         }
         return value;
+    }
+
+    private T Apply<T>(SqliteTransaction transaction, Func<T> operation, bool recoverable)
+    {
+        try
+        {
+            T value = operation();
+            foreach (string run in changed)
+                Execution.Runs.UpdateRecordRevision(run);
+            return value;
+        }
+        catch (SqliteException error) when (recoverable)
+        {
+            try
+            {
+                transaction.Rollback();
+            }
+            catch (Exception rollback)
+            {
+                // A failed rollback cannot confirm the outcome, even for a local operation.
+                throw new AggregateException(error, rollback);
+            }
+            throw new Orux.Core.WriteRolledBackException(error);
+        }
     }
 
     private SqliteTransaction? current;

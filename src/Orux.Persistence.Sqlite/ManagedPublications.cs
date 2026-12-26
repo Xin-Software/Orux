@@ -29,7 +29,8 @@ internal sealed partial class SqliteWorkflowDefinitions
                 writer.Write(() => ClearPublication(file.Id));
                 throw;
             }
-            return writer.Write(
+            // Replacement succeeded. The staged journal can finish the audit on restart.
+            return writer.WriteRecoverable(
                 () =>
                 {
                     writer.Workflow.WriteDefinition(file, true);

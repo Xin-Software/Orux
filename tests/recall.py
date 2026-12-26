@@ -166,7 +166,7 @@ if __name__ == "__main__":
         independent_saves(Path(folder))
 
 
-def interrupted_write(state):
+def interrupted_write(state, unsettled=False):
     """Abort the last discovery write after staging the checkpoint and receipt."""
     import sqlite3
     from workflow_invocation import state_directory
@@ -183,10 +183,22 @@ def interrupted_write(state):
         activate(api, "review", [record("write", "end", "replace", change),
                                   ret("end", "ports.write.done")])
         with sqlite3.connect(state_directory(state) / "orux.db") as db:
+            if unsettled:
+                # Record an unresolved action in the earlier checkpoint transaction.
+                db.execute("""CREATE TRIGGER pending_action AFTER INSERT ON execution_checkpoints
+                           WHEN NEW.run=(SELECT run FROM brain_inbox WHERE event='failure')
+                           BEGIN INSERT INTO local_intents(run,done) VALUES(NEW.run,0); END""")
             db.execute("""CREATE TRIGGER stop_discovery BEFORE INSERT ON learned_documents
                        BEGIN SELECT RAISE(ABORT,'injected'); END""")
         api("brain/send", eventId="failure", conversationId="other", text="Save")
-        wait(api, "other", "failure", "failed")
+        expected = "uncertain" if unsettled else "failed"
+        receipt = wait(api, "other", "failure", expected)
+        assert api("run/get", runId=receipt["runId"])["state"] == expected
+        assert api("brain/status")["enabled"] == (not unsettled)
+        assert api("brain/contexts") == [before]
+        assert not api("document/search", query="Power")["items"]
+    if unsettled:
+        return
     with sqlite3.connect(state_directory(state) / "orux.db") as db:
         db.execute("DROP TRIGGER stop_discovery")
     with host(state, True) as api:
@@ -198,5 +210,6 @@ def interrupted_write(state):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as folder:
-        interrupted_write(Path(folder))
+    for unsettled in (False, True):
+        with tempfile.TemporaryDirectory() as folder:
+            interrupted_write(Path(folder), unsettled)

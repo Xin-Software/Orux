@@ -30,7 +30,7 @@ public sealed partial class RunStore
         Discovery[] changes,
         Replacement? replacement,
         string? model,
-        string? operation) => writer.Write(
+        string? operation) => writer.WriteRecoverable(
             () =>
         {
             if (Activation(item.RunId!).External)

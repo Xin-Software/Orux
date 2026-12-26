@@ -105,6 +105,7 @@ public sealed partial class Execution
         }
         catch (Exception error) when (
             error is ApiError or InvalidOperationException or InvalidDataException
+                or WriteRolledBackException
             && !store.Ambiguous(run.RunId))
         {
             state.SubStatus = WorkflowSubStatus.Faulted;

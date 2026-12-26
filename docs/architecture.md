@@ -146,6 +146,16 @@ Signals can arrive late, arrive out of order or disappear during process termina
 Workers poll the ledger and recovery reads durable state.
 An outbox would duplicate these hints. Never use a hint to deliver an external effect.
 
+`WriteRecoverable` reports a rollback only after SQLite confirms it, before any commit attempt.
+Use it only for database changes or effects covered by a durable recovery journal.
+Learning uses one transaction for context changes, receipts and documents.
+Procedure publication stages the journal before replacing the file.
+If the audit rolls back, restart uses the journal to finish publication without repeating inference.
+
+The dispatcher marks the run failed only when no unresolved effects remain.
+An open inference, unresolved tool action or ambiguous child still makes the outcome uncertain.
+A commit error or failed rollback provides no rollback guarantee.
+
 Callable inputs come from the immutable admission prompt and exact workflow pin.
 The reader JSON-encodes plain strings and preserves schema input bytes.
 Terminal results, invocation identities and execution checkpoints retain their independent representations.

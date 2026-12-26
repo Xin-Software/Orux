@@ -339,7 +339,9 @@ def journal_recovery(state):
             assert current["draft"]["design"]["title"] == "Journal recovery"
             audit = api("workflow/manage/compare", id="report", version=current["published"])
             assert audit["previous"] == initial["basis"]
-            assert api("brain/promises", id="announce")[0]["sourceRunId"] == receipt["runId"]
+            promise, = api("brain/promises", id="announce")
+            assert promise["sourceRunId"] == receipt["runId"]
+            assert api("brain/status")["enabled"]
             assert len(messages) == count
 
 
