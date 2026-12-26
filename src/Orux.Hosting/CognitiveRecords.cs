@@ -53,7 +53,8 @@ internal sealed partial class RecordOperations
             view["budgetProgress"] = JsonSerializer.SerializeToNode(
                 store.Tools.BudgetProgress(item),
                 JsonSerializerOptions.Web);
-            view["discoveries"] = JsonSerializer.SerializeToNode(store.Learning.PendingDiscoveries(item));
+            view["discoveries"] =
+                JsonSerializer.SerializeToNode(store.Learning.PendingDiscoveries(item));
             view["attentionSignals"] = JsonSerializer.SerializeToNode(
                 store.Discovery.DiscoverySignals(item),
                 JsonSerializerOptions.Web);
@@ -201,7 +202,9 @@ internal sealed partial class RecordOperations
             throw new ApiError(422, "checkpoint_required");
         if (request["search"] is { } search)
             return Encode(
-                store.Attention.FindSubjects(search.GetValue<string>(), (long?)request["offset"] ?? 0));
+                store.Attention.FindSubjects(
+                    search.GetValue<string>(),
+                    (long?)request["offset"] ?? 0));
         if (request["consult"] is { } consult)
             return Encode(
                 store.Attention.ContextHistory(
@@ -226,7 +229,7 @@ internal sealed partial class RecordOperations
     {
         try
         {
-            return await ValidateSettlement.Check(store, item, input, kind);
+            return await ValidateSettlement.Check(store.Brain, store.Learning, item, input, kind);
         }
         catch (ApiError error)
         {
@@ -306,7 +309,9 @@ internal sealed partial class RecordOperations
             "compare" => Encode(store.Effort.RelatedExperiences(item, request)),
             "forecast" => DecisionContracts.Evidence(store.Brain.ActivationView(item), true),
             "predict" => Encode(
-                store.Brain.Predict(new(item.RunId!), new(JsonSerializer.SerializeToElement(request)))),
+                store.Commitments.Predict(
+                    new(item.RunId!),
+                    new(JsonSerializer.SerializeToElement(request)))),
             _ => LearningTool(run, item, method, request),
         };
 

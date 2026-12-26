@@ -5,9 +5,9 @@ namespace Orux.Persistence.Sqlite;
 internal sealed partial class DocumentQueries(
     SqliteWriteContext writer,
     GrantCommands Access,
-    Func<BrainOperations> getBrain,
+    Func<Commitments> getCommitments,
     Catalog Catalog) :
     IRecordReader
 {
-    private BrainOperations Brain => getBrain();
+    private Commitments Commitments => getCommitments();
 }

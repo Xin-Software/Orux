@@ -4,6 +4,7 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed partial class DiscoveryCommands(
     SqliteWriteContext writer,
+    Func<Commitments> getCommitments,
     AttentionCommands Attention,
     Func<BrainOperations> getBrain,
     BudgetQueries Budget,
@@ -17,6 +18,7 @@ internal sealed partial class DiscoveryCommands(
     SessionCommands Sessions,
     SqliteAccounting accounting)
 {
+    private Commitments Commitments => getCommitments();
     private BrainOperations Brain => getBrain();
     private LearningCommands Learning => getLearning();
 }

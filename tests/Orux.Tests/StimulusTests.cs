@@ -96,7 +96,8 @@ public sealed class StimulusTests : IDisposable
         Assess(store, "a", "release");
         Assess(store, "b", "test");
         Query("UPDATE brain_inbox SET state='handled'");
-        string run = store.Runs.Admit("local", new("echo", "orux-echo-v1", "hi", "k", null, "k")).RunId;
+        string run =
+            store.Runs.Admit("local", new("echo", "orux-echo-v1", "hi", "k", null, "k")).RunId;
         Query(
             """
             UPDATE discovery_items SET state='running',attempts=1,run=$value WHERE origin='b'
@@ -139,7 +140,8 @@ i++)
             Assess(resumed, $"work{i}", $"other{i}");
             Query("UPDATE brain_inbox SET state='handled' WHERE state='running'");
         }
-        JsonElement groups = JsonSerializer.SerializeToElement(resumed.Discovery.FindAssessments("Build"));
+        JsonElement groups =
+            JsonSerializer.SerializeToElement(resumed.Discovery.FindAssessments("Build"));
         JsonElement group = Assert.Single(groups.EnumerateArray());
         Assert.Equal(2, group.GetProperty("origins").GetInt32());
         Assert.Equal("dormant", group.GetProperty("priority").GetString());
@@ -156,7 +158,8 @@ i++)
                 Weekly = new(Models: [new("local", "model", 100, 20)], OperatingTokens: 1),
             });
         BrainReceipt task = Start("task");
-        string run = store.Runs.Admit("local", new("echo", "orux-echo-v1", "hi", "k", null, "k")).RunId;
+        string run =
+            store.Runs.Admit("local", new("echo", "orux-echo-v1", "hi", "k", null, "k")).RunId;
         Query(
             """
             INSERT INTO brain_origins(run,event) VALUES($value,'task');

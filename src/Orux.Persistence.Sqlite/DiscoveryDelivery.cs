@@ -23,7 +23,8 @@ internal sealed partial class DiscoveryCommands
                 is not long limit || Brain.Config() is not { Enabled: true })
                 return null;
             string? id = EligibleOpportunity(revision);
-            if (id == null || !Brain.DiscoveryBudgetAvailable((int)limit) || !accounting.CanDiscover(id))
+            if (id == null || !Brain.DiscoveryBudgetAvailable((int)limit)
+                || !accounting.CanDiscover(id))
                 return null;
             try
             {

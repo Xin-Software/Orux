@@ -28,12 +28,6 @@ internal sealed partial class WorkflowCalls
     internal bool ApprovedTaskSession(string run, string session) =>
         writer.Execution.Invocations.ReadApprovedTaskSession(run, session) != null;
 
-    internal object PermitTask(JsonElement data) =>
-        services.DelegatedTasks.PermitTask(data);
-
-    internal object PermittedTasks(long offset = 0) =>
-        services.DelegatedTasks.PermittedTasks(offset);
-
     internal JsonElement AdmitTask(string run, WorkflowCall request, TaskPermit permit)
     {
         Invocation receipt =

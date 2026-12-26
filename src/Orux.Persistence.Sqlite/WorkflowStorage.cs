@@ -152,7 +152,11 @@ internal sealed partial class BlockCommands
                         SetReplyCore(run, visit, row.Outcome);
                     else
                         Tools.RouteGrants(run, row.Id, route.To!, route.Grants);
-                    Records.RecordOccurrenceSemantics(run, visit, "block.routed", new { exit = route.Id });
+                    Records.RecordOccurrenceSemantics(
+                        run,
+                        visit,
+                        "block.routed",
+                        new { exit = route.Id });
                 }
                 writer.Changed(run);
                 return 0;

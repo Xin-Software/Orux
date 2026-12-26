@@ -144,8 +144,7 @@ file static class HostConfiguration
         foreach (string gate in new[] { "choice", "text", "structured" })
             catalog.Register(gate, $"orux-{gate}-v2");
         builder.Services.AddSingleton<IWorkflowInvocations>(
-            sp =>
-                sp.GetRequiredService<SqliteDatabase>().Calls);
+            sp => sp.GetRequiredService<SqliteDatabase>().Invocations);
         foreach (IOruxModule module in modules)
             module.Configure(builder.Services, catalog, directory, config);
     }
@@ -502,26 +501,45 @@ internal static class HostStorage
             catalog,
             sp.GetRequiredService<ActiveRunRegistry>(),
             bool.Parse(config["ORUX_CAPTURE_EVIDENCE"] ?? "true")));
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Documents);
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Learning);
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Brain);
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Commitments);
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Access);
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Records);
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Blocks);
+        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Tools);
         builder.Services.AddSingleton<DocumentRequests>();
         builder.Services.AddSingleton(
-            sp => new DocumentEmbeddings(sp.GetRequiredService<SqliteDatabase>(), config));
+            sp =>
+                new DocumentEmbeddings(sp.GetRequiredService<DocumentQueries>(), catalog, config));
         builder.Services.AddHostedService(sp => sp.GetRequiredService<DocumentEmbeddings>());
-        builder.Services.AddSingleton<IRunAdmission>(sp => sp.GetRequiredService<SqliteDatabase>().Runs);
-        builder.Services.AddSingleton<ISessionQueries>(sp => sp.GetRequiredService<SqliteDatabase>().Sessions);
-        builder.Services.AddSingleton<ISessionStore>(sp => sp.GetRequiredService<SqliteDatabase>().Sessions);
+        builder.Services.AddSingleton<IRunAdmission>(
+            sp => sp.GetRequiredService<SqliteDatabase>().Admission);
+        builder.Services.AddSingleton<ISessionQueries>(
+            sp => sp.GetRequiredService<SqliteDatabase>().SessionStore);
+        builder.Services.AddSingleton<ISessionStore>(
+            sp => sp.GetRequiredService<SqliteDatabase>().SessionStore);
         builder.Services.AddSingleton<IResourceAccounting>(
             sp =>
                 sp.GetRequiredService<SqliteDatabase>().Accounting);
-        builder.Services.AddSingleton<IExecutionRecords>(sp => sp.GetRequiredService<SqliteDatabase>().Records);
+        builder.Services.AddSingleton<IExecutionRecords>(
+            sp => sp.GetRequiredService<SqliteDatabase>().ExecutionRecords);
         builder.Services.AddSingleton<IWorkflowDefinitions>(
             sp =>
                 sp.GetRequiredService<SqliteDatabase>().Definitions);
-        builder.Services.AddSingleton<IHumanInteractions>(sp => sp.GetRequiredService<SqliteDatabase>().Runs);
-        builder.Services.AddSingleton<IRunDispatch>(sp => sp.GetRequiredService<SqliteDatabase>().Runs);
-        builder.Services.AddSingleton<IBlockState>(sp => sp.GetRequiredService<SqliteDatabase>().Blocks);
-        builder.Services.AddSingleton<IResourceUse>(sp => sp.GetRequiredService<SqliteDatabase>().Tools);
-        builder.Services.AddSingleton<IToolOperations>(sp => sp.GetRequiredService<SqliteDatabase>().Tools);
-        builder.Services.TryAddSingleton<ICheckpoints>(sp => sp.GetRequiredService<SqliteDatabase>().Checkpoints);
+        builder.Services.AddSingleton<IHumanInteractions>(
+            sp => sp.GetRequiredService<SqliteDatabase>().Interactions);
+        builder.Services.AddSingleton<IRunDispatch>(
+            sp => sp.GetRequiredService<SqliteDatabase>().Dispatch);
+        builder.Services.AddSingleton<IBlockState>(
+            sp => sp.GetRequiredService<SqliteDatabase>().BlockState);
+        builder.Services.AddSingleton<IResourceUse>(
+            sp => sp.GetRequiredService<SqliteDatabase>().ToolOperations);
+        builder.Services.AddSingleton<IToolOperations>(
+            sp => sp.GetRequiredService<SqliteDatabase>().ToolOperations);
+        builder.Services.TryAddSingleton<ICheckpoints>(
+            sp => sp.GetRequiredService<SqliteDatabase>().Checkpoints);
         builder.Services.AddSingleton<Execution>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Execution>());
         builder.Services.AddHostedService(sp => sp.GetRequiredService<WorkflowLibrary>());
@@ -563,8 +581,8 @@ file static class ServiceRoutes
                 async (context, next) =>
                 {
                     if (context.Request.Path.StartsWithSegments("/v1"))
-                        context.RequestServices.GetRequiredService<SqliteDatabase>()
-                            .Access.RefreshEnvironments();
+                        context.RequestServices.GetRequiredService<GrantCommands>()
+                            .RefreshEnvironments();
                     await next();
                 });
         app.MapGet(
@@ -598,7 +616,7 @@ file static class ServiceRoutes
             });
         app.MapGet(
             "/v1/runs/{id}/resources",
-            (string id, SqliteDatabase db) => db.Tools.Resolved(Protocol.Owner, id));
+            (string id, ToolCommands db) => db.Resolved(Protocol.Owner, id));
         app.MapGet(
             "/v1/capabilities",
             () => Protocol.Capabilities(catalog));
@@ -608,10 +626,10 @@ file static class ServiceRoutes
     {
         app.MapGet(
             "/v1/runs/{id}/metrics",
-            (SqliteDatabase db, string id) => db.Records.Metrics(Protocol.Owner, id));
+            (ExecutionQueries db, string id) => db.Metrics(Protocol.Owner, id));
         app.MapPost(
             "/v1/runs/{id}/metrics",
-            async (HttpContext ctx, SqliteDatabase db, string id) =>
+            async (HttpContext ctx, ExecutionQueries db, string id) =>
             {
                 using JsonDocument document = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
@@ -624,7 +642,7 @@ file static class ServiceRoutes
                     || !v.TryGetDouble(out double value)
                 )
                     throw new ApiError(422, "invalid_metric");
-                return db.Records.RecordMetric(
+                return db.RecordMetric(
                     Protocol.Owner,
                     id,
                     Fields.Text(data, "name", 48) ?? "",
@@ -632,20 +650,20 @@ file static class ServiceRoutes
             });
         app.MapGet(
             "/v1/history",
-            (SqliteDatabase db, string workflow, int? limit) =>
-                db.Records.History(Protocol.Owner, workflow, limit ?? 16));
+            (ExecutionQueries db, string workflow, int? limit) =>
+                db.History(Protocol.Owner, workflow, limit ?? 16));
         app.MapGet(
             "/v1/runs/{id}/annotations",
-            (SqliteDatabase db, string id) => db.Records.Annotations(Protocol.Owner, id));
+            (ExecutionQueries db, string id) => db.Annotations(Protocol.Owner, id));
         app.MapPost(
             "/v1/runs/{id}/annotations",
-            async (HttpContext ctx, SqliteDatabase db, string id) =>
+            async (HttpContext ctx, ExecutionQueries db, string id) =>
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
                     cancellationToken: ctx.RequestAborted);
                 Fields.Object(body.RootElement, "note");
-                return db.Records.Annotate(
+                return db.Annotate(
                     Protocol.Owner,
                     id,
                     Fields.Text(body.RootElement, "note", 512)
@@ -653,8 +671,8 @@ file static class ServiceRoutes
             });
         app.MapGet(
             "/v1/executions/{id}/children",
-            (string id, SqliteDatabase db, string? after, int? limit) =>
-                db.Calls.ChildInvocations(Protocol.Owner, id, after, limit ?? 50));
+            (string id, IExecutionRecords db, string? after, int? limit) =>
+                db.ChildInvocations(Protocol.Owner, id, after, limit ?? 50));
         app.MapGet(
             "/v1/runs/{id}/usage",
             (string id, bool? inclusive, IResourceAccounting db) =>
@@ -704,15 +722,15 @@ internal static class ExecutionRoutes
         return store.Admit(Protocol.Owner, submission);
     }
 
-    internal static void DispatchBrain(SqliteDatabase store) =>
-        store.Brain.AdvanceBrain(input => store.Runs.Admit(Protocol.Owner, input));
+    internal static void DispatchBrain(BrainOperations brain, IRunAdmission runs) =>
+        brain.AdvanceBrain(input => runs.Admit(Protocol.Owner, input));
 
     internal static void MapRecords(WebApplication app)
     {
         RouteGroupBuilder group = app.MapGroup("/v1/executions");
         void Read(string route, string action) => group.MapGet(
             route,
-            (HttpRequest request, SqliteDatabase db) => Record(request, db, action));
+            (HttpRequest request, IExecutionRecords db) => Record(request, db, action));
         Read("", "list");
         Read("/{executionId}", "detail");
         Read("/{executionId}/occurrences", "occurrences");
@@ -726,10 +744,10 @@ internal static class ExecutionRoutes
         Read("/{executionId}/tools/{invocationId}/evidence", "tool-evidence");
         group.MapPost(
             "/{executionId}/expire-evidence",
-            (HttpRequest request, SqliteDatabase db) => Record(request, db, "expire-evidence"));
+            (HttpRequest request, IExecutionRecords db) => Record(request, db, "expire-evidence"));
     }
 
-    private static object? Record(HttpRequest request, SqliteDatabase db, string action)
+    private static object? Record(HttpRequest request, IExecutionRecords db, string action)
     {
         var fields = new Dictionary<string, object?>(request.RouteValues);
         foreach (string name in new[] { "after", "workflow", "status" })
@@ -740,6 +758,7 @@ internal static class ExecutionRoutes
                 ? count : throw new ApiError(422, "invalid_record_page");
         return Protocol.ExecutionRecord(
             db,
+            request.HttpContext.RequestServices.GetRequiredService<BlockCommands>(),
             "execution/" + action,
             JsonSerializer.SerializeToElement(fields));
     }
@@ -775,11 +794,11 @@ internal static class ExecutionRoutes
                 db.Interactions(Protocol.Owner, run: runId));
         app.MapGet(
             "/v1/interactions/{id}",
-            (string id, SqliteDatabase db) =>
+            (string id, IHumanInteractions db) =>
                 Protocol.Interaction(db, Protocol.Owner, id));
         app.MapPost(
             "/v1/interactions/{id}/respond",
-            async (HttpContext ctx, string id, SqliteDatabase db) =>
+            async (HttpContext ctx, string id, IHumanInteractions db) =>
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
@@ -790,17 +809,22 @@ internal static class ExecutionRoutes
                     body.RootElement,
                     Protocol.Owner);
             });
-        app.MapGet("/v1/ws", (HttpContext ctx, SqliteDatabase db) => Protocol.Socket(ctx, db, fallback));
+        app.MapGet(
+            "/v1/ws",
+            (HttpContext ctx, SqliteDatabase db) => Protocol.Socket(ctx, db, fallback));
     }
 }
 
-file sealed class BrainWorker(SqliteDatabase store, ILogger<BrainWorker> log) : IExecutionMaintenance
+file sealed class BrainWorker(
+    BrainOperations brain,
+    IRunAdmission runs,
+    ILogger<BrainWorker> log) : IExecutionMaintenance
 {
     public Task PollAsync(CancellationToken cancellationToken)
     {
         try
         {
-            ExecutionRoutes.DispatchBrain(store);
+            ExecutionRoutes.DispatchBrain(brain, runs);
         }
         catch (Exception error)
         {

@@ -71,7 +71,7 @@ internal sealed partial class ToolCommands
             toolName,
             Now());
         if (toolName == BuiltInTools.Shell)
-            services.Commitments.SelectForecastCall(run, call);
+            Commitments.SelectForecastCall(run, call);
         writer.Changed(run);
         return call;
     }

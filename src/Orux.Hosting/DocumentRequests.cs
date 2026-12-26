@@ -5,7 +5,11 @@ using Orux.Persistence.Sqlite;
 
 namespace Orux.Hosting;
 
-internal sealed partial class DocumentRequests(SqliteDatabase db, DocumentEmbeddings embeddings)
+internal sealed partial class DocumentRequests(
+    DocumentQueries documents,
+    LearningCommands learningCommands,
+    Catalog catalog,
+    DocumentEmbeddings embeddings)
 {
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -49,16 +53,16 @@ internal sealed partial class DocumentRequests(SqliteDatabase db, DocumentEmbedd
         {
             return method switch
             {
-                "document/define" => db.Documents.DefineDocument(owner, Definition(p)),
+                "document/define" => documents.DefineDocument(owner, Definition(p)),
                 "document/type" => Type(owner, p.Deserialize<TypeRequest>(Options)!),
-                "document/save" or "document/migrate" => db.Documents.SaveDocument(
+                "document/save" or "document/migrate" => documents.SaveDocument(
                     owner,
                     p.Deserialize<DocumentEdit>(Options)!,
                     method == "document/migrate",
                     embeddings.Model),
                 "document/read" => Read(owner, p.Deserialize<ReadRequest>(Options)!),
                 "document/forget" => Forget(owner, p.Deserialize<ForgetRequest>(Options)!),
-                "document/recall" => db.Documents.RecallPersonal(
+                "document/recall" => documents.RecallPersonal(
                     owner,
                     Query(p.Deserialize<RecallRequest>(Options)!.Query),
                     10),
@@ -96,7 +100,7 @@ internal sealed partial class DocumentRequests(SqliteDatabase db, DocumentEmbedd
                 ?? throw new ApiError(422, "invalid_learning");
         if (changes.Any(d => d == null))
             throw new ApiError(422, "invalid_learning");
-        return db.Learning.CommitLearning(
+        return learningCommands.CommitLearning(
             item,
             changes,
             replacement?.Deserialize<Replacement>(Options),
@@ -141,19 +145,19 @@ internal sealed partial class DocumentRequests(SqliteDatabase db, DocumentEmbedd
 
     private void CheckText(string text)
     {
-        db.Catalog.Secrets.Reject(text);
+        catalog.Secrets.Reject(text);
         if (text.Contains('\0'))
             throw new ApiError(422, "invalid_document");
     }
 
     private DocumentDefinition Type(string owner, TypeRequest request) =>
-        db.Documents.DocumentType(owner, request.Name, request.Version);
+        documents.DocumentType(owner, request.Name, request.Version);
 
     private StoredDocument Read(string owner, ReadRequest request) =>
-        db.Documents.Records.Read(new(owner), new(request.Id, request.Revision));
+        documents.Records.Read(new(owner), new(request.Id, request.Revision));
 
     private bool Forget(string owner, ForgetRequest request) =>
-        db.Documents.ForgetDocument(owner, request.Id, request.ExpectedRevision);
+        documents.ForgetDocument(owner, request.Id, request.ExpectedRevision);
 
     internal static string Query(string text)
     {
@@ -170,7 +174,7 @@ internal sealed partial class DocumentRequests(SqliteDatabase db, DocumentEmbedd
         string query = Query(request.Query);
         float[]? vector = request.Semantic && owner == Protocol.Owner
             ? await embeddings.Embed(query, cancellation) : null;
-        return db.Documents.Records.Find(
+        return documents.Records.Find(
             owner,
             new(query, request.Personal, request.Name, embeddings.Model, vector, request.Follow),
             cancellation);

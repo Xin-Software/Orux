@@ -236,7 +236,9 @@ internal sealed partial class BlockCommands
                     writer.Execution.BlockQuestions.UpdateWaitQuestions(v, run.RunId) > 0
                 )
                     writer.DescendantProjectionChanged(run.RunId);
-            Runs.Change(run.RunId, ResolvedVisit(run.RunId, visits) == null ? "suspended" : "resuming");
+            Runs.Change(
+                run.RunId,
+                ResolvedVisit(run.RunId, visits) == null ? "suspended" : "resuming");
             return 0;
         });
 

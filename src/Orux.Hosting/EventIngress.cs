@@ -38,7 +38,10 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
         if (Fields.Text(value, "type", 64) == "task.changed")
         {
             Fields.Object(payload);
-            store.Events.WakeExternal(source + "/" + id, run, Convert.ToHexString(SHA256.HashData(bytes)));
+            store.Events.WakeExternal(
+                source + "/" + id,
+                run,
+                Convert.ToHexString(SHA256.HashData(bytes)));
             return Results.Accepted(value: new { eventId = id, runId = run });
         }
         Fields.Object(payload, "value");

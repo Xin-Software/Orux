@@ -75,7 +75,8 @@ internal sealed partial class LearningCommands
         string? model)
     {
         Memory.PrepareLearningType(item, change);
-        StoredDocument? prior = change.Id == null ? null : Documents.ReadDocument("local", change.Id);
+        StoredDocument? prior =
+            change.Id == null ? null : Documents.ReadDocument("local", change.Id);
         if (prior is { EvidenceEvents: null })
             throw new ApiError(403, "protected_document");
         if (writer.Document.LearnedTypes.HasName(change.Name) == null)
@@ -97,7 +98,8 @@ internal sealed partial class LearningCommands
             edit,
             prior != null && prior.Version != change.Version,
             model);
-        string[] sources = (prior?.EvidenceEvents ?? []).Union(Effort.DiscoverySources(change, events))
+        string[] sources =
+            (prior?.EvidenceEvents ?? []).Union(Effort.DiscoverySources(change, events))
             .TakeLast(64).ToArray();
         writer.Document.LearnedDocuments.InsertLearnDocument(
             document.Id,

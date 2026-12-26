@@ -35,7 +35,12 @@ public sealed class WeeklyAccountingTests : IDisposable
             new("echo", "orux-echo-v1", "hello", key, null, key)).RunId;
         store.Runs.Next();
         store.Blocks.BeginVisit(run, key, new("think", "Think", "Managed Agent", "", []));
-        store.Blocks.BlockEvent(run, "think", key, "inference.bound", new { provider = "fixture", model });
+        store.Blocks.BlockEvent(
+            run,
+            "think",
+            key,
+            "inference.bound",
+            new { provider = "fixture", model });
         return run;
     }
 

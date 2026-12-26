@@ -20,7 +20,8 @@ internal sealed partial class RunCommands(
     ToolCommands Tools,
     SqliteAccounting accounting,
     SessionCheckouts checkouts,
-    Func<SqliteDatabase.RunServices> getServices) :
+    ExecutionRecovery ExecutionRecovery,
+    Func<ExecutionLifecycle> getExecutionLifecycle) :
     IRunAdmission,
     IRunDispatch,
     IDiscoveryDispatch,
@@ -29,5 +30,5 @@ internal sealed partial class RunCommands(
     private BrainOperations Brain => getBrain();
     private DiscoveryCommands Discovery => getDiscovery();
     private EffortQueries Effort => getEffort();
-    private SqliteDatabase.RunServices services => getServices();
+    private ExecutionLifecycle ExecutionLifecycle => getExecutionLifecycle();
 }

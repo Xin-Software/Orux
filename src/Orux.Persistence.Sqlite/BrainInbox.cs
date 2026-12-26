@@ -101,7 +101,7 @@ internal sealed partial class BrainOperations
         try
         {
             if (Catalog.Activities.ContainsKey("Managed Agent"))
-                input = services.BrainCycle.Next() ?? Discovery.NextDiscovery();
+                input = BrainCycle.Next() ?? Discovery.NextDiscovery();
             if (input != null)
                 admit(input);
         }
@@ -114,7 +114,7 @@ internal sealed partial class BrainOperations
             if (input?.BrainEvent is string id && IsDiscovery(id))
                 Discovery.FailDiscovery(id, error.Message);
             else
-                services.Settlement.RejectBrainEvent(input?.BrainEvent, error.Message);
+                Settlement.RejectBrainEvent(input?.BrainEvent, error.Message);
         }
     }
 
@@ -230,7 +230,7 @@ internal sealed partial class BrainOperations
                 origin = JsonSerializer.SerializeToElement(
                     Attention.Origin(WorkKey(next.EventId, next.Text), next.ConversationId),
                     JsonSerializerOptions.Web),
-                obligation = ReviewDetails(next.EventId),
+                obligation = Commitments.ReviewDetails(next.EventId),
                 currentWork = CurrentWork(next),
                 outstanding = IsOperatorEvent(next.EventId)
                     ? Calls.OutstandingWork(next.ConversationId) : null,
@@ -338,7 +338,9 @@ internal sealed partial class BrainOperations
                     () => writer.Conversation.FocusPins.UpdateRecallStimulus(
                               retain ? item.RunId : null,
                               item.EventId));
-            Learning.RecordLearningReads(item, selected.Select(c => c.Content).OfType<StoredDocument>());
+            Learning.RecordLearningReads(
+                item,
+                selected.Select(c => c.Content).OfType<StoredDocument>());
             return (Attention.WithDialogue(stimulus, selected, mode == GraphMode.Expand), sources);
         }
     }

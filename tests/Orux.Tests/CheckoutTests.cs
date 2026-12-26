@@ -170,7 +170,11 @@ public sealed class CheckoutTests : IDisposable
     {
         var registry = new ActiveRunRegistry();
         store.Dispose();
-        store = new SqliteDatabase(Path.Combine(dir.FullName, "db"), catalog: catalog, active: registry);
+        store =
+            new SqliteDatabase(
+                Path.Combine(dir.FullName, "db"),
+                catalog: catalog,
+                active: registry);
         RunSession session = store.Sessions.CreateSession("o", "echo");
         Queue(session);
         Run run = store.Runs.Next()!.Value.Run;
@@ -291,7 +295,11 @@ update++)
     {
         var registry = new ActiveRunRegistry();
         store.Dispose();
-        store = new SqliteDatabase(Path.Combine(dir.FullName, "db"), catalog: catalog, active: registry);
+        store =
+            new SqliteDatabase(
+                Path.Combine(dir.FullName, "db"),
+                catalog: catalog,
+                active: registry);
         RunSession session = store.Sessions.CreateSession("o", "echo");
         Queue(session);
         Run run = store.Runs.Next()!.Value.Run;
@@ -392,7 +400,8 @@ update++)
         Run child = store.Runs.Next()!.Value.Run;
         Assert.True(store.Calls.IsChild(child.RunId));
         Assert.False(store.Tools.SelectedEnvironment(child.RunId).Write);
-        Assert.Throws<InvalidOperationException>(() => store.Tools.SelectedWorkspace(child.RunId, true));
+        Assert.Throws<InvalidOperationException>(
+            () => store.Tools.SelectedWorkspace(child.RunId, true));
         Assert.True(store.Runs.Get("o", competing.RunId).Checkout!.Waiting);
         Assert.Null(store.Runs.Next());
 

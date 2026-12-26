@@ -32,7 +32,7 @@ internal sealed partial class DocumentQueries
         ReadDocument(owner, query.Id, query.Revision);
 
     object[] IRecordReader.Promises(ListPromises query, int limit) =>
-        Brain.Promises(query.Id, query.Offset, limit);
+        Commitments.Promises(query.Id, query.Offset, limit);
 
     MemoryPage IRecordReader.Memories(string owner, FindMemories query, int limit) =>
         writer.Memory.Search(owner, query.Text, query.Run, query.Offset, limit);

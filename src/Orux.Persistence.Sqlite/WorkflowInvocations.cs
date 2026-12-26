@@ -447,7 +447,7 @@ internal sealed partial class WorkflowCalls
         {
             StartTask(parent, child.RunId, permit);
             Budget.QueueObjective(child);
-            Brain.BindForecast(parent, call.Key, child.RunId, permit.CommandCall);
+            writer.Promise.BindForecast(parent, call.Key, child.RunId, permit.CommandCall);
             return;
         }
         WorkflowRow? row =
@@ -460,7 +460,7 @@ internal sealed partial class WorkflowCalls
         bool independent = row?.Kind == "Delegate workflow" || selection?.Delegate == true;
         if (independent)
         {
-            Brain.BindForecast(parent, null, child.RunId);
+            writer.Promise.BindForecast(parent, null, child.RunId);
             SubscribeInitiator(parent, child.RunId);
             root = child.RunId;
             writer.Execution.Invocations.UpdateAssignChildContext(root);

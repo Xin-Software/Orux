@@ -15,7 +15,8 @@ public sealed class ExecutionAccountingTests : IDisposable
     public void Dispose() => directory.Delete(true);
     private static string Admit(SqliteDatabase store)
     {
-        Run run = store.Runs.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "key"));
+        Run run =
+            store.Runs.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "key"));
         store.Runs.Next();
         return run.RunId;
     }

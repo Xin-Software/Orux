@@ -16,7 +16,8 @@ internal sealed partial class ToolCommands(
     SessionCommands Sessions,
     bool captureEvidence,
     SessionCheckouts checkouts,
-    Func<SqliteDatabase.RunServices> getServices) :
+    Func<Commitments> getCommitments,
+    Func<DelegatedTasks> getDelegatedTasks) :
     IToolOperations,
     ICommandRequests,
     ICommandCredentials,
@@ -26,5 +27,6 @@ internal sealed partial class ToolCommands(
     private WorkflowCalls Calls => getCalls();
     private LearningCommands Learning => getLearning();
     private RunCommands Runs => getRuns();
-    private SqliteDatabase.RunServices services => getServices();
+    private Commitments Commitments => getCommitments();
+    private DelegatedTasks DelegatedTasks => getDelegatedTasks();
 }

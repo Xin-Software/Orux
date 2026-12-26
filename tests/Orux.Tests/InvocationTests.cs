@@ -156,7 +156,11 @@ public sealed class InvocationTests : IDisposable
         Assert.True(Revision(parent.RunId) > before);
         Assert.Equal(2, store.Records.GetUsage("owner", parent.RunId).ReportedInput);
         before = Revision(parent.RunId);
-        store.Records.RecordActivity(grandchild.RunId, "activity", "observation", "activity.started");
+        store.Records.RecordActivity(
+            grandchild.RunId,
+            "activity",
+            "observation",
+            "activity.started");
         // Ordinary descendant evidence is not projected.
         Assert.Equal(before, Revision(parent.RunId));
     }
@@ -179,7 +183,8 @@ public sealed class InvocationTests : IDisposable
         Assert.Equal(
             "input_budget_limit",
             Assert
-                .Throws<InvalidOperationException>(() => store.Records.Reserve(right.RunId, 6000, 256))
+                .Throws<InvalidOperationException>(
+                    () => store.Records.Reserve(right.RunId, 6000, 256))
                 .Message);
         Assert.Equal(
             confirmed,
@@ -190,12 +195,18 @@ public sealed class InvocationTests : IDisposable
                 confirmed ? 12 : null,
                 estimatedInput: true));
         if (confirmed)
-            Assert.True(store.Records.Settle(right.RunId, store.Records.Reserve(right.RunId, 65336, 256), 100, 12));
+            Assert.True(
+                store.Records.Settle(
+                    right.RunId,
+                    store.Records.Reserve(right.RunId, 65336, 256),
+                    100,
+                    12));
         else
             Assert.Equal(
                 "usage_uncertain",
                 Assert
-                    .Throws<InvalidOperationException>(() => store.Records.Reserve(right.RunId, 1, 1))
+                    .Throws<InvalidOperationException>(
+                        () => store.Records.Reserve(right.RunId, 1, 1))
                     .Message); // Ordinary descendant evidence is not projected.
     }
 
@@ -304,7 +315,9 @@ public sealed class InvocationTests : IDisposable
         command.CommandText = "DROP TRIGGER reject_revision";
         command.ExecuteNonQuery();
         store.Runs.Observe(child, "suspended");
-        Assert.Equal(before.Revision + 1, store.Records.RecordChange("owner", parent.RunId).Revision);
+        Assert.Equal(
+            before.Revision + 1,
+            store.Records.RecordChange("owner", parent.RunId).Revision);
         Assert.Equal(
             "suspended",
             Assert.Single(

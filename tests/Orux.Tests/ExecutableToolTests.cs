@@ -235,8 +235,10 @@ public sealed class ExecutableToolTests
             catalog.Access.Configure(
                 "owner",
                 new HashSet<string> { "tool/literal", "environment/dev" });
-            using var store = new SqliteDatabase(Path.Combine(root.FullName, "store"), catalog: catalog);
-            RunSession session = store.Sessions.CreateSession("owner", "echo", environmentId: "dev");
+            using var store =
+                new SqliteDatabase(Path.Combine(root.FullName, "store"), catalog: catalog);
+            RunSession session =
+                store.Sessions.CreateSession("owner", "echo", environmentId: "dev");
             store.Runs.Admit(
                 "owner",
                 new("echo", catalog.Version("echo"), "hello", "k", session.SessionId, "k"));
@@ -248,7 +250,8 @@ public sealed class ExecutableToolTests
             JsonElement command = JsonSerializer.SerializeToElement(new { command = "pwd" });
             await Assert.ThrowsAsync<InvalidOperationException>(
                 () => shell.InvokeAsync(command, run, store.Tools, default));
-            ToolInvocationRecord record = Assert.Single(store.Records.ToolInvocations("owner", run).Items);
+            ToolInvocationRecord record =
+                Assert.Single(store.Records.ToolInvocations("owner", run).Items);
             Assert.Equal("literal", record.Tool);
             Assert.True(record.Dispatched && record.Settled && !record.Uncertain);
             Assert.Equal("dev", record.Process?.Environment);

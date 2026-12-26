@@ -32,7 +32,7 @@ internal sealed partial class DocumentRequests
         {
             DocumentDefinition definition = Definition(request);
             CheckType(definition.Name);
-            return db.Learning.PersonalDefinition(item, receipt, definition);
+            return learningCommands.PersonalDefinition(item, receipt, definition);
         }
         Discovery change;
         try
@@ -46,11 +46,11 @@ internal sealed partial class DocumentRequests
         }
         try
         {
-            return db.Learning.PersonalChange(item, receipt, change, embeddings.Model);
+            return learningCommands.PersonalChange(item, receipt, change, embeddings.Model);
         }
         catch (ApiError e) when (e.Message == "document_conflict" && change.Id != null)
         {
-            return db.Learning.LearningConflict(item, change.Id);
+            return learningCommands.LearningConflict(item, change.Id);
         }
     }
 

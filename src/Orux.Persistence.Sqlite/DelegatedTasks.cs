@@ -19,12 +19,10 @@ internal sealed record TaskPermit(
 internal sealed class DelegatedTasks(
     SqliteWriteContext writer,
     Catalog catalog,
-    Func<BrainRevision> activeBrain,
-    Func<BrainRevision, string> currentProfile,
-    Func<string, BrainProfile> requireProfile,
-    Func<string, bool> protectedWorkflow,
-    Action<string> auditPermit,
-    Func<string, WorkflowCall, TaskPermit, JsonElement> admit)
+    BrainOperations profiles,
+    LearningCommands learning,
+    GrantCommands grants,
+    WorkflowCalls calls)
 {
     private static string Argument(JsonElement data, string field) =>
         Fields.Text(data, field, 128) ?? throw new ApiError(422, "missing_" + field);
@@ -32,7 +30,7 @@ internal sealed class DelegatedTasks(
     internal object PermitTask(JsonElement data) => writer.Write(
         () =>
         {
-            string brain = activeBrain().Version;
+            string brain = writer.Brain.RequireBrain().Active.Version;
             string workflow = Argument(data, "workflow");
             string version = Argument(data, "version");
             string? environment = Fields.Text(data, "environment", 64);
@@ -56,7 +54,7 @@ internal sealed class DelegatedTasks(
             }
             else
                 writer.Brain.BrainPermits.DeletePermitTask(brain, workflow, version);
-            auditPermit(version);
+            grants.Audit(null, "brain/permit", version);
             return new
             {
                 brain,
@@ -73,9 +71,9 @@ internal sealed class DelegatedTasks(
         if (environment == null)
             return null;
         if (environment == ":inherit")
-            environment = ":" + currentProfile(activeBrain());
+            environment = ":" + profiles.CurrentProfile(writer.Brain.RequireBrain().Active);
         if (environment is ":host" or ":sandbox")
-            return requireProfile(environment[1..]).Revision;
+            return profiles.RequireProfile(environment[1..]).Revision;
         return catalog.Discover("local").SingleOrDefault(
             r => r.Type == "environment"
                 && r.Id == environment)?.Revision
@@ -84,7 +82,7 @@ internal sealed class DelegatedTasks(
 
     private CallableWorkflow TaskTarget(string workflow, string version)
     {
-        if (protectedWorkflow(workflow))
+        if (learning.ProtectedWorkflow(workflow))
             throw new ApiError(403, "protected_workflow");
         if (catalog.ContractForVersion(version) is not { } target
             || workflow != target.Workflow || !catalog.Available(target)
@@ -104,7 +102,7 @@ internal sealed class DelegatedTasks(
     internal object PermittedTasks(long offset = 0)
     {
         lock (writer.Sync)
-            return Permits(activeBrain().Version, offset);
+            return Permits(writer.Brain.RequireBrain().Active.Version, offset);
     }
 
     internal object DiscoverTasks(string brain, long offset) =>
@@ -167,7 +165,7 @@ internal sealed class DelegatedTasks(
         string value = target.Input.Encode(input.GetProperty("value"));
         var request = new WorkflowCall(key, target.Binding, value);
         permit = permit with { CommandCall = call };
-        return admit(run, request, permit);
+        return calls.AdmitTask(run, request, permit);
     }
 
     // Admission runs under the command channel lock. A rejected attempt closes
@@ -182,7 +180,7 @@ internal sealed class DelegatedTasks(
         }
         catch (Exception error) when (error is ApiError or InvalidOperationException)
         {
-            writer.Write(() => writer.Promise.ForecastLinks.UpdateBindForecast(
+            writer.Write(() => writer.Promise.BindForecast(
                 run,
                 key,
                 null,

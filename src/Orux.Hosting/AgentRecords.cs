@@ -142,7 +142,9 @@ internal sealed partial class RecordOperations(
             "candidates" => await Candidates(Object(input), settings.RecallLimit, cancellation),
             "recall" => await Recall(item, settings, Object(input), evidenceOrder, cancellation),
             "obligations" => Encode(
-                store.Brain.RecordObligations(item.RunId!, JsonSerializer.Deserialize<JsonElement>(
+                store.Commitments.RecordObligations(
+                    item.RunId!,
+                    JsonSerializer.Deserialize<JsonElement>(
                     input))),
             "history" => await History(item, Object(input), settings, cancellation),
             "checkpoint" or "learn" or "replace" =>
@@ -188,7 +190,8 @@ internal sealed partial class RecordOperations(
         if (store.Attention.HasExplicitRoute(item.EventId))
             return "";
         string? previous = store.Attention.PreviousSubject(item.ConversationId);
-        List<AttentionCommands.Focus> contexts = store.Attention.WorkingContexts(previous: previous);
+        List<AttentionCommands.Focus> contexts =
+            store.Attention.WorkingContexts(previous: previous);
         if (contexts.Count == 0)
             return "";
         string[] terms = Regex.Matches(item.Text, @"[\p{L}\p{N}]{3,64}")
@@ -368,9 +371,10 @@ internal sealed partial class RecordOperations(
                 message = page.Objective,
                 context = page,
                 current,
-                observations = store.Learning.ReflectionEvidence(page, current == null ? null : item),
+                observations =
+                    store.Learning.ReflectionEvidence(page, current == null ? null : item),
                 comparison = store.Effort.RelatedExperiences(item, request),
-                review = current == null ? null : store.Brain.ReviewDetails(item.EventId),
+                review = current == null ? null : store.Commitments.ReviewDetails(item.EventId),
                 evaluation = current == null ? null : (string?)request["evaluation"],
                 explanation = current == null ? null : (string?)request["reply"],
                 memories = memories.Items.Take(settings.RecallLimit),

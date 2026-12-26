@@ -60,7 +60,8 @@ internal sealed partial class BrainOperations
     bool IBrainGuidance.ToolBudgetSpent(string run)
     {
         lock (writer.Sync)
-            return Calls.FindInitiator(run) != null && Calls.TreeToolAdmissions(run) >= Limits.Tools;
+            return Calls.FindInitiator(
+                run) != null && Calls.TreeToolAdmissions(run) >= Limits.Tools;
     }
 
     // Custom Agent dispatches calls serially. Reject an oversized proposal before
@@ -273,7 +274,12 @@ internal sealed partial class BrainOperations
                 int saved = StoreBrain(new(settings, original, original));
                 if (discovery is { } learning)
                 {
-                    Discovery.SaveDiscovery(learning.Workflow, learning.Version, -1, null, paused: false);
+                    Discovery.SaveDiscovery(
+                        learning.Workflow,
+                        learning.Version,
+                        -1,
+                        null,
+                        paused: false);
                     writer.AfterCommit(() => Runs.discoveryReady.TrySetResult());
                 }
                 return saved;

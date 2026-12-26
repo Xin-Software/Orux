@@ -31,20 +31,23 @@ internal sealed partial class ToolCommands
 
     private IRecordReader Reader => Documents;
 
-    private sealed class ShellScope(ToolCommands store, ShellCaller caller, string brain) : IShellScope
+    private sealed class ShellScope(
+        ToolCommands store,
+        ShellCaller caller,
+        string brain) : IShellScope
     {
         public IRecordReader Reader => store.Reader;
         public object Work(ListWork query) =>
             store.TaskStatus(query.Offset, query.Parent, query.Key);
         public object Interactions(ListInteractions query) => store.TaskInteractions(query.Offset);
         public object Workflows(ListWorkflows query) =>
-            store.services.DelegatedTasks.DiscoverTasks(brain, query.Offset);
+            store.DelegatedTasks.DiscoverTasks(brain, query.Offset);
         public object Delegate(DelegateTask command) =>
-            store.services.DelegatedTasks.AttemptTask(caller, brain, command);
+            store.DelegatedTasks.AttemptTask(caller, brain, command);
         public object Observe(ReportEffect command) =>
-            store.services.Commitments.ObserveEffect(caller, command);
+            store.Commitments.ObserveEffect(caller, command);
         public object Predict(PredictAction command) =>
-            store.services.Commitments.Forecast(caller.Run, caller.Call, command);
+            store.Commitments.Forecast(caller.Run, caller.Call, command);
     }
 
     // Only independent work descended from an operator activation is visible.

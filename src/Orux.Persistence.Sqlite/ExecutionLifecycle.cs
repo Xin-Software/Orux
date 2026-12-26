@@ -9,11 +9,10 @@ internal sealed class ExecutionLifecycle(
     ExecutionRecovery recovery,
     Catalog catalog,
     ActiveRunRegistry active,
-    Action wake,
-    Action<string> releaseCheckout,
-    Action<string> notifySubscribers,
-    Func<string, string?, bool> validOutput,
-    Action<string> publishContext)
+    RunCommands runs,
+    ToolCommands tools,
+    WorkflowCalls calls,
+    SessionCommands sessions)
 {
     /// <summary>Lists runs marked as running when recovery begins.</summary>
     internal List<Run> RunningRecoveries()
@@ -44,7 +43,7 @@ internal sealed class ExecutionLifecycle(
             CloseInteraction(run.RunId, "invalidated");
         // Manual reconciliation has no dispatcher to release the checkout.
         if (run.State is "uncertain" or "interrupted")
-            releaseCheckout(run.RunId);
+            tools.ReleaseIfIdle(calls.TraceParent(run.RunId).Root);
         return 0;
     });
 
@@ -76,11 +75,11 @@ internal sealed class ExecutionLifecycle(
         if (IsTerminal(state))
             NotifyCaller(id, state);
         if (state is "resuming" or "cancelling" or "suspended")
-            writer.AfterCommit(wake);
+            writer.AfterCommit(runs.Wake);
         Observability.Transitions.Add(1, new KeyValuePair<string, object?>("state", state));
         writer.ChildProjectionChanged(id);
         if (state == "suspended" || IsTerminal(state))
-            notifySubscribers(id);
+            calls.NotifySubscribers(id);
         if (state == "uncertain")
             writer.SessionQueueChanged(id);
     }
@@ -100,7 +99,7 @@ internal sealed class ExecutionLifecycle(
 
     private (string State, JsonElement? Result) CompleteRun(Run run, JsonElement? result)
     {
-        if (!validOutput(run.RunId, result?.GetRawText()))
+        if (!calls.ValidOutput(run.RunId, result?.GetRawText()))
         {
             writer.Execution.RecordInvalidOutput(run.RunId);
             return ("failed", null);
@@ -112,7 +111,7 @@ internal sealed class ExecutionLifecycle(
             return (state, null);
         }
         if (writer.Execution.Runs.GetSessionById(run.RunId) is string)
-            publishContext(run.RunId);
+            sessions.PublishContext(run.RunId);
         return ("completed", result);
     }
 

@@ -16,13 +16,11 @@ internal sealed partial class WorkflowCalls(
     SessionCommands Sessions,
     ToolCommands Tools,
     SqliteAccounting accounting,
-    SessionCheckouts checkouts,
-    Func<SqliteDatabase.RunServices> getServices) :
+    SessionCheckouts checkouts) :
     IWorkflowInvocations
 {
     private AttentionCommands Attention => getAttention();
     private BrainOperations Brain => getBrain();
     private LearningCommands Learning => getLearning();
     private RunCommands Runs => getRuns();
-    private SqliteDatabase.RunServices services => getServices();
 }

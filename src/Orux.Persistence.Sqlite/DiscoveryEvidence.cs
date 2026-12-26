@@ -58,13 +58,16 @@ internal sealed partial class DiscoveryCommands
                     null ? null : writer.Document.MemoryPresentations.DiscoveryView(source.Run)
                     .Select(r => new { id = r.Id, revision = r.Revision }).ToList(),
                 interest = source.Interest == null ? null : JsonNode.Parse(source.Interest),
-                review = Brain.ReviewDetails(source.Reference),
+                review = Commitments.ReviewDetails(source.Reference),
                 improvement = source.Reason == "observation"
                     ? ImprovementEvidence(source.Reference) : null,
                 finding = source.Reason == "finding"
                     ? FindingCue(item, source.Reference, source.Revision) : null,
                 observation = source.Run == null ? null
-                    : Learning.RunEvidence(source.Origin, source.Run, Math.Min(4096, EvidenceBudget)),
+                    : Learning.RunEvidence(
+                        source.Origin,
+                        source.Run,
+                        Math.Min(4096, EvidenceBudget)),
             };
         }
     }

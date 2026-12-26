@@ -26,59 +26,63 @@ public static class Protocol
         return (int)limit;
     }
 
-    internal static object? ExecutionRecord(SqliteDatabase db, string method, JsonElement p)
+    internal static object? ExecutionRecord(
+        IExecutionRecords queries,
+        BlockCommands blocks,
+        string method,
+        JsonElement p)
     {
         switch (method)
         {
             case "execution/list":
-                return db.Records.Executions(
+                return queries.Executions(
                     Owner,
                     Fields.Text(p, "after", 128),
                     PageLimit(p),
                     Fields.Text(p, "workflow", 128),
                     Fields.Text(p, "status", 32));
             case "execution/detail":
-                return db.Records.Execution(Owner, Id(p, "executionId"));
+                return queries.Execution(Owner, Id(p, "executionId"));
             case "execution/occurrences":
-                return db.Records.Occurrences(
+                return queries.Occurrences(
                     Owner,
                     Id(p, "executionId"),
                     Fields.Text(p, "after", 128),
                     PageLimit(p));
             case "execution/occurrence":
-                return db.Records.Occurrence(Owner, Id(p, "executionId"), Id(p, "occurrenceId"));
+                return queries.Occurrence(Owner, Id(p, "executionId"), Id(p, "occurrenceId"));
             case "execution/value-evidence":
-                return db.Blocks.EvidenceValue(
+                return queries.EvidenceValue(
                     Owner,
                     Id(p, "executionId"),
                     Id(p, "occurrenceId"),
                     Id(p, "direction"),
                     Id(p, "portId"));
             case "execution/models":
-                return db.Records.ModelInvocations(
+                return queries.ModelInvocations(
                     Owner,
                     Id(p, "executionId"),
                     Fields.Text(p, "after", 128),
                     PageLimit(p));
             case "execution/tool-evidence":
-                return db.Records.ToolEvidence(Owner, Id(p, "executionId"), Id(p, "invocationId"));
+                return queries.ToolEvidence(Owner, Id(p, "executionId"), Id(p, "invocationId"));
             case "execution/expire-evidence":
-                db.Blocks.ExpireEvidence(Owner, Id(p, "executionId"));
+                blocks.ExpireEvidence(Owner, Id(p, "executionId"));
                 return new { expired = true };
             case "execution/tools":
-                return db.Records.ToolInvocations(
+                return queries.ToolInvocations(
                     Owner,
                     Id(p, "executionId"),
                     Fields.Text(p, "after", 128),
                     PageLimit(p));
             case "execution/model-evidence":
-                return db.Records.ModelEvidence(
+                return queries.ModelEvidence(
                     Owner,
                     Id(p, "executionId"),
                     Id(p, "invocationId"),
                     Id(p, "direction"));
             case "execution/children":
-                return db.Calls.ChildInvocations(
+                return queries.ChildInvocations(
                     Owner,
                     Id(p, "executionId"),
                     Fields.Text(p, "after", 128),
@@ -189,12 +193,12 @@ public static class Protocol
     }
 
     /// <summary>Returns a visible interaction by identifier.</summary>
-    public static Decision Interaction(SqliteDatabase db, string owner, string id) =>
-        db.Runs.Interactions(owner, id).SingleOrDefault()
+    public static Decision Interaction(IHumanInteractions db, string owner, string id) =>
+        db.Interactions(owner, id).SingleOrDefault()
         ?? throw new ApiError(404, "unknown_interaction");
 
     /// <summary>Submits an authorized response to an interaction.</summary>
-    public static Decision Respond(SqliteDatabase db, string id, JsonElement p, string owner)
+    public static Decision Respond(IHumanInteractions db, string id, JsonElement p, string owner)
     {
         Decision decision = Interaction(db, owner, id);
         Fields.Object(p, "interactionId", "expectedRevision", "response", "idempotencyKey");
@@ -219,7 +223,7 @@ public static class Protocol
         else
             response =
                 Fields.Text(p, "response", 2048) ?? throw new ApiError(422, "response_required");
-        return db.Runs.Respond(
+        return db.Respond(
             owner,
             id,
             response,
@@ -397,7 +401,7 @@ file sealed class RpcSession(
                 throw new RpcError(-32001, "initialize_required");
             if (bytes.Length > RequestLimit(method))
                 throw new RpcError(-32600, "request_too_large");
-            GrantAccess.Authorize(ctx, db, method, p);
+            GrantAccess.Authorize(ctx, db.Access, method, p);
             db.Catalog.Access.Providers?.Refresh();
             db.Access.RefreshEnvironments();
             object? result = await Dispatch(method, p);
@@ -427,7 +431,7 @@ file sealed class RpcSession(
         catch (ApiError error)
         {
             if (error.Status == 403)
-                GrantAccess.Denied(ctx, db, method);
+                GrantAccess.Denied(ctx, db.Access, method);
             message = Error(id, error.Status == 422 ? -32602 : -32000, error.Message);
         }
         return message;
@@ -436,7 +440,7 @@ file sealed class RpcSession(
     private async Task<object?> Dispatch(string method, JsonElement p)
     {
         if (method.StartsWith("token/", StringComparison.Ordinal))
-            return GrantAccess.Manage(ctx, db, method, p);
+            return GrantAccess.Manage(ctx, db.Access, method, p);
         if (method.StartsWith("brain/", StringComparison.Ordinal))
             return await ctx.RequestServices.GetRequiredService<BrainApi>()
                 .Request(method, p, GrantAccess.Id(ctx));
@@ -527,7 +531,7 @@ file sealed class RpcSession(
                     Id(p, "artifactId"),
                     Fields.Number(p, "offset", 0));
             default:
-                return ExecutionRecord(db, method, p);
+                return ExecutionRecord(db.Records, db.Blocks, method, p);
         }
     }
 
@@ -679,9 +683,9 @@ file sealed class RpcSession(
             case "interaction/list":
                 return db.Runs.Interactions(Owner, run: Fields.Text(p, "runId", 64));
             case "interaction/get":
-                return Interaction(db, Owner, Id(p, "interactionId"));
+                return Interaction(db.Runs, Owner, Id(p, "interactionId"));
             case "interaction/respond":
-                return Respond(db, Id(p, "interactionId"), p, Owner);
+                return Respond(db.Runs, Id(p, "interactionId"), p, Owner);
             default:
                 throw new RpcError(-32601, "method_not_found");
         }
@@ -715,7 +719,12 @@ file sealed class RpcSession(
                 return Protocol.Workflows(db.Catalog);
             case "workflow/default":
                 Fields.Object(p, "workflow");
-                return new { workflow = db.Sessions.SetDefault(Owner, Fields.Text(p, "workflow", 128)) };
+                return new
+                {
+                    workflow = db.Sessions.SetDefault(
+                    Owner,
+                    Fields.Text(p, "workflow", 128))
+                };
             case "usage/get":
                 return db.Records.GetUsage(
                     Owner,

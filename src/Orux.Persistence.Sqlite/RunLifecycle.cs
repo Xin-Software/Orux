@@ -412,25 +412,25 @@ internal sealed partial class RunCommands
 
     /// <summary>Lists runs marked as running when recovery begins.</summary>
     public List<Run> RunningRecoveries() =>
-        services.ExecutionLifecycle.RunningRecoveries();
+        ExecutionLifecycle.RunningRecoveries();
 
     /// <summary>Lists runs in the suspended state.</summary>
     public List<Run> Suspended() =>
-        services.ExecutionLifecycle.Suspended();
+        ExecutionLifecycle.Suspended();
 
     /// <summary>Records a state observed by the dispatcher.</summary>
     public void Observe(Run run, string state, JsonElement? result = null) =>
-        services.ExecutionLifecycle.Observe(run, state, result);
+        ExecutionLifecycle.Observe(run, state, result);
 
     /// <summary>Marks a run for resumption after a native operation.</summary>
     public void ResumeOperation(string run) =>
-        services.ExecutionLifecycle.ResumeOperation(run);
+        ExecutionLifecycle.ResumeOperation(run);
 
     internal void Change(string id, string state, string? result = null) =>
-        services.ExecutionLifecycle.Change(id, state, result);
+        ExecutionLifecycle.Change(id, state, result);
 
     internal void CloseInteraction(string run, string state) =>
-        services.ExecutionLifecycle.CloseInteraction(run, state);
+        ExecutionLifecycle.CloseInteraction(run, state);
 
     Catalog IRunAdmission.Catalog => Catalog;
     RunSession IRunAdmission.Session(string owner, string id) => Sessions.Session(owner, id);

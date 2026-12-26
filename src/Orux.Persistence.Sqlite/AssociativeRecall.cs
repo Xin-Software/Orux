@@ -40,7 +40,8 @@ internal sealed partial class MemoryQueries
         {
             if (available <= 0 || item.RunId == null || string.IsNullOrWhiteSpace(situation))
                 return [];
-            (BrainReceipt current, BrainSettings settings, bool external) = Brain.Activation(item.RunId);
+            (BrainReceipt current, BrainSettings settings, bool external) = Brain.Activation(
+                item.RunId);
             if (external || current.EventId != item.EventId || settings.RecallLimit <= 0)
                 return [];
             if (!IsOperatorEvent(item.EventId) && !IsDiscovery(item.EventId))

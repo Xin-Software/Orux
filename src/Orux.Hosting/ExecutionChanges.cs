@@ -1,5 +1,4 @@
 using Orux.Core;
-using Orux.Persistence.Sqlite;
 using System.Text.Json;
 
 namespace Orux.Hosting;
@@ -8,10 +7,15 @@ namespace Orux.Hosting;
 public static class ExecutionChanges
 {
     /// <summary>Sends record changes and provisional previews as server-sent events.</summary>
-    public static async Task Stream(HttpContext ctx, string id, SqliteDatabase db, Catalog catalog)
+    public static async Task Stream(
+        HttpContext ctx,
+        string id,
+        IRunAdmission runs,
+        IExecutionRecords records,
+        Catalog catalog)
     {
         string owner = Protocol.Owner;
-        db.Runs.Get(owner, id);
+        runs.Get(owner, id);
         ctx.Response.ContentType = "text/event-stream";
         ctx.Response.Headers.CacheControl = "no-store";
         await ctx.Response.StartAsync(ctx.RequestAborted);
@@ -21,7 +25,7 @@ public static class ExecutionChanges
         {
             while (!ctx.RequestAborted.IsCancellationRequested)
             {
-                ExecutionRecordChange change = db.Records.RecordChange(owner, id);
+                ExecutionRecordChange change = records.RecordChange(owner, id);
                 if (revision != change.Revision)
                 {
                     await Send("records", change);

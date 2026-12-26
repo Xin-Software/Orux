@@ -5,7 +5,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class ExecutionRecovery(
     SqliteWriteContext writer,
     ExecutionLimits limits,
-    Func<string, bool> hasOpenAttempt)
+    SqliteAccounting accounting)
 {
     /// <summary>Returns the remaining execution time under the root run's age limit.</summary>
     internal TimeSpan RemainingAge(Run run)
@@ -46,7 +46,7 @@ internal sealed class ExecutionRecovery(
     internal bool Ambiguous(string run)
     {
         lock (writer.Sync)
-            return hasOpenAttempt(run) || AmbiguousEffects(run);
+            return accounting.HasOpenAttempt(run) || AmbiguousEffects(run);
     }
 
     internal bool AmbiguousEffects(string run) =>

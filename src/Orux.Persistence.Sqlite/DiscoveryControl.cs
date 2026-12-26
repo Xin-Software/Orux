@@ -25,7 +25,8 @@ internal sealed partial class DiscoveryCommands
                 active.Version,
                 paused = writer.Discovery.DiscoveryConfig.ReadDiscoveryStatusPaused() is 1L,
                 hourly = hourly < 0 ? (int?)null : hourly,
-                budgetAvailable = Brain.DiscoveryBudgetAvailable(hourly) && Budget.WeeklyAvailable(),
+                budgetAvailable =
+                    Brain.DiscoveryBudgetAvailable(hourly) && Budget.WeeklyAvailable(),
                 overflow = writer.Discovery.DiscoveryConfig.ReadDiscoveryStatus(),
                 items =
                     writer.Discovery.DiscoveryItems.DiscoveryStatus(Math.Max(0, offset))
@@ -136,7 +137,8 @@ internal sealed partial class DiscoveryCommands
     {
         if (writer.Discovery.DiscoveryItems.ReadReleaseDiscovery(id) is not string run)
             return;
-        if (Runs.Get("local", run).SessionId is string session && Sessions.BlockingRun("local", session) == run)
+        if (Runs.Get("local", run).SessionId is string session
+            && Sessions.BlockingRun("local", session) == run)
             Sessions.ReleaseBlocker("local", session, run);
     }
 

@@ -4,11 +4,10 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-/// <summary>Owns one SQLite connection and composes the handlers that share its transactions.</summary>
+/// <summary>Owns the SQLite connection and its handlers.</summary>
 public sealed partial class SqliteDatabase : IDisposable
 {
     private readonly SqliteConnection db;
-    private readonly RunServices services;
     private readonly SqliteWriteContext writer;
     private readonly SessionCheckouts checkouts;
     internal SqliteConversation Conversation { get; }
@@ -57,193 +56,46 @@ public sealed partial class SqliteDatabase : IDisposable
         accounting = new(
             writer,
             Limits,
-            run => ResolveCalls().InvocationPolicyCurrent(run),
+            CurrentInvocation,
             Catalog,
             captureEvidence,
             clock ?? TimeProvider.System);
         Definitions = new SqliteWorkflowDefinitions(
             writer,
-            (publication, file) => ResolveLearning().CheckPublication(publication, file),
-            file => ResolveLearning().CommitProcedure(file));
+            CheckPublication,
+            CommitProcedure);
         Conversation = new(writer, Catalog);
+        ExecutionRecovery = new(writer, Limits, accounting);
         // Cross-domain calls start after composition. Never open a second connection.
-        Budget = new(
+        Budget = CreateBudget();
+        Access = CreateAccess();
+        Documents = CreateDocuments();
+        Sessions = CreateSessions();
+        Tools = CreateTools();
+        Blocks = CreateBlocks();
+        Records = CreateRecords();
+        Events = CreateEvents();
+        Calls = CreateCalls();
+        Runs = CreateRuns();
+        Effort = CreateEffort();
+        Memory = CreateMemory();
+        Attention = CreateAttention();
+        Discovery = CreateDiscovery();
+        Learning = CreateLearning();
+        Brain = CreateBrain();
+        ExecutionLifecycle = new(
             writer,
+            ExecutionRecovery,
             Catalog,
-            Limits,
-            accounting);
-        Access = new(
-            writer,
-            ResolveBrain,
-            Catalog,
-            ResolveTools);
-        Documents = new(
-            writer,
-            Access,
-            ResolveBrain,
-            Catalog);
-        Sessions = new(
-            writer,
             Active,
-            ResolveBlocks,
-            ResolveBrain,
-            ResolveCalls,
-            Catalog,
-            ResolveRuns,
-            ResolveTools,
-            checkouts);
-        Tools = new(
-            writer,
-            Access,
-            ResolveBrain,
-            Budget,
-            ResolveCalls,
-            Catalog,
-            Documents,
-            ResolveLearning,
-            Limits,
-            ResolveRuns,
-            Sessions,
-            captureEvidence,
-            checkouts,
-            ResolveServices);
-        Blocks = new(
-            writer,
-            Active,
-            ResolveCalls,
-            Catalog,
-            ResolveRecords,
-            ResolveRuns,
-            Sessions,
-            Tools,
-            captureEvidence);
-        Records = new(
-            writer,
-            Blocks,
-            ResolveCalls,
-            Catalog,
-            Limits,
-            ResolveRuns,
-            accounting);
-        Events = new(
-            writer,
-            ResolveRuns);
-        Calls = new(
-            writer,
-            Access,
-            ResolveAttention,
-            Blocks,
-            ResolveBrain,
-            Budget,
-            Catalog,
-            ResolveLearning,
-            Limits,
-            ResolveRuns,
-            Sessions,
-            Tools,
-            accounting,
-            checkouts,
-            ResolveServices);
-        Runs = new(
-            writer,
-            Access,
-            Active,
-            Blocks,
-            ResolveBrain,
-            Budget,
-            Calls,
-            Catalog,
-            ResolveDiscovery,
-            ResolveEffort,
-            Events,
-            Limits,
-            Records,
-            Sessions,
-            Tools,
-            accounting,
-            checkouts,
-            ResolveServices);
-        Effort = new(
-            writer,
-            ResolveBrain,
-            Calls,
-            Catalog,
-            ResolveDiscovery,
-            Documents,
-            ResolveLearning,
-            Limits,
-            ResolveMemory,
-            accounting);
-        Memory = new(
-            writer,
-            Access,
-            ResolveBrain,
-            Catalog,
-            ResolveDiscovery,
-            Documents,
-            Effort,
-            ResolveLearning);
-        Attention = new(
-            writer,
-            ResolveBrain,
-            Catalog,
-            Conversation,
-            ResolveDiscovery,
-            ResolveLearning,
-            Limits,
-            Memory);
-        Discovery = new(
-            writer,
-            Attention,
-            ResolveBrain,
-            Budget,
-            Catalog,
-            Conversation,
-            Documents,
-            Effort,
-            ResolveLearning,
-            Memory,
             Runs,
-            Sessions,
-            accounting);
-        Learning = new(
-            writer,
-            Access,
-            Attention,
-            ResolveBrain,
-            Calls,
-            Catalog,
-            Definitions,
-            Discovery,
-            Documents,
-            Effort,
-            Memory,
-            Records,
-            Runs,
-            captureEvidence,
-            ResolveServices);
-        Brain = new(
-            writer,
-            Access,
-            Attention,
-            Budget,
-            Calls,
-            Catalog,
-            Conversation,
-            Definitions,
-            Discovery,
-            Documents,
-            Effort,
-            Learning,
-            Limits,
-            Memory,
-            Records,
-            Runs,
-            Sessions,
             Tools,
-            accounting,
-            ResolveServices);
-        services = new(this);
+            Calls,
+            Sessions);
+        Settlement = new(writer, Runs, Learning, Access, Brain, Tools, Limits);
+        BrainCycle = new(writer, Settlement, Brain, Attention);
+        DelegatedTasks = new(writer, Catalog, Brain, Learning, Access, Calls);
+        Commitments = new(writer, Catalog, Brain, Attention, Learning, Runs);
         ConfigureStorage(databaseMiB);
         int schema;
         try

@@ -10,11 +10,10 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class Commitments(
     SqliteWriteContext writer,
     Catalog catalog,
-    Func<string, BrainReceipt> activation,
-    Func<string, string?> commandProfile,
-    Action<string, string> captureSubject,
-    Action<string> finishManualExperiment,
-    Action wake)
+    BrainOperations brain,
+    AttentionCommands attention,
+    LearningCommands learning,
+    RunCommands runs)
 {
     internal object RecordPromise(
         string id,
@@ -27,14 +26,14 @@ internal sealed class Commitments(
                     .Select(Receipt).SingleOrDefault()
                     ?? throw new ApiError(404, "unknown_source");
             InsertPromise(source, id, promise);
-            writer.AfterCommit(wake);
+            writer.AfterCommit(runs.Wake);
             return Promises(id).Single();
         });
 
     internal object[] RecordObligations(string runId, JsonElement obligations) => writer.Write(
         () =>
         {
-            BrainReceipt source = activation(runId);
+            BrainReceipt source = brain.Activation(runId).Item;
             if (!IsOperatorEvent(source.EventId))
                 throw new ApiError(403, "forbidden");
             Obligation[] records = Obligation.Read(obligations);
@@ -56,7 +55,7 @@ internal sealed class Commitments(
         bool inserted = writer.Promise.Insert(source, id, proposal);
         if (inserted && promise.Procedure is { } procedure)
             CheckForecastProcedure(source.RunId!, procedure);
-        captureSubject(ReviewPrefix + id, source.RunId!);
+        attention.CaptureSubject(ReviewPrefix + id, source.RunId!);
         return inserted;
     }
 
@@ -148,7 +147,7 @@ internal sealed class Commitments(
         () =>
         {
             EvaluatePrediction(id, outcome);
-            finishManualExperiment(id);
+            learning.FinishManualExperiment(id);
             return Promises(id).Single();
         });
 
@@ -192,7 +191,7 @@ internal sealed class Commitments(
         () =>
         {
             JsonElement data = command.Proposal;
-            BrainReceipt source = activation(run);
+            BrainReceipt source = brain.Activation(run).Item;
             if (!IsOperatorEvent(source.EventId))
                 throw Denied();
             string id = Fields.Key(Fields.Text(data, "id", 128));
@@ -249,7 +248,7 @@ internal sealed class Commitments(
                 procedure.Id,
                 procedure.Revision,
                 run,
-                commandProfile(run) ?? "none") == null)
+                brain.CommandProfile(run) ?? "none") == null)
             throw new ApiError(409, "procedure_unavailable");
     }
 

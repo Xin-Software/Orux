@@ -41,7 +41,8 @@ public sealed class StoreTests : IDisposable
         string id = session.SessionId;
         store.Sessions.LabelSession("owner", id, "  Example  ", true);
         Assert.Empty(queries.Sessions("owner"));
-        Assert.Throws<ApiError>(() => store.Sessions.LabelSession("owner", id, "bad\nlabel", false));
+        Assert.Throws<ApiError>(
+            () => store.Sessions.LabelSession("owner", id, "bad\nlabel", false));
         RunSession archived = Assert.Single(store.Sessions.Sessions("owner", true));
         Assert.Equal("Example", archived.Title);
         Assert.True(archived.Draft);
@@ -132,7 +133,8 @@ public sealed class StoreTests : IDisposable
         const string text = "O'Brien keeps @owner and $1 as text";
         Assert.Equal(1, store.Documents.SaveMemory("owner", id, text, 0).Revision);
         Assert.Throws<ApiError>(() => store.Documents.SaveMemory("owner", id, "stale", 0));
-        OperatorMemory row = Assert.Single(store.Documents.SearchMemories("owner", "keeps", id, 0).Items);
+        OperatorMemory row =
+            Assert.Single(store.Documents.SearchMemories("owner", "keeps", id, 0).Items);
         Assert.Equal(text, row.Text);
         Assert.Equal(id, row.RunId);
         Assert.Null(row.SessionId);
@@ -184,7 +186,8 @@ public sealed class StoreTests : IDisposable
             """;
         command.ExecuteNonQuery();
         JsonElement output = JsonSerializer.SerializeToElement(new string('x', 4096));
-        Assert.Throws<SqliteException>(() => store.Blocks.RouteVisit(run, "visit", row, output, routes));
+        Assert.Throws<SqliteException>(
+            () => store.Blocks.RouteVisit(run, "visit", row, output, routes));
         command.CommandText = "SELECT COUNT(*) FROM evidence_payloads";
         Assert.Equal(0L, command.ExecuteScalar());
         command.CommandText = "SELECT COUNT(*) FROM occurrence_evidence";
@@ -240,7 +243,8 @@ public sealed class StoreTests : IDisposable
     public void CancellationSurvivesObserverFailure()
     {
         var active = new ActiveRunRegistry();
-        using var ledger = new SqliteDatabase(Path.Combine(dir.FullName, "cancel.db"), active: active);
+        using var ledger =
+            new SqliteDatabase(Path.Combine(dir.FullName, "cancel.db"), active: active);
         Run run = ledger.Runs.Admit("owner", new("echo", "orux-echo-v1", "hello", "k", null, "k"));
         ledger.Runs.Next();
         using ActiveRunRegistry.Lease first = active.RegisterOperation(run.RunId, "first", default);
@@ -284,7 +288,13 @@ index < 2;
 index++)
             {
                 string question = "operation-" + index;
-                store.Tools.StageToolApproval(run.RunId, "visit", "agent", tool, arguments, question);
+                store.Tools.StageToolApproval(
+                    run.RunId,
+                    "visit",
+                    "agent",
+                    tool,
+                    arguments,
+                    question);
                 store.Blocks.WaitQuestions(store.Runs.Get("owner", run.RunId), ["visit"]);
                 Assert.Equal(
                     question,
@@ -400,7 +410,8 @@ index++)
         Assert.Equal("Use [redacted]", parts[0].GetProperty("text").GetString());
         Assert.Equal(prompt, parts[1].GetProperty("text").GetString());
         Assert.Equal("[redacted]", parts[2].GetProperty("data").GetProperty("result").GetString());
-        Assert.Throws<ApiError>(() => store.Records.ModelEvidence("other", run, attempt, "request"));
+        Assert.Throws<ApiError>(
+            () => store.Records.ModelEvidence("other", run, attempt, "request"));
         Assert.Throws<ApiError>(() => store.Records.ModelInvocations("other", run));
         Assert.Throws<ApiError>(
             () => store.Records.ModelEvidence(
@@ -499,7 +510,8 @@ index++)
         string attempt = store.Records.Reserve(run.RunId, 20, 10);
         Assert.True(store.Records.Settle(run.RunId, attempt, 12, 3));
         Assert.True(store.Records.Settle(run.RunId, attempt, 12, 3));
-        Assert.Throws<InvalidOperationException>(() => store.Records.Settle(run.RunId, attempt, 11, 3));
+        Assert.Throws<InvalidOperationException>(
+            () => store.Records.Settle(run.RunId, attempt, 11, 3));
         Assert.Equal(
             "settled",
             Assert.Single(
@@ -527,7 +539,8 @@ index++)
         Assert.True(db.Records.Settle(id, attempt, 400, 1, estimatedInput: true));
         Assert.Equal(
             "input_budget_limit",
-            Assert.Throws<InvalidOperationException>(() => db.Records.Reserve(id, 101, 10)).Message);
+            Assert.Throws<InvalidOperationException>(
+                () => db.Records.Reserve(id, 101, 10)).Message);
         string last = db.Records.Reserve(id, 100, 10);
         Assert.True(db.Records.Settle(id, last, 110, 1, estimatedInput: true));
         Assert.Equal(510, db.Records.GetUsage("owner", id).ReportedInput);
@@ -553,7 +566,8 @@ i++)
         Assert.Equal(12000, store.Records.GetUsage("owner", run).ReportedInput);
         Assert.Equal(
             "provider_call_limit",
-            Assert.Throws<InvalidOperationException>(() => store.Records.Reserve(run, 1, 1)).Message);
+            Assert.Throws<InvalidOperationException>(
+                () => store.Records.Reserve(run, 1, 1)).Message);
     }
 
     /// <summary>Checks that a budget overshoot blocks further attempts.</summary>
@@ -669,7 +683,8 @@ i++)
     [Fact]
     public void FullDatabasePreservesEarlierAdmissionsAndRejectsPartialWrites()
     {
-        using var bounded = new SqliteDatabase(Path.Combine(dir.FullName, "bounded.db"), databaseMiB: 1);
+        using var bounded =
+            new SqliteDatabase(Path.Combine(dir.FullName, "bounded.db"), databaseMiB: 1);
         string payload = new string('x', 8192);
         Run? first = null;
         int admitted = 0;
@@ -741,7 +756,8 @@ admitted++)
         firstCatalog.SealPolicy(null, new());
         Run run;
         using (var first = new SqliteDatabase(path, catalog: firstCatalog))
-            run = first.Runs.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
+            run =
+                first.Runs.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
 
         var nextCatalog = new Catalog();
         nextCatalog.AddResource(new("provider", "first", 1, "v1", ""));
@@ -768,7 +784,8 @@ admitted++)
         firstCatalog.SealPolicy(null, new());
         Run run;
         using (var first = new SqliteDatabase(path, catalog: firstCatalog))
-            run = first.Runs.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
+            run =
+                first.Runs.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
 
         var changedCatalog = new Catalog();
         changedCatalog.AddResource(new("provider", "first", 1, "v2", ""));
@@ -787,8 +804,10 @@ admitted++)
         catalog.AddResource(new("provider", "first", 1, "v1", ""));
         catalog.AddResource(new("provider", "second", 1, "v1", ""));
         catalog.Access.Configure("owner", new HashSet<string> { "provider/first" });
-        using var ledger = new SqliteDatabase(Path.Combine(dir.FullName, "grants.db"), catalog: catalog);
-        Run run = ledger.Runs.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
+        using var ledger =
+            new SqliteDatabase(Path.Combine(dir.FullName, "grants.db"), catalog: catalog);
+        Run run =
+            ledger.Runs.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
 
         catalog.Access.Configure("owner", new HashSet<string> { "provider/second" });
         Assert.Throws<InvalidOperationException>(
@@ -807,7 +826,10 @@ admitted++)
         originalCatalog.SealPolicy(null, new());
         Run run;
         using (var original = new SqliteDatabase(path, catalog: originalCatalog))
-            run = original.Runs.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
+            run =
+                original.Runs.Admit(
+                    "owner",
+                    new("echo", "orux-echo-v2", "hello", "key", null, "key"));
 
         var changedCatalog = new Catalog();
         changedCatalog.AddResource(new("tool", "first", 1, "v2", ""));
@@ -826,7 +848,10 @@ admitted++)
         originalCatalog.SealPolicy(null, new());
         Run run;
         using (var original = new SqliteDatabase(path, catalog: originalCatalog))
-            run = original.Runs.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
+            run =
+                original.Runs.Admit(
+                    "owner",
+                    new("echo", "orux-echo-v2", "hello", "key", null, "key"));
         using (var db = new SqliteConnection("Data Source=" + path))
         {
             db.Open();
@@ -865,7 +890,8 @@ admitted++)
             command.CommandText = $"PRAGMA user_version={version}";
             command.ExecuteNonQuery();
         }
-        InvalidDataException error = Assert.Throws<InvalidDataException>(() => new SqliteDatabase(path));
+        InvalidDataException error =
+            Assert.Throws<InvalidDataException>(() => new SqliteDatabase(path));
         Assert.Contains("Reset Orux state", error.Message);
     }
 
@@ -879,7 +905,8 @@ admitted++)
             "limit.db"),
             new ExecutionLimits(
             Tools: 1));
-        Run run = db.Runs.Admit("owner", new Submission("echo", "orux-echo-v1", "x", "key", null, "fp"));
+        Run run =
+            db.Runs.Admit("owner", new Submission("echo", "orux-echo-v1", "x", "key", null, "fp"));
         db.Runs.Next();
         string call = db.Tools.BeginLocalCall(run.RunId);
         db.Tools.EndLocalCall(run.RunId, call, true);
@@ -933,7 +960,8 @@ admitted++)
         Assert.Empty(other.Catalog.Resources);
         using JsonDocument doc = JsonDocument.Parse(
             """{"workflow":"echo","input":{"prompt":"first-host-secret"},"idempotencyKey":"k"}""");
-        Assert.Throws<ApiError>(() => Submission.Parse(doc.RootElement, null, null, store.Runs, "same"));
+        Assert.Throws<ApiError>(
+            () => Submission.Parse(doc.RootElement, null, null, store.Runs, "same"));
         Assert.Equal(
             "first-host-secret",
             Submission.Parse(

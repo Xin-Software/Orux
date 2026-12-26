@@ -17,8 +17,8 @@ internal sealed partial class LearningCommands(
     ExecutionQueries Records,
     RunCommands Runs,
     bool captureEvidence,
-    Func<SqliteDatabase.RunServices> getServices)
+    Func<Commitments> getCommitments)
 {
     private BrainOperations Brain => getBrain();
-    private SqliteDatabase.RunServices services => getServices();
+    private Commitments Commitments => getCommitments();
 }

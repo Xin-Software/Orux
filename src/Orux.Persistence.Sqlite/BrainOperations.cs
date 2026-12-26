@@ -22,8 +22,13 @@ internal sealed partial class BrainOperations(
     SessionCommands Sessions,
     ToolCommands Tools,
     SqliteAccounting accounting,
-    Func<SqliteDatabase.RunServices> getServices) :
+    ExecutionRecovery ExecutionRecovery,
+    Func<Settlement> getSettlement,
+    Func<BrainCycle> getBrainCycle,
+    Func<Commitments> getCommitments) :
     IBrainGuidance
 {
-    private SqliteDatabase.RunServices services => getServices();
+    private Settlement Settlement => getSettlement();
+    private BrainCycle BrainCycle => getBrainCycle();
+    private Commitments Commitments => getCommitments();
 }

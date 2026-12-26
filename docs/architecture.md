@@ -98,7 +98,7 @@ Workflow search retains its embedding and graph options. Shell search returns no
 
 CommandBridge verifies the peer and supplies the run and call identifiers.
 ShellRequests accepts only the nine command channel methods.
-RunStore checks the active brain, session, call, execution policy and tool permission on each request.
+The tool handler checks the active brain, session, call, execution policy and tool permission on each request.
 It holds the writer lock through dispatch. Only a live call can obtain the shell scope.
 Keep each response independent so a script can inspect a result before it requests another operation.
 
@@ -120,7 +120,16 @@ Local workflow evidence, usage accounting and recovery records remain available.
 The persistence project uses Dapper over Microsoft.Data.Sqlite. Each aggregate store owns a set of table maps.
 Use the store for operations that change several tables together. For example, `MemoryStore` changes the revision,
 the document and its search entry together. `WorkflowStore` checks the draft revision before assigning a new one.
-The existing `RunStore` coordinates operations across stores. Some domain rules still live there.
+`SqliteDatabase` owns the connection and constructs the handlers once per database.
+Applications that previously created `RunStore` can use `SqliteDatabase.Admission` for root submissions.
+Use `Dispatch` for scheduling, `SessionStore` for sessions and `ExecutionRecords` for evidence.
+Dispose the database after its handlers finish.
+
+Command handlers coordinate writes across aggregates through the same `SqliteWriteContext`.
+For example, `WorkflowCalls` admits children, binds forecasts and creates sessions in one transaction.
+`BrainOperations` commits a disposition with its dialogue, checkpoint and outstanding obligations.
+Keep post-commit notifications outside the transaction. Preserve the distinction between rollback and uncertain execution.
+Handlers that call each other receive deferred references during construction. Constructors must not invoke these references.
 
 Each map owns SQL for a table, including joins for its read models. Use named parameters for values.
 Give computed columns explicit names. Use a projection with named properties for nullable results and SQLite expressions.

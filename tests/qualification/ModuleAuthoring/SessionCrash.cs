@@ -33,7 +33,8 @@ internal sealed class SessionCrash(string point) : IOruxModule
         public Task StartAsync(CancellationToken cancellationToken)
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-            var db = (SqliteConnection)typeof(SqliteDatabase).GetField("db", flags)!.GetValue(store)!;
+            var db =
+                (SqliteConnection)typeof(SqliteDatabase).GetField("db", flags)!.GetValue(store)!;
             object writer = typeof(SqliteDatabase).GetField("writer", flags)!.GetValue(store)!;
             Action<Action> after = writer
                 .GetType()

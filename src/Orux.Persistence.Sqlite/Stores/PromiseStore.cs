@@ -73,4 +73,7 @@ internal sealed class PromiseStore(SqliteWriteContext db)
             throw new ApiError(409, "idempotency_conflict");
         return inserted != 0;
     }
+
+    internal int BindForecast(string run, string? key, string? child, string? call = null) =>
+        ForecastLinks.UpdateBindForecast(run, key, child, call);
 }

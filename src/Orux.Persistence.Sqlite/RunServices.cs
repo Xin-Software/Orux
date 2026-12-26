@@ -1,69 +1,9 @@
+using Orux.Core;
+
 namespace Orux.Persistence.Sqlite;
 
 public sealed partial class SqliteDatabase
 {
-    // Only the composition code sees the coordinator. Each service receives its specific hooks.
-    internal sealed class RunServices
-    {
-        internal Commitments Commitments { get; }
-        internal DelegatedTasks DelegatedTasks { get; }
-        internal BrainCycle BrainCycle { get; }
-        internal Settlement Settlement { get; }
-        internal ExecutionLifecycle ExecutionLifecycle { get; }
-        internal ExecutionRecovery ExecutionRecovery { get; }
-
-        internal RunServices(SqliteDatabase store)
-        {
-            ExecutionRecovery = new(
-                store.writer,
-                store.Limits,
-                store.Records.HasOpenAttempt);
-            ExecutionLifecycle = new(
-                store.writer,
-                ExecutionRecovery,
-                store.Catalog,
-                store.Active,
-                store.Runs.Wake,
-                run => store.Tools.ReleaseIfIdle(store.Calls.TraceParent(run).Root),
-                store.Calls.NotifySubscribers,
-                store.Calls.ValidOutput,
-                store.Sessions.PublishContext);
-            Settlement = new(
-                store.writer,
-                run => store.Runs.Get("local", run),
-                store.Learning.PublishingProcedure,
-                store.Access.GrantCurrent,
-                store.Brain.RecoverDecision,
-                store.Tools.AwaitAllowance,
-                store.Learning.SaveCandidate,
-                store.Brain.CommitDisposition,
-                store.Limits);
-            BrainCycle = new(
-                store.writer,
-                Settlement,
-                store.Brain.RefreshBrainQueue,
-                store.Attention.PinFocus,
-                store.Brain.PrepareActivation);
-            DelegatedTasks = new(
-                store.writer,
-                store.Catalog,
-                () => store.Brain.RequireBrain().Active,
-                store.Brain.CurrentProfile,
-                store.Brain.RequireProfile,
-                store.Learning.ProtectedWorkflow,
-                version => store.Access.Audit(null, "brain/permit", version),
-                store.Calls.AdmitTask);
-            Commitments = new(
-                store.writer,
-                store.Catalog,
-                run => store.Brain.Activation(run).Item,
-                store.Brain.CommandProfile,
-                store.Attention.CaptureSubject,
-                store.Learning.FinishManualExperiment,
-                store.Runs.Wake);
-        }
-    }
-
     internal BudgetQueries Budget { get; }
     internal GrantCommands Access { get; }
     internal DocumentQueries Documents { get; }
@@ -80,16 +20,214 @@ public sealed partial class SqliteDatabase
     internal DiscoveryCommands Discovery { get; }
     internal LearningCommands Learning { get; }
     internal BrainOperations Brain { get; }
-    private AttentionCommands ResolveAttention() => Attention;
-    private BlockCommands ResolveBlocks() => Blocks;
-    private BrainOperations ResolveBrain() => Brain;
-    private WorkflowCalls ResolveCalls() => Calls;
-    private DiscoveryCommands ResolveDiscovery() => Discovery;
-    private EffortQueries ResolveEffort() => Effort;
-    private LearningCommands ResolveLearning() => Learning;
-    private MemoryQueries ResolveMemory() => Memory;
-    private ExecutionQueries ResolveRecords() => Records;
-    private RunCommands ResolveRuns() => Runs;
-    private ToolCommands ResolveTools() => Tools;
-    private RunServices ResolveServices() => services;
+    internal Commitments Commitments { get; }
+    internal DelegatedTasks DelegatedTasks { get; }
+    internal ExecutionRecovery ExecutionRecovery { get; }
+    internal ExecutionLifecycle ExecutionLifecycle { get; }
+    internal Settlement Settlement { get; }
+    internal BrainCycle BrainCycle { get; }
+
+    private BudgetQueries CreateBudget() => new(
+        writer,
+        Catalog,
+        Limits,
+        accounting);
+
+    private GrantCommands CreateAccess() => new(
+        writer,
+        () => Brain,
+        Catalog,
+        () => Tools);
+
+    private DocumentQueries CreateDocuments() => new(
+        writer,
+        Access,
+        () => Commitments,
+        Catalog);
+
+    private SessionCommands CreateSessions() => new(
+        writer,
+        Active,
+        () => Blocks,
+        () => Brain,
+        () => Calls,
+        Catalog,
+        () => Runs,
+        () => Tools,
+        checkouts);
+
+    private ToolCommands CreateTools() => new(
+        writer,
+        Access,
+        () => Brain,
+        Budget,
+        () => Calls,
+        Catalog,
+        Documents,
+        () => Learning,
+        Limits,
+        () => Runs,
+        Sessions,
+        captureEvidence,
+        checkouts,
+        () => Commitments,
+        () => DelegatedTasks);
+
+    private BlockCommands CreateBlocks() => new(
+        writer,
+        Active,
+        () => Calls,
+        Catalog,
+        () => Records,
+        () => Runs,
+        Sessions,
+        Tools,
+        captureEvidence);
+
+    private ExecutionQueries CreateRecords() => new(
+        writer,
+        Blocks,
+        () => Calls,
+        Catalog,
+        Limits,
+        () => Runs,
+        accounting);
+
+    private EventCommands CreateEvents() => new(
+        writer,
+        () => Runs);
+
+    private WorkflowCalls CreateCalls() => new(
+        writer,
+        Access,
+        () => Attention,
+        Blocks,
+        () => Brain,
+        Budget,
+        Catalog,
+        () => Learning,
+        Limits,
+        () => Runs,
+        Sessions,
+        Tools,
+        accounting,
+        checkouts);
+
+    private RunCommands CreateRuns() => new(
+        writer,
+        Access,
+        Active,
+        Blocks,
+        () => Brain,
+        Budget,
+        Calls,
+        Catalog,
+        () => Discovery,
+        () => Effort,
+        Events,
+        Limits,
+        Records,
+        Sessions,
+        Tools,
+        accounting,
+        checkouts,
+        ExecutionRecovery,
+        () => ExecutionLifecycle);
+
+    private EffortQueries CreateEffort() => new(
+        writer,
+        () => Brain,
+        Calls,
+        Catalog,
+        () => Discovery,
+        Documents,
+        () => Learning,
+        Limits,
+        () => Memory,
+        accounting);
+
+    private MemoryQueries CreateMemory() => new(
+        writer,
+        Access,
+        () => Brain,
+        Catalog,
+        () => Discovery,
+        Documents,
+        Effort,
+        () => Learning);
+
+    private AttentionCommands CreateAttention() => new(
+        writer,
+        () => Brain,
+        Catalog,
+        Conversation,
+        () => Discovery,
+        () => Learning,
+        Limits,
+        Memory);
+
+    private DiscoveryCommands CreateDiscovery() => new(
+        writer,
+        () => Commitments,
+        Attention,
+        () => Brain,
+        Budget,
+        Catalog,
+        Conversation,
+        Documents,
+        Effort,
+        () => Learning,
+        Memory,
+        Runs,
+        Sessions,
+        accounting);
+
+    private LearningCommands CreateLearning() => new(
+        writer,
+        Access,
+        Attention,
+        () => Brain,
+        Calls,
+        Catalog,
+        Definitions,
+        Discovery,
+        Documents,
+        Effort,
+        Memory,
+        Records,
+        Runs,
+        captureEvidence,
+        () => Commitments);
+
+    private BrainOperations CreateBrain() => new(
+        writer,
+        Access,
+        Attention,
+        Budget,
+        Calls,
+        Catalog,
+        Conversation,
+        Definitions,
+        Discovery,
+        Documents,
+        Effort,
+        Learning,
+        Limits,
+        Memory,
+        Records,
+        Runs,
+        Sessions,
+        Tools,
+        accounting,
+        ExecutionRecovery,
+        () => Settlement,
+        () => BrainCycle,
+        () => Commitments);
+
+    private bool CurrentInvocation(string run) => Calls.InvocationPolicyCurrent(run);
+
+    private void CheckPublication(ManagedPublication publication, DefinitionFile file) =>
+        Learning.CheckPublication(publication, file);
+
+    private void CommitProcedure(DefinitionFile file) => Learning.CommitProcedure(file);
 }

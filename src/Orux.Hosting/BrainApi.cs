@@ -22,10 +22,10 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
                 break;
             case "brain/permit":
                 Fields.Object(data, "workflow", "version", "environment", "enabled", "expiresAt");
-                return store.Calls.PermitTask(data);
+                return store.DelegatedTasks.PermitTask(data);
             case "brain/permits":
                 Fields.Object(data, "offset");
-                return store.Calls.PermittedTasks(Fields.Number(data, "offset", 0));
+                return store.DelegatedTasks.PermittedTasks(Fields.Number(data, "offset", 0));
             case "brain/status":
                 Fields.Object(data);
                 break;
@@ -41,7 +41,9 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
                     Fields.Text(data, "grantId", 128));
             case "brain/activate":
                 Fields.Object(data, "workflow", "version");
-                store.Brain.ActivateBrain(Required(data, "workflow", 64), Required(data, "version", 100));
+                store.Brain.ActivateBrain(
+                    Required(data, "workflow", 64),
+                    Required(data, "version", 100));
                 break;
             case "brain/disable":
                 Fields.Object(data);
@@ -210,7 +212,9 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
                 return store.Learning.Beliefs(BeliefTopic(data), Fields.Number(data, "offset", 0));
             case "brain/reconcile":
                 Fields.Object(data, "runId");
-                return store.Calls.SubscribeWorkflow(Fields.Key(Required(data, "runId", 128)), null);
+                return store.Calls.SubscribeWorkflow(
+                    Fields.Key(Required(data, "runId", 128)),
+                    null);
             case "brain/subscribe":
                 Fields.Object(data, "runId", "conversationId");
                 return store.Calls.SubscribeWorkflow(
@@ -229,16 +233,18 @@ internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary lib
                 Fields.Object(data, "id", "promise", "sourceEventId");
                 if (!data.TryGetProperty("promise", out JsonElement proposal))
                     throw new ApiError(422, "invalid_promise");
-                return store.Brain.RecordPromise(
+                return store.Commitments.RecordPromise(
                     PromiseId(data),
                     BrainPromise.Read(proposal),
                     Fields.Text(data, "sourceEventId", 128));
             case "brain/evaluate":
                 Fields.Object(data, "id", "outcome");
-                return store.Brain.EvaluatePromise(PromiseId(data), Required(data, "outcome", 16));
+                return store.Commitments.EvaluatePromise(
+                    PromiseId(data),
+                    Required(data, "outcome", 16));
             case "brain/release":
                 Fields.Object(data, "id");
-                return store.Brain.ReleasePromise(PromiseId(data));
+                return store.Commitments.ReleasePromise(PromiseId(data));
             default:
                 throw new ApiError(404, "method_not_found");
         }

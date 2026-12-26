@@ -46,9 +46,9 @@ public sealed class AgentStimulus : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        SqliteDatabase store = context.GetRequiredService<SqliteDatabase>();
-        (BrainReceipt item, _, bool external) = store.Brain.Activation(context.ExecutionRunId());
-        string kind = external ? "integration" : store.Brain.StimulusKind(item);
+        BrainOperations brain = context.GetRequiredService<BrainOperations>();
+        (BrainReceipt item, _, bool external) = brain.Activation(context.ExecutionRunId());
+        string kind = external ? "integration" : brain.StimulusKind(item);
         string evidence = kind switch
         {
             "operator" => DecisionContracts.Conversation(input),
@@ -77,9 +77,9 @@ public sealed class ValidateJudgement : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        SqliteDatabase store = context.GetRequiredService<SqliteDatabase>();
-        BrainReceipt item = store.Brain.Activation(context.ExecutionRunId()).Item;
-        return DecisionContracts.Judgement(input, store.Brain.HasObservation(item));
+        BrainOperations brain = context.GetRequiredService<BrainOperations>();
+        BrainReceipt item = brain.Activation(context.ExecutionRunId()).Item;
+        return DecisionContracts.Judgement(input, brain.HasObservation(item));
     }
 }
 
@@ -91,9 +91,10 @@ public sealed class RouteExperiment : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        SqliteDatabase store = context.GetRequiredService<SqliteDatabase>();
-        BrainReceipt item = store.Brain.Activation(context.ExecutionRunId()).Item;
-        if (store.Learning.ExperimentReference(item) is not string reference)
+        BrainOperations brain = context.GetRequiredService<BrainOperations>();
+        BrainReceipt item = brain.Activation(context.ExecutionRunId()).Item;
+        if (context.GetRequiredService<LearningCommands>().ExperimentReference(item)
+            is not string reference)
             return ValueTask.FromResult((input, "ordinary"));
         string evidence = JsonSerializer.Serialize(
             new
@@ -101,7 +102,7 @@ public sealed class RouteExperiment : ModuleActivity<string, string>
                 stage = "prediction",
                 source = "discovery",
                 eventId = reference,
-                obligation = store.Brain.ReviewDetails(reference),
+                obligation = context.GetRequiredService<Commitments>().ReviewDetails(reference),
             });
         return ValueTask.FromResult((evidence, "review"));
     }

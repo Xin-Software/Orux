@@ -8,30 +8,28 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed class Settlement(
     SqliteWriteContext writer,
-    Func<string, Run> getRun,
-    Func<string, bool> publishingProcedure,
-    Func<string?, bool> grantCurrent,
-    Func<BrainReceipt, Run, string?> recover,
-    Func<BrainReceipt, Run, bool> awaitAllowance,
-    Func<string, string, bool> saveCandidate,
-    Func<BrainReceipt, Run, BrainDisposition, bool> commitDisposition,
+    RunCommands runs,
+    LearningCommands learning,
+    GrantCommands grants,
+    BrainOperations brain,
+    ToolCommands tools,
     ExecutionLimits limits)
 {
     internal bool SettleBrain(BrainReceipt pending)
     {
-        Run run = getRun(pending.RunId!);
-        if (!IsTerminal(run.State) || publishingProcedure(run.RunId))
+        Run run = runs.Get("local", pending.RunId!);
+        if (!IsTerminal(run.State) || learning.PublishingProcedure(run.RunId))
             return false;
-        if (!grantCurrent(EventGrant(pending.EventId)))
+        if (!grants.GrantCurrent(EventGrant(pending.EventId)))
         {
             RejectBrainEvent(pending.EventId, "unauthorized");
             return true;
         }
         string? reply = run.Result is { ValueKind: JsonValueKind.String } text
             ? text.GetString() : null;
-        if (recover(pending, run) is string saved)
+        if (brain.RecoverDecision(pending, run) is string saved)
             return SettleDecision(pending, run, saved);
-        if (run.State == "failed" && awaitAllowance(pending, run))
+        if (run.State == "failed" && tools.AwaitAllowance(pending, run))
             return true;
         if (run.State != "completed" || string.IsNullOrWhiteSpace(reply))
         {
@@ -39,7 +37,7 @@ internal sealed class Settlement(
             return true;
         }
         if (IsLearning(pending.EventId))
-            return saveCandidate(pending.EventId, reply);
+            return learning.SaveCandidate(pending.EventId, reply);
         BrainDisposition disposition = BrainDisposition.Read(reply);
         if (disposition.State == "failed")
         {
@@ -48,14 +46,14 @@ internal sealed class Settlement(
         }
         if (disposition.State == "deferred")
             CheckDeferral(pending.EventId);
-        return commitDisposition(pending, run, disposition);
+        return brain.CommitDisposition(pending, run, disposition);
     }
 
     private bool SettleDecision(BrainReceipt item, Run run, string saved)
     {
         try
         {
-            return commitDisposition(item, run, BrainDisposition.Read(saved));
+            return brain.CommitDisposition(item, run, BrainDisposition.Read(saved));
         }
         catch (ApiError error)
         {

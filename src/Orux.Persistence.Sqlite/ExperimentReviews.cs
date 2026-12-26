@@ -74,10 +74,10 @@ internal sealed partial class LearningCommands
         if (review.State == "ignored")
             return;
         if (!Reconsidering(reference))
-            services.Commitments.ConfirmDelivery(id, review, "queued");
+            Commitments.ConfirmDelivery(id, review, "queued");
         if (verdict.Evaluation != null
             && writer.Promise.BrainPromises.GetEvaluationById(id) is not string)
-            services.Commitments.EvaluatePrediction(id, verdict.Evaluation);
+            Commitments.EvaluatePrediction(id, verdict.Evaluation);
         writer.Brain.BrainInbox.UpdateCloseExperiment(reference, verdict.Reply, verdict.Reason);
         Discovery.OfferReview(review, verdict);
     }

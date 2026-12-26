@@ -24,7 +24,7 @@ internal sealed partial class BrainOperations
 
     private bool CanRecoverDecision(Run run)
     {
-        if (services.ExecutionRecovery.AmbiguousEffects(run.RunId))
+        if (ExecutionRecovery.AmbiguousEffects(run.RunId))
             return false;
         if (run.State == "completed" && Learning.ProcedureCommitted(run.RunId))
             return true;
@@ -50,7 +50,7 @@ internal sealed partial class BrainOperations
     {
         if (disposition.State == "handled" && Remember(pending.EventId))
             writer.Memory.Save("local", pending.RunId!, pending.Text, 0);
-        services.Commitments.SettlePromise(pending, disposition);
+        Commitments.SettlePromise(pending, disposition);
     }
 
     internal bool CommitDisposition(BrainReceipt pending, Run run, BrainDisposition disposition) =>

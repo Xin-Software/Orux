@@ -7,13 +7,15 @@ namespace Orux.Hosting;
 
 internal sealed class DocumentEmbeddings : BackgroundService
 {
-    private readonly SqliteDatabase store;
+    private readonly DocumentQueries store;
+    private readonly Catalog catalog;
     private readonly HttpClient? client;
     internal string? Model { get; }
 
-    internal DocumentEmbeddings(SqliteDatabase store, IConfiguration config)
+    internal DocumentEmbeddings(DocumentQueries store, Catalog catalog, IConfiguration config)
     {
         this.store = store;
+        this.catalog = catalog;
         Model = config["ORUX_EMBEDDING_MODEL"];
         string? setting = config["ORUX_EMBEDDING_PORT"];
         if (Model == null && setting == null)
@@ -41,14 +43,14 @@ internal sealed class DocumentEmbeddings : BackgroundService
             return;
         while (!stoppingToken.IsCancellationRequested)
         {
-            EmbeddingJob? job = store.Documents.NextEmbedding(Protocol.Owner, Model);
+            EmbeddingJob? job = store.NextEmbedding(Protocol.Owner, Model);
             if (job != null)
             {
                 float[]? vector = await Embed(job.Input, stoppingToken);
                 stoppingToken.ThrowIfCancellationRequested();
                 try
                 {
-                    store.Documents.FinishEmbedding(job, vector);
+                    store.FinishEmbedding(job, vector);
                 }
                 catch (SqliteException e) when (e.SqliteErrorCode == 13)
                 {
@@ -69,7 +71,7 @@ internal sealed class DocumentEmbeddings : BackgroundService
             return null;
         try
         {
-            store.Catalog.Secrets.Reject(input);
+            catalog.Secrets.Reject(input);
             using var content = new StringContent(
                 JsonSerializer.Serialize(new { model = Model, input }),
                 System.Text.Encoding.UTF8,

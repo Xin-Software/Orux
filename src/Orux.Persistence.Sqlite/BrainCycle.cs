@@ -7,9 +7,8 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class BrainCycle(
     SqliteWriteContext writer,
     Settlement settlement,
-    Action<BrainConfig> refresh,
-    Action<string, string, string> pinFocus,
-    Func<BrainConfig, BrainReceipt, Submission> prepare)
+    BrainOperations brain,
+    AttentionCommands attention)
 {
     internal Submission? Next()
     {
@@ -23,7 +22,7 @@ internal sealed class BrainCycle(
             if (writer.Brain.Config() is not { Enabled: true } config)
                 return null;
             WakeDeferred();
-            refresh(config);
+            brain.RefreshBrainQueue(config);
             BrainReceipt? next =
                 writer.Brain.BrainInbox.NextBrainActivation().Select(Receipt).SingleOrDefault();
             if (next == null)
@@ -33,10 +32,10 @@ internal sealed class BrainCycle(
                 writer.Write(
                     () =>
                     {
-                        pinFocus(next.EventId, next.ConversationId, next.Text);
+                        attention.PinFocus(next.EventId, next.ConversationId, next.Text);
                         return true;
                     });
-            return prepare(config, next);
+            return brain.PrepareActivation(config, next);
         }
     }
 

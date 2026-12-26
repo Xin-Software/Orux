@@ -47,7 +47,12 @@ public sealed class ExecutionRecordTests : IDisposable
             "occurrence",
             "block.routed",
             new { exit = "operational" });
-        store.Records.RecordActivity(run, "activity", "occurrence", "activity.operational_failure", 3);
+        store.Records.RecordActivity(
+            run,
+            "activity",
+            "occurrence",
+            "activity.operational_failure",
+            3);
         ActivityOccurrence record = Assert.Single(store.Records.Occurrences("owner", run).Items);
         Assert.Equal("completed", record.Status);
         Assert.Equal("failure", record.ResultCase);
@@ -75,7 +80,8 @@ i++)
                         "activity.started");
         RecordPage<ActivityOccurrence> page = store.Records.Occurrences("owner", run, limit: 2);
         Assert.Equal(2, page.Items.Count);
-        RecordPage<ActivityOccurrence> last = store.Records.Occurrences("owner", run, page.NextCursor, 2);
+        RecordPage<ActivityOccurrence> last =
+            store.Records.Occurrences("owner", run, page.NextCursor, 2);
         Assert.Null(last.NextCursor);
         Assert.Equal(4, page.Items.Concat(last.Items).Select(x => x.Id).Distinct().Count());
         Assert.Throws<ApiError>(() => store.Records.Occurrences("stranger", run));
@@ -92,12 +98,14 @@ i++)
         string run = Admit(store);
         string call = store.Tools.BeginLocalCall(run, "fixture");
         store.Tools.LocalIntent(run, call);
-        ToolInvocationRecord active = Assert.Single(store.Records.ToolInvocations("owner", run).Items);
+        ToolInvocationRecord active =
+            Assert.Single(store.Records.ToolInvocations("owner", run).Items);
         Assert.True(active.Dispatched);
         Assert.False(active.Settled);
         Assert.False(active.Uncertain);
         store.Tools.EndLocalCall(run, call, false);
-        ToolInvocationRecord uncertain = Assert.Single(store.Records.ToolInvocations("owner", run).Items);
+        ToolInvocationRecord uncertain =
+            Assert.Single(store.Records.ToolInvocations("owner", run).Items);
         Assert.True(uncertain.Uncertain);
         Assert.Null(uncertain.SettledAt);
         Assert.False(uncertain.Settled);
@@ -122,12 +130,22 @@ i++)
             Assert.Equal(JsonValueKind.Null, value.Value!.Value.ValueKind);
             Assert.Equal(
                 "unavailable",
-                store.Blocks.EvidenceValue("owner", run, "occurrence", "input", "input").Availability);
+                store.Blocks.EvidenceValue(
+                    "owner",
+                    run,
+                    "occurrence",
+                    "input",
+                    "input").Availability);
             store.Catalog.Secrets.Register("private-key");
             store.Blocks.VisitInput("occurrence", "input", "\"private-key\"");
             Assert.Equal(
                 "redacted",
-                store.Blocks.EvidenceValue("owner", run, "occurrence", "input", "input").Availability);
+                store.Blocks.EvidenceValue(
+                    "owner",
+                    run,
+                    "occurrence",
+                    "input",
+                    "input").Availability);
         }
         using SqliteDatabase without = Store(false);
         string next = Admit(without, "other");
@@ -158,7 +176,8 @@ i++)
         Record(tool, revised);
         Record(tool with { Data = JsonSerializer.SerializeToElement(2) }, revised);
         Record(revised);
-        IReadOnlyList<ModelInvocationRecord> rows = store.Records.ModelInvocations("owner", run).Items;
+        IReadOnlyList<ModelInvocationRecord> rows =
+            store.Records.ModelInvocations("owner", run).Items;
         Assert.Null(rows[0].PrefixComparison);
         Assert.Equal("identity", rows[1].PrefixComparison?.FirstChange);
         Assert.True(rows[1].PrefixComparison?.CommonBytes > 0);
@@ -188,20 +207,26 @@ i++)
             [new(
             "assistant",
             new string('x', 70000))]);
-        ModelValueEvidence response = store.Records.ModelEvidence("owner", run, attempt, "response");
+        ModelValueEvidence response =
+            store.Records.ModelEvidence("owner", run, attempt, "response");
         Assert.Equal("truncated", response.Availability);
         Assert.Null(response.Value);
         Assert.Equal(1, store.Records.GetUsage("owner", run).Unsettled);
-        Assert.Throws<ApiError>(() => store.Records.ModelEvidence("other", run, attempt, "response"));
+        Assert.Throws<ApiError>(
+            () => store.Records.ModelEvidence("other", run, attempt, "response"));
         Assert.True(store.Records.Settle(run, attempt, 10, 5));
         store.Runs.Observe(
             store.Runs.Get("owner", run),
             "completed",
             JsonSerializer.SerializeToElement("done"));
         store.Blocks.ExpireEvidence("owner", run);
-        Assert.Equal("expired", store.Records.ModelEvidence("owner", run, attempt, "request").Availability);
+        Assert.Equal(
+            "expired",
+            store.Records.ModelEvidence("owner", run, attempt, "request").Availability);
         Assert.Equal(10, store.Records.GetUsage("owner", run).ReportedInput);
-        Assert.Equal("settled", Assert.Single(store.Records.ModelInvocations("owner", run).Items).Status);
+        Assert.Equal(
+            "settled",
+            Assert.Single(store.Records.ModelInvocations("owner", run).Items).Status);
     }
 
     /// <summary>Verifies record change scoping and persistence.</summary>
@@ -260,10 +285,13 @@ i++)
             store.Records.Settle(run, attempt, 10, 5);
             string call = store.Tools.BeginLocalCall(run, "fixture");
             store.Tools.EndLocalCall(run, call, true);
-            ToolInvocationRecord record = Assert.Single(store.Records.ToolInvocations("owner", run).Items);
+            ToolInvocationRecord record =
+                Assert.Single(store.Records.ToolInvocations("owner", run).Items);
             Assert.Equal(attempt, record.ModelInvocationId);
             Assert.Equal("owner-occurrence", record.OccurrenceId);
-            Assert.Equal("notCaptured", store.Records.ToolEvidence("owner", run, call).Availability);
+            Assert.Equal(
+                "notCaptured",
+                store.Records.ToolEvidence("owner", run, call).Availability);
             Assert.Equal(
                 "notCaptured",
                 store.Records.ModelEvidence("owner", run, attempt, "request").Availability);
@@ -325,10 +353,12 @@ i++)
         using SqliteConnection check = OpenRecords();
         reopened.Blocks.ExpireEvidence("owner", first);
         Assert.Equal(1, PayloadCount(check));
-        ValueEvidence expired = reopened.Blocks.EvidenceValue("owner", first, "two", "output", "result");
+        ValueEvidence expired =
+            reopened.Blocks.EvidenceValue("owner", first, "two", "output", "result");
         Assert.Equal("expired", expired.Availability);
         Assert.Null(expired.Value);
-        ValueEvidence live = reopened.Blocks.EvidenceValue("owner", second, "other", "output", "result");
+        ValueEvidence live =
+            reopened.Blocks.EvidenceValue("owner", second, "other", "output", "result");
         Assert.Equal(text, live.Value!.Value.GetString());
         Assert.Throws<ApiError>(
             () => reopened.Blocks.EvidenceValue("owner", first, "other", "output", "result"));
@@ -384,7 +414,8 @@ i++)
             command.ExecuteNonQuery();
         }
         using SqliteDatabase upgraded = Store();
-        ValueEvidence value = upgraded.Blocks.EvidenceValue("owner", run, "legacy", "output", "result");
+        ValueEvidence value =
+            upgraded.Blocks.EvidenceValue("owner", run, "legacy", "output", "result");
         Assert.Equal(42, value.Value!.Value.GetInt32());
         upgraded.Blocks.VisitOutput("legacy", JsonSerializer.Serialize(new string('x', 2048)));
         using SqliteConnection check = OpenRecords();

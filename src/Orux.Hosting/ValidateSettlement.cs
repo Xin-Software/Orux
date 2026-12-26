@@ -13,12 +13,13 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        SqliteDatabase store = context.GetRequiredService<SqliteDatabase>();
-        (BrainReceipt item, _, bool external) = store.Brain.Activation(context.ExecutionRunId());
-        string kind = external ? "integration" : store.Brain.StimulusKind(item);
+        BrainOperations brain = context.GetRequiredService<BrainOperations>();
+        LearningCommands learning = context.GetRequiredService<LearningCommands>();
+        (BrainReceipt item, _, bool external) = brain.Activation(context.ExecutionRunId());
+        string kind = external ? "integration" : brain.StimulusKind(item);
         try
         {
-            return (await Check(store, item, input, kind), "valid");
+            return (await Check(brain, learning, item, input, kind), "valid");
         }
         catch (ApiError error)
         {
@@ -29,15 +30,18 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
                     kind,
                     reason = error.Message,
                     proposal = string.Concat(input.EnumerateRunes().Take(4096)),
-                    obligation = kind == "prediction" ? store.Brain.ReviewDetails(
-                        store.Learning.ExperimentReference(item) ?? item.EventId) : null,
+                    obligation =
+                        kind == "prediction" ?
+                            context.GetRequiredService<Commitments>().ReviewDetails(
+                        learning.ExperimentReference(item) ?? item.EventId) : null,
                 });
             return (request, "invalid");
         }
     }
 
     internal static async Task<string> Check(
-        SqliteDatabase store,
+        BrainOperations brain,
+        LearningCommands learning,
         BrainReceipt item,
         string input,
         string kind)
@@ -47,7 +51,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
         {
             (string decision, string status) = await DecisionContracts.Judgement(
                 value,
-                store.Brain.HasObservation(item));
+                brain.HasObservation(item));
             if (status != "valid" || JsonSerializer.Deserialize<JsonElement>(decision)
                 .TryGetProperty("reflect", out _))
                 throw new ApiError(422, "invalid_prediction_output");
@@ -55,7 +59,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
         }
         if (kind == "consolidation")
         {
-            store.Learning.CheckCandidate(item.EventId, value);
+            learning.CheckCandidate(item.EventId, value);
             return value;
         }
         BrainDisposition result = BrainDisposition.Read(value);
