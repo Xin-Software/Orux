@@ -22,23 +22,31 @@ public sealed partial class RunStore : ICheckpoints
         );
 
     void ICheckpoints.Complete(string run, string visit, string body) =>
-        writer.Write(() =>
+        writer.Write(
+            () =>
         {
             int inserted = writer.Exec(
-                "INSERT OR IGNORE INTO operation_receipts VALUES($0,$1,$2)", run, visit, body
+                "INSERT OR IGNORE INTO operation_receipts VALUES($0,$1,$2)",
+                run,
+                visit,
+                body
             );
             if (inserted == 1 && writer.Scalar(
-                "SELECT state FROM runs WHERE id=$0", run
+                "SELECT state FROM runs WHERE id=$0",
+                run
             ) is "suspended")
                 Change(run, "resuming");
             return inserted;
-        });
+        }
+        );
 
     string? ICheckpoints.Receipt(string run, string visit)
     {
         lock (writer.Sync)
             return writer.Scalar(
-                "SELECT body FROM operation_receipts WHERE run=$0 AND visit=$1", run, visit
+                "SELECT body FROM operation_receipts WHERE run=$0 AND visit=$1",
+                run,
+                visit
             ) as string;
     }
 
@@ -50,7 +58,8 @@ public sealed partial class RunStore : ICheckpoints
     }
 
     void ICheckpoints.Save(string run, long expected, string body) =>
-        writer.Write(() =>
+        writer.Write(
+            () =>
         {
             int count = expected == 0
                 ? writer.Exec(
@@ -70,5 +79,6 @@ public sealed partial class RunStore : ICheckpoints
             if (count != 1)
                 throw new InvalidDataException("Concurrent workflow checkpoint.");
             return count;
-        });
+        }
+        );
 }

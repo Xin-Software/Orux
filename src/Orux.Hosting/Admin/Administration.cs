@@ -249,7 +249,7 @@ file sealed class InstallationCommands(
 
     private int Preflight()
     {
-        HostStorage.Validate(paths.Data);
+        StateCompatibility.Validate(paths.Data);
         string ledger = Path.Combine(paths.Data, "orux.db");
         if (File.Exists(ledger))
             ServiceDiagnostics.CheckDatabase(ledger);

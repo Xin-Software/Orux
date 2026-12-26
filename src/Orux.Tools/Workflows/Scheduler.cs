@@ -74,9 +74,12 @@ internal sealed class WorkflowExecutionContext
             WorkflowRow row = rows[visit.Row];
             ActivityExecutionContext? parent = visit.Parent == null
                 ? null : ActivityExecutionContexts.Single(c => c.Id == visit.Parent);
-            Activity activity = parent == null ? Activity.Bind(services, row)
-                : parent.Activity is LoopBlock ? new LoopIterationBlock { Id = row.Id + "__iteration" }
-                : new AsyncOperationBlock { Id = row.Id + "__operation" };
+            Activity activity = parent?.Activity switch
+            {
+                null => Activity.Bind(services, row),
+                LoopBlock => new LoopIterationBlock { Id = row.Id + "__iteration" },
+                _ => new AsyncOperationBlock { Id = row.Id + "__operation" }
+            };
             ActivityExecutionContexts.Add(new(this, activity, row, visit, parent));
         }
     }
@@ -98,7 +101,9 @@ internal sealed class WorkflowExecutionContext
 
     internal void Route(ActivityExecutionContext context, string[] outcomes)
     {
-        foreach (WorkflowRoute route in plan.Routes(context.Row).Where(r => outcomes.Contains(r.Id)))
+        foreach (WorkflowRoute route in plan.Routes(context.Row).Where(
+            r => outcomes.Contains(r.Id)
+        ))
         {
             if (route.To is null or ControlFlow.Exit)
                 continue;
@@ -130,49 +135,9 @@ internal sealed class WorkflowExecutionContext
         {
             next.CreateBookmark(new CreateBookmarkArgs { BookmarkName = "BackgroundActivity" });
             Pending.Add(next.Id);
-            Phase(next, owner, "dispatch");
+            Continuations.Phase(next, owner, "dispatch");
         }
         return ValueTask.CompletedTask;
-    }
-
-    private void Phase(ActivityExecutionContext child, ActivityExecutionContext owner, string phase) =>
-        child.GetRequiredService<IExecutionRecords>().RecordActivity(
-            Id, child.Activity.Id, child.Id, "activity.completed", null,
-            owner.Id, owner.Activity.Id, phase, false
-        );
-
-    private async ValueTask Deliver(ActivityExecutionContext child)
-    {
-        ActivityExecutionContext owner = child.ParentActivityExecutionContext!;
-        string body = child.GetRequiredService<ICheckpoints>().Receipt(Id, child.Id)
-            ?? throw new InvalidDataException("Missing operation receipt.");
-        OperationReceipt receipt = JsonSerializer.Deserialize<OperationReceipt>(body)!;
-        if (receipt.Result == null)
-            throw new InvalidOperationException("Background activity faulted.");
-        foreach (var entry in receipt.Properties)
-            owner.Visit.Properties.TryAdd(entry.Key, entry.Value);
-        child.SetProperty("operationResult", receipt.Result);
-        child.Status = ActivityStatus.Completed;
-        Phase(child, owner, "delivery");
-        await ActivityEvidence.Invoke(owner,
-            context => ((WorkflowBlock)context.Activity).OperationCompleted(new(context, child)));
-    }
-
-    private static ExecuteActivityDelegate Callback(Activity activity, string name)
-    {
-        for (Type? type = activity.GetType(); type != null; type = type.BaseType)
-        {
-            MethodInfo? method = type.GetMethod(
-                name,
-                BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic
-                    | BindingFlags.Public | BindingFlags.DeclaredOnly,
-                [typeof(ActivityExecutionContext)]
-            );
-            if (method?.ReturnType == typeof(ValueTask))
-                return method.IsStatic ? method.CreateDelegate<ExecuteActivityDelegate>()
-                    : method.CreateDelegate<ExecuteActivityDelegate>(activity);
-        }
-        throw new InvalidDataException("Unknown activity continuation.");
     }
 
     private async ValueTask Resume(Bookmark wait)
@@ -183,10 +148,13 @@ internal sealed class WorkflowExecutionContext
         Bookmarks.Remove(wait);
         if (context.Activity is AsyncOperationBlock)
         {
-            await Deliver(context);
+            await Continuations.Deliver(context);
             return;
         }
-        await ActivityEvidence.Invoke(context, Callback(context.Activity, wait.Callback));
+        await ActivityEvidence.Invoke(
+            context,
+            Continuations.Callback(context.Activity, wait.Callback)
+        );
         if (context.ParentActivityExecutionContext is { Activity: LoopBlock loop } owner)
         {
             if (owner.GetProperty<bool>("loopContinue"))
@@ -213,8 +181,70 @@ internal sealed class WorkflowExecutionContext
             .Where(c => c.Status == ActivityStatus.Running)
             .Select(c => c.Visit)
             .ToList();
-        State.SubStatus = Bookmarks.Count > 0 ? WorkflowSubStatus.Suspended
-            : State.Visits.Count == 0 && Output.Count > 0 && State.Arrivals.Count == 0
-                ? WorkflowSubStatus.Finished : WorkflowSubStatus.Faulted;
+        if (Bookmarks.Count > 0)
+            State.SubStatus = WorkflowSubStatus.Suspended;
+        else if (State.Visits.Count == 0 && Output.Count > 0 && State.Arrivals.Count == 0)
+            State.SubStatus = WorkflowSubStatus.Finished;
+        else
+            State.SubStatus = WorkflowSubStatus.Faulted;
+    }
+}
+
+file static class Continuations
+{
+    internal static void Phase(
+        ActivityExecutionContext child,
+        ActivityExecutionContext owner,
+        string phase
+    ) =>
+        child.GetRequiredService<IExecutionRecords>().RecordActivity(
+            child.ExecutionRunId(),
+            child.Activity.Id,
+            child.Id,
+            "activity.completed",
+            null,
+            owner.Id,
+            owner.Activity.Id,
+            phase,
+            false
+        );
+
+    internal static async ValueTask Deliver(ActivityExecutionContext child)
+    {
+        ActivityExecutionContext owner = child.ParentActivityExecutionContext!;
+        string body = child.GetRequiredService<ICheckpoints>().Receipt(
+            child.ExecutionRunId(),
+            child.Id
+        )
+            ?? throw new InvalidDataException("Missing operation receipt.");
+        OperationReceipt receipt = JsonSerializer.Deserialize<OperationReceipt>(body)!;
+        if (receipt.Result == null)
+            throw new InvalidOperationException("Background activity faulted.");
+        foreach (KeyValuePair<string, JsonElement> entry in receipt.Properties)
+            owner.Visit.Properties.TryAdd(entry.Key, entry.Value);
+        child.SetProperty("operationResult", receipt.Result);
+        child.Status = ActivityStatus.Completed;
+        Phase(child, owner, "delivery");
+        await ActivityEvidence.Invoke(
+            owner,
+            context => ((WorkflowBlock)context.Activity).OperationCompleted(new(context, child))
+        );
+    }
+
+    internal static ExecuteActivityDelegate Callback(Activity activity, string name)
+    {
+        for (Type? type = activity.GetType(); type != null; type = type.BaseType)
+        {
+            MethodInfo? method = type.GetMethod(
+                name,
+                BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic
+                    | BindingFlags.Public | BindingFlags.DeclaredOnly,
+                [typeof(ActivityExecutionContext)]
+            );
+            if (method?.ReturnType == typeof(ValueTask))
+                return method.IsStatic ? method.CreateDelegate<ExecuteActivityDelegate>()
+                    : method.CreateDelegate<ExecuteActivityDelegate>(activity);
+        }
+        throw new InvalidDataException("Unknown activity continuation.");
     }
 }

@@ -103,7 +103,7 @@ public sealed partial class Execution(
             );
             if (run.State != "cancelling" && store.IsCancelling(run.RunId))
                 return true;
-            await DispatchAsync(run, prompt, origin, active.Token);
+            await DispatchAsync(run, prompt, active.Token);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

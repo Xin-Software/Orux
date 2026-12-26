@@ -1,8 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
 using Orux.Workflows;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Orux.AI;
 

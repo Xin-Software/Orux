@@ -200,10 +200,14 @@ public sealed class WorkflowValueStorageTests
         {
             context.WorkflowExecutionContext.Properties[
                 "Orux:Values"
-            ] = representation == "string" ? JsonSerializer.SerializeToElement(checkpoint) : element;
+            ] = representation == "string"
+                ? JsonSerializer.SerializeToElement(checkpoint) : element;
             WorkflowState state = context.WorkflowExecutionContext.State;
             string serialized = JsonSerializer.Serialize(state, WorkflowDesign.Json);
-            WorkflowState restored = JsonSerializer.Deserialize<WorkflowState>(serialized, WorkflowDesign.Json)!;
+            WorkflowState restored = JsonSerializer.Deserialize<WorkflowState>(
+                serialized,
+                WorkflowDesign.Json
+            )!;
             object property = restored.Properties["Orux:Values"];
             string json = representation == "string" ? property.ToString()! :
                 JsonSerializer.Serialize(property);

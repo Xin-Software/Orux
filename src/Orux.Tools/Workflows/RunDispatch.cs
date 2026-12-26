@@ -9,7 +9,6 @@ public sealed partial class Execution
     private async Task DispatchAsync(
         Run run,
         string prompt,
-        InvocationOrigin origin,
         CancellationToken ct
     )
     {
@@ -20,9 +19,7 @@ public sealed partial class Execution
             store.Observe(run, store.CancellationOutcome(run.RunId));
             return;
         }
-        if (!store.PolicyCurrent(run) || previous == null && (
-            run.State != "running" || calls.HasCalls(run.RunId) || store.HasAttempts(run.RunId)
-            || store.LocalUncertain(run.RunId) || store.HasExternalIntent(run.RunId)))
+        if (!store.PolicyCurrent(run) || previous == null && UnsafeToStart(run))
         {
             store.Observe(run, "uncertain");
             return;
@@ -32,60 +29,84 @@ public sealed partial class Execution
             ?? throw new InvalidDataException("Missing pinned workflow.");
         while (!store.IsCancelling(run.RunId))
         {
-            Bookmark? wait = null;
-            if (state.Revision > 0)
-            {
-                if (!CanResume(run, state))
-                {
-                    store.Observe(run, "uncertain");
-                    return;
-                }
-                string[] ordinary = OrdinaryVisits(run, state.Bookmarks).ToArray();
-                string? visit = NextVisit(run, state, ordinary);
-                if (visit == null)
-                {
-                    Wait(run, state, ordinary);
-                    return;
-                }
-                wait = state.Bookmarks.Single(b => b.ActivityInstanceId == visit);
-            }
-            var turn = new WorkflowExecutionContext(
-                run,
-                state,
-                graph,
-                prompt,
-                scope.ServiceProvider,
-                ct
-            );
-            state.SubStatus = WorkflowSubStatus.Executing;
-            Save(run, state);
-            try
-            {
-                await turn.Execute(wait);
-            }
-            catch (Exception error) when (error is ApiError or InvalidOperationException or InvalidDataException
-                && !store.Ambiguous(run.RunId))
-            {
-                state.SubStatus = WorkflowSubStatus.Faulted;
-            }
-            Save(run, state);
+            Bookmark? wait = state.Revision == 0 ? null : ResumeTarget(run, state);
+            if (wait == null && state.Revision > 0)
+                return;
+            await ExecuteTurn(run, state, graph, prompt, scope.ServiceProvider, wait, ct);
             if (state.SubStatus == WorkflowSubStatus.Suspended)
-                foreach (string id in turn.Pending)
-                    StartJob(run, graph, prompt, state, id);
-            scope.ServiceProvider.GetRequiredService<IExecutionRecords>().CheckpointObserved(
-                run.RunId
-            );
-            if (state.SubStatus == WorkflowSubStatus.Finished)
-            {
-                ObserveFinished(run, state);
-                return;
-            }
-            if (state.SubStatus != WorkflowSubStatus.Suspended)
-            {
-                store.Observe(run, store.Ambiguous(run.RunId) ? "uncertain" : "failed");
-                return;
-            }
+                continue;
+            ObserveTerminal(run, state);
+            return;
         }
+    }
+
+    private void ObserveTerminal(Run run, WorkflowState state)
+    {
+        if (state.SubStatus == WorkflowSubStatus.Finished)
+            ObserveFinished(run, state);
+        else
+            store.Observe(run, store.Ambiguous(run.RunId) ? "uncertain" : "failed");
+    }
+
+    private bool UnsafeToStart(Run run)
+    {
+        if (run.State != "running" || calls.HasCalls(run.RunId) || store.HasAttempts(run.RunId))
+            return true;
+        return store.LocalUncertain(run.RunId) || store.HasExternalIntent(run.RunId);
+    }
+
+    private Bookmark? ResumeTarget(Run run, WorkflowState state)
+    {
+        if (!CanResume(run, state))
+        {
+            store.Observe(run, "uncertain");
+            return null;
+        }
+        string[] ordinary = OrdinaryVisits(run, state.Bookmarks).ToArray();
+        string? visit = NextVisit(run, state, ordinary);
+        if (visit != null)
+            return state.Bookmarks.Single(b => b.ActivityInstanceId == visit);
+        Wait(run, state, ordinary);
+        return null;
+    }
+
+    private async Task ExecuteTurn(
+        Run run,
+        WorkflowState state,
+        WorkflowDesign graph,
+        string prompt,
+        IServiceProvider services,
+        Bookmark? wait,
+        CancellationToken ct
+    )
+    {
+        var turn = new WorkflowExecutionContext(
+            run,
+            state,
+            graph,
+            prompt,
+            services,
+            ct
+        );
+        state.SubStatus = WorkflowSubStatus.Executing;
+        Save(run, state);
+        try
+        {
+            await turn.Execute(wait);
+        }
+        catch (Exception error) when (
+            error is ApiError or InvalidOperationException or InvalidDataException
+            && !store.Ambiguous(run.RunId))
+        {
+            state.SubStatus = WorkflowSubStatus.Faulted;
+        }
+        Save(run, state);
+        if (state.SubStatus == WorkflowSubStatus.Suspended)
+            foreach (string id in turn.Pending)
+                StartJob(run, graph, prompt, state, id);
+        services.GetRequiredService<IExecutionRecords>().CheckpointObserved(
+            run.RunId
+        );
     }
 
     private WorkflowState? LoadState(Run run) =>

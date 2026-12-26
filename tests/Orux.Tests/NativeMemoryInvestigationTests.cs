@@ -50,7 +50,8 @@ public sealed class NativeMemoryInvestigationTests
                 value.Value!.GetType(),
                 restored.Slots["port"].Value!.Value.Value!.GetType()
             );
-            Assert.Throws<JsonException>(() =>
+            Assert.Throws<JsonException>(
+            () =>
                 JsonSerializer.Deserialize<WorkflowState>(
                     json.Replace("\"case\"", "\"invalid\""),
                     WorkflowDesign.Json

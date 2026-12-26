@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["websocket-client==1.9.0"]
 # ///
-"""Qualify a module via descriptor discovery, draft RPC, native importer and worker."""
+"""Qualify a module via descriptor discovery, draft RPC, JSON publication and execution."""
 from contextlib import closing, contextmanager
 import json
 import os

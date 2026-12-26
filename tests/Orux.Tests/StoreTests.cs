@@ -34,6 +34,37 @@ public sealed class StoreTests : IDisposable
     )
     );
 
+    /// <summary>A stale dispatcher cannot replace a newer suspended state.</summary>
+    [Fact]
+    public void CheckpointsRequireTheCurrentRevision()
+    {
+        string run = Admit().RunId;
+        ICheckpoints checkpoints = store;
+        Assert.Null(checkpoints.Read(run));
+        checkpoints.Save(run, 0, "1");
+        Assert.Throws<InvalidDataException>(() => checkpoints.Save(run, 0, "2"));
+        checkpoints.Save(run, 1, "3");
+        Assert.Throws<InvalidDataException>(() => checkpoints.Save(run, 1, "4"));
+        Assert.Equal("3", checkpoints.Read(run));
+    }
+
+    /// <summary>Only a new completion may wake a waiting dispatcher.</summary>
+    [Fact]
+    public void OperationReceiptsPreserveTheFirstResult()
+    {
+        Admit();
+        Run run = store.Next()!.Value.Run;
+        ICheckpoints checkpoints = store;
+        checkpoints.Complete(run.RunId, "first", "1");
+        Assert.Equal("running", store.Get("owner", run.RunId).State);
+        store.WaitQuestions(run, []);
+        checkpoints.Complete(run.RunId, "first", "2");
+        Assert.Equal("1", checkpoints.Receipt(run.RunId, "first"));
+        Assert.Equal("suspended", store.Get("owner", run.RunId).State);
+        checkpoints.Complete(run.RunId, "second", "3");
+        Assert.Equal("resuming", store.Get("owner", run.RunId).State);
+    }
+
     /// <summary>One faulty observer cannot undo or interrupt cancellation.</summary>
     [Fact]
     public void CancellationSurvivesObserverFailure()

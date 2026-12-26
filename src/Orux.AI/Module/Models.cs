@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Configuration;
 using Orux.Core;
 
 namespace Orux.AI;

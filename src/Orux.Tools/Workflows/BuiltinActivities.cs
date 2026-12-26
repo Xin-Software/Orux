@@ -1,5 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
-
 namespace Orux.Workflows;
 
 /// <summary>Registers the built-in workflow activities.</summary>

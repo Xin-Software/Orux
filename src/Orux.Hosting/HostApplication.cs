@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Primitives;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Data.Sqlite;
 using System.Security.Cryptography;
@@ -43,7 +44,7 @@ public static class HostApplication
         byte[] token = HostCredentials.Read(catalog, config);
         string directory = HostConfiguration.StateDirectory(config);
         using FileStream writer = HostStorage.Lock(directory);
-        HostStorage.Validate(directory);
+        StateCompatibility.Validate(directory);
         var types = new TypeAdministration(directory, catalog);
         catalog.Types = types.Read();
         builder.Services.AddSingleton(types);
@@ -483,7 +484,7 @@ file static class WorkflowEngine
     }
 }
 
-internal static class HostStorage
+internal static class StateCompatibility
 {
     internal static void Validate(string directory)
     {
@@ -516,6 +517,10 @@ internal static class HostStorage
         }
     }
 
+}
+
+internal static class HostStorage
+{
     internal static FileStream Lock(string directory) =>
         new(
             Path.Combine(directory, "writer.lock"),
@@ -789,25 +794,34 @@ internal static class ExecutionRoutes
         Read("/{executionId}", "detail");
         Read("/{executionId}/occurrences", "occurrences");
         Read("/{executionId}/occurrences/{occurrenceId}", "occurrence");
-        Read("/{executionId}/occurrences/{occurrenceId}/evidence/{direction}/{portId}", "value-evidence");
+        Read(
+            "/{executionId}/occurrences/{occurrenceId}/evidence/{direction}/{portId}",
+            "value-evidence"
+        );
         Read("/{executionId}/models", "models");
         Read("/{executionId}/models/{invocationId}/evidence/{direction}", "model-evidence");
         Read("/{executionId}/tools", "tools");
         Read("/{executionId}/tools/{invocationId}/evidence", "tool-evidence");
-        group.MapPost("/{executionId}/expire-evidence",
-            (HttpRequest request, RunStore db) => Record(request, db, "expire-evidence"));
+        group.MapPost(
+            "/{executionId}/expire-evidence",
+            (HttpRequest request, RunStore db) => Record(request, db, "expire-evidence")
+        );
     }
 
     private static object? Record(HttpRequest request, RunStore db, string action)
     {
         var fields = new Dictionary<string, object?>(request.RouteValues);
         foreach (string name in new[] { "after", "workflow", "status" })
-            if (request.Query.TryGetValue(name, out var value))
+            if (request.Query.TryGetValue(name, out StringValues value))
                 fields[name] = value.ToString();
-        if (request.Query.TryGetValue("limit", out var limit))
+        if (request.Query.TryGetValue("limit", out StringValues limit))
             fields["limit"] = int.TryParse(limit, out int count)
                 ? count : throw new ApiError(422, "invalid_record_page");
-        return Protocol.ExecutionRecord(db, "execution/" + action, JsonSerializer.SerializeToElement(fields));
+        return Protocol.ExecutionRecord(
+            db,
+            "execution/" + action,
+            JsonSerializer.SerializeToElement(fields)
+        );
     }
 
     internal static void MapRuns(WebApplication app, string? fallback)

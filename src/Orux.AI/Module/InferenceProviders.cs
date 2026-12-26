@@ -3,7 +3,6 @@ using System.ClientModel.Primitives;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Configuration;
 using OpenAI;
 using Orux.Core;
 

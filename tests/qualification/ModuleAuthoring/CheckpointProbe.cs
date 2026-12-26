@@ -24,7 +24,8 @@ internal sealed class CheckpointProbe(bool fail) : IOruxModule
 
         public string? Receipt(string run, string visit) => inner.Receipt(run, visit);
 
-        public void Complete(string run, string visit, string body) => inner.Complete(run, visit, body);
+        public void Complete(string run, string visit, string body) =>
+            inner.Complete(run, visit, body);
 
         public void Save(string run, long expected, string body)
         {
@@ -40,7 +41,8 @@ internal sealed class CheckpointProbe(bool fail) : IOruxModule
                 {
                     File.WriteAllText(Path.Combine(directory, "background-ready"), "");
                     if (!SpinWait.SpinUntil(
-                        () => File.Exists(Path.Combine(directory, "background-release")), 15000
+                        () => File.Exists(Path.Combine(directory, "background-release")),
+                        15000
                     ))
                         throw new TimeoutException();
                 }
