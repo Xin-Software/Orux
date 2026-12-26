@@ -29,13 +29,8 @@ public sealed partial class RunStore
         string owner,
         string run,
         string text,
-        long expectedRevision)
-    {
-        if (string.IsNullOrWhiteSpace(text) || text.Length > 2048 || text.Contains('\0'))
-            throw new ApiError(422, "invalid_memory");
-        Catalog.Secrets.Reject(text);
-        return writer.Write(() => writer.Memory.Save(owner, run, text, expectedRevision));
-    }
+        long expectedRevision) =>
+        writer.Memory.SaveMemory(Catalog, owner, run, text, expectedRevision);
 
     /// <summary>Removes the saved text and revisions without changing the source run.</summary>
     public MemoryRevision ForgetMemory(string owner, string run, long expectedRevision) =>

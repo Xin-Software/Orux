@@ -92,7 +92,7 @@ public sealed partial class RunStore
             change.Id,
             change.Links,
             true);
-        StoredDocument document = WriteDocument(
+        StoredDocument document = writer.Document.WriteDocument(
             "local",
             edit,
             prior != null && prior.Version != change.Version,
@@ -116,12 +116,12 @@ public sealed partial class RunStore
             throw new ApiError(422, "definition_mismatch");
         if (definition.Version == 1)
         {
-            AddType("local", definition);
+            writer.Document.AddType("local", definition);
             writer.Document.LearnedTypes.InsertLearnType(definition.Name, source);
             return;
         }
         if (writer.Document.LearnedTypes.HasName(definition.Name) == null)
             throw new ApiError(403, "protected_definition");
-        AddType("local", definition);
+        writer.Document.AddType("local", definition);
     }
 }

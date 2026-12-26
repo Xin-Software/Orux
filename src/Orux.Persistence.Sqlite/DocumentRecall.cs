@@ -8,24 +8,6 @@ internal sealed record DocumentFilter(string Owner, bool Personal, string? Name 
 
 public sealed partial class RunStore
 {
-    internal StoredDocument ReadDocument(string owner, string id, long? revision = null)
-    {
-        lock (writer.Sync)
-            return writer.Document.Documents.ReadDocument(owner, id, revision)
-                .Select(r => new StoredDocument(
-                    id,
-                    r.Run,
-                    r.Revision,
-                    r.Name,
-                    r.Version,
-                    JsonSerializer.Deserialize<JsonElement>(r.Payload),
-                    JsonSerializer.Deserialize<DocumentLink[]>(r.Links)!,
-                    r.Created,
-                    r.Personal,
-                    r.Evidence is null ? null : JsonSerializer.Deserialize<string[]>(r.Evidence!),
-                    r.Citations is null ? null : JsonSerializer.Deserialize<SourceReference[]>(
-        r.Citations!))).SingleOrDefault() ?? throw new ApiError(404, "unknown_document");
-    }
 
     internal IReadOnlyList<StoredDocument> RecallPersonal(string owner, string query, int limit)
     {

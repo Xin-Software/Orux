@@ -71,4 +71,18 @@ internal sealed class MemoryStore(SqliteWriteContext db)
         matches.RemoveAt(pageSize);
         return new(matches, offset + pageSize);
     }
+
+    /// <summary>Saves an operator memory against its source execution.</summary>
+    internal MemoryRevision SaveMemory(
+        Catalog catalog,
+        string owner,
+        string run,
+        string text,
+        long expectedRevision)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 2048 || text.Contains('\0'))
+            throw new ApiError(422, "invalid_memory");
+        catalog.Secrets.Reject(text);
+        return db.Write(() => Save(owner, run, text, expectedRevision));
+    }
 }
