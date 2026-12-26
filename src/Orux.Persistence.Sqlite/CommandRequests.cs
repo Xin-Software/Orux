@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
@@ -11,72 +10,32 @@ public sealed partial class RunStore : ICommandRequests
             return CommandProfile(run) != null;
     }
 
-    object ICommandRequests.Request(string run, string call, JsonElement request)
+    object ICommandRequests.Request(ShellCaller caller, IShellRequest request)
     {
-        Fields.Object(request, "method", "params");
-        string method = Argument(request, "method");
-        JsonElement data = request.GetProperty("params");
         lock (writer.Sync)
         {
             BrainConfig config = RequireBrain();
+            (string run, string call) = caller;
             if (!config.Enabled || !OperationAdmitted(run) || CommandProfile(run) == null
-                || writer.Dispatch.LocalCalls.ReadRequest(run, call, config.Active.SessionId) ==
-                    null)
+                || writer.Dispatch.LocalCalls.ReadRequest(run, call, config.Active.SessionId) == null)
                 throw Denied();
             DemandResource(run, "tool", BuiltInTools.Shell);
-            string brain = config.Active.Version;
-            if (method == "predict")
-                return Forecast(run, call, data);
-            if (method == "delegate")
-                return AttemptTask(run, call, brain, data);
-            if (method == "observe")
-                return ObserveEffect(run, call, data);
-            return ReadCommand(brain, method, data);
+            return new ShellHandlers(this, caller, config.Active.Version).Handle(request);
         }
     }
 
-    private object ReadCommand(string brain, string method, JsonElement data)
+    private sealed class ShellHandlers(RunStore store, ShellCaller caller, string brain)
     {
-        if (method == "document")
+        internal object Handle(IShellRequest request) => request switch
         {
-            Fields.Object(data, "id");
-            StoredDocument item = ReadDocument("local", Argument(data, "id"));
-            if (!item.Personal)
-                throw Denied();
-            return item;
-        }
-        long offset = Fields.Number(data, "offset", 0);
-        if (method == "search")
-            return SearchEvidence(data, offset);
-        if (method == "work")
-        {
-            Fields.Object(data, "offset", "parent", "key");
-            string? parent = Fields.Text(data, "parent", 128);
-            string? key = Fields.Text(data, "key", 128);
-            return TaskStatus(offset, parent, key);
-        }
-        Fields.Object(data, "offset");
-        return method switch
-        {
-            "interactions" => TaskInteractions(offset),
-            "workflows" => DiscoverTasks(brain, offset),
-            "promises" => Promises(null, offset).Take(4),
+            ListWork work => store.TaskStatus(work.Offset, work.Parent, work.Key),
+            ListInteractions list => store.TaskInteractions(list.Offset),
+            ListWorkflows list => store.DiscoverTasks(brain, list.Offset),
+            IShellQuery query => store.Records.Shell(query),
+            PredictAction action => store.Forecast(caller.Run, caller.Call, action.Proposal),
+            DelegateTask task => store.AttemptTask(caller, brain, task),
+            ReportEffect report => store.ObserveEffect(caller, report),
             _ => throw Denied(),
-        };
-    }
-
-    private object SearchEvidence(JsonElement data, long offset)
-    {
-        Fields.Object(data, "query", "offset");
-        string query = Argument(data, "query");
-        return new
-        {
-            notes = SearchMemories("local", query, null, offset).Items.Take(4),
-            documents = MatchDocuments(new("local", true), query, out _)
-                .Skip((int)Math.Min(offset, int.MaxValue)).Take(4)
-                .Select(id => ReadDocument("local", id))
-                .Select(d => new { d.Id, d.Revision, d.Name, d.RunId, d.EvidenceEvents })
-                .ToList(),
         };
     }
 

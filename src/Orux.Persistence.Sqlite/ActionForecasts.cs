@@ -82,12 +82,11 @@ public sealed partial class RunStore
             throw new ApiError(409, "procedure_unavailable");
     }
 
-    private object ObserveEffect(string run, string call, JsonElement data) => writer.Write(
+    private object ObserveEffect(ShellCaller caller, ReportEffect report) => writer.Write(
         () =>
         {
-            Fields.Object(data, "id", "exitCode");
-            string id = Fields.Key(Argument(data, "id"));
-            long code = Fields.Number(data, "exitCode", 256);
+            (string run, string call) = caller;
+            (string id, long code) = report;
             if (code > 255
                 || writer.Promise.ForecastLinks.UpdateObserveEffect(id, call, run, code) != 1)
                 throw new ApiError(409, "invalid_effect_report");
@@ -99,12 +98,13 @@ public sealed partial class RunStore
 
     // Admission runs under the command channel lock. A rejected attempt closes
     // only its own forecasts before a retry can reuse the logical key.
-    private object AttemptTask(string run, string call, string brain, JsonElement data)
+    private object AttemptTask(ShellCaller caller, string brain, DelegateTask task)
     {
-        string key = Fields.Key(Argument(data, "key"));
+        (string run, string call) = caller;
+        (string key, JsonElement data) = task;
         try
         {
-            return RequestTask(run, call, brain, data);
+            return RequestTask(run, call, brain, key, data);
         }
         catch (Exception error) when (error is ApiError or InvalidOperationException)
         {

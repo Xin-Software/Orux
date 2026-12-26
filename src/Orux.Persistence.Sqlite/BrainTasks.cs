@@ -140,12 +140,16 @@ public sealed partial class RunStore
         }
     }
 
-    private object RequestTask(string run, string call, string brain, JsonElement data)
+    private object RequestTask(
+        string run,
+        string call,
+        string brain,
+        string key,
+        JsonElement data)
     {
         Fields.Object(data, "workflow", "version", "key", "input");
         string workflow = Argument(data, "workflow");
         string version = Argument(data, "version");
-        string key = Fields.Key(Argument(data, "key"));
         TaskPermit permit = Permits(brain, 0, version).SingleOrDefault() ?? throw Denied();
         if (permit.Workflow != workflow || AvailableTask(permit) is not { } target)
             throw Denied();

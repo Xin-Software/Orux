@@ -76,5 +76,5 @@ internal interface IBrainCommands
 internal interface ICommandRequests
 {
     bool CanConnect(string run);
-    object Request(string run, string call, System.Text.Json.JsonElement request);
+    object Request(ShellCaller caller, IShellRequest request);
 }

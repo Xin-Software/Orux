@@ -81,7 +81,7 @@ public sealed class AssociativeRecallTests : IDisposable
         ICommandRequests api = store;
         JsonElement request = JsonSerializer.SerializeToElement(
             new { method = "promises", @params = new { } });
-        object Read(string call) => api.Request(run, call, request);
+        object Read(string call) => api.Request(new(run, call), Orux.Tools.ShellRequests.Parse(request));
         Assert.True(api.CanConnect(run));
         Assert.Equal("[]", JsonSerializer.Serialize(Read("live")));
         Assert.Throws<InvalidOperationException>(() => Read("other"));

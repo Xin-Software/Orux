@@ -133,7 +133,7 @@ i++)
         {
             using JsonDocument json = JsonDocument.Parse(buffer.AsMemory(0, size));
             token.ThrowIfCancellationRequested();
-            object result = api.Request(run, call, json.RootElement);
+            object result = api.Request(new(run, call), ShellRequests.Parse(json.RootElement));
             response = JsonSerializer.SerializeToUtf8Bytes(
                 new { result },
                 JsonSerializerOptions.Web);
