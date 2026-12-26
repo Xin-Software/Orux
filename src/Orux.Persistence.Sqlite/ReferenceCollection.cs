@@ -1,12 +1,16 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.AttentionCommands;
+using static Orux.Persistence.Sqlite.DiscoveryCommands;
+using static Orux.Persistence.Sqlite.DocumentQueries;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class LearningCommands
 {
-    private void InitializeReferences() => writer.Execute(
+    internal void InitializeReferences() => writer.Execute(
         """
         CREATE TABLE IF NOT EXISTS approved_references(
             id TEXT,revision INTEGER,PRIMARY KEY(id,revision),
@@ -38,7 +42,7 @@ public sealed partial class RunStore
                 throw new ApiError(422, "invalid_reference");
             if (enabled)
             {
-                StoredDocument source = ReadDocument("local", id);
+                StoredDocument source = Documents.ReadDocument("local", id);
                 if (source.Personal || source.Revision != revision)
                     throw new ApiError(422, "invalid_reference");
                 writer.Document.ApprovedReferences.InsertApproveReference(id, revision);

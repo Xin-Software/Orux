@@ -71,7 +71,7 @@ public sealed class ExecutionBoundary : DiagnosticAnalyzer
         {
             "Orux.Tools.MxcProvider.Dispatch" => GovernedDispatch(caller),
             "System.Diagnostics.Process.Start" => ProcessOwner(assembly, owner, caller.Name),
-            "Orux.Core.IRunAdmission.Admit" or "Orux.Persistence.Sqlite.RunStore.Admit" =>
+            "Orux.Core.IRunAdmission.Admit" or "Orux.Persistence.Sqlite.RunCommands.Admit" =>
                 assembly == "Orux.Tests" || Admission.Contains(owner),
             _ => !Owners.TryGetValue(target, out string[]? allowed) || allowed.Contains(owner),
         };
@@ -109,7 +109,7 @@ public sealed class ExecutionBoundary : DiagnosticAnalyzer
         ["Orux.Tools.MxcProvider.Execute"] =
             ["Orux.Tools.MxcProvider", "Orux.Tests.NativeShellTests"],
         ["Orux.Core.IToolOperations.SettleProcess"] = ["Orux.Tools.MxcProvider"],
-        ["Orux.Persistence.Sqlite.RunStore.SettleProcess"] = ["Orux.Tools.MxcProvider"],
+        ["Orux.Persistence.Sqlite.ToolCommands.SettleProcess"] = ["Orux.Tools.MxcProvider"],
     };
 
     private static readonly string[] MxcOwners =

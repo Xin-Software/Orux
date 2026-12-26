@@ -1,9 +1,12 @@
 using System.Text.Json.Nodes;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.AttentionCommands;
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.LearningCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class DiscoveryCommands
 {
     internal object DiscoveryView(BrainReceipt item)
     {
@@ -34,7 +37,7 @@ public sealed partial class RunStore
                 progress = DiscoveryProgress(source.Id),
                 assessments = Assessments(""),
                 source.Origin,
-                originEffort = ExperienceEffort(source.Origin),
+                originEffort = Effort.ExperienceEffort(source.Origin),
                 priorOpportunities = PriorOpportunities(source.Id),
                 source.Subject,
                 related = writer.Discovery.DiscoveryMembers.DiscoveryView(
@@ -55,13 +58,13 @@ public sealed partial class RunStore
                     null ? null : writer.Document.MemoryPresentations.DiscoveryView(source.Run)
                     .Select(r => new { id = r.Id, revision = r.Revision }).ToList(),
                 interest = source.Interest == null ? null : JsonNode.Parse(source.Interest),
-                review = ReviewDetails(source.Reference),
+                review = Brain.ReviewDetails(source.Reference),
                 improvement = source.Reason == "observation"
                     ? ImprovementEvidence(source.Reference) : null,
                 finding = source.Reason == "finding"
                     ? FindingCue(item, source.Reference, source.Revision) : null,
                 observation = source.Run == null ? null
-                    : RunEvidence(source.Origin, source.Run, Math.Min(4096, EvidenceBudget)),
+                    : Learning.RunEvidence(source.Origin, source.Run, Math.Min(4096, EvidenceBudget)),
             };
         }
     }
@@ -84,12 +87,12 @@ public sealed partial class RunStore
 
     private object? FindingCue(BrainReceipt item, string id, long revision)
     {
-        if (CurrentDocument(new("local", true), id) != revision)
+        if (Documents.CurrentDocument(new("local", true), id) != revision)
             return null;
-        StoredDocument current = ReadDocument("local", id);
+        StoredDocument current = Documents.ReadDocument("local", id);
         if (current.EvidenceEvents == null)
             return null;
-        RecordLearningReads(item, [current]);
+        Learning.RecordLearningReads(item, [current]);
         return new
         {
             id,
@@ -174,7 +177,7 @@ public sealed partial class RunStore
             origins = r.Origins,
             latestOrigin = r.Origin,
             decision = r.Decision,
-            lastEffort = ExperienceEffort(r.Origin),
+            lastEffort = Effort.ExperienceEffort(r.Origin),
         }).ToList();
 
     private static bool HasSupport(StoredDocument doc) =>
@@ -192,8 +195,8 @@ public sealed partial class RunStore
         return writer.Write(
             () =>
             {
-                StoredDocument doc = ReadDocument("local", id);
-                if (!HasSupport(doc) || !ReadRevision(item, doc)
+                StoredDocument doc = Documents.ReadDocument("local", id);
+                if (!HasSupport(doc) || !Learning.ReadRevision(item, doc)
                     || doc.Revision != (long?)request["revision"])
                     throw new ApiError(409, "evidence_conflict");
                 int added = writer.Discovery.DiscoverySignals.InsertSignal(

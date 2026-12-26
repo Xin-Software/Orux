@@ -1,9 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class AttentionCommands
 {
     // Only the scheduler owns a hold. A model may legitimately use any reason as a checkpoint.
-    private void InitializeStimulusState()
+    internal void InitializeStimulusState()
     {
         writer.Execute(
             """

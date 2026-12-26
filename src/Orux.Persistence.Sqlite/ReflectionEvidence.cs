@@ -1,10 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.AttentionCommands;
+using static Orux.Persistence.Sqlite.DiscoveryCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class LearningCommands
 {
     // Derive every run from the authorised subject page. Never accept model-supplied run IDs.
     internal object ReflectionEvidence(HistoryPage page, BrainReceipt? current)
@@ -29,7 +31,7 @@ public sealed partial class RunStore
         }
     }
 
-    private static int EvidenceBudget => Math.Min(
+    internal static int EvidenceBudget => Math.Min(
         16384,
         Math.Min(Capacity.Current.ValueBytes, Capacity.Current.RequestBytes) / 4);
 
@@ -37,15 +39,15 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            if (Activation(item.RunId!).External)
+            if (Brain.Activation(item.RunId!).External)
                 throw new ApiError(403, "forbidden");
             string id = (string?)request["eventId"] ?? item.EventId;
             if (IsDiscovery(item.EventId))
             {
-                string? origin = DiscoveryOrigin(item.EventId);
+                string? origin = Discovery.DiscoveryOrigin(item.EventId);
                 if (id == item.EventId)
                     id = origin ?? throw new ApiError(403, "outside_discovery_scope");
-                if (id != origin && !DiscoveryMember(item.Text, id))
+                if (id != origin && !Discovery.DiscoveryMember(item.Text, id))
                     throw new ApiError(403, "outside_discovery_scope");
             }
             string run = id == item.EventId ? item.RunId! : EvidenceRun(item, id);
@@ -77,7 +79,7 @@ public sealed partial class RunStore
 
     private object ObservationPage(string run, string call, JsonObject request)
     {
-        ToolValueEvidence result = ToolEvidence("local", run, call);
+        ToolValueEvidence result = Records.ToolEvidence("local", run, call);
         int offset = (int?)request["offset"] ?? 0;
         if (offset is < 0 or > 131072)
             throw new ApiError(422, "invalid_evidence_offset");
@@ -113,15 +115,15 @@ public sealed partial class RunStore
 
     // Reserve room for the index before adding excerpts. Prefer recent observations
     // when a large early result would otherwise hide a later corrective action.
-    private object RunEvidence(
+    internal object RunEvidence(
         string eventId,
         string run,
         int budget,
         string? cursor = null,
         string? childCursor = null)
     {
-        RecordPage<ToolInvocationRecord> calls = ToolInvocations("local", run, cursor, 8);
-        RecordPage<Invocation> children = ChildInvocations("local", run, childCursor, 4);
+        RecordPage<ToolInvocationRecord> calls = Records.ToolInvocations("local", run, cursor, 8);
+        RecordPage<Invocation> children = Calls.ChildInvocations("local", run, childCursor, 4);
         ToolInvocationRecord[] registered = calls.Items
             .Where(c => c.Kind == "registered").ToArray();
         object[] tools = registered.Select(
@@ -139,7 +141,7 @@ public sealed partial class RunStore
         {
             eventId,
             runId = run,
-            state = Get("local", run).State,
+            state = Runs.Get("local", run).State,
             tools,
             children = children.Items.Select(
                 c => new
@@ -178,7 +180,7 @@ public sealed partial class RunStore
 
     private object CallEvidence(ToolInvocationRecord call)
     {
-        ToolValueEvidence result = ToolEvidence("local", call.ExecutionId, call.Id);
+        ToolValueEvidence result = Records.ToolEvidence("local", call.ExecutionId, call.Id);
         string? value = ResultText(result);
         return new
         {

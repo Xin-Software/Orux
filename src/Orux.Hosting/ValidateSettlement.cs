@@ -13,9 +13,9 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        RunStore store = context.GetRequiredService<RunStore>();
-        (BrainReceipt item, _, bool external) = store.Activation(context.ExecutionRunId());
-        string kind = external ? "integration" : store.StimulusKind(item);
+        SqliteDatabase store = context.GetRequiredService<SqliteDatabase>();
+        (BrainReceipt item, _, bool external) = store.Brain.Activation(context.ExecutionRunId());
+        string kind = external ? "integration" : store.Brain.StimulusKind(item);
         try
         {
             return (await Check(store, item, input, kind), "valid");
@@ -29,15 +29,15 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
                     kind,
                     reason = error.Message,
                     proposal = string.Concat(input.EnumerateRunes().Take(4096)),
-                    obligation = kind == "prediction" ? store.ReviewDetails(
-                        store.ExperimentReference(item) ?? item.EventId) : null,
+                    obligation = kind == "prediction" ? store.Brain.ReviewDetails(
+                        store.Learning.ExperimentReference(item) ?? item.EventId) : null,
                 });
             return (request, "invalid");
         }
     }
 
     internal static async Task<string> Check(
-        RunStore store,
+        SqliteDatabase store,
         BrainReceipt item,
         string input,
         string kind)
@@ -47,7 +47,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
         {
             (string decision, string status) = await DecisionContracts.Judgement(
                 value,
-                store.HasObservation(item));
+                store.Brain.HasObservation(item));
             if (status != "valid" || JsonSerializer.Deserialize<JsonElement>(decision)
                 .TryGetProperty("reflect", out _))
                 throw new ApiError(422, "invalid_prediction_output");
@@ -55,7 +55,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
         }
         if (kind == "consolidation")
         {
-            store.CheckCandidate(item.EventId, value);
+            store.Learning.CheckCandidate(item.EventId, value);
             return value;
         }
         BrainDisposition result = BrainDisposition.Read(value);

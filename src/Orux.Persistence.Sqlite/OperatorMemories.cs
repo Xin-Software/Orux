@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class DocumentQueries
 {
     /// <summary>Saves an operator memory against its source execution.</summary>
     public MemoryRevision SaveMemory(

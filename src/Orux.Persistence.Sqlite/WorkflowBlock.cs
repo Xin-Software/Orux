@@ -1,9 +1,10 @@
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class BlockCommands
 {
     /// <summary>Cancels pending interactions and child invocations for an activity visit.</summary>
     public void CancelVisit(string run, string visit) => writer.Write(
@@ -16,8 +17,8 @@ public sealed partial class RunStore
             visit)
             .Select(r => (Id: r.Child, State: r.State)).ToList())
         {
-            CloseInteraction(child.Id, "cancelled");
-            Change(child.Id, child.State == "queued" ? "cancelled" : "cancelling");
+            Runs.CloseInteraction(child.Id, "cancelled");
+            Runs.Change(child.Id, child.State == "queued" ? "cancelled" : "cancelling");
             writer.AfterCommit(() => Active.Signal(child.Id));
         }
         // The cancelled parent activity must not consume a late result. Descendant settlement
@@ -77,7 +78,7 @@ public sealed partial class RunStore
     {
         if (PriorMutation(run, visit, variable.Key) is string prior)
             return prior;
-        string context = ContextId(run);
+        string context = Sessions.ContextId(run);
         bool scoped =
         variable.Scope == "session"
         && writer.Context.Contexts.HasId(context) != null;
@@ -87,7 +88,7 @@ public sealed partial class RunStore
             string current =
                 (
                     scoped
-                        ? ReadContext(context, variable.Key)
+                        ? Sessions.ReadContext(context, variable.Key)
                         : writer.Execution.BlockValues
                             .ReadAssignTypedVariable(run, variable.Key) as string
                 ) ?? throw new InvalidDataException("Uninitialised arithmetic operand.");
@@ -99,7 +100,7 @@ public sealed partial class RunStore
         string output = operand.GetRawText();
         Catalog.Secrets.Reject(output);
         if (scoped)
-            WriteContext(
+            Sessions.WriteContext(
                 context,
                 variable.Key,
                 JsonSerializer.Serialize(variable.Schema),
@@ -144,7 +145,7 @@ public sealed partial class RunStore
                 name.StartsWith("vars.session.", StringComparison.Ordinal)
                 && writer.Context.Contexts.HasId(run) != null
             )
-                return ReadContext(ContextId(run), name);
+                return Sessions.ReadContext(Sessions.ContextId(run), name);
             return writer.Execution.BlockValues.ReadBlockValue(run, name) as string;
         }
     }
@@ -154,7 +155,7 @@ public sealed partial class RunStore
         writer.Write(
             () =>
         {
-            RecordOccurrenceSemantics(run, visit, type, data);
+            Records.RecordOccurrenceSemantics(run, visit, type, data);
             writer.Changed(run);
             return 0;
         });
@@ -199,7 +200,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
             return visits.FirstOrDefault(
-                v => Ready(run, v) ||
+                v => Calls.Ready(run, v) ||
                 writer.Execution.BlockQuestions.ReadResolvedVisit(v, run) != null);
     }
 
@@ -208,7 +209,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
             return visits.All(
-                v => Waiting(run, v) ||
+                v => Calls.Waiting(run, v) ||
                 writer.Execution.BlockQuestions.ReadHaveQuestions(run, v) != null);
     }
 
@@ -217,7 +218,7 @@ public sealed partial class RunStore
         writer.Write(
             () =>
         {
-            if (IsCancelling(run.RunId))
+            if (Runs.IsCancelling(run.RunId))
                 return 0;
             // A native completion may commit after this dispatcher's state read.
             // Preserve its durable wakeup; the next dispatch reconciles the fresh checkpoint.
@@ -229,17 +230,17 @@ public sealed partial class RunStore
                 writer.Execution.Runs.MarkQuiet(run.RunId);
             else
                 writer.Execution.Runs.ClearQuiet(run.RunId);
-            ArmCalls(run.RunId, visits);
+            Calls.ArmCalls(run.RunId, visits);
             foreach (string v in visits)
                 if (
                     writer.Execution.BlockQuestions.UpdateWaitQuestions(v, run.RunId) > 0
                 )
                     writer.DescendantProjectionChanged(run.RunId);
-            Change(run.RunId, ResolvedVisit(run.RunId, visits) == null ? "suspended" : "resuming");
+            Runs.Change(run.RunId, ResolvedVisit(run.RunId, visits) == null ? "suspended" : "resuming");
             return 0;
         });
 
-    private List<Decision> Questions(string owner, string? id, string? run) =>
+    internal List<Decision> Questions(string owner, string? id, string? run) =>
         writer.Execution.BlockQuestions.Questions(owner, id, run).Select(r => new Decision(
             r.Id,
             r.Run,
@@ -272,4 +273,23 @@ public sealed partial class RunStore
             Question = r.Title,
             Choices = JsonSerializer.Deserialize<string[]>(r.Options),
         }).ToList();
+
+    string? IBlockState.SessionBoundary(string run, string block, string? winner) =>
+        Sessions.SessionBoundary(run, block, winner);
+
+    void IBlockState.RouteInput(
+        string run,
+        string source,
+        string target,
+        string value,
+        string[]? grants,
+        bool persistValue) => Tools.RouteInput(run, source, target, value, grants, persistValue);
+
+    void IBlockState.RecordOperationalResult(
+        string run,
+        string visit,
+        UnsuccessfulCase resultCase,
+        bool produced,
+        OperationalOrigin origin) =>
+        Records.RecordOperationalResult(run, visit, resultCase, produced, origin);
 }

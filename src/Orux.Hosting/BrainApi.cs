@@ -5,7 +5,7 @@ using Orux.Workflows;
 
 namespace Orux.Hosting;
 
-internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
+internal sealed partial class BrainApi(SqliteDatabase store, WorkflowLibrary library)
 {
     internal async Task<object> Request(string method, JsonElement data, string? grant)
     {
@@ -15,17 +15,17 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
         {
             case "brain/profiles":
                 Fields.Object(data);
-                return store.Profiles();
+                return store.Brain.Profiles();
             case "brain/profile":
                 Fields.Object(data, "profile");
-                store.ChangeProfile(Required(data, "profile", 16));
+                store.Brain.ChangeProfile(Required(data, "profile", 16));
                 break;
             case "brain/permit":
                 Fields.Object(data, "workflow", "version", "environment", "enabled", "expiresAt");
-                return store.PermitTask(data);
+                return store.Calls.PermitTask(data);
             case "brain/permits":
                 Fields.Object(data, "offset");
-                return store.PermittedTasks(Fields.Number(data, "offset", 0));
+                return store.Calls.PermittedTasks(Fields.Number(data, "offset", 0));
             case "brain/status":
                 Fields.Object(data);
                 break;
@@ -36,20 +36,20 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
                 return await PreviewTemplate(data);
             case "brain/authority":
                 Fields.Object(data, "version", "grantId");
-                return store.BindProcedures(
+                return store.Learning.BindProcedures(
                     Required(data, "version", 100),
                     Fields.Text(data, "grantId", 128));
             case "brain/activate":
                 Fields.Object(data, "workflow", "version");
-                store.ActivateBrain(Required(data, "workflow", 64), Required(data, "version", 100));
+                store.Brain.ActivateBrain(Required(data, "workflow", 64), Required(data, "version", 100));
                 break;
             case "brain/disable":
                 Fields.Object(data);
-                store.DisableBrain();
+                store.Brain.DisableBrain();
                 break;
             case "brain/restore":
                 Fields.Object(data, "target");
-                store.RestoreBrain(Required(data, "target", 16));
+                store.Brain.RestoreBrain(Required(data, "target", 16));
                 break;
             case "brain/send":
                 return Present(Send(data, grant), grant);
@@ -58,7 +58,7 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
             default:
                 return await DiscoveryManagement(method, data);
         }
-        return store.BrainStatus();
+        return store.Brain.BrainStatus();
     }
 
     private async Task<object> DiscoveryManagement(string method, JsonElement data)
@@ -67,47 +67,47 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
         {
             case "brain/sources":
                 Fields.Object(data);
-                return store.References();
+                return store.Learning.References();
             case "brain/source":
                 Fields.Object(data, "id", "revision", "enabled");
                 if (!data.TryGetProperty("enabled", out JsonElement enabled)
                     || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     throw new ApiError(422, "invalid_reference");
-                return store.ApproveReference(
+                return store.Learning.ApproveReference(
                     Fields.Key(Required(data, "id", 128)),
                     Fields.Number(data, "revision", 0),
                     enabled.GetBoolean());
             case "brain/discovery":
                 Fields.Object(data, "offset");
-                return store.DiscoveryStatus(Fields.Number(data, "offset", 0));
+                return store.Discovery.DiscoveryStatus(Fields.Number(data, "offset", 0));
             case "brain/discovery-install":
                 return await InstallDiscovery(data);
             case "brain/discovery-activate":
                 Fields.Object(data, "workflow", "version", "hourly");
-                return store.InstallDiscovery(
+                return store.Discovery.InstallDiscovery(
                     Required(data, "workflow", 64),
                     Required(data, "version", 100),
                     Fields.Number(data, "hourly", -1));
             case "brain/discovery-control":
                 Fields.Object(data, "action", "id", "hourly");
-                return store.ControlDiscovery(
+                return store.Discovery.ControlDiscovery(
                     Required(data, "action", 16),
                     Fields.Text(data, "id", 64),
                     Fields.Number(data, "hourly", -1));
             case "brain/budget":
                 Fields.Object(data);
-                return store.WeeklyUsage();
+                return store.Budget.WeeklyUsage();
             case "brain/charges":
                 Fields.Object(data, "cursor");
-                return store.Charges(Fields.Text(data, "cursor", 64));
+                return store.Budget.Charges(Fields.Text(data, "cursor", 64));
             case "brain/verify-usage":
                 Fields.Object(data, "attempt", "input", "output");
-                return store.VerifyUsage(
+                return store.Budget.VerifyUsage(
                     Required(data, "attempt", 64),
                     Fields.Number(data, "input", -1),
                     Fields.Number(data, "output", -1));
             case "brain/resources":
-                return store.BrainResources(data);
+                return store.Brain.BrainResources(data);
             default:
                 return Contexts(method, data);
         }
@@ -119,7 +119,7 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
         {
             case "brain/relationship-history":
                 Fields.Object(data, "newer", "older", "before");
-                return store.RelationshipHistory(
+                return store.Memory.RelationshipHistory(
                     Fields.Key(Required(data, "newer", 128)),
                     Fields.Key(Required(data, "older", 128)),
                     Fields.Number(data, "before", long.MaxValue));
@@ -128,30 +128,30 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
                 if (!data.TryGetProperty("active", out JsonElement active)
                     || active.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     throw new ApiError(422, "invalid_relationship");
-                return store.Associate(
+                return store.Memory.Associate(
                     Fields.Key(Required(data, "newer", 128)),
                     Fields.Key(Required(data, "older", 128)),
                     Required(data, "kind", 32),
                     active.GetBoolean());
             case "brain/contexts":
                 Fields.Object(data, "offset", "limit");
-                return store.WorkingContexts(
+                return store.Attention.WorkingContexts(
                     Fields.Number(data, "offset", 0),
                     Fields.Number(data, "limit", 64));
             case "brain/limits":
                 Fields.Object(data, "contexts", "detailBytes");
-                return store.LimitAttention(
+                return store.Attention.LimitAttention(
                     Fields.Number(data, "contexts", -1),
                     Fields.Number(data, "detailBytes", -1));
             case "brain/focus":
                 Fields.Object(data, "conversationId", "contextId", "objective");
-                return store.FocusConversation(
+                return store.Attention.FocusConversation(
                     Fields.Key(Required(data, "conversationId", 128)),
                     Fields.Key(Required(data, "contextId", 128)),
                     Required(data, "objective", 256));
             case "brain/context-history":
                 Fields.Object(data, "contextId", "after", "archive");
-                return store.ContextHistory(
+                return store.Attention.ContextHistory(
                     Fields.Key(Required(data, "contextId", 128)),
                     Fields.Number(data, "after", 0),
                     IncludeArchive(data));
@@ -159,7 +159,7 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
                 return ReplaceContext(data);
             case "brain/compact":
                 Fields.Object(data, "contextId", "expectedRevision");
-                return store.CompactFocus(
+                return store.Attention.CompactFocus(
                     Fields.Key(Required(data, "contextId", 128)),
                     Fields.Number(data, "expectedRevision", -1));
             default:
@@ -183,7 +183,7 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
             || events.ValueKind != JsonValueKind.Array || events.GetArrayLength() > 32
             || events.EnumerateArray().Any(e => e.ValueKind != JsonValueKind.String))
             throw new ApiError(422, "invalid_checkpoint");
-        return store.ReviewFocus(
+        return store.Attention.ReviewFocus(
             new(
                 Fields.Key(Required(data, "contextId", 128)),
                 Fields.Number(data, "expectedRevision", -1),
@@ -198,47 +198,47 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
         {
             case "brain/consolidate":
                 Fields.Object(data, "topic", "events");
-                return store.Consolidate(BeliefTopic(data), data);
+                return store.Learning.Consolidate(BeliefTopic(data), data);
             case "brain/review-belief":
                 Fields.Object(data, "topic", "id", "decision");
-                return store.ReviewBelief(
+                return store.Learning.ReviewBelief(
                     BeliefTopic(data),
                     Fields.Key(Required(data, "id", 32)),
                     Required(data, "decision", 16));
             case "brain/beliefs":
                 Fields.Object(data, "topic", "offset");
-                return store.Beliefs(BeliefTopic(data), Fields.Number(data, "offset", 0));
+                return store.Learning.Beliefs(BeliefTopic(data), Fields.Number(data, "offset", 0));
             case "brain/reconcile":
                 Fields.Object(data, "runId");
-                return store.SubscribeWorkflow(Fields.Key(Required(data, "runId", 128)), null);
+                return store.Calls.SubscribeWorkflow(Fields.Key(Required(data, "runId", 128)), null);
             case "brain/subscribe":
                 Fields.Object(data, "runId", "conversationId");
-                return store.SubscribeWorkflow(
+                return store.Calls.SubscribeWorkflow(
                     Fields.Key(Required(data, "runId", 128)),
                     Fields.Key(Required(data, "conversationId", 128)));
             case "brain/subscriptions":
                 Fields.Object(data, "conversationId");
-                return store.WorkflowSubscriptions(
+                return store.Calls.WorkflowSubscriptions(
                     Fields.Key(Required(data, "conversationId", 128)));
             case "brain/promises":
                 Fields.Object(data, "id", "offset");
-                return store.Records.List(
+                return store.Documents.Records.List(
                     new(Protocol.Owner),
                     new(Fields.Number(data, "offset", 0), Fields.Text(data, "id", 128)));
             case "brain/promise":
                 Fields.Object(data, "id", "promise", "sourceEventId");
                 if (!data.TryGetProperty("promise", out JsonElement proposal))
                     throw new ApiError(422, "invalid_promise");
-                return store.RecordPromise(
+                return store.Brain.RecordPromise(
                     PromiseId(data),
                     BrainPromise.Read(proposal),
                     Fields.Text(data, "sourceEventId", 128));
             case "brain/evaluate":
                 Fields.Object(data, "id", "outcome");
-                return store.EvaluatePromise(PromiseId(data), Required(data, "outcome", 16));
+                return store.Brain.EvaluatePromise(PromiseId(data), Required(data, "outcome", 16));
             case "brain/release":
                 Fields.Object(data, "id");
-                return store.ReleasePromise(PromiseId(data));
+                return store.Brain.ReleasePromise(PromiseId(data));
             default:
                 throw new ApiError(404, "method_not_found");
         }
@@ -270,7 +270,7 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
         string thread = Fields.Key(Required(data, "conversationId", 128));
         string? id = Fields.Text(data, "eventId", 128);
         string? key = id == null ? null : Prefix(grant) + Fields.Key(id);
-        return store.BrainHistory(Prefix(grant) + thread, key).Select(r => Present(r, grant));
+        return store.Brain.BrainHistory(Prefix(grant) + thread, key).Select(r => Present(r, grant));
     }
 
     private static string Prefix(string? grant) => grant == null ? "" : $"@{grant} ";
@@ -295,7 +295,7 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
                 throw new ApiError(422, "invalid_remember");
             remember = save.GetBoolean();
         }
-        return store.ReceiveBrainMessage(
+        return store.Brain.ReceiveBrainMessage(
             new(
                 Prefix(grant) + Fields.Key(Required(data, "eventId", 128)),
                 Prefix(grant) + Fields.Key(Required(data, "conversationId", 128)),
@@ -334,7 +334,7 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
             "discovery",
             "template");
         string profile = Fields.Text(data, "profile", 16) ?? "none";
-        store.RequireProfile(profile);
+        store.Brain.RequireProfile(profile);
         long history = Fields.Number(data, "historyLimit", 6);
         long recall = Fields.Number(data, "recallLimit", 3);
         if (history > int.MaxValue || recall > 8)
@@ -354,7 +354,7 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
         })
             if (field != null)
                 store.Catalog.Secrets.Reject(field);
-        if (store.BrainInstalled())
+        if (store.Brain.BrainInstalled())
             throw new ApiError(409, "brain_already_configured");
         string? template = Fields.Text(data, "template", 16);
         bool learn = SetupDiscovery(data);
@@ -371,7 +371,7 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
         (string Workflow, string Version)? discovery = learn ? await PrepareDiscovery(settings)
             : null;
         string version = await PublishCoordinator(id, design);
-        store.ConfigureBrain(settings, id, version, profile, discovery);
+        store.Brain.ConfigureBrain(settings, id, version, profile, discovery);
     }
 
     private static bool SetupDiscovery(JsonElement data)
@@ -385,7 +385,7 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
 
     private Task<string> PublishCoordinator(string id, JsonElement design)
     {
-        WorkflowDraft? draft = store.ReserveBrainSetup(id, design);
+        WorkflowDraft? draft = store.Brain.ReserveBrainSetup(id, design);
         return draft?.Basis is { } version
             ? Task.FromResult(version)
             : library.InstallTemplate(id, design, draft, discardOnFailure: true);

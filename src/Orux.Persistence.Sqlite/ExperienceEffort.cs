@@ -1,12 +1,15 @@
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.DiscoveryCommands;
+using static Orux.Persistence.Sqlite.MemoryQueries;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class EffortQueries
 {
     // Follow only the selected event's execution trees. A retry, review or investigation
     // may still be running. The post-failure count is a subset, not an additional charge.
-    private sealed record Effort
+    internal sealed record Effort
     {
         [System.Text.Json.Serialization.JsonIgnore]
         public bool WorkComplete { get; init; }
@@ -24,7 +27,7 @@ public sealed partial class RunStore
         public long Stimuli { get; init; }
     }
 
-    private Effort ExperienceEffort(string? origin, string? task = null) =>
+    internal Effort ExperienceEffort(string? origin, string? task = null) =>
         writer.Task.TaskEvents.ExperienceEffort(origin, ReviewPrefix, ReconsiderPrefix, task)
             .Select(row => new Effort
             {
@@ -52,7 +55,7 @@ public sealed partial class RunStore
             if (item.RunId is not string run || !CanCompareEffort(item))
                 return [];
             string? profile = IsDiscovery(item.EventId)
-                ? OriginProfile(run) : CommandProfile(run) ?? "none";
+                ? Memory.OriginProfile(run) : Brain.CommandProfile(run) ?? "none";
             return writer.Document.MemoryPresentations.ProcedureEffort(
                        run,
                        ProcedureMemory,
@@ -68,7 +71,7 @@ public sealed partial class RunStore
         }
     }
 
-    private bool CanCompareEffort(BrainReceipt item) =>
+    internal bool CanCompareEffort(BrainReceipt item) =>
         (IsOperatorEvent(item.EventId) || IsDiscovery(item.EventId))
             && writer.Brain.BrainInbox.ReadCanCompareEffort(item.RunId, item.EventId) != null;
 }

@@ -1,11 +1,12 @@
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class BlockCommands
 {
-    private void InitializeWorkflows()
+    internal void InitializeWorkflows()
     {
         writer.Execute(
             """
@@ -118,7 +119,7 @@ public sealed partial class RunStore
         CapturedEvidence evidence,
         string resultCase)
     {
-        long? payload = EvidencePayload(visit, evidence.Body);
+        long? payload = Records.EvidencePayload(visit, evidence.Body);
         return writer.Execution.OccurrenceEvidence.InsertWriteEvidence(
                    visit,
                    direction,
@@ -150,8 +151,8 @@ public sealed partial class RunStore
                     if (route.To == "$finish")
                         SetReplyCore(run, visit, row.Outcome);
                     else
-                        RouteGrants(run, row.Id, route.To!, route.Grants);
-                    RecordOccurrenceSemantics(run, visit, "block.routed", new { exit = route.Id });
+                        Tools.RouteGrants(run, row.Id, route.To!, route.Grants);
+                    Records.RecordOccurrenceSemantics(run, visit, "block.routed", new { exit = route.Id });
                 }
                 writer.Changed(run);
                 return 0;
@@ -172,7 +173,7 @@ public sealed partial class RunStore
                 "invalid_evidence_reference");
         lock (writer.Sync)
         {
-            ActivityOccurrence observed = Occurrence(owner, run, occurrence);
+            ActivityOccurrence observed = Records.Occurrence(owner, run, occurrence);
             JsonElement? contract = EvidenceContract(run, observed, direction, port);
             return writer.Execution.OccurrenceEvidence.EvidenceValue(
                        occurrence,
@@ -201,8 +202,8 @@ public sealed partial class RunStore
     public void ExpireEvidence(string owner, string run) => writer.Write(
         () =>
     {
-        Run execution = Get(owner, run);
-        if (execution.State is not ("completed" or "failed" or "cancelled") || Ambiguous(run))
+        Run execution = Runs.Get(owner, run);
+        if (execution.State is not ("completed" or "failed" or "cancelled") || Runs.Ambiguous(run))
             throw new ApiError(409, "execution_evidence_protected");
         writer.Execution.OccurrenceEvidence.UpdateExpireEvidence(run);
         writer.Dispatch.LocalCalls.UpdateExpireEvidence(run);

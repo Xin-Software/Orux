@@ -4,18 +4,8 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
-    : IDisposable,
-        IRunAdmission,
-        IBrainGuidance,
-        ISessionStore,
-        IExecutionRecords,
-        IHumanInteractions,
-        IRunDispatch,
-        IDiscoveryDispatch,
-        IBlockState,
-        IResourceUse,
-        IToolOperations
+/// <summary>Owns one SQLite connection and composes the handlers that share its transactions.</summary>
+public sealed partial class SqliteDatabase : IDisposable
 {
     private readonly SqliteConnection db;
     private readonly RunServices services;
@@ -28,10 +18,9 @@ public sealed partial class RunStore
     public IResourceAccounting Accounting => accounting;
     /// <summary>Gets the workflow definition store.</summary>
     public IWorkflowDefinitions Definitions { get; }
-    private readonly Lock wakeLock = new();
-    private bool disposed;
-    private readonly SemaphoreSlim wake = new(0, 8);
-    private const int SupportedSchema = 13;
+    /// <summary>Gets the checkpoint contract for workflow extensions.</summary>
+    public ICheckpoints Checkpoints => Blocks;
+    internal const int SupportedSchema = 13;
 
     /// <summary>Gets the catalog of workflow resources.</summary>
     public Catalog Catalog { get; }
@@ -40,7 +29,7 @@ public sealed partial class RunStore
     public ExecutionLimits Limits { get; }
 
     /// <summary>Opens and initializes the SQLite run store.</summary>
-    public RunStore(
+    public SqliteDatabase(
         string path,
         ExecutionLimits? limits = null,
         int databaseMiB = 512,
@@ -61,19 +50,200 @@ public sealed partial class RunStore
                 "Application database limit must be 1 to 16384 MiB");
         db.Open();
         // A native cancellation turn must not decide uncertainty while a live
-        // operation is still closing pipes and recording its services.Settlement.
+        // operation is still closing pipes and recording its settlement.
         db.CreateFunction<string, bool>("orux_active_operation", Active.HasOperation);
         writer = new(db, Catalog);
         checkouts = new(writer);
-        services = new(this);
         accounting = new(
             writer,
             Limits,
-            InvocationPolicyCurrent,
+            run => ResolveCalls().InvocationPolicyCurrent(run),
             Catalog,
             captureEvidence,
             clock ?? TimeProvider.System);
-        Definitions = new SqliteWorkflowDefinitions(writer, CheckPublication, CommitProcedure);
+        Definitions = new SqliteWorkflowDefinitions(
+            writer,
+            (publication, file) => ResolveLearning().CheckPublication(publication, file),
+            file => ResolveLearning().CommitProcedure(file));
+        Conversation = new(writer, Catalog);
+        // Cross-domain calls start after composition. Never open a second connection.
+        Budget = new(
+            writer,
+            Catalog,
+            Limits,
+            accounting);
+        Access = new(
+            writer,
+            ResolveBrain,
+            Catalog,
+            ResolveTools);
+        Documents = new(
+            writer,
+            Access,
+            ResolveBrain,
+            Catalog);
+        Sessions = new(
+            writer,
+            Active,
+            ResolveBlocks,
+            ResolveBrain,
+            ResolveCalls,
+            Catalog,
+            ResolveRuns,
+            ResolveTools,
+            checkouts);
+        Tools = new(
+            writer,
+            Access,
+            ResolveBrain,
+            Budget,
+            ResolveCalls,
+            Catalog,
+            Documents,
+            ResolveLearning,
+            Limits,
+            ResolveRuns,
+            Sessions,
+            captureEvidence,
+            checkouts,
+            ResolveServices);
+        Blocks = new(
+            writer,
+            Active,
+            ResolveCalls,
+            Catalog,
+            ResolveRecords,
+            ResolveRuns,
+            Sessions,
+            Tools,
+            captureEvidence);
+        Records = new(
+            writer,
+            Blocks,
+            ResolveCalls,
+            Catalog,
+            Limits,
+            ResolveRuns,
+            accounting);
+        Events = new(
+            writer,
+            ResolveRuns);
+        Calls = new(
+            writer,
+            Access,
+            ResolveAttention,
+            Blocks,
+            ResolveBrain,
+            Budget,
+            Catalog,
+            ResolveLearning,
+            Limits,
+            ResolveRuns,
+            Sessions,
+            Tools,
+            accounting,
+            checkouts,
+            ResolveServices);
+        Runs = new(
+            writer,
+            Access,
+            Active,
+            Blocks,
+            ResolveBrain,
+            Budget,
+            Calls,
+            Catalog,
+            ResolveDiscovery,
+            ResolveEffort,
+            Events,
+            Limits,
+            Records,
+            Sessions,
+            Tools,
+            accounting,
+            checkouts,
+            ResolveServices);
+        Effort = new(
+            writer,
+            ResolveBrain,
+            Calls,
+            Catalog,
+            ResolveDiscovery,
+            Documents,
+            ResolveLearning,
+            Limits,
+            ResolveMemory,
+            accounting);
+        Memory = new(
+            writer,
+            Access,
+            ResolveBrain,
+            Catalog,
+            ResolveDiscovery,
+            Documents,
+            Effort,
+            ResolveLearning);
+        Attention = new(
+            writer,
+            ResolveBrain,
+            Catalog,
+            Conversation,
+            ResolveDiscovery,
+            ResolveLearning,
+            Limits,
+            Memory);
+        Discovery = new(
+            writer,
+            Attention,
+            ResolveBrain,
+            Budget,
+            Catalog,
+            Conversation,
+            Documents,
+            Effort,
+            ResolveLearning,
+            Memory,
+            Runs,
+            Sessions,
+            accounting);
+        Learning = new(
+            writer,
+            Access,
+            Attention,
+            ResolveBrain,
+            Calls,
+            Catalog,
+            Definitions,
+            Discovery,
+            Documents,
+            Effort,
+            Memory,
+            Records,
+            Runs,
+            captureEvidence,
+            ResolveServices);
+        Brain = new(
+            writer,
+            Access,
+            Attention,
+            Budget,
+            Calls,
+            Catalog,
+            Conversation,
+            Definitions,
+            Discovery,
+            Documents,
+            Effort,
+            Learning,
+            Limits,
+            Memory,
+            Records,
+            Runs,
+            Sessions,
+            Tools,
+            accounting,
+            ResolveServices);
+        services = new(this);
         ConfigureStorage(databaseMiB);
         int schema;
         try
@@ -183,27 +353,26 @@ public sealed partial class RunStore
             "CREATE TABLE IF NOT EXISTS tool_approvals(visit TEXT PRIMARY KEY REFERENCES "
                 + "block_questions(id),digest TEXT NOT NULL,call TEXT UNIQUE REFERENCES "
                 + "local_calls(id))");
-        InitializeInvocations();
+        Calls.InitializeInvocations();
         writer.Grant.Initialize();
         writer.Memory.Initialize();
-        InitializeBrain();
-        InitializeAttention();
-        InitializeDialogueSearch();
-        Conversation = new(writer, Catalog);
+        Brain.InitializeBrain();
+        Attention.InitializeAttention();
+        Attention.InitializeDialogueSearch();
         Conversation.Initialize();
-        InitializeLearning();
+        Learning.InitializeLearning();
         writer.Document.Initialize();
-        InitializeReferences();
-        InitializeMemoryGraph();
-        InitializeWorkflows();
+        Learning.InitializeReferences();
+        Memory.InitializeMemoryGraph();
+        Blocks.InitializeWorkflows();
         if (schema is 0 or SupportedSchema)
-            InitializeEvidencePayloads(schema);
+            Records.InitializeEvidencePayloads(schema);
         accounting.InitializeUsage();
-        InitializeCheckouts();
+        Tools.InitializeCheckouts();
         writer.Checkpoint.Initialize();
         if (Catalog.Access.RefreshEnvironments != null)
-            writer.Write(RecoverEnvironments);
-        Active.CancellationSettled += Wake;
+            writer.Write(Access.RecoverEnvironments);
+        Active.CancellationSettled += Runs.Wake;
     }
 
     internal static bool IntegrityCheck(SqliteConnection connection) =>
@@ -241,13 +410,9 @@ public sealed partial class RunStore
     /// <summary>Releases the database connection and dispatch signal.</summary>
     public void Dispose()
     {
-        Active.CancellationSettled -= Wake;
+        Active.CancellationSettled -= Runs.Wake;
         db.Dispose();
-        lock (wakeLock)
-        {
-            disposed = true;
-            wake.Dispose();
-        }
+        Runs.Stop();
     }
     private void ConfigureStorage(int databaseMiB)
     {

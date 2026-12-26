@@ -12,13 +12,13 @@ public sealed class ExecutionRecordTests : IDisposable
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory();
     /// <inheritdoc />
     public void Dispose() => directory.Delete(true);
-    private RunStore Store(bool capture = true) => new(
+    private SqliteDatabase Store(bool capture = true) => new(
         Path.Combine(directory.FullName, "records.db"),
         captureEvidence: capture);
-    private static string Admit(RunStore store, string key = "key")
+    private static string Admit(SqliteDatabase store, string key = "key")
     {
-        Run run = store.Admit("owner", new("echo", "orux-echo-v1", "hello", key, null, key));
-        store.Next();
+        Run run = store.Runs.Admit("owner", new("echo", "orux-echo-v1", "hello", key, null, key));
+        store.Runs.Next();
         return run.RunId;
     }
 
@@ -26,12 +26,12 @@ public sealed class ExecutionRecordTests : IDisposable
     [Fact]
     public void ResumeUpdatesOneOccurrenceWithoutClaimingSuccessfulSubstantiveExecution()
     {
-        using RunStore store = Store();
+        using SqliteDatabase store = Store();
         string run = Admit(store);
-        store.RecordActivity(run, "activity", "occurrence", "activity.started");
-        store.RecordActivity(run, "activity", "occurrence", "activity.waiting", 2);
-        store.RecordActivity(run, "activity", "occurrence", "activity.started");
-        store.RecordOperationalResult(
+        store.Records.RecordActivity(run, "activity", "occurrence", "activity.started");
+        store.Records.RecordActivity(run, "activity", "occurrence", "activity.waiting", 2);
+        store.Records.RecordActivity(run, "activity", "occurrence", "activity.started");
+        store.Records.RecordOperationalResult(
             run,
             "occurrence",
             UnsuccessfulCase.Failure,
@@ -41,14 +41,14 @@ public sealed class ExecutionRecordTests : IDisposable
             "Safe",
             null,
             new(run, "origin")));
-        store.BlockEvent(
+        store.Blocks.BlockEvent(
             run,
             "activity",
             "occurrence",
             "block.routed",
             new { exit = "operational" });
-        store.RecordActivity(run, "activity", "occurrence", "activity.operational_failure", 3);
-        ActivityOccurrence record = Assert.Single(store.Occurrences("owner", run).Items);
+        store.Records.RecordActivity(run, "activity", "occurrence", "activity.operational_failure", 3);
+        ActivityOccurrence record = Assert.Single(store.Records.Occurrences("owner", run).Items);
         Assert.Equal("completed", record.Status);
         Assert.Equal("failure", record.ResultCase);
         Assert.Equal("propagated", record.Behavior);
@@ -63,41 +63,41 @@ public sealed class ExecutionRecordTests : IDisposable
     [Fact]
     public void OccurrenceQueriesAreBoundedAndOwnerScoped()
     {
-        using RunStore store = Store();
+        using SqliteDatabase store = Store();
         string run = Admit(store);
         for (int i = 0;
 i < 4;
 i++)
-            store.RecordActivity(
+            store.Records.RecordActivity(
                         run,
                         "activity",
                         "visit-" + i,
                         "activity.started");
-        RecordPage<ActivityOccurrence> page = store.Occurrences("owner", run, limit: 2);
+        RecordPage<ActivityOccurrence> page = store.Records.Occurrences("owner", run, limit: 2);
         Assert.Equal(2, page.Items.Count);
-        RecordPage<ActivityOccurrence> last = store.Occurrences("owner", run, page.NextCursor, 2);
+        RecordPage<ActivityOccurrence> last = store.Records.Occurrences("owner", run, page.NextCursor, 2);
         Assert.Null(last.NextCursor);
         Assert.Equal(4, page.Items.Concat(last.Items).Select(x => x.Id).Distinct().Count());
-        Assert.Throws<ApiError>(() => store.Occurrences("stranger", run));
-        Assert.Throws<ApiError>(() => store.Occurrence("stranger", run, "visit-0"));
-        Assert.Throws<ApiError>(() => store.Occurrences("owner", run, "unrelated"));
-        Assert.Throws<ApiError>(() => store.Occurrences("owner", run, limit: 101));
+        Assert.Throws<ApiError>(() => store.Records.Occurrences("stranger", run));
+        Assert.Throws<ApiError>(() => store.Records.Occurrence("stranger", run, "visit-0"));
+        Assert.Throws<ApiError>(() => store.Records.Occurrences("owner", run, "unrelated"));
+        Assert.Throws<ApiError>(() => store.Records.Occurrences("owner", run, limit: 101));
     }
 
     /// <summary>Verifies that a dispatched operation remains unsettled until completion.</summary>
     [Fact]
     public void DispatchedOperationIsUnsettledUntilItsOutcomeIsKnown()
     {
-        using RunStore store = Store(false);
+        using SqliteDatabase store = Store(false);
         string run = Admit(store);
-        string call = store.BeginLocalCall(run, "fixture");
-        store.LocalIntent(run, call);
-        ToolInvocationRecord active = Assert.Single(store.ToolInvocations("owner", run).Items);
+        string call = store.Tools.BeginLocalCall(run, "fixture");
+        store.Tools.LocalIntent(run, call);
+        ToolInvocationRecord active = Assert.Single(store.Records.ToolInvocations("owner", run).Items);
         Assert.True(active.Dispatched);
         Assert.False(active.Settled);
         Assert.False(active.Uncertain);
-        store.EndLocalCall(run, call, false);
-        ToolInvocationRecord uncertain = Assert.Single(store.ToolInvocations("owner", run).Items);
+        store.Tools.EndLocalCall(run, call, false);
+        ToolInvocationRecord uncertain = Assert.Single(store.Records.ToolInvocations("owner", run).Items);
         Assert.True(uncertain.Uncertain);
         Assert.Null(uncertain.SettledAt);
         Assert.False(uncertain.Settled);
@@ -107,12 +107,12 @@ i++)
     [Fact]
     public void EvidenceDistinguishesNullMissingRedactionAndDisabledCapture()
     {
-        using (RunStore store = Store())
+        using (SqliteDatabase store = Store())
         {
             string run = Admit(store);
-            store.RecordActivity(run, "activity", "occurrence", "activity.started");
-            store.VisitOutput("occurrence", "null");
-            ValueEvidence value = store.EvidenceValue(
+            store.Records.RecordActivity(run, "activity", "occurrence", "activity.started");
+            store.Blocks.VisitOutput("occurrence", "null");
+            ValueEvidence value = store.Blocks.EvidenceValue(
                 "owner",
                 run,
                 "occurrence",
@@ -122,33 +122,33 @@ i++)
             Assert.Equal(JsonValueKind.Null, value.Value!.Value.ValueKind);
             Assert.Equal(
                 "unavailable",
-                store.EvidenceValue("owner", run, "occurrence", "input", "input").Availability);
+                store.Blocks.EvidenceValue("owner", run, "occurrence", "input", "input").Availability);
             store.Catalog.Secrets.Register("private-key");
-            store.VisitInput("occurrence", "input", "\"private-key\"");
+            store.Blocks.VisitInput("occurrence", "input", "\"private-key\"");
             Assert.Equal(
                 "redacted",
-                store.EvidenceValue("owner", run, "occurrence", "input", "input").Availability);
+                store.Blocks.EvidenceValue("owner", run, "occurrence", "input", "input").Availability);
         }
-        using RunStore without = Store(false);
+        using SqliteDatabase without = Store(false);
         string next = Admit(without, "other");
-        without.RecordActivity(next, "activity", "other", "activity.started");
-        without.VisitOutput("other", "false");
+        without.Records.RecordActivity(next, "activity", "other", "activity.started");
+        without.Blocks.VisitOutput("other", "false");
         Assert.Equal(
             "notCaptured",
-            without.EvidenceValue("owner", next, "other", "output", "result").Availability);
-        Assert.Null(without.EvidenceValue("owner", next, "other", "output", "result").Value);
-        Assert.Throws<ApiError>(() => without.ExpireEvidence("owner", next));
+            without.Blocks.EvidenceValue("owner", next, "other", "output", "result").Availability);
+        Assert.Null(without.Blocks.EvidenceValue("owner", next, "other", "output", "result").Value);
+        Assert.Throws<ApiError>(() => without.Blocks.ExpireEvidence("owner", next));
     }
     /// <summary>Tracks declaration and identity changes without capture of prompt text.</summary>
     [Fact]
     public void PrefixChangesIncludeRemovedToolsAndRevisedSchemas()
     {
-        using RunStore store = Store(false);
+        using SqliteDatabase store = Store(false);
         string run = Admit(store);
         void Record(params PromptPart[] parts)
         {
             string id = store.Accounting.Reserve(run, 20, 10, prompt: parts);
-            Assert.True(store.Settle(run, id, 10, 5));
+            Assert.True(store.Records.Settle(run, id, 10, 5));
         }
 
         var first = new PromptPart("system", "Review");
@@ -158,7 +158,7 @@ i++)
         Record(tool, revised);
         Record(tool with { Data = JsonSerializer.SerializeToElement(2) }, revised);
         Record(revised);
-        IReadOnlyList<ModelInvocationRecord> rows = store.ModelInvocations("owner", run).Items;
+        IReadOnlyList<ModelInvocationRecord> rows = store.Records.ModelInvocations("owner", run).Items;
         Assert.Null(rows[0].PrefixComparison);
         Assert.Equal("identity", rows[1].PrefixComparison?.FirstChange);
         Assert.True(rows[1].PrefixComparison?.CommonBytes > 0);
@@ -171,7 +171,7 @@ i++)
     [Fact]
     public void ModelEvidenceIsBoundedRedactedAndIndependentOfAccounting()
     {
-        using RunStore store = Store();
+        using SqliteDatabase store = Store();
         string run = Admit(store);
         store.Catalog.Secrets.Register("secret-with-\"-quote");
         string attempt = store.Accounting.Reserve(
@@ -181,27 +181,27 @@ i++)
             prompt: [new("user", "secret-with-\"-quote")]);
         Assert.Equal(
             "redacted",
-            store.ModelEvidence("owner", run, attempt, "request").Availability);
+            store.Records.ModelEvidence("owner", run, attempt, "request").Availability);
         store.Accounting.RecordModelResponse(
             run,
             attempt,
             [new(
             "assistant",
             new string('x', 70000))]);
-        ModelValueEvidence response = store.ModelEvidence("owner", run, attempt, "response");
+        ModelValueEvidence response = store.Records.ModelEvidence("owner", run, attempt, "response");
         Assert.Equal("truncated", response.Availability);
         Assert.Null(response.Value);
-        Assert.Equal(1, store.GetUsage("owner", run).Unsettled);
-        Assert.Throws<ApiError>(() => store.ModelEvidence("other", run, attempt, "response"));
-        Assert.True(store.Settle(run, attempt, 10, 5));
-        store.Observe(
-            store.Get("owner", run),
+        Assert.Equal(1, store.Records.GetUsage("owner", run).Unsettled);
+        Assert.Throws<ApiError>(() => store.Records.ModelEvidence("other", run, attempt, "response"));
+        Assert.True(store.Records.Settle(run, attempt, 10, 5));
+        store.Runs.Observe(
+            store.Runs.Get("owner", run),
             "completed",
             JsonSerializer.SerializeToElement("done"));
-        store.ExpireEvidence("owner", run);
-        Assert.Equal("expired", store.ModelEvidence("owner", run, attempt, "request").Availability);
-        Assert.Equal(10, store.GetUsage("owner", run).ReportedInput);
-        Assert.Equal("settled", Assert.Single(store.ModelInvocations("owner", run).Items).Status);
+        store.Blocks.ExpireEvidence("owner", run);
+        Assert.Equal("expired", store.Records.ModelEvidence("owner", run, attempt, "request").Availability);
+        Assert.Equal(10, store.Records.GetUsage("owner", run).ReportedInput);
+        Assert.Equal("settled", Assert.Single(store.Records.ModelInvocations("owner", run).Items).Status);
     }
 
     /// <summary>Verifies record change scoping and persistence.</summary>
@@ -210,32 +210,32 @@ i++)
     {
         string run;
         long revision;
-        using (RunStore store = Store())
+        using (SqliteDatabase store = Store())
         {
             run = Admit(store);
-            revision = store.RecordChange("owner", run).Revision;
-            store.RecordActivity(run, "activity", "occurrence", "activity.started");
-            Assert.Equal(revision + 1, store.RecordChange("owner", run).Revision);
-            Assert.Throws<ApiError>(() => store.RecordChange("other", run));
+            revision = store.Records.RecordChange("owner", run).Revision;
+            store.Records.RecordActivity(run, "activity", "occurrence", "activity.started");
+            Assert.Equal(revision + 1, store.Records.RecordChange("owner", run).Revision);
+            Assert.Throws<ApiError>(() => store.Records.RecordChange("other", run));
         }
-        using RunStore reopened = Store();
-        Assert.True(reopened.RecordChange("owner", run).Revision >= revision + 1);
-        Assert.Single(reopened.Occurrences("owner", run).Items);
+        using SqliteDatabase reopened = Store();
+        Assert.True(reopened.Records.RecordChange("owner", run).Revision >= revision + 1);
+        Assert.Single(reopened.Records.Occurrences("owner", run).Items);
     }
 
     /// <summary>Verifies that escaped secrets are redacted before evidence is stored.</summary>
     [Fact]
     public void ActivityEvidenceRedactsEscapedSecretsBeforeStorage()
     {
-        using RunStore store = Store();
+        using SqliteDatabase store = Store();
         string run = Admit(store);
-        store.RecordActivity(run, "activity", "occurrence", "activity.started");
+        store.Records.RecordActivity(run, "activity", "occurrence", "activity.started");
         store.Catalog.Secrets.Register("quote-\"-secret");
-        store.VisitOutput(
+        store.Blocks.VisitOutput(
             "occurrence",
             JsonSerializer.Serialize(
             new { content = "quote-\"-secret", valid = false }));
-        ValueEvidence evidence = store.EvidenceValue(
+        ValueEvidence evidence = store.Blocks.EvidenceValue(
             "owner",
             run,
             "occurrence",
@@ -250,23 +250,23 @@ i++)
     [Fact]
     public void ToolAdmissionCapturesItsOwningModelAttemptWithoutPromptEvidence()
     {
-        using RunStore store = Store(false);
+        using SqliteDatabase store = Store(false);
         string run = Admit(store);
-        store.RecordActivity(run, "agent", "owner-occurrence", "activity.started");
+        store.Records.RecordActivity(run, "agent", "owner-occurrence", "activity.started");
         store.Catalog.CurrentBlock.Value = (run, "agent", "owner-occurrence");
         try
         {
             string attempt = store.Accounting.Reserve(run, 20, 10);
-            store.Settle(run, attempt, 10, 5);
-            string call = store.BeginLocalCall(run, "fixture");
-            store.EndLocalCall(run, call, true);
-            ToolInvocationRecord record = Assert.Single(store.ToolInvocations("owner", run).Items);
+            store.Records.Settle(run, attempt, 10, 5);
+            string call = store.Tools.BeginLocalCall(run, "fixture");
+            store.Tools.EndLocalCall(run, call, true);
+            ToolInvocationRecord record = Assert.Single(store.Records.ToolInvocations("owner", run).Items);
             Assert.Equal(attempt, record.ModelInvocationId);
             Assert.Equal("owner-occurrence", record.OccurrenceId);
-            Assert.Equal("notCaptured", store.ToolEvidence("owner", run, call).Availability);
+            Assert.Equal("notCaptured", store.Records.ToolEvidence("owner", run, call).Availability);
             Assert.Equal(
                 "notCaptured",
-                store.ModelEvidence("owner", run, attempt, "request").Availability);
+                store.Records.ModelEvidence("owner", run, attempt, "request").Availability);
         }
         finally
         {
@@ -298,60 +298,60 @@ i++)
         string body = JsonSerializer.Serialize(text);
         string first;
         string second;
-        using (RunStore store = Store())
+        using (SqliteDatabase store = Store())
         {
             first = Admit(store);
-            store.RecordActivity(first, "activity", "one", "activity.started");
-            store.RecordActivity(first, "activity", "two", "activity.started");
-            store.VisitInput("one", "input", body);
-            store.VisitOutput("two", body);
+            store.Records.RecordActivity(first, "activity", "one", "activity.started");
+            store.Records.RecordActivity(first, "activity", "two", "activity.started");
+            store.Blocks.VisitInput("one", "input", body);
+            store.Blocks.VisitOutput("two", body);
             using SqliteConnection db = OpenRecords();
             Assert.Equal(1, PayloadCount(db));
-            store.VisitInput("one", "input", "1");
+            store.Blocks.VisitInput("one", "input", "1");
             Assert.Equal(1, PayloadCount(db));
-            store.VisitOutput("two", "2");
+            store.Blocks.VisitOutput("two", "2");
             Assert.Equal(0, PayloadCount(db));
-            store.VisitOutput("two", body);
-            store.Observe(
-                store.Get("owner", first),
+            store.Blocks.VisitOutput("two", body);
+            store.Runs.Observe(
+                store.Runs.Get("owner", first),
                 "completed",
                 JsonSerializer.SerializeToElement(2));
             second = Admit(store, "second");
-            store.RecordActivity(second, "activity", "other", "activity.started");
-            store.VisitOutput("other", body);
+            store.Records.RecordActivity(second, "activity", "other", "activity.started");
+            store.Blocks.VisitOutput("other", body);
             Assert.Equal(2, PayloadCount(db));
         }
-        using RunStore reopened = Store();
+        using SqliteDatabase reopened = Store();
         using SqliteConnection check = OpenRecords();
-        reopened.ExpireEvidence("owner", first);
+        reopened.Blocks.ExpireEvidence("owner", first);
         Assert.Equal(1, PayloadCount(check));
-        ValueEvidence expired = reopened.EvidenceValue("owner", first, "two", "output", "result");
+        ValueEvidence expired = reopened.Blocks.EvidenceValue("owner", first, "two", "output", "result");
         Assert.Equal("expired", expired.Availability);
         Assert.Null(expired.Value);
-        ValueEvidence live = reopened.EvidenceValue("owner", second, "other", "output", "result");
+        ValueEvidence live = reopened.Blocks.EvidenceValue("owner", second, "other", "output", "result");
         Assert.Equal(text, live.Value!.Value.GetString());
         Assert.Throws<ApiError>(
-            () => reopened.EvidenceValue("owner", first, "other", "output", "result"));
+            () => reopened.Blocks.EvidenceValue("owner", first, "other", "output", "result"));
     }
 
     /// <summary>Redaction and capture limits apply before sharing a payload.</summary>
     [Fact]
     public void PayloadSharingUsesCapturedBytesOnly()
     {
-        using RunStore store = Store();
+        using SqliteDatabase store = Store();
         using SqliteConnection db = OpenRecords();
         string run = Admit(store);
-        store.RecordActivity(run, "activity", "visit", "activity.started");
-        store.VisitOutput("visit", JsonSerializer.Serialize(new string('x', 1021)));
+        store.Records.RecordActivity(run, "activity", "visit", "activity.started");
+        store.Blocks.VisitOutput("visit", JsonSerializer.Serialize(new string('x', 1021)));
         Assert.Equal(0, PayloadCount(db));
-        store.VisitOutput("visit", JsonSerializer.Serialize(new string('x', 1022)));
+        store.Blocks.VisitOutput("visit", JsonSerializer.Serialize(new string('x', 1022)));
         Assert.Equal(1, PayloadCount(db));
-        store.VisitOutput("visit", JsonSerializer.Serialize(new string('x', 70000)));
+        store.Blocks.VisitOutput("visit", JsonSerializer.Serialize(new string('x', 70000)));
         Assert.Equal(0, PayloadCount(db));
         store.Catalog.Secrets.Register("private-key");
         string json = JsonSerializer.Serialize(new string('x', 4096) + "private-key");
-        store.VisitOutput("visit", json);
-        ValueEvidence value = store.EvidenceValue("owner", run, "visit", "output", "result");
+        store.Blocks.VisitOutput("visit", json);
+        ValueEvidence value = store.Blocks.EvidenceValue("owner", run, "visit", "output", "result");
         Assert.Equal("redacted", value.Availability);
         Assert.DoesNotContain("private-key", value.Value!.Value.GetRawText());
         using SqliteCommand command = db.CreateCommand();
@@ -364,11 +364,11 @@ i++)
     public void InlineEvidenceSurvivesUpgrade()
     {
         string run;
-        using (RunStore store = Store())
+        using (SqliteDatabase store = Store())
         {
             run = Admit(store);
-            store.RecordActivity(run, "activity", "legacy", "activity.started");
-            store.VisitOutput("legacy", "42");
+            store.Records.RecordActivity(run, "activity", "legacy", "activity.started");
+            store.Blocks.VisitOutput("legacy", "42");
         }
         using (SqliteConnection db = OpenRecords())
         {
@@ -383,10 +383,10 @@ i++)
                 """;
             command.ExecuteNonQuery();
         }
-        using RunStore upgraded = Store();
-        ValueEvidence value = upgraded.EvidenceValue("owner", run, "legacy", "output", "result");
+        using SqliteDatabase upgraded = Store();
+        ValueEvidence value = upgraded.Blocks.EvidenceValue("owner", run, "legacy", "output", "result");
         Assert.Equal(42, value.Value!.Value.GetInt32());
-        upgraded.VisitOutput("legacy", JsonSerializer.Serialize(new string('x', 2048)));
+        upgraded.Blocks.VisitOutput("legacy", JsonSerializer.Serialize(new string('x', 2048)));
         using SqliteConnection check = OpenRecords();
         Assert.Equal(1, PayloadCount(check));
     }

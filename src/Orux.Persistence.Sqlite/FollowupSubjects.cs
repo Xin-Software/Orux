@@ -1,12 +1,13 @@
 using System.Text.Json;
+using static Orux.Persistence.Sqlite.BrainOperations;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class AttentionCommands
 {
-    private const string WorkflowPrefix = " workflow ";
+    internal const string WorkflowPrefix = " workflow ";
 
-    private sealed record Subject(
+    internal sealed record Subject(
         string EventId,
         string RunId,
         string? ContextId,
@@ -14,10 +15,10 @@ public sealed partial class RunStore
         bool Archived);
 
     // Capture the accepted action. A deferred activation can select another subject later.
-    private void CaptureSubject(string work, string run) =>
+    internal void CaptureSubject(string work, string run) =>
         writer.Conversation.FollowupSubjects.InsertCaptureSubject(work, run);
 
-    private static string? WorkKey(string eventId, string message)
+    internal static string? WorkKey(string eventId, string message)
     {
         if (IsReview(eventId))
             return ReviewPrefix + ReviewId(eventId);
@@ -27,7 +28,7 @@ public sealed partial class RunStore
         return WorkflowPrefix + data.RootElement.GetProperty("runId").GetString();
     }
 
-    private Subject? Origin(string? key, string thread)
+    internal Subject? Origin(string? key, string thread)
     {
         if (key == null)
             return null;

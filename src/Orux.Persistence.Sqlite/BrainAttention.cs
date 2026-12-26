@@ -1,9 +1,11 @@
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class AttentionCommands
 {
     internal sealed record AttentionLimit(long Contexts, long DetailBytes);
     private sealed record Episode(string EventId, string Message, string Reply);
@@ -22,7 +24,7 @@ public sealed partial class RunStore
         List<AccessPoint> Accesses,
         List<string> Responsibilities);
 
-    private void InitializeAttention()
+    internal void InitializeAttention()
     {
         writer.Execute(
             """
@@ -194,7 +196,7 @@ public sealed partial class RunStore
                 throw new ApiError(422, "invalid_attention_limit");
             writer.Conversation.AttentionLimits.UpdateLimitAttention(contexts, bytes);
             FitAttention(null);
-            CapacityChanged();
+            Brain.CapacityChanged();
             return LimitsForAttention();
         });
 
@@ -209,7 +211,7 @@ public sealed partial class RunStore
             });
     }
 
-    private void PinFocus(string eventId, string thread, string message)
+    internal void PinFocus(string eventId, string thread, string message)
     {
         if (WorkKey(eventId, message) is string key)
         {
@@ -236,7 +238,7 @@ public sealed partial class RunStore
         writer.Write(() => PinSelection(item, id, objective));
     }
 
-    private bool PinSelection(BrainReceipt item, string id, string? objective)
+    internal bool PinSelection(BrainReceipt item, string id, string? objective)
     {
         Fields.Key(id);
         Catalog.Secrets.Reject(id);
@@ -283,7 +285,7 @@ public sealed partial class RunStore
         return new { id, objective, cue, turns = RecentTurns(history) };
     }
 
-    private static T[] RecentTurns<T>(IEnumerable<T> history)
+    internal static T[] RecentTurns<T>(IEnumerable<T> history)
     {
         int budget = Math.Min(Capacity.Current.ValueBytes, Capacity.Current.RequestBytes) / 3;
         return history.TakeWhile(
@@ -292,7 +294,7 @@ public sealed partial class RunStore
                      turn).Length) >= 0).Reverse().ToArray();
     }
 
-    private void RecordEpisode(BrainReceipt item, string reply, bool emergency)
+    internal void RecordEpisode(BrainReceipt item, string reply, bool emergency)
     {
         if (!HasSubject(item.EventId))
             return;
@@ -355,8 +357,8 @@ public sealed partial class RunStore
     private void StoreRepresentation(string id, string level, string summary)
     {
         writer.Conversation.WorkingMemory.UpdateStoreRepresentation(id, level, summary);
-        OfferReduction(id);
-        CapacityChanged();
+        Discovery.OfferReduction(id);
+        Brain.CapacityChanged();
         if (level == "retired")
             writer.Conversation.FocusEpisodes.UpdateStoreRepresentation(id);
     }

@@ -1,10 +1,14 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.DiscoveryCommands;
+using static Orux.Persistence.Sqlite.EffortQueries;
+using static Orux.Persistence.Sqlite.LearningCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class MemoryQueries
 {
     internal sealed record Reminder(string Id, long Revision, string Scope, string Cue)
     {
@@ -36,7 +40,7 @@ public sealed partial class RunStore
         {
             if (available <= 0 || item.RunId == null || string.IsNullOrWhiteSpace(situation))
                 return [];
-            (BrainReceipt current, BrainSettings settings, bool external) = Activation(item.RunId);
+            (BrainReceipt current, BrainSettings settings, bool external) = Brain.Activation(item.RunId);
             if (external || current.EventId != item.EventId || settings.RecallLimit <= 0)
                 return [];
             if (!IsOperatorEvent(item.EventId) && !IsDiscovery(item.EventId))
@@ -45,13 +49,13 @@ public sealed partial class RunStore
             if (words.Length == 0 || writer.Document.MemoryTerms.ReadReminders() == null)
                 return [];
             string profile = IsDiscovery(item.EventId)
-                ? OriginProfile(item.RunId) : CommandProfile(item.RunId) ?? "none";
+                ? OriginProfile(item.RunId) : Brain.CommandProfile(item.RunId) ?? "none";
             int allowance = Math.Min(EvidenceBudget / 8, 1024);
             List<Reminder> matches = Associated(words, profile, item.RunId);
             if (matches.Count == 0)
                 return [];
             string? origin = IsDiscovery(item.EventId)
-                ? DiscoveryOrigin(item.EventId) : item.EventId;
+                ? Discovery.DiscoveryOrigin(item.EventId) : item.EventId;
             return writer.Write(
                 () => Present(
                     matches,
@@ -59,12 +63,12 @@ public sealed partial class RunStore
                     settings.RecallLimit,
                     allowance,
                     available,
-                    cue => CitedHistory(cue, origin, profile)));
+                    cue => Effort.CitedHistory(cue, origin, profile)));
         }
     }
 
     // Discovery uses the environment of the original event, never its own command authority.
-    private string OriginProfile(string run) =>
+    internal string OriginProfile(string run) =>
         writer.Discovery.DiscoveryItems.ReadOriginProfile(run) as string ?? "none";
 
     private List<Reminder> Associated(string[] words, string profile, string run) =>

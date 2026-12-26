@@ -1,6 +1,7 @@
+using static Orux.Persistence.Sqlite.MemoryQueries;
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class EffortQueries
 {
     // A source event can contain several commands. Never infer use from a presentation.
     internal sealed record ExperienceSummary(
@@ -42,7 +43,7 @@ public sealed partial class RunStore
         return Math.Round(Math.Sqrt(squares / (values.Length - 1)) / mean, 4);
     }
 
-    private ExperienceSummary? CitedHistory(Reminder cue, string? origin, string profile)
+    internal ExperienceSummary? CitedHistory(Reminder cue, string? origin, string profile)
     {
         return SummariseExperience(
             writer.Document.LearnedDocuments.CitedHistory(cue.Id, cue.Revision, origin, profile)

@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class GrantCommands
 {
     internal void RefreshEnvironments() =>
         Catalog.Access.RefreshEnvironments?.Invoke(PublishEnvironments);
@@ -21,7 +21,7 @@ public sealed partial class RunStore
         }
     }
 
-    private int RecoverEnvironments()
+    internal int RecoverEnvironments()
     {
         writer.Execute(
             "CREATE TABLE IF NOT EXISTS execution_catalog("

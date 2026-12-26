@@ -2,9 +2,9 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class BrainOperations
 {
-    private int BindForecast(string run, string? key, string? child, string? call = null) =>
+    internal int BindForecast(string run, string? key, string? child, string? call = null) =>
         writer.Promise.ForecastLinks.UpdateBindForecast(run, key, child, call);
 
     internal object Predict(ActivityCaller caller, PredictAction command) =>

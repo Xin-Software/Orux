@@ -16,13 +16,13 @@ internal sealed class SessionCrash(string point) : IOruxModule
         Catalog catalog,
         string stateDirectory,
         IConfiguration config) => services.AddHostedService(sp =>
-             new Probe(sp.GetRequiredService<RunStore>(), point));
+             new Probe(sp.GetRequiredService<SqliteDatabase>(), point));
 
     public void RegisterActivities(ActivityRegistry registry)
     {
     }
 
-    private sealed class Probe(RunStore store, string point) : IHostedService
+    private sealed class Probe(SqliteDatabase store, string point) : IHostedService
     {
         private static void Crash()
         {
@@ -33,8 +33,8 @@ internal sealed class SessionCrash(string point) : IOruxModule
         public Task StartAsync(CancellationToken cancellationToken)
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-            var db = (SqliteConnection)typeof(RunStore).GetField("db", flags)!.GetValue(store)!;
-            object writer = typeof(RunStore).GetField("writer", flags)!.GetValue(store)!;
+            var db = (SqliteConnection)typeof(SqliteDatabase).GetField("db", flags)!.GetValue(store)!;
+            object writer = typeof(SqliteDatabase).GetField("writer", flags)!.GetValue(store)!;
             Action<Action> after = writer
                 .GetType()
                 .GetMethod("AfterCommit", flags)!

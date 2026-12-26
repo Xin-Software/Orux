@@ -32,7 +32,7 @@ internal sealed partial class DocumentRequests
         {
             DocumentDefinition definition = Definition(request);
             CheckType(definition.Name);
-            return db.PersonalDefinition(item, receipt, definition);
+            return db.Learning.PersonalDefinition(item, receipt, definition);
         }
         Discovery change;
         try
@@ -46,18 +46,18 @@ internal sealed partial class DocumentRequests
         }
         try
         {
-            return db.PersonalChange(item, receipt, change, embeddings.Model);
+            return db.Learning.PersonalChange(item, receipt, change, embeddings.Model);
         }
         catch (ApiError e) when (e.Message == "document_conflict" && change.Id != null)
         {
-            return db.LearningConflict(item, change.Id);
+            return db.Learning.LearningConflict(item, change.Id);
         }
     }
 
     private static void CheckType(string name)
     {
-        if (name is RunStore.FindingType or RunStore.KnowledgeType
-            or RunStore.ProcedureMemory or RunStore.MemoryCue)
+        if (name is LearningCommands.FindingType or LearningCommands.KnowledgeType
+            or MemoryQueries.ProcedureMemory or MemoryQueries.MemoryCue)
             throw new ApiError(403, "protected_definition");
     }
 
@@ -66,7 +66,7 @@ internal sealed partial class DocumentRequests
         if (method == "encode" && request.TryGetProperty("payload", out _))
         {
             Discovery custom = request.Deserialize<Discovery>(Options)!;
-            if (custom.Name is not (RunStore.ProcedureMemory or RunStore.MemoryCue))
+            if (custom.Name is not (MemoryQueries.ProcedureMemory or MemoryQueries.MemoryCue))
                 CheckType(custom.Name);
             if (custom.Definition != null)
                 throw new ApiError(422, "define_separately");
@@ -82,7 +82,7 @@ internal sealed partial class DocumentRequests
         JsonElement payload = JsonSerializer.SerializeToElement(
             new { finding = value.Finding, scope = value.Scope, uncertainty = value.Uncertainty });
         return new(
-            method == "remember" ? RunStore.FindingType : RunStore.KnowledgeType,
+            method == "remember" ? LearningCommands.FindingType : LearningCommands.KnowledgeType,
             1,
             payload,
             Id: value.Id,

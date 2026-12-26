@@ -2,9 +2,9 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class ToolCommands
 {
-    private void InitializeCheckouts() =>
+    internal void InitializeCheckouts() =>
         writer.Write(
             () =>
         {
@@ -23,7 +23,7 @@ public sealed partial class RunStore
                     local_calls(id),environment TEXT,workspace TEXT,access TEXT,exit_code
                     INTEGER,error TEXT);
                 """);
-            InitializeContexts();
+            Sessions.InitializeContexts();
             foreach (
                 string root in writer.Session.Checkouts.InitializeCheckouts()
             )
@@ -32,16 +32,16 @@ public sealed partial class RunStore
         });
 
     // Part of Next's write transaction. No partial checkout survives a conflict.
-    private void Acquire(string run, bool dispatch = true)
+    internal void Acquire(string run, bool dispatch = true)
     {
-        string root = TraceParent(run).Root;
+        string root = Calls.TraceParent(run).Root;
         if (dispatch)
             writer.Execution.Runs.ClearQuiet(run);
         if (checkouts.Acquire(root))
         {
-            AcquireContext(root);
-            foreach (string child in OutstandingDelegates(root))
-                AcquireContext(child);
+            Sessions.AcquireContext(root);
+            foreach (string child in Sessions.OutstandingDelegates(root))
+                Sessions.AcquireContext(child);
         }
     }
 
@@ -51,10 +51,10 @@ public sealed partial class RunStore
             return true;
         if (member.State is "queued" or "cancelling")
             return true;
-        return member.State == "suspended" && !member.Quiet || Ambiguous(member.Id);
+        return member.State == "suspended" && !member.Quiet || Runs.Ambiguous(member.Id);
     }
 
-    private List<(string Id, string State, bool Quiet, bool Busy)> CheckoutTree(string root) =>
+    internal List<(string Id, string State, bool Quiet, bool Busy)> CheckoutTree(string root) =>
         writer.Execution.Runs.CheckoutTree(root).Select(r =>
             (
                 Id: r.Id,
@@ -62,7 +62,7 @@ public sealed partial class RunStore
                 Quiet: r.Quiet,
                 Busy: r.Busy)).ToList();
 
-    private void ReleaseIfIdle(string root)
+    internal void ReleaseIfIdle(string root)
     {
         if (!checkouts.Held(root))
             return;
@@ -70,20 +70,20 @@ public sealed partial class RunStore
         if (tree.Any(HoldsCheckout))
             return;
         if (tree.Single(m => m.Id == root).State is "completed" or "suspended")
-            PublishContext(root);
-        foreach (string child in OutstandingDelegates(root))
+            Sessions.PublishContext(root);
+        foreach (string child in Sessions.OutstandingDelegates(root))
             if (tree.Single(m => m.Id == child).State == "suspended")
-                PublishContext(child);
+                Sessions.PublishContext(child);
         ReleaseCheckout(root);
         if (tree.Single(m => m.Id == root).State is "completed" or "failed" or "cancelled")
-            RetireContexts(root);
+            Sessions.RetireContexts(root);
     }
 
-    private void ReleaseCheckout(string root)
+    internal void ReleaseCheckout(string root)
     {
         checkouts.Release(root);
         writer.Changed(root);
-        writer.AfterCommit(Wake);
+        writer.AfterCommit(Runs.Wake);
     }
 
     /// <summary>Records the process outcome for a local call.</summary>
@@ -175,15 +175,15 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            string root = TraceParent(run).Root;
+            string root = Calls.TraceParent(run).Root;
             (string Session, string Id, string Revision) row =
-                writer.Execution.Runs.ResolveEnvironment(SessionRun(run))
+                writer.Execution.Runs.ResolveEnvironment(Sessions.SessionRun(run))
                     .Select(r => (Session: r.Session, Id: r.Environment, Revision: r.Revision))
                         .SingleOrDefault();
             if (row.Id == null || checkouts.Status(root) is not { Held: true } status)
                 throw new InvalidOperationException("environment_checkout_required");
             if (row.Id is ":host" or ":sandbox")
-                return ProfileAccess(run, row, status, record);
+                return Brain.ProfileAccess(run, row, status, record);
             Resource? resource = Catalog.Access.Find("environment", row.Id);
             if (
                 resource?.Revision != row.Revision
@@ -200,9 +200,9 @@ public sealed partial class RunStore
                 row.Id,
                 row.Revision,
                 policy.Workspace,
-                write && !DelegatedReadOnly(run),
+                write && !Sessions.DelegatedReadOnly(run),
                 status.PotentiallyModified,
-                WorkspaceDirectory(run))
+                Sessions.WorkspaceDirectory(run))
             {
                 Network = policy.Network,
             };

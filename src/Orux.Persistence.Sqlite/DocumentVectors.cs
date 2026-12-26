@@ -9,7 +9,7 @@ internal sealed record EmbeddingJob(
     string Model,
     string Input);
 
-public sealed partial class RunStore
+internal sealed partial class DocumentQueries
 {
     internal EmbeddingJob? NextEmbedding(string owner, string model)
     {

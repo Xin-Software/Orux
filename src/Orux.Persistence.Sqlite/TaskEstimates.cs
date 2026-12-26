@@ -1,13 +1,14 @@
 using System.Text.Json.Nodes;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class EffortQueries
 {
     // Membership applies to the whole stimulus, including work before the first estimate.
     // Only one objective owns its cost. A conversation and a subject may span many tasks.
-    private void InitializeTasks() => writer.Execute(
+    internal void InitializeTasks() => writer.Execute(
         """
         CREATE TABLE IF NOT EXISTS task_events(
             event TEXT PRIMARY KEY REFERENCES brain_inbox(event),task TEXT NOT NULL);

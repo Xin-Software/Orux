@@ -1,4 +1,6 @@
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -39,11 +41,11 @@ internal sealed partial class SqliteAccounting
     };
 }
 
-public sealed partial class RunStore
+internal sealed partial class BudgetQueries
 {
     internal const string HeldReason = "operating_allowance_exhausted";
 
-    private void RefreshStimuli(BrainConfig config)
+    internal void RefreshStimuli(BrainConfig config)
     {
         if (writer.Brain.BrainInbox.ReadRefreshStimuliState() == null)
             return;
@@ -54,7 +56,7 @@ public sealed partial class RunStore
     }
 
     // Check active duplicates per authenticated grant before consuming its input allowance.
-    private void CheckSource(BrainMessage message, string grant)
+    internal void CheckSource(BrainMessage message, string grant)
     {
         if (writer.Brain.BrainInbox.ReadCheckSourceThread(message.ConversationId, message.Text)
             != null)
@@ -63,7 +65,7 @@ public sealed partial class RunStore
             throw new ApiError(429, "integration_backpressure");
     }
 
-    private bool ReleaseExecution(Run run)
+    internal bool ReleaseExecution(Run run)
     {
         if (run.State != "queued")
             return true;
@@ -79,13 +81,13 @@ public sealed partial class RunStore
     }
 
     // Persist initial holds before the execution can age in an offline queue.
-    private void QueueObjective(Run run)
+    internal void QueueObjective(Run run)
     {
         if (!accounting.OpenForNewWork() && NeedsInference(run.WorkflowVersion, []))
             writer.Usage.OperatingHolds.InsertQueueObjective(run.RunId);
     }
 
-    private bool NeedsInference(string revision, HashSet<string> visited)
+    internal bool NeedsInference(string revision, HashSet<string> visited)
     {
         if (!visited.Add(revision))
             return false;

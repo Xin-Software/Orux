@@ -1,8 +1,10 @@
 using Orux.Core;
+using static Orux.Persistence.Sqlite.DiscoveryCommands;
+using static Orux.Persistence.Sqlite.MemoryQueries;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class EffortQueries
 {
     private sealed record PriorWork(string Event, string Text);
 
@@ -26,19 +28,19 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            if (!CanCompareEffort(item) || RequireBrain().Settings.RecallLimit <= 0)
+            if (!CanCompareEffort(item) || Brain.RequireBrain().Settings.RecallLimit <= 0)
                 return null;
-            if (compact && Activation(item.RunId!).Item3)
+            if (compact && Brain.Activation(item.RunId!).Item3)
                 return null;
             HashSet<string> terms = EffortTerms(query);
             if (terms.Count == 0)
                 return null;
             bool discovery = IsDiscovery(item.EventId);
-            string? origin = discovery ? DiscoveryOrigin(item.EventId) : item.EventId;
+            string? origin = discovery ? Discovery.DiscoveryOrigin(item.EventId) : item.EventId;
             if (origin == null)
                 return null;
             string profile = discovery
-                ? OriginProfile(item.RunId!) : CommandProfile(item.RunId!) ?? "none";
+                ? Memory.OriginProfile(item.RunId!) : Brain.CommandProfile(item.RunId!) ?? "none";
             Effort[] samples = RecentWork(origin, profile)
                 .Select(w => new { w.Event, Score = Similarity(terms, w.Text, search) })
                 .Where(w => w.Score > 0)
@@ -57,7 +59,7 @@ public sealed partial class RunStore
         writer.Brain.BrainInbox.RecentWork(current, profile)
             .Select(r => new PriorWork(r.Event, r.Message)).ToList();
 
-    private static readonly HashSet<string> EffortStopWords =
+    internal static readonly HashSet<string> EffortStopWords =
         ["the", "and", "for", "with", "this", "please"];
 
     private static HashSet<string> EffortTerms(string text) => Words(text)

@@ -1,9 +1,10 @@
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class SessionCommands
 {
     /// <summary>Creates a session with optional workspace and environment grants.</summary>
     public RunSession CreateSession(
@@ -14,7 +15,7 @@ public sealed partial class RunStore
         string? environmentId = null) => writer.Write(() =>
              NewSession(owner, workflow, draftVersion, workspaceId, environmentId));
 
-    private RunSession NewSession(
+    internal RunSession NewSession(
         string owner,
         string workflow,
         string? draftVersion,
@@ -39,23 +40,23 @@ public sealed partial class RunStore
             return Session(owner, id) with { BlockingRunId = BlockingRun(owner, id) };
     }
 
-    private string? BlockingRun(string owner, string session) =>
+    internal string? BlockingRun(string owner, string session) =>
         writer.Session.Checkouts.ReadBlockingRun(owner, session) as string;
 
     /// <summary>Releases an uncertain execution without replaying or settling it.</summary>
     public Run ContinueSession(string owner, string session, string run) => writer.Write(
         () => ReleaseBlocker(owner, session, run));
 
-    private Run ReleaseBlocker(string owner, string session, string run)
+    internal Run ReleaseBlocker(string owner, string session, string run)
     {
         if (BlockingRun(owner, session) != run)
             throw new ApiError(409, "session_blocker_changed");
-        if (CheckoutTree(run).Any(
+        if (Tools.CheckoutTree(run).Any(
             member => member.Busy || !IsTerminal(member.State) || Active.HasOperation(member.Id)))
             throw new ApiError(409, "execution_still_active");
-        ReleaseCheckout(run);
+        Tools.ReleaseCheckout(run);
         RetireContexts(run);
-        return Get(owner, run);
+        return Runs.Get(owner, run);
     }
 
     /// <summary>Updates the title or archived status of a session.</summary>
@@ -131,7 +132,7 @@ public sealed partial class RunStore
     {
                 "agent",
                 writer.Execution.Runs.GetWorkflowById(run),
-                BlockVersion(run),
+                Blocks.BlockVersion(run),
                 activity,
     });
 

@@ -1,8 +1,9 @@
 using Orux.Core;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class EventCommands
 {
     /// <summary>Resolves the remote identifier of an eligible suspended run.</summary>
     public string ExternalInputTarget(string run, string revision)

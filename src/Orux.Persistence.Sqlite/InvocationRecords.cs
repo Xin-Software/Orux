@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class ExecutionQueries
 {
     /// <summary>Pages through recorded model calls for the run.</summary>
     public RecordPage<ModelInvocationRecord> ModelInvocations(
@@ -66,7 +66,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            Get(owner, run);
+            Runs.Get(owner, run);
             if (limit is < 1 or > 100 || after?.Length > 128)
                 throw new ApiError(
                     422,
@@ -100,7 +100,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            Get(owner, run);
+            Runs.Get(owner, run);
             return writer.Dispatch.LocalCalls.ToolEvidence(run, invocation)
                 .Select(r => new ToolValueEvidence(
                     invocation,
@@ -119,7 +119,7 @@ public sealed partial class RunStore
         string? after,
         int limit)
     {
-        Get(owner, run);
+        Runs.Get(owner, run);
         if (limit is < 1 or > 100 || after?.Length > 128)
             throw new ApiError(
                 422,

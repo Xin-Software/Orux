@@ -103,7 +103,7 @@ internal static class ProviderRemoval
                 Pooling = false,
             }.ToString());
         db.Open();
-        RunStore.CheckSchema(db, Protocol.Owner);
+        SqliteDatabase.CheckSchema(db, Protocol.Owner);
         var writer = new SqliteWriteContext(db);
         // Admission takes the same SQLite write reservation before reading the configuration.
         writer.Write(

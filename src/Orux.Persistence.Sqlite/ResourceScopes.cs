@@ -3,13 +3,13 @@ using System.Text.Json;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class ToolCommands
 {
-    private string[]? Scope(string run, string block) =>
+    internal string[]? Scope(string run, string block) =>
         writer.Dispatch.ResourceScopes.ReadScope(run, block)
             is string json ? JsonSerializer.Deserialize<string[]>(json) : null;
 
-    private void SaveScope(string run, string block, IEnumerable<string> keys) =>
+    internal void SaveScope(string run, string block, IEnumerable<string> keys) =>
         writer.Dispatch.ResourceScopes.InsertSaveScope(
             run,
             block,
@@ -24,7 +24,7 @@ public sealed partial class RunStore
                 ?? throw new InvalidOperationException("unknown_run");
             string key = type + "/" + id;
             (string Run, string Block, string Visit)? active = Catalog.CurrentBlock.Value;
-            if (!InvocationPolicyCurrent(run) || !Catalog.Permits(owner, key)
+            if (!Calls.InvocationPolicyCurrent(run) || !Catalog.Permits(owner, key)
                 || ScopeDenies(run, "", key) || ActiveScopeDenies())
                 throw Denied();
             if (type == "provider" && !SnapshotPermits(run, id))
@@ -38,13 +38,13 @@ public sealed partial class RunStore
     private bool ScopeDenies(string run, string block, string key) =>
         Scope(run, block) is { } scope && !scope.Contains(key);
 
-    private bool HasProviderSnapshot(string run) =>
+    internal bool HasProviderSnapshot(string run) =>
         writer.Dispatch.ProviderSnapshots.HasRun(run) != null;
 
     internal const string Unfinished =
         "state IN ('queued','running','resuming','suspended','cancelling')";
 
-    private void SaveProviderSnapshot(string run, string owner)
+    internal void SaveProviderSnapshot(string run, string owner)
     {
         writer.Dispatch.ProviderSnapshots.InsertSaveProviderSnapshot(run);
         foreach (Resource resource in Catalog.Discover(owner).Where(r => r.Type == "provider"))
@@ -61,13 +61,13 @@ public sealed partial class RunStore
         return revision != null && Catalog.Access.Find("provider", provider)?.Revision == revision;
     }
 
-    private bool ProviderSnapshotCurrent(string run) =>
+    internal bool ProviderSnapshotCurrent(string run) =>
         writer.Dispatch.SnapshotProviders.ProviderSnapshotCurrent(run)
             .Select(reader => (Provider: reader.Provider, Revision: reader.Revision)).ToList().All(
                 snapshot => Catalog.Access.Find("provider", snapshot.Provider)?.Revision
                 == snapshot.Revision);
 
-    private void InheritProviderSnapshot(string parent, string child)
+    internal void InheritProviderSnapshot(string parent, string child)
     {
         if (!HasProviderSnapshot(parent))
             throw Denied();
@@ -97,7 +97,7 @@ public sealed partial class RunStore
                        Catalog.Secrets.Redact(value));
         });
 
-    private void RouteGrants(string run, string source, string target, string[]? grants)
+    internal void RouteGrants(string run, string source, string target, string[]? grants)
     {
         // A join can only keep grants available on every contributing leg.
         string[]? inherited = Scope(run, source);

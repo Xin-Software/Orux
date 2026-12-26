@@ -3,9 +3,9 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class ExecutionQueries
 {
-    private void RecordOccurrenceSemantics(string run, string visit, string type, object data)
+    internal void RecordOccurrenceSemantics(string run, string visit, string type, object data)
     {
         JsonElement payload = JsonSerializer.SerializeToElement(
             Catalog.Secrets.Redact(
@@ -120,7 +120,7 @@ public sealed partial class RunStore
                 "invalid_record_page");
         lock (writer.Sync)
         {
-            Get(owner, run);
+            Runs.Get(owner, run);
             long cursor = after == null ? 0L : Convert.ToInt64(
                 writer.Execution.ActivityOccurrences.ReadOccurrences(run, after)
                 ?? throw new ApiError(422, "invalid_record_cursor"));
@@ -137,7 +137,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            Get(owner, run);
+            Runs.Get(owner, run);
             return writer.Execution.ActivityOccurrences.Occurrence(run, id)
                 .Select(ReadOccurrence).SingleOrDefault()
                     ?? throw new ApiError(404, "unknown_occurrence");

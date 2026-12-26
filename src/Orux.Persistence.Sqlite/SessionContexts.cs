@@ -3,11 +3,11 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class SessionCommands
 {
     // Snapshots copy references to immutable revisions. A missing baseline is
     // distinct from a reference to an explicit JSON null.
-    private void InitializeContexts()
+    internal void InitializeContexts()
     {
         writer.Execute(
             """
@@ -39,17 +39,17 @@ public sealed partial class RunStore
 
     // No native continuation can consume a terminal, fully released tree.
     // Persistent contexts and suspended trees are never descendants of a run.
-    private void RetireContexts(string root)
+    internal void RetireContexts(string root)
     {
         writer.Context.RetiredContexts.UpdateRetireContexts(root);
         writer.Execution.MutationReceipts.UpdateRetireContexts();
     }
 
-    private string ContextId(string run, string? block = null)
+    internal string ContextId(string run, string? block = null)
     {
         block ??=
             Catalog.CurrentBlock.Value is { } current && current.Run == run ? current.Block : null;
-        if (Catalog.DesignFor(BlockVersion(run)) is not { } graph)
+        if (Catalog.DesignFor(Blocks.BlockVersion(run)) is not { } graph)
             return run;
         if (block == null)
         {
@@ -70,7 +70,7 @@ public sealed partial class RunStore
         return id;
     }
 
-    private void Derive(string id, string parent, bool refresh = false)
+    internal void Derive(string id, string parent, bool refresh = false)
     {
         if (writer.Context.Contexts.InsertDerive(id, parent) == 0)
         {
@@ -84,7 +84,7 @@ public sealed partial class RunStore
         writer.Context.ContextValues.InsertDerive(id, parent);
     }
 
-    private void AcquireContext(string root)
+    internal void AcquireContext(string root)
     {
         string persistent =
             "session/" + writer.Execution.Runs.GetSessionById(root);
@@ -93,9 +93,9 @@ public sealed partial class RunStore
         Declare(root);
     }
 
-    private void Declare(string run)
+    internal void Declare(string run)
     {
-        if (Catalog.DesignFor(BlockVersion(run))?.Data is not { } data)
+        if (Catalog.DesignFor(Blocks.BlockVersion(run))?.Data is not { } data)
             return;
         foreach (WorkflowVariable? v in data.Variables.Where(v => v.Scope == "session"))
         {
@@ -119,13 +119,13 @@ public sealed partial class RunStore
         }
     }
 
-    private void WriteContext(string context, string name, string schema, string value)
+    internal void WriteContext(string context, string name, string schema, string value)
     {
         writer.Context.Revisions.InsertWriteContext(schema, value);
         writer.Context.ContextValues.InsertWriteContext(context, name);
     }
 
-    private string? ReadContext(string context, string name) =>
+    internal string? ReadContext(string context, string name) =>
         writer.Context.ContextValues.ReadContext(context, name) as string;
 
     // Called inside the same transaction as consumption, convergence or release.
@@ -134,7 +134,7 @@ public sealed partial class RunStore
         if (schema == null || destination.StartsWith("session/", StringComparison.Ordinal)
             || !name.StartsWith("vars.session.", StringComparison.Ordinal))
             return false;
-        WorkflowDesign? graph = Catalog.DesignFor(BlockVersion(destination.Split('/')[0]));
+        WorkflowDesign? graph = Catalog.DesignFor(Blocks.BlockVersion(destination.Split('/')[0]));
         WorkflowVariable? declaration = graph?.Data?.Variables.FirstOrDefault(v => v.Key == name);
         return declaration != null
             && !JsonElement.DeepEquals(
@@ -142,7 +142,7 @@ public sealed partial class RunStore
                 JsonSerializer.Deserialize<JsonElement>(schema));
     }
 
-    private string? MergeContexts(string[] sources, string destination)
+    internal string? MergeContexts(string[] sources, string destination)
     {
         Dictionary<string, (string Source, long Revision)> changes = [];
         string? error = null;
@@ -209,7 +209,7 @@ public sealed partial class RunStore
         }
     }
 
-    private void PublishContext(string root)
+    internal void PublishContext(string root)
     {
         string session = (string)writer.Execution.Runs.GetSessionById(root)!;
         if (writer.Context.Contexts.GetErrorById(root) is string)
@@ -231,7 +231,7 @@ public sealed partial class RunStore
             if (writer.Context.Contexts.HasId(run) == null)
             {
                 if (
-                    writer.Execution.Runs.GetSessionById(TraceParent(run).Root)
+                    writer.Execution.Runs.GetSessionById(Calls.TraceParent(run).Root)
                     is string
                 )
                     throw new InvalidDataException("missing_session_context");
@@ -244,7 +244,7 @@ public sealed partial class RunStore
 
     private string? ReconcileBranches(string run, string block, string? winner)
     {
-        WorkflowDesign graph = Catalog.DesignFor(BlockVersion(run))!;
+        WorkflowDesign graph = Catalog.DesignFor(Blocks.BlockVersion(run))!;
         var flow = ControlFlow.For(graph);
         string enclosing = ContextId(run, block);
         if (flow.Forks.TryGetValue(block, out string[]? arms))

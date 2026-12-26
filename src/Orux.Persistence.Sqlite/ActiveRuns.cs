@@ -3,7 +3,7 @@ using Orux.Core;
 namespace Orux.Persistence.Sqlite;
 
 /// <summary>Persists workflow runs and their execution state in SQLite.</summary>
-public sealed partial class RunStore
+internal sealed partial class RunCommands
 {
     /// <summary>Returns the remaining execution time under the root run's age limit.</summary>
     public TimeSpan RemainingAge(Run run) =>

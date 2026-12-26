@@ -1,6 +1,6 @@
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class BudgetQueries
 {
     // Cursor uses the admission sequence, including across period boundaries.
     internal object Charges(string? cursor)

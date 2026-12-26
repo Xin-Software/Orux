@@ -1,9 +1,12 @@
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.DiscoveryCommands;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class LearningCommands
 {
     // Pin the review policy to the coordinator that created the experiment.
     private bool BackgroundExperiment(string version, string? kind) =>
@@ -12,7 +15,7 @@ public sealed partial class RunStore
                 && row.Configuration?.TryGetValue("method", out JsonElement method) == true
                 && method.GetString() == "orientSubject") == true;
 
-    private bool CanReviewExperiments(BrainRevision revision) =>
+    internal bool CanReviewExperiments(BrainRevision revision) =>
         Catalog.DesignFor(revision.Version)?.Rows.Any(r => r.Kind == "Route experiment") == true;
 
     internal string? ExperimentReference(BrainReceipt item)
@@ -28,10 +31,10 @@ public sealed partial class RunStore
     private void QueueExperiment(string origin, string reference)
     {
         writer.Brain.BrainInbox.UpdateQueueExperiment(reference);
-        OfferDiscovery(new(origin, "prediction", reference));
+        Discovery.OfferDiscovery(new(origin, "prediction", reference));
     }
 
-    private BrainDisposition CheckVerdict(
+    internal BrainDisposition CheckVerdict(
         BrainDisposition decision,
         string reference,
         string output)
@@ -52,7 +55,7 @@ public sealed partial class RunStore
     }
 
     // A manual verdict supersedes queued work. Do not race an admitted review.
-    private void FinishManualExperiment(string id)
+    internal void FinishManualExperiment(string id)
     {
         string first = ReviewPrefix + id;
         string late = ReconsiderPrefix + id;
@@ -61,7 +64,7 @@ public sealed partial class RunStore
         writer.Discovery.DiscoveryItems.UpdateFinishManualExperiment(first, late, Now(), id);
     }
 
-    private void CloseExperiment(string? reference, string state, BrainDisposition? verdict)
+    internal void CloseExperiment(string? reference, string state, BrainDisposition? verdict)
     {
         if (reference == null || state != "done" || verdict == null)
             return;
@@ -76,7 +79,7 @@ public sealed partial class RunStore
             && writer.Promise.BrainPromises.GetEvaluationById(id) is not string)
             services.Commitments.EvaluatePrediction(id, verdict.Evaluation);
         writer.Brain.BrainInbox.UpdateCloseExperiment(reference, verdict.Reply, verdict.Reason);
-        OfferReview(review, verdict);
+        Discovery.OfferReview(review, verdict);
     }
 
     internal object[] ActivePredictions(BrainReceipt item, string? subject)

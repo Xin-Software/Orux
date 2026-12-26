@@ -5,7 +5,7 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class MemoryQueries
 {
     internal void RecordRecall(BrainReceipt item, string result, BrainEvidence[] sources)
     {

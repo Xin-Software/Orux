@@ -1,8 +1,9 @@
 using Orux.Core;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class EventCommands
 {
     /// <summary>Records a callback and makes the delegated run due for dispatch.</summary>
     public void WakeExternal(string id, string run, string digest) => writer.Write(
@@ -44,7 +45,7 @@ public sealed partial class RunStore
             writer.Execution.Inbox.InsertReceiveEvent(id, run, value, digest);
             writer.Changed(run);
             if (state == "suspended")
-                Change(run, "resuming");
+                Runs.Change(run, "resuming");
             return 0;
         });
 

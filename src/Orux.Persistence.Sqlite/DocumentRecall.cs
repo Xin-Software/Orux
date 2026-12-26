@@ -5,7 +5,7 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed record DocumentFilter(string Owner, bool Personal, string? Name = null);
 
-public sealed partial class RunStore
+internal sealed partial class DocumentQueries
 {
     internal IReadOnlyList<StoredDocument> RecallPersonal(string owner, string query, int limit)
     {
@@ -44,7 +44,7 @@ public sealed partial class RunStore
         }
     }
 
-    private long? CurrentDocument(DocumentFilter filter, string id) =>
+    internal long? CurrentDocument(DocumentFilter filter, string id) =>
         (long?)writer.Document.Documents.ReadCurrentDocument(
                                 filter.Owner,
                                 filter.Personal,
@@ -64,9 +64,9 @@ public sealed partial class RunStore
     }
 
     [GeneratedRegex(@"[\p{L}\p{N}]+")]
-    private static partial Regex DocumentWords();
+    internal static partial Regex DocumentWords();
 
-    private List<string> MatchDocuments(
+    internal List<string> MatchDocuments(
         DocumentFilter filter,
         string query,
         out int exact)

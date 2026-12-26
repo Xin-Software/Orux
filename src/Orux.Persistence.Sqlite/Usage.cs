@@ -246,7 +246,7 @@ internal sealed partial class SqliteAccounting(
         if (Limits.Weekly is { } policy)
         {
             if (policy.Operating && !AdmitOperating(run))
-                throw new InvalidOperationException(RunStore.HeldReason);
+                throw new InvalidOperationException(BudgetQueries.HeldReason);
             (period, tariff, output) = Authorize(
                 policy,
                 provider,
@@ -411,7 +411,7 @@ internal sealed partial class SqliteAccounting(
 
 }
 
-public sealed partial class RunStore
+internal sealed partial class ExecutionQueries
 {
     /// <summary>Returns available request or response evidence for a model attempt.</summary>
     public ModelValueEvidence ModelEvidence(
@@ -424,7 +424,7 @@ public sealed partial class RunStore
             throw new ApiError(422, "invalid_evidence_reference");
         lock (writer.Sync)
         {
-            Get(owner, run);
+            Runs.Get(owner, run);
             if (writer.Usage.Attempts.ReadModelEvidence(run, attempt) == null)
                 throw new ApiError(404, "unknown_model_invocation");
             return writer.Usage.ModelEvidence.ModelEvidence(attempt, direction)

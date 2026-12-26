@@ -5,7 +5,7 @@ using Orux.Persistence.Sqlite;
 
 namespace Orux.Hosting;
 
-internal sealed partial class DocumentRequests(RunStore db, DocumentEmbeddings embeddings)
+internal sealed partial class DocumentRequests(SqliteDatabase db, DocumentEmbeddings embeddings)
 {
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -49,16 +49,16 @@ internal sealed partial class DocumentRequests(RunStore db, DocumentEmbeddings e
         {
             return method switch
             {
-                "document/define" => db.DefineDocument(owner, Definition(p)),
+                "document/define" => db.Documents.DefineDocument(owner, Definition(p)),
                 "document/type" => Type(owner, p.Deserialize<TypeRequest>(Options)!),
-                "document/save" or "document/migrate" => db.SaveDocument(
+                "document/save" or "document/migrate" => db.Documents.SaveDocument(
                     owner,
                     p.Deserialize<DocumentEdit>(Options)!,
                     method == "document/migrate",
                     embeddings.Model),
                 "document/read" => Read(owner, p.Deserialize<ReadRequest>(Options)!),
                 "document/forget" => Forget(owner, p.Deserialize<ForgetRequest>(Options)!),
-                "document/recall" => db.RecallPersonal(
+                "document/recall" => db.Documents.RecallPersonal(
                     owner,
                     Query(p.Deserialize<RecallRequest>(Options)!.Query),
                     10),
@@ -96,7 +96,7 @@ internal sealed partial class DocumentRequests(RunStore db, DocumentEmbeddings e
                 ?? throw new ApiError(422, "invalid_learning");
         if (changes.Any(d => d == null))
             throw new ApiError(422, "invalid_learning");
-        return db.CommitLearning(
+        return db.Learning.CommitLearning(
             item,
             changes,
             replacement?.Deserialize<Replacement>(Options),
@@ -147,13 +147,13 @@ internal sealed partial class DocumentRequests(RunStore db, DocumentEmbeddings e
     }
 
     private DocumentDefinition Type(string owner, TypeRequest request) =>
-        db.DocumentType(owner, request.Name, request.Version);
+        db.Documents.DocumentType(owner, request.Name, request.Version);
 
     private StoredDocument Read(string owner, ReadRequest request) =>
-        db.Records.Read(new(owner), new(request.Id, request.Revision));
+        db.Documents.Records.Read(new(owner), new(request.Id, request.Revision));
 
     private bool Forget(string owner, ForgetRequest request) =>
-        db.ForgetDocument(owner, request.Id, request.ExpectedRevision);
+        db.Documents.ForgetDocument(owner, request.Id, request.ExpectedRevision);
 
     internal static string Query(string text)
     {
@@ -170,7 +170,7 @@ internal sealed partial class DocumentRequests(RunStore db, DocumentEmbeddings e
         string query = Query(request.Query);
         float[]? vector = request.Semantic && owner == Protocol.Owner
             ? await embeddings.Embed(query, cancellation) : null;
-        return db.Records.Find(
+        return db.Documents.Records.Find(
             owner,
             new(query, request.Personal, request.Name, embeddings.Model, vector, request.Follow),
             cancellation);

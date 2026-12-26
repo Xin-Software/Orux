@@ -1,10 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.DiscoveryCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class MemoryQueries
 {
     // Preserve the six-column receipt format so pinned workflows and rollback still work.
     private void InitializeRelationshipHistory()
@@ -32,13 +33,13 @@ public sealed partial class RunStore
             """);
     }
 
-    private sealed record LinkAssessment(
+    internal sealed record LinkAssessment(
         long ExpectedRevision,
         int Confidence,
         string Basis,
         string Evidence);
 
-    private LinkAssessment Assessment(JsonObject request, List<LinkTurn> turns)
+    internal LinkAssessment Assessment(JsonObject request, List<LinkTurn> turns)
     {
         if (request["expectedRevision"] is not JsonValue version
             || !version.TryGetValue(out long expected) || expected < 0)
@@ -65,10 +66,10 @@ public sealed partial class RunStore
         return JsonSerializer.Serialize(ids);
     }
 
-    private long LatestReview(long newer, long older) =>
+    internal long LatestReview(long newer, long older) =>
         (long)writer.Relationship.RelationshipReviews.ReadLatestReview(newer, older)!;
 
-    private void SaveAssessment(string item, long a, long b, LinkAssessment assessment) =>
+    internal void SaveAssessment(string item, long a, long b, LinkAssessment assessment) =>
         writer.Relationship.RelationshipReviews.UpdateSaveAssessment(
             item,
             a,
@@ -77,7 +78,7 @@ public sealed partial class RunStore
             assessment.Basis,
             assessment.Evidence);
 
-    private sealed record LinkReview(
+    internal sealed record LinkReview(
         string Newer,
         string Older,
         long Revision,
@@ -87,7 +88,7 @@ public sealed partial class RunStore
         string? Basis,
         string[]? Evidence);
 
-    private List<LinkReview> RecentReviews(LinkTurn newer, LinkTurn older, List<LinkTurn> turns) =>
+    internal List<LinkReview> RecentReviews(LinkTurn newer, LinkTurn older, List<LinkTurn> turns) =>
         ReadReviews(newer, older, id => turns.Exists(t => t.Event == id), long.MaxValue, 3);
 
     internal object RelationshipHistory(string newer, string older, long before)
@@ -145,7 +146,7 @@ r.Evidence is null ? null : JsonSerializer.Deserialize<string[]>(r.Evidence!))).
                 }).ToList();
     }
 
-    private long? ReplayLink(
+    internal long? ReplayLink(
         string item,
         long newer,
         long older,

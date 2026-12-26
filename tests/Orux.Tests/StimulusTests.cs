@@ -40,9 +40,9 @@ public sealed class StimulusTests : IDisposable
         return new(id, "work", "build", "running", null, null, null, []);
     }
 
-    private void Assess(RunStore store, string id, string key, string priority = "normal")
+    private void Assess(SqliteDatabase store, string id, string key, string priority = "normal")
     {
-        store.RequestInterest(
+        store.Discovery.RequestInterest(
             Start(id),
             new()
             {
@@ -57,20 +57,20 @@ public sealed class StimulusTests : IDisposable
     [Fact]
     public void CheckpointCannotHoldAnAdmittedStimulus()
     {
-        using (RunStore initial = new(Path))
+        using (SqliteDatabase initial = new(Path))
         {
             Start("task");
             Query(
                 """
                 UPDATE brain_inbox SET state='queued',attempts=1,reason=$value;
                 """,
-                RunStore.HeldReason);
+                BudgetQueries.HeldReason);
         }
-        using RunStore reopened = new(Path);
-        Assert.Equal("task", Query(RunStore.NextQueuedEvent));
-        Assert.Equal(RunStore.HeldReason, Query("SELECT reason FROM brain_inbox"));
+        using SqliteDatabase reopened = new(Path);
+        Assert.Equal("task", Query(BrainOperations.NextQueuedEvent));
+        Assert.Equal(BudgetQueries.HeldReason, Query("SELECT reason FROM brain_inbox"));
         Query("UPDATE brain_inbox SET operating_held=1,reason='continue'");
-        Assert.Null(Query(RunStore.NextQueuedEvent));
+        Assert.Null(Query(BrainOperations.NextQueuedEvent));
     }
 
     /// <summary>Unsuccessful foreground work cannot launch background research.</summary>
@@ -80,7 +80,7 @@ public sealed class StimulusTests : IDisposable
     [InlineData("uncertain")]
     public void RejectInterest(string state)
     {
-        using RunStore store = new(Path);
+        using SqliteDatabase store = new(Path);
         Assess(store, "a", "release");
         Assert.Equal("staged", Query("SELECT state FROM discovery_items"));
         Query("UPDATE brain_inbox SET state=$value", state);
@@ -92,18 +92,18 @@ public sealed class StimulusTests : IDisposable
     [Fact]
     public void BackgroundReassessment()
     {
-        using RunStore store = new(Path);
+        using SqliteDatabase store = new(Path);
         Assess(store, "a", "release");
         Assess(store, "b", "test");
         Query("UPDATE brain_inbox SET state='handled'");
-        string run = store.Admit("local", new("echo", "orux-echo-v1", "hi", "k", null, "k")).RunId;
+        string run = store.Runs.Admit("local", new("echo", "orux-echo-v1", "hi", "k", null, "k")).RunId;
         Query(
             """
             UPDATE discovery_items SET state='running',attempts=1,run=$value WHERE origin='b'
             """,
             run);
         string parent = (string)Query("SELECT id FROM discovery_items WHERE origin='b'")!;
-        store.RequestInterest(
+        store.Discovery.RequestInterest(
             new(" discovery b", "work", parent, "running", run, null, null, []),
             new()
             {
@@ -122,14 +122,14 @@ public sealed class StimulusTests : IDisposable
     [Fact]
     public void ReassessAfterDeferral()
     {
-        using (RunStore store = new(Path))
+        using (SqliteDatabase store = new(Path))
         {
             Assess(store, "a", "build");
             Query("UPDATE brain_inbox SET state='deferred'");
             Assess(store, "b", "build", "dormant");
             Query("UPDATE brain_inbox SET state='handled' WHERE event='b'");
         }
-        using RunStore resumed = new(Path);
+        using SqliteDatabase resumed = new(Path);
         Query("UPDATE brain_inbox SET state='handled' WHERE event='a'");
         Assert.Equal(0L, Query("SELECT count(*) FROM discovery_items WHERE state!='done'"));
         for (int i = 0;
@@ -139,7 +139,7 @@ i++)
             Assess(resumed, $"work{i}", $"other{i}");
             Query("UPDATE brain_inbox SET state='handled' WHERE state='running'");
         }
-        JsonElement groups = JsonSerializer.SerializeToElement(resumed.FindAssessments("Build"));
+        JsonElement groups = JsonSerializer.SerializeToElement(resumed.Discovery.FindAssessments("Build"));
         JsonElement group = Assert.Single(groups.EnumerateArray());
         Assert.Equal(2, group.GetProperty("origins").GetInt32());
         Assert.Equal("dormant", group.GetProperty("priority").GetString());
@@ -149,27 +149,27 @@ i++)
     [Fact]
     public void YieldAfterLease()
     {
-        using RunStore store = new(
+        using SqliteDatabase store = new(
             Path,
             new ExecutionLimits
             {
                 Weekly = new(Models: [new("local", "model", 100, 20)], OperatingTokens: 1),
             });
         BrainReceipt task = Start("task");
-        string run = store.Admit("local", new("echo", "orux-echo-v1", "hi", "k", null, "k")).RunId;
+        string run = store.Runs.Admit("local", new("echo", "orux-echo-v1", "hi", "k", null, "k")).RunId;
         Query(
             """
             INSERT INTO brain_origins(run,event) VALUES($value,'task');
             INSERT INTO operating_admissions(root,stimulus,period) VALUES($value,'event:task',0);
             """,
             run);
-        store.CheckOperatingLease(run);
+        store.Attention.CheckOperatingLease(run);
         Assert.Equal(1L, Query("SELECT count(*) FROM active_admissions"));
         Query("UPDATE runs SET updated=datetime(created,'+2 hours') WHERE id=$value", run);
-        store.CheckOperatingLease(run);
+        store.Attention.CheckOperatingLease(run);
         Assert.Equal(0L, Query("SELECT count(*) FROM active_admissions"));
         Assert.Equal(1L, Query("SELECT count(*) FROM operating_admissions"));
-        object progress = store.ObjectiveProgress(task with { RunId = run });
+        object progress = store.Brain.ObjectiveProgress(task with { RunId = run });
         JsonElement view = JsonSerializer.SerializeToElement(progress);
         Assert.Equal(1, view.GetProperty("cumulative").GetProperty("activations").GetInt32());
     }
@@ -178,17 +178,17 @@ i++)
     [Fact]
     public void ShowOlderSubjects()
     {
-        using RunStore store = new(Path);
+        using SqliteDatabase store = new(Path);
         Query(
             """
             WITH RECURSIVE turns(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM turns WHERE n<15)
             INSERT INTO working_memory
             SELECT 's'||n,'project',1,'detailed',2,datetime('now'),n,'' FROM turns;
             """);
-        JsonElement view = JsonSerializer.SerializeToElement(store.AttentionCues("s1"));
+        JsonElement view = JsonSerializer.SerializeToElement(store.Attention.AttentionCues("s1"));
         Assert.Equal("s1", view.GetProperty("contexts")[0].GetProperty("id").GetString());
         Assert.Equal("s2", view.GetProperty("older")[0].GetProperty("id").GetString());
-        Assert.Equal(15L, store.SubjectCount());
+        Assert.Equal(15L, store.Attention.SubjectCount());
     }
 
     /// <summary>Removes older turns before current tool batches.</summary>

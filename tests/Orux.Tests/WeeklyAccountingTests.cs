@@ -20,7 +20,7 @@ public sealed class WeeklyAccountingTests : IDisposable
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private RunStore Open(long tokens = 110, decimal gbp = 1, int rate = 2) => new(
+    private SqliteDatabase Open(long tokens = 110, decimal gbp = 1, int rate = 2) => new(
         Path.Combine(root.FullName, "ledger.db"),
         new ExecutionLimits(Calls: 200)
         {
@@ -28,25 +28,25 @@ public sealed class WeeklyAccountingTests : IDisposable
         },
         clock: clock);
 
-    private static string Admit(RunStore store, string key, string model = "test")
+    private static string Admit(SqliteDatabase store, string key, string model = "test")
     {
-        string run = store.Admit(
+        string run = store.Runs.Admit(
             "owner",
             new("echo", "orux-echo-v1", "hello", key, null, key)).RunId;
-        store.Next();
-        store.BeginVisit(run, key, new("think", "Think", "Managed Agent", "", []));
-        store.BlockEvent(run, "think", key, "inference.bound", new { provider = "fixture", model });
+        store.Runs.Next();
+        store.Blocks.BeginVisit(run, key, new("think", "Think", "Managed Agent", "", []));
+        store.Blocks.BlockEvent(run, "think", key, "inference.bound", new { provider = "fixture", model });
         return run;
     }
 
-    private static ModelReservation Reserve(RunStore store, string run, string visit)
+    private static ModelReservation Reserve(SqliteDatabase store, string run, string visit)
     {
         store.Catalog.CurrentBlock.Value = (run, "think", visit);
         return store.Accounting.ReserveModel(run, 1, new(null, "provider"));
     }
 
-    private static JsonElement Budget(RunStore store) =>
-        JsonSerializer.SerializeToElement(store.WeeklyUsage());
+    private static JsonElement Budget(SqliteDatabase store) =>
+        JsonSerializer.SerializeToElement(store.Budget.WeeklyUsage());
 
     /// <summary>Finishes a stimulus over its allowance and blocks the next objective.</summary>
     [Fact]
@@ -54,7 +54,7 @@ public sealed class WeeklyAccountingTests : IDisposable
     {
         string first;
         string other;
-        using (RunStore store = OpenOperating())
+        using (SqliteDatabase store = OpenOperating())
         {
             first = Admit(store, "first");
             other = Admit(store, "other");
@@ -62,23 +62,23 @@ public sealed class WeeklyAccountingTests : IDisposable
             Assert.Equal(200000, ticket.Output.Tokens);
             Assert.Equal(500000, Budget(store).GetProperty("reservedTokens").GetInt64());
             Assert.Throws<InvalidOperationException>(() => Reserve(store, other, "other"));
-            Assert.True(store.Settle(first, ticket.Attempt, 300000, 200000));
+            Assert.True(store.Records.Settle(first, ticket.Attempt, 300000, 200000));
         }
-        using RunStore next = OpenOperating();
+        using SqliteDatabase next = OpenOperating();
         string attempt = Reserve(next, first, "first").Attempt;
-        Assert.True(next.Settle(first, attempt, 300000, 200000));
-        Assert.True(next.Settle(first, attempt, 300000, 200000));
+        Assert.True(next.Records.Settle(first, attempt, 300000, 200000));
+        Assert.True(next.Records.Settle(first, attempt, 300000, 200000));
         JsonElement status = Budget(next);
         Assert.Equal(500000, status.GetProperty("overdrawnTokens").GetInt64());
         Assert.Equal(2.2m, status.GetProperty("overdrawnGbp").GetDecimal());
         Assert.Throws<InvalidOperationException>(() => Reserve(next, other, "other"));
         clock.Now = clock.Now.AddSeconds(1);
-        Assert.True(next.WeeklyAvailable());
-        Assert.True(next.Settle(other, Reserve(next, other, "other").Attempt, 10, 5));
+        Assert.True(next.Budget.WeeklyAvailable());
+        Assert.True(next.Records.Settle(other, Reserve(next, other, "other").Attempt, 10, 5));
         Assert.Equal(15, Budget(next).GetProperty("usedTokens").GetInt64());
     }
 
-    private RunStore OpenOperating() => new(
+    private SqliteDatabase OpenOperating() => new(
         Path.Combine(root.FullName, "ledger.db"),
         new ExecutionLimits(Calls: 200)
         {
@@ -93,7 +93,7 @@ public sealed class WeeklyAccountingTests : IDisposable
     [Fact]
     public async Task OperatingReservationRace()
     {
-        using RunStore store = OpenOperating();
+        using SqliteDatabase store = OpenOperating();
         string[] keys = ["left", "right"];
         Dictionary<string, string> runs = keys.ToDictionary(k => k, k => Admit(store, k));
         Task<string?> Dispatch(string key) => Task.Run(
@@ -112,12 +112,12 @@ public sealed class WeeklyAccountingTests : IDisposable
         string?[] attempts = await Task.WhenAll(keys.Select(Dispatch));
         string id = Assert.Single(attempts.OfType<string>());
         int winner = Array.IndexOf(attempts, id);
-        Assert.False(store.WeeklyAvailable());
-        Assert.True(store.Settle(runs[keys[winner]], id, 10, 6));
+        Assert.False(store.Budget.WeeklyAvailable());
+        Assert.True(store.Records.Settle(runs[keys[winner]], id, 10, 6));
         string waiting = keys[1 - winner];
         string late = Reserve(store, runs[waiting], waiting).Attempt;
         clock.Now = clock.Now.AddSeconds(2);
-        Assert.True(store.Settle(runs[waiting], late, 17, 9));
+        Assert.True(store.Records.Settle(runs[waiting], late, 17, 9));
         Assert.Equal(0, Budget(store).GetProperty("usedTokens").GetInt64());
     }
 
@@ -125,29 +125,29 @@ public sealed class WeeklyAccountingTests : IDisposable
     [Fact]
     public void AdmissionPinsPriceAndPeriod()
     {
-        using (RunStore store = Open())
+        using (SqliteDatabase store = Open())
         {
             string run = Admit(store, "a");
             ModelReservation first = Reserve(store, run, "a");
             Assert.Equal(10, first.Output.Tokens);
             Assert.Equal(110, Budget(store).GetProperty("reservedTokens").GetInt64());
-            Assert.True(store.Settle(run, first.Attempt, 10, 6, 5, 4));
-            Assert.True(store.Settle(run, first.Attempt, 10, 6, 5, 4));
+            Assert.True(store.Records.Settle(run, first.Attempt, 10, 6, 5, 4));
+            Assert.True(store.Records.Settle(run, first.Attempt, 10, 6, 5, 4));
             Assert.Equal(16, Budget(store).GetProperty("usedTokens").GetInt64());
-            store.Observe(
-                store.Get("owner", run),
+            store.Runs.Observe(
+                store.Runs.Get("owner", run),
                 "completed",
                 JsonSerializer.SerializeToElement("done"));
         }
-        using RunStore next = Open(300, rate: 5);
+        using SqliteDatabase next = Open(300, rate: 5);
         Assert.Equal(0.000068m, Budget(next).GetProperty("calculatedGbp").GetDecimal());
         string second = Admit(next, "b");
         string id = Reserve(next, second, "b").Attempt;
         clock.Now = clock.Now.AddSeconds(1);
-        Assert.True(next.Settle(second, id, 10, 6));
+        Assert.True(next.Records.Settle(second, id, 10, 6));
         Assert.Equal(0, Budget(next).GetProperty("usedTokens").GetInt64());
         string monday = Admit(next, "c");
-        Assert.True(next.Settle(monday, Reserve(next, monday, "c").Attempt, 10, 6));
+        Assert.True(next.Records.Settle(monday, Reserve(next, monday, "c").Attempt, 10, 6));
         clock.Now = clock.Now.AddDays(-1);
         Assert.Equal(0.000098m, Budget(next).GetProperty("calculatedGbp").GetDecimal());
     }
@@ -156,7 +156,7 @@ public sealed class WeeklyAccountingTests : IDisposable
     [Fact]
     public async Task IndependentRootsShareOneAllowance()
     {
-        using RunStore store = Open();
+        using SqliteDatabase store = Open();
         string[] keys = ["a", "b"];
         Dictionary<string, string> runs = keys.ToDictionary(key => key, key => Admit(store, key));
         Task<string?> Try(string key) => Task.Run(
@@ -175,21 +175,21 @@ public sealed class WeeklyAccountingTests : IDisposable
         string?[] attempts = await Task.WhenAll(keys.Select(Try));
         string id = Assert.Single(attempts.OfType<string>());
         string run = runs[keys[Array.IndexOf(attempts, id)]];
-        Assert.False(store.Settle(run, id, null, null));
-        Assert.False(store.WeeklyAvailable());
+        Assert.False(store.Records.Settle(run, id, null, null));
+        Assert.False(store.Budget.WeeklyAvailable());
         Assert.Equal(1, Budget(store).GetProperty("uncertain").GetInt64());
-        store.VerifyUsage(id, 1, 1);
-        store.VerifyUsage(id, 1, 1);
-        Assert.True(store.WeeklyAvailable());
-        Assert.Throws<ApiError>(() => store.VerifyUsage(id, 2, 2));
-        Assert.True(store.HasOpenAttempt(run));
+        store.Budget.VerifyUsage(id, 1, 1);
+        store.Budget.VerifyUsage(id, 1, 1);
+        Assert.True(store.Budget.WeeklyAvailable());
+        Assert.Throws<ApiError>(() => store.Budget.VerifyUsage(id, 2, 2));
+        Assert.True(store.Records.HasOpenAttempt(run));
     }
 
     /// <summary>Checks missing pricing and multiple pages of paid attempts.</summary>
     [Fact]
     public void PriceChecksAndLongRuns()
     {
-        using RunStore store = Open(10000);
+        using SqliteDatabase store = Open(10000);
         string blocked = Admit(store, "unpriced", "other");
         Assert.Equal(
             "weekly_unsupported_model",
@@ -199,14 +199,14 @@ public sealed class WeeklyAccountingTests : IDisposable
         for (int index = 0;
 index < 80;
 index++)
-            Assert.True(store.Settle(run, Reserve(store, run, "paid").Attempt, 20, 5));
+            Assert.True(store.Records.Settle(run, Reserve(store, run, "paid").Attempt, 20, 5));
         Assert.Equal(2000, Budget(store).GetProperty("usedTokens").GetInt64());
-        Assert.Equal(80, store.GetUsage("owner", run, false).Calls);
+        Assert.Equal(80, store.Records.GetUsage("owner", run, false).Calls);
         string? cursor = null;
         var seen = new HashSet<string>();
         do
         {
-            JsonElement page = JsonSerializer.SerializeToElement(store.Charges(cursor));
+            JsonElement page = JsonSerializer.SerializeToElement(store.Budget.Charges(cursor));
             foreach (JsonElement charge in page.GetProperty("items").EnumerateArray())
                 Assert.True(seen.Add(charge.GetProperty("attempt").GetString()!));
             cursor = page.GetProperty("cursor").GetString();
@@ -219,11 +219,11 @@ index++)
     [Fact]
     public void CurrencyConstrainsOutput()
     {
-        using RunStore store = Open(1000, 0.00024m);
+        using SqliteDatabase store = Open(1000, 0.00024m);
         string run = Admit(store, "cost");
         ModelReservation ticket = Reserve(store, run, "cost");
         Assert.Equal(5, ticket.Output.Tokens);
-        Assert.False(store.Settle(run, ticket.Attempt, 101, 2, estimatedInput: true));
+        Assert.False(store.Records.Settle(run, ticket.Attempt, 101, 2, estimatedInput: true));
         string? restriction = Budget(store).GetProperty("restriction").GetString();
         Assert.Equal("weekly_bound_violation", restriction);
     }
@@ -233,17 +233,17 @@ index++)
     public void InterruptedUsageSurvivesRestart()
     {
         string attempt;
-        using (RunStore store = Open())
+        using (SqliteDatabase store = Open())
         {
             string run = Admit(store, "interrupt");
             attempt = Reserve(store, run, "interrupt").Attempt;
-            Assert.Throws<ApiError>(() => store.VerifyUsage(attempt, 0, 0));
-            store.Observe(store.Get("owner", run), "interrupted");
+            Assert.Throws<ApiError>(() => store.Budget.VerifyUsage(attempt, 0, 0));
+            store.Runs.Observe(store.Runs.Get("owner", run), "interrupted");
         }
-        using RunStore recovered = Open();
+        using SqliteDatabase recovered = Open();
         Assert.Equal(1, Budget(recovered).GetProperty("uncertain").GetInt64());
-        Assert.False(recovered.WeeklyAvailable());
-        recovered.VerifyUsage(attempt, 5, 1);
+        Assert.False(recovered.Budget.WeeklyAvailable());
+        recovered.Budget.VerifyUsage(attempt, 5, 1);
         Assert.Equal(6, Budget(recovered).GetProperty("usedTokens").GetInt64());
     }
 }

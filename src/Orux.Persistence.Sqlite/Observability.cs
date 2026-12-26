@@ -1,6 +1,8 @@
+using static Orux.Persistence.Sqlite.RunCommands;
+
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class ExecutionQueries
 {
     /// <summary>Records an activity lifecycle event and its execution charges.</summary>
     public void RecordActivity(
@@ -60,7 +62,7 @@ public sealed partial class RunStore
 
     private void ChargeActivation(string run)
     {
-        if (TreeActivityCharges(run) >= Limits.Activities)
+        if (Calls.TreeActivityCharges(run) >= Limits.Activities)
             throw new InvalidOperationException("activity_limit");
         writer.Execution.Runs.ChargeActivation(run);
     }

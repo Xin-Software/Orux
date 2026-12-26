@@ -67,8 +67,8 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
                    middle,
                    end).Select(r => new Extract(
                        r.Event,
-                       RunStore.Excerpt(r.Message, 96),
-                       RunStore.Excerpt(r.Reply, 64))).ToList();
+                       AttentionCommands.Excerpt(r.Message, 96),
+                       AttentionCommands.Excerpt(r.Reply, 64))).ToList();
     }
 
     internal object? DiscoveryBlock(BrainReceipt item)

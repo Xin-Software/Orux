@@ -16,7 +16,7 @@ internal sealed class CheckpointProbe(bool fail) : IOruxModule
         Catalog catalog,
         string stateDirectory,
         IConfiguration config) => services.AddSingleton<ICheckpoints>(
-        sp => new Probe(sp.GetRequiredService<RunStore>(), stateDirectory, fail));
+        sp => new Probe(sp.GetRequiredService<SqliteDatabase>().Checkpoints, stateDirectory, fail));
 
     private sealed class Probe(ICheckpoints inner, string directory, bool fail) : ICheckpoints
     {

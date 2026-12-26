@@ -1,9 +1,10 @@
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class LearningCommands
 {
     internal sealed record ProcedureBinding(string Version, string GrantId);
     private const string CreateOperation = "workflow/manage/create";
@@ -12,31 +13,31 @@ public sealed partial class RunStore
     internal object BindProcedures(string version, string? grantId) => writer.Write(
         () =>
         {
-            BrainConfig config = RequireBrain();
+            BrainConfig config = Brain.RequireBrain();
             if (version != config.Active.Version)
                 throw new ApiError(409, "brain_changed");
-            if (grantId != null && !ActiveGrant(grantId).Scopes.Any(
+            if (grantId != null && !Access.ActiveGrant(grantId).Scopes.Any(
                 scope => scope.Operation is ReviseOperation or CreateOperation))
                 throw new ApiError(403, "forbidden");
-            StoreBrain(
+            Brain.StoreBrain(
                 config with
                 {
                     Procedures = grantId == null ? null : new ProcedureBinding(version, grantId),
                 });
-            Audit(null, "brain/authority", grantId);
+            Access.Audit(null, "brain/authority", grantId);
             return new { version, grantId };
         });
 
     private Grant? ProcedureAuthority(string run)
     {
-        BrainConfig config = RequireBrain();
+        BrainConfig config = Brain.RequireBrain();
         if (!config.Enabled || config.Procedures is not { } binding
-            || binding.Version != config.Active.Version || !GrantCurrent(binding.GrantId))
+            || binding.Version != config.Active.Version || !Access.GrantCurrent(binding.GrantId))
             return null;
         if (writer.Brain.BrainInbox.ReadProcedureAuthority(run, config.Active.SessionId)
             is not string source || !IsOperatorEvent(source))
             return null;
-        return ActiveGrant(binding.GrantId);
+        return Access.ActiveGrant(binding.GrantId);
     }
 
     internal string ProcedureGrant(string run, string id, bool create = false)
@@ -70,7 +71,7 @@ public sealed partial class RunStore
                            create);
             });
 
-    private bool CallableAvailable(string parent, CallableWorkflow target)
+    internal bool CallableAvailable(string parent, CallableWorkflow target)
     {
         if (Catalog.Available(target))
             return true;
@@ -80,7 +81,7 @@ public sealed partial class RunStore
                 trial => ApprovedGrant(parent, target.Workflow, trial.Create) == trial.Grant);
     }
 
-    private bool ProtectedWorkflow(string id) =>
+    internal bool ProtectedWorkflow(string id) =>
         id == "orux-brain" || Catalog.Builtins.ContainsKey(id)
             || writer.Session.Sessions.ReadProtectedWorkflow(id) != null;
 

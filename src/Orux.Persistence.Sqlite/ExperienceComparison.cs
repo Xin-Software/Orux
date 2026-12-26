@@ -1,10 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.DiscoveryCommands;
+using static Orux.Persistence.Sqlite.MemoryQueries;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class EffortQueries
 {
     // A comparison is an explicit investigation. It can cross retirement boundaries,
     // but only retained operator episodes and personal discoveries are eligible.
@@ -18,15 +21,15 @@ public sealed partial class RunStore
             throw new ApiError(422, "invalid_comparison");
         lock (writer.Sync)
         {
-            int limit = Math.Min(8, Activation(item.RunId!).Settings.RecallLimit);
+            int limit = Math.Min(8, Brain.Activation(item.RunId!).Settings.RecallLimit);
             if (limit == 0)
                 return null;
-            List<string> matches = MatchDocuments(new("local", true), topic, out _);
+            List<string> matches = Documents.MatchDocuments(new("local", true), topic, out _);
             IEnumerable<StoredDocument> candidates = matches
-                .Distinct().Select(id => ReadDocument("local", id))
+                .Distinct().Select(id => Documents.ReadDocument("local", id))
                 .Where(d => d.EvidenceEvents != null);
             StoredDocument[] documents = FitEvidence(candidates, limit, 8192);
-            RecordLearningReads(item, documents);
+            Learning.RecordLearningReads(item, documents);
             string[] events = documents.SelectMany(d => d.EvidenceEvents!)
                 .Distinct().Take(64).ToArray();
             return new { topic, documents, experiences = RelatedEpisodes(topic, events, limit) };
@@ -47,7 +50,7 @@ public sealed partial class RunStore
                 truncated = row.Truncated,
             }).ToList();
 
-    private string[] DiscoverySources(
+    internal string[] DiscoverySources(
         Discovery change,
         string[] events,
         bool requireCurrent = true)

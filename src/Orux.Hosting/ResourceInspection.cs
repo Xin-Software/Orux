@@ -15,7 +15,7 @@ internal sealed partial class RecordOperations
 
     private string InspectResources(BrainReceipt item, bool includeBudget)
     {
-        JsonObject snapshot = includeBudget ? Object(Encode(store.WeeklyUsage())) : new();
+        JsonObject snapshot = includeBudget ? Object(Encode(store.Budget.WeeklyUsage())) : new();
         DateTimeOffset observed = DateTimeOffset.UtcNow;
         snapshot["observedAt"] = observed;
         if (snapshot["resetAt"] is { } reset)
@@ -23,9 +23,9 @@ internal sealed partial class RecordOperations
                 0,
                 (long)(reset.GetValue<DateTimeOffset>() - observed).TotalSeconds);
         snapshot["progress"] = JsonSerializer.SerializeToNode(
-            store.ObjectiveProgress(item),
+            store.Brain.ObjectiveProgress(item),
             JsonSerializerOptions.Web);
-        snapshot["pressure"] = JsonSerializer.SerializeToNode(store.ResourcePressure());
+        snapshot["pressure"] = JsonSerializer.SerializeToNode(store.Brain.ResourcePressure());
         GCMemoryInfo memory = GC.GetGCMemoryInfo();
         snapshot["runtime"] = JsonSerializer.SerializeToNode(
             new

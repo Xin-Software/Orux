@@ -3,23 +3,23 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class RunCommands
 {
     /// <summary>Indicates whether the run still matches the current execution policy.</summary>
     public bool PolicyCurrent(Run run)
     {
         lock (writer.Sync)
         {
-            if (!InvocationPolicyCurrent(run.RunId) || !(
+            if (!Calls.InvocationPolicyCurrent(run.RunId) || !(
                 Catalog.Builtins.GetValueOrDefault(run.Workflow) == run.WorkflowVersion
                 || Catalog.Known(run.WorkflowVersion)
             ))
                 return false;
-            if (!HasProviderSnapshot(run.RunId))
+            if (!Tools.HasProviderSnapshot(run.RunId))
                 return false;
             return writer.Execution.Runs.GetRevisionByRun(run.RunId) as string ==
                 Catalog.RunPolicyRevision
-                    && ProviderSnapshotCurrent(run.RunId);
+                    && Tools.ProviderSnapshotCurrent(run.RunId);
         }
     }
 
@@ -48,11 +48,11 @@ public sealed partial class RunStore
         CheckAdmission(owner, input);
         Run admitted = InsertRun(owner, input);
         if (input.BrainEvent == null)
-            QueueObjective(admitted);
+            Budget.QueueObjective(admitted);
         return admitted;
     });
 
-    private Run InsertRun(string owner, Submission input)
+    internal Run InsertRun(string owner, Submission input)
     {
         Catalog.Access.Providers?.Refresh();
         string id = Guid.NewGuid().ToString("N");
@@ -68,11 +68,11 @@ public sealed partial class RunStore
             input.Fingerprint,
             Catalog.RunPolicyRevision);
         if (input.GrantId != null)
-            BindGrant(input, id);
+            Access.BindGrant(input, id);
         if (input.BrainEvent != null)
         {
-            PinExecutionLimits(id);
-            AttachActivation(input, id);
+            Effort.PinExecutionLimits(id);
+            Brain.AttachActivation(input, id);
         }
         if (input.SessionId != null)
             checkouts.Request(id, input.SessionId);
@@ -91,8 +91,8 @@ public sealed partial class RunStore
         }
 
         if (Catalog.Access.For(owner) is { } grants)
-            SaveScope(id, "", grants);
-        SaveProviderSnapshot(id, owner);
+            Tools.SaveScope(id, "", grants);
+        Tools.SaveProviderSnapshot(id, owner);
         writer.Changed(id);
         writer.AfterCommit(Wake);
         return Get(owner, id);
@@ -142,7 +142,7 @@ public sealed partial class RunStore
     public List<Decision> Interactions(string owner, string? id = null, string? run = null)
     {
         lock (writer.Sync)
-            return Questions(
+            return Blocks.Questions(
                 owner,
                 id,
                 run).OrderByDescending(
@@ -182,7 +182,7 @@ public sealed partial class RunStore
             Change(
                 interaction.RunId,
                 "resuming");
-        return Questions(owner, id, null).Single();
+        return Blocks.Questions(owner, id, null).Single();
 
     });
 
@@ -192,13 +192,13 @@ public sealed partial class RunStore
     /// <inheritdoc/>
     public (Run Run, string Prompt)? NextForeground() => Claim(true, false);
 
-    private readonly TaskCompletionSource discoveryReady = new(
+    internal readonly TaskCompletionSource discoveryReady = new(
         TaskCreationOptions.RunContinuationsAsynchronously);
 
     Task IDiscoveryDispatch.WaitForDiscovery(CancellationToken token)
     {
         lock (writer.Sync)
-            if (DiscoveryRevision() != null)
+            if (Discovery.DiscoveryRevision() != null)
                 discoveryReady.TrySetResult();
         return discoveryReady.Task.WaitAsync(token);
     }
@@ -240,9 +240,9 @@ public sealed partial class RunStore
                             writer.Usage.OperatingHolds.ReadClaim() == null
             || accounting.OpenForNewWork())
             .Select(r => (Run: ReadRun(r), Prompt: r.Prompt)).SingleOrDefault();
-        if (next.Run == null || !ReleaseExecution(next.Run))
+        if (next.Run == null || !Budget.ReleaseExecution(next.Run))
             return null;
-        Acquire(next.Run.RunId);
+        Tools.Acquire(next.Run.RunId);
         if (
             next.Run.State == "queued"
             || next.Run.State == "resuming"
@@ -262,7 +262,20 @@ public sealed partial class RunStore
         CancellationToken token) => wake.WaitAsync(
             TimeSpan.FromSeconds(1),
             token);
-    private void Wake()
+    private readonly Lock wakeLock = new();
+    private bool disposed;
+    private readonly SemaphoreSlim wake = new(0, 8);
+
+    internal void Stop()
+    {
+        lock (wakeLock)
+        {
+            disposed = true;
+            wake.Dispose();
+        }
+    }
+
+    internal void Wake()
     {
         // Cancellation callbacks can race with commit notifications and disposal.
         lock (wakeLock)
@@ -277,12 +290,12 @@ public sealed partial class RunStore
             () =>
         {
             writer.Execution.Dispatching.DeleteRelease(run);
-            ReleaseIfIdle(TraceParent(run).Root);
+            Tools.ReleaseIfIdle(Calls.TraceParent(run).Root);
             return 0;
         });
     }
 
-    private static JsonElement? ReadResult(string? result) =>
+    internal static JsonElement? ReadResult(string? result) =>
         result == null ? null : JsonSerializer.Deserialize<JsonElement>(result);
 
     internal static Run ReadRun(RunsMap.RunRow r) => new(
@@ -328,12 +341,12 @@ public sealed partial class RunStore
             throw new ApiError(422, error);
     }
 
-    private void CheckEnvironmentRevision(string owner, string environment, string session)
+    internal void CheckEnvironmentRevision(string owner, string environment, string session)
     {
         string? revision =
             writer.Session.Sessions.GetRevisionBySession(session) as string;
         if (environment is ":host" or ":sandbox"
-            && RequireProfile(environment[1..]).Revision == revision)
+            && Brain.RequireProfile(environment[1..]).Revision == revision)
             return;
         if (!Catalog.Discover(owner).Any(
             r => r.Type == "environment" && r.Id == environment && r.Revision == revision))
@@ -355,7 +368,7 @@ public sealed partial class RunStore
         if (input.BrainEvent == null
             && writer.Session.Sessions.HasSession(input.SessionId) != null)
             throw new ApiError(403, "protected_brain_session");
-        RunSession session = Session(owner, input.SessionId);
+        RunSession session = Sessions.Session(owner, input.SessionId);
         if (session.EnvironmentId is { } environment)
             CheckEnvironmentRevision(owner, environment, session.SessionId);
         else
@@ -413,9 +426,19 @@ public sealed partial class RunStore
     public void ResumeOperation(string run) =>
         services.ExecutionLifecycle.ResumeOperation(run);
 
-    private void Change(string id, string state, string? result = null) =>
+    internal void Change(string id, string state, string? result = null) =>
         services.ExecutionLifecycle.Change(id, state, result);
 
-    private void CloseInteraction(string run, string state) =>
+    internal void CloseInteraction(string run, string state) =>
         services.ExecutionLifecycle.CloseInteraction(run, state);
+
+    Catalog IRunAdmission.Catalog => Catalog;
+    RunSession IRunAdmission.Session(string owner, string id) => Sessions.Session(owner, id);
+    string? IRunAdmission.Default(string owner) => Sessions.Default(owner);
+    InvocationOrigin IRunDispatch.TraceParent(string run) => Calls.TraceParent(run);
+    bool IRunDispatch.HasAttempts(string run) => Records.HasAttempts(run);
+    bool IRunDispatch.HasOpenAttempt(string run) => Records.HasOpenAttempt(run);
+    bool IRunDispatch.HasExternalIntent(string run) => Events.HasExternalIntent(run);
+    bool IRunDispatch.LocalUncertain(string run) => Tools.LocalUncertain(run);
+    string IRunDispatch.CancellationOutcome(string run) => Events.CancellationOutcome(run);
 }

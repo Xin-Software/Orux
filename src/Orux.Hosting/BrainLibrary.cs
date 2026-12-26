@@ -8,8 +8,8 @@ internal sealed partial class BrainApi
     private async Task<object> InstallDiscovery(JsonElement data)
     {
         Fields.Object(data, "hourly", "intake");
-        (string workflow, string version) = await PrepareDiscovery(store.InstalledSettings());
-        return store.InstallDiscovery(
+        (string workflow, string version) = await PrepareDiscovery(store.Brain.InstalledSettings());
+        return store.Discovery.InstallDiscovery(
             workflow,
             version,
             Fields.Number(data, "hourly", -1),
@@ -29,7 +29,7 @@ internal sealed partial class BrainApi
 
     private async Task<JsonElement> PreviewTemplate(JsonElement data)
     {
-        BrainSettings settings = store.InstalledSettings();
+        BrainSettings settings = store.Brain.InstalledSettings();
         if (Fields.Text(data, "capability", 64) is not { } name)
             return await Template(settings, InstallRequested(data));
         Fields.Object(data, "capability");
@@ -76,7 +76,7 @@ internal sealed partial class BrainApi
         string template = "DefaultBrain")
     {
         WorkflowDesign graph = ReadDesign(template, settings);
-        bool fresh = !store.BrainInstalled();
+        bool fresh = !store.Brain.BrainInstalled();
         var bindings = new Dictionary<string, string>();
         foreach (string name in graph.Rows.SelectMany(Dependencies).Distinct())
         {
@@ -147,7 +147,7 @@ internal sealed partial class BrainApi
         if (errors.Length > 0)
             throw new ApiError(422, id + ": " + errors[0]);
         JsonElement design = JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json);
-        WorkflowDraft? draft = store.LibraryDraft(id);
+        WorkflowDraft? draft = store.Brain.LibraryDraft(id);
         if (draft != null && !JsonElement.DeepEquals(design, draft.Design))
             throw new ApiError(409, "existing_brain_library_draft: " + id);
         return await library.InstallTemplate(id, design, draft, discardOnFailure: false);

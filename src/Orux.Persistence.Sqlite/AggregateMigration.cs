@@ -1,6 +1,6 @@
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+public sealed partial class SqliteDatabase
 {
     // Upgrade both schema versions in one transaction, including evidence for version 11.
     private void UpgradeAggregates(int schema) => writer.Write(
@@ -161,7 +161,7 @@ public sealed partial class RunStore
                     """);
             }
             if (schema == 11)
-                return AddEvidencePayloads();
+                return Records.AddEvidencePayloads();
             return writer.Execute($"PRAGMA user_version={SupportedSchema}");
         });
 }

@@ -235,20 +235,20 @@ public sealed class ExecutableToolTests
             catalog.Access.Configure(
                 "owner",
                 new HashSet<string> { "tool/literal", "environment/dev" });
-            using var store = new RunStore(Path.Combine(root.FullName, "store"), catalog: catalog);
-            RunSession session = store.CreateSession("owner", "echo", environmentId: "dev");
-            store.Admit(
+            using var store = new SqliteDatabase(Path.Combine(root.FullName, "store"), catalog: catalog);
+            RunSession session = store.Sessions.CreateSession("owner", "echo", environmentId: "dev");
+            store.Runs.Admit(
                 "owner",
                 new("echo", catalog.Version("echo"), "hello", "k", session.SessionId, "k"));
-            string run = store.Next()!.Value.Run.RunId;
+            string run = store.Runs.Next()!.Value.Run.RunId;
             const string value = "a b; echo expanded && $(pwd)";
             JsonElement input = JsonSerializer.SerializeToElement(new { value });
-            JsonElement result = await tool.InvokeValueAsync(input, run, store, default);
+            JsonElement result = await tool.InvokeValueAsync(input, run, store.Tools, default);
             Assert.Equal(value, result.GetProperty("stdout").GetString()!.Trim());
             JsonElement command = JsonSerializer.SerializeToElement(new { command = "pwd" });
             await Assert.ThrowsAsync<InvalidOperationException>(
-                () => shell.InvokeAsync(command, run, store, default));
-            ToolInvocationRecord record = Assert.Single(store.ToolInvocations("owner", run).Items);
+                () => shell.InvokeAsync(command, run, store.Tools, default));
+            ToolInvocationRecord record = Assert.Single(store.Records.ToolInvocations("owner", run).Items);
             Assert.Equal("literal", record.Tool);
             Assert.True(record.Dispatched && record.Settled && !record.Uncertain);
             Assert.Equal("dev", record.Process?.Environment);

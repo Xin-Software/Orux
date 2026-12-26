@@ -1,16 +1,17 @@
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class LearningCommands
 {
     private const string LearningPrefix = " consolidate ";
 
     internal static bool IsLearning(string id) =>
         id.StartsWith(LearningPrefix, StringComparison.Ordinal);
 
-    private void InitializeLearning() => writer.Execute(
+    internal void InitializeLearning() => writer.Execute(
         """
         CREATE TABLE IF NOT EXISTS brain_beliefs(
             event TEXT PRIMARY KEY REFERENCES brain_inbox(event),topic TEXT NOT NULL,
@@ -48,7 +49,7 @@ public sealed partial class RunStore
         return writer.Write(
             () =>
             {
-                if (!RequireBrain().Enabled)
+                if (!Brain.RequireBrain().Enabled)
                     throw new ApiError(409, "brain_disabled");
                 if (writer.Conversation.FocusEpisodes.ReadConsolidate(events)
                     is not long count || count != ids.Length)
@@ -57,7 +58,7 @@ public sealed partial class RunStore
                 string id = LearningPrefix + Guid.NewGuid().ToString("N");
                 writer.Brain.BrainInbox.InsertConsolidate(id, topic, Now());
                 writer.Conversation.BrainBeliefs.InsertConsolidate(id, topic, events);
-                writer.AfterCommit(Wake);
+                writer.AfterCommit(Runs.Wake);
                 return Beliefs(topic, 0)[0];
             });
     }
@@ -85,9 +86,9 @@ public sealed partial class RunStore
             return Beliefs(topic, 0)[0];
         });
 
-    private sealed record Belief(string Topic, string Run, string Text, string Id);
+    internal sealed record Belief(string Topic, string Run, string Text, string Id);
 
-    private Belief[] RecallBeliefs(string text, int limit) =>
+    internal Belief[] RecallBeliefs(string text, int limit) =>
         limit <= 0 ? [] : writer.Conversation.BrainBeliefs.RecallBeliefs(text, limit)
             .Select(row => new Belief(
                 row.Topic,
@@ -95,7 +96,7 @@ public sealed partial class RunStore
                 row.Reply,
                 row.Event[LearningPrefix.Length..])).ToList().ToArray();
 
-    private object[] Experiences(string id) =>
+    internal object[] Experiences(string id) =>
         !IsLearning(id) ? [] : writer.Conversation.FocusEpisodes.Experiences(id)
         .Select(row => (object)new
         {
@@ -147,7 +148,7 @@ public sealed partial class RunStore
         return JsonSerializer.Serialize(new { belief, opposed });
     }
 
-    private bool SaveCandidate(string id, string reply)
+    internal bool SaveCandidate(string id, string reply)
     {
         return writer.Write(
             () =>

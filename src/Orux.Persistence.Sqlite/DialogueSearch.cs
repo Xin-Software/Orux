@@ -2,12 +2,16 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.DocumentQueries;
+using static Orux.Persistence.Sqlite.EffortQueries;
+using static Orux.Persistence.Sqlite.MemoryQueries;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class AttentionCommands
 {
-    private sealed record Exchange(
+    internal sealed record Exchange(
         long Sequence,
         string EventId,
         string RunId,
@@ -16,7 +20,7 @@ public sealed partial class RunStore
         bool Matched);
 
     // Index retained turns and keep the index in sync with new dialogue.
-    private void InitializeDialogueSearch() => writer.Write(
+    internal void InitializeDialogueSearch() => writer.Write(
         () =>
         {
             if (writer.Scalar(
@@ -38,7 +42,7 @@ public sealed partial class RunStore
             return true;
         });
 
-    private static Exchange ReadExchange(DialogueTurnsMap.ExchangeRow row) => new(
+    internal static Exchange ReadExchange(DialogueTurnsMap.ExchangeRow row) => new(
         row.Seq,
         row.Event,
         row.Run,
@@ -46,7 +50,7 @@ public sealed partial class RunStore
         row.Reply,
         row.Match);
 
-    private Candidate[] DialogueMatches(
+    internal Candidate[] DialogueMatches(
         BrainReceipt item,
         string query,
         int limit,
@@ -61,7 +65,7 @@ public sealed partial class RunStore
         if (matches.Count == 0)
             return [];
         if (mode == GraphMode.Expand)
-            matches = ExpandExchanges(thread, route, matches, limit);
+            matches = Memory.ExpandExchanges(thread, route, matches, limit);
         if (mode == GraphMode.Expand && !exact && matches.Count == 1 && limit > 1)
             matches.AddRange(
                 FollowingTurn(thread, route, matches[0].Sequence)
@@ -101,11 +105,11 @@ public sealed partial class RunStore
         writer.Conversation.DialogueTurns.FollowingTurn(thread, route, after)
             .Select(ReadExchange).ToList();
 
-    private string WithDialogue(string stimulus, Candidate[] selected, bool graph)
+    internal string WithDialogue(string stimulus, Candidate[] selected, bool graph)
     {
         Exchange[] turns = selected.Select(c => c.Content).OfType<Exchange>()
             .OrderBy(t => t.Sequence).ToArray();
-        List<Relationship> links = graph ? ExchangeEdges(turns) : [];
+        List<Relationship> links = graph ? Memory.ExchangeEdges(turns) : [];
         if (graph)
             AddDocumentEdges(links, selected, turns);
         if (turns.Length == 0 && links.Count == 0)

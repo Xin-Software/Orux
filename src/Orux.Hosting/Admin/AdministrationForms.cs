@@ -479,11 +479,11 @@ internal static class ServiceDiagnostics
                 Pooling = false,
             }.ToString());
         db.Open();
-        if (!RunStore.IntegrityCheck(db))
+        if (!SqliteDatabase.IntegrityCheck(db))
             throw new InvalidDataException(
                 "SQLite integrity check failed. Restore a verified backup.");
         if (Path.GetFileName(file) == "orux.db")
-            Orux.Persistence.Sqlite.RunStore.CheckSchema(db, Protocol.Owner);
+            Orux.Persistence.Sqlite.SqliteDatabase.CheckSchema(db, Protocol.Owner);
     }
 }
 

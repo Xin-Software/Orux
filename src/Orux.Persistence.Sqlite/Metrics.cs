@@ -2,13 +2,13 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class ExecutionQueries
 {
     /// <summary>Records a metric for the run after validating its name and value.</summary>
     public Metric RecordMetric(string owner, string run, string name, double value) => writer.Write(
         () =>
         {
-            Get(owner, run);
+            Runs.Get(owner, run);
             if (name.Length is 0 or > 48
                 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')
                 || !double.IsFinite(value))
@@ -30,7 +30,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            Get(owner, run);
+            Runs.Get(owner, run);
             return writer.Execution.Metrics.Metrics(run)
                 .Select(r => new Metric(r.Name, r.Value, r.Seq)).ToList();
         }
@@ -52,7 +52,7 @@ public sealed partial class RunStore
                 "metrics" => Metrics(owner, run),
                 "usage" => snapshot.Usage,
                 "budget" => snapshot.RemainingCalls,
-                "history" => History(owner, Get(owner, run).Workflow, 8),
+                "history" => History(owner, Runs.Get(owner, run).Workflow, 8),
                 _ => throw new ApiError(422, "unknown_evidence_section")
             };
             return new { snapshot.RecordRevision, snapshot.Incomplete, section, records };

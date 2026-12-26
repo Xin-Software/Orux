@@ -7,11 +7,11 @@ namespace Orux.Hosting;
 
 internal sealed class DocumentEmbeddings : BackgroundService
 {
-    private readonly RunStore store;
+    private readonly SqliteDatabase store;
     private readonly HttpClient? client;
     internal string? Model { get; }
 
-    internal DocumentEmbeddings(RunStore store, IConfiguration config)
+    internal DocumentEmbeddings(SqliteDatabase store, IConfiguration config)
     {
         this.store = store;
         Model = config["ORUX_EMBEDDING_MODEL"];
@@ -41,14 +41,14 @@ internal sealed class DocumentEmbeddings : BackgroundService
             return;
         while (!stoppingToken.IsCancellationRequested)
         {
-            EmbeddingJob? job = store.NextEmbedding(Protocol.Owner, Model);
+            EmbeddingJob? job = store.Documents.NextEmbedding(Protocol.Owner, Model);
             if (job != null)
             {
                 float[]? vector = await Embed(job.Input, stoppingToken);
                 stoppingToken.ThrowIfCancellationRequested();
                 try
                 {
-                    store.FinishEmbedding(job, vector);
+                    store.Documents.FinishEmbedding(job, vector);
                 }
                 catch (SqliteException e) when (e.SqliteErrorCode == 13)
                 {

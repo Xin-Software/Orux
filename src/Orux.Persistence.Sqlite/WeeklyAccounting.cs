@@ -35,7 +35,7 @@ internal sealed partial class SqliteAccounting
             (long?)(policy.Gbp * Scale) - Cost - Reserved;
 
         internal string? Restriction(WeeklyBudget policy) =>
-            Ceiling(policy) ?? (AllowsNewWork(policy) ? null : RunStore.HeldReason);
+            Ceiling(policy) ?? (AllowsNewWork(policy) ? null : BudgetQueries.HeldReason);
 
         internal bool AllowsNewWork(WeeklyBudget policy) =>
             !(policy.OperatingTokens - Used - Held <= 0
@@ -172,7 +172,7 @@ internal sealed partial class SqliteAccounting
         });
 }
 
-public sealed partial class RunStore
+internal sealed partial class BudgetQueries
 {
     internal long WeeklyReset() => accounting.Period() + 604800;
     internal bool WeeklyAvailable() => accounting.WeeklyAvailable();

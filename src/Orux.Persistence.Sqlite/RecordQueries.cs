@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore : IRecordReader
+internal sealed partial class DocumentQueries
 {
     internal RecordQueries Records => new(this);
 
@@ -12,7 +12,7 @@ public sealed partial class RunStore : IRecordReader
         {
             // Authorization at the transport records the audit. Recheck without a second audit.
             if (grant != null)
-                RequireScope(grant.Grant, "memory/search", query.Run);
+                Access.RequireScope(grant.Grant, "memory/search", query.Run);
             return Records.Search(new("local"), query);
         }
     }
@@ -32,7 +32,7 @@ public sealed partial class RunStore : IRecordReader
         ReadDocument(owner, query.Id, query.Revision);
 
     object[] IRecordReader.Promises(ListPromises query, int limit) =>
-        Promises(query.Id, query.Offset, limit);
+        Brain.Promises(query.Id, query.Offset, limit);
 
     MemoryPage IRecordReader.Memories(string owner, FindMemories query, int limit) =>
         writer.Memory.Search(owner, query.Text, query.Run, query.Offset, limit);

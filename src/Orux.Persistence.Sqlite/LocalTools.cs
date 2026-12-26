@@ -1,11 +1,12 @@
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class ToolCommands
 {
-    private bool OperationAdmitted(string run) => InvocationPolicyCurrent(run) &&
+    internal bool OperationAdmitted(string run) => Calls.InvocationPolicyCurrent(run) &&
         OperationScope.CanAdmit(
             run,
             writer.Execution.Runs.GetStateById(run) as string);
@@ -27,7 +28,7 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             var association =
-                writer.Execution.Runs.SelectedWorkspace(SessionRun(run)).Select(row => new
+                writer.Execution.Runs.SelectedWorkspace(Sessions.SessionRun(run)).Select(row => new
                 {
                     Id = row.Workspace,
                     Revision = row.Revision,
@@ -35,14 +36,14 @@ public sealed partial class RunStore
                     Environment = row.Environment,
                 }).SingleOrDefault()
                     ?? throw new InvalidOperationException("workspace_required");
-            if (association.Holder != TraceParent(run).Root)
+            if (association.Holder != Calls.TraceParent(run).Root)
                 throw new InvalidOperationException("workspace_checkout_required");
             if (Catalog.Access.Find("workspace", association.Id)?.Revision != association.Revision)
                 throw new InvalidOperationException("workspace_revision_changed");
             DemandResource(run, "workspace", association.Id);
             if (write)
             {
-                if (DelegatedReadOnly(run) || association.Environment is string environment
+                if (Sessions.DelegatedReadOnly(run) || association.Environment is string environment
                     && Catalog.Access.Find("environment", environment)?.Capabilities
                         is not EnvironmentPolicy { Access: "write" })
                     throw new InvalidOperationException("workspace_read_only");
@@ -59,7 +60,7 @@ public sealed partial class RunStore
     private string AdmitLocalCall(string run, string? toolName)
     {
         if (!OperationAdmitted(run) ||
-            TreeToolAdmissions(run) >= Limits.Tools)
+            Calls.TreeToolAdmissions(run) >= Limits.Tools)
             throw new InvalidOperationException("tool_limit");
         string call = Guid.NewGuid().ToString("N");
         (string Run, string Block, string Visit)? occurrence = Catalog.CurrentBlock.Value;
@@ -136,4 +137,16 @@ public sealed partial class RunStore
         lock (writer.Sync)
             return writer.Dispatch.LocalIntents.ReadLocalUncertain(run) != null;
     }
+
+    string? IToolOperations.WorkspaceDirectory(string run) => Sessions.WorkspaceDirectory(run);
+
+    private IBrainGuidance Guidance => Brain;
+    string? IBrainGuidance.InstructionsFor(string run) => Guidance.InstructionsFor(run);
+    IRegisteredTool? IBrainGuidance.ShellFor(string run) => Guidance.ShellFor(run);
+    string? IBrainGuidance.EffortFor(string run) => Guidance.EffortFor(run);
+    bool IBrainGuidance.ToolBudgetSpent(string run) => Guidance.ToolBudgetSpent(run);
+    void IBrainGuidance.RequireToolCapacity(string run, int count) =>
+        Guidance.RequireToolCapacity(run, count);
+    bool IBrainGuidance.RestrictedIntegration(string run) => Guidance.RestrictedIntegration(run);
+    bool IBrainGuidance.AllowsDelegation(string run) => Guidance.AllowsDelegation(run);
 }

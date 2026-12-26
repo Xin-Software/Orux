@@ -78,13 +78,13 @@ JsonSerializer.Deserialize<JsonElement>(r.Design))).SingleOrDefault();
     }
 }
 
-public sealed partial class RunStore
+internal sealed partial class LearningCommands
 {
-    private void CheckPublication(ManagedPublication publication, DefinitionFile file)
+    internal void CheckPublication(ManagedPublication publication, DefinitionFile file)
     {
         string id = file.Id;
         bool create = publication.Create;
-        CheckGrant(publication.Author, create ? CreateOperation : ReviseOperation, id);
+        Access.CheckGrant(publication.Author, create ? CreateOperation : ReviseOperation, id);
         if (create && (publication.BrainRun == null || !Vacant(id)))
             throw new ApiError(409, "workflow_changed");
         if (ProtectedWorkflow(id))

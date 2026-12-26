@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class ExecutionQueries
 {
     /// <summary>Returns execution evidence and the remaining call budget for a run.</summary>
     public Evidence Snapshot(string run)
@@ -10,7 +10,7 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             Usage usage = accounting.UsageForRun(run, true);
-            Usage rootUsage = IsChild(run)
+            Usage rootUsage = Calls.IsChild(run)
                 ? accounting.UsageForRun(writer.BudgetRoot(run), true)
                 : usage;
             long revision = Convert.ToInt64(
@@ -32,7 +32,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            Get(owner, run);
+            Runs.Get(owner, run);
             return writer.Execution.Annotations.Annotations(run)
                 .Select(r => new Annotation(r.Seq, r.Actor, r.Note)).ToList();
         }

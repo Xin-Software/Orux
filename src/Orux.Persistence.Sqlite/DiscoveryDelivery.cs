@@ -1,13 +1,14 @@
 using System.Globalization;
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class DiscoveryCommands
 {
     // A claim and its protected execution are committed by the same admission transaction.
-    private Submission? NextDiscovery()
+    internal Submission? NextDiscovery()
     {
         lock (writer.Sync)
         {
@@ -15,14 +16,14 @@ public sealed partial class RunStore
                 return null;
             if (writer.Discovery.DiscoveryItems.ReadNextDiscovery() is string run)
             {
-                ReconcileDiscovery(Get("local", run));
+                ReconcileDiscovery(Runs.Get("local", run));
                 return null;
             }
             if (writer.Discovery.DiscoveryConfig.ReadNextDiscovery()
-                is not long limit || Config() is not { Enabled: true })
+                is not long limit || Brain.Config() is not { Enabled: true })
                 return null;
             string? id = EligibleOpportunity(revision);
-            if (id == null || !DiscoveryBudgetAvailable((int)limit) || !accounting.CanDiscover(id))
+            if (id == null || !Brain.DiscoveryBudgetAvailable((int)limit) || !accounting.CanDiscover(id))
                 return null;
             try
             {
@@ -39,12 +40,12 @@ public sealed partial class RunStore
     // Leave the blocked execution and its session intact for operator investigation.
     private BrainRevision AvailableSession(BrainRevision current)
     {
-        if (BlockingRun("local", current.SessionId) == null)
+        if (Sessions.BlockingRun("local", current.SessionId) == null)
             return current;
         return writer.Write(
             () =>
             {
-                BrainRevision next = PinBrain(current.Workflow, current.Version, "none");
+                BrainRevision next = Brain.PinBrain(current.Workflow, current.Version, "none");
                 writer.Discovery.DiscoveryConfig.UpdateAvailableSession(
                     JsonSerializer.Serialize(next));
                 return next;
@@ -58,7 +59,7 @@ public sealed partial class RunStore
     {
         string? id = writer.Discovery.DiscoveryItems.ReadEligibleOpportunityId(
                          accounting.OpenForNewWork(),
-                         CanReviewExperiments(revision)) as string;
+                         Learning.CanReviewExperiments(revision)) as string;
         if (id == null)
             return null;
         if (writer.Discovery.DiscoveryItems.ReadEligibleOpportunity(id) == null)
@@ -80,16 +81,16 @@ public sealed partial class RunStore
                 input = new { value = id },
             });
         long step = (long)writer.Discovery.DiscoveryItems.GetStepById(id)!;
-        return Submission.Parse(request, null, null, this, "local") with
+        return Submission.Parse(request, null, null, Runs, "local") with
         {
             BrainEvent = DiscoveryPrefix + id + (step == 0 ? "" : "/" + step),
         };
     }
 
-    private void ClaimDiscovery(Submission input, string run)
+    internal void ClaimDiscovery(Submission input, string run)
     {
         string id = DiscoveryItem(input.BrainEvent!);
-        if (!RequireBrain().Enabled || DiscoveryRevision()?.SessionId != input.SessionId
+        if (!Brain.RequireBrain().Enabled || DiscoveryRevision()?.SessionId != input.SessionId
             || writer.Discovery.DiscoveryItems.UpdateClaimDiscovery(run, id) != 1)
             throw new ApiError(409, "brain_changed");
         writer.Brain.BrainInbox.UpdateClaimDiscovery(run, id, input.BrainEvent, Now());
@@ -116,7 +117,7 @@ public sealed partial class RunStore
                     output,
                     DateTimeOffset.Parse(completed, CultureInfo.InvariantCulture));
                 if (reference != null)
-                    verdict = CheckVerdict(decision, reference, output);
+                    verdict = Learning.CheckVerdict(decision, reference, output);
                 state = decision.State switch
                 {
                     "handled" or "ignored" => "done",
@@ -142,7 +143,7 @@ public sealed partial class RunStore
             () =>
             {
                 int changed = CompleteDiscovery(run.RunId, state, detail, wake);
-                CloseExperiment(reference, state, verdict);
+                Learning.CloseExperiment(reference, state, verdict);
                 return changed;
             });
     }
@@ -163,7 +164,7 @@ public sealed partial class RunStore
     private int CompleteDiscovery(string run, string state, string? detail, long? wake)
     {
         if (state == "deferred")
-            CheckOperatingLease(run);
+            Attention.CheckOperatingLease(run);
         // Only a successful disposition releases a staged interest. Earlier releases stand.
         writer.Brain.BrainInbox.UpdateCompleteDiscovery(run, state);
         return writer.Discovery.DiscoveryItems.UpdateCompleteDiscovery(
@@ -171,9 +172,9 @@ public sealed partial class RunStore
                    state,
                    detail,
                    wake,
-                   detail == "weekly_budget_exhausted" ? WeeklyReset() : DiscoveryTime);
+                   detail == "weekly_budget_exhausted" ? Budget.WeeklyReset() : DiscoveryTime);
     }
 
-    private void FailDiscovery(string eventId, string reason) => writer.Write(
+    internal void FailDiscovery(string eventId, string reason) => writer.Write(
         () => writer.Discovery.DiscoveryItems.UpdateFailDiscovery(DiscoveryItem(eventId), reason));
 }

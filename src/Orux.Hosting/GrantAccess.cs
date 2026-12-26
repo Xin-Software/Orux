@@ -16,8 +16,8 @@ internal static class GrantAccess
         if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
             || !BearerToken.Valid(header[7..]))
             return false;
-        RunStore db = ctx.RequestServices.GetRequiredService<RunStore>();
-        if (db.AuthenticateGrant(header[7..]) is not { } id)
+        SqliteDatabase db = ctx.RequestServices.GetRequiredService<SqliteDatabase>();
+        if (db.Access.AuthenticateGrant(header[7..]) is not { } id)
             return false;
         ctx.Items[Key] = id;
         string? route = (ctx.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText;
@@ -32,22 +32,22 @@ internal static class GrantAccess
             _ => throw new ApiError(403, "forbidden"),
         };
         if (operation != null)
-            db.CheckGrant(id, operation, resource);
+            db.Access.CheckGrant(id, operation, resource);
         return true;
     }
 
     // Never write raw method names or rejected resource values into the audit log.
-    internal static void Denied(HttpContext ctx, RunStore db, string method)
+    internal static void Denied(HttpContext ctx, SqliteDatabase db, string method)
     {
         if (Id(ctx) is { } id)
-            db.RecordDenial(id, Targets.ContainsKey(method) ? method : "restricted");
+            db.Access.RecordDenial(id, Targets.ContainsKey(method) ? method : "restricted");
     }
 
-    internal static void Authorize(HttpContext ctx, RunStore db, string method, JsonElement p)
+    internal static void Authorize(HttpContext ctx, SqliteDatabase db, string method, JsonElement p)
     {
         if (Id(ctx) is not { } id)
             return;
-        if (!db.GrantCurrent(id))
+        if (!db.Access.GrantCurrent(id))
             throw new ApiError(401, "unauthorized");
         if (method.StartsWith("token/", StringComparison.Ordinal))
             return;
@@ -61,7 +61,7 @@ internal static class GrantAccess
         if (method == "brain/send" && p.TryGetProperty("remember", out JsonElement remember)
             && remember.ValueKind != JsonValueKind.False)
             throw new ApiError(403, "forbidden");
-        db.CheckGrant(id, method, resource);
+        db.Access.CheckGrant(id, method, resource);
     }
 
     internal static Submission SubmissionFor(
@@ -78,23 +78,23 @@ internal static class GrantAccess
         string version = Fields.Text(data, "workflowVersion", 128)
             ?? throw new ApiError(403, "forbidden");
         if (!ctx.WebSockets.IsWebSocketRequest)
-            ((RunStore)db).CheckGrant(id, "run/submit", version);
+            ctx.RequestServices.GetRequiredService<SqliteDatabase>().Access.CheckGrant(id, "run/submit", version);
         return Submission.ParseForGrant(data, key, db, Protocol.Owner, id);
     }
 
-    internal static object Manage(HttpContext ctx, RunStore db, string method, JsonElement p)
+    internal static object Manage(HttpContext ctx, SqliteDatabase db, string method, JsonElement p)
     {
         string? caller = Id(ctx);
         switch (method)
         {
             case "token/current" or "token/list":
                 Fields.Object(p);
-                return db.ManageGrant(caller, method, null);
+                return db.Access.ManageGrant(caller, method, null);
             case "token/inspect" or "token/revoke":
                 Fields.Object(p, "id");
-                return db.ManageGrant(caller, method, Fields.Text(p, "id", 64));
+                return db.Access.ManageGrant(caller, method, Fields.Text(p, "id", 64));
             case "token/create":
-                return db.CreateGrant(caller, Parse(p, caller));
+                return db.Access.CreateGrant(caller, Parse(p, caller));
             default:
                 throw new ApiError(404, "unknown_token_method");
         }

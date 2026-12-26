@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class ExecutionQueries
 {
     /// <summary>Gets the current record revision and state for a run owned by the caller.</summary>
     public ExecutionRecordChange RecordChange(string owner, string run)
@@ -22,11 +22,11 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            Run run = Get(owner, id);
+            Run run = Runs.Get(owner, id);
             (string Updated, string? Checkpoint, string? Parent, string? Visit) metadata =
                 writer.Execution.Runs.Execution(id)
                     .Select(r => (r.Updated, r.CheckpointAt, r.Parent, r.Visit)).Single();
-            string? terminal = BlockValue(id, "reply.operation");
+            string? terminal = Blocks.BlockValue(id, "reply.operation");
             OperationalValue<JsonElement>? operation = terminal == null
                 ? (OperationalValue<JsonElement>?)null
                 : JsonSerializer.Deserialize<OperationalValue<JsonElement>>(
@@ -66,7 +66,7 @@ public sealed partial class RunStore
 
     // Size the page before reading the results. One historical result must
     // remain retrievable even after the administrator reduces the admission policy.
-    private static int ResultPageSize(IEnumerable<long> sizes, int limit)
+    internal static int ResultPageSize(IEnumerable<long> sizes, int limit)
     {
         long bytes = 0;
         int count = 0;
@@ -110,4 +110,17 @@ public sealed partial class RunStore
                 ids.Count > count ? ids[count - 1].Id : null);
         }
     }
+
+    ValueEvidence IExecutionRecords.EvidenceValue(
+        string owner,
+        string run,
+        string occurrence,
+        string direction,
+        string port) => Blocks.EvidenceValue(owner, run, occurrence, direction, port);
+
+    RecordPage<Invocation> IExecutionRecords.ChildInvocations(
+        string owner,
+        string parent,
+        string? after,
+        int limit) => Calls.ChildInvocations(owner, parent, after, limit);
 }

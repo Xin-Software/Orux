@@ -3,9 +3,9 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class MemoryQueries
 {
-    private sealed record Candidate(
+    internal sealed record Candidate(
         string Category,
         int Rank,
         BrainEvidence Source,
@@ -21,24 +21,24 @@ public sealed partial class RunStore
             };
     }
 
-    private Candidate[] RankedEvidence(string query, DocumentMatches matches, int limit)
+    internal Candidate[] RankedEvidence(string query, DocumentMatches matches, int limit)
     {
         if (limit == 0)
             return [];
-        IEnumerable<Candidate> notes = Recall(query, limit).Select(
+        IEnumerable<Candidate> notes = Brain.Recall(query, limit).Select(
             (m, i) => new Candidate("note", i + 1, new(m.RunId, m.Revision), m));
         IEnumerable<Candidate> documents = matches.Items
             .DistinctBy(d => (d.Id, d.Revision))
-            .Where(d => CurrentDocument(new("local", true), d.Id) == d.Revision)
+            .Where(d => Documents.CurrentDocument(new("local", true), d.Id) == d.Revision)
             .Take(limit)
             .Select(
                 (d, i) => new Candidate("document", i + 1, new(d.RunId, d.Revision, d.Id), d));
-        IEnumerable<Candidate> beliefs = RecallBeliefs(query, limit).Select(
+        IEnumerable<Candidate> beliefs = Learning.RecallBeliefs(query, limit).Select(
             (b, i) => new Candidate("belief", i + 1, new(b.Run, 1, BeliefId: b.Id), b));
         return notes.Concat(documents).Concat(beliefs).ToArray();
     }
 
-    private static Candidate[] SelectEvidence(Candidate[] candidates, int limit, string order)
+    internal static Candidate[] SelectEvidence(Candidate[] candidates, int limit, string order)
     {
         if (order.Length == 0)
             return FitEvidence(candidates, limit);
@@ -52,7 +52,7 @@ public sealed partial class RunStore
         return FitEvidence(selection, limit);
     }
 
-    private static T[] FitEvidence<T>(
+    internal static T[] FitEvidence<T>(
         IEnumerable<T> candidates,
         int limit,
         int maximumBytes = int.MaxValue)

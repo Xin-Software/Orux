@@ -3,16 +3,16 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class EffortQueries
 {
-    private void PinExecutionLimits(string run) =>
+    internal void PinExecutionLimits(string run) =>
         writer.Execution.Runs.PinExecutionLimits(
                                 run,
                                 Limits.Calls,
                                 Limits.Tools,
                                 Limits.Activities);
 
-    private object ExecutionPressure(string run)
+    internal object ExecutionPressure(string run)
     {
         static object Gauge(int? limit, long used) => new
         {
@@ -29,8 +29,8 @@ public sealed partial class RunStore
         {
             root,
             attempts = Gauge(pinned?.Calls, accounting.UsageForRun(root, true).Calls),
-            tools = Gauge(pinned?.Tools, TreeToolAdmissions(root)),
-            activities = Gauge(pinned?.Activities, TreeActivityCharges(root)),
+            tools = Gauge(pinned?.Tools, Calls.TreeToolAdmissions(root)),
+            activities = Gauge(pinned?.Activities, Calls.TreeActivityCharges(root)),
             reason = writer.Execution.Runs.GetReasonByRun(run),
             failedActivity = writer.Execution.ActivityOccurrences.ReadExecutionPressure(run),
             refusal =

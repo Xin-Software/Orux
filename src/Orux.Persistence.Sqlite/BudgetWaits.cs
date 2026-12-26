@@ -1,18 +1,20 @@
 using System.Security.Cryptography;
 using System.Text;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.LearningCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class ToolCommands
 {
     // A provider refusal before dispatch is safe to reconsider. An ambiguous effect is not.
-    private bool AwaitAllowance(BrainReceipt pending, Run run)
+    internal bool AwaitAllowance(BrainReceipt pending, Run run)
     {
-        if (Ambiguous(run.RunId)
+        if (Runs.Ambiguous(run.RunId)
             || writer.Execution.Invocations.ReadAwaitAllowance(run.RunId) == null)
             return false;
-        long reset = WeeklyReset();
+        long reset = Budget.WeeklyReset();
         return writer.Write(
             () =>
             {
@@ -32,7 +34,7 @@ public sealed partial class RunStore
             if (writer.Brain.BrainOrigins.ReadBudgetProgress(item.EventId, item.RunId)
                 is not string run)
                 return null;
-            return RunEvidence(item.EventId, run, Math.Min(4096, EvidenceBudget));
+            return Learning.RunEvidence(item.EventId, run, Math.Min(4096, EvidenceBudget));
         }
     }
 

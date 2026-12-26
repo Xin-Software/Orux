@@ -26,59 +26,59 @@ public static class Protocol
         return (int)limit;
     }
 
-    internal static object? ExecutionRecord(RunStore db, string method, JsonElement p)
+    internal static object? ExecutionRecord(SqliteDatabase db, string method, JsonElement p)
     {
         switch (method)
         {
             case "execution/list":
-                return db.Executions(
+                return db.Records.Executions(
                     Owner,
                     Fields.Text(p, "after", 128),
                     PageLimit(p),
                     Fields.Text(p, "workflow", 128),
                     Fields.Text(p, "status", 32));
             case "execution/detail":
-                return db.Execution(Owner, Id(p, "executionId"));
+                return db.Records.Execution(Owner, Id(p, "executionId"));
             case "execution/occurrences":
-                return db.Occurrences(
+                return db.Records.Occurrences(
                     Owner,
                     Id(p, "executionId"),
                     Fields.Text(p, "after", 128),
                     PageLimit(p));
             case "execution/occurrence":
-                return db.Occurrence(Owner, Id(p, "executionId"), Id(p, "occurrenceId"));
+                return db.Records.Occurrence(Owner, Id(p, "executionId"), Id(p, "occurrenceId"));
             case "execution/value-evidence":
-                return db.EvidenceValue(
+                return db.Blocks.EvidenceValue(
                     Owner,
                     Id(p, "executionId"),
                     Id(p, "occurrenceId"),
                     Id(p, "direction"),
                     Id(p, "portId"));
             case "execution/models":
-                return db.ModelInvocations(
+                return db.Records.ModelInvocations(
                     Owner,
                     Id(p, "executionId"),
                     Fields.Text(p, "after", 128),
                     PageLimit(p));
             case "execution/tool-evidence":
-                return db.ToolEvidence(Owner, Id(p, "executionId"), Id(p, "invocationId"));
+                return db.Records.ToolEvidence(Owner, Id(p, "executionId"), Id(p, "invocationId"));
             case "execution/expire-evidence":
-                db.ExpireEvidence(Owner, Id(p, "executionId"));
+                db.Blocks.ExpireEvidence(Owner, Id(p, "executionId"));
                 return new { expired = true };
             case "execution/tools":
-                return db.ToolInvocations(
+                return db.Records.ToolInvocations(
                     Owner,
                     Id(p, "executionId"),
                     Fields.Text(p, "after", 128),
                     PageLimit(p));
             case "execution/model-evidence":
-                return db.ModelEvidence(
+                return db.Records.ModelEvidence(
                     Owner,
                     Id(p, "executionId"),
                     Id(p, "invocationId"),
                     Id(p, "direction"));
             case "execution/children":
-                return db.ChildInvocations(
+                return db.Calls.ChildInvocations(
                     Owner,
                     Id(p, "executionId"),
                     Fields.Text(p, "after", 128),
@@ -189,12 +189,12 @@ public static class Protocol
     }
 
     /// <summary>Returns a visible interaction by identifier.</summary>
-    public static Decision Interaction(RunStore db, string owner, string id) =>
-        db.Interactions(owner, id).SingleOrDefault()
+    public static Decision Interaction(SqliteDatabase db, string owner, string id) =>
+        db.Runs.Interactions(owner, id).SingleOrDefault()
         ?? throw new ApiError(404, "unknown_interaction");
 
     /// <summary>Submits an authorized response to an interaction.</summary>
-    public static Decision Respond(RunStore db, string id, JsonElement p, string owner)
+    public static Decision Respond(SqliteDatabase db, string id, JsonElement p, string owner)
     {
         Decision decision = Interaction(db, owner, id);
         Fields.Object(p, "interactionId", "expectedRevision", "response", "idempotencyKey");
@@ -219,7 +219,7 @@ public static class Protocol
         else
             response =
                 Fields.Text(p, "response", 2048) ?? throw new ApiError(422, "response_required");
-        return db.Respond(
+        return db.Runs.Respond(
             owner,
             id,
             response,
@@ -250,7 +250,7 @@ public static class Protocol
     }
 
     /// <summary>Processes requests and subscriptions over a native WebSocket.</summary>
-    public static async Task Socket(HttpContext ctx, RunStore db, string? fallback)
+    public static async Task Socket(HttpContext ctx, SqliteDatabase db, string? fallback)
     {
         if (!ctx.WebSockets.IsWebSocketRequest || ctx.Request.Headers.ContainsKey("Origin"))
             throw new ApiError(400, "native_websocket_required");
@@ -264,7 +264,7 @@ public static class Protocol
 
 file sealed class RpcSession(
     HttpContext ctx,
-    RunStore db,
+    SqliteDatabase db,
     string? fallback,
     WebSocket socket,
     CancellationTokenSource lifetime)
@@ -327,7 +327,7 @@ file sealed class RpcSession(
     {
         foreach (string runId in subscriptions.Keys.ToArray())
         {
-            ExecutionRecordChange change = db.RecordChange(Owner, runId);
+            ExecutionRecordChange change = db.Records.RecordChange(Owner, runId);
             if (subscriptions[runId] != change.Revision)
             {
                 await Send(
@@ -399,7 +399,7 @@ file sealed class RpcSession(
                 throw new RpcError(-32600, "request_too_large");
             GrantAccess.Authorize(ctx, db, method, p);
             db.Catalog.Access.Providers?.Refresh();
-            db.RefreshEnvironments();
+            db.Access.RefreshEnvironments();
             object? result = await Dispatch(method, p);
             message = new
             {
@@ -441,7 +441,7 @@ file sealed class RpcSession(
             return await ctx.RequestServices.GetRequiredService<BrainApi>()
                 .Request(method, p, GrantAccess.Id(ctx));
         if (method == "workflow/manage/compare")
-            return db.ComparePublication(p);
+            return db.Learning.ComparePublication(p);
         if (method.StartsWith("workflow/manage/", StringComparison.Ordinal))
         {
             return await ctx
@@ -482,17 +482,17 @@ file sealed class RpcSession(
                 long limit = Fields.Number(p, "limit", 16);
                 if (limit > 32)
                     throw new ApiError(422, "history_limit");
-                return db.History(Owner, Id(p, "workflow"), (int)limit);
+                return db.Records.History(Owner, Id(p, "workflow"), (int)limit);
             case "execution/metrics":
-                Run current = db.Get(Owner, Id(p, "runId"));
-                return db.Snapshot(current.RunId);
+                Run current = db.Runs.Get(Owner, Id(p, "runId"));
+                return db.Records.Snapshot(current.RunId);
             case "execution/annotate":
-                return db.Annotate(
+                return db.Records.Annotate(
                     Owner,
                     Id(p, "runId"),
                     Fields.Text(p, "note", 512) ?? throw new ApiError(422, "missing_note"));
             case "execution/topology":
-                Run pinned = db.Get(Owner, Id(p, "runId"));
+                Run pinned = db.Runs.Get(Owner, Id(p, "runId"));
                 WorkflowDesign? design = db.Catalog.DesignFor(pinned.WorkflowVersion);
                 return new
                 {
@@ -519,9 +519,9 @@ file sealed class RpcSession(
                         },
                 };
             case "execution/artifacts":
-                return db.ToolArtifacts(Owner, Id(p, "runId"));
+                return db.Tools.ToolArtifacts(Owner, Id(p, "runId"));
             case "execution/artifact":
-                return db.ToolArtifact(
+                return db.Tools.ToolArtifact(
                     Owner,
                     Id(p, "runId"),
                     Id(p, "artifactId"),
@@ -536,7 +536,7 @@ file sealed class RpcSession(
         switch (method)
         {
             case "execution/subscribe":
-                Run run = db.Get(Owner, Id(p, "executionId"));
+                Run run = db.Runs.Get(Owner, Id(p, "executionId"));
                 if (!subscriptions.ContainsKey(run.RunId) && subscriptions.Count >= 4)
                     throw new ApiError(429, "subscription_capacity");
                 if (p.TryGetProperty("previews", out JsonElement enabled))
@@ -563,17 +563,17 @@ file sealed class RpcSession(
     private object MemoryRequest(string method, JsonElement p) =>
         method switch
         {
-            "memory/search" => db.FindNotes(
+            "memory/search" => db.Documents.FindNotes(
                 GrantAccess.Id(ctx) is { } id ? new GrantCaller(id) : null,
                 new(
                     Fields.Text(p, "query", 256) ?? "",
                     Fields.Text(p, "runId", 64),
                     Fields.Number(p, "offset", 0))),
-            "memory/forget" => db.ForgetMemory(
+            "memory/forget" => db.Documents.ForgetMemory(
                 Owner,
                 Id(p, "runId"),
                 Fields.Number(p, "expectedRevision", -1)),
-            "memory/save" => db.SaveMemory(
+            "memory/save" => db.Documents.SaveMemory(
                 Owner,
                 Id(p, "runId"),
                 Fields.Text(p, "text", 2048) ?? throw new ApiError(422, "missing_text"),
@@ -586,34 +586,34 @@ file sealed class RpcSession(
         switch (method)
         {
             case "session/start":
-                return CreateSession(db, Owner, p, fallback);
+                return CreateSession(db.Sessions, Owner, p, fallback);
             case "session/attach":
                 Fields.Object(p, "sessionId", "name", "text");
                 LocalTools files =
                     ctx.RequestServices.GetService<LocalTools>()
                     ?? throw new ApiError(403, "workspace_unavailable");
                 return await files.AttachAsync(
-                    db.Session(Owner, Id(p, "sessionId")),
+                    db.Sessions.Session(Owner, Id(p, "sessionId")),
                     p,
                     lifetime.Token);
             case "session/transcript":
-                return db.Transcript(Owner, Id(p, "sessionId"));
+                return db.Sessions.Transcript(Owner, Id(p, "sessionId"));
             case "session/children":
-                return db.ChildSessions(Owner, Id(p, "sessionId"), null);
+                return db.Sessions.ChildSessions(Owner, Id(p, "sessionId"), null);
             case "session/close-child":
-                return db.ChildSessions(Owner, Id(p, "sessionId"), Id(p, "name"));
+                return db.Sessions.ChildSessions(Owner, Id(p, "sessionId"), Id(p, "name"));
             case "session/list":
-                return db.Sessions(
+                return db.Sessions.Sessions(
                     Owner,
                     p.TryGetProperty("archived", out JsonElement flag) && Boolean(flag));
             case "session/rename":
-                return db.LabelSession(
+                return db.Sessions.LabelSession(
                     Owner,
                     Id(p, "sessionId"),
                     Fields.Text(p, "title", 96) ?? throw new ApiError(422, "missing_title"),
                     null);
             case "session/archive":
-                return db.LabelSession(
+                return db.Sessions.LabelSession(
                     Owner,
                     Id(p, "sessionId"),
                     null,
@@ -621,9 +621,9 @@ file sealed class RpcSession(
                         ? Boolean(archive)
                         : throw new ApiError(422, "missing_archived"));
             case "session/get":
-                return db.SessionDetails(Owner, Id(p, "sessionId"));
+                return db.Sessions.SessionDetails(Owner, Id(p, "sessionId"));
             case "session/continue":
-                return db.ContinueSession(Owner, Id(p, "sessionId"), Id(p, "runId"));
+                return db.Sessions.ContinueSession(Owner, Id(p, "sessionId"), Id(p, "runId"));
             default:
                 throw new RpcError(-32601, "method_not_found");
         }
@@ -658,13 +658,13 @@ file sealed class RpcSession(
         switch (method)
         {
             case "run/submit":
-                return SubmitOrSelect(ctx, db, p, fallback);
+                return SubmitOrSelect(ctx, db.Runs, p, fallback);
             case "run/list":
-                return db.List(Owner);
+                return db.Runs.List(Owner);
             case "run/get":
-                return db.Get(Owner, Id(p, "runId"));
+                return db.Runs.Get(Owner, Id(p, "runId"));
             case "run/cancel":
-                return db.Cancel(Owner, Id(p, "runId"));
+                return db.Runs.Cancel(Owner, Id(p, "runId"));
             case "run/input":
                 throw new ApiError(409, "unsupported_checkpoint");
             default:
@@ -677,7 +677,7 @@ file sealed class RpcSession(
         switch (method)
         {
             case "interaction/list":
-                return db.Interactions(Owner, run: Fields.Text(p, "runId", 64));
+                return db.Runs.Interactions(Owner, run: Fields.Text(p, "runId", 64));
             case "interaction/get":
                 return Interaction(db, Owner, Id(p, "interactionId"));
             case "interaction/respond":
@@ -715,9 +715,9 @@ file sealed class RpcSession(
                 return Protocol.Workflows(db.Catalog);
             case "workflow/default":
                 Fields.Object(p, "workflow");
-                return new { workflow = db.SetDefault(Owner, Fields.Text(p, "workflow", 128)) };
+                return new { workflow = db.Sessions.SetDefault(Owner, Fields.Text(p, "workflow", 128)) };
             case "usage/get":
-                return db.GetUsage(
+                return db.Records.GetUsage(
                     Owner,
                     Id(p, "runId"),
                     !p.TryGetProperty("inclusive", out JsonElement inclusive)

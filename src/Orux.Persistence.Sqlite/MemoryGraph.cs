@@ -1,13 +1,14 @@
 using Orux.Core;
+using static Orux.Persistence.Sqlite.EffortQueries;
 
 namespace Orux.Persistence.Sqlite;
 
 internal enum GraphMode { Direct, Expand }
 
-public sealed partial class RunStore
+internal sealed partial class MemoryQueries
 {
     // Source rows are the nodes. Keep only derived adjacency, never another transcript.
-    private void InitializeMemoryGraph() => writer.Write(
+    internal void InitializeMemoryGraph() => writer.Write(
         () =>
         {
             writer.Execute(
@@ -28,7 +29,7 @@ public sealed partial class RunStore
                 CREATE INDEX IF NOT EXISTS episode_event ON focus_episodes(event);
                 """);
             InitializeRelationshipHistory();
-            InitializeDocumentGraph();
+            Documents.InitializeDocumentGraph();
             while (IndexDialogueLinks())
             {
                 // Complete the initial projection in bounded batches.
@@ -37,7 +38,7 @@ public sealed partial class RunStore
         });
 
     // Resume from the committed sequence, including turns written by an earlier binary.
-    private bool IndexDialogueLinks()
+    internal bool IndexDialogueLinks()
     {
         long after = (long)writer.Relationship.GraphCursor.ReadIndexDialogueLinks()!;
         var turns = writer.Conversation.DialogueTurns.IndexDialogueLinks(after).Select(r => new
@@ -59,7 +60,7 @@ public sealed partial class RunStore
     private static readonly HashSet<string> CorrectionWords =
         ["correction", "replace", "instead", "update", "please", "with", "from", "that", "this"];
 
-    private static HashSet<string> Anchors(string text) => Words(text)
+    internal static HashSet<string> Anchors(string text) => Words(text)
         .Where(w => w.Length >= 3 && !CorrectionWords.Contains(w) && !EffortStopWords.Contains(w))
         .Take(64).ToHashSet(StringComparer.Ordinal);
 
@@ -81,7 +82,7 @@ public sealed partial class RunStore
             writer.Relationship.ExchangeLinks.InsertSuggestCorrection(seq, prior.Seq);
     }
 
-    private static bool RelationshipKind(string kind) =>
+    internal static bool RelationshipKind(string kind) =>
         kind is "supersedes" or "supports" or "contradicts" or "related";
 
     internal object Associate(string newer, string older, string kind, bool active) =>
@@ -97,7 +98,7 @@ public sealed partial class RunStore
                                 active);
                 if (count != 1)
                     throw new ApiError(422, "invalid_relationship");
-                Audit(null, "brain/associate", newer);
+                Access.Audit(null, "brain/associate", newer);
                 return new { newer, older, kind, active };
             });
 }

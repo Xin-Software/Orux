@@ -1,10 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.AttentionCommands;
+using static Orux.Persistence.Sqlite.MemoryQueries;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class DiscoveryCommands
 {
     private bool ReviewRelationship(string origin) =>
         writer.Conversation.DialogueTurns.ReadReviewRelationship(origin)
@@ -15,14 +17,14 @@ public sealed partial class RunStore
                     && row.Configuration?.TryGetValue("method", out JsonElement method) == true
                     && method.GetString() == "discoveryGraph") == true;
 
-    private sealed record LinkTurn(long Seq, string Event, string Message, string? Reply);
+    internal sealed record LinkTurn(long Seq, string Event, string Message, string? Reply);
 
     // A background run can inspect only this slice of the originating operator route.
     private List<LinkTurn> LinkTurns(BrainReceipt item)
     {
         if (!IsDiscovery(item.EventId))
             throw new ApiError(403, "discovery_required");
-        int limit = Math.Min(8, RequireBrain().Settings.HistoryLimit);
+        int limit = Math.Min(8, Brain.RequireBrain().Settings.HistoryLimit);
         var scope = writer.Discovery.DiscoveryItems.LinkTurns(item.RunId).Select(r => new
         {
             Thread = r.Thread,
@@ -32,7 +34,7 @@ public sealed partial class RunStore
         }).SingleOrDefault();
         if (scope == null || limit < 2)
             return [];
-        DialogueMatch? related = ActivateDialogue(
+        DialogueMatch? related = Attention.ActivateDialogue(
             scope.Thread,
             scope.Route,
             scope.Message,
@@ -62,7 +64,7 @@ public sealed partial class RunStore
                 foreach (LinkTurn older in turns.Where(t => t.Seq < newer.Seq))
                 {
                     edges.AddRange(PairLinks(newer, older));
-                    history.AddRange(RecentReviews(newer, older, turns));
+                    history.AddRange(Memory.RecentReviews(newer, older, turns));
                 }
             IEnumerable<LinkTurn> ordered = turns.OrderBy(t => t.Seq);
             object? block = Conversation.DiscoveryBlock(item);
@@ -89,7 +91,7 @@ public sealed partial class RunStore
             string previous = (string?)request["previous"] ?? "";
             if (kind != "none" && !RelationshipKind(kind))
                 throw new ApiError(422, "invalid_relationship");
-            LinkAssessment? review = assessed ? Assessment(request, turns) : null;
+            LinkAssessment? review = assessed ? Memory.Assessment(request, turns) : null;
             return ChangeLink(item, newer, older, previous, kind, review);
         });
 
@@ -105,10 +107,10 @@ public sealed partial class RunStore
         long b = older.Seq;
         if (writer.Relationship.ExchangeLinks.ReadChangeLink(a, b) != null)
             throw new ApiError(409, "operator_relationship");
-        long? receipt = ReplayLink(item.Text, a, b, previous, kind, review);
+        long? receipt = Memory.ReplayLink(item.Text, a, b, previous, kind, review);
         if (receipt != null)
             return new { recorded = kind, revision = receipt, replay = true };
-        if (review != null && review.ExpectedRevision != LatestReview(a, b))
+        if (review != null && review.ExpectedRevision != Memory.LatestReview(a, b))
             throw new ApiError(409, "relationship_conflict");
         string current = PairLinks(newer, older).SingleOrDefault()?.Kind ?? "none";
         if (current != previous)
@@ -126,7 +128,7 @@ public sealed partial class RunStore
             kind,
             item.RunId);
         if (review != null)
-            SaveAssessment(item.Text, a, b, review);
-        return new { recorded = kind, revision = LatestReview(a, b), replay = false };
+            Memory.SaveAssessment(item.Text, a, b, review);
+        return new { recorded = kind, revision = Memory.LatestReview(a, b), replay = false };
     }
 }

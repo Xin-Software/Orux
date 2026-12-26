@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -25,9 +27,9 @@ internal sealed record Grant(
     public bool Active => !Revoked && ExpiresAt > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 }
 
-public sealed partial class RunStore
+internal sealed partial class GrantCommands
 {
-    private Grant ActiveGrant(string id) => writer.Grant.ActiveGrant(id);
+    internal Grant ActiveGrant(string id) => writer.Grant.ActiveGrant(id);
 
     internal string? AuthenticateGrant(string bearer)
     {
@@ -45,7 +47,7 @@ public sealed partial class RunStore
                                 DateTimeOffset.UtcNow.ToUnixTimeSeconds()) != null;
     }
 
-    private void Audit(string? caller, string operation, string? target) =>
+    internal void Audit(string? caller, string operation, string? target) =>
         writer.Grant.GrantAudit.InsertAudit(Now(), caller, operation, target);
 
     internal void RecordDenial(string id, string method)
@@ -54,7 +56,7 @@ public sealed partial class RunStore
             Audit(id, "denied:" + method, null);
     }
 
-    private void RequireScope(string id, string operation, string? resource)
+    internal void RequireScope(string id, string operation, string? resource)
     {
         Grant grant = ActiveGrant(id);
         if (operation != "initialize" && !grant.Scopes.Contains(new(operation, resource!)))
@@ -72,7 +74,7 @@ public sealed partial class RunStore
 
     // Charge the full chain exactly once at admission. A zero balance after reserving
     // the final input still entitles that event to dispatch.
-    private void CheckBrainGrant(string id, string thread, BrainConfig config, bool reserve)
+    internal void CheckBrainGrant(string id, string thread, BrainConfig config, bool reserve)
     {
         Grant grant = ActiveGrant(id);
         GrantScope scope = new("brain/send", thread[(id.Length + 2)..]);
@@ -100,14 +102,14 @@ public sealed partial class RunStore
         if (!grant.ApproveCustomBrain)
             throw new ApiError(403, "forbidden");
         if (Catalog.DesignFor(grant.BrainVersion) is not { } design ||
-            !CoordinatorAllowed(design, [], integration: true))
+            !Brain.CoordinatorAllowed(design, [], integration: true))
             throw new ApiError(422, "incompatible_integration");
     }
 
-    private bool RunGrantCurrent(string run) => GrantCurrent(
+    internal bool RunGrantCurrent(string run) => GrantCurrent(
         writer.Grant.GrantRuns.ReadRunGrantCurrent(run) as string);
 
-    private void BindGrant(Submission input, string run)
+    internal void BindGrant(Submission input, string run)
     {
         Grant grant = ActiveGrant(input.GrantId!);
         if (input.BrainEvent == null)
@@ -139,12 +141,12 @@ public sealed partial class RunStore
                 ? requested with { Depth = 1 }
                 : InheritGrant(requested, ActiveGrant(caller));
             if (grant.BrainVersion != null)
-                CheckBrainRevision(grant, RequireBrain());
+                CheckBrainRevision(grant, Brain.RequireBrain());
             string? token = StoreGrant(grant);
             if (grant.ApproveCustomBrain)
                 writer.Grant.CustomBrainGrants.InsertCreateGrant(grant.Id);
             if (grant.Command != null)
-                BindCommand(grant.Id, grant.Command);
+                Tools.BindCommand(grant.Id, grant.Command);
             return new { token, grant };
         });
 
@@ -164,7 +166,7 @@ public sealed partial class RunStore
         };
     }
 
-    private string? StoreGrant(Grant grant)
+    internal string? StoreGrant(Grant grant)
     {
         string? token = grant.Command == null
             ? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) : null;

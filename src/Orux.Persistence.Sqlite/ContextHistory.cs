@@ -1,10 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class AttentionCommands
 {
     internal sealed record Observation(
         long Seq,
@@ -81,7 +82,7 @@ public sealed partial class RunStore
         {
             if (!SelectedSubject(item, page.Id))
                 return null;
-            BrainDisposition? decision = Decision(item) is string saved
+            BrainDisposition? decision = Brain.Decision(item) is string saved
                 ? BrainDisposition.Read(saved) : null;
             return new
             {
@@ -108,7 +109,7 @@ public sealed partial class RunStore
         string[] events = request["events"]?.Deserialize<string[]>() ?? [];
         string summary = (string?)request["summary"] ?? "";
         var replacement = new Replacement(id, expected, level, summary, events);
-        CommitLearning(item, [], replacement, null, null);
+        Learning.CommitLearning(item, [], replacement, null, null);
         return new { contextId = id, revision = expected + 1, level };
     }
 
@@ -120,7 +121,7 @@ public sealed partial class RunStore
         });
 
     // The caller commits learning and replacement in the same write transaction.
-    private void ReplaceFocus(Replacement replacement, BrainReceipt? active = null)
+    internal void ReplaceFocus(Replacement replacement, BrainReceipt? active = null)
     {
         (string id, long expected, string level, string summary, string[] events) = replacement;
         bool includesCurrent = active != null && events.LastOrDefault() == active.EventId;
@@ -158,12 +159,12 @@ public sealed partial class RunStore
     // Carry the checkpoint across recovery without recording a proposal as a settled reply.
     private void CheckpointExperience(BrainReceipt item, string id)
     {
-        if (!SelectedSubject(item, id) || Decision(item) == null)
+        if (!SelectedSubject(item, id) || Brain.Decision(item) == null)
             throw new ApiError(409, "invalid_checkpoint");
-        if (!ProcedureCommitted(item.RunId!))
+        if (!Learning.ProcedureCommitted(item.RunId!))
         {
             writer.Execute("SAVEPOINT check_disposition");
-            ApplyCommitments(item, BrainDisposition.Read(Decision(item)!));
+            Brain.ApplyCommitments(item, BrainDisposition.Read(Brain.Decision(item)!));
             writer.Execute("ROLLBACK TO check_disposition; RELEASE check_disposition");
         }
         writer.Conversation.FocusPins.UpdateCheckpointExperience(item.EventId);

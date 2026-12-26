@@ -1,11 +1,12 @@
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class DiscoveryCommands
 {
-    private BrainRevision? DiscoveryRevision() =>
+    internal BrainRevision? DiscoveryRevision() =>
         writer.Discovery.DiscoveryConfig.ReadDiscoveryRevision() is string json
             ? JsonSerializer.Deserialize<BrainRevision>(json) : null;
 
@@ -24,7 +25,7 @@ public sealed partial class RunStore
                 active.Version,
                 paused = writer.Discovery.DiscoveryConfig.ReadDiscoveryStatusPaused() is 1L,
                 hourly = hourly < 0 ? (int?)null : hourly,
-                budgetAvailable = DiscoveryBudgetAvailable(hourly) && WeeklyAvailable(),
+                budgetAvailable = Brain.DiscoveryBudgetAvailable(hourly) && Budget.WeeklyAvailable(),
                 overflow = writer.Discovery.DiscoveryConfig.ReadDiscoveryStatus(),
                 items =
                     writer.Discovery.DiscoveryItems.DiscoveryStatus(Math.Max(0, offset))
@@ -64,24 +65,24 @@ public sealed partial class RunStore
         if (hourly is < -1 or > 1000)
             throw new ApiError(422, "invalid_discovery_budget");
         writer.Write(() => SaveDiscovery(workflow, version, hourly, intake, paused: true));
-        discoveryReady.TrySetResult();
+        Runs.discoveryReady.TrySetResult();
         return DiscoveryStatus();
     }
 
-    private int SaveDiscovery(
+    internal int SaveDiscovery(
         string workflow,
         string version,
         long hourly,
         string? intake,
         bool paused)
     {
-        RequireBrain();
+        Brain.RequireBrain();
         if (Catalog.DesignFor(version) is not { } graph || graph.Id != workflow
             || !DiscoveryAllowed(graph, []))
             throw new ApiError(422, "unsafe_discovery_workflow");
         BrainRevision revision = DiscoveryRevision() is { } prior
             && prior.Version == version
-            ? prior : PinBrain(workflow, version, "none");
+            ? prior : Brain.PinBrain(workflow, version, "none");
         return writer.Discovery.DiscoveryConfig.InsertSaveDiscovery(
                    JsonSerializer.Serialize(revision),
                    hourly == -1 ? writer.Discovery.DiscoveryConfig.ReadSaveDiscovery() ?? 24
@@ -135,8 +136,8 @@ public sealed partial class RunStore
     {
         if (writer.Discovery.DiscoveryItems.ReadReleaseDiscovery(id) is not string run)
             return;
-        if (Get("local", run).SessionId is string session && BlockingRun("local", session) == run)
-            ReleaseBlocker("local", session, run);
+        if (Runs.Get("local", run).SessionId is string session && Sessions.BlockingRun("local", session) == run)
+            Sessions.ReleaseBlocker("local", session, run);
     }
 
     private int ConfigureDiscovery(string action, long hourly) => action switch
@@ -168,7 +169,7 @@ public sealed partial class RunStore
                 };
                 if (changed == 0)
                     throw new ApiError(409, "discovery_conflict");
-                writer.AfterCommit(Wake);
+                writer.AfterCommit(Runs.Wake);
                 return changed;
             });
         return DiscoveryStatus();

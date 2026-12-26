@@ -1,11 +1,12 @@
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.ExecutionQueries;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore : IWorkflowInvocations
+internal sealed partial class WorkflowCalls
 {
-    private void InitializeInvocations() =>
+    internal void InitializeInvocations() =>
         writer.Execute(
             """
             CREATE TABLE IF NOT EXISTS invocations(
@@ -41,9 +42,9 @@ public sealed partial class RunStore : IWorkflowInvocations
                 ?? new(run);
     }
 
-    private bool InvocationPolicyCurrent(string run)
+    internal bool InvocationPolicyCurrent(string run)
     {
-        if (!RunGrantCurrent(run))
+        if (!Access.RunGrantCurrent(run))
             return false;
         List<(string Binding, string Revision, string Owner, string Parent)> bindings =
             writer.Execution.Invocations.InvocationPolicyCurrent(run).Select(r => (
@@ -54,7 +55,7 @@ public sealed partial class RunStore : IWorkflowInvocations
         return bindings.All(
             b =>
             Catalog.TryCallable(b.Binding, out CallableWorkflow? target)
-            && CallableAvailable(b.Parent, target)
+            && Learning.CallableAvailable(b.Parent, target)
             && b.Revision == target.Revision
             && Catalog.Permits(b.Owner, "workflow/" + target.Name));
     }
@@ -109,7 +110,7 @@ public sealed partial class RunStore : IWorkflowInvocations
                 || calls.Select(c => c.Key).Distinct().Count() != calls.Count
             )
                 throw new InvalidDataException("invalid_call_batch");
-            if (!OperationAdmitted(
+            if (!Tools.OperationAdmitted(
                 parent))
                 throw new InvalidOperationException(
                     "caller_unavailable");
@@ -129,7 +130,7 @@ public sealed partial class RunStore : IWorkflowInvocations
                 if (ExistingCall(parent, visit, bookmark, call, target))
                     continue;
                 CheckCallLimits(parent, writer.BudgetRoot(parent), depth, tools);
-                Run child = InsertRun(
+                Run child = Runs.InsertRun(
                     owner,
                     new(
                         target.Workflow,
@@ -138,7 +139,7 @@ public sealed partial class RunStore : IWorkflowInvocations
                         Guid.NewGuid().ToString("N"),
                         null,
                         target.Revision));
-                InheritProviderSnapshot(parent, child.RunId);
+                Tools.InheritProviderSnapshot(parent, child.RunId);
                 writer.Execution.Invocations.InsertAdmitCalls(
                     child.RunId,
                     parent,
@@ -155,16 +156,16 @@ public sealed partial class RunStore : IWorkflowInvocations
                 writer.Grant.GrantRuns.InsertAdmitCalls(child.RunId, parent);
                 IEnumerable<string[]> inherited = new[]
                 {
-                    Scope(parent, ""),
-                    block?.Run == parent ? Scope(parent, block.Value.Block) : null,
+                    Tools.Scope(parent, ""),
+                    block?.Run == parent ? Tools.Scope(parent, block.Value.Block) : null,
                     Catalog.Access.For(owner)?.ToArray(),
                 }.OfType<string[]>();
-                SaveScope(
+                Tools.SaveScope(
                     child.RunId,
                     "",
                     inherited.Aggregate(target.Grants.AsEnumerable(), (a, b) => a.Intersect(b)));
                 AssignChildContext(owner, parent, child, root, call, tools, block, permit);
-                WriteResolution(
+                Tools.WriteResolution(
                     parent,
                     new("workflow", target.Name, 1, target.Revision, target.Description));
                 writer.Changed(parent);
@@ -173,12 +174,12 @@ public sealed partial class RunStore : IWorkflowInvocations
             return ReadInvocations(parent, visit, bookmark);
         });
 
-    private long TreeActivityCharges(string run) => Convert.ToInt64(
+    internal long TreeActivityCharges(string run) => Convert.ToInt64(
         writer.Execution.Runs.ReadTreeActivityCharges(writer.BudgetRoot(run)));
 
     // Receipts are charged at admission, including failed/cancelled operations. Deterministic
     // child calls do not consume the model-tool budget. All callers hold writer's transaction.
-    private long TreeToolAdmissions(string run) => Convert.ToInt64(
+    internal long TreeToolAdmissions(string run) => Convert.ToInt64(
         writer.Execution.Invocations.ReadTreeToolAdmissions(writer.BudgetRoot(run)));
 
     private List<Invocation> ReadInvocations(
@@ -220,7 +221,7 @@ public sealed partial class RunStore : IWorkflowInvocations
     {
         lock (writer.Sync)
         {
-            Get(owner, parent);
+            Runs.Get(owner, parent);
             if (limit is < 1 or > 100 || after?.Length > 128)
                 throw new ApiError(
                     422,
@@ -288,7 +289,7 @@ public sealed partial class RunStore : IWorkflowInvocations
                     : settled.Single(s => s.Child == r.Child)).ToList();
         });
 
-    private static object AcceptedTask(
+    internal static object AcceptedTask(
         string runId,
         string parent,
         string sessionId,
@@ -325,7 +326,7 @@ public sealed partial class RunStore : IWorkflowInvocations
         };
     }
 
-    private void ArmCalls(string run, IEnumerable<string> visits)
+    internal void ArmCalls(string run, IEnumerable<string> visits)
     {
         foreach (string visit in visits)
             writer.Execution.Invocations.UpdateArmCalls(run, visit);
@@ -345,7 +346,7 @@ public sealed partial class RunStore : IWorkflowInvocations
             return writer.Execution.Invocations.ReadHasUnsettledChildren(parent, visit) != null;
     }
 
-    private bool ValidOutput(string run, string? result)
+    internal bool ValidOutput(string run, string? result)
     {
         if (writer.Execution.Invocations.GetBindingByChild(run) is not string key)
             return true;
@@ -395,10 +396,10 @@ public sealed partial class RunStore : IWorkflowInvocations
             string.IsNullOrEmpty(call.Key)
             || call.Key.Length > 256
             || !Catalog.TryCallable(call.Binding, out CallableWorkflow? target)
-            || !CallableAvailable(parent, target)
+            || !Learning.CallableAvailable(parent, target)
         )
             throw new InvalidOperationException("callable_unavailable");
-        DemandResource(parent, "workflow", target.Name);
+        Tools.DemandResource(parent, "workflow", target.Name);
         target.Input.Validate(call.Input, Capacity.Current);
         Catalog.Secrets.Reject(call.Input);
         return target;
@@ -445,30 +446,30 @@ public sealed partial class RunStore : IWorkflowInvocations
         if (permit != null)
         {
             StartTask(parent, child.RunId, permit);
-            QueueObjective(child);
-            BindForecast(parent, call.Key, child.RunId, permit.CommandCall);
+            Budget.QueueObjective(child);
+            Brain.BindForecast(parent, call.Key, child.RunId, permit.CommandCall);
             return;
         }
         WorkflowRow? row =
             block?.Run == parent
                 ? Catalog
-                    .DesignFor(BlockVersion(parent))
+                    .DesignFor(Blocks.BlockVersion(parent))
                     ?.Rows.Single(r => r.Id == block.Value.Block)
                 : null;
         ChildSession? selection = row?.ChildSessions?.GetValueOrDefault(call.Binding);
         bool independent = row?.Kind == "Delegate workflow" || selection?.Delegate == true;
         if (independent)
         {
-            BindForecast(parent, null, child.RunId);
+            Brain.BindForecast(parent, null, child.RunId);
             SubscribeInitiator(parent, child.RunId);
             root = child.RunId;
             writer.Execution.Invocations.UpdateAssignChildContext(root);
-            QueueObjective(child);
-            writer.AfterCommit(Wake);
+            Budget.QueueObjective(child);
+            writer.AfterCommit(Runs.Wake);
         }
         SaveSelection(child.RunId, call, tools && selection != null);
         if (selection != null)
-            DelegateSession(
+            Sessions.DelegateSession(
                 owner,
                 parent,
                 child.RunId,
@@ -476,14 +477,14 @@ public sealed partial class RunStore : IWorkflowInvocations
                 selection.Resolve(call.Delegation));
         else if (independent)
         {
-            string session = NewSession(owner, "", null, null, null).SessionId;
+            string session = Sessions.NewSession(owner, "", null, null, null).SessionId;
             writer.Execution.Runs.UpdateAssignChildContext(root, session);
             checkouts.Request(root, session);
         }
         else if (writer.Context.Contexts.HasId(parent) != null)
         {
-            Derive(child.RunId, ContextId(parent));
-            Declare(child.RunId);
+            Sessions.Derive(child.RunId, Sessions.ContextId(parent));
+            Sessions.Declare(child.RunId);
         }
     }
 
@@ -509,10 +510,10 @@ public sealed partial class RunStore : IWorkflowInvocations
             )
             {
                 if (receipt.State == "completed")
-                    PublishContext(receipt.Child);
+                    Sessions.PublishContext(receipt.Child);
                 if (
                     receipt.State is not ("uncertain" or "interrupted")
-                    && !Ambiguous(receipt.Child)
+                    && !Runs.Ambiguous(receipt.Child)
                 )
                 {
                     checkouts.ReleaseChild(receipt.Root, session);
@@ -533,7 +534,7 @@ public sealed partial class RunStore : IWorkflowInvocations
         if (
             successful.Length != 0
             && writer.Context.Contexts.HasId(parent) != null
-            && MergeContexts(successful, ContextId(parent)) is { } conflict
+            && Sessions.MergeContexts(successful, Sessions.ContextId(parent)) is { } conflict
         )
             return receipts
                 .Select(

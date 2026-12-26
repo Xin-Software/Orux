@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class BrainOperations
 {
     internal bool DiscoveryBudgetAvailable(int limit)
     {
@@ -43,7 +43,7 @@ public sealed partial class RunStore
             return new
             {
                 agent = RequireBrain().Settings.Identity,
-                weekly = WeeklyUsage(),
+                weekly = Budget.WeeklyUsage(),
                 hourlyRequests = accounting.RecentDiscoveryRequests(),
                 items = rows.Take(4).Select(
                     execution => new { execution, usage = DirectUsage(execution.runId) }).ToArray(),
@@ -54,7 +54,7 @@ public sealed partial class RunStore
 
     private object DirectUsage(string run)
     {
-        RecordPage<ModelInvocationRecord> page = ModelInvocations("local", run, limit: 64);
+        RecordPage<ModelInvocationRecord> page = Records.ModelInvocations("local", run, limit: 64);
         var recalls = writer.Usage.RecallReceipts.DirectUsage(run).Select(r => new
         {
             id = r.Id,
@@ -68,7 +68,7 @@ public sealed partial class RunStore
             totals = accounting.UsageForRun(run, false),
             attempts = page.Items,
             attemptCursor = page.NextCursor,
-            pressure = ExecutionPressure(run),
+            pressure = Effort.ExecutionPressure(run),
             toolCalls = writer.Dispatch.LocalCalls.ReadDirectUsage(run),
             recalls,
             cost = (decimal?)null,

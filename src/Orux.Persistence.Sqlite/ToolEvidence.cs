@@ -1,6 +1,8 @@
+using static Orux.Persistence.Sqlite.RunCommands;
+
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class ToolCommands
 {
     /// <summary>Returns the service name and records the call for the run.</summary>
     public string ServiceName(string run) => writer.Write(() => InvokeServiceName(run));

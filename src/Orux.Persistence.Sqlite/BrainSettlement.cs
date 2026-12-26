@@ -2,16 +2,16 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class BrainOperations
 {
     // Only a workflow that explicitly checkpoints a handled decision opts into fallback.
     internal void CheckpointDecision(BrainReceipt item, string decision) => writer.Write(
         () => SaveDecision(item, decision));
 
-    private bool SaveDecision(BrainReceipt item, string decision)
+    internal bool SaveDecision(BrainReceipt item, string decision)
     {
         Catalog.Secrets.Reject(decision);
-        if (Ambiguous(item.RunId!))
+        if (Runs.Ambiguous(item.RunId!))
             throw new ApiError(409, "unsettled_action");
         writer.Brain.BrainOrigins.InsertSaveDecision(item.EventId, item.RunId, decision);
         if (Decision(item) != decision)
@@ -19,14 +19,14 @@ public sealed partial class RunStore
         return true;
     }
 
-    private string? Decision(BrainReceipt item) =>
+    internal string? Decision(BrainReceipt item) =>
         writer.Brain.BrainOrigins.GetDecisionByRun(item.RunId) as string;
 
     private bool CanRecoverDecision(Run run)
     {
         if (services.ExecutionRecovery.AmbiguousEffects(run.RunId))
             return false;
-        if (run.State == "completed" && ProcedureCommitted(run.RunId))
+        if (run.State == "completed" && Learning.ProcedureCommitted(run.RunId))
             return true;
         if (run.State is "failed" or "interrupted")
             return true;
@@ -38,22 +38,22 @@ public sealed partial class RunStore
         if (blocks is not [string block] || Catalog.DesignFor(run.WorkflowVersion)?
             .Rows.SingleOrDefault(r => r.Id == block)?.Kind != "Managed Inference")
             return false;
-        if (BlockingRun("local", run.SessionId) == run.RunId)
-            ContinueSession("local", run.SessionId, run.RunId);
+        if (Sessions.BlockingRun("local", run.SessionId) == run.RunId)
+            Sessions.ContinueSession("local", run.SessionId, run.RunId);
         return true;
     }
 
-    private void CapacityChanged() =>
+    internal void CapacityChanged() =>
         writer.Brain.BrainInbox.UpdateCapacityChanged();
 
-    private void ApplyCommitments(BrainReceipt pending, BrainDisposition disposition)
+    internal void ApplyCommitments(BrainReceipt pending, BrainDisposition disposition)
     {
         if (disposition.State == "handled" && Remember(pending.EventId))
             writer.Memory.Save("local", pending.RunId!, pending.Text, 0);
         services.Commitments.SettlePromise(pending, disposition);
     }
 
-    private bool CommitDisposition(BrainReceipt pending, Run run, BrainDisposition disposition) =>
+    internal bool CommitDisposition(BrainReceipt pending, Run run, BrainDisposition disposition) =>
         writer.Write(
             () =>
             {
@@ -65,16 +65,16 @@ public sealed partial class RunStore
                     pending.EventId);
                 BrainConfig config = RequireBrain();
                 if (disposition.Reply is { } answer && RetainEpisode(pending, run))
-                    RecordEpisode(pending, answer, run.State == "completed");
+                    Attention.RecordEpisode(pending, answer, run.State == "completed");
                 if (disposition.State == "handled" && disposition.Reply != null
                     && config.Settings.HistoryLimit > 0 && IsOperatorEvent(pending.EventId))
-                    RecordDialogue(pending, run.WorkflowVersion);
+                    Attention.RecordDialogue(pending, run.WorkflowVersion);
                 Conversation.CommitCheckpoint(pending);
-                if (!ProcedureCommitted(run.RunId))
+                if (!Learning.ProcedureCommitted(run.RunId))
                     ApplyCommitments(pending, disposition);
                 if (disposition.State == "deferred")
-                    CheckOperatingLease(run.RunId);
-                OfferExperience(pending, disposition);
+                    Attention.CheckOperatingLease(run.RunId);
+                Discovery.OfferExperience(pending, disposition);
                 writer.Brain.BrainOrigins.DeleteCommitDisposition(run.RunId);
                 if (IsOperatorEvent(pending.EventId) && config.Active.SessionId == run.SessionId)
                     StoreBrain(config with { Failures = 0 });
@@ -88,6 +88,6 @@ public sealed partial class RunStore
         return writer.Conversation.FocusPins.ReadRetainEpisode(item.EventId, run.RunId) != null;
     }
 
-    private string? RecoverDecision(BrainReceipt pending, Run run) =>
+    internal string? RecoverDecision(BrainReceipt pending, Run run) =>
         Decision(pending) is string saved && CanRecoverDecision(run) ? saved : null;
 }

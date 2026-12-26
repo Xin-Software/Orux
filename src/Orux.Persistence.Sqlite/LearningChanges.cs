@@ -23,7 +23,7 @@ internal sealed record Replacement(
     string Summary,
     string[] Events);
 
-public sealed partial class RunStore
+internal sealed partial class LearningCommands
 {
     internal StoredDocument[] CommitLearning(
         BrainReceipt item,
@@ -33,7 +33,7 @@ public sealed partial class RunStore
         string? operation) => writer.WriteRecoverable(
             () =>
         {
-            if (Activation(item.RunId!).External)
+            if (Brain.Activation(item.RunId!).External)
                 throw new ApiError(403, "forbidden");
             if (changes.Length > 8 || (replacement?.Events.Length == 0 && changes.Length > 0))
                 throw new ApiError(422, "invalid_learning");
@@ -44,7 +44,7 @@ public sealed partial class RunStore
             if (ReplayLearning(item.EventId, operation, batch) is { } saved)
                 return saved;
             if (replacement != null)
-                ReplaceFocus(replacement, item);
+                Attention.ReplaceFocus(replacement, item);
             string[] events = replacement?.Events ?? [item.EventId];
             return changes.Select(
                 change => LearnDocument(item, change, events, operation, model)).ToArray();
@@ -64,7 +64,7 @@ public sealed partial class RunStore
             return null;
         }
         return writer.Document.LearnedDocuments.ReplayLearning(activation, operation)
-            .Select(r => ReadDocument("local", r.Id, r.Revision)).ToList().ToArray();
+            .Select(r => Documents.ReadDocument("local", r.Id, r.Revision)).ToList().ToArray();
     }
 
     private StoredDocument LearnDocument(
@@ -74,14 +74,14 @@ public sealed partial class RunStore
         string batch,
         string? model)
     {
-        PrepareLearningType(item, change);
-        StoredDocument? prior = change.Id == null ? null : ReadDocument("local", change.Id);
+        Memory.PrepareLearningType(item, change);
+        StoredDocument? prior = change.Id == null ? null : Documents.ReadDocument("local", change.Id);
         if (prior is { EvidenceEvents: null })
             throw new ApiError(403, "protected_document");
         if (writer.Document.LearnedTypes.HasName(change.Name) == null)
             throw new ApiError(403, "protected_definition");
         foreach (DocumentLink link in change.Links ?? [])
-            if (link == null || !ReadDocument("local", link.Id).Personal)
+            if (link == null || !Documents.ReadDocument("local", link.Id).Personal)
                 throw new ApiError(403, "protected_document");
         var edit = new DocumentEdit(
             change.Name,
@@ -97,7 +97,7 @@ public sealed partial class RunStore
             edit,
             prior != null && prior.Version != change.Version,
             model);
-        string[] sources = (prior?.EvidenceEvents ?? []).Union(DiscoverySources(change, events))
+        string[] sources = (prior?.EvidenceEvents ?? []).Union(Effort.DiscoverySources(change, events))
             .TakeLast(64).ToArray();
         writer.Document.LearnedDocuments.InsertLearnDocument(
             document.Id,
@@ -105,12 +105,12 @@ public sealed partial class RunStore
             item.EventId,
             JsonSerializer.Serialize(sources),
             batch);
-        IndexAssociations(document);
-        OfferFinding(item, document);
+        Memory.IndexAssociations(document);
+        Discovery.OfferFinding(item, document);
         return document with { EvidenceEvents = sources };
     }
 
-    private void LearnType(string source, Discovery change, DocumentDefinition definition)
+    internal void LearnType(string source, Discovery change, DocumentDefinition definition)
     {
         if (definition.Name != change.Name || definition.Version != change.Version)
             throw new ApiError(422, "definition_mismatch");

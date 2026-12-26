@@ -62,7 +62,7 @@ public sealed partial class AgentRecords : ModuleActivity<string, string>
 }
 
 internal sealed partial class RecordOperations(
-    RunStore store,
+    SqliteDatabase store,
     DocumentRequests documents,
     ProcedureChanges procedures)
 {
@@ -76,12 +76,12 @@ internal sealed partial class RecordOperations(
         string input,
         CancellationToken cancellation)
     {
-        (BrainReceipt item, BrainSettings settings, bool external) = store.Activation(run);
+        (BrainReceipt item, BrainSettings settings, bool external) = store.Brain.Activation(run);
         if (external && method == "settle")
             return await Settle(item, input, "integration");
         if (external)
             return Integration(method, input, item, settings);
-        if (RunStore.IsDiscovery(item.EventId))
+        if (DiscoveryCommands.IsDiscovery(item.EventId))
         {
             string? result = await DiscoveryRecord(item, method, input);
             if (result != null)
@@ -92,20 +92,20 @@ internal sealed partial class RecordOperations(
         if (method == "orientSubject")
             return Orient(item, settings, input);
         if (method == "settle")
-            return await Settle(item, input, store.StimulusKind(item));
+            return await Settle(item, input, store.Brain.StimulusKind(item));
         return await ExecuteLocal(run, item, settings, method, input, evidenceOrder, cancellation);
     }
 
     private async Task<string?> DiscoveryRecord(BrainReceipt item, string method, string input)
     {
-        if (method == "settle" && store.ExperimentReference(item) != null)
+        if (method == "settle" && store.Learning.ExperimentReference(item) != null)
             return await Settle(item, input, "prediction");
-        if (method == "settle" || !RunStore.DiscoveryMethod(method))
+        if (method == "settle" || !DiscoveryCommands.DiscoveryMethod(method))
             throw new ApiError(403, "discovery_forbidden");
         if (method is "history" or "discoveryGraph")
         {
-            JsonObject view = Object(Encode(store.DiscoveryView(item)));
-            if (method == "discoveryGraph" && store.LinkView(item) is { } graph)
+            JsonObject view = Object(Encode(store.Discovery.DiscoveryView(item)));
+            if (method == "discoveryGraph" && store.Discovery.LinkView(item) is { } graph)
                 view["graph"] = Object(Encode(graph));
             AddPressureCues(view);
             string situation = $"{view["subject"]} {view["interest"]?["topic"]} "
@@ -131,7 +131,7 @@ internal sealed partial class RecordOperations(
         return method switch
         {
             "catalogue" => Catalogue(item, settings),
-            "contexts" => Encode(store.WorkingContexts()),
+            "contexts" => Encode(store.Attention.WorkingContexts()),
             "context-history" => ReadHistory(Object(input)),
             "search" => Encode(await Search(Object(input), cancellation)),
             "save" => Encode(
@@ -142,7 +142,7 @@ internal sealed partial class RecordOperations(
             "candidates" => await Candidates(Object(input), settings.RecallLimit, cancellation),
             "recall" => await Recall(item, settings, Object(input), evidenceOrder, cancellation),
             "obligations" => Encode(
-                store.RecordObligations(item.RunId!, JsonSerializer.Deserialize<JsonElement>(
+                store.Brain.RecordObligations(item.RunId!, JsonSerializer.Deserialize<JsonElement>(
                     input))),
             "history" => await History(item, Object(input), settings, cancellation),
             "checkpoint" or "learn" or "replace" =>
@@ -159,7 +159,7 @@ internal sealed partial class RecordOperations(
         {
             "catalogue" or "history" or "subjectInput" => "",
             "orientSubject" or "recall" =>
-                store.IntegrationStimulus(item, settings.HistoryLimit),
+                store.Brain.IntegrationStimulus(item, settings.HistoryLimit),
             "learn" or "checkpoint" => input,
             _ => throw new ApiError(403, "forbidden"),
         };
@@ -168,7 +168,7 @@ internal sealed partial class RecordOperations(
         input.TrimStart().StartsWith('{') ? JsonNode.Parse(input)!.AsObject() : [];
 
     private string ReadHistory(JsonObject request) => Encode(
-        store.ContextHistory(
+        store.Attention.ContextHistory(
             Fields.Key((string?)request["contextId"]),
             (long?)request["after"] ?? 0,
             (bool?)request["archive"] ?? false));
@@ -183,12 +183,12 @@ internal sealed partial class RecordOperations(
 
     private string Catalogue(BrainReceipt item, BrainSettings settings)
     {
-        if (!RunStore.IsOperatorEvent(item.EventId) || settings.HistoryLimit == 0)
+        if (!BrainOperations.IsOperatorEvent(item.EventId) || settings.HistoryLimit == 0)
             return "";
-        if (store.HasExplicitRoute(item.EventId))
+        if (store.Attention.HasExplicitRoute(item.EventId))
             return "";
-        string? previous = store.PreviousSubject(item.ConversationId);
-        List<RunStore.Focus> contexts = store.WorkingContexts(previous: previous);
+        string? previous = store.Attention.PreviousSubject(item.ConversationId);
+        List<AttentionCommands.Focus> contexts = store.Attention.WorkingContexts(previous: previous);
         if (contexts.Count == 0)
             return "";
         string[] terms = Regex.Matches(item.Text, @"[\p{L}\p{N}]{3,64}")
@@ -220,10 +220,10 @@ internal sealed partial class RecordOperations(
                 message = item.Text,
                 item.ConversationId,
                 previous,
-                limits = store.LimitsForAttention(),
-                obligations = store.OutstandingObligations(),
+                limits = store.Attention.LimitsForAttention(),
+                obligations = store.Calls.OutstandingObligations(),
                 contexts = candidates.Take(32),
-                count = store.SubjectCount(),
+                count = store.Attention.SubjectCount(),
             });
     }
 
@@ -235,7 +235,7 @@ internal sealed partial class RecordOperations(
         string query = Query((string?)request["query"] ?? throw new ApiError(422, "invalid_query"));
         request["query"] = query;
         DocumentMatches matches = limit == 0 ? new([], false) : await Search(request, cancellation);
-        return Encode(store.Candidates(query, matches, limit));
+        return Encode(store.Memory.Candidates(query, matches, limit));
     }
 
     private async Task<string> Recall(
@@ -247,7 +247,7 @@ internal sealed partial class RecordOperations(
         bool retrieve = false)
     {
         if (!retrieve && request["contextId"] is { } id)
-            store.SelectFocus(item, id.GetValue<string>(), (string?)request["objective"]);
+            store.Attention.SelectFocus(item, id.GetValue<string>(), (string?)request["objective"]);
         string query = Query((string?)request["query"] ?? item.Text);
         request["query"] = query;
         GraphMode mode = retrieve ? SearchMode(request) : GraphMode.Direct;
@@ -257,7 +257,7 @@ internal sealed partial class RecordOperations(
             : await Search(request, cancellation);
         int turns = (int?)request["turns"] ?? settings.HistoryLimit;
         string order = (string?)request["evidenceOrder"] ?? evidenceOrder;
-        (string stimulus, BrainEvidence[] sources) = store.RecallStimulus(
+        (string stimulus, BrainEvidence[] sources) = store.Brain.RecallStimulus(
             item,
             query,
             matches,
@@ -272,10 +272,10 @@ internal sealed partial class RecordOperations(
         PrepareEvidence(item, request, order, retrieve, evidence);
         if (retrieve && settings.RecallLimit > 0)
             evidence["assessments"] = JsonSerializer.SerializeToNode(
-                store.FindAssessments(query),
+                store.Discovery.FindAssessments(query),
                 JsonSerializerOptions.Web);
         string result = evidence.ToJsonString();
-        store.RecordRecall(item, result, sources);
+        store.Memory.RecordRecall(item, result, sources);
         return result;
     }
 
@@ -298,7 +298,7 @@ internal sealed partial class RecordOperations(
             foreach (string key in evidence.Select(p => p.Key).Except(keep).ToArray())
                 evidence.Remove(key);
         }
-        else if (RunStore.IsOperatorEvent(item.EventId))
+        else if (BrainOperations.IsOperatorEvent(item.EventId))
             evidence["procedures"] = JsonSerializer.SerializeToNode(
                 procedures.Available(item),
                 WorkflowDesign.Json);
@@ -353,11 +353,11 @@ internal sealed partial class RecordOperations(
     {
         if (request["reflect"] is not { } id)
             return "";
-        RunStore.HistoryPage page = store.ContextHistory(
+        AttentionCommands.HistoryPage page = store.Attention.ContextHistory(
             id.GetValue<string>(),
             pendingOnly: true,
             current: item);
-        object? current = store.CurrentExperience(item, page);
+        object? current = store.Attention.CurrentExperience(item, page);
         DocumentMatches memories = settings.RecallLimit == 0 ? new([], false)
             : await documents.RecallPersonal(Query(page.Objective), cancellation);
         return Encode(
@@ -368,13 +368,13 @@ internal sealed partial class RecordOperations(
                 message = page.Objective,
                 context = page,
                 current,
-                observations = store.ReflectionEvidence(page, current == null ? null : item),
-                comparison = store.RelatedExperiences(item, request),
-                review = current == null ? null : store.ReviewDetails(item.EventId),
+                observations = store.Learning.ReflectionEvidence(page, current == null ? null : item),
+                comparison = store.Effort.RelatedExperiences(item, request),
+                review = current == null ? null : store.Brain.ReviewDetails(item.EventId),
                 evaluation = current == null ? null : (string?)request["evaluation"],
                 explanation = current == null ? null : (string?)request["reply"],
                 memories = memories.Items.Take(settings.RecallLimit),
-                obligations = store.OutstandingObligations(),
+                obligations = store.Calls.OutstandingObligations(),
             });
     }
 
@@ -420,7 +420,7 @@ internal sealed partial class RecordOperations(
                 result,
                 JsonSerializer.SerializeToElement(procedure));
         if (checkpoint && (learning != null || reflect))
-            store.CheckpointDecision(item, result);
+            store.Brain.CheckpointDecision(item, result);
         if (learning != null)
             documents.CommitLearning(
                 item,

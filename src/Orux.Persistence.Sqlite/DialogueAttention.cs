@@ -1,13 +1,15 @@
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.MemoryQueries;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class AttentionCommands
 {
-    private sealed record DialogueMatch(long Seq, string EventId, string Message, int Strength);
+    internal sealed record DialogueMatch(long Seq, string EventId, string Message, int Strength);
 
     // Measure age within this route. Reading a cue never reinforces it.
-    private DialogueMatch? ActivateDialogue(
+    internal DialogueMatch? ActivateDialogue(
         string thread,
         string? route,
         string query,
@@ -62,7 +64,7 @@ public sealed partial class RunStore
             depth < 4;
             depth++)
         {
-            Neighbour? link = Neighbours(thread, route, seed.Seq)
+            Neighbour? link = Memory.Neighbours(thread, route, seed.Seq)
                 .OrderByDescending(n => n.Kind == "supersedes" && n.Turn.Sequence > seed.Seq)
                 .FirstOrDefault();
             if (link == null)

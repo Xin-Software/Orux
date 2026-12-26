@@ -1,9 +1,10 @@
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.LearningCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class BrainOperations
 {
     internal sealed record BrainConfig(
         BrainSettings Settings,
@@ -14,7 +15,7 @@ public sealed partial class RunStore
         int Failures = 0,
         ProcedureBinding? Procedures = null);
 
-    private void InitializeBrain()
+    internal void InitializeBrain()
     {
         writer.Promise.Initialize();
         writer.Execute(
@@ -51,15 +52,15 @@ public sealed partial class RunStore
             CREATE INDEX IF NOT EXISTS brain_ready ON brain_inbox(state,seq);
             CREATE INDEX IF NOT EXISTS brain_thread ON brain_inbox(thread,seq);
             """);
-        InitializeDiscovery();
-        InitializeStimulusState();
-        InitializeTasks();
+        Discovery.InitializeDiscovery();
+        Attention.InitializeStimulusState();
+        Effort.InitializeTasks();
     }
 
     bool IBrainGuidance.ToolBudgetSpent(string run)
     {
         lock (writer.Sync)
-            return FindInitiator(run) != null && TreeToolAdmissions(run) >= Limits.Tools;
+            return Calls.FindInitiator(run) != null && Calls.TreeToolAdmissions(run) >= Limits.Tools;
     }
 
     // Custom Agent dispatches calls serially. Reject an oversized proposal before
@@ -68,7 +69,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            long remaining = Math.Max(0, Limits.Tools - TreeToolAdmissions(run));
+            long remaining = Math.Max(0, Limits.Tools - Calls.TreeToolAdmissions(run));
             if (count <= remaining)
                 return;
             accounting.RecordRefusal(run, "tool_limit", Limits.Tools, count, "tools", remaining);
@@ -79,13 +80,13 @@ public sealed partial class RunStore
     bool IBrainGuidance.RestrictedIntegration(string run)
     {
         lock (writer.Sync)
-            return FindInitiator(run) is { } source && EventGrant(source.EventId) != null;
+            return Calls.FindInitiator(run) is { } source && EventGrant(source.EventId) != null;
     }
 
     bool IBrainGuidance.AllowsDelegation(string run)
     {
         lock (writer.Sync)
-            return FindInitiator(run) is not { } source || IsOperatorEvent(source.EventId);
+            return Calls.FindInitiator(run) is not { } source || IsOperatorEvent(source.EventId);
     }
 
     string? IBrainGuidance.InstructionsFor(string run)
@@ -122,11 +123,11 @@ public sealed partial class RunStore
                 return draft;
             });
 
-    private BrainConfig? Config() => writer.Brain.Config();
+    internal BrainConfig? Config() => writer.Brain.Config();
 
-    private BrainConfig RequireBrain() => writer.Brain.RequireBrain();
+    internal BrainConfig RequireBrain() => writer.Brain.RequireBrain();
 
-    private int StoreBrain(BrainConfig config) => writer.Brain.StoreBrain(config);
+    internal int StoreBrain(BrainConfig config) => writer.Brain.StoreBrain(config);
 
     internal bool BrainInstalled()
     {
@@ -175,7 +176,7 @@ public sealed partial class RunStore
         }
     }
 
-    private BrainRevision PinBrain(string workflow, string version, string profile)
+    internal BrainRevision PinBrain(string workflow, string version, string profile)
     {
         if (!Catalog.IsPublished(workflow, version)
             || Catalog.DesignFor(version) is not { } design
@@ -186,7 +187,7 @@ public sealed partial class RunStore
             || !StringSchema(outcome.Schema)
             || !CoordinatorAllowed(design, []))
             throw new ApiError(422, "incompatible_brain");
-        RunSession session = NewSession("local", workflow, version, null, null);
+        RunSession session = Sessions.NewSession("local", workflow, version, null, null);
         PinProfile(session.SessionId, profile);
         writer.Session.Sessions.MarkBrainSession(session.SessionId);
         return new(workflow, version, session.SessionId);
@@ -196,7 +197,7 @@ public sealed partial class RunStore
         schema is { ValueKind: JsonValueKind.Object } value
             && value.TryGetProperty("type", out JsonElement type) && type.GetString() == "string";
 
-    private bool CoordinatorAllowed(
+    internal bool CoordinatorAllowed(
         WorkflowDesign design,
         HashSet<string> visited,
         bool integration = false)
@@ -229,7 +230,7 @@ public sealed partial class RunStore
         return method.GetString() is { } name && IntegrationMethods.Contains(name);
     }
 
-    private static IEnumerable<string> Bindings(WorkflowRow row) =>
+    internal static IEnumerable<string> Bindings(WorkflowRow row) =>
         row.ContextWorkflow is { } manager
             ? (row.Tools ?? []).Append(manager.Binding) : row.Tools ?? [];
 
@@ -272,8 +273,8 @@ public sealed partial class RunStore
                 int saved = StoreBrain(new(settings, original, original));
                 if (discovery is { } learning)
                 {
-                    SaveDiscovery(learning.Workflow, learning.Version, -1, null, paused: false);
-                    writer.AfterCommit(() => discoveryReady.TrySetResult());
+                    Discovery.SaveDiscovery(learning.Workflow, learning.Version, -1, null, paused: false);
+                    writer.AfterCommit(() => Runs.discoveryReady.TrySetResult());
                 }
                 return saved;
             });

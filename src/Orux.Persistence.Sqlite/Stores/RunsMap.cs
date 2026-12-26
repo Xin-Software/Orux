@@ -16,13 +16,13 @@ internal sealed class RunsMap(SqliteWriteContext db)
         connection.QuerySingle<Status>(
             $"""
             SELECT (SELECT count(*) FROM workflow_files) AS Published,
-                   (SELECT count(*) FROM runs WHERE {RunStore.Unfinished}) AS Active,
+                   (SELECT count(*) FROM runs WHERE {ToolCommands.Unfinished}) AS Active,
                    (SELECT count(*) FROM block_questions WHERE state='pending') AS Pending
             """);
 
     internal static bool RequiresDrain(SqliteConnection connection) =>
         connection.ExecuteScalar<long?>(
-            $"SELECT 1 FROM runs WHERE {RunStore.Unfinished} OR state='uncertain' LIMIT 1")
+            $"SELECT 1 FROM runs WHERE {ToolCommands.Unfinished} OR state='uncertain' LIMIT 1")
         != null;
 
     internal bool ProtectsProvider(string name)
@@ -35,7 +35,7 @@ internal sealed class RunsMap(SqliteWriteContext db)
                 + "AND provider=@name))"
             : "";
         return db.Scalar(
-            "SELECT 1 FROM runs WHERE " + RunStore.Unfinished + filter + " LIMIT 1",
+            "SELECT 1 FROM runs WHERE " + ToolCommands.Unfinished + filter + " LIMIT 1",
             snapshots ? new { name } : null) != null;
     }
 

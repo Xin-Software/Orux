@@ -13,19 +13,19 @@ public sealed class ExecutionAccountingTests : IDisposable
     private string Path => System.IO.Path.Combine(directory.FullName, "records.db");
     /// <inheritdoc />
     public void Dispose() => directory.Delete(true);
-    private static string Admit(RunStore store)
+    private static string Admit(SqliteDatabase store)
     {
-        Run run = store.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "key"));
-        store.Next();
+        Run run = store.Runs.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "key"));
+        store.Runs.Next();
         return run.RunId;
     }
     /// <summary>Checks retained tool identity after prompt reduction.</summary>
     [Fact]
     public void IdenticalSearchesRequireIndependentDelivery()
     {
-        using var store = new RunStore(Path);
+        using var store = new SqliteDatabase(Path);
         string run = Admit(store);
-        string child = store.Admit(
+        string child = store.Runs.Admit(
             "owner",
             new("echo", "orux-echo-v1", "other", "next", null, "next")).RunId;
         using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
@@ -73,17 +73,17 @@ public sealed class ExecutionAccountingTests : IDisposable
     [Fact]
     public void ActivityChargesSurviveEvidenceDeletionAndChargeResumptions()
     {
-        using var store = new RunStore(Path, new ExecutionLimits(Activities: 2));
+        using var store = new SqliteDatabase(Path, new ExecutionLimits(Activities: 2));
         string run = Admit(store);
-        store.RecordActivity(run, "activity", "same-occurrence", "activity.started");
+        store.Records.RecordActivity(run, "activity", "same-occurrence", "activity.started");
         DeleteEvidence();
-        store.RecordActivity(run, "activity", "same-occurrence", "activity.started");
+        store.Records.RecordActivity(run, "activity", "same-occurrence", "activity.started");
         DeleteEvidence();
         Assert.Equal(
             "activity_limit",
             Assert.Throws<InvalidOperationException>(
             () =>
-            store.RecordActivity(
+            store.Records.RecordActivity(
                 run,
                 "activity",
                 "another-occurrence",
@@ -94,7 +94,7 @@ public sealed class ExecutionAccountingTests : IDisposable
     [Fact]
     public async Task ConcurrentFailedToolAdmissionsConsumeBudgetWithoutJournal()
     {
-        using var store = new RunStore(Path, new ExecutionLimits(Tools: 3));
+        using var store = new SqliteDatabase(Path, new ExecutionLimits(Tools: 3));
         string run = Admit(store);
         int admitted = 0;
         await Task.WhenAll(
@@ -104,9 +104,9 @@ public sealed class ExecutionAccountingTests : IDisposable
         {
             try
             {
-                string call = store.BeginLocalCall(run, "fixture");
+                string call = store.Tools.BeginLocalCall(run, "fixture");
                 Interlocked.Increment(ref admitted);
-                store.EndLocalCall(run, call, false);
+                store.Tools.EndLocalCall(run, call, false);
             }
             catch (InvalidOperationException e) when (e.Message == "tool_limit")
             {
@@ -117,7 +117,7 @@ public sealed class ExecutionAccountingTests : IDisposable
         Assert.Equal(
             "tool_limit",
             Assert.Throws<InvalidOperationException>(
-            () => store.BeginLocalCall(
+            () => store.Tools.BeginLocalCall(
             run)).Message);
     }
 
@@ -131,13 +131,13 @@ public sealed class ExecutionAccountingTests : IDisposable
             "session",
             JsonSerializer.SerializeToElement(
             new { type = "integer" }));
-        using (var store = new RunStore(Path))
+        using (var store = new SqliteDatabase(Path))
         {
             run = Admit(store);
-            store.PutBlockValue(run, variable.Key, "0");
+            store.Blocks.PutBlockValue(run, variable.Key, "0");
             Assert.Equal(
                 "1",
-                store.AssignTypedVariable(
+                store.Blocks.AssignTypedVariable(
                 run,
                 "occurrence",
                 variable,
@@ -146,32 +146,32 @@ public sealed class ExecutionAccountingTests : IDisposable
                 true));
             DeleteEvidence();
         }
-        using var recovered = new RunStore(Path);
+        using var recovered = new SqliteDatabase(Path);
         Assert.Equal(
             "1",
-            recovered.AssignTypedVariable(
+            recovered.Blocks.AssignTypedVariable(
             run,
             "occurrence",
             variable,
             JsonSerializer.SerializeToElement(
             1),
             true));
-        Assert.Equal("1", recovered.BlockValue(run, variable.Key));
+        Assert.Equal("1", recovered.Blocks.BlockValue(run, variable.Key));
     }
 
     /// <summary>Verifies that service tool receipts survive evidence removal.</summary>
     [Fact]
     public void ServiceToolReceiptSurvivesEvidenceRemoval()
     {
-        using var store = new RunStore(Path, new ExecutionLimits(Tools: 1));
+        using var store = new SqliteDatabase(Path, new ExecutionLimits(Tools: 1));
         string run = Admit(store);
-        Assert.Equal("orux", store.ServiceName(run));
+        Assert.Equal("orux", store.Tools.ServiceName(run));
         DeleteEvidence();
-        Assert.False(store.LocalUncertain(run));
+        Assert.False(store.Tools.LocalUncertain(run));
         Assert.Equal(
             "tool_limit",
             Assert.Throws<InvalidOperationException>(
-            () => store.BeginLocalCall(
+            () => store.Tools.BeginLocalCall(
             run)).Message);
     }
 
@@ -179,7 +179,7 @@ public sealed class ExecutionAccountingTests : IDisposable
     [Fact]
     public void ConcurrentModelCorrelationDoesNotRequirePrompts()
     {
-        using var store = new RunStore(Path);
+        using var store = new SqliteDatabase(Path);
         string run = Admit(store);
         using var first = new OperationScope(run, "first", CancellationToken.None);
         store.Catalog.CurrentBlock.Value = (run, "agent-a", "first");
@@ -188,9 +188,9 @@ public sealed class ExecutionAccountingTests : IDisposable
         using var second = new OperationScope(run, "second", CancellationToken.None);
         store.Catalog.CurrentBlock.Value = (run, "agent-b", "second");
         string other = store.Accounting.Reserve(run, 10, 10);
-        Assert.True(store.OperationUncertain(run, "first"));
-        Assert.False(store.OperationUncertain(run, "unrelated"));
-        Assert.True(store.Settle(run, attempt, 1, 1));
-        Assert.True(store.Settle(run, other, 1, 1));
+        Assert.True(store.Runs.OperationUncertain(run, "first"));
+        Assert.False(store.Runs.OperationUncertain(run, "unrelated"));
+        Assert.True(store.Records.Settle(run, attempt, 1, 1));
+        Assert.True(store.Records.Settle(run, other, 1, 1));
     }
 }

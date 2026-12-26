@@ -1,15 +1,17 @@
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.LearningCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class DiscoveryCommands
 {
     private const string DiscoveryPrefix = " discovery ";
 
     internal static bool IsDiscovery(string id) =>
         id.StartsWith(DiscoveryPrefix, StringComparison.Ordinal);
 
-    private void InitializeDiscovery() => writer.Execute(
+    internal void InitializeDiscovery() => writer.Execute(
         """
         CREATE TABLE IF NOT EXISTS opportunity_cues(
             origin TEXT PRIMARY KEY,reason TEXT NOT NULL,presented TEXT,seen INTEGER DEFAULT 0);
@@ -59,7 +61,7 @@ public sealed partial class RunStore
 
     private static long DiscoveryTime => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
-    private sealed record Opportunity(
+    internal sealed record Opportunity(
         string Origin,
         string Reason,
         string Reference = "",
@@ -68,7 +70,7 @@ public sealed partial class RunStore
         string? Interest = null);
 
     // The settlement transaction owns delivery. Terminal rows retain deduplication keys.
-    private string? OfferDiscovery(Opportunity work)
+    internal string? OfferDiscovery(Opportunity work)
     {
         if (work.Reason != "prediction"
             && writer.Discovery.DiscoveryConfig.ReadOfferReduction() == null)
@@ -99,7 +101,7 @@ public sealed partial class RunStore
     private bool AgentIntake() =>
         writer.Discovery.DiscoveryConfig.ReadAgentIntake() is "agent";
 
-    private void OfferFinding(BrainReceipt item, StoredDocument document)
+    internal void OfferFinding(BrainReceipt item, StoredDocument document)
     {
         if (document.Name == FindingType && IsOperatorEvent(item.EventId) && !AgentIntake())
             OfferDiscovery(new(item.EventId, "finding", document.Id, document.Revision));
@@ -153,10 +155,10 @@ public sealed partial class RunStore
             writer.Discovery.DiscoveryMembers.InsertQueueEpisode(origin, id);
     }
 
-    private bool DiscoveryMember(string item, string eventId) =>
+    internal bool DiscoveryMember(string item, string eventId) =>
         writer.Discovery.DiscoveryMembers.ReadDiscoveryMember(item, eventId) != null;
 
-    private void OfferReview(BrainReceipt item, BrainDisposition disposition)
+    internal void OfferReview(BrainReceipt item, BrainDisposition disposition)
     {
         if (disposition.Evaluation != "contradicted" && disposition.Reason != "improvement"
             && !Reconsidering(item.EventId))
@@ -170,7 +172,7 @@ public sealed partial class RunStore
         }
     }
 
-    private void OfferReduction(string id)
+    internal void OfferReduction(string id)
     {
         if (AgentIntake())
             return;
@@ -180,7 +182,7 @@ public sealed partial class RunStore
             QueueEpisode(origin);
     }
 
-    private string? DiscoveryOrigin(string eventId) =>
+    internal string? DiscoveryOrigin(string eventId) =>
         writer.Discovery.DiscoveryItems.ReadDiscoveryOrigin(
                                 DiscoveryItem(eventId)) as string;
 }

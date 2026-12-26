@@ -1,9 +1,10 @@
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.DocumentQueries;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class MemoryQueries
 {
     internal const string ProcedureMemory = "orux.procedure";
     internal const string MemoryCue = "orux.cue";
@@ -42,7 +43,7 @@ public sealed partial class RunStore
         return new(name, 1, schema, new(["scope"], ["associations", "scope", "cue", "guidance"]));
     }
 
-    private static IEnumerable<string> Words(string value) =>
+    internal static IEnumerable<string> Words(string value) =>
         DocumentWords().Matches(value).Select(m => m.Value.ToLowerInvariant());
 
     private static string[] AssociationPhrases(JsonElement payload)
@@ -59,12 +60,12 @@ public sealed partial class RunStore
         return phrases;
     }
 
-    private void PrepareLearningType(BrainReceipt item, Discovery change)
+    internal void PrepareLearningType(BrainReceipt item, Discovery change)
     {
         if (change.Name is not (ProcedureMemory or MemoryCue))
         {
             if (change.Definition is { } custom)
-                LearnType(item.EventId, change, custom);
+                Learning.LearnType(item.EventId, change, custom);
             return;
         }
         if (change.Version != 1 || change.Definition != null)
@@ -78,11 +79,11 @@ public sealed partial class RunStore
         {
             throw new ApiError(422, "invalid_memory_payload");
         }
-        EnsurePersonalType(item, change, definition);
+        Learning.EnsurePersonalType(item, change, definition);
     }
 
     // This index belongs to the learned revision. No second copy of the guidance is stored.
-    private void IndexAssociations(StoredDocument document)
+    internal void IndexAssociations(StoredDocument document)
     {
         foreach (DocumentLink link in document.Links)
             if (link.Kind is "supersedes" or "contradicts")

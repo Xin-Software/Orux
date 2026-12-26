@@ -1,8 +1,9 @@
 using Orux.Core;
+using static Orux.Persistence.Sqlite.ToolCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class BrainOperations
 {
     internal BrainProfile[] Profiles() =>
         [Describe("host"), Describe("sandbox"), Describe("none")];
@@ -32,11 +33,11 @@ public sealed partial class RunStore
     private string SessionProfile(BrainRevision brain) =>
         writer.Session.Sessions.ReadSessionProfile(brain.SessionId) as string ?? "none";
 
-    private string CurrentProfile(BrainRevision brain)
+    internal string CurrentProfile(BrainRevision brain)
     {
         string name = SessionProfile(brain);
         if (name != "none")
-            CheckEnvironmentRevision("local", ":" + name, brain.SessionId);
+            Runs.CheckEnvironmentRevision("local", ":" + name, brain.SessionId);
         return name;
     }
 
@@ -50,7 +51,7 @@ public sealed partial class RunStore
                                 brain.SessionId) as string;
     }
 
-    private void PinProfile(string session, string name)
+    internal void PinProfile(string session, string name)
     {
         if (name == "none")
             return;
@@ -72,7 +73,7 @@ public sealed partial class RunStore
 
     // Only the actual operator activation gets the command bridge. Neither a synchronous
     // descendant nor a task with its own Shell grant can inherit that authority.
-    private string? CommandProfile(string run) =>
+    internal string? CommandProfile(string run) =>
         writer.Brain.BrainInbox.ReadCommandProfile(run) as string;
 
     IRegisteredTool? IBrainGuidance.ShellFor(string run)
@@ -86,7 +87,7 @@ public sealed partial class RunStore
         }
     }
 
-    private EnvironmentAccess ProfileAccess(
+    internal EnvironmentAccess ProfileAccess(
         string run,
         (string Session, string Id, string Revision) row,
         CheckoutStatus status,
@@ -96,13 +97,13 @@ public sealed partial class RunStore
         BrainProfile profile = RequireProfile(name);
         if (profile.Revision != row.Revision)
             throw new InvalidOperationException("environment_revision_changed");
-        if (CommandProfile(run) != name && !ApprovedTaskSession(run, row.Session))
+        if (CommandProfile(run) != name && !Calls.ApprovedTaskSession(run, row.Session))
             throw Denied();
         if (record)
             writer.Write(
                 () =>
                 {
-                    WriteResolution(run, new("environment", row.Id, 1, row.Revision, name));
+                    Tools.WriteResolution(run, new("environment", row.Id, 1, row.Revision, name));
                     return 0;
                 });
         return new(row.Session, row.Id, row.Revision, null, true, status.PotentiallyModified)

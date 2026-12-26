@@ -1,14 +1,15 @@
 using System.Text.Json;
+using static Orux.Persistence.Sqlite.AttentionCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class MemoryQueries
 {
-    private sealed record Relationship(string From, string Kind, string To, string Origin);
+    internal sealed record Relationship(string From, string Kind, string To, string Origin);
 
-    private sealed record Neighbour(Exchange Turn, string Kind, string Origin);
+    internal sealed record Neighbour(Exchange Turn, string Kind, string Origin);
 
-    private List<Exchange> ExpandExchanges(
+    internal List<Exchange> ExpandExchanges(
         string thread,
         string? route,
         List<Exchange> seeds,
@@ -55,11 +56,11 @@ public sealed partial class RunStore
         return turn;
     }
 
-    private List<Neighbour> Neighbours(string thread, string? route, long seq) =>
+    internal List<Neighbour> Neighbours(string thread, string? route, long seq) =>
         writer.Conversation.DialogueTurns.Neighbours(thread, route, seq)
             .Select(r => new Neighbour(ReadExchange(r), r.Kind, r.Origin)).ToList();
 
-    private List<Relationship> ExchangeEdges(Exchange[] turns)
+    internal List<Relationship> ExchangeEdges(Exchange[] turns)
     {
         var edges = new List<Relationship>();
         if (turns.Length == 0)

@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class ToolCommands
 {
     /// <summary>Stores tool output as an artifact associated with the local call.</summary>
     public string StoreToolArtifact(string run, string call, string text) => writer.Write(
@@ -37,7 +37,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            Get(owner, run);
+            Runs.Get(owner, run);
             return writer.Dispatch.ToolArtifacts.ToolArtifacts(
                        run,
                        DateTimeOffset.UtcNow.ToUnixTimeSeconds()).Select(r =>
@@ -63,7 +63,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            Get(owner, run);
+            Runs.Get(owner, run);
             return ArtifactPage(run, id, offset, 4096);
         }
     }

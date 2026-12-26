@@ -1,8 +1,9 @@
 using Orux.Core;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class EventCommands
 {
     /// <summary>Records a changed checkpoint for a delegated run.</summary>
     public void ObserveCheckpoint(string run, string? checkpoint) => writer.Write(
@@ -22,7 +23,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            Get(owner, run);
+            Runs.Get(owner, run);
             return writer.Dispatch.External.ExternalStatus(run).Select(r => (object)new
             {
                 externalId = r.Remote,
@@ -82,7 +83,7 @@ public sealed partial class RunStore
                     || DateTimeOffset.Parse(work.Run.CreatedAt)
                         < DateTimeOffset.UtcNow.AddHours(-1))
                 {
-                    Change(work.Run.RunId, "uncertain");
+                    Runs.Change(work.Run.RunId, "uncertain");
                     return null;
                 }
 
@@ -102,7 +103,7 @@ public sealed partial class RunStore
 
             writer.Execution.Runs.MarkRemoteCancelled(run);
             writer.Changed(run);
-            Change(run, "cancelling");
+            Runs.Change(run, "cancelling");
             return 0;
         });
 
@@ -117,7 +118,7 @@ public sealed partial class RunStore
             if (writer.Execution.Runs.HasRemoteCancellations(run) != null)
                 return "cancelled";
 
-            return Ambiguous(run) ? "uncertain" : "cancelled";
+            return Runs.Ambiguous(run) ? "uncertain" : "cancelled";
         }
     }
 
@@ -129,7 +130,7 @@ public sealed partial class RunStore
                 return 0;
 
             writer.Execution.Runs.MarkExternalFailure(run);
-            Change(run, "cancelling");
+            Runs.Change(run, "cancelling");
             return 0;
         });
 
@@ -148,7 +149,7 @@ public sealed partial class RunStore
                 return 0;
 
             writer.Dispatch.External.UpdateExternalReady(run, value);
-            Change(run, "resuming");
+            Runs.Change(run, "resuming");
             return 0;
         });
 

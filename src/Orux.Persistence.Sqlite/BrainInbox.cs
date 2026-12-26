@@ -1,10 +1,15 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.AttentionCommands;
+using static Orux.Persistence.Sqlite.DiscoveryCommands;
+using static Orux.Persistence.Sqlite.LearningCommands;
+using static Orux.Persistence.Sqlite.MemoryQueries;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class BrainOperations
 {
     internal static BrainReceipt Receipt(BrainInboxMap.ReceiptRow row) =>
         new(
@@ -41,9 +46,9 @@ public sealed partial class RunStore
                 {
                     if (message.Remember)
                         throw new ApiError(403, "forbidden");
-                    CheckBrainGrant(grant, message.ConversationId, config, reserve: false);
-                    CheckSource(message, grant);
-                    CheckBrainGrant(grant, message.ConversationId, config, reserve: true);
+                    Access.CheckBrainGrant(grant, message.ConversationId, config, reserve: false);
+                    Budget.CheckSource(message, grant);
+                    Access.CheckBrainGrant(grant, message.ConversationId, config, reserve: true);
                 }
                 writer.Brain.BrainInbox.InsertReceiveBrainMessage(
                     message.EventId,
@@ -52,8 +57,8 @@ public sealed partial class RunStore
                     message.Remember,
                     Now());
                 if (grant == null)
-                    PinFocus(message.EventId, message.ConversationId, message.Text);
-                writer.AfterCommit(Wake);
+                    Attention.PinFocus(message.EventId, message.ConversationId, message.Text);
+                writer.AfterCommit(Runs.Wake);
                 return writer.Brain.BrainInbox.ReceiveBrainMessage(message.EventId)
                     .Select(Receipt).Single();
             });
@@ -96,7 +101,7 @@ public sealed partial class RunStore
         try
         {
             if (Catalog.Activities.ContainsKey("Managed Agent"))
-                input = services.BrainCycle.Next() ?? NextDiscovery();
+                input = services.BrainCycle.Next() ?? Discovery.NextDiscovery();
             if (input != null)
                 admit(input);
         }
@@ -107,18 +112,18 @@ public sealed partial class RunStore
         catch (ApiError error)
         {
             if (input?.BrainEvent is string id && IsDiscovery(id))
-                FailDiscovery(id, error.Message);
+                Discovery.FailDiscovery(id, error.Message);
             else
                 services.Settlement.RejectBrainEvent(input?.BrainEvent, error.Message);
         }
     }
 
-    private Submission PrepareActivation(BrainConfig config, BrainReceipt next)
+    internal Submission PrepareActivation(BrainConfig config, BrainReceipt next)
     {
         BrainRevision active = config.Active;
         string? grant = EventGrant(next.EventId);
         if (grant != null)
-            CheckBrainGrant(grant, next.ConversationId, config, reserve: false);
+            Access.CheckBrainGrant(grant, next.ConversationId, config, reserve: false);
         JsonElement request = JsonSerializer.SerializeToElement(
             new
             {
@@ -128,7 +133,7 @@ public sealed partial class RunStore
                 idempotencyKey = Guid.NewGuid().ToString("N"),
                 input = new { value = Stimulus(next, null, []) },
             });
-        return Submission.Parse(request, null, null, this, "local") with
+        return Submission.Parse(request, null, null, Runs, "local") with
         {
             GrantId = grant,
             BrainEvent = next.EventId,
@@ -137,7 +142,7 @@ public sealed partial class RunStore
 
     internal string StimulusKind(BrainReceipt item)
     {
-        if (ExperimentReference(item) != null)
+        if (Learning.ExperimentReference(item) != null)
             return "prediction";
         if (IsLearning(item.EventId))
             return "consolidation";
@@ -154,7 +159,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            string key = ExperimentReference(item) ?? item.EventId;
+            string key = Learning.ExperimentReference(item) ?? item.EventId;
             return IsReview(key)
                 && writer.Promise.BrainPromises.GetObservationById(ReviewId(key)) is string;
         }
@@ -187,8 +192,8 @@ public sealed partial class RunStore
         string? objective) => writer.Write(
             () =>
         {
-            if (IsOperatorEvent(item.EventId) && !HasExplicitRoute(item.EventId))
-                PinSelection(
+            if (IsOperatorEvent(item.EventId) && !Attention.HasExplicitRoute(item.EventId))
+                Attention.PinSelection(
                     item,
                     contextId ?? throw new ApiError(422, "context_required"),
                     objective);
@@ -198,7 +203,7 @@ public sealed partial class RunStore
                 throw new ApiError(409, "context_changed");
             if (!retain && IsOperatorEvent(item.EventId))
                 writer.Conversation.DialogueExclusions.InsertAttend(item.EventId);
-            return Attention(item, limit);
+            return Attention.Attention(item, limit);
         });
 
     private string Stimulus(
@@ -223,12 +228,12 @@ public sealed partial class RunStore
                     _ => "integration",
                 },
                 origin = JsonSerializer.SerializeToElement(
-                    Origin(WorkKey(next.EventId, next.Text), next.ConversationId),
+                    Attention.Origin(WorkKey(next.EventId, next.Text), next.ConversationId),
                     JsonSerializerOptions.Web),
                 obligation = ReviewDetails(next.EventId),
                 currentWork = CurrentWork(next),
                 outstanding = IsOperatorEvent(next.EventId)
-                    ? OutstandingWork(next.ConversationId) : null,
+                    ? Calls.OutstandingWork(next.ConversationId) : null,
                 beliefs = evidence.OfType<Belief>().Select(
                     b => new
                     {
@@ -237,7 +242,7 @@ public sealed partial class RunStore
                         belief = b.Text,
                         id = b.Id,
                     }),
-                experiences = Experiences(next.EventId),
+                experiences = Learning.Experiences(next.EventId),
                 principal = grant ?? "local",
                 eventId = next.EventId,
                 conversationId = next.ConversationId,
@@ -308,23 +313,23 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             if (retrieve)
-                matches = GraphDocuments(matches, settings.RecallLimit, mode);
-            Candidate[] candidates = RankedEvidence(query, matches, settings.RecallLimit);
+                matches = Documents.GraphDocuments(matches, settings.RecallLimit, mode);
+            Candidate[] candidates = Memory.RankedEvidence(query, matches, settings.RecallLimit);
             if (dialogue && settings.HistoryLimit > 0)
                 candidates =
                 [
                     .. candidates,
-                    .. DialogueMatches(item, query, settings.RecallLimit, mode),
+                    .. Attention.DialogueMatches(item, query, settings.RecallLimit, mode),
                 ];
             Candidate[] selected = SelectEvidence(
                 candidates,
                 settings.RecallLimit,
                 evidenceOrder);
             BrainEvidence[] sources = selected.Select(c => c.Source).ToArray();
-            object? other = consult == null ? null : ContextHistory(consult);
+            object? other = consult == null ? null : Attention.ContextHistory(consult);
             string stimulus = Stimulus(
                 item,
-                retrieve ? null : Attention(item, settings.HistoryLimit),
+                retrieve ? null : Attention.Attention(item, settings.HistoryLimit),
                 selected,
                 other,
                 matches.SemanticComplete);
@@ -333,12 +338,12 @@ public sealed partial class RunStore
                     () => writer.Conversation.FocusPins.UpdateRecallStimulus(
                               retain ? item.RunId : null,
                               item.EventId));
-            RecordLearningReads(item, selected.Select(c => c.Content).OfType<StoredDocument>());
-            return (WithDialogue(stimulus, selected, mode == GraphMode.Expand), sources);
+            Learning.RecordLearningReads(item, selected.Select(c => c.Content).OfType<StoredDocument>());
+            return (Attention.WithDialogue(stimulus, selected, mode == GraphMode.Expand), sources);
         }
     }
 
-    private OperatorMemory[] Recall(string text, int limit)
+    internal OperatorMemory[] Recall(string text, int limit)
     {
         if (limit == 0)
             return [];
@@ -347,20 +352,20 @@ public sealed partial class RunStore
             .Where(term => term.Length is >= 3 and <= 64)
             .Distinct().Take(12).ToArray();
         IEnumerable<OperatorMemory> exact = terms.Where(term => term.Length == 32)
-            .SelectMany(term => SearchMemories("local", "", term, 0).Items);
+            .SelectMany(term => Documents.SearchMemories("local", "", term, 0).Items);
         IEnumerable<OperatorMemory> matches = terms
-            .SelectMany(term => SearchMemories("local", term, null, 0).Items)
+            .SelectMany(term => Documents.SearchMemories("local", term, null, 0).Items)
             .GroupBy(item => item.RunId)
             .OrderByDescending(group => group.Count())
             .Select(group => group.First());
         return exact.Concat(matches).DistinctBy(item => item.RunId).Take(limit).ToArray();
     }
 
-    private void AttachActivation(Submission input, string run)
+    internal void AttachActivation(Submission input, string run)
     {
         if (input.BrainEvent is string id && IsDiscovery(id))
         {
-            ClaimDiscovery(input, run);
+            Discovery.ClaimDiscovery(input, run);
             if (!accounting.AdmitOperating(run))
                 throw new ApiError(409, "brain_changed");
             return;
@@ -372,18 +377,18 @@ public sealed partial class RunStore
         if (input.GrantId is { } grant)
         {
             string thread = (string)writer.Brain.BrainInbox.GetThreadByEvent(input.BrainEvent)!;
-            CheckBrainGrant(grant, thread, config, reserve: false);
+            Access.CheckBrainGrant(grant, thread, config, reserve: false);
         }
         // Deferral replaces the inbox run. Accepted work retains its original event.
         writer.Brain.BrainOrigins.InsertAttachActivation(run, input.BrainEvent);
-        if (Limits.Weekly is { Operating: true } && NeedsInference(input.Version, [])
+        if (Limits.Weekly is { Operating: true } && Budget.NeedsInference(input.Version, [])
             && !accounting.AdmitOperating(run))
             throw new ApiError(409, "brain_changed");
     }
 
-    private void RefreshBrainQueue(BrainConfig config)
+    internal void RefreshBrainQueue(BrainConfig config)
     {
-        QueueReviews();
-        RefreshStimuli(config);
+        Learning.QueueReviews();
+        Budget.RefreshStimuli(config);
     }
 }

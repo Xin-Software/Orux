@@ -1,9 +1,10 @@
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.DiscoveryCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class BrainOperations
 {
     // Only Discovery receives routine updates. Foreground work can request Progress.
     string? IBrainGuidance.EffortFor(string run)
@@ -42,9 +43,9 @@ public sealed partial class RunStore
                         .Select(r => JsonSerializer.Deserialize<JsonElement?>(r)).SingleOrDefault(),
                 usage = accounting.UsageForRun(run, true),
                 cumulative = CumulativeProgress(item, discovery),
-                procedureEffort = ProcedureEffort(item),
-                recentInvestigations = discovery ? InvestigationCosts() : null,
-                limits = ExecutionPressure(run),
+                procedureEffort = Effort.ProcedureEffort(item),
+                recentInvestigations = discovery ? Discovery.InvestigationCosts() : null,
+                limits = Effort.ExecutionPressure(run),
                 commands = RecentCommands(run),
                 children = writer.Execution.Invocations.ObjectiveProgress(run).Select(r => new
                 {

@@ -9,7 +9,7 @@ internal sealed partial class RecordOperations
 {
     private string SubjectInput(BrainReceipt item, BrainSettings settings)
     {
-        if (settings.HistoryLimit <= 0 || store.StimulusKind(item) != "operator")
+        if (settings.HistoryLimit <= 0 || store.Brain.StimulusKind(item) != "operator")
             return "";
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
         object[] turns = store.Conversation.RecentTurns(item, settings.HistoryLimit, limit / 3);
@@ -27,8 +27,8 @@ internal sealed partial class RecordOperations
         BrainSettings settings,
         string subjectHint)
     {
-        JsonObject view = Object(store.ActivationView(item));
-        string kind = store.StimulusKind(item);
+        JsonObject view = Object(store.Brain.ActivationView(item));
+        string kind = store.Brain.StimulusKind(item);
         view["stage"] = kind;
         AddPressureCues(view);
         string situation = item.Text;
@@ -36,26 +36,26 @@ internal sealed partial class RecordOperations
         {
             if (settings.HistoryLimit > 0)
             {
-                string? previous = store.PreviousSubject(item.ConversationId);
+                string? previous = store.Attention.PreviousSubject(item.ConversationId);
                 view["previous"] = previous;
-                if (store.HasExplicitRoute(item.EventId))
+                if (store.Attention.HasExplicitRoute(item.EventId))
                 {
-                    (string id, string objective) = store.RouteFocus(item);
+                    (string id, string objective) = store.Attention.RouteFocus(item);
                     view["route"] = id;
                     situation = $"{id} {objective} {item.Text}";
                 }
                 view["attention"] = JsonSerializer.SerializeToNode(
-                    store.AttentionCues(previous),
+                    store.Attention.AttentionCues(previous),
                     JsonSerializerOptions.Web);
             }
             if (store.Limits.Weekly is { OperatingTokens: not null } or { OperatingGbp: not null })
                 view["continuation"] = item.Reason;
             view["budgetProgress"] = JsonSerializer.SerializeToNode(
-                store.BudgetProgress(item),
+                store.Tools.BudgetProgress(item),
                 JsonSerializerOptions.Web);
-            view["discoveries"] = JsonSerializer.SerializeToNode(store.PendingDiscoveries(item));
+            view["discoveries"] = JsonSerializer.SerializeToNode(store.Learning.PendingDiscoveries(item));
             view["attentionSignals"] = JsonSerializer.SerializeToNode(
-                store.DiscoverySignals(item),
+                store.Discovery.DiscoverySignals(item),
                 JsonSerializerOptions.Web);
         }
         foreach (string key in view.Where(
@@ -81,7 +81,7 @@ internal sealed partial class RecordOperations
     {
         int turns = settings.HistoryLimit;
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
-        if (store.DialogueAttention(item, settings) is { } cue
+        if (store.Attention.DialogueAttention(item, settings) is { } cue
             && Capacity.SerializedSize(view) + Capacity.SerializedSize(cue) + 128 < limit)
             view["memoryLink"] = JsonSerializer.SerializeToNode(cue, JsonSerializerOptions.Web);
         int remaining = Math.Min(limit / 3, limit - Capacity.SerializedSize(view) - 64);
@@ -108,7 +108,7 @@ internal sealed partial class RecordOperations
         string situation,
         BrainSettings settings)
     {
-        if (store.Opportunities(item) is { } evidence)
+        if (store.Discovery.Opportunities(item) is { } evidence)
             view["opportunities"] = JsonSerializer.SerializeToNode(
                 evidence,
                 JsonSerializerOptions.Web);
@@ -121,7 +121,7 @@ internal sealed partial class RecordOperations
 
     private void AddPredictions(JsonObject view, BrainReceipt item, string? subject)
     {
-        object[] pending = store.ActivePredictions(item, subject);
+        object[] pending = store.Learning.ActivePredictions(item, subject);
         int available = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes)
             - Capacity.SerializedSize(view) - 32;
         var predictions = new JsonArray();
@@ -137,7 +137,7 @@ internal sealed partial class RecordOperations
 
     private string Investigate(BrainReceipt item, JsonObject request)
     {
-        JsonObject page = Object(Encode(store.Investigate(item, request)));
+        JsonObject page = Object(Encode(store.Learning.Investigate(item, request)));
         string? excerpt = (string?)page["excerpt"];
         if (page["tools"] is JsonArray tools)
             excerpt = string.Join(' ', tools.Reverse().Select(tool => (string?)tool?["excerpt"]));
@@ -152,7 +152,7 @@ internal sealed partial class RecordOperations
         string situation,
         bool compact = false)
     {
-        object? sample = store.ComparableEffort(item, situation, compact: compact);
+        object? sample = store.Effort.ComparableEffort(item, situation, compact: compact);
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
         if (sample != null && Capacity.SerializedSize(view)
             + Capacity.SerializedSize(sample) + 32 <= limit)
@@ -165,7 +165,7 @@ internal sealed partial class RecordOperations
     {
         if (view["reminders"] == null)
             return;
-        object[] samples = store.ProcedureEffort(item);
+        object[] samples = store.Effort.ProcedureEffort(item);
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
         if (samples.Length > 0 && Capacity.SerializedSize(view)
             + Capacity.SerializedSize(samples) + 32 <= limit)
@@ -178,7 +178,7 @@ internal sealed partial class RecordOperations
     {
         int available = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes)
             - Capacity.SerializedSize(view);
-        List<RunStore.Reminder> reminders = store.Reminders(item, situation, available);
+        List<MemoryQueries.Reminder> reminders = store.Memory.Reminders(item, situation, available);
         if (reminders.Count != 0)
             view["reminders"] = JsonSerializer.SerializeToNode(
                 reminders,
@@ -201,14 +201,14 @@ internal sealed partial class RecordOperations
             throw new ApiError(422, "checkpoint_required");
         if (request["search"] is { } search)
             return Encode(
-                store.FindSubjects(search.GetValue<string>(), (long?)request["offset"] ?? 0));
+                store.Attention.FindSubjects(search.GetValue<string>(), (long?)request["offset"] ?? 0));
         if (request["consult"] is { } consult)
             return Encode(
-                store.ContextHistory(
+                store.Attention.ContextHistory(
                     Fields.Key(consult.GetValue<string>()),
                     (long?)request["after"] ?? 0,
                     (bool?)request["archive"] ?? false));
-        object? attention = store.Attend(
+        object? attention = store.Brain.Attend(
             item,
             settings.HistoryLimit,
             (bool?)request["retain"] ?? true,
@@ -255,7 +255,7 @@ internal sealed partial class RecordOperations
         try
         {
             if (method == "research")
-                return Encode(store.Research(run, item, input));
+                return Encode(store.Learning.Research(run, item, input));
             if (method is "remember" or "encode" or "define")
                 return Encode(documents.PersonalChange(item, run, method, input));
             JsonObject request = Object(input);
@@ -277,9 +277,9 @@ internal sealed partial class RecordOperations
                 correction = "Choose finding, scope, uncertainty OR name, version, payload. "
                     + "Do not mix these forms. For a procedure use the payload schema below. "
                     + "For a revision include id and expectedRevision outside payload.",
-                procedureName = RunStore.ProcedureMemory,
+                procedureName = MemoryQueries.ProcedureMemory,
                 procedureVersion = 1,
-                payloadSchema = RunStore.CueDefinition(RunStore.ProcedureMemory).Schema,
+                payloadSchema = MemoryQueries.CueDefinition(MemoryQueries.ProcedureMemory).Schema,
             };
             return Encode(response);
         }
@@ -298,15 +298,15 @@ internal sealed partial class RecordOperations
         {
             "budget" => InspectResources(item, true),
             "progress" => InspectResources(item, false),
-            "task" => Encode(store.BrainTask(item, request)),
+            "task" => Encode(store.Effort.BrainTask(item, request)),
             "attend" => Attend(item, settings, request),
             "investigate" => Investigate(item, request),
             "compact" or "retire" =>
-                Encode(store.ManageFocus(item, request, method == "retire")),
-            "compare" => Encode(store.RelatedExperiences(item, request)),
-            "forecast" => DecisionContracts.Evidence(store.ActivationView(item), true),
+                Encode(store.Attention.ManageFocus(item, request, method == "retire")),
+            "compare" => Encode(store.Effort.RelatedExperiences(item, request)),
+            "forecast" => DecisionContracts.Evidence(store.Brain.ActivationView(item), true),
             "predict" => Encode(
-                store.Predict(new(item.RunId!), new(JsonSerializer.SerializeToElement(request)))),
+                store.Brain.Predict(new(item.RunId!), new(JsonSerializer.SerializeToElement(request)))),
             _ => LearningTool(run, item, method, request),
         };
 
@@ -316,11 +316,11 @@ internal sealed partial class RecordOperations
         string method,
         JsonObject request) => method switch
         {
-            "interest" => Encode(store.RequestInterest(item, request)),
-            "reviewLink" => Encode(store.Relate(item, request, assessed: true)),
-            "relate" => Encode(store.Relate(item, request)),
-            "signal" => Encode(store.Signal(item, request)),
-            "explore" => Encode(store.Explore(run, item, request)),
+            "interest" => Encode(store.Discovery.RequestInterest(item, request)),
+            "reviewLink" => Encode(store.Discovery.Relate(item, request, assessed: true)),
+            "relate" => Encode(store.Discovery.Relate(item, request)),
+            "signal" => Encode(store.Discovery.Signal(item, request)),
+            "explore" => Encode(store.Learning.Explore(run, item, request)),
             _ => throw new ApiError(422, "invalid_record_method"),
         };
 }

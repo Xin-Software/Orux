@@ -1,16 +1,19 @@
 using Orux.Core;
+using static Orux.Persistence.Sqlite.AttentionCommands;
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.RunCommands;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class WorkflowCalls
 {
     internal object SubscribeWorkflow(string run, string? thread)
     {
         return writer.Write(
             () =>
             {
-                RequireBrain();
-                Get("local", run);
+                Brain.RequireBrain();
+                Runs.Get("local", run);
                 if (writer.Execution.Invocations.ReadSubscribeWorkflow(run) == null)
                     throw new ApiError(422, "not_delegated");
                 if (thread != null)
@@ -50,7 +53,7 @@ public sealed partial class RunStore
                 }).ToList();
     }
 
-    private object OutstandingWork(string thread) => new
+    internal object OutstandingWork(string thread) => new
     {
         promises = OutstandingObligations(thread, 8),
         delegated =
@@ -58,9 +61,9 @@ public sealed partial class RunStore
                 .Select(row => new { runId = row.Id, state = row.State }).ToList(),
     };
 
-    private sealed record Initiator(string EventId, string RunId);
+    internal sealed record Initiator(string EventId, string RunId);
 
-    private Initiator? FindInitiator(string run) =>
+    internal Initiator? FindInitiator(string run) =>
         writer.Brain.BrainOrigins.FindInitiator(run)
             .Select(row => new Initiator(row.Event, row.Run)).SingleOrDefault();
 
@@ -70,17 +73,17 @@ public sealed partial class RunStore
             return;
         if (!IsOperatorEvent(source.EventId))
             throw new InvalidOperationException("operator_request_required");
-        CaptureSubject(WorkflowPrefix + child, source.RunId);
+        Attention.CaptureSubject(WorkflowPrefix + child, source.RunId);
         writer.Execution.WorkflowSubscriptions.InsertSubscribeInitiator(child, source.EventId);
     }
 
     // Both local state changes and routing retries use authoritative run and interaction records.
-    private void NotifySubscribers(string run)
+    internal void NotifySubscribers(string run)
     {
         if (writer.Execution.WorkflowSubscriptions.ReadNotifySubscribers(run) == null)
             return;
         int queued = writer.Brain.BrainInbox.UpdateNotifySubscribers(run, Now());
         if (queued > 0)
-            writer.AfterCommit(Wake);
+            writer.AfterCommit(Runs.Wake);
     }
 }

@@ -1,19 +1,20 @@
 using System.Security.Cryptography;
 using System.Text;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class LearningCommands
 {
     private static string Fingerprint(string proposal) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(proposal)));
 
     // File replacement may precede the audit transaction. Let the library reconcile first.
-    private bool PublishingProcedure(string run) =>
+    internal bool PublishingProcedure(string run) =>
         writer.Workflow.ProcedureDecisions.ReadPublishingProcedure(run) != null;
 
-    private bool ProcedureCommitted(string run) =>
+    internal bool ProcedureCommitted(string run) =>
         writer.Workflow.ProcedureDecisions.ReadProcedureCommitted(run) != null;
 
     internal bool PublishedProcedure(string run, string proposal)
@@ -39,11 +40,11 @@ public sealed partial class RunStore
 
     private void ApplyProcedure(string run, string decision)
     {
-        BrainReceipt pending = Activation(run).Item;
+        BrainReceipt pending = Brain.Activation(run).Item;
         if (pending.RunId != run || !IsOperatorEvent(pending.EventId))
             throw new ApiError(403, "forbidden");
-        SaveDecision(pending, decision);
-        ApplyCommitments(pending, BrainDisposition.Read(decision));
+        Brain.SaveDecision(pending, decision);
+        Brain.ApplyCommitments(pending, BrainDisposition.Read(decision));
     }
 
     internal void PrepareProcedure(
@@ -77,7 +78,7 @@ public sealed partial class RunStore
         ValidateProcedure(run, decision);
     }
 
-    private void CommitProcedure(DefinitionFile file)
+    internal void CommitProcedure(DefinitionFile file)
     {
         (string? Run, string? Decision) record = writer.Workflow.ProcedureDecisions.CommitProcedure(
                                 file.Id,

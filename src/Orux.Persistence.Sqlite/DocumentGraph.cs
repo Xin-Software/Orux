@@ -1,10 +1,12 @@
 using Orux.Core;
+using static Orux.Persistence.Sqlite.AttentionCommands;
+using static Orux.Persistence.Sqlite.MemoryQueries;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class DocumentQueries
 {
-    private void InitializeDocumentGraph()
+    internal void InitializeDocumentGraph()
     {
         if (writer.Scalar("SELECT 1 FROM sqlite_master WHERE name='document_edges'") != null)
             return;
@@ -47,7 +49,7 @@ public sealed partial class RunStore
         return doc with { Links = links.ToArray() };
     }
 
-    private DocumentMatches GraphDocuments(DocumentMatches matches, int limit, GraphMode mode)
+    internal DocumentMatches GraphDocuments(DocumentMatches matches, int limit, GraphMode mode)
     {
         StoredDocument[] seeds = matches.Items.Where(
             d => CurrentDocument(new("local", true), d.Id) == d.Revision).Take(limit).ToArray();
@@ -79,7 +81,7 @@ public sealed partial class RunStore
                 VisitDocument(child, visited, ordered, depth + 1);
     }
 
-    private static void AddDocumentEdges(
+    internal static void AddDocumentEdges(
         List<Relationship> links,
         Candidate[] selected,
         Exchange[] turns)

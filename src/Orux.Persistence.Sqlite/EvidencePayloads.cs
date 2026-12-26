@@ -1,13 +1,14 @@
 using System.Security.Cryptography;
 using System.Text;
+using static Orux.Persistence.Sqlite.SqliteDatabase;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class ExecutionQueries
 {
     private const int SharedEvidenceBytes = 1024;
 
-    private void InitializeEvidencePayloads(int schema)
+    internal void InitializeEvidencePayloads(int schema)
     {
         if (schema == SupportedSchema && writer.Scalar(
             "SELECT 1 FROM sqlite_schema WHERE name='evidence_payloads'") != null)
@@ -15,7 +16,7 @@ public sealed partial class RunStore
         writer.Write(AddEvidencePayloads);
     }
 
-    private int AddEvidencePayloads()
+    internal int AddEvidencePayloads()
     {
         writer.Execute(
             """
@@ -53,7 +54,7 @@ public sealed partial class RunStore
     }
 
     // Only captured, redacted bodies enter this lookup. The digest narrows the search.
-    private long? EvidencePayload(string visit, string? body)
+    internal long? EvidencePayload(string visit, string? body)
     {
         if (body == null || Encoding.UTF8.GetByteCount(body) < SharedEvidenceBytes)
             return null;

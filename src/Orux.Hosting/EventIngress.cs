@@ -13,7 +13,7 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
     private const int MaxBodyBytes = 16384;
 
     /// <summary>Authenticates and routes a supported external event.</summary>
-    public async Task<IResult> Receive(HttpContext context, RunStore store)
+    public async Task<IResult> Receive(HttpContext context, SqliteDatabase store)
     {
         IHeaderDictionary headers = context.Request.Headers;
         string timestamp = headers["Orux-Timestamp"].ToString();
@@ -38,14 +38,14 @@ public sealed class EventIngress(string source, string[] secrets, byte[]? apiTok
         if (Fields.Text(value, "type", 64) == "task.changed")
         {
             Fields.Object(payload);
-            store.WakeExternal(source + "/" + id, run, Convert.ToHexString(SHA256.HashData(bytes)));
+            store.Events.WakeExternal(source + "/" + id, run, Convert.ToHexString(SHA256.HashData(bytes)));
             return Results.Accepted(value: new { eventId = id, runId = run });
         }
         Fields.Object(payload, "value");
         string result = Fields.Text(payload, "value", 2048)
             ?? throw new ApiError(422, "missing_value");
         store.Catalog.Secrets.Reject(result);
-        store.ReceiveEvent(
+        store.Events.ReceiveEvent(
             source + "/" + id,
             run,
             result,

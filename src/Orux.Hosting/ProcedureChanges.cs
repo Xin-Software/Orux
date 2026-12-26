@@ -6,9 +6,9 @@ using Orux.Workflows;
 
 namespace Orux.Hosting;
 
-internal sealed class ProcedureChanges(RunStore store, WorkflowLibrary library)
+internal sealed class ProcedureChanges(SqliteDatabase store, WorkflowLibrary library)
 {
-    internal object Available(BrainReceipt item) => store.AvailableProcedures(item.RunId!);
+    internal object Available(BrainReceipt item) => store.Learning.AvailableProcedures(item.RunId!);
 
     internal async Task Revise(
         BrainReceipt item,
@@ -19,10 +19,10 @@ internal sealed class ProcedureChanges(RunStore store, WorkflowLibrary library)
             || Fields.Text(request, "id", 64) is not string id)
             throw new ApiError(422, "invalid_procedure");
         string proposal = decision + request.GetRawText();
-        if (store.PublishedProcedure(item.RunId!, proposal))
+        if (store.Learning.PublishedProcedure(item.RunId!, proposal))
             return;
-        string grant = store.ProcedureGrant(item.RunId!, id);
-        store.PrepareProcedure(item.RunId!, id, grant, proposal, decision);
+        string grant = store.Learning.ProcedureGrant(item.RunId!, id);
+        store.Learning.PrepareProcedure(item.RunId!, id, grant, proposal, decision);
         await library.Manage("revise", request, Protocol.Owner, grant, item.RunId);
     }
 
@@ -64,8 +64,8 @@ internal sealed class ProcedureChanges(RunStore store, WorkflowLibrary library)
 
     private string PrepareDecision(string run, string input, Proposal proposal)
     {
-        string grant = store.ProcedureGrant(run, proposal.Id, proposal.Create);
-        store.PrepareProcedure(run, proposal.Id, grant, input, proposal.Settlement());
+        string grant = store.Learning.ProcedureGrant(run, proposal.Id, proposal.Create);
+        store.Learning.PrepareProcedure(run, proposal.Id, grant, input, proposal.Settlement());
         return grant;
     }
 
@@ -79,7 +79,7 @@ internal sealed class ProcedureChanges(RunStore store, WorkflowLibrary library)
             Protocol.Owner,
             grant,
             run);
-        store.PermitTrial(run, target, grant, proposal.Create);
+        store.Learning.PermitTrial(run, target, grant, proposal.Create);
         return proposal.Tests.Select(
             (test, index) => new WorkflowCall(
                 $"test-{index}",
@@ -93,7 +93,7 @@ internal sealed class ProcedureChanges(RunStore store, WorkflowLibrary library)
         Func<IReadOnlyList<Invocation>> consume)
     {
         Proposal proposal = Proposal.Read(input);
-        if (store.PublishedProcedure(run, input))
+        if (store.Learning.PublishedProcedure(run, input))
             return proposal.Decision.ToJsonString();
         IReadOnlyList<Invocation> trials = consume();
         if (trials.Count != proposal.Tests.Count)
@@ -103,7 +103,7 @@ i < trials.Count;
 i++)
             Check(trials[i], proposal.Tests[i]!.AsObject(), i);
         string grant = PrepareDecision(run, input, proposal);
-        proposal.Design["testedVersion"] = store.Get(Protocol.Owner, trials[0].Child)
+        proposal.Design["testedVersion"] = store.Runs.Get(Protocol.Owner, trials[0].Child)
             .WorkflowVersion;
         string evidence = Fields.Text(proposal.Request, "evidence", 1024)!;
         proposal.Design["evidence"] = JsonSerializer.Serialize(

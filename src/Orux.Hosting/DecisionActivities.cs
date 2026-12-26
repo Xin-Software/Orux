@@ -46,9 +46,9 @@ public sealed class AgentStimulus : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        RunStore store = context.GetRequiredService<RunStore>();
-        (BrainReceipt item, _, bool external) = store.Activation(context.ExecutionRunId());
-        string kind = external ? "integration" : store.StimulusKind(item);
+        SqliteDatabase store = context.GetRequiredService<SqliteDatabase>();
+        (BrainReceipt item, _, bool external) = store.Brain.Activation(context.ExecutionRunId());
+        string kind = external ? "integration" : store.Brain.StimulusKind(item);
         string evidence = kind switch
         {
             "operator" => DecisionContracts.Conversation(input),
@@ -77,9 +77,9 @@ public sealed class ValidateJudgement : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        RunStore store = context.GetRequiredService<RunStore>();
-        BrainReceipt item = store.Activation(context.ExecutionRunId()).Item;
-        return DecisionContracts.Judgement(input, store.HasObservation(item));
+        SqliteDatabase store = context.GetRequiredService<SqliteDatabase>();
+        BrainReceipt item = store.Brain.Activation(context.ExecutionRunId()).Item;
+        return DecisionContracts.Judgement(input, store.Brain.HasObservation(item));
     }
 }
 
@@ -91,9 +91,9 @@ public sealed class RouteExperiment : ModuleActivity<string, string>
         ActivityExecutionContext context,
         string input)
     {
-        RunStore store = context.GetRequiredService<RunStore>();
-        BrainReceipt item = store.Activation(context.ExecutionRunId()).Item;
-        if (store.ExperimentReference(item) is not string reference)
+        SqliteDatabase store = context.GetRequiredService<SqliteDatabase>();
+        BrainReceipt item = store.Brain.Activation(context.ExecutionRunId()).Item;
+        if (store.Learning.ExperimentReference(item) is not string reference)
             return ValueTask.FromResult((input, "ordinary"));
         string evidence = JsonSerializer.Serialize(
             new
@@ -101,7 +101,7 @@ public sealed class RouteExperiment : ModuleActivity<string, string>
                 stage = "prediction",
                 source = "discovery",
                 eventId = reference,
-                obligation = store.ReviewDetails(reference),
+                obligation = store.Brain.ReviewDetails(reference),
             });
         return ValueTask.FromResult((evidence, "review"));
     }

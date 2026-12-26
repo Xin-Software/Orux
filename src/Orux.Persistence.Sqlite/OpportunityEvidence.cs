@@ -1,9 +1,10 @@
 using System.Text.Json.Nodes;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.BrainOperations;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class DiscoveryCommands
 {
     private sealed record OpportunityCue(
         string Origin,
@@ -41,13 +42,13 @@ public sealed partial class RunStore
         cue.Subject,
         cue.Reason,
         cue.Review,
-        effort = ExperienceEffort(cue.Origin),
+        effort = Effort.ExperienceEffort(cue.Origin),
     };
 
     internal object? Opportunities(BrainReceipt item) => writer.Write<object?>(
         () =>
         {
-            if (!AgentIntake() || !IsOperatorEvent(item.EventId) || !CanCompareEffort(item))
+            if (!AgentIntake() || !IsOperatorEvent(item.EventId) || !Effort.CanCompareEffort(item))
                 return null;
             List<OpportunityCue> cues =
                 writer.Discovery.OpportunityCues.Opportunities()
@@ -65,7 +66,7 @@ public sealed partial class RunStore
             };
         });
 
-    private object InvestigationCosts() =>
+    internal object InvestigationCosts() =>
         writer.Discovery.DiscoveryItems.InvestigationCosts().Select(r => new
         {
             topic = r.Topic,

@@ -1,10 +1,12 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Orux.Core;
+using static Orux.Persistence.Sqlite.DiscoveryCommands;
+using static Orux.Persistence.Sqlite.MemoryQueries;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class LearningCommands
 {
     internal const string FindingType = "orux.discovery";
     internal const string KnowledgeType = "orux.knowledge";
@@ -13,7 +15,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            (_, BrainSettings settings, bool external) = Activation(item.RunId!);
+            (_, BrainSettings settings, bool external) = Brain.Activation(item.RunId!);
             if (external)
                 throw new ApiError(403, "forbidden");
             return writer.Document.Documents.PendingDiscoveries(
@@ -27,7 +29,7 @@ public sealed partial class RunStore
         }
     }
 
-    private void RecordLearningReads(BrainReceipt item, IEnumerable<StoredDocument> documents)
+    internal void RecordLearningReads(BrainReceipt item, IEnumerable<StoredDocument> documents)
     {
         if (item.RunId == null)
             return;
@@ -45,7 +47,7 @@ public sealed partial class RunStore
         string? model) => writer.Write<object>(
             () =>
         {
-            if (Activation(item.RunId!).External)
+            if (Brain.Activation(item.RunId!).External)
                 throw new ApiError(403, "forbidden");
             string digest = Convert.ToHexString(
                 SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(change)));
@@ -84,11 +86,11 @@ public sealed partial class RunStore
 
     // Retaining existing relationships adds no evidence. An explicit empty array clears them.
     private DocumentLink[] SurvivingLinks(StoredDocument prior) => prior.Links.Where(
-        link => CurrentDocument(new("local", true), link.Id) != null).ToArray();
+        link => Documents.CurrentDocument(new("local", true), link.Id) != null).ToArray();
 
     private StoredDocument CheckLearningRevision(BrainReceipt item, string id, long expected)
     {
-        StoredDocument current = ReadDocument("local", id);
+        StoredDocument current = Documents.ReadDocument("local", id);
         if (current.EvidenceEvents == null)
             throw new ApiError(403, "protected_document");
         if (expected != current.Revision || !ReadRevision(item, current))
@@ -96,7 +98,7 @@ public sealed partial class RunStore
         return current;
     }
 
-    private bool ReadRevision(BrainReceipt item, StoredDocument document) =>
+    internal bool ReadRevision(BrainReceipt item, StoredDocument document) =>
         writer.Document.LearningReads.ReadRevision(
                                 item.RunId,
                                 document.Id,
@@ -106,8 +108,8 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            (_, BrainSettings settings, bool external) = Activation(item.RunId!);
-            StoredDocument current = ReadDocument("local", id);
+            (_, BrainSettings settings, bool external) = Brain.Activation(item.RunId!);
+            StoredDocument current = Documents.ReadDocument("local", id);
             if (external || current.EvidenceEvents == null)
                 throw new ApiError(403, "forbidden");
             if (FitEvidence([current], settings.RecallLimit).Length == 0)
@@ -127,14 +129,14 @@ public sealed partial class RunStore
         {
             if (link == null)
                 throw new ApiError(422, "invalid_links");
-            StoredDocument source = ReadDocument("local", link.Id);
+            StoredDocument source = Documents.ReadDocument("local", link.Id);
             if (!ReadRevision(item, source))
                 throw new ApiError(409, "evidence_conflict");
             events.AddRange(source.EvidenceEvents!);
             citations.AddRange(source.References ?? []);
         }
         string? origin = IsDiscovery(item.EventId)
-            ? DiscoveryOrigin(item.EventId) : item.EventId;
+            ? Discovery.DiscoveryOrigin(item.EventId) : item.EventId;
         // A research trigger identifies the work. Only selected sources support the claim.
         if (origin != null
             && (change.Sources != null || (events.Count == 0 && citations.Count == 0)))
@@ -142,9 +144,9 @@ public sealed partial class RunStore
         if (change.Sources != null)
         {
             if (IsDiscovery(item.EventId) && change.Sources.Except(events).Any(
-                id => !DiscoveryMember(item.Text, id)))
+                id => !Discovery.DiscoveryMember(item.Text, id)))
                 throw new ApiError(403, "evidence_unavailable");
-            return DiscoverySources(change, events.ToArray(), requireCurrent: false);
+            return Effort.DiscoverySources(change, events.ToArray(), requireCurrent: false);
         }
         return events.Distinct().TakeLast(64).ToArray();
     }
@@ -167,7 +169,7 @@ public sealed partial class RunStore
         EnsurePersonalType(item, change, definition);
     }
 
-    private void EnsurePersonalType(
+    internal void EnsurePersonalType(
         BrainReceipt item,
         Discovery change,
         DocumentDefinition definition)
@@ -185,7 +187,7 @@ public sealed partial class RunStore
         DocumentDefinition definition) => writer.Write(
             () =>
         {
-            if (Activation(item.RunId!).External)
+            if (Brain.Activation(item.RunId!).External)
                 throw new ApiError(403, "forbidden");
             string digest = Convert.ToHexString(
                 SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(definition)));

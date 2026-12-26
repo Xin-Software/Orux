@@ -2,13 +2,13 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class SessionCommands
 {
     // The nearest explicit session owns resource selection. Invocation ancestry,
     // cancellation, scope and accounting always use the original execution tree.
-    private string SessionRun(string run) =>
+    internal string SessionRun(string run) =>
         writer.Execution.Invocations.ReadSessionRun(run) as string
-        ?? TraceParent(run).Root;
+        ?? Calls.TraceParent(run).Root;
 
     /// <summary>Gets the directory that the parent delegated.</summary>
     public string? WorkspaceDirectory(string run)
@@ -17,10 +17,10 @@ public sealed partial class RunStore
             return writer.Session.ChildSessions.ReadWorkspaceDirectory(SessionRun(run)) as string;
     }
 
-    private bool DelegatedReadOnly(string run) =>
+    internal bool DelegatedReadOnly(string run) =>
         writer.Session.ChildSessions.ReadDelegatedReadOnly(SessionRun(run)) != null;
 
-    private void DelegateSession(
+    internal void DelegateSession(
         string owner,
         string parent,
         string child,
@@ -34,18 +34,18 @@ public sealed partial class RunStore
         selection = ResolveSelection(parent, selection);
         string? directory = selection.Directory;
         string? environment = selection.InheritEnvironment
-            ? SelectedEnvironment(parent).Environment : selection.Environment;
+            ? Tools.SelectedEnvironment(parent).Environment : selection.Environment;
         bool readOnly = selection.ReadOnly;
         if (WorkspaceDirectory(parent) is { } inherited)
         {
-            if (environment != SelectedEnvironment(parent).Environment)
+            if (environment != Tools.SelectedEnvironment(parent).Environment)
                 throw new InvalidOperationException("child_environment_mismatch");
             directory = directory == null ? inherited : inherited + "/" + directory;
         }
         if (environment != null)
         {
-            DemandResource(parent, "environment", environment);
-            DemandResource(child, "environment", environment);
+            Tools.DemandResource(parent, "environment", environment);
+            Tools.DemandResource(child, "environment", environment);
         }
         string? session =
             writer.Session.ChildSessions
@@ -69,15 +69,15 @@ public sealed partial class RunStore
             throw new InvalidOperationException("child_session_busy");
         writer.Execution.Runs.UpdateAssignChildContext(child, session);
         if (profile != null)
-            PinProfile(session, profile);
+            Brain.PinProfile(session, profile);
         checkouts.Request(root, session);
         if (child == root)
             return;
-        Acquire(root, dispatch: false);
+        Tools.Acquire(root, dispatch: false);
         AcquireContext(child);
     }
 
-    private List<string> OutstandingDelegates(string root) =>
+    internal List<string> OutstandingDelegates(string root) =>
         writer.Execution.Invocations.OutstandingDelegates(root);
 
     /// <summary>Lists child sessions and optionally closes an idle child.</summary>
@@ -187,8 +187,8 @@ public sealed partial class RunStore
                 throw new InvalidOperationException("child_workspace_required");
             if (resource.Capabilities is EnvironmentPolicy { Workspace: { } workspace })
             {
-                DemandResource(parent, "workspace", workspace);
-                DemandResource(child, "workspace", workspace);
+                Tools.DemandResource(parent, "workspace", workspace);
+                Tools.DemandResource(child, "workspace", workspace);
             }
         }
     }

@@ -1,6 +1,9 @@
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.RunCommands;
+
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class LearningCommands
 {
     // A queued review can still receive evidence until its first dispatch.
     // Once it starts, finish that report before consuming any new observation.
@@ -17,7 +20,7 @@ public sealed partial class RunStore
 
     // A deadline can prompt a report without proving or disproving the prediction.
     // Keep collecting evidence after delivery, without sending another report.
-    private void QueueReviews()
+    internal void QueueReviews()
     {
         string now = Now();
         List<DueReview> due =

@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore : ICheckpoints
+internal sealed partial class BlockCommands
 {
     void ICheckpoints.Complete(string run, string visit, string body) =>
         writer.Write(
@@ -10,7 +10,7 @@ public sealed partial class RunStore : ICheckpoints
         {
             bool inserted = writer.Checkpoint.RecordReceipt(run, visit, body);
             if (inserted && writer.Execution.Runs.GetStateById(run) is "suspended")
-                Change(run, "resuming");
+                Runs.Change(run, "resuming");
             return inserted;
         });
 

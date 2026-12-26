@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore
+internal sealed partial class ToolCommands
 {
     /// <summary>Marks the run record changed after a resource selection falls back.</summary>
     public void RecordSelectionFallback(string run) => writer.Write(
@@ -33,7 +33,7 @@ public sealed partial class RunStore
             return 0;
         });
 
-    private void WriteResolution(string run, Resource resource)
+    internal void WriteResolution(string run, Resource resource)
     {
         writer.Execution.Resolutions.InsertWriteResolution(
             run,
@@ -48,7 +48,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            Get(owner, run);
+            Runs.Get(owner, run);
             return writer.Execution.Resolutions.Resolved(run)
                 .Select(r => (object)new { type = r.Type, id = r.Id, revision = r.Revision })
                     .ToList();

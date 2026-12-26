@@ -1,22 +1,25 @@
 using Orux.Core;
+using static Orux.Persistence.Sqlite.AttentionCommands;
+using static Orux.Persistence.Sqlite.BrainOperations;
+using static Orux.Persistence.Sqlite.WorkflowCalls;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore : ICommandRequests
+internal sealed partial class ToolCommands
 {
     bool ICommandRequests.CanConnect(string run)
     {
         lock (writer.Sync)
-            return CommandProfile(run) != null;
+            return Brain.CommandProfile(run) != null;
     }
 
     object ICommandRequests.Request(ShellCaller caller, IShellRequest request)
     {
         lock (writer.Sync)
         {
-            BrainConfig config = RequireBrain();
+            BrainConfig config = Brain.RequireBrain();
             (string run, string call) = caller;
-            if (!config.Enabled || !OperationAdmitted(run) || CommandProfile(run) == null
+            if (!config.Enabled || !OperationAdmitted(run) || Brain.CommandProfile(run) == null
                 || writer.Dispatch.LocalCalls.ReadRequest(run, call, config.Active.SessionId)
                     == null)
                 throw Denied();
@@ -26,9 +29,11 @@ public sealed partial class RunStore : ICommandRequests
         }
     }
 
-    private sealed class ShellScope(RunStore store, ShellCaller caller, string brain) : IShellScope
+    private IRecordReader Reader => Documents;
+
+    private sealed class ShellScope(ToolCommands store, ShellCaller caller, string brain) : IShellScope
     {
-        public IRecordReader Reader => store;
+        public IRecordReader Reader => store.Reader;
         public object Work(ListWork query) =>
             store.TaskStatus(query.Offset, query.Parent, query.Key);
         public object Interactions(ListInteractions query) => store.TaskInteractions(query.Offset);

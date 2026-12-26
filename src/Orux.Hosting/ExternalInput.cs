@@ -9,7 +9,7 @@ namespace Orux.Hosting;
 public sealed partial class Delegation
 {
     /// <summary>Submits a response to the current external checkpoint.</summary>
-    public async Task<IResult> Respond(HttpContext ctx, RunStore db, string id)
+    public async Task<IResult> Respond(HttpContext ctx, SqliteDatabase db, string id)
     {
         if (contract.Respond == null || contract.InputState == null
             || contract.CheckpointField == null)
@@ -35,10 +35,10 @@ public sealed partial class Delegation
             System.Security.Cryptography.SHA256.HashData(
             Encoding.UTF8.GetBytes(
             answer)));
-        string? saved = db.ExternalDecision(id, key, checkpoint, digest);
+        string? saved = db.Events.ExternalDecision(id, key, checkpoint, digest);
         if (saved != null)
             return Receipt(saved);
-        string target = db.ExternalInputTarget(id, Revision);
+        string target = db.Events.ExternalInputTarget(id, Revision);
         using var status = new HttpRequestMessage(
             HttpMethod.Get,
             contract.Status.Replace("{id}", target));
@@ -51,7 +51,7 @@ public sealed partial class Delegation
             contract.CheckpointField,
             128) != checkpoint)
             throw new ApiError(409, "stale_checkpoint");
-        (string? operation, string? existing) = db.ExternalDecisionIntent(
+        (string? operation, string? existing) = db.Events.ExternalDecisionIntent(
             id,
             key,
             checkpoint,
@@ -74,7 +74,7 @@ public sealed partial class Delegation
     }
 
     /// <summary>Submits a cancellation for the external run.</summary>
-    public async Task<IResult> Cancel(HttpContext ctx, RunStore db, string id)
+    public async Task<IResult> Cancel(HttpContext ctx, SqliteDatabase db, string id)
     {
         if (contract.Cancel == null)
             throw new ApiError(403, "remote_cancel_disabled");
@@ -85,11 +85,11 @@ public sealed partial class Delegation
         string key = Fields.Key(Fields.Text(doc.RootElement, "idempotencyKey", 128));
         // This reserved operation cannot collide with any validated checkpoint identifier.
         const string cancel = "!cancel";
-        string? saved = db.ExternalDecision(id, key, cancel, cancel);
+        string? saved = db.Events.ExternalDecision(id, key, cancel, cancel);
         if (saved != null)
             return Receipt(saved);
-        string target = db.ExternalInputTarget(id, Revision);
-        (string? operation, string? existing) = db.ExternalDecisionIntent(
+        string target = db.Events.ExternalInputTarget(id, Revision);
+        (string? operation, string? existing) = db.Events.ExternalDecisionIntent(
             id,
             key,
             cancel,
@@ -104,7 +104,7 @@ public sealed partial class Delegation
     }
 
     private async Task<IResult> SubmitDecision(
-        RunStore db,
+        SqliteDatabase db,
         string id,
         string key,
         HttpRequestMessage request)
@@ -122,12 +122,12 @@ public sealed partial class Delegation
                     => "stale",
                 _ => "uncertain"
             };
-            db.ExternalDecisionOutcome(id, key, outcome);
+            db.Events.ExternalDecisionOutcome(id, key, outcome);
             return Receipt(outcome);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            db.ExternalDecisionOutcome(id, key, "uncertain");
+            db.Events.ExternalDecisionOutcome(id, key, "uncertain");
             return Receipt("uncertain");
         }
     }

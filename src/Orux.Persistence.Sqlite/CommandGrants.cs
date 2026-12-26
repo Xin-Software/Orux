@@ -2,9 +2,9 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class RunStore : ICommandCredentials
+internal sealed partial class ToolCommands
 {
-    private void BindCommand(string id, CommandBinding command)
+    internal void BindCommand(string id, CommandBinding command)
     {
         Resource? environment = Catalog.Access.Find("environment", command.EnvironmentId);
         if (environment?.Capabilities is not EnvironmentPolicy { Provider: "mxc" }
@@ -47,8 +47,8 @@ public sealed partial class RunStore : ICommandCredentials
                         DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60),
                     Command = null,
                 };
-                string token = StoreGrant(child)!;
-                Audit(parent.Id, "command/issue", run);
-                return new(token, () => ManageGrant(null, "token/revoke", child.Id));
+                string token = Access.StoreGrant(child)!;
+                Access.Audit(parent.Id, "command/issue", run);
+                return new(token, () => Access.ManageGrant(null, "token/revoke", child.Id));
             });
 }
