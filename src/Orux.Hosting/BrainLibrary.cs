@@ -154,14 +154,6 @@ internal sealed partial class BrainApi
         WorkflowDraft? draft = store.LibraryDraft(id);
         if (draft != null && !JsonElement.DeepEquals(design, draft.Design))
             throw new ApiError(409, "existing_brain_library_draft: " + id);
-        JsonElement request = JsonSerializer.SerializeToElement(
-            new { id, dataVersion = 2, design }
-        );
-        draft ??= (WorkflowDraft)await library.Manage("save", request, Protocol.Owner);
-        JsonElement publish = JsonSerializer.SerializeToElement(
-            new { id, revision = draft.Revision }
-        );
-        var result = (WorkflowDraft)await library.Manage("publish", publish, Protocol.Owner);
-        return result.Basis!;
+        return await library.InstallTemplate(id, design, draft, discardOnFailure: false);
     }
 }

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Reflection;
-using Elsa.Features.Services;
 using Microsoft.Data.Sqlite;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -19,7 +18,7 @@ internal sealed class SessionCrash(string point) : IOruxModule
         IConfiguration config
     ) => services.AddHostedService(sp => new Probe(sp.GetRequiredService<RunStore>(), point));
 
-    public void RegisterActivities(IModule elsa) { }
+    public void RegisterActivities(ActivityRegistry elsa) { }
 
     private sealed class Probe(RunStore store, string point) : IHostedService
     {
@@ -51,6 +50,7 @@ internal sealed class SessionCrash(string point) : IOruxModule
             );
             string boundary = point.Split('-', 2)[1] switch
             {
+                "delivery" => "UPDATE OF consumed ON invocations WHEN new.consumed=1",
                 "parallel" => "INSERT ON reconciled WHEN instr(new.source,'/')>0",
                 "nested" =>
                     "INSERT ON reconciled WHEN new.source IN (SELECT child FROM "

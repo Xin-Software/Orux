@@ -117,17 +117,9 @@ public sealed class WorkflowLoopTests
         JsonNode native = JsonNode.Parse(revision.Compile(catalog))!;
         revision.Verify(WorkflowCompiler.Render(native));
         Assert.Empty(revision.Design.Check(catalog));
-        JsonNode loop = native[
-            "root"
-        ]![
-            "activities"
-        ]!.AsArray().Single(
-            n => (string?)n![
-            "id"
-        ] == "loop"
-        )!;
-        Assert.Equal("Elsa.While", (string?)loop["iterations"]!["type"]);
-        loop["iterations"]!["condition"]!["expression"]!["type"] = "JavaScript";
+        JsonNode loop = native["rows"]!.AsArray().Single(n => (string?)n!["id"] == "loop")!;
+        Assert.Equal("Loop", (string?)loop["kind"]);
+        loop["loop"] = null;
         Assert.Throws<InvalidDataException>(() => revision.Verify(WorkflowCompiler.Render(native)));
         WorkflowDesign missing = graph with
         {

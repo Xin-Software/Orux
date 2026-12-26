@@ -1,17 +1,11 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
-using Elsa.Extensions;
-using Elsa.Workflows;
-using Elsa.Workflows.Activities.Flowchart.Attributes;
-using Elsa.Workflows.Attributes;
-using Elsa.Workflows.Models;
 using Orux.Core;
 using Orux.Workflows;
 
 namespace Orux.Tools;
 
 /// <summary>Executes a registered tool using bound workflow input.</summary>
-[Activity("Orux", "Invoke a registered tool with the bound input.", "Invoke Tool")]
 [FlowNode("Done")]
 public sealed class InvokeTool : DynamicModuleActivity
 {
@@ -59,7 +53,7 @@ public sealed class InvokeTool : DynamicModuleActivity
             row,
             async () =>
             {
-                if (Operation != null)
+                if (row.HasOperation)
                 {
                     await StartOperation(
                         context,

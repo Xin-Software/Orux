@@ -5,8 +5,6 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Elsa.Workflows;
-using Elsa.Workflows.Attributes;
 using System.Net;
 
 namespace Orux.Hosting;
@@ -325,8 +323,7 @@ public sealed partial class Delegation : IDisposable
 }
 
 /// <summary>Starts work on the configured delegation service.</summary>
-[Activity("Orux")]
-[Elsa.Workflows.Activities.Flowchart.Attributes.FlowNode("Done")]
+[FlowNode("Done")]
 public sealed class StartDelegation : ModuleActivity<string, string>
 {
     /// <inheritdoc/>
@@ -346,7 +343,6 @@ public sealed class StartDelegation : ModuleActivity<string, string>
 }
 
 /// <summary>Waits for a receipt from delegated work.</summary>
-[Activity("Orux")]
 public sealed class WaitForDelegation : ReceiptWait
 {
     /// <inheritdoc/>

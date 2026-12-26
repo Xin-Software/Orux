@@ -1,8 +1,6 @@
 using Orux.Core;
 using Orux.Persistence.Sqlite;
 using Orux.Workflows;
-using Elsa.Workflows.Management;
-using Elsa.Workflows.Runtime;
 
 namespace Orux.Hosting;
 
@@ -10,13 +8,11 @@ namespace Orux.Hosting;
 public static class Recovery
 {
     /// <summary>Reconciles a run with independently verified terminal workflow state.</summary>
-    public static async Task<Run> Reconcile(
+    public static Run Reconcile(
         HttpContext context,
         RunStore db,
         string id,
-        Execution execution,
-        IWorkflowRuntime runtime,
-        IWorkflowInstanceStore instances
+        Execution execution
     )
     {
         Run run = db.Get(Protocol.Owner, id);
@@ -25,7 +21,7 @@ public static class Recovery
             409,
             "recovery_unavailable"
         );
-        await execution.ReconcileTerminal(run, instances, runtime, context.RequestAborted);
+        execution.ReconcileTerminal(run);
         return db.Get(Protocol.Owner, id);
     }
 }

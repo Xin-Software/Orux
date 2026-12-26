@@ -407,28 +407,11 @@ internal sealed partial class BrainApi(RunStore store, WorkflowLibrary library)
         return enabled.GetBoolean();
     }
 
-    private async Task<string> PublishCoordinator(string id, JsonElement design)
+    private Task<string> PublishCoordinator(string id, JsonElement design)
     {
-        JsonElement request = JsonSerializer.SerializeToElement(
-            new { id, dataVersion = 2, design }
-        );
-        WorkflowDraft draft = store.ReserveBrainSetup(id, design)
-            ?? (WorkflowDraft)await library.Manage("save", request, Protocol.Owner);
-        if (draft.Basis is { } version)
-            return version;
-        JsonElement publish = JsonSerializer.SerializeToElement(
-            new { id, revision = draft.Revision }
-        );
-        WorkflowDraft published;
-        try
-        {
-            published = (WorkflowDraft)await library.Manage("publish", publish, Protocol.Owner);
-        }
-        catch (ApiError)
-        {
-            await library.Manage("discard", publish, Protocol.Owner);
-            throw;
-        }
-        return published.Basis!;
+        WorkflowDraft? draft = store.ReserveBrainSetup(id, design);
+        return draft?.Basis is { } version
+            ? Task.FromResult(version)
+            : library.InstallTemplate(id, design, draft, discardOnFailure: true);
     }
 }

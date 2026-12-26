@@ -1,14 +1,7 @@
+using Microsoft.Data.Sqlite;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Elsa.Extensions;
-using Elsa.Features.Services;
-using Elsa.Persistence.Dapper.Extensions;
-using Elsa.Persistence.Dapper.Services;
-using Elsa.Workflows.Runtime;
-using Elsa.Workflows.Runtime.Entities;
-using FluentMigrator.Runner;
-using Microsoft.Data.Sqlite;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -17,7 +10,6 @@ using Orux.Core;
 using Orux.Persistence.Sqlite;
 using Orux.Tools;
 using Orux.Workflows;
-using PipelineContributor = Elsa.Workflows.IActivityExecutionPipelineContributor;
 using Resource = Orux.Core.Resource;
 
 namespace Orux.Hosting;
@@ -50,10 +42,10 @@ public static class HostApplication
         byte[] token = HostCredentials.Read(catalog, config);
         string directory = HostConfiguration.StateDirectory(config);
         using FileStream writer = HostStorage.Lock(directory);
+        HostStorage.Validate(directory);
         var types = new TypeAdministration(directory, catalog);
         catalog.Types = types.Read();
         builder.Services.AddSingleton(types);
-        string connection = HostStorage.Connection(directory);
         HostConfiguration.ConfigureModules(builder, config, catalog, directory, modules);
         EventIngress? ingress = HostCredentials.RegisterIngress(
             builder,
@@ -64,8 +56,7 @@ public static class HostApplication
         ExecutionLimits limits = HostPolicy.Apply(config, catalog);
         string? fallback = HostPolicy.ConfigureLibrary(builder, config, catalog, directory);
         HostTelemetry.Configure(builder, config);
-        IModule elsa = WorkflowEngine.Configure(builder, modules, ingress);
-        EngineStorage.Configure(builder, config, connection, elsa);
+        WorkflowEngine.Configure(builder, modules, ingress);
         HostStorage.Register(builder, config, catalog, directory, limits);
         WebApplication app = builder.Build();
         HostCredentials.UseAuthentication(app, token);
@@ -127,10 +118,6 @@ file static class HostConfiguration
         catalog.Access.Configure(Protocol.Owner, resourceGrants);
         builder.Logging.SetMinimumLevel(
             Enum.Parse<LogLevel>(config["ORUX_LOG_LEVEL"] ?? "Warning", true)
-        );
-        builder.Logging.AddFilter(
-            "Elsa.Workflows.Middleware.Activities.ExceptionHandlingMiddleware",
-            LogLevel.None
         );
         return catalog;
     }
@@ -467,42 +454,18 @@ file static class HostTelemetry
 
 file static class WorkflowEngine
 {
-    internal static IModule Configure(
+    internal static void Configure(
         WebApplicationBuilder builder,
         IReadOnlyList<IOruxModule> modules,
         EventIngress? ingress
     )
     {
-        builder.Services.AddSingleton<PipelineContributor, ActivityEvidence>();
-        builder.Services.AddSingleton<PipelineContributor, FlowchartExecution>();
-        IModule elsa = builder.Services.CreateModule();
-        elsa.Configure<Elsa.Common.Features.MediatorFeature>();
-        elsa.Configure<Elsa.Workflows.Features.FlowchartFeature>();
-        // Native instance locks serialize dispatcher and background-bookmark resumes before
-        // either loads state. The local client alone permits competing checkpoint writes.
-        elsa.Configure<CompletionWorkerFeature>();
-        builder.Services.Configure<Elsa.Common.DistributedHosting.DistributedLockingOptions>(
-            options => options.AllowLocalLockProviderInDistributedRuntime = true
-        ); // Orux remains a single-host SQLite server.
-        elsa.UseWorkflows(
-            w =>
-                w.WithDefaultWorkflowExecutionPipeline().WithDefaultActivityExecutionPipeline()
-        );
-        elsa.AddActivity<Elsa.Workflows.Activities.Workflow>();
-        elsa.AddActivity<Elsa.Workflows.Activities.Sequence>();
-        elsa.AddActivity<Elsa.Workflows.Activities.Parallel>();
-        elsa.AddActivity<Elsa.Workflows.Activities.If>();
-        elsa.AddActivity<Elsa.Workflows.Activities.Flowchart.Activities.Flowchart>();
-        elsa.AddActivity<Elsa.Workflows.Runtime.Activities.Event>();
-        elsa.AddActivity<WorkflowBlock>();
-        elsa.AddActivity<AsyncOperationBlock>();
+        var activities = new ActivityRegistry(builder.Services);
         builder.Services.AddSingleton<OperationTokens>();
-        builder.Services.AddNotificationHandler<OperationResumed>();
-        elsa.AddWorkflowActivities();
-        DecisionActivities.Register(elsa);
-        elsa.AddNativeMemoryTypes();
+        activities.AddWorkflowActivities();
+        DecisionActivities.Register(activities);
         if (ingress != null)
-            elsa.AddWorkflowActivity<WaitForEvent>(
+            activities.AddWorkflowActivity<WaitForEvent>(
                 new(
                     "Wait for event",
                     [],
@@ -514,68 +477,44 @@ file static class WorkflowEngine
                 )
             );
         foreach (IOruxModule module in modules)
-            module.RegisterActivities(elsa);
-        elsa.AddAuthorableActivity<ReadSkill>();
-        return elsa;
-    }
-}
-
-file static class EngineStorage
-{
-    internal static void Configure(
-        WebApplicationBuilder builder,
-        IConfiguration config,
-        string connection,
-        IModule elsa
-    )
-    {
-        elsa.UseDapper(
-            store =>
-            {
-                store.DbConnectionProvider = _ => new SqliteDbConnectionProvider(connection);
-                store.UseMigrations(
-                    runner =>
-                        runner
-                            .AddSQLite()
-                            .WithGlobalConnectionString(connection)
-                            .ScanIn(
-                                typeof(Elsa.Persistence.Dapper.Migrations.Management.Initial)
-                                    .Assembly,
-                                typeof(WorkflowParentIndex).Assembly
-                            )
-                            .For.Migrations()
-                );
-            }
-        );
-        elsa.UseWorkflowManagement(
-            management =>
-            {
-                management.UseDapper();
-                // Orux owns public execution records. Optional native payloads stay excluded;
-                // operationResult remains mandatory even when log output capture is off.
-                management.SetDefaultLogPersistenceMode(
-                    Elsa.Workflows.LogPersistence.LogPersistenceMode.Exclude
-                );
-            }
-        );
-        elsa.UseWorkflowRuntime(runtime => runtime.UseDapper());
-        elsa.Apply();
-        if (!bool.Parse(config["ORUX_ENGINE_DIAGNOSTICS"] ?? "false"))
-        {
-            builder.Services.AddScoped<
-                ILogRecordSink<ActivityExecutionRecord>,
-                DisabledEngineDiagnostics
-            >();
-            builder.Services.AddScoped<
-                ILogRecordSink<WorkflowExecutionLogRecord>,
-                DisabledEngineDiagnostics
-            >();
-        }
+            module.RegisterActivities(activities);
+        activities.AddAuthorableActivity<ReadSkill>();
     }
 }
 
 internal static class HostStorage
 {
+    internal static void Validate(string directory)
+    {
+        const string message = "Use a fresh ORUX_STATE for the native runtime.";
+        if (File.Exists(Path.Combine(directory, "elsa.db")))
+            throw new InvalidDataException(message);
+        string path = Path.Combine(directory, "orux.db");
+        if (!File.Exists(path))
+            return;
+        try
+        {
+            using var connection = new SqliteConnection(
+                new SqliteConnectionStringBuilder
+                {
+                    DataSource = path,
+                    Mode = SqliteOpenMode.ReadOnly,
+                    Pooling = false
+                }.ToString()
+            );
+            connection.Open();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText =
+                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='execution_checkpoints'";
+            if (command.ExecuteScalar() == null)
+                throw new InvalidDataException(message);
+        }
+        catch (SqliteException error) when (error.SqliteErrorCode is 11 or 26)
+        {
+            throw new InvalidDataException(message, error);
+        }
+    }
+
     internal static FileStream Lock(string directory) =>
         new(
             Path.Combine(directory, "writer.lock"),
@@ -583,37 +522,6 @@ internal static class HostStorage
             FileAccess.ReadWrite,
             FileShare.None
         );
-
-    internal static string Connection(string directory)
-    {
-        string database = Path.Combine(directory, "elsa.db");
-        if (File.Exists(database))
-        {
-            using var existing = new SqliteConnection(
-                new SqliteConnectionStringBuilder
-                {
-                    DataSource = database,
-                    // A killed writer can leave a journal that SQLite must recover on read.
-                    Mode = SqliteOpenMode.ReadWrite,
-                    Pooling = false,
-                }.ToString()
-            );
-            existing.Open();
-            using SqliteCommand schema = existing.CreateCommand();
-            schema.CommandText = "SELECT 1 FROM sqlite_schema WHERE name='__EFMigrationsHistory'";
-            if (schema.ExecuteScalar() != null)
-                throw new InvalidDataException(
-                    "EF workflow database detected. "
-                        + "Start the Dapper host with a fresh ORUX_STATE directory."
-                );
-        }
-        else if (File.Exists(Path.Combine(directory, "orux.db")))
-            throw new InvalidDataException(
-                "Application ledger without its Elsa database. "
-                    + "Restore the pair or use a fresh ORUX_STATE directory."
-            );
-        return new SqliteConnectionStringBuilder { DataSource = database }.ToString();
-    }
 
     internal static void Register(
         WebApplicationBuilder builder,
@@ -656,6 +564,7 @@ internal static class HostStorage
         builder.Services.AddSingleton<IBlockState>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<IResourceUse>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<IToolOperations>(sp => sp.GetRequiredService<RunStore>());
+        builder.Services.AddSingleton<ICheckpoints>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<Execution>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Execution>());
         builder.Services.AddHostedService(sp => sp.GetRequiredService<WorkflowLibrary>());

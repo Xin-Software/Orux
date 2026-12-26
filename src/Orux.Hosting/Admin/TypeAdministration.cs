@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
 using Microsoft.Data.Sqlite;
-using Dapper;
 
 namespace Orux.Hosting;
 
@@ -122,8 +121,9 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
                     Pooling = false
                 }.ToString()
             );
-            consumers.UnionWith(
-                db.Query<string>(
+            db.Open();
+            using SqliteCommand command = db.CreateCommand();
+            command.CommandText =
                 """
                 SELECT 'workflow:' || r.id || '@' || r.version FROM workflow_revisions r
                 WHERE EXISTS (
@@ -137,10 +137,12 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
                     SELECT 1 FROM json_tree(d.design) p
                     WHERE p.key='$ref' AND (p.value=@alias OR p.value GLOB @pattern)
                 )
-                """,
-                new { pattern = prefix + "*", alias = "global:" + id }
-            )
-            );
+                """;
+            command.Parameters.AddWithValue("@pattern", prefix + "*");
+            command.Parameters.AddWithValue("@alias", "global:" + id);
+            using SqliteDataReader reader = command.ExecuteReader();
+            while (reader.Read())
+                consumers.Add(reader.GetString(0));
         }
         return consumers.ToArray();
     }

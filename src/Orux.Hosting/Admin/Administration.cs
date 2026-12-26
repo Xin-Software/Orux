@@ -249,16 +249,11 @@ file sealed class InstallationCommands(
 
     private int Preflight()
     {
-        if (
-            File.Exists(Path.Combine(paths.Data, "orux.db"))
-            != File.Exists(Path.Combine(paths.Data, "elsa.db"))
-        )
-            throw new InvalidDataException(
-                "Incomplete database pair. Restore both databases from a consistent backup."
-            );
-        foreach (string name in new[] { "orux.db", "elsa.db" })
-            if (File.Exists(Path.Combine(paths.Data, name)))
-                ServiceDiagnostics.CheckDatabase(Path.Combine(paths.Data, name));
+        if (File.Exists(Path.Combine(paths.Data, "elsa.db")))
+            throw new InvalidDataException("Use a fresh ORUX_STATE for the native runtime.");
+        string ledger = Path.Combine(paths.Data, "orux.db");
+        if (File.Exists(ledger))
+            ServiceDiagnostics.CheckDatabase(ledger);
         return 0;
     }
 

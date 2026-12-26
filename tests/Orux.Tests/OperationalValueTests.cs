@@ -1,10 +1,6 @@
-using Elsa.Extensions;
-using Elsa.Workflows;
-using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json;
 using Orux.Core;
 using Xunit;
-using Elsa.Features.Services;
 
 namespace Orux.Tests;
 
@@ -333,17 +329,10 @@ public sealed class OperationalValueTests
         );
     }
 
-    /// <summary>Preserves operational case tags when restoring a native Elsa checkpoint.</summary>
+    /// <summary>Preserves operational case tags when restoring a native checkpoint.</summary>
     [Fact]
-    public void NativeElsaPayloadSerializerRetainsInternalCaseDiscrimination()
+    public void NativePayloadSerializerRetainsInternalCaseDiscrimination()
     {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        IModule module = services.CreateModule();
-        module.UseWorkflows();
-        module.Apply();
-        using ServiceProvider provider = services.BuildServiceProvider();
-        IPayloadSerializer serializer = provider.GetRequiredService<IPayloadSerializer>();
         OperationalValue<JsonElement>[] cases = [
             new Successful<JsonElement>(JsonSerializer.Deserialize<JsonElement>("null")),
             new Successful<JsonElement>(
@@ -365,11 +354,7 @@ public sealed class OperationalValueTests
                 },
                 WorkflowDesign.Json
             );
-            string restoredCheckpoint = serializer.Deserialize<string>(
-                serializer.Serialize(
-                checkpoint
-            )
-            );
+            string restoredCheckpoint = RoundTrip(checkpoint);
             Dictionary<string, OperationalValue<JsonElement>> restoredValues =
                 JsonSerializer.Deserialize<Dictionary<string, OperationalValue<JsonElement>>>(
                     restoredCheckpoint,

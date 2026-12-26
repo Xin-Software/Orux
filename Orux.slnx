@@ -2,13 +2,10 @@
   <Folder Name="/tests/qualification/">
     <Project Path="tests/qualification/AgentFramework/AgentFramework.csproj" />
     <Project Path="tests/qualification/ModuleAuthoring/ModuleAuthoring.csproj" />
-    <Project Path="tests/qualification/ElsaPersistence/ElsaPersistence.csproj" />
   </Folder>
   <Folder Name="/src/">
-    <Project Path="src/Orux.AI.Module/Orux.AI.Module.csproj" />
     <Project Path="src/Orux.AI/Orux.AI.csproj" />
     <Project Path="src/Orux.Core/Orux.Core.csproj" />
-    <Project Path="src/Orux.Elsa/Orux.Elsa.csproj" />
     <Project Path="src/Orux.Hosting/Orux.Hosting.csproj" />
     <Project Path="src/Orux.Persistence.Sqlite/Orux.Persistence.Sqlite.csproj" />
     <Project Path="src/Orux.Service/Orux.Service.csproj" />

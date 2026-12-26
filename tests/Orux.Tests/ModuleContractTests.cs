@@ -1,5 +1,4 @@
 using System.Reflection;
-using Elsa.Features.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Core;
@@ -27,7 +26,7 @@ public sealed class ModuleContractTests
         MethodInfo? configure = contract.GetMethod(nameof(IOruxModule.Configure), configuration);
         MethodInfo? register = contract.GetMethod(
             nameof(IOruxModule.RegisterActivities),
-            [typeof(IModule)]
+            [typeof(ActivityRegistry)]
         );
         Assert.NotNull(configure);
         Assert.NotNull(register);

@@ -229,6 +229,7 @@ public sealed partial class RunStore
         InitializeWorkflows();
         accounting.InitializeUsage();
         InitializeCheckouts();
+        InitializeCheckpoints();
         if (Catalog.Access.RefreshEnvironments != null)
             writer.Write(RecoverEnvironments);
         Active.CancellationSettled += Wake;

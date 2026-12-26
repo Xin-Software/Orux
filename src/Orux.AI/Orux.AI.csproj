@@ -6,7 +6,9 @@
     <RuntimeHostConfigurationOption Include="System.Runtime.TieredPGO" Value="false" />
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
     <ProjectReference Include="../Orux.Hosting/Orux.Hosting.csproj" />
-    <ProjectReference Include="../Orux.AI.Module/Orux.AI.Module.csproj" />
+    <InternalsVisibleTo Include="Orux.Tests" />
+    <PackageReference Include="Microsoft.Agents.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
     <Content Update="Definitions/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

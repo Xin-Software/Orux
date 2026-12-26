@@ -1,7 +1,6 @@
 using Orux.Core;
 using Orux.Workflows;
 using Orux.Persistence.Sqlite;
-using Elsa.Features.Services;
 
 namespace Orux.Hosting;
 
@@ -78,7 +77,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
     }
 
     /// <summary>Registers workflow activities for external delegation.</summary>
-    public void RegisterActivities(IModule elsa)
+    public void RegisterActivities(ActivityRegistry elsa)
     {
         if (elsa.Services.Any(s => s.ServiceType == typeof(Delegation)))
         {

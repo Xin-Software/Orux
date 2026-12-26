@@ -194,35 +194,12 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
         WorkflowRevision revision = WorkflowRevision.Read(WorkflowRevision.Create(graph, catalog));
         JsonNode body = JsonNode.Parse(revision.Compile(catalog))!;
         revision.Verify(WorkflowCompiler.Render(body));
-        JsonArray nodes = body["root"]!["activities"]!.AsArray();
-        Assert.Equal(
-            "Merge",
-            nodes.Single(
-            n => (string?)n![
-            "id"
-        ] == "join"
-        )![
-            "customProperties"
-        ]![
-            "mergeMode"
-        ]!.GetValue<string>()
-        );
-        Assert.Equal(
-            "Cascade",
-            nodes.Single(
-            n => (string?)n![
-            "id"
-        ] == "left"
-        )![
-            "customProperties"
-        ]![
-            "mergeMode"
-        ]!.GetValue<string>()
-        );
+        JsonArray nodes = body["rows"]!.AsArray();
+        Assert.Equal("Join", (string?)nodes.Single(n => (string?)n!["id"] == "join")!["kind"]);
         WorkflowDesign restored = revision.Design;
         Assert.True(restored.UsesExplicitScheduling);
         Assert.Empty(restored.Check(catalog));
-        nodes.Single(n => (string?)n!["id"] == "join")!["customProperties"]!["mergeMode"] = "Race";
+        nodes.Single(n => (string?)n!["id"] == "join")!["kind"] = "Race";
         Assert.Throws<InvalidDataException>(() => revision.Verify(WorkflowCompiler.Render(body)));
     }
 
@@ -620,16 +597,14 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             route => route.Id == "operational"
         )
         );
-        JsonArray connections = native["root"]!["connections"]!.AsArray();
-        JsonNode? connection = connections.First(
-            edge => (string?)edge!["source"]!["port"] == "operational"
-        );
-        int index = connections.IndexOf(connection);
-        connections.RemoveAt(index);
+        Assert.Equal("close", ControlFlow.For(restored).Derived["inner"].To);
+        JsonArray routes = native["rows"]![0]!["routes"]!.AsArray();
+        JsonNode connection = routes[0]!;
+        routes.RemoveAt(0);
         Assert.Throws<InvalidDataException>(() => revision.Verify(WorkflowCompiler.Render(native)));
-        connections.Insert(index, connection);
+        routes.Insert(0, connection);
         revision.Verify(WorkflowCompiler.Render(native));
-        connection!["target"]!["activity"] = "left";
+        connection["to"] = "altered";
         Assert.Throws<InvalidDataException>(() => revision.Verify(WorkflowCompiler.Render(native)));
     }
 

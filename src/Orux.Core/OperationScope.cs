@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 namespace Orux.Core;
 
 // In-process execution capability installed only by the native operation adapter.
-// It admits governed work while Elsa is durably suspended; it grants no resources.
+// It admits governed work while a workflow is durably suspended; it grants no resources.
 internal sealed class OperationScope : IDisposable
 {
     private static readonly AsyncLocal<OperationScope?> current = new();

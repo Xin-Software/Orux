@@ -125,8 +125,8 @@ public sealed class WorkflowCancellationTests
         WorkflowRevision revision = WorkflowRevision.Read(WorkflowRevision.Create(graph, catalog));
         JsonNode body = JsonNode.Parse(revision.Compile(catalog))!;
         revision.Verify(WorkflowCompiler.Render(body));
-        JsonObject activity = body["root"]!["activities"]![2]!.AsObject();
-        Assert.True(activity.Remove("operation"));
+        JsonObject activity = body["rows"]![2]!.AsObject();
+        Assert.True(activity.Remove("cancellationSources"));
         Assert.Throws<InvalidDataException>(() => revision.Verify(WorkflowCompiler.Render(body)));
     }
 

@@ -2,8 +2,6 @@ using Orux.Core;
 using Orux.Workflows;
 using System.Text;
 using System.Text.Json;
-using Elsa.Workflows;
-using Elsa.Workflows.Attributes;
 
 namespace Orux.Tools;
 
@@ -226,8 +224,7 @@ public sealed class LocalTools
 }
 
 /// <summary>Invokes a local tool from a workflow activity.</summary>
-[Activity("Orux")]
-[Elsa.Workflows.Activities.Flowchart.Attributes.FlowNode("Done")]
+[FlowNode("Done")]
 public sealed class LocalTool : ModuleActivity<string, string>
 {
     /// <inheritdoc />

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Elsa.Features.Services;
 using Orux.Core;
 using Orux.Tools;
 using Orux.Workflows;
@@ -17,7 +16,7 @@ internal sealed class ToolFixtures : IOruxModule, IConfigurableModule
             ["provider"] = new("ORUX_PROVIDER", "string", "Test model provider", ["fixture"]),
         };
 
-    public void RegisterActivities(IModule elsa) { }
+    public void RegisterActivities(ActivityRegistry elsa) { }
 
     public void Configure(
         IServiceCollection services,

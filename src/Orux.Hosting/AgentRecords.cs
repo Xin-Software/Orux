@@ -1,10 +1,6 @@
-using Elsa.Extensions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Elsa.Workflows;
-using Elsa.Workflows.Attributes;
-using Elsa.Workflows.Models;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
 using Orux.Workflows;
@@ -12,7 +8,6 @@ using Orux.Workflows;
 namespace Orux.Hosting;
 
 /// <summary>Accesses durable records under the authority of the current activation.</summary>
-[Activity("Orux")]
 public sealed partial class AgentRecords : ModuleActivity<string, string>
 {
     /// <summary>Gets or sets the operation pinned by the workflow author.</summary>

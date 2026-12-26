@@ -525,14 +525,6 @@ internal static class ServiceDiagnostics
             );
         if (Path.GetFileName(file) == "orux.db")
             Orux.Persistence.Sqlite.RunStore.CheckSchema(db, Protocol.Owner);
-        if (Path.GetFileName(file) == "elsa.db")
-        {
-            command.CommandText = "SELECT 1 FROM sqlite_schema WHERE name='__EFMigrationsHistory'";
-            if (command.ExecuteScalar() != null)
-                throw new InvalidDataException(
-                    "Unsupported Elsa database. Select a fresh ORUX_STATE directory."
-                );
-        }
     }
 }
 
@@ -607,16 +599,11 @@ file sealed class DiagnosticReport
                     throw new InvalidDataException("Data directory missing. Run orux setup.");
             }
         );
-        foreach (string name in new[] { "orux.db", "elsa.db" })
-        {
-            string file = Path.Combine(paths.Data, name);
-            if (!File.Exists(file))
-            {
-                Console.WriteLine($"N/A   {name} has not been created.");
-                continue;
-            }
-            Check(name, () => ServiceDiagnostics.CheckDatabase(file));
-        }
+        string file = Path.Combine(paths.Data, "orux.db");
+        if (File.Exists(file))
+            Check("orux.db", () => ServiceDiagnostics.CheckDatabase(file));
+        else
+            Console.WriteLine("N/A   orux.db has not been created.");
     }
 
     internal void Resources(InstallPaths paths)

@@ -1,0 +1,180 @@
+using System.Text.Json;
+using Microsoft.Extensions.AI;
+using Orux.Core;
+using Orux.Workflows;
+
+namespace Orux.AI;
+
+// Native owner turns publish Context. Detached operations return individual receipts;
+// neither MAF sessions nor function-invocation middleware own a second history.
+/// <summary>Runs a custom model turn using the owning workflow context.</summary>
+public abstract partial class CustomModelActivity : DynamicModuleActivity
+{
+    internal override ValueTask<OperationOutput> ExecuteOperation(
+        ActivityExecutionContext c,
+        string input
+    ) => CustomRequest.Execute(c, Row(c), input);
+
+    /// <inheritdoc />
+    protected override async ValueTask<bool> Defer(
+        ActivityExecutionContext c,
+        WorkflowRow row,
+        string input
+    )
+    {
+        JsonElement initial = await CustomContext.Initial(c, row, input);
+        WorkflowValues.WorkingContext(c, row.Id, initial);
+        c.SetProperty("customRound", 0);
+        ContextOrigins.Reset(c);
+        c.SetProperty("contextRecorded", false);
+        await BeforeRequest(c);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public override ValueTask<(string Output, string Outcome)> InvokeAsync(
+        ActivityExecutionContext context,
+        string input
+    ) =>
+        throw new InvalidOperationException("Custom execution requires native owner turns.");
+
+    private async ValueTask BeforeRequest(ActivityExecutionContext c)
+    {
+        WorkflowRow row = Row(c);
+        if (row.ContextWorkflow is { } manager)
+        {
+            Catalog catalog = c.GetRequiredService<Catalog>();
+            if (manager.Revision != catalog.ToolRevision(manager.Binding))
+                throw new InvalidDataException("context_workflow_revision_changed");
+            if (BrainManager.PassThrough(c, catalog, manager))
+            {
+                await Request(c);
+                return;
+            }
+            int round = c.GetProperty<int>("customRound");
+            string bookmark = WorkflowCall.WaitId(c.ExecutionRunId(), c.Id, round * 1024);
+            string context = WorkflowValues.WorkingContext(c, row.Id).GetRawText();
+            c.GetRequiredService<IWorkflowInvocations>().BeginCalls(
+                c.ExecutionRunId(),
+                c.Id,
+                bookmark,
+                [new("context/" + round, manager.Binding, context)]
+            );
+            c.CreateBookmark(
+                new CreateBookmarkArgs { BookmarkId = bookmark, Callback = ResumeContext }
+            );
+            return;
+        }
+        await Request(c);
+    }
+
+    private async ValueTask ResumeContext(ActivityExecutionContext c)
+    {
+        WorkflowRow row = Row(c);
+        Invocation receipt = c.GetRequiredService<IWorkflowInvocations>()
+            .Consume(c.ExecutionRunId(), c.Id).Single();
+        if (receipt.Operational is { } operation)
+        {
+            if (receipt.InvalidOutput || receipt.State is not ("failed" or "cancelled"))
+                throw new InvalidDataException("context_receipt_integrity");
+            await Propagate(c, row, operation);
+            return;
+        }
+        if (receipt.InvalidOutput || receipt.State is "uncertain" or "interrupted")
+            throw new InvalidDataException("context_receipt_integrity");
+        if (receipt.State != "completed")
+            throw new InvalidDataException("context_management_execution_terminated");
+        if (receipt.Outcome != row.ContextWorkflow!.Outcome)
+        {
+            await Fail(c, row, "context_management_unsuccessful");
+            return;
+        }
+        await ResumeChecked(
+            c,
+            row,
+            async () =>
+            {
+                // Replacement, not append. The old Context has no independent session copy.
+                JsonElement context = JsonSerializer.Deserialize<JsonElement>(receipt.Output!);
+                WorkflowValues.WorkingContext(c, row.Id, context);
+                ContextOrigins.Retain(c, context);
+                await Request(c);
+            }
+        );
+    }
+
+    private async ValueTask Request(ActivityExecutionContext c)
+    {
+        WorkflowRow row = Row(c);
+        string input = CustomContext.RequestInput(c, row);
+        c.SetProperty("customPhase", "model");
+        await StartOperation(c, row, input);
+    }
+
+    internal override async ValueTask CompleteOperation(
+        ActivityExecutionContext c,
+        OperationOutput output
+    )
+    {
+        WorkflowRow row = Row(c);
+        if (output.Outcome == "$custom-tool")
+        {
+            FunctionCallContent call = CurrentCall(c);
+            var result = new FunctionResultContent(
+                call.CallId,
+                JsonSerializer.Deserialize<JsonElement>(output.Value)
+            );
+            Append(c, [new(ChatRole.Tool, [result])]);
+            c.SetProperty("customToolIndex", c.GetProperty<int>("customToolIndex") + 1);
+            await ExecuteNextTool(c);
+            return;
+        }
+        if (output.Outcome != "$custom-model")
+            throw new InvalidDataException("invalid_custom_receipt");
+        CustomResponse receipt =
+            JsonSerializer.Deserialize<CustomResponse>(output.Value, WorkflowDesign.Json)!;
+        IReadOnlyList<ChatMessage> response =
+            ContextMessages.Read(receipt.Context, forRequest: false);
+        Append(c, response);
+        FunctionCallContent[] calls =
+            response.SelectMany(m => m.Contents).OfType<FunctionCallContent>().ToArray();
+        if (row.Kind == "Custom Inference" || calls.Length == 0)
+        {
+            string result = JsonSerializer.Serialize(
+                new
+                {
+                    context = WorkflowValues.WorkingContext(c, row.Id),
+                    response = new
+                    {
+                        messages = receipt.Context.GetProperty("messages"),
+                        text = string.Concat(response.Select(m => m.Text)),
+                        finishReason = receipt.FinishReason
+                    }
+                }
+            );
+            await Follow(c, row, result, ["done"]);
+            return;
+        }
+        CustomTools.CheckBatch(c, row, calls);
+        // Only this settled, newly received response establishes actionable calls.
+        // Historical calls in author-supplied Context are never scanned for execution.
+        c.SetProperty("customCalls", JsonSerializer.Serialize(calls, WorkflowDesign.Json));
+        c.SetProperty("customToolIndex", 0);
+        await ExecuteNextTool(c);
+    }
+
+    private void Append(ActivityExecutionContext c, IEnumerable<ChatMessage> messages)
+    {
+        WorkflowRow row = Row(c);
+        JsonElement prior = WorkflowValues.WorkingContext(c, row.Id);
+        JsonElement combined = ContextMessages.Append(prior, messages);
+        WorkflowValues.WorkingContext(c, row.Id, CustomContext.Fit(c, prior, combined));
+    }
+
+}
+
+/// <summary>Runs a custom model inference turn.</summary>
+public sealed class CustomInference : CustomModelActivity;
+
+/// <summary>Runs custom model turns with tool execution.</summary>
+public sealed class CustomAgent : CustomModelActivity;

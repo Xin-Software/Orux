@@ -1,11 +1,6 @@
 using Orux.Core;
 using Orux.Workflows;
 using System.ComponentModel.DataAnnotations;
-using Elsa.Extensions;
-using Elsa.Workflows;
-using Elsa.Workflows.Activities.Flowchart.Attributes;
-using Elsa.Workflows.Attributes;
-using Elsa.Workflows.Models;
 
 namespace Qualification;
 
@@ -15,7 +10,7 @@ namespace Qualification;
 public sealed record ManifestItem(string Name, int Bytes);
 
 /// <summary>Validates a manifest against the configured limits.</summary>
-[Activity("Qualification")]
+[ActivityNamespace("Qualification")]
 [FlowNode("Accepted", "Rejected")]
 public sealed class CheckManifest : ModuleActivity<ManifestItem[], string>
 {
@@ -59,7 +54,7 @@ public sealed class CheckManifest : ModuleActivity<ManifestItem[], string>
 }
 
 /// <summary>Reports whether a count is positive.</summary>
-[Activity("Qualification")]
+[ActivityNamespace("Qualification")]
 [FlowNode("Done")]
 public sealed class PositiveCount : ModuleActivity<int, bool>
 {
@@ -72,7 +67,7 @@ public sealed class PositiveCount : ModuleActivity<int, bool>
 }
 
 /// <summary>Exercises a delay that can be cancelled.</summary>
-[Activity("Qualification")]
+[ActivityNamespace("Qualification")]
 [FlowNode("Done")]
 public sealed class CooperativeDelay : ModuleActivity<int, int>
 {
@@ -88,7 +83,7 @@ public sealed class CooperativeDelay : ModuleActivity<int, int>
 }
 
 /// <summary>Simulates work that must settle after cancellation.</summary>
-[Activity("Qualification")]
+[ActivityNamespace("Qualification")]
 [FlowNode("Done")]
 public sealed class SettlingDelay : ModuleActivity<int, int>
 {
@@ -105,7 +100,7 @@ public sealed class SettlingDelay : ModuleActivity<int, int>
 }
 
 /// <summary>Exercises recovery from an unexpected activity failure.</summary>
-[Activity("Qualification")]
+[ActivityNamespace("Qualification")]
 [FlowNode("Done")]
 public sealed class UnexpectedFault : ModuleActivity<int, int>
 {
@@ -150,7 +145,7 @@ public sealed class ReviewBatch
 }
 
 /// <summary>Counts findings in a review batch.</summary>
-[Activity("Qualification")]
+[ActivityNamespace("Qualification")]
 [FlowNode("Done")]
 public sealed class CountFindings : ModuleActivity<ReviewBatch, int>
 {
@@ -167,7 +162,7 @@ public sealed class CountFindings : ModuleActivity<ReviewBatch, int>
 }
 
 /// <summary>Tests discovery of an activity with an unsupported date input.</summary>
-[Activity("Qualification")]
+[ActivityNamespace("Qualification")]
 [FlowNode("Done")]
 public sealed class UnsupportedDate : ModuleActivity<DateTime, bool>
 {
@@ -184,7 +179,7 @@ public sealed class UnsupportedDate : ModuleActivity<DateTime, bool>
 public sealed record ValidatedLabel([property: MinLength(2)] string Label);
 
 /// <summary>Tests discovery of a label with annotated validation.</summary>
-[Activity("Qualification")]
+[ActivityNamespace("Qualification")]
 [FlowNode("Done")]
 public sealed class CheckLabel : ModuleActivity<ValidatedLabel, bool>
 {
@@ -233,7 +228,7 @@ internal sealed class ManifestModule(
             );
     }
 
-    public void RegisterActivities(Elsa.Features.Services.IModule elsa)
+    public void RegisterActivities(ActivityRegistry elsa)
     {
         if (unsupportedAttribute)
             elsa.AddAuthorableActivity<CheckLabel>();

@@ -1,6 +1,4 @@
 using System.Text.Json;
-using Elsa.Workflows;
-using Elsa.Workflows.Attributes;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
 using Orux.Workflows;
@@ -8,7 +6,6 @@ using Orux.Workflows;
 namespace Orux.Hosting;
 
 /// <summary>Checks a callable disposition before routing to a tool-free correction.</summary>
-[Activity("Orux")]
 public sealed class ValidateSettlement : ModuleActivity<string, string>
 {
     /// <inheritdoc/>

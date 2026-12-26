@@ -114,12 +114,6 @@ internal static class ServerConfiguration
             "Capture optional execution payload evidence",
             DefaultValue: "true"
         ),
-        ["logging.engine_history"] = new(
-            "ORUX_ENGINE_DIAGNOSTICS",
-            "boolean",
-            "Persist optional Elsa diagnostic history",
-            DefaultValue: "false"
-        ),
         ["logging.level"] = new(
             "ORUX_LOG_LEVEL",
             "string",

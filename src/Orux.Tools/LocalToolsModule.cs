@@ -1,4 +1,3 @@
-using Elsa.Features.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Core;
@@ -86,7 +85,7 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
     }
 
     /// <summary>Registers local tool workflow activities with the host.</summary>
-    public void RegisterActivities(IModule elsa)
+    public void RegisterActivities(ActivityRegistry elsa)
     {
         elsa.AddAuthorableActivity<InvokeTool>();
         if (elsa.Services.Any(
