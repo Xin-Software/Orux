@@ -230,7 +230,9 @@ public sealed record ValueBinding(
             path,
             "Too many array inputs.");
         var itemSchema = ValueSchema.Compile(target.Document.GetProperty("items"));
-        for (int index = 0; index < Items.Length; index++)
+        for (int index = 0;
+index < Items.Length;
+index++)
             (Items[index] ?? throw ValueSchema.Error(
                 path,
                 "Missing array input.")).Check(
@@ -264,8 +266,8 @@ public sealed record ValueBinding(
                 path + "." + name,
                 allowAbsent: !objectContract.TryGetProperty(
                 "required",
-                out JsonElement requiredFields)
-                    || !requiredFields.EnumerateArray().Any(p => p.GetString() == name));
+                out JsonElement requiredFields) || !requiredFields.EnumerateArray().Any(p =>
+                     p.GetString() == name));
         }
         return true;
     }
@@ -381,8 +383,8 @@ public sealed record ValueBinding(
             System.Globalization.NumberStyles.None,
             System.Globalization.CultureInfo.InvariantCulture,
             out int index) || index.ToString(
-                System.Globalization.CultureInfo.InvariantCulture)
-                    != property || index < 0 || index >= parent.GetArrayLength())
+                System.Globalization.CultureInfo.InvariantCulture) != property || index < 0
+                    || index >= parent.GetArrayLength())
             return false;
         value = parent[index];
         return true;
@@ -510,8 +512,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
     internal JsonElement ResolveValue(ValueBinding binding, OperationalLookup values) =>
         ResolveOperational(
             binding,
-            values) is Successful<JsonElement> success
-                ? success.Value : throw new InvalidOperationException(
+            values) is Successful<JsonElement> success ? success.Value
+                : throw new InvalidOperationException(
             "An unsuccessful value bypassed functional preflight.");
     private WorkflowRow Configure(WorkflowRow row, Func<ValueBinding, JsonElement> resolve)
     {
@@ -597,7 +599,7 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
 
     internal bool OperationalReturn(
         WorkflowRow row) =>
-            row.Kind == "Return" && graph.Callable?.Outcomes != null && row.Outcome == null;
+             row.Kind == "Return" && graph.Callable?.Outcomes != null && row.Outcome == null;
 
     internal WorkflowOutcome[] DeclaredOutcomes(WorkflowRow row)
     {
@@ -619,7 +621,7 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
                 p.Route.Id).Document)).ToArray();
         }
         if (CallableOutcomes(row) is { } outcomes)
-            return outcomes.Where(o => row.Kind != "Loop" || o.Id != row.RepeatOutcome)
+            return outcomes.Where(o => row.Kind != "Loop" || o.Id != row.Loop?.RepeatOutcome)
                 .Select(o => o with { Id = WorkflowOutcome.PortId(row.Id, o.Id) })
                 .ToArray();
         if (row.Kind == "Intelligent Dispatch")
@@ -665,15 +667,15 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
         foreach ((WorkflowRow Row, WorkflowRoute Route) input in RaceInputs(row).Where(
             p => p.Row.Kind == "Race"))
             CheckRaceDependencies(
-            input.Row,
-            path);
+                        input.Row,
+                        path);
         path.Remove(row.Id);
     }
 
     internal (WorkflowRow Row, WorkflowRoute Route)[] RaceInputs(WorkflowRow race) => graph.Rows
         .SelectMany(
-            row => row.Routes.Where(route => route.To == race.Id)
-                .Select(route => (row, route))).ToArray();
+            row => row.Routes.Where(route => route.To == race.Id).Select(route =>
+                 (row, route))).ToArray();
 
     private ValueSchema Response(
         WorkflowRow row) => row.ResponseSchema is { } schema ? ValueSchema.Compile(
@@ -719,8 +721,11 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
     {
         string type = left.Type is "integer" or "number" ? "number" : left.Type;
         return left.Nullable && type != "null" ? ValueSchema.Compile(
-            JsonSerializer.SerializeToElement(new { type = new[] { type, "null" } }))
-                : Primitive(type);
+            JsonSerializer.SerializeToElement(new
+            {
+                type =
+                 new[] { type, "null" }
+            })) : Primitive(type);
     }
 
     internal WorkflowVariable Variable(WorkflowRow row) => graph.Data!.Variables.SingleOrDefault(
@@ -816,8 +821,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
         (string _, ValueSchema? schema, string[]? path) = Source(source);
         foreach (string part in path)
             schema = schema.Property(
-            part) ?? throw new InvalidDataException(
-            $"Property {source} is missing or optional.");
+                        part) ?? throw new InvalidDataException(
+                        $"Property {source} is missing or optional.");
         return schema;
     }
 
@@ -830,8 +835,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
             binding,
             key => values.TryGetValue(
             key,
-            out OperationalValue<JsonElement> value)
-                ? value : (OperationalValue<JsonElement>?)null);
+            out OperationalValue<JsonElement> value) ? value : (OperationalValue<JsonElement>
+                ?)null);
 
     internal IEnumerable<UnsuccessfulInput> OperationalSources(
         ValueBinding binding,
@@ -851,7 +856,7 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
         ValueBinding binding,
         OperationalLookup values,
         Action<string, OperationalValue<JsonElement>>? observe = null) =>
-            binding.ResolveOperational(
+             binding.ResolveOperational(
             source =>
     {
         (string? key, ValueSchema? schema, string[]? path) = Source(source);
@@ -922,12 +927,26 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
             return null;
         if (catalog.SelectedTool(row) is { } tool)
             return ValueSchema.Compile(tool.InputSchema);
-        if (row.Kind is "Call workflow" or "Loop" && row.Tools is [var key] && catalog.TryCallable(
+        if (row.SingleCallable
+            && row.Tools is [var key] && catalog.TryCallable(
             key,
             out CallableWorkflow? target))
             return ValueSchema.Compile(JsonSerializer.SerializeToElement(target.Input.Schema()));
+        if (row.Kind == "Load Skill" && row.FileSource != null)
+            return Primitive("string");
+        if (row.Kind == "Create Context" && ComposedContext(row.Value))
+            return ValueSchema.Compile(ContextContract.ContextInput);
         return ActivityInput(row);
     }
+
+    private bool ComposedContext(ValueBinding? binding) => binding switch
+    {
+        { Kind: "object" } => true,
+        { Kind: "literal", Value.ValueKind: JsonValueKind.Object } => true,
+        { Kind: "reference", Source: { Length: > 0 } source } =>
+            SourceSchema(source).Type == "object",
+        _ => false,
+    };
 
     private ValueSchema? ActivityInput(WorkflowRow row)
     {

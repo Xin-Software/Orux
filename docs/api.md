@@ -4,7 +4,7 @@
 
 Use `Authorization: Bearer TOKEN` for REST, SSE and the WebSocket upgrade.
 The Python CLI reads `ORUX_TOKEN`. Use HTTPS or WSS for remote connections.
-A missing or invalid token returns HTTP 401. All authenticated clients share the same sessions, records and permissions.
+A missing or invalid token returns HTTP 401. The operator token gives full management access. [Scoped tokens](grants.md) limit each integration to approved operations and resources.
 The live and ready health checks are public. Event ingress independently authenticates the configured source.
 
 The [OpenAPI](openapi.json) and [JSON-RPC envelope](rpc.schema.json) schemas describe the supported requests. See [server administration](administration.md) for setup.
@@ -16,7 +16,45 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | Method | Parameters | Result |
 |---|---|---|
 | initialize | {} | Version, feature and capacity information |
+| workflow/manage/revise, workflow/manage/compare | [Managed workflow parameters](managed-publication.md) | Approved revision or comparison with authorship and evidence |
 | workflow/manage/{action} | Management request, described below | Draft, catalog, validation or publication result |
+| brain/status, brain/disable | {} | Configuration and active revision, or the disabled state |
+| brain/sources | {} | Current [Explore approvals](explore.md). Operators only. |
+| brain/source | id, revision, enabled | Approve or revoke an exact nonpersonal document revision. Returns the current approval list. |
+| brain/profiles | {} | [Execution profiles](environments.md#brain-execution-profiles) with availability, account, directory, network, tools and diagnostics |
+| brain/profile | profile (`host`, `sandbox` or `none`) | Change the profile for future activations. |
+| brain/discovery | Optional offset | [Discovery](discovery.md) configuration, budget availability and up to 32 items. Times use Unix seconds. |
+| brain/discovery-install | Optional hourly (0–1000) and intake (agent or automatic) | Install paused. Default to automatic intake on first installation. Preserve existing intake when omitted. |
+| brain/discovery-activate | workflow, version, optional hourly | Pin a reviewed compatible revision. Leave processing paused. |
+| brain/discovery-control | action, optional id or hourly | Use agent or automatic for intake, pause, resume, budget with hourly, unthrottle, or retry or discard with the item ID. |
+| brain/budget | None | [Weekly inference allowance](weekly.md), operating balances, absolute headroom, settled deficits, reservations, held work, uncertainty and reset time |
+| brain/charges | Optional cursor | Up to 32 weekly admissions with pinned bounds, prices, reported usage and operator verification |
+| brain/verify-usage | attempt, input, output | Record verified provider totals for an uncertain charge. Keep execution uncertainty intact. |
+| brain/resources | Optional eventId, itemId, runId, layer and cursor | [Direct execution usage and recall attribution](resources.md) |
+| brain/permits | Optional offset | Up to eight permits with workflow, version, environment, revision and expiresAt |
+| brain/permit | workflow, version, enabled, optional environment and expiresAt | Grant or revoke [delegation](environments.md#delegate-from-shell). Returns brain, workflow, version, environment, expiresAt and enabled. |
+| brain/setup | identity, instructions, model, optional provider, historyLimit, recallLimit, profile (defaults to `none`), discovery (set to `true` to start background learning with the default brain), template (`callable` by default or `sequential`) | [Brain configuration](operations.md#set-up-the-brain) |
+| brain/template | optional install (boolean, defaults to false) or capability name | [Coordinator design](brain.md#upgrade-or-roll-back) with pinned library revisions. Set install to true to publish missing dependencies. |
+| brain/authority | version, optional grantId | [Bind or clear publication authority](managed-publication.md#let-the-brain-improve-a-procedure) for the active brain version. |
+| brain/activate | workflow, version | Active revision and recovery targets |
+| brain/restore | target (default, previous or current) | Enabled configuration. Restore retains the effective execution profile and checks its revision. |
+| brain/send | conversationId, eventId, text, optional remember | Durable receipt. Reuse the same event ID and payload on retry. |
+| brain/history | conversationId, optional eventId, optional operator-only [grantId](grants.md#approve-a-brain-for-beax) | Recent receipts, replies, run IDs and evidence. The conversation excludes internal reconsiderations. |
+| brain/reconcile | runId | Recheck current workflow events for existing subscribers. |
+| brain/subscribe | runId, conversationId | Subscribe an operator conversation to a [delegated workflow](workflow-invocation.md#delegate-a-workflow). Repeat to reconcile current events. |
+| brain/subscriptions | conversationId | Latest 256 delegated executions with status, parent, session and workflow revision |
+| brain/contexts | optional offset and limit (1–64, default 64) | Working contexts with objectives, revisions, sizes, cues, recent accesses, intervening activity, pending observations and responsibilities |
+| brain/focus | conversationId, contextId, objective | Association for future messages. Replies stay in the original conversation. |
+| brain/limits | contexts, detailBytes | Set contexts to zero for byte-only limits. |
+| brain/compact | contextId, expectedRevision | Mechanical reduction. This leaves the reflection checkpoint unchanged. |
+| brain/context-history | contextId, optional after and archive | Up to 32 original turns in processing order. Pass the last seq as after when more is true. Set archive to true to include retired generations. |
+| brain/replace | contextId, expectedRevision, level, summary, events | Replace the cue and checkpoint consecutive unevaluated event IDs in processing order. Use reduced for partial batches. Condensed and retired require all remaining events. |
+| brain/consolidate, brain/beliefs, brain/review-belief | [Learning parameters](learning.md) | Evidence, proposed beliefs and review decisions |
+| brain/promise, brain/promises, brain/release, brain/evaluate | [Commitment parameters](commitments.md) | Follow-up records and [prediction outcomes](rpc.schema.json#/$defs/PredictionStatus). Use `confirmed` or `contradicted` for `brain/evaluate`. |
+| document/define, document/type | [Document definitions](documents.md) | Versioned document schema and index settings |
+| document/save, document/migrate, document/read, document/forget | [Document operations](documents.md) | Document revision or removal receipt |
+| document/search, document/recall | query, optional semantic, follow, personal and name for search | Matching evidence |
+| token/create, token/list, token/current, token/inspect, token/revoke | [Grant parameters](grants.md) | Grant metadata. Creating a command binding returns no credential. |
 | execution/list | Optional after, limit, workflow, status | Execution page, newest first |
 | execution/detail | executionId | Execution, pinned revision, terminal application outcome, operational case and checkpoint observation |
 | execution/occurrences | executionId, optional after, limit | Occurrence page, oldest first |
@@ -28,6 +66,7 @@ Upgrade GET /v1/ws with Authorization: Bearer TOKEN. The endpoint accepts native
 | execution/expire-evidence | executionId | Expire optional evidence for a settled execution; rejects active/uncertain state |
 | workflow/list, run/list | {} | Bounded collection |
 | workflow/default | workflow or {} to clear | Saved preference |
+| environment/get | environmentId | Environment metadata and access policy |
 | session/start | Optional preferred workflow, environmentId and workspaceId | New independent session |
 | session/list | optional archived boolean (default false) | Up to 100 sessions in the selected archive view, newest first. Sessions with executions include latestRun (workflow, state, created). |
 | session/rename | sessionId, title | Set the session’s display title (up to 96 characters) |
@@ -131,7 +170,27 @@ Captured shell evidence includes the command and bounded process output or a fai
 Older calls can lack the command.
 Disabled or expired evidence leaves the command and output unavailable.
 
-session/attach accepts sessionId, name and text for a workspace-agent session. Attachments are bounded to 32 files and 8 KiB per file; identical content can be submitted again. All authenticated clients can access session data.
+session/attach accepts sessionId, name and text for a workspace-agent session. Attachments are bounded to 32 files and 8 KiB per file; identical content can be submitted again. The operator can access all session data.
+
+### Operator memory
+
+The `operator-memory` capability enables these JSON-RPC methods.
+The operator can read and change notes.
+A scoped token can read a note only with an explicit `memory/search` grant for its source run.
+Each execution can have one note. The execution ID identifies the source.
+
+| Method | Parameters | Result |
+|---|---|---|
+| `memory/save` | `runId`, `expectedRevision`, nonblank `text` up to 2048 UTF-16 units | The server returns `runId` and the new `revision`. |
+| `memory/search` | Optional `runId`, literal phrase `query` up to 256 UTF-16 units and nonnegative `offset` | The server returns up to 25 `items` and a `nextOffset` when more results exist. |
+| `memory/forget` | `runId` and `expectedRevision` | The server removes all note revisions and returns `runId` and the new `revision`. |
+
+Each item includes `runId`, `sessionId`, `revision`, `text` and the UTC revision timestamp `created`.
+SQLite FTS5 matches sequences of words. Empty queries list recent revisions first.
+Use the current `memoryRevision` from `session/transcript` when saving a note.
+The first save expects zero. Forgetting advances the revision to prevent stale writes.
+A stale edit returns `memory_conflict`. Refresh the source before editing again.
+Forgetting leaves transcripts, execution records and existing backups intact.
 
 ### Workflow management
 
@@ -140,7 +199,7 @@ Call `workflow/manage/{action}` over JSON-RPC or POST the same JSON parameters t
 | Action | Parameters | Result |
 |---|---|---|
 | list | Empty object | Workflow IDs, file diagnostics, block descriptors, model profiles and tools |
-| get | id | Published revision and editable design, current draft and history; legacy definitions include their source |
+| get | id | Published revision and editable design, current draft and history |
 | save | id, revision, published, design | Persisted draft with a new revision; use revision 0 for a new draft |
 | check | id, revision, published | Validation errors; an empty array means the graph is valid |
 | try | id, revision, published, optional workspaceId | Test session pinned to this draft snapshot |
@@ -186,3 +245,46 @@ Execution record refinement semantics:
 - Occurrence `provenance` uses explicit nullable fields: `origin`, `contributions`, `recovery`, `cancellationRequest`, `cancellationSettlement`, and `compaction`. Contributions contain stable input IDs, operational cases and evidence references. Cancellation request metadata may include a stable Race winner. `phases` contains nullable `dispatch`, `background`, and `delivery` observations (`status`, `observedAt`, `durationMs`). These are observations of one occurrence, not separately admitted operations. `modelBinding` exposes the observed effective configuration; only provider-specific options remain extensible structured data. Schemas are in OpenAPI and the RPC schema definitions.
 
 Model reservation also invalidates executions sharing the root call budget: `execution/metrics.remainingCalls` exposes that shared budget on descendants and siblings. Settlement invalidates ancestors for inclusive usage; optional model evidence remains local. This is projection-specific invalidation, not general ancestor or tree propagation.
+
+### Management skill and development checkpoints
+
+The built-in `orux` skill explains discovery, scoped access, supervision and safe retries.
+A configured skill named `orux` takes precedence.
+Assigning the skill gives guidance only. The workflow still needs its own permissions.
+
+The Python client supports two local commands in addition to the RPC methods above.
+Run them in a trusted Git checkout with a configured `origin`.
+The client reads Git state locally. It stores the evidence through the [document API](documents.md).
+Use the operator connection outside workflow environments.
+
+| Client command | JSON parameters | Result |
+|---|---|---|
+| `checkpoint/save` | `runId`, `branch` | A new document with the remote commit, local HEAD, dirty flag and known gap |
+| `checkpoint/check` | `id` from the document | The recorded commit, current checkout and remote state, match status and outstanding gap |
+
+Save a checkpoint after pushing the task branch.
+Keep the document ID with the task.
+Check the document from the replacement checkout after cloning the branch.
+A match requires a clean checkout and the same local, remote and recorded commit.
+The gap flag preserves evidence of unpushed or uncommitted work at save time.
+A checkpoint cannot detect later edits in a lost checkout.
+Orux trusts the reporting client. Verify delivery separately.
+
+
+### Review a supplied callable
+
+Use `brain/template` with `{"capability":"attend"}` to preview the supplied design without editing a workflow.
+Use `interest`, `budget` or `discovery` to inspect those templates. Omit `install` when requesting a capability.
+Review local edits before saving. Use the normal draft revision, check and publish operations.
+
+### Read operating pressure
+
+`brain/budget` returns `operatingTokens`, `operatingRemainingTokens`, `operatingGbp` and `operatingRemainingGbp`.
+The `tokens` and `gbp` fields always describe absolute ceilings.
+`overdrawnTokens` and `overdrawnGbp` measure settled excess.
+`uncertainTokensHeld` and `uncertainGbpHeld` are subsets of reserved amounts.
+`held` reports queued stimuli, executions and reviews at risk. Reviews count towards stimuli.
+Use `brain/discovery` for the separate pending queue.
+Each `brain/charges` row includes the trusted stimulus when available.
+The period fields record the latest operating terms used for an admission during that week.
+Group charges by attempt and period. Count synchronous descendants only once.

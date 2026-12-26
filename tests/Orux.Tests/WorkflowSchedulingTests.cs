@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Orux.Core;
+using Orux.Workflows;
 using Xunit;
 
 namespace Orux.Tests;
@@ -156,31 +157,16 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
         WorkflowDesign graph = Parallel();
         Catalog catalog = Catalog();
         Assert.Empty(graph.Check(catalog));
-        JsonNode body = JsonNode.Parse(graph.Native(catalog))!;
-        JsonArray nodes = body["root"]!["activities"]!.AsArray();
-        Assert.Equal(
-            "Merge",
-            nodes.Single(
-            n => (string?)n![
-            "id"] == "join")![
-            "customProperties"]![
-            "mergeMode"]!.GetValue<string>());
-        Assert.Equal(
-            "Cascade",
-            nodes.Single(
-            n => (string?)n![
-            "id"] == "left")![
-            "customProperties"]![
-            "mergeMode"]!.GetValue<string>());
-        WorkflowDesign restored = WorkflowDesign.Read(Json(body.ToJsonString()), catalog);
+        WorkflowRevision revision = WorkflowRevision.Read(WorkflowRevision.Create(graph, catalog));
+        JsonNode body = JsonNode.Parse(revision.Compile(catalog))!;
+        revision.Verify(WorkflowCompiler.Render(body));
+        JsonArray nodes = body["rows"]!.AsArray();
+        Assert.Equal("Join", (string?)nodes.Single(n => (string?)n!["id"] == "join")!["kind"]);
+        WorkflowDesign restored = revision.Design;
         Assert.True(restored.UsesExplicitScheduling);
         Assert.Empty(restored.Check(catalog));
-        nodes.Single(n => (string?)n!["id"] == "join")!["customProperties"]!["mergeMode"] = "Race";
-        Assert.Throws<InvalidDataException>(
-            () => WorkflowDesign.Read(
-            Json(
-            body.ToJsonString()),
-            catalog));
+        nodes.Single(n => (string?)n!["id"] == "join")!["kind"] = "Race";
+        Assert.Throws<InvalidDataException>(() => revision.Verify(WorkflowCompiler.Render(body)));
     }
 
     /// <summary>Requires a merge when mutually exclusive outcomes lead to a strict join.</summary>
@@ -412,7 +398,9 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
     public void AllFiveNodeDagsAgreeWithPathEnumerationInBothDeclarationOrders()
     {
         // Ten possible forward edges. Empty successor sets denote independent Returns.
-        for (int mask = 0; mask < 1024; mask++)
+        for (int mask = 0;
+mask < 1024;
+mask++)
         {
             List<WorkflowRow> rows = DagRows(mask);
             WorkflowDesign graph = Parallel() with { Rows = rows.ToArray() };
@@ -431,10 +419,14 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
     {
         int bit = 0;
         var rows = new List<WorkflowRow>();
-        for (int start = 0; start < 5; start++)
+        for (int start = 0;
+start < 5;
+start++)
         {
             List<WorkflowRoute> edges = [];
-            for (int end = start + 1; end < 5; end++)
+            for (int end = start + 1;
+end < 5;
+end++)
                 if ((mask & (1 << bit++)) != 0)
                     edges.Add(new($"p{end}", "Option", end.ToString()));
             rows.Add(
@@ -510,32 +502,24 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
         Assert.Equal("close", flow.Derived["inner"].To);
         Assert.Equal("join", flow.Derived["fork"].To);
         Assert.Empty(flow.Derived["fork"].Grants!);
-        JsonNode native = JsonNode.Parse(graph.Native(catalog))!;
-        WorkflowDesign restored = WorkflowDesign.Read(Json(native.ToJsonString()), catalog);
+        WorkflowRevision revision = WorkflowRevision.Read(WorkflowRevision.Create(graph, catalog));
+        JsonNode native = JsonNode.Parse(revision.Compile(catalog))!;
+        revision.Verify(WorkflowCompiler.Render(native));
+        WorkflowDesign restored = revision.Design;
         Assert.All(
             restored.Rows,
             row => Assert.DoesNotContain(
             row.Routes,
             route => route.Id == "operational"));
-        JsonNode? connection = native[
-            "root"]![
-            "connections"]!.AsArray().First(
-            edge => (string?)edge![
-            "source"]![
-            "port"] == "operational");
-        native["root"]!["connections"]!.AsArray().Remove(connection);
-        Assert.Throws<InvalidDataException>(
-            () => WorkflowDesign.Read(
-            Json(
-            native.ToJsonString()),
-            catalog));
-        native["root"]!["connections"]!.AsArray().Add(connection);
-        connection!["target"]!["activity"] = "left";
-        Assert.Throws<InvalidDataException>(
-            () => WorkflowDesign.Read(
-            Json(
-            native.ToJsonString()),
-            catalog));
+        Assert.Equal("close", ControlFlow.For(restored).Derived["inner"].To);
+        JsonArray routes = native["rows"]![0]!["routes"]!.AsArray();
+        JsonNode connection = routes[0]!;
+        routes.RemoveAt(0);
+        Assert.Throws<InvalidDataException>(() => revision.Verify(WorkflowCompiler.Render(native)));
+        routes.Insert(0, connection);
+        revision.Verify(WorkflowCompiler.Render(native));
+        connection["to"] = "altered";
+        Assert.Throws<InvalidDataException>(() => revision.Verify(WorkflowCompiler.Render(native)));
     }
 
     /// <summary>Rejects recovery that assumes another join input succeeded.</summary>
@@ -766,11 +750,15 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
             return;
         void Measure(string label, Func<object> work)
         {
-            for (int i = 0; i < 50; i++)
+            for (int i = 0;
+i < 50;
+i++)
                 work();
             long startBytes = GC.GetAllocatedBytesForCurrentThread();
             System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
-            for (int i = 0; i < 500; i++)
+            for (int i = 0;
+i < 500;
+i++)
                 work();
             long bytes = GC.GetAllocatedBytesForCurrentThread() - startBytes;
             output.WriteLine(
@@ -848,16 +836,22 @@ public sealed class WorkflowSchedulingTests(Xunit.Abstractions.ITestOutputHelper
                 case "nested":
                     return Region(12, start);
                 case "linear":
-                    for (int i = 0; i < 32; i++)
+                    for (int i = 0;
+i < 32;
+i++)
                         start = Step("Text input", start);
                     break;
                 case "repeated":
-                    for (int i = 0; i < 12; i++)
+                    for (int i = 0;
+i < 12;
+i++)
                         start = Region(1, start);
                     break;
                 case "parallel":
                 case "mixed":
-                    for (int i = 0; i < (shape == "parallel" ? 7 : 3); i++)
+                    for (int i = 0;
+i < (shape == "parallel" ? 7 : 3);
+i++)
                     {
                         string join = Step("Join", start);
                         start = Split(

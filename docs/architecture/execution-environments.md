@@ -24,11 +24,34 @@ The runtime snapshot describes available callable contracts. It provides no subm
 `ShellTool` selects Bash or PowerShell and builds an argument vector.
 Only Shell interprets caller input as command text.
 `ExecutableDefinition` binds one typed input per dynamic argument. `ExecutableTool` sends both command forms through the same MXC dispatch.
+
+[Brain profiles](../environments.md#brain-execution-profiles) use a separate command binding.
+The session pins the execution profile and its revision.
+A missing environment grants no command access.
+Only a trusted operator activation can obtain the command bridge.
+The command client uses a per-command Unix socket instead of an operator credential.
+MXC handles Sandbox sessions. The Host backend starts a fixed launcher under the configured Linux account.
+Both paths retain the governed Shell operation and process receipt.
+
 The local administrator serializes environment registrations and replaces the registry file atomically.
 HTTP requests and WebSocket messages trigger a check for new entries.
 Orux publishes the environment resources and tool implementations together.
 The server retains its previous catalog if validation fails.
-Updates and removals still require an offline server.
+Changes to existing registrations and their removal still require an offline server.
+
+The local administrator can change [environment variables](../environments.md#set-environment-variables) while the server runs.
+Orux stores them separately from the registry and reads them at each executable launch.
+Changes do not alter the environment revision or invalidate pending approvals.
+The launcher supplies values only to Shell and registered executables, including delegated commands in that environment.
+The runtime snapshot excludes these values.
+Orux masks sensitive output per invocation before it records results or stores output artifacts.
+
+For [GitHub authentication](../environments.md#use-the-server-accounts-github-login), the host runs only `gh auth token --hostname github.com`.
+The service account must use a trusted search path for this lookup.
+After authorization, the reader has five seconds to retrieve a token before Shell starts.
+Failure stops dispatch. Orux discards diagnostics from the host CLI.
+Only Shell receives the inherited token through per-command sensitive variable handling.
+The sandbox receives no access to the host keyring.
 
 SQLite records the execution resource keys with each catalog change.
 After a restart, Orux reconstructs the previous policy fingerprint with the current resource revisions.
@@ -50,7 +73,13 @@ Linux uses the SDK Bubblewrap backend. Windows requests ProcessContainer.
 Failed discovery or a failed isolation probe withholds dependent tools.
 MXC starts the fixed library entry point with isolated Python startup.
 It checks mounted identities before dispatch. The launcher accepts structured input and constructs a minimal environment.
-It omits host credentials. Network isolation blocks the host management listener on qualified hosts.
+It omits host credentials unless the administrator enables GitHub CLI authentication for Shell.
+The environment revision controls outbound network access for Shell and registered executables.
+Linux uses MXC egress with slirp4netns when the administrator enables access.
+MXC owns the online resolver file and its symlink chain. An explicit file grant disables loopback DNS forwarding.
+Online tools use the MXC baseline with additional masks for account and credential paths.
+Offline tools retain the broader system directory masks.
+Ingress and host loopback remain disabled. Workspace operations and the interpreter probe remain offline.
 
 Shell can run any accessible code, including a copied CLI. Orux cannot infer intent from a command name.
 Keep tokens, forwarding services and management sockets outside every grant.

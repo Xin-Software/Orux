@@ -60,9 +60,15 @@ def exercise(state):
             remaining=pending(api,rid,1)[0]
             assert count_visits(api,rid,"join")==0
             assert count_visits(api,rid,"ret")==0
-            with sqlite3.connect(state/"elsa.db") as db:
-                snapshot=json.loads(db.execute("SELECT WorkflowState FROM WorkflowInstances WHERE Id=?",(rid,)).fetchone()[0])
-                assert snapshot["properties"]["Flowchart:ExecutionMode"]=="TokenBased"
+            with sqlite3.connect(state/"orux.db") as db:
+                for _ in range(200):
+                    snapshot=json.loads(db.execute(
+                        "SELECT body FROM execution_checkpoints WHERE run=?",(rid,)
+                    ).fetchone()[0])
+                    if len(snapshot["bookmarks"])==1 and snapshot["arrivals"].get("join"):
+                        break
+                    time.sleep(.025)
+                assert len(snapshot["bookmarks"])==1 and len(snapshot["arrivals"]["join"])==1
         # Exercise the crash window after dispatch claims the response but before
         # the native bookmark turn commits its ledger suspension. The durable
         # checkpoint and response receipt must recover even with a running ledger.

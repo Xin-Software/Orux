@@ -1,0 +1,117 @@
+{
+  "id": "interest",
+  "title": "Interest",
+  "start": "entry",
+  "scheduling": "explicit",
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "Assess a topic. Explain relevance and benefit in motivation. Reuse opportunity as a stable key. decision discover queues work, defer stores for later, dismiss or resolve records only. Give estimated cost estimateTokens and soft investmentTokens when useful. Priority high, normal, low or dormant.",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "motivation": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 4
+          },
+          "priority": {
+            "type": "string"
+          },
+          "opportunity": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "estimateTokens": {
+            "type": "integer"
+          },
+          "investmentTokens": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "topic",
+          "motivation"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "grants": []
+  },
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Receive request",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "records"
+        }
+      ]
+    },
+    {
+      "id": "records",
+      "title": "Interest",
+      "kind": "Agent records",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "reply"
+        }
+      ],
+      "configuration": {
+        "method": "interest"
+      },
+      "value": {
+        "kind": "template",
+        "value": "{{ports.entry.done}}"
+      }
+    },
+    {
+      "id": "reply",
+      "title": "Return result",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.records.done"
+      }
+    }
+  ]
+}

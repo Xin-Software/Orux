@@ -24,9 +24,17 @@ public sealed record Usage(
 /// <param name="Source">The constraint that selected the count.</param>
 public sealed record OutputLimit(int? Tokens, string Source)
 {
+    // Preserve the request estimate separately from any guaranteed billing bound.
+    internal SectionReport? Sections { get; init; }
+    internal (int Estimate, int? Window)? Context { get; init; }
+
     /// <summary>Applies a stricter ceiling when available.</summary>
     public OutputLimit Narrow(int? ceiling, string source) =>
-        ceiling is { } cap && (Tokens == null || cap < Tokens) ? new(cap, source) : this;
+        ceiling is { } cap && (Tokens == null || cap < Tokens) ? this with
+        {
+            Tokens = cap,
+            Source = source,
+        } : this;
 }
 
 /// <summary>Records the effective limit reserved for one model call.</summary>

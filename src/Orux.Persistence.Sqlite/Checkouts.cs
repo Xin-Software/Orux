@@ -8,16 +8,6 @@ public sealed partial class RunStore
         writer.Write(
             () =>
         {
-            if (
-                writer.Scalar("SELECT 1 FROM sqlite_master WHERE name='checkouts'") == null
-                && writer.Scalar(
-                    "SELECT 1 FROM runs WHERE session IS NOT NULL AND state IN "
-                        + "('queued','running','resuming','suspended','cancelling','uncertain')")
-                            != null
-            )
-                throw new InvalidDataException(
-                    "Drain active sessions and resolve uncertain work on the previous "
-                        + "server before enabling checkouts.");
             writer.Exec(
                 """
                 CREATE TABLE IF NOT EXISTS session_environments(session TEXT PRIMARY KEY
@@ -80,8 +70,7 @@ public sealed partial class RunStore
                     Id: r.GetString(0),
                     State: r.GetString(1),
                     Quiet: r.GetBoolean(2),
-                    Busy: r.GetBoolean(3)
-                ),
+                    Busy: r.GetBoolean(3)),
             root);
 
     private void ReleaseIfIdle(string root)
@@ -190,6 +179,8 @@ public sealed partial class RunStore
 
     private static string AccessMode(EnvironmentAccess access)
     {
+        if (access.Environment is ":host" or ":sandbox")
+            return "write";
         if (access.Workspace == null)
             return "none";
         return access.Write ? "write" : "read";
@@ -209,9 +200,9 @@ public sealed partial class RunStore
                 .SingleOrDefault();
             if (row.Id == null || checkouts.Status(root) is not { Held: true } status)
                 throw new InvalidOperationException("environment_checkout_required");
-            Resource? resource = Catalog.Resources.SingleOrDefault(
-                r =>
-                r.Type == "environment" && r.Id == row.Id);
+            if (row.Id is ":host" or ":sandbox")
+                return ProfileAccess(run, row, status, record);
+            Resource? resource = Catalog.Access.Find("environment", row.Id);
             if (
                 resource?.Revision != row.Revision
                 || resource.Capabilities is not EnvironmentPolicy policy
@@ -229,7 +220,10 @@ public sealed partial class RunStore
                 policy.Workspace,
                 write && !DelegatedReadOnly(run),
                 status.PotentiallyModified,
-                WorkspaceDirectory(run));
+                WorkspaceDirectory(run))
+            {
+                Network = policy.Network,
+            };
         }
     }
 }

@@ -9,7 +9,7 @@ public sealed class Catalog
 {
     internal sealed record LoadedWorkflow(
         string Id,
-        string Body,
+        string NativeJson,
         WorkflowDesign? Design,
         CallableWorkflow? Contract);
     internal Func<string, LoadedWorkflow?> LoadRevision { get; set; } = _ => null;
@@ -141,9 +141,6 @@ public sealed class Catalog
     internal bool HasTool(string key) =>
         toolGrants.Contains(key) || Access.Execution.Tools.ContainsKey(key)
         || TryCallable(key, out _);
-    internal IEnumerable<CallableWorkflow> MatchingContracts(string version) =>
-        callables.Values.Where(c => c.Version == version).Concat(
-            ContractForVersion(version) is { } c ? [c] : []).DistinctBy(c => c.Binding);
     private IEnumerable<CallableWorkflow> HistoricalContracts() =>
         CallableRevisions().Select(ContractForVersion).OfType<CallableWorkflow>();
     private IEnumerable<CallableWorkflow> ActiveContracts() =>
@@ -201,8 +198,6 @@ public sealed class Catalog
     /// <summary>Gets the execution limits for the current policy.</summary>
     public ExecutionLimits Limits { get; private set; } = new();
 
-    /// <summary>Gets the fingerprint of the sealed host capability policy.</summary>
-    public string PolicyRevision { get; private set; } = "";
     internal string RunPolicyRevision { get; private set; } = "";
     private string? policyEndpoint;
     internal string RevisionWith(IEnumerable<Resource> execution) =>
@@ -215,7 +210,6 @@ public sealed class Catalog
     {
         Access.Execution = next;
         RunPolicyRevision = revision;
-        PolicyRevision = CatalogContracts.Revision(Resources, policyEndpoint, Limits);
     }
 
     internal void SealPolicy(string? endpoint, ExecutionLimits limits)
@@ -223,7 +217,6 @@ public sealed class Catalog
         sealedPolicy = true;
         policyEndpoint = endpoint;
         Limits = limits;
-        PolicyRevision = CatalogContracts.Revision(Resources, endpoint, limits);
         RunPolicyRevision = RevisionWith(Access.Execution.Entries.Values);
     }
 
@@ -315,6 +308,7 @@ internal sealed class CatalogResources
 {
     private volatile Dictionary<(string Type, string Id), Resource> entries = [];
     internal IProviderLifecycle? Providers { get; set; }
+    internal IBrainCommands? BrainCommands { get; set; }
     internal volatile ExecutionResources Execution = new([], [], []);
     internal Action<Action<ExecutionResources>>? RefreshEnvironments { get; set; }
     internal IEnumerable<Resource> StaticResources => entries.Values;
@@ -445,6 +439,8 @@ internal static class CatalogContracts
         var inputs = resources.OrderBy(r => r.Type)
             .ThenBy(r => r.Id)
             .Select(r => new { r.Type, r.Id, r.Revision });
+        // Rates and allowances apply at admission. Changing them must not invalidate sessions.
+        limits = limits with { Weekly = null };
         byte[] policy = JsonSerializer.SerializeToUtf8Bytes(new { inputs, endpoint, limits });
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(policy));
     }

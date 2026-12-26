@@ -11,9 +11,8 @@ public sealed partial class RunStore
         string workflow,
         string? draftVersion = null,
         string? workspaceId = null,
-        string? environmentId = null) =>
-            writer.Write(
-                () => NewSession(owner, workflow, draftVersion, workspaceId, environmentId));
+        string? environmentId = null) => writer.Write(() =>
+             NewSession(owner, workflow, draftVersion, workspaceId, environmentId));
 
     private RunSession NewSession(
         string owner,
@@ -55,16 +54,14 @@ public sealed partial class RunStore
         }
         if (workspaceId != null)
         {
-            Resource environment =
-                Catalog
-                    .Discover(owner)
+            Resource workspace = Catalog.Discover(owner)
                 .SingleOrDefault(r => r.Type == "workspace" && r.Id == workspaceId)
                 ?? throw new ApiError(403, "workspace_unavailable");
             writer.Exec(
                 "INSERT INTO session_workspaces VALUES($0,$1,$2)",
                 id,
                 workspaceId,
-                environment.Revision);
+                workspace.Revision);
         }
         return Session(owner, id);
     }
@@ -96,6 +93,7 @@ public sealed partial class RunStore
                     ORDER BY rowid DESC LIMIT 1
                 )
                 WHERE s.owner=$0 AND s.id NOT IN (SELECT session FROM child_sessions)
+                    AND s.id NOT IN (SELECT session FROM brain_sessions)
                     AND coalesce(l.archived,0)=$1
                 ORDER BY s.rowid DESC LIMIT 100
                 """,
@@ -139,18 +137,19 @@ public sealed partial class RunStore
 
     /// <summary>Releases an uncertain execution without replaying or settling it.</summary>
     public Run ContinueSession(string owner, string session, string run) => writer.Write(
-        () =>
-        {
-            if (BlockingRun(owner, session) != run)
-                throw new ApiError(409, "session_blocker_changed");
-            if (CheckoutTree(run).Any(
-                member => member.Busy
-                    || !IsTerminal(member.State) || Active.HasOperation(member.Id)))
-                throw new ApiError(409, "execution_still_active");
-            ReleaseCheckout(run);
-            RetireContexts(run);
-            return Get(owner, run);
-        });
+        () => ReleaseBlocker(owner, session, run));
+
+    private Run ReleaseBlocker(string owner, string session, string run)
+    {
+        if (BlockingRun(owner, session) != run)
+            throw new ApiError(409, "session_blocker_changed");
+        if (CheckoutTree(run).Any(
+            member => member.Busy || !IsTerminal(member.State) || Active.HasOperation(member.Id)))
+            throw new ApiError(409, "execution_still_active");
+        ReleaseCheckout(run);
+        RetireContexts(run);
+        return Get(owner, run);
+    }
 
     /// <summary>Updates the title or archived status of a session.</summary>
     public RunSession LabelSession(
@@ -237,12 +236,7 @@ public sealed partial class RunStore
                 (SELECT json_group_array(label) FROM (
                     SELECT 'tool.' || status || COALESCE(' ' || tool,'') AS label
                     FROM local_calls WHERE run=t.id ORDER BY rowid LIMIT 32
-                )), (
-                    SELECT CASE WHEN json_valid(body)
-                        THEN json_type(body,'$.customProperties.oruxData') END
-                    FROM workflow_revisions WHERE version=t.version
-                )
-                ,coalesce(octet_length(result)>65536,0),
+                )),coalesce(octet_length(result)>65536,0),
                 (SELECT json_group_array(json_object(
                     'id',id,'status',status,'availability',evidence_availability,
                     'command',json_extract(result,'$.command'),
@@ -254,25 +248,25 @@ public sealed partial class RunStore
                         FROM local_calls WHERE run=t.id AND tool=$2 ORDER BY rowid DESC LIMIT 32
                     ) ORDER BY position
                 )), (SELECT reason FROM reasons WHERE run=t.id)
-                FROM (SELECT rowid AS position,id,prompt,result,state,version FROM runs
+                ,(SELECT revision FROM operator_memories WHERE run=t.id)
+                FROM (SELECT rowid AS position,id,prompt,result,state FROM runs
                     WHERE session=$0 AND owner=$1 ORDER BY rowid DESC LIMIT 16) t ORDER BY position
                 """,
                 r =>
                 {
-                    string? result = r.IsDBNull(2) ? null : r.GetString(2);
-                    bool typed = result != null && !r.IsDBNull(5);
+                    JsonElement? result = ReadResult(r, 2);
                     return new
                     {
                         runId = r.GetString(0),
+                        memoryRevision = r.IsDBNull(8) ? 0 : r.GetInt64(8),
                         prompt = r.GetString(1),
-                        hasTypedResult = typed,
-                        result = typed ? (object)JsonSerializer.Deserialize<JsonElement>(result!)
-                            : result,
+                        hasTypedResult = result.HasValue,
+                        result,
                         state = r.GetString(3),
                         activity = JsonSerializer.Deserialize<string[]>(r.GetString(4)),
-                        resultOmitted = r.GetBoolean(6),
-                        shellCalls = JsonSerializer.Deserialize<JsonElement>(r.GetString(7)),
-                        reason = Text(r, 8),
+                        resultOmitted = r.GetBoolean(5),
+                        shellCalls = JsonSerializer.Deserialize<JsonElement>(r.GetString(6)),
+                        reason = Text(r, 7),
                         questions = Answered(r.GetString(0)),
                     };
                 },

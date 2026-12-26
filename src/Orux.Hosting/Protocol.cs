@@ -15,6 +15,79 @@ public static class Protocol
     /// <summary>Identifies this instance's ledger entries across token replacements.</summary>
     public const string Owner = "local";
 
+    internal static string Id(JsonElement p, string name) =>
+        Fields.Text(p, name, 64) ?? throw new ApiError(422, "missing_id");
+
+    private static int PageLimit(JsonElement p)
+    {
+        long limit = Fields.Number(p, "limit", 50);
+        if (limit is < 1 or > 100)
+            throw new ApiError(422, "invalid_record_page");
+        return (int)limit;
+    }
+
+    internal static object? ExecutionRecord(RunStore db, string method, JsonElement p)
+    {
+        switch (method)
+        {
+            case "execution/list":
+                return db.Executions(
+                    Owner,
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p),
+                    Fields.Text(p, "workflow", 128),
+                    Fields.Text(p, "status", 32));
+            case "execution/detail":
+                return db.Execution(Owner, Id(p, "executionId"));
+            case "execution/occurrences":
+                return db.Occurrences(
+                    Owner,
+                    Id(p, "executionId"),
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p));
+            case "execution/occurrence":
+                return db.Occurrence(Owner, Id(p, "executionId"), Id(p, "occurrenceId"));
+            case "execution/value-evidence":
+                return db.EvidenceValue(
+                    Owner,
+                    Id(p, "executionId"),
+                    Id(p, "occurrenceId"),
+                    Id(p, "direction"),
+                    Id(p, "portId"));
+            case "execution/models":
+                return db.ModelInvocations(
+                    Owner,
+                    Id(p, "executionId"),
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p));
+            case "execution/tool-evidence":
+                return db.ToolEvidence(Owner, Id(p, "executionId"), Id(p, "invocationId"));
+            case "execution/expire-evidence":
+                db.ExpireEvidence(Owner, Id(p, "executionId"));
+                return new { expired = true };
+            case "execution/tools":
+                return db.ToolInvocations(
+                    Owner,
+                    Id(p, "executionId"),
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p));
+            case "execution/model-evidence":
+                return db.ModelEvidence(
+                    Owner,
+                    Id(p, "executionId"),
+                    Id(p, "invocationId"),
+                    Id(p, "direction"));
+            case "execution/children":
+                return db.ChildInvocations(
+                    Owner,
+                    Id(p, "executionId"),
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p));
+            default:
+                throw new RpcError(-32601, "method_not_found");
+        }
+    }
+
     /// <summary>Lists workflow names, versions, and entry information.</summary>
     public static object Workflows(Catalog catalog) =>
         catalog
@@ -50,6 +123,8 @@ public static class Protocol
             features = new[]
             {
                 "shared-sessions",
+                "operator-memory",
+                "documents",
                 "workflow-authoring",
                 "durable-admission",
                 "sessions",
@@ -67,6 +142,10 @@ public static class Protocol
                 "value-schemas-v1",
                 "per-tool-workflow-bindings",
             }
+                .Concat(
+                    catalog.Activities.ContainsKey("Managed Agent")
+                        ? new[] { "brain-v1", "brain-profiles", "brain-callables",
+                            "brain-discovery", "brain-setup-discovery" } : [])
                 .Concat(
                     catalog.Resources.Any(r => r.Type == "environment")
                         ? new[] { "execution-environments" }
@@ -146,6 +225,28 @@ public static class Protocol
             response,
             Fields.Number(p, "expectedRevision", -1),
             Fields.Key(Fields.Text(p, "idempotencyKey", 128)));
+    }
+
+    internal static object SubmitOrSelect(
+        HttpContext ctx,
+        IRunAdmission db,
+        JsonElement request,
+        string? fallback)
+    {
+        bool NeedsWorkflow() =>
+            fallback == null && db.Default(Owner) == null
+            && !request.TryGetProperty("sessionId", out _)
+            && !request.TryGetProperty("workflow", out _);
+        try
+        {
+            return ExecutionRoutes.Submit(ctx, db, request, fallback);
+        }
+        catch (ApiError error) when (GrantAccess.Id(ctx) == null
+            && (error.Message == "workflow_required"
+                || error.Message == "invalid_idempotency_key" && NeedsWorkflow()))
+        {
+            return new { selectionRequired = true, workflows = Workflows(db.Catalog) };
+        }
     }
 
     /// <summary>Processes requests and subscriptions over a native WebSocket.</summary>
@@ -277,6 +378,7 @@ file sealed class RpcSession(
     private async Task<object> Process(byte[] bytes)
     {
         JsonElement? id = null;
+        string method = "";
         object message;
         try
         {
@@ -289,12 +391,13 @@ file sealed class RpcSession(
             )
                 throw new RpcError(-32600, "invalid_request");
             id = identifier.Clone();
-            string method = ReadMethod(request);
+            method = ReadMethod(request);
             JsonElement p = ReadParameters(request);
             if (method != "initialize" && !initialized)
                 throw new RpcError(-32001, "initialize_required");
             if (bytes.Length > RequestLimit(method))
                 throw new RpcError(-32600, "request_too_large");
+            GrantAccess.Authorize(ctx, db, method, p);
             db.Catalog.Access.Providers?.Refresh();
             db.RefreshEnvironments();
             object? result = await Dispatch(method, p);
@@ -323,6 +426,8 @@ file sealed class RpcSession(
         }
         catch (ApiError error)
         {
+            if (error.Status == 403)
+                GrantAccess.Denied(ctx, db, method);
             message = Error(id, error.Status == 422 ? -32602 : -32000, error.Message);
         }
         return message;
@@ -330,16 +435,26 @@ file sealed class RpcSession(
 
     private async Task<object?> Dispatch(string method, JsonElement p)
     {
+        if (method.StartsWith("token/", StringComparison.Ordinal))
+            return GrantAccess.Manage(ctx, db, method, p);
+        if (method.StartsWith("brain/", StringComparison.Ordinal))
+            return await ctx.RequestServices.GetRequiredService<BrainApi>()
+                .Request(method, p, GrantAccess.Id(ctx));
+        if (method == "workflow/manage/compare")
+            return db.ComparePublication(p);
         if (method.StartsWith("workflow/manage/", StringComparison.Ordinal))
         {
             return await ctx
                 .RequestServices.GetRequiredService<WorkflowLibrary>()
-                .Manage(method[16..], p, Owner);
+                .Manage(method[16..], p, Owner, GrantAccess.Id(ctx));
         }
         if (AllowedFields.TryGetValue(method, out string[]? allowed))
             Fields.Object(p, allowed);
         return method.Split('/', 2)[0] switch
         {
+            "document" => await ctx.RequestServices.GetRequiredService<DocumentRequests>()
+                .Dispatch(Owner, method, p, lifetime.Token),
+            "memory" => MemoryRequest(method, p),
             "execution" => ExecutionRequest(method, p),
             "session" => await SessionRequest(method, p),
             "run" => RunRequest(method, p),
@@ -354,79 +469,6 @@ file sealed class RpcSession(
         if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             throw new ApiError(422, error);
         return value.GetBoolean();
-    }
-
-    private static string Id(JsonElement p, string name) =>
-        Fields.Text(p, name, 64) ?? throw new ApiError(422, "missing_id");
-
-    private static int PageLimit(JsonElement p)
-    {
-        long limit = Fields.Number(p, "limit", 50);
-        if (limit is < 1 or > 100)
-            throw new ApiError(422, "invalid_record_page");
-        return (int)limit;
-    }
-
-    private object? ExecutionRecord(string method, JsonElement p)
-    {
-        switch (method)
-        {
-            case "execution/list":
-                return db.Executions(
-                    Owner,
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p),
-                    Fields.Text(p, "workflow", 128),
-                    Fields.Text(p, "status", 32));
-            case "execution/detail":
-                return db.Execution(Owner, Id(p, "executionId"));
-            case "execution/occurrences":
-                return db.Occurrences(
-                    Owner,
-                    Id(p, "executionId"),
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p));
-            case "execution/occurrence":
-                return db.Occurrence(Owner, Id(p, "executionId"), Id(p, "occurrenceId"));
-            case "execution/value-evidence":
-                return db.EvidenceValue(
-                    Owner,
-                    Id(p, "executionId"),
-                    Id(p, "occurrenceId"),
-                    Id(p, "direction"),
-                    Id(p, "portId"));
-            case "execution/models":
-                return db.ModelInvocations(
-                    Owner,
-                    Id(p, "executionId"),
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p));
-            case "execution/tool-evidence":
-                return db.ToolEvidence(Owner, Id(p, "executionId"), Id(p, "invocationId"));
-            case "execution/expire-evidence":
-                db.ExpireEvidence(Owner, Id(p, "executionId"));
-                return new { expired = true };
-            case "execution/tools":
-                return db.ToolInvocations(
-                    Owner,
-                    Id(p, "executionId"),
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p));
-            case "execution/model-evidence":
-                return db.ModelEvidence(
-                    Owner,
-                    Id(p, "executionId"),
-                    Id(p, "invocationId"),
-                    Id(p, "direction"));
-            case "execution/children":
-                return db.ChildInvocations(
-                    Owner,
-                    Id(p, "executionId"),
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p));
-            default:
-                throw new RpcError(-32601, "method_not_found");
-        }
     }
 
     private object? ExecutionRequest(string method, JsonElement p)
@@ -485,7 +527,7 @@ file sealed class RpcSession(
                     Id(p, "artifactId"),
                     Fields.Number(p, "offset", 0));
             default:
-                return ExecutionRecord(method, p);
+                return ExecutionRecord(db, method, p);
         }
     }
 
@@ -517,6 +559,26 @@ file sealed class RpcSession(
                 throw new RpcError(-32601, "method_not_found");
         }
     }
+
+    private object MemoryRequest(string method, JsonElement p) =>
+        method switch
+        {
+            "memory/search" => db.SearchMemories(
+                Owner,
+                Fields.Text(p, "query", 256) ?? "",
+                Fields.Text(p, "runId", 64),
+                Fields.Number(p, "offset", 0)),
+            "memory/forget" => db.ForgetMemory(
+                Owner,
+                Id(p, "runId"),
+                Fields.Number(p, "expectedRevision", -1)),
+            "memory/save" => db.SaveMemory(
+                Owner,
+                Id(p, "runId"),
+                Fields.Text(p, "text", 2048) ?? throw new ApiError(422, "missing_text"),
+                Fields.Number(p, "expectedRevision", -1)),
+            _ => throw new RpcError(-32601, "method_not_found"),
+        };
 
     private async Task<object?> SessionRequest(string method, JsonElement p)
     {
@@ -595,21 +657,7 @@ file sealed class RpcSession(
         switch (method)
         {
             case "run/submit":
-                try
-                {
-                    return db.Admit(Owner, Submission.Parse(p, null, fallback, db, Owner));
-                }
-                catch (ApiError e)
-                    when (e.Message == "workflow_required"
-                        || e.Message == "invalid_idempotency_key" && NeedsWorkflow(p)
-                    )
-                {
-                    return new
-                    {
-                        selectionRequired = true,
-                        workflows = Protocol.Workflows(db.Catalog),
-                    };
-                }
+                return SubmitOrSelect(ctx, db, p, fallback);
             case "run/list":
                 return db.List(Owner);
             case "run/get":
@@ -622,12 +670,6 @@ file sealed class RpcSession(
                 throw new RpcError(-32601, "method_not_found");
         }
     }
-
-    private bool NeedsWorkflow(JsonElement p) =>
-        fallback == null
-        && db.Default(Owner) == null
-        && !p.TryGetProperty("sessionId", out _)
-        && !p.TryGetProperty("workflow", out _);
 
     private object? InteractionRequest(string method, JsonElement p)
     {
@@ -652,10 +694,18 @@ file sealed class RpcSession(
                 if (Fields.Number(p, "protocolVersion", 1) != 1)
                     throw new ApiError(422, "unsupported_version");
                 initialized = true;
-                return Capabilities(db.Catalog);
+                return GrantAccess.Id(ctx) == null
+                    ? Capabilities(db.Catalog)
+                    : new { protocolVersion = 1, features = new[] { "scoped-grants" } };
             case "models/list":
                 Fields.Object(p, "provider");
                 return await DiscoverModels(ctx, db.Catalog, Id(p, "provider"), false);
+            case "environment/get":
+                Fields.Object(p, "environmentId");
+                string environment = Id(p, "environmentId");
+                return db.Catalog.Discover(Owner)
+                    .SingleOrDefault(r => r.Type == "environment" && r.Id == environment)
+                    ?? throw new ApiError(404, "unknown_environment");
             case "resource/list":
                 return db.Catalog.Discover(Owner);
             case "tool/list":
@@ -709,6 +759,9 @@ file static class RpcWire
         ["resource/list"] = [],
         ["workflow/list"] = [],
         ["run/list"] = [],
+        ["memory/search"] = ["query", "runId", "offset"],
+        ["memory/forget"] = ["runId", "expectedRevision"],
+        ["memory/save"] = ["runId", "text", "expectedRevision"],
         ["session/list"] = ["archived"],
         ["session/rename"] = ["sessionId", "title"],
         ["session/archive"] = ["sessionId", "archived"],

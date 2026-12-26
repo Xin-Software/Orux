@@ -17,7 +17,7 @@ public sealed partial class RunStore
             writer.DescendantProjectionChanged(run);
         foreach ((string Id, string State) child in writer.Rows(
             "SELECT child,state FROM invocations JOIN runs ON id=child " +
-            "WHERE parent=$0 AND visit=$1 " +
+            "WHERE parent=$0 AND visit=$1 AND child<>root " +
             "AND state IN ('queued','running','resuming','suspended')",
             r => (Id: r.GetString(0), State: r.GetString(1)),
             run,
@@ -42,32 +42,33 @@ public sealed partial class RunStore
 
     /// <summary>Records the visit and optional outcome that replied to the invocation.</summary>
     public void SetReply(string run, string visit, string? outcome = null) =>
-        writer.Write(
-            () =>
-        {
-            int inserted = writer.Exec(
-                "INSERT OR IGNORE INTO block_values VALUES($0,'reply.visit',$1)",
-                run,
-                visit);
-            string? priorVisit = writer.Scalar(
-                "SELECT value FROM block_values WHERE run=$0 AND name='reply.visit'",
-                run) as string;
-            string? priorOutcome = writer.Scalar(
-                "SELECT value FROM block_values WHERE run=$0 AND name='reply.outcome'",
-                run) as string;
-            if (priorVisit != visit)
-                throw new InvalidDataException("competing_replies");
-            if (inserted == 0 && priorOutcome != outcome)
-                throw new InvalidDataException(
-                "terminal_outcome_conflict");
-            if (outcome != null)
-                writer.Exec(
-                "INSERT OR IGNORE INTO block_values VALUES($0,'reply.outcome',$1)",
-                run,
-                outcome);
-            writer.ChildProjectionChanged(run);
-            return 0;
-        });
+        writer.Write(() => SetReplyCore(run, visit, outcome));
+
+    private int SetReplyCore(string run, string visit, string? outcome)
+    {
+        int inserted = writer.Exec(
+            "INSERT OR IGNORE INTO block_values VALUES($0,'reply.visit',$1)",
+            run,
+            visit);
+        string? priorVisit = writer.Scalar(
+            "SELECT value FROM block_values WHERE run=$0 AND name='reply.visit'",
+            run) as string;
+        string? priorOutcome = writer.Scalar(
+            "SELECT value FROM block_values WHERE run=$0 AND name='reply.outcome'",
+            run) as string;
+        if (priorVisit != visit)
+            throw new InvalidDataException("competing_replies");
+        if (inserted == 0 && priorOutcome != outcome)
+            throw new InvalidDataException(
+            "terminal_outcome_conflict");
+        if (outcome != null)
+            writer.Exec(
+            "INSERT OR IGNORE INTO block_values VALUES($0,'reply.outcome',$1)",
+            run,
+            outcome);
+        writer.ChildProjectionChanged(run);
+        return 0;
+    }
 
     private string? PriorMutation(string run, string visit, string key)
     {

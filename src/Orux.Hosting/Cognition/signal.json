@@ -1,0 +1,99 @@
+{
+  "id": "signal",
+  "title": "Signal",
+  "start": "entry",
+  "scheduling": "explicit",
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "Draw foreground attention to one material conclusion you have read. Give its document ID, revision and relevance. No direct user delivery.",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "relevance": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "relevance"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "grants": []
+  },
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Receive request",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "records"
+        }
+      ]
+    },
+    {
+      "id": "records",
+      "title": "Signal",
+      "kind": "Agent records",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "reply"
+        }
+      ],
+      "configuration": {
+        "method": "signal"
+      },
+      "value": {
+        "kind": "template",
+        "value": "{{ports.entry.done}}"
+      }
+    },
+    {
+      "id": "reply",
+      "title": "Return result",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.records.done"
+      }
+    }
+  ]
+}

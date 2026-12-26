@@ -48,7 +48,7 @@ internal sealed class ExecutableTool : GovernedTool
             output ?? ProcessObservation.Schema,
             command.Protocol,
             "environment",
-            "none",
+            "environment",
             maximum,
             command.Approval);
         Resource = new(
@@ -87,18 +87,25 @@ internal sealed class ExecutableTool : GovernedTool
         string call,
         CancellationToken cancellation)
     {
-        using ShellPreview? preview = command is ShellTool
+        bool isShell = command is ShellTool;
+        using ShellPreview? preview = isShell
             ? new ShellPreview(ledger.Previews, protection, run, call, args)
             : null;
+        Executable program = command.Bind(args) with
+        {
+            Identity = identity,
+            Preview = preview,
+            IsShell = isShell,
+        };
         ProcessObservation observation = await provider.Dispatch(
-            command.Bind(args) with { Identity = identity, Preview = preview },
+            program,
             this,
             ledger,
             run,
             call,
             cancellation);
         if (!structured)
-            return observation.Result(ledger, run, call);
+            return program.Variables.Redact(observation).Result(ledger, run, call);
         if (observation.ExitCode != 0)
             throw ValueSchema.Error(
                 command.Name,
@@ -109,6 +116,6 @@ internal sealed class ExecutableTool : GovernedTool
             {
                 Data = { ["orux.diagnostic"] = "tool_output" },
             };
-        return observation.Stdout;
+        return program.Variables.RedactJson(observation.Stdout, ReadOutput);
     }
 }

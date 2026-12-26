@@ -10,9 +10,9 @@ class ArchitectureTests(unittest.TestCase):
     def test_supported_edges(self):
         for module, dependency in [
             ("Orux.Core", "System.Text.Json"),
-            ("Orux.Tools", "Orux.Elsa"),
-            ("Orux.Elsa", "Orux.Core"),
-            ("Orux.AI.Module", "Microsoft.Extensions.AI"),
+            ("Orux.Tools", "Orux.Core"),
+            ("Orux.AI", "Orux.Hosting"),
+            ("Orux.AI", "Microsoft.Extensions.AI"),
             ("Orux.Hosting", "Microsoft.Data.Sqlite"),
             ("Orux.Persistence.Sqlite", "Microsoft.Data.Sqlite"),
         ]:
@@ -22,17 +22,17 @@ class ArchitectureTests(unittest.TestCase):
         for module, dependency in [
             ("Orux.Core", "Orux.Hosting"),
             ("Orux.Core", "Microsoft.Mxc.Sdk"),
-            ("Orux.AI.Module", "Microsoft.Mxc.Sdk"),
-            ("Orux.Elsa", "Microsoft.Mxc.Sdk"),
+            ("Orux.AI", "Elsa.Workflows"),
+            ("Orux.Tools", "Orux.Elsa"),
             ("Orux.Tools", "Dapper"),
             ("Orux.Core", "Elsa.Workflows.Core"),
             ("Orux.Core", "Microsoft.AspNetCore.Http"),
-            ("Orux.Elsa", "Orux.Persistence.Sqlite"),
+            ("Orux.Tools", "Orux.Persistence.Sqlite"),
             ("Orux.Tools", "Microsoft.Data.Sqlite.Core"),
-            ("Orux.AI.Module", "Orux.Tools"),
+            ("Orux.Hosting", "Elsa.Persistence.Dapper"),
             ("Orux.Hosting", "Microsoft.Agents.AI"),
             ("Orux.Service", "OpenAI"),
-            ("Orux.Service", "Orux.AI.Module"),
+            ("Orux.Service", "Orux.AI"),
         ]:
             with self.subTest(module=module, dependency=dependency):
                 message = architecture(module, dependency)

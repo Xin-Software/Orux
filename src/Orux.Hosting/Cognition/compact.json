@@ -1,0 +1,110 @@
+{
+  "id": "compact",
+  "title": "Compact",
+  "start": "entry",
+  "scheduling": "explicit",
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "Reduce detail for a subject after review. Supply revision, summary and ordered prior event IDs from reflect. Returns the resulting state. Responsibilities survive. Use level reduced for partial pages or condensed for a complete page.",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "object",
+        "properties": {
+          "contextId": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32
+          },
+          "level": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "contextId",
+          "expectedRevision",
+          "summary",
+          "events"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "grants": []
+  },
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Receive request",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "records"
+        }
+      ]
+    },
+    {
+      "id": "records",
+      "title": "Compact",
+      "kind": "Agent records",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "reply"
+        }
+      ],
+      "configuration": {
+        "method": "compact"
+      },
+      "value": {
+        "kind": "template",
+        "value": "{{ports.entry.done}}"
+      }
+    },
+    {
+      "id": "reply",
+      "title": "Return result",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.records.done"
+      }
+    }
+  ]
+}

@@ -1,10 +1,6 @@
 using Orux.Core;
 using Orux.Persistence.Sqlite;
-using Elsa.Workflows;
-using Elsa.Workflows.Management;
-using Elsa.Workflows.Management.Filters;
-using Elsa.Workflows.Runtime;
-using Elsa.Workflows.State;
+using Orux.Workflows;
 
 namespace Orux.Hosting;
 
@@ -12,60 +8,18 @@ namespace Orux.Hosting;
 public static class Recovery
 {
     /// <summary>Reconciles a run with independently verified terminal workflow state.</summary>
-    public static async Task<Run> Reconcile(
+    public static Run Reconcile(
         HttpContext context,
         RunStore db,
         string id,
-        IWorkflowRuntime runtime,
-        IWorkflowInstanceStore instances)
+        Execution execution)
     {
         Run run = db.Get(Protocol.Owner, id);
         if (run.State is not ("interrupted" or "uncertain"))
             throw new ApiError(
             409,
             "recovery_unavailable");
-        if (db.Ambiguous(id) || !db.PolicyCurrent(run) ||
-            await instances.FindAsync(
-                new WorkflowInstanceFilter { Id = id },
-                context.RequestAborted) == null)
-            throw new ApiError(409, "independent_evidence_required");
-        IWorkflowClient client = await runtime.CreateClientAsync(id);
-        WorkflowState state = await client.ExportStateAsync(context.RequestAborted);
-        if (state.DefinitionVersionId != run.WorkflowVersion)
-            throw new ApiError(
-            409,
-            "version_mismatch");
-        ObserveTerminalState(db, run, state);
+        execution.ReconcileTerminal(run);
         return db.Get(Protocol.Owner, id);
-    }
-
-    private static void ObserveTerminalState(RunStore db, Run run, WorkflowState state)
-    {
-        switch (state.SubStatus)
-        {
-            case WorkflowSubStatus.Cancelled:
-                db.Observe(run, "cancelled");
-                break;
-            case WorkflowSubStatus.Faulted:
-                db.Observe(run, "failed");
-                break;
-            case WorkflowSubStatus.Finished when !state.Output.ContainsKey(
-                "operation") && state.Output.TryGetValue(
-                "result",
-                out object? result):
-                // A lost agent checkpoint cannot safely advance the session's revision.
-                if (run.SessionId != null)
-                    throw new ApiError(409, "session_recovery_required");
-                db.Observe(run, "completed", System.Text.Json.JsonSerializer.Serialize(result));
-                break;
-            case WorkflowSubStatus.Pending:
-            case WorkflowSubStatus.Executing:
-            case WorkflowSubStatus.Suspended:
-            case WorkflowSubStatus.Finished:
-            case WorkflowSubStatus.Interrupted:
-            case WorkflowSubStatus.Cancelling:
-            default:
-                throw new ApiError(409, "independent_evidence_required");
-        }
     }
 }

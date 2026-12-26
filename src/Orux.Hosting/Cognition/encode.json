@@ -1,0 +1,144 @@
+{
+  "id": "encode",
+  "title": "Encode",
+  "start": "entry",
+  "scheduling": "explicit",
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "Choose one. Fact: finding, scope, uncertainty. Procedure: name=orux.procedure, version=1, payload={scope:string (128 chars), cue:string (256 chars), associations:string[] (1-16 phrases up to 96 chars each), guidance:string, expectation:string, reconsiderWhen:string}. Use an action cue. For orux.cue use only scope, cue and associations in payload. Optional: profile (host/sandbox/none), dormant (boolean). Keep sources, links and revision fields outside payload. Recall before setting id and expectedRevision.",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "object",
+        "properties": {
+          "finding": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "uncertainty": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "description": "Use retained event IDs or, in Discovery, exact ref/ID/revision values from Explore. Combine both for mixed evidence. Omit to inherit linked evidence or the current experience."
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "supports",
+                    "contradicts",
+                    "supersedes"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "kind"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 8,
+            "description": "Link document IDs seen during recall or comparison."
+          },
+          "id": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "payload": {
+            "type": "object"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "grants": []
+  },
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Receive request",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "records"
+        }
+      ]
+    },
+    {
+      "id": "records",
+      "title": "Encode",
+      "kind": "Agent records",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "reply"
+        }
+      ],
+      "configuration": {
+        "method": "encode"
+      },
+      "value": {
+        "kind": "template",
+        "value": "{{ports.entry.done}}"
+      }
+    },
+    {
+      "id": "reply",
+      "title": "Return result",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.records.done"
+      }
+    }
+  ]
+}

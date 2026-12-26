@@ -29,6 +29,7 @@ done
 service="$root/orux-service-$version-$rid/bin/Orux.Service"
 ai="$root/orux-ai-$version-$rid/bin/Orux.AI"
 if [[ $1 == native ]]; then
+    python3 tests/operator_memory.py "$ai"
     python3 tests/infrastructure.py recovery "$service"
     bash .github/scripts/qualify-environments.sh "$ai"
 else

@@ -244,8 +244,8 @@ def exercise(directory, kind, *, crash=False, typed=False):
         with sqlite3.connect(state_directory(directory) / "orux.db") as db:
             (delivery,) = db.execute("SELECT bookmark,visit,consumed FROM invocations WHERE parent=?", (rid,)).fetchall()
             assert delivery[2] == 1
-        with sqlite3.connect(state_directory(directory) / "elsa.db") as db:
-            assert db.execute("SELECT Id,ActivityInstanceId FROM Bookmarks WHERE WorkflowInstanceId=?", (rid,)).fetchall() == [delivery[:2]]
+        with sqlite3.connect(state_directory(directory) / "orux.db") as db:
+            assert db.execute("SELECT json_extract(value,'$.id'),json_extract(value,'$.activityInstanceId') FROM execution_checkpoints,json_each(body,'$.bookmarks') WHERE run=?", (rid,)).fetchall() == [delivery[:2]]
         with host(directory, False) as api:
             recovered = finish(api, rid, "uncertain")
             assert recovered.get("result") is None
@@ -278,8 +278,8 @@ def exercise(directory, kind, *, crash=False, typed=False):
         (child,) = records(api,rid,"children")
         assert api("execution/detail", executionId=child["child"])["parentExecutionId"] == rid
         assert json.loads(child["output"]) == "Approved" and child["state"] == "completed"
-        with sqlite3.connect(state_directory(directory) / "elsa.db") as db:
-            assert db.execute("SELECT Id FROM WorkflowInstances WHERE ParentWorkflowInstanceId=?", (rid,)).fetchall() == [(child["child"],)]
+        with sqlite3.connect(state_directory(directory) / "orux.db") as db:
+            assert db.execute("SELECT c.run FROM execution_checkpoints c JOIN invocations i ON i.child=c.run WHERE i.parent=?", (rid,)).fetchall() == [(child["child"],)]
         other = api(
             "run/submit",
             workflow="parent",
@@ -291,6 +291,10 @@ def exercise(directory, kind, *, crash=False, typed=False):
         finish(api, other, "cancelled")
         (descendant,) = records(api,other,"children")
         finish(api, descendant["child"], "cancelled")
+        with sqlite3.connect(state_directory(directory) / "orux.db") as db:
+            body, = db.execute("SELECT body FROM execution_checkpoints WHERE run=?", (other,)).fetchone()
+            cancelled = json.loads(body)
+            assert not any(cancelled[key] for key in ("slots","shared","visits","bookmarks","arrivals"))
         if kind == "Call workflow" or typed:
             revoked = api(
                 "run/submit",

@@ -62,7 +62,7 @@
       "tools": [
         "workflow:counter-iteration@replace-with-published-revision"
       ],
-      "repeatOutcome": "repeat",
+      "loop": { "repeatOutcome": "repeat" },
       "value": {
         "kind": "reference",
         "source": "ports.entry.done"

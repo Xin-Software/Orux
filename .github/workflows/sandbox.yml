@@ -1,0 +1,41 @@
+name: Linux sandbox
+on:
+  pull_request:
+    paths:
+      - .github/workflows/sandbox.yml
+      - .github/scripts/qualify-*.sh
+      - Directory.Packages.props
+      - scripts/install.sh
+      - deploy/sandbox-dependencies.sh
+      - src/Orux.Tools/**
+      - src/Orux.Hosting/Admin/EnvironmentAdministration.cs
+      - tests/environments.py
+      - tests/workflow_files.py
+permissions:
+  contents: read
+jobs:
+  dependencies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        image: ['debian:13', 'ubuntu:24.04', 'registry.fedoraproject.org/fedora:43']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install network dependencies on a clean system
+        run: docker run --rm -i "${{ matrix.image }}" bash -s install < deploy/sandbox-dependencies.sh
+  environments:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install websocket-client==1.9.0
+      - run: bash .github/scripts/qualify-sandbox.sh
+      - run: dotnet build src/Orux.AI
+      - run: bash .github/scripts/qualify-environments.sh

@@ -6,6 +6,23 @@ Use [Get started with Orux](getting-started.md#install-on-linux) for the first i
 
 Before upgrading a server with existing sessions, read the [database upgrade requirements](environments.md#upgrading). Earlier builds with different ledger owners require fresh state. Preserve the original state and workspaces.
 
+## Linux sandbox packages
+
+The installer checks for Bubblewrap, slirp4netns, util-linux, iproute, iptables, system CA certificates and Python 3.12 or later.
+Interactive installation offers to install missing packages through APT or DNF.
+Run the installer as your normal account. Only the package manager uses sudo.
+The distribution manages updates to these shared packages. Uninstalling Orux leaves them in place.
+
+For unattended installation, pass `--install-dependencies` with sudo access, or `--skip-dependencies` to manage packages yourself.
+Without either flag, unattended installations report missing packages and continue.
+Run `orux update --install-dependencies` to repeat setup, including on the current version.
+The `--check` option never installs packages.
+
+Use a distribution with a suitable system Python, such as Debian 13, Ubuntu 24.04 or Fedora 43.
+The kernel and host security policy must permit unprivileged user and network namespaces.
+The installer warns if the namespace check fails. It leaves AppArmor and kernel policies unchanged.
+Package installation alone cannot override administrator restrictions.
+
 ## Run Orux as a background service
 
 On Linux with a systemd user manager, the installer registers a user service. Stop any foreground copy with **Ctrl+C**, then run:
@@ -26,8 +43,9 @@ Expect **Ready**. Use `orux stop` to shut it down, `orux restart` to apply confi
 
 ## Protect and replace the API token
 
-Each instance has one trust domain. Anyone with its API token can change workflows, inspect sessions and approve requests.
+Anyone with the operator token can change workflows, inspect sessions and approve requests.
 Give it only to people and applications you trust with all these operations.
+Use [scoped grants](grants.md) for integrations. Revoke them separately when you rotate the operator token.
 An approval cannot prove that a different person reviewed the request.
 Keep tokens out of URLs, logs, workflow inputs and execution environments.
 Configure the TLS gateway to forward the Authorization header without logging it.
@@ -105,21 +123,15 @@ The defaults follow the respective `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_S
 
 Restore into a separate private directory with compatible binaries, configuration and the matching database pair. Use isolated provider and tool endpoints during recovery checks if live calls would affect production. Check readiness, published workflows, recent executions and pending requests before putting the restore into use. For an interrupted external operation, verify its actual effect before retrying it.
 
-## Migrate an existing manually configured installation
+## Start with current development state
 
-This procedure imports supported legacy settings and credentials. Check the state compatibility of the source installation first. The installer does not convert old EF databases or incompatible development state. Keep the original executable and paired databases for historical access.
+This build uses application database schema 11. It does not import previous databases or environment files.
+Stop the previous server. Keep its binaries, configuration, credentials and paired databases together for inspection.
+Select a new private directory with `ORUX_STATE`. Run `orux setup` with a fresh configuration directory.
+Use `orux config reference` to review supported settings. Configure credentials with `orux auth`.
+Run `orux config validate` before starting the service.
 
-1. Stop the writer and back up both databases, workflows, configuration and credentials. Install matching server binaries and profile. Keep data in the existing private directory by setting `ORUX_STATE`, or copy it to the new installation's data directory.
-2. Prepare a private, mode-0600 file with literal assignments and the current `ORUX_TOKEN`. Combine split legacy settings into this file. Keep referenced files at their existing absolute paths. The importer rejects shell expansion, unknown fields and conflicting credentials.
-3. Run the following as the installation account. Replace the example path with the full path to your private file. Review the imported configuration before starting the service.
-
-   ```bash
-   orux config migrate-env /absolute/path/to/private-environment
-   orux config validate
-   orux setup --non-interactive
-   ```
-
-4. Verify the installation and check existing pending interactions. Retain compatibility settings while sessions, suspended work or published definitions still depend on them. Publish a new workflow revision when switching to a named provider connection.
+Restoring a backup requires a matching build. Changing the SQLite version number does not convert stored data.
 
 [Connection and execution troubleshooting](troubleshooting.md) · [Workflow data reference](typed-workflows.md)
 

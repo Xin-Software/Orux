@@ -6,6 +6,59 @@ Use **Call workflow** to run an existing set of steps from another workflow. The
 
 The parent releases its worker slot while it waits for the child. The child has separate requests and execution records. [Configure child sessions and resource grants](environments.md#delegating-work).
 
+## Delegate a workflow
+
+Use **Delegate workflow** when the caller can continue after Orux accepts the work.
+Select a published callable revision.
+Bind its typed input.
+The **Done** output contains a JSON receipt as text.
+The receipt gives the execution ID, session ID, parent IDs, target version and correlation ID.
+Orux uses the delegated execution ID for correlation.
+A retry with the same submission key and input returns the original execution.
+
+Each delegation starts a new session by default.
+Enable **Named session** to reuse a session under the parent session.
+The caller must have a session for this option.
+Orux queues work behind the current session holder.
+Use the same environment and directory settings on subsequent requests.
+Select **Inherit environment** to request the parent environment.
+Orux checks resource grants before admission.
+All calls and delegations share the initiating run’s inference, tool, activity and invocation limits.
+
+![The Delegate workflow assignment uses the named agenda-review session.](images/delegate-workflow.png)
+
+For **Managed Agent** or **Custom Agent**, enable **Independent child session** on a callable assignment.
+Select **Delegate workflow and return receipt**.
+The model receives the acceptance receipt as a tool result.
+Existing assignments continue to wait for a result.
+
+![The Managed Agent assignment enables an independent child session and returns a delegation receipt.](images/agent-delegation.png)
+
+### Monitor delegated work
+
+Use two execution slots for concurrent progress.
+One worker then excludes delegated execution trees.
+With one slot, a suspended approval releases the worker.
+An active operation can delay the next decision.
+
+The brain subscribes the initiating operator conversation automatically.
+Only operator messages can start delegations from the brain.
+Internal notifications cannot start another delegation.
+Use `brain/subscribe` to add another operator conversation.
+Give a Beax bridge the `brain/reconcile` scope for one delegated run ID.
+The bridge can repeat `brain/reconcile` after each notification.
+This scope cannot add recipients or approve work.
+Orux reads the current ledger and deduplicates each event per conversation.
+The inbox retains pending delivery across restarts without a bridge.
+
+Use `brain/subscriptions` to find execution IDs.
+Inspect `run/get` and `interaction/list` for current evidence.
+Only the operator can answer human approvals through `interaction/respond`.
+Cancelling the caller leaves accepted work running.
+Cancel the delegated execution separately with `run/cancel`.
+Check the final state before you retry an action.
+An uncertain result requires independent verification.
+
 ## Reuse the agenda review
 
 You need the published [agenda review](getting-started.md#create-the-review-workflow). It accepts an agenda description and returns an approval value of `true` or `false`.

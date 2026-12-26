@@ -11,9 +11,6 @@ for rid in linux-x64 linux-arm64; do
         dotnet publish "src/Orux.$host" -c Release -r "$rid" --self-contained --no-restore
     done
 done
-state=$(mktemp -d)
-trap 'rm -rf -- "$state"' EXIT
-for stage in start resume finish; do
-    dotnet run --project tests/qualification/ElsaPersistence -c Release --no-build -- "$stage" "$state"
-done
+python3 tests/workflow_scheduling.py
+python3 tests/workflow_invocation.py
 dotnet run --project tests/qualification/AgentFramework -c Release --no-build

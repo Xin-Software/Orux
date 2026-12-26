@@ -1,0 +1,188 @@
+{{ define "brain" }}
+<section id="brain" data-conversation="{{ .Heading }}">
+  <p role="alert" class="alert" hidden></p>
+  {{ if not .Detail.configured }}
+  <form id="brain-setup" class="panelbox" method="post">
+    <h2>Set up your agent</h2>
+    <p>All operators share one agent. You can customise its workflows in the designer after setup.</p>
+    <label>Identity<input name="identity" required maxlength="96" placeholder="Atlas"></label>
+    <label>Instructions<textarea name="instructions" required maxlength="2048" placeholder="Describe the agent’s role, responsibilities and working style."></textarea></label>
+    <div class="columns2">
+      <label>Provider ID<input name="provider" maxlength="128" placeholder="Server default"></label>
+      <label>Model<input name="model" required maxlength="256" value="default"></label>
+    </div>
+    {{ if .BrainSetupDiscovery }}
+    <label class="check"><input type="checkbox" name="discovery" checked> Learn in the background</label>
+    <p class="muted">Discovery reviews experience between conversations. It can make up to 24 additional model requests per hour. Provider charges may apply. You can pause it or change the limit later.</p>
+    {{ end }}
+    <details>
+      <summary>Advanced memory settings</summary>
+      <div class="columns2">
+        <label>Recent turns per conversation<input name="historyLimit" required type="number" min="0" max="2147483647" value="6"></label>
+        <label>Memories per message<input name="recallLimit" required type="number" min="0" max="8" value="3"></label>
+      </div>
+      <p class="muted">The model can receive matching operator memories from other conversations. Set memories to zero to stop recall.</p>
+    </details>
+    {{ template "brain-profile" . }}
+    <button class="primary" disabled>Set up brain</button>
+  </form>
+  {{ else }}
+  {{ if .OperatorMemory }}{{ template "memory" . }}{{ end }}
+  <div class="split">
+    <aside class="panelbox">
+      <h2>Conversations</h2>
+      <a href="{{ .Base }}/brain?new=1" class="primary">New conversation</a>
+      <nav aria-label="Recent conversations">
+      {{ range .Detail.conversations }}
+        <a class="listrow" href="{{ $.Base }}/brain?id={{ .conversationId }}" {{ if eq .conversationId $.Heading }}aria-current="page"{{ end }}>{{ .title }}</a>
+      {{ end }}
+      </nav>
+    </aside>
+    <div class="panelbox">
+      <div class="tools">
+        <h2>{{ .Detail.identity }}</h2>
+        {{ if .OperatorMemory }}<button disabled data-session-dialog="memory" aria-haspopup="dialog">Operator memory</button>{{ end }}
+      </div>
+      {{ if not .Detail.enabled }}<p class="alert">The brain is disabled. Open recovery controls to resume.</p>{{ end }}
+      <details>
+        <summary>Workflow and recovery · {{ .Detail.workflow }}</summary>
+        <p class="literal">{{ .Detail.instructions }}</p>
+        <p>Setup · {{ or .Detail.provider "Server default" }} / {{ .Detail.model }} · {{ .Detail.historyLimit }} recent turns · {{ .Detail.recallLimit }} memories</p>
+        <p>Active version · <code>{{ .Detail.version }}</code></p>
+        {{ if .Environments }}
+        <form id="brain-profile" method="post">
+          {{ template "brain-profile" . }}
+          <button disabled>Apply profile</button>
+        </form>
+        {{ end }}
+        <p>Failures · {{ .Detail.failures }}</p>
+        <div class="tools">
+          {{ if .Detail.enabled }}<button data-action="disable">Disable brain</button>
+          {{ else }}<button data-action="current">Resume current</button>{{ end }}
+          {{ if .Detail.previousVersion }}<button data-action="previous" title="{{ .Detail.previousVersion }}">Restore previous</button>{{ end }}
+          <button data-action="default" title="{{ .Detail.defaultVersion }}">Restore default</button>
+        </div>
+        {{ if .Author }}
+        <a href="{{ .Base }}/workflows?id={{ .Detail.workflow }}">Open workflow designer</a>
+        {{ if .BrainCallables }}
+        <form id="brain-template" method="post">
+          <p>Install missing cognitive workflows and preview the coordinator in a separate draft. The active brain keeps its current version.</p>
+          <label>New workflow ID<input name="id" required maxlength="64" value="my-brain"></label>
+          <button disabled>Create callable brain draft</button>
+        </form>
+        {{ end }}
+        <form id="brain-activate" method="post">
+          <label>Published workflow ID<input name="workflow" required maxlength="64" value="{{ .Detail.workflow }}"></label>
+          <button disabled>Review published version</button>
+        </form>
+        {{ end }}
+      </details>
+      {{ if .BrainDiscovery }}{{ template "discovery" . }}{{ end }}
+      {{ template "brain-operator" . }}
+      <div id="brain-history" aria-live="polite" aria-label="Conversation history" role="log"></div>
+      {{ if .Detail.enabled }}
+      <form id="brain-send" method="post">
+        <label>Message<textarea name="text" required maxlength="8192" rows="3"></textarea></label>
+        <div class="tools">
+          <label><input type="checkbox" name="remember"> Remember this message across conversations</label>
+          <button class="primary" disabled>Send</button>
+        </div>
+      </form>
+      {{ end }}
+    </div>
+  </div>
+  {{ end }}
+</section>
+{{ end }}
+
+{{ define "brain-profile" }}
+{{ if .Environments }}
+  {{ $selected := or .Detail.profile "none" }}
+  {{ if not .Detail.configured }}
+    {{ range .Environments }}
+      {{ if and (eq .profile "host") .available }}{{ $selected = "host" }}{{ end }}
+    {{ end }}
+  {{ end }}
+  <label for="profile">Execution profile</label>
+  <select id="profile" name="profile" required aria-describedby="brain-profile-details">
+    {{ range .Environments }}
+    <option value="{{ .profile }}" {{ if eq .profile $selected }}selected{{ end }} {{ if not .available }}disabled{{ end }}>
+      {{ if eq .profile "none" }}No environment{{ else if eq .profile "host" }}Host{{ else }}Sandbox{{ end }}
+    </option>
+    {{ end }}
+  </select>
+  <div id="brain-profile-details" aria-live="polite">
+    {{ range .Environments }}
+      {{ if not .available }}<p class="muted">{{ if eq .profile "host" }}Host{{ else }}Sandbox{{ end }} unavailable · {{ .reason }}</p>
+      {{ else }}
+      <div data-profile="{{ .profile }}" {{ if ne .profile $selected }}hidden{{ end }}>
+        {{ if eq .profile "none" }}
+          <p>No Shell or direct file access. Reasoning, memory and authorised workflows remain available.</p>
+        {{ else }}
+          {{ if eq .profile "host" }}
+            <p>Commands have the account’s full access. A shared account can expose service data and credentials.</p>
+          {{ else }}
+            <p>MXC isolates a persistent private home and workspace.</p>
+          {{ end }}
+          <p>Account · {{ .account }}<br>Directory · <code>{{ .directory }}</code><br>Network · {{ .network }}</p>
+          <p>Tools · {{ range .tools }}<code>{{ . }}</code> {{ end }}</p>
+          {{ if .reason }}<p>{{ .reason }}</p>{{ end }}
+        {{ end }}
+      </div>
+      {{ end }}
+    {{ end }}
+  </div>
+{{ end }}
+{{ end }}
+
+{{ define "brain-operator" }}
+<details id="brain-contexts">
+  <summary>Working contexts</summary>
+  <p role="status"></p>
+  <form data-focus method="post" hidden>
+    <div class="tools">
+      <div><label for="brain-context-choice">Context</label><select id="brain-context-choice" name="contextId" required></select></div>
+      <button>Use context</button>
+    </div>
+  </form>
+  <div data-context-list></div>
+  <div class="tools">
+    <button type="button" data-previous hidden>Previous page</button>
+    <button type="button" data-next hidden>Next page</button>
+  </div>
+  <form data-limits method="post" hidden>
+    <div class="tools">
+      <label>Maximum contexts (0 uses bytes only)<input name="contexts" type="number" min="0" max="2147483647" required></label>
+      <label>Maximum detail bytes<input name="detailBytes" type="number" min="4096" max="16777216" required></label>
+      <button>Apply limits</button>
+    </div>
+  </form>
+</details>
+<details id="brain-promises">
+  <summary>Promises</summary>
+  <p role="status"></p>
+  <div data-promise-list></div>
+  <div class="tools">
+    <button type="button" data-previous hidden>Previous page</button>
+    <button type="button" data-next hidden>Next page</button>
+  </div>
+</details>
+<details id="brain-beliefs">
+  <summary>Beliefs</summary>
+  <p role="status"></p>
+  <form method="post">
+    <label>Topic<input name="topic" required maxlength="64" pattern="[!-~]+"></label>
+    <label>Evidence event IDs<input name="events" maxlength="1031" aria-describedby="brain-evidence-help"></label>
+    <p id="brain-evidence-help" class="muted">Enter two to eight distinct event IDs separated by spaces. Find event IDs in conversation history.</p>
+    <div class="tools">
+      <button name="action" value="find" disabled>Find beliefs</button>
+      <button name="action" value="compare" disabled>Compare evidence</button>
+    </div>
+  </form>
+  <div data-belief-list></div>
+  <div class="tools">
+    <button type="button" data-older hidden>Older beliefs</button>
+    <button type="button" data-newer hidden>Newer beliefs</button>
+  </div>
+</details>
+{{ end }}

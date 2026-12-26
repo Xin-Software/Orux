@@ -38,14 +38,16 @@ public sealed partial class RunStore
         string parent,
         string child,
         string root,
-        ChildSession selection)
+        ChildSession selection,
+        string? profile = null)
     {
         string parentSession =
             writer.Scalar("SELECT session FROM runs WHERE id=$0", SessionRun(parent)) as string
             ?? throw new InvalidOperationException("parent_session_required");
         selection = ResolveSelection(parent, selection);
         string? directory = selection.Directory;
-        string? environment = selection.Environment;
+        string? environment = selection.InheritEnvironment
+            ? SelectedEnvironment(parent).Environment : selection.Environment;
         bool readOnly = selection.ReadOnly;
         if (WorkspaceDirectory(parent) is { } inherited)
         {
@@ -63,6 +65,8 @@ public sealed partial class RunStore
                 "SELECT session FROM child_sessions WHERE parent=$0 AND name=$1",
                 parentSession,
                 selection.Name) as string;
+        if (session != null && profile != null)
+            throw new InvalidOperationException("child_environment_mismatch");
         if (session == null)
         {
             session = NewSession(owner, "", null, null, environment).SessionId;
@@ -85,7 +89,11 @@ public sealed partial class RunStore
         )
             throw new InvalidOperationException("child_session_busy");
         writer.Exec("UPDATE runs SET session=$1 WHERE id=$0", child, session);
+        if (profile != null)
+            PinProfile(session, profile);
         checkouts.Request(root, session);
+        if (child == root)
+            return;
         Acquire(root, dispatch: false);
         AcquireContext(child);
     }
@@ -116,10 +124,10 @@ public sealed partial class RunStore
                     ?? throw new ApiError(404, "unknown_child_session");
                 if (
                     writer.Scalar(
-                        """
+                        $$"""
                         SELECT 1 FROM child_sessions WHERE parent=$0 AND closed=0
                         UNION ALL SELECT 1 FROM runs JOIN invocations ON child=id WHERE
-                            session=$0 AND consumed=0
+                            session=$0 AND (consumed=0 OR (child=root AND {{Unfinished}}))
                         UNION ALL SELECT 1 FROM checkouts WHERE holder IS NOT NULL AND
                             resource IN ('session/'||$0,'session/'||$1)
                         """,

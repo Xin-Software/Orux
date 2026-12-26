@@ -59,9 +59,9 @@ offer type-level tests. The current constraints need only project information an
 
 - Keep project references acyclic so projects can build independently in dependency order.
 - Core defines contracts. Keep the host, ASP.NET, Elsa and adapters outside Core.
-- The SQLite ledger implements Core contracts independently of Elsa.
+- The SQLite ledger implements Core contracts independently of the runtime.
   Keep database access in persistence and host integration code.
-- Elsa depends on Core. Tools and AI activities use Core and Elsa contracts.
+- Tools uses Core contracts. AI activities use the native workflow runtime.
   Keep those adapters independent so hosts can compose them separately.
 - Keep inference libraries in the AI module and executable. The base service must work without them.
 - Preserve the public registration methods on `IOruxModule`. New required methods break existing
@@ -70,9 +70,13 @@ offer type-level tests. The current constraints need only project information an
 See [the architecture reference](docs/architecture.md) for the design.
 
 The Roslyn rule `ORUX007` checks resolved process calls, MXC access, receipt settlement and workflow entry points.
-Only offline storage inspection and the interactive configuration editor start host processes.
+Offline storage inspection and the interactive configuration editor can start host processes.
+BrainHost.Execute may start the fixed Linux brain launcher under the designated non-root account.
+MxcProvider alone can submit commands to BrainDispatch. BrainCommands can request the fixed prerequisite probe.
+Another exception is `GitHubAuthentication.Read` for Shell environments that enable GitHub authentication.
+It can run only `gh auth token --hostname github.com` with fixed arguments.
 Only governed tool dispatch can submit process requests. Host routes admit root runs.
-Native containment tests inspect the backend directly. Ledger tests and Elsa probes exercise admission and scheduling directly.
+Native containment tests inspect the backend directly. Ledger tests and workflow probes exercise admission and scheduling directly.
 These checks cover repository C# code. Review reflection, native calls and third-party extensions separately.
 
 ## Exceptions and review
@@ -84,9 +88,13 @@ These checks cover repository C# code. Review reflection, native calls and third
   This replaces the unconditional default requirement (ORUX003). ORUX006 no longer mandates patterns.
 - The pinned Agent Framework marks two required settings experimental. Each assignment immediately
   restores MAAI001.
-  - `src/Orux.AI.Module/ModelRequest.cs` enables local functions alongside externally handled calls
+  - `src/Orux.AI/Module/ModelRequest.cs` enables local functions alongside externally handled calls
     through `EnableInvocableFunctionBypassing`.
   - `tests/qualification/HarnessReview/Program.cs` sets `DisableCompaction` to compare full histories.
+
+- The pinned OpenAI SDK marks its Responses interface experimental. Restore OPENAI001 immediately
+  after client creation in `InferenceProviders.cs` and after each of the two SDK operations in
+  `StatelessResponses.cs` that disable storage and inspect the response.
 
 Lint checks line widths before starting the .NET SDK.
 It restores centrally pinned packages and checks formatting across solution and standalone projects.

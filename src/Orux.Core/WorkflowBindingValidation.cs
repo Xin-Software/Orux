@@ -58,7 +58,7 @@ internal sealed class WorkflowBindingValidation(
             throw new InvalidDataException(
                 "Return without an application outcome requires a guaranteed " +
                 "operational continuation and no value binding.");
-        if (graph.UsesExplicitScheduling && row.Routes.Any(r => r.Id == "failed"))
+        if (row.Routes.Any(r => r.Id == "failed"))
             throw new InvalidDataException(
                 "Use an operational continuation and explicit recovery input " +
                 "instead of historical failed routes.");

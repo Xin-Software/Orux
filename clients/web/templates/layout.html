@@ -33,6 +33,7 @@
           >
           <nav aria-label="Workspace">
             {{ if .ID }}
+              {{ if .Brain }}<a href="{{ .Base }}/brain" {{ if eq .Area "Brain" }}aria-current="page"{{ end }}>Brain</a>{{ end }}
               <a
                 href="{{ .Base }}/sessions"
                 {{ if eq .Area "Sessions" }}aria-current="page"{{ end }}
@@ -113,6 +114,12 @@
                 </select></label>
               </form>
             {{ end }}
+            {{ if .OperatorMemory }}
+            <button disabled data-session-dialog="memory" aria-haspopup="dialog"
+              title="Operator memory" aria-label="Operator memory">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18l-7-5-7 5z"/></svg>
+            </button>
+            {{ end }}
             <button disabled data-session-dialog="session-drawer" aria-haspopup="dialog"
               title="Switch session" aria-label="Switch session"
               hx-get="{{ .Base }}/sessions?current={{ .Session.sessionId }}" hx-target="#session-switch-list">
@@ -153,6 +160,8 @@
     {{ else if .Connected }}
       {{ if eq .Area "Workflows" }}
         {{ template "workflows" . }}
+      {{ else if and (eq .Area "Brain") .Detail }}
+        {{ template "brain" . }}
       {{ else if eq .Area "Sessions" }}
         {{ template "sessions" . }}
       {{ else if eq .Area "Executions" }}
@@ -297,7 +306,7 @@
 {{ end }}
 {{ define "workflows" }}
   {{ if .Editor }}
-    <div id="author" data-id="{{ .Heading }}">
+    <div id="author" data-id="{{ .Heading }}" {{ if .BrainProfiles }}data-brain-profiles{{ end }}>
       <p role="status" id="feedback">Loading registered activities…</p>
       <div id="toolbar"></div>
       <div class="studio">

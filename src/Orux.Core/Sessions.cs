@@ -32,7 +32,11 @@ public sealed record EnvironmentAccess(
     string? Workspace,
     bool Write,
     bool PotentiallyModified,
-    string? Subdirectory = null);
+    string? Subdirectory = null)
+{
+    /// <summary>Gets the network policy for the selected environment revision.</summary>
+    public string Network { get; init; } = "none";
+}
 
 /// <summary>Reports checkout ownership and resource generations.</summary>
 public sealed record CheckoutStatus(

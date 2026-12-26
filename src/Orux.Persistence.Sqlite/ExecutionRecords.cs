@@ -21,14 +21,6 @@ public sealed partial class RunStore
         }
     }
 
-    /// <summary>Records the most recent checkpoint observation for a run.</summary>
-    public void CheckpointObserved(string run) => writer.Write(
-        () =>
-        {
-            writer.Changed(run);
-            return writer.Exec("UPDATE runs SET checkpoint_at=$1 WHERE id=$0", run, Now());
-        });
-
     /// <summary>Gets the execution record for a run owned by the caller.</summary>
     public ExecutionRecord Execution(string owner, string id)
     {
@@ -61,9 +53,6 @@ public sealed partial class RunStore
             JsonElement? cancellation = operation is OperationalCancelled cancelled
                 ? JsonSerializer.SerializeToElement(cancelled, JsonSerializerOptions.Web)
                 : null;
-            JsonElement? result = run.TypedResult;
-            if (run.TypedResult.ValueKind == JsonValueKind.Undefined)
-                result = run.Result == null ? null : JsonSerializer.SerializeToElement(run.Result);
             return new(
                 id,
                 run.Workflow,
@@ -75,7 +64,7 @@ public sealed partial class RunStore
                 metadata.Parent,
                 metadata.Visit,
                 run.Outcome,
-                result,
+                run.Result,
                 run.Reason,
                 accounting.UsageForRun(id),
                 resultCase,

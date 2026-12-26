@@ -235,9 +235,6 @@ public interface IExecutionRecords
     /// <summary>Returns result evidence for a tool invocation.</summary>
     ToolValueEvidence ToolEvidence(string owner, string run, string invocation);
 
-    /// <summary>Records that a native checkpoint was observed.</summary>
-    void CheckpointObserved(string run);
-
     /// <summary>Records an activity lifecycle observation.</summary>
     void RecordActivity(
         string run,
@@ -248,7 +245,8 @@ public interface IExecutionRecords
         string? ownerOccurrence = null,
         string? ownerActivity = null,
         string? phase = null,
-        bool authored = true);
+        bool authored = true,
+        string? title = null);
 
     /// <summary>Lists activity occurrences observed in an execution.</summary>
     RecordPage<ActivityOccurrence> Occurrences(
@@ -304,7 +302,34 @@ public sealed record ModelInvocationRecord(
 {
     /// <summary>Gets the constraint that selected the output allowance.</summary>
     public string? OutputLimitSource { get; init; }
+
+    /// <summary>Gets the context selection estimates for this request.</summary>
+    public SectionReport? Sections { get; init; }
+
+    /// <summary>Gets the price version from the optional weekly policy.</summary>
+    public string? PriceVersion { get; init; }
+
+    /// <summary>Gets the comparison with a preceding attempt in the same run.</summary>
+    public PromptComparison? PrefixComparison { get; init; }
+
+    /// <summary>Gets reported cache writes where available.</summary>
+    public CacheWrites? CacheWrites { get; init; }
+
+    /// <summary>Gets ordinary input only when the provider distinguishes all categories.</summary>
+    public long? OrdinaryInputTokens => InputTokens - CachedTokens - CacheWrites?.Total;
 }
+
+/// <summary>Compares ordered logical prompt parts before provider rendering.</summary>
+/// <param name="Previous">The preceding attempt identifier.</param>
+/// <param name="FirstChange">The first changed role or boundary.</param>
+/// <param name="CommonBytes">The matching complete parts in UTF-8 JSON bytes.</param>
+public sealed record PromptComparison(string Previous, string FirstChange, long CommonBytes);
+
+/// <summary>Counts cache writes, including an optional lifetime breakdown.</summary>
+/// <param name="Total">All written input tokens.</param>
+/// <param name="Short">Tokens written for thirty minutes.</param>
+/// <param name="Extended">Tokens written for twelve hours.</param>
+public sealed record CacheWrites(long Total, long? Short, long? Extended);
 
 /// <summary>Records an observed tool invocation and its settlement state.</summary>
 /// <param name="Id">The record identifier.</param>

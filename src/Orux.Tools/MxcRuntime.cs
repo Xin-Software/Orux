@@ -11,7 +11,8 @@ internal sealed record LaunchPaths(
     Dictionary<string, string> Shared,
     string Mode,
     int Seconds,
-    Mount[] Programs)
+    Mount[] Programs,
+    string Network)
 {
     internal string WorkingDirectory => Workspace ?? Home!.Path;
 }
@@ -33,6 +34,7 @@ internal static class MxcRuntime
         foreach (
             string file in Directory
                 .GetFiles(Path.GetDirectoryName(Script)!, "*.py", SearchOption.AllDirectories)
+                .Append(Path.Combine(Library, "cli", "orux"))
                 .Order(StringComparer.Ordinal)
         )
         {
@@ -86,14 +88,45 @@ internal static class MxcRuntime
             (write && mode == "write" ? fs.ReadwritePaths : fs.ReadonlyPaths).Add(path);
     }
 
-    internal static ContainerRequest Request(LaunchPaths? paths)
+    private static void ProtectHost(FilesystemPolicy fs, bool outbound)
+    {
+        // MXC must own the resolver and its symlink chain to forward loopback DNS.
+        // Mask individual files for online tools. Offline tools need no host configuration.
+        string[] denied = outbound
+            ? [
+                "/etc/passwd", "/etc/group", "/etc/shadow", "/etc/gshadow",
+                "/etc/passwd-", "/etc/group-", "/etc/shadow-", "/etc/gshadow-",
+                "/etc/default", "/etc/sysconfig", "/etc/krb5.keytab", "/etc/letsencrypt",
+                "/etc/environment", "/etc/ssh", "/etc/sudoers", "/etc/sudoers.d",
+                "/etc/ssl/private", "/etc/pki/tls/private", "/etc/wireguard",
+                "/etc/NetworkManager/system-connections",
+                "/etc/credstore", "/etc/credstore.encrypted", "/etc/orux",
+            ]
+            : ["/etc", "/run", "/var", "/usr/local"];
+        foreach (string path in denied.Where(Path.Exists))
+            fs.DeniedPaths.Add(path);
+    }
+
+    internal static ContainerRequest Request(LaunchPaths? paths, bool brain = false)
     {
         string script = paths == null ? Path.Combine(Library, "probe.py") : Script;
+        if (brain)
+            script = Path.Combine(Library, "brain_host.py");
         var fs = new FilesystemPolicy();
         fs.ReadonlyPaths.Add(Library);
         if (paths != null)
             Grant(fs, paths);
         Dictionary<string, string> environment = [];
+        NetworkPolicy network = new();
+        if (paths?.Network == "outbound")
+        {
+            if (!OperatingSystem.IsLinux())
+                throw new SandboxFailure("network_unsupported");
+            network = new NetworkPolicy
+            {
+                Egress = new NetworkEgressPolicy { Default = NetworkAction.Allow },
+            };
+        }
         if (Windows)
         {
             fs.ReadonlyPaths.Add(Path.GetDirectoryName(Python)!);
@@ -101,13 +134,7 @@ internal static class MxcRuntime
                 Environment.SpecialFolder.Windows);
         }
         else
-        {
-            foreach (
-                string path in new[] { "/etc", "/run", "/var", "/usr/local" }
-                    .Where(Directory.Exists)
-            )
-                fs.DeniedPaths.Add(path);
-        }
+            ProtectHost(fs, paths?.Network == "outbound");
         return new($"\"{Python}\" -ISB \"{script}\"")
         {
             Containment = Windows
@@ -116,7 +143,7 @@ internal static class MxcRuntime
             WorkingDirectory = paths?.WorkingDirectory ?? Library,
             TimeoutMs = checked((uint)(paths?.Seconds ?? 30) * 1000),
             Filesystem = fs,
-            Network = new NetworkPolicy(),
+            Network = network,
             Environment = environment,
             InheritDefaultEnvironment = false,
         };

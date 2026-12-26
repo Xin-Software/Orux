@@ -1,0 +1,75 @@
+ƒx@1f47c96a37d2b995b1f6532001d470f6a718f131a1cd85f3a529fa69c6a8801ax$97182889-ead7-438d-a4c9-d1b9ce3d3edfx!concept:engineering/qualificationgConcepty&Qualification verifies implementation boundaries and recovery behavior rather than substituting benchmarks for correctness tests.
+
+## Required coverage
+
+- Clean Debug and Release builds with exact direct NuGet versions from `Directory.Packages.props`.
+- Run `python3 scripts/lint.py` to check that all projects resolve each NuGet package to one version.
+- .NET unit tests and release-configuration probes.
+- Fresh Elsa SQLite persistence across multiple processes.
+- Human bookmark and background bookmark resume after restart and hard termination.
+- Native variables, loop scopes, strict joins and operational values.
+- Managed and Custom Agent/Inference provider behavior.
+- Independent session checkout, child delegation, atomic publication and recovery after a crash.
+- Context, value, inference and tool capacity limits, including reservation settlement.
+- Tool approval, process isolation, workspace authority and network restrictions.
+- Callable invocation, cancellation, nested children and consumed-result crash boundaries.
+- Public API, web client and independent module authoring.
+- Linux x64 and ARM64 package assembly and installer smoke tests.
+
+The canonical entry point is `scripts/qualify.sh`. Linux CI sets `ORUX_NATIVE_SHELL_TEST=1` and runs `.github/scripts/qualify-environments.sh` separately. Windows CI checks native MXC availability and verifies that unavailable isolation prevents execution.
+
+Run `orux/check.sh` for the standalone Python package. It checks the installed API with Ruff, Pyright and pytest.
+Orux.Tools links the same sources into the read-only MXC runtime. Keep typed workspace dispatch with the launcher.
+Use tests/environments.py to verify offline help, signatures and operations through Shell.
+
+Manual and Monday jobs reuse the packaged hosts from the same build.
+Run `./scripts/qualify.sh native` on a native ARM64 runner for bookmark recovery and actual MXC execution.
+Run `./scripts/qualify.sh operational` on Linux x64 for resource exhaustion, settlement, performance and sustained workloads.
+Read the operational qualification section of docs/development.md for budgets and platform limits.
+
+Framework-only and isolated boundary probes remain under `tests/qualification/`.
+
+Historical qualification ledgers and raw measurements are not maintained here. Failed or resolved findings must be represented in current architecture documentation or GitHub issues.
+
+Run python3 tests/brain_profiles.py --require-sandbox on Linux to verify both real command backends with scripted inference.
+Run tests/brain_profile_upgrade.py with the previous AI executable to check preservation of operator edits.
+Keep the optional live brain_profile_evaluation.py results separate from deterministic recovery checks.
+
+Use tests/brain_recovery.py for eligible pagination, profile recovery and correlated delegation receipts.
+Use tests/forecast_reviews.py to check admission boundaries and late internal prediction reviews.
+Run tests/learning_loop.py with real commands and scripted providers on Linux.
+Compare later first attempts against a clean installation after retiring contexts and restarting the host.
+Keep live judgement scores separate. A recalled document does not establish that the model used its lesson.
+Verify packaged Host execution separately with tests/brain_host_accounts.sh under rootless Podman.
+
+## Callable brain checks
+
+Use tests/callable_brain.py for optional tools, isolation, interrupted installation and replacement without Shell.
+Use tests/personal_learning.py for immediate discoveries, restart, independent comparison and optimistic concurrency.
+Run the brain operator browser with --callable to check designer rebinding.
+Run tests/autonomous.py with --profile host and --profile sandbox for real commands with scripted model decisions.
+Keep tests/learning_loop.py as the sequential mechanism check.
+Use --live only with authorised credentials. Keep synthetic traces private.
+Score retrieval separately from first action, comparison separately from synthesis, and command correction separately from knowledge revision.
+Check the matched clean installation and the first action after retirement, restart and a changed requirement.
+
+## Discovery checks
+
+Run tests/discovery.py for pause, recovery, expiry, grouping, forgetting and internal signals.
+Use tests/explore.py for approved references, concurrent revocation, follow-ups and provenance.
+Use tests/brain_resources.py for request attribution, successive recall results and empty searches across restart.
+Run the brain operator browser with --discovery for explicit adoption and operator controls.
+Use tests/delayed_learning.py with --profile host and --profile sandbox for delayed learning with real commands.
+Separate scripted decisions from authorised paid trials. A foreground write prevents isolation of background learning.
+Require a later model request before crediting a recall result. Use exact source identities for comparison.
+Keep ambiguous attribution visible. Never infer use of a finding from retrieval alone.
+
+## Weekly allowance checks
+
+Run tests/weekly.py for budget waits, interrupted work and pressure diagnostics.
+Use WeeklyAccountingTests for deterministic clock, reservation, rate and reconciliation checks.
+Run tests/execution_pressure.py for real command streams, nested limits and long tool sequences.
+Compare independent, shared and isolated scenarios in tests/delayed_learning.py on each command profile.
+Only the isolated fixture removes foreground learning tools. Separate prior evidence delivery from subsequent application.
+Run live evaluations only with spending approval. Simulator accounting cannot establish provider charges.
+vQualification strategyx2Migrated from engineering/qualification/README.md.fStablex!2026-12-13T23:31:29.4925144+00:00x!2026-12-21T00:03:28.8184976+00:00x@09eb1fdfd0d3587dea020a2ce3ba2bf950227ddad803a850682f1bd6004256f3hguidance„mqualificationgtestinggreleasehrecovery˜ƒxsource:scripts/qualify.shööƒx$source:scripts/qualify-frameworks.shööƒx*source:.github/workflows/qualification.ymlööƒx5source:tests/qualification/ElsaPersistence/Program.csööƒx4source:tests/qualification/ModuleAuthoring/verify.pyööƒxsource:docs/development.mdööƒxsource:Directory.Packages.propsööƒxsource:scripts/quality.pyööƒx source:tests/context_capacity.pyööƒx source:tests/session_contexts.pyööƒx source:tests/session_recovery.pyööƒx.source:.github/scripts/qualify-environments.shööƒxsource:tests/brain_profiles.pyööƒx%source:tests/brain_profile_upgrade.pyööƒx(source:tests/brain_profile_evaluation.pyööƒxsource:tests/brain_recovery.pyööƒx source:tests/forecast_reviews.pyööƒxsource:tests/learning_loop.pyööƒx#source:tests/brain_host_accounts.shööƒx#source:tests/brain_host_accounts.pyööƒxsource:tests/autonomous.pyööƒx!source:tests/personal_learning.pyööƒxsource:tests/callable_brain.pyööƒx2source:clients/web/tests/brain_operator_browser.pyööƒxsource:tests/discovery.pyööƒwsource:tests/explore.pyööƒxsource:tests/brain_resources.pyööƒx source:tests/delayed_learning.pyööƒvsource:tests/weekly.pyööƒx0source:tests/Orux.Tests/WeeklyAccountingTests.csööƒx"source:tests/execution_pressure.pyöö€€

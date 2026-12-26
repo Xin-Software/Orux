@@ -12,6 +12,8 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
 {
     /// <inheritdoc/>
     public abstract Resource Resource { get; }
+    internal virtual string RuntimeRevision => Resource.Revision;
+
     /// <inheritdoc/>
     public abstract ToolDescriptor Descriptor { get; }
     /// <summary>The callable schema used to validate the tool input.</summary>
@@ -29,7 +31,9 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
     }
 
     // Check program-specific constraints before staging an approval.
-    private protected virtual void ValidateArguments(JsonElement arguments) { }
+    private protected virtual void ValidateArguments(JsonElement arguments)
+    {
+    }
 
     /// <inheritdoc/>
     public Task<string> InvokeAsync(
@@ -64,7 +68,9 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
             await slot.WaitAsync(cancellation);
         try
         {
-            string call = ledger.BeginLocalCall(run, Descriptor.Name);
+            string call = Descriptor.Name == BuiltInTools.Shell
+                ? ledger.BeginCommand(run, arguments.GetProperty("command").GetString()!)
+                : ledger.BeginLocalCall(run, Descriptor.Name);
             try
             {
                 if (Descriptor.RequiresApproval)
@@ -124,7 +130,7 @@ public abstract class GovernedTool(ProtectedValues secrets, SemaphoreSlim? slot 
         return evidence;
     }
 
-    private JsonDocument ReadOutput(string result)
+    private protected JsonDocument ReadOutput(string result)
     {
         JsonDocument? document = null;
         try

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Elsa.Features.Services;
 using Orux.Core;
 using Orux.Tools;
 using Orux.Workflows;
@@ -7,9 +6,19 @@ using Orux.Workflows;
 namespace Qualification;
 
 // Test the typed dispatcher and durable approvals without starting an external program.
-internal sealed class ToolFixtures : IOruxModule
+internal sealed class ToolFixtures : IOruxModule, IConfigurableModule
 {
-    public void RegisterActivities(IModule elsa) { }
+    public string Section => "test_tools";
+
+    public IReadOnlyDictionary<string, ModuleSetting> Settings { get; } =
+        new Dictionary<string, ModuleSetting>
+        {
+            ["provider"] = new("ORUX_PROVIDER", "string", "Test model provider", ["fixture"]),
+        };
+
+    public void RegisterActivities(ActivityRegistry registry)
+    {
+    }
 
     public void Configure(
         IServiceCollection services,
@@ -110,8 +119,8 @@ internal sealed class ToolFixtures : IOruxModule
     private static CallValue FieldsOf(object fields) =>
         new(
             "object",
-            JsonSerializer.SerializeToElement(fields)
-                .Deserialize<Dictionary<string, JsonElement>>());
+            JsonSerializer.SerializeToElement(
+                fields).Deserialize<Dictionary<string, JsonElement>>());
 }
 
 file sealed class FixtureTool(

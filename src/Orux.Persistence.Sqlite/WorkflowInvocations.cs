@@ -19,9 +19,14 @@ public sealed partial class RunStore : IWorkflowInvocations
                 consumed INTEGER NOT NULL DEFAULT 0,model_attempt TEXT REFERENCES attempts(id),
                 UNIQUE(parent,visit,call_key));
             CREATE INDEX IF NOT EXISTS invocation_root ON invocations(root);
-            CREATE TEMP VIEW run_tree AS WITH RECURSIVE tree(ancestor,child) AS (
+            -- Delegation starts a lifetime tree but retains the original spending limits.
+            CREATE TEMP VIEW run_lineage AS WITH RECURSIVE tree(ancestor,child) AS (
                 SELECT id,id FROM runs UNION ALL SELECT ancestor,i.child FROM tree JOIN invocations
                 i ON i.parent=tree.child
+            ) SELECT ancestor,child FROM tree;
+            CREATE TEMP VIEW run_tree AS WITH RECURSIVE tree(ancestor,child) AS (
+                SELECT id,id FROM runs UNION ALL SELECT ancestor,i.child FROM tree JOIN invocations
+                i ON i.parent=tree.child AND i.root<>i.child
             ) SELECT ancestor,child FROM tree;
             """);
 
@@ -45,15 +50,23 @@ public sealed partial class RunStore : IWorkflowInvocations
 
     private bool InvocationPolicyCurrent(string run)
     {
-        List<(string Binding, string Revision, string Owner)> bindings = writer.Rows(
-            "SELECT binding,contract,owner FROM run_tree JOIN invocations ON " +
-            "invocations.child=ancestor JOIN runs ON runs.id=ancestor WHERE run_tree.child=$0",
-            r => (Binding: r.GetString(0), Revision: r.GetString(1), Owner: r.GetString(2)),
+        if (!RunGrantCurrent(run))
+            return false;
+        List<(string Binding, string Revision, string Owner, string Parent)> bindings =
+            writer.Rows(
+            "SELECT binding,contract,owner,parent FROM run_lineage JOIN invocations ON " +
+            "invocations.child=ancestor JOIN runs ON runs.id=ancestor WHERE " +
+            "run_lineage.child=$0",
+            r => (
+                Binding: r.GetString(0),
+                Revision: r.GetString(1),
+                Owner: r.GetString(2),
+                Parent: r.GetString(3)),
             run);
         return bindings.All(
             b =>
             Catalog.TryCallable(b.Binding, out CallableWorkflow? target)
-            && Catalog.Available(target)
+            && CallableAvailable(b.Parent, target)
             && b.Revision == target.Revision
             && Catalog.Permits(b.Owner, "workflow/" + target.Name));
     }
@@ -78,7 +91,27 @@ public sealed partial class RunStore : IWorkflowInvocations
         string visit,
         string bookmark,
         IReadOnlyList<WorkflowCall> calls,
-        bool tools = false) =>
+        bool tools = false)
+    {
+        try
+        {
+            return AdmitCalls(parent, visit, bookmark, calls, tools, null);
+        }
+        catch (InvalidOperationException ex) when (ex.Message is "tool_limit" or "invocation_limit")
+        {
+            // The failed admission transaction has rolled back all proposed child effects.
+            accounting.SetReason(parent, ex.Message);
+            throw;
+        }
+    }
+
+    private IReadOnlyList<Invocation> AdmitCalls(
+        string parent,
+        string visit,
+        string bookmark,
+        IReadOnlyList<WorkflowCall> calls,
+        bool tools,
+        TaskPermit? permit) =>
         writer.Write(
             () =>
         {
@@ -107,7 +140,7 @@ public sealed partial class RunStore : IWorkflowInvocations
                 CallableWorkflow target = ValidateCall(parent, call);
                 if (ExistingCall(parent, visit, bookmark, call, target))
                     continue;
-                CheckCallLimits(parent, root, depth, tools);
+                CheckCallLimits(parent, writer.BudgetRoot(parent), depth, tools);
                 Run child = InsertRun(
                     owner,
                     new(
@@ -135,6 +168,10 @@ public sealed partial class RunStore : IWorkflowInvocations
                     tools,
                     System.Diagnostics.Activity.Current?.SpanId.ToString());
                 (string Run, string Block, string Visit)? block = Catalog.CurrentBlock.Value;
+                writer.Exec(
+                    "INSERT INTO grant_runs SELECT $0,grant_id FROM grant_runs WHERE run=$1",
+                    child.RunId,
+                    parent);
                 IEnumerable<string[]> inherited = new[]
                 {
                     Scope(parent, ""),
@@ -145,7 +182,7 @@ public sealed partial class RunStore : IWorkflowInvocations
                     child.RunId,
                     "",
                     inherited.Aggregate(target.Grants.AsEnumerable(), (a, b) => a.Intersect(b)));
-                AssignChildContext(owner, parent, child, root, call, tools, block);
+                AssignChildContext(owner, parent, child, root, call, tools, block, permit);
                 WriteResolution(
                     parent,
                     new("workflow", target.Name, 1, target.Revision, target.Description));
@@ -163,22 +200,20 @@ public sealed partial class RunStore : IWorkflowInvocations
         writer.Scalar(
         """
         SELECT COALESCE(sum(activations),0) FROM activity_charges WHERE run IN
-        (SELECT child FROM run_tree WHERE ancestor=COALESCE((SELECT root FROM invocations WHERE
-        child=$0),$0))
+        (SELECT child FROM run_lineage WHERE ancestor=$0)
         """,
-        run));
+        writer.BudgetRoot(run)));
 
     // Receipts are charged at admission, including failed/cancelled operations. Deterministic
     // child calls do not consume the model-tool budget. All callers hold writer's transaction.
     private long TreeToolAdmissions(string run) => Convert.ToInt64(
         writer.Scalar(
         """
-        WITH tree AS (SELECT child FROM run_tree WHERE ancestor=COALESCE((SELECT root FROM
-        invocations WHERE child=$0),$0))
+        WITH tree AS (SELECT child FROM run_lineage WHERE ancestor=$0)
         SELECT (SELECT count(*) FROM local_calls WHERE run IN tree) +
                (SELECT count(*) FROM invocations WHERE tool=1 AND parent IN tree)
         """,
-        run));
+        writer.BudgetRoot(run)));
 
     private const string InvocationQuery = """
         SELECT parent,root,child,visit,call_key,binding,state,result,
@@ -295,7 +330,7 @@ public sealed partial class RunStore : IWorkflowInvocations
             return Waiting(parent, visit)
                 && writer.Scalar(
                     "SELECT 1 FROM invocations JOIN runs ON id=child WHERE parent=$0 AND " +
-                    $"visit=$1 AND consumed=0 AND state NOT IN ({Terminal})",
+                    $"visit=$1 AND child<>root AND consumed=0 AND state NOT IN ({Terminal})",
                     parent,
                     visit) == null;
     }
@@ -322,8 +357,55 @@ public sealed partial class RunStore : IWorkflowInvocations
                 "UPDATE invocations SET consumed=1 WHERE parent=$0 AND visit=$1 AND consumed=0",
                 parent,
                 visit);
-            return ReconcileCalls(parent, visit, receipts);
+            List<Invocation> settled = ReconcileCalls(
+                parent,
+                visit,
+                receipts.Where(r => r.Child != r.Root).ToList());
+            return receipts.Select(
+                r => r.Child == r.Root ? AdmissionReceipt(r)
+                    : settled.Single(s => s.Child == r.Child)).ToList();
         });
+
+    private static object AcceptedTask(
+        string runId,
+        string parent,
+        string sessionId,
+        string? parentSessionId,
+        string version) => new
+        {
+            status = "accepted",
+            runId,
+            sessionId,
+            parent,
+            parentSessionId,
+            version,
+            correlationId = runId,
+        };
+
+    private Invocation AdmissionReceipt(Invocation receipt)
+    {
+        string output = writer.Rows(
+            """
+            SELECT c.session,p.session,c.version FROM runs c JOIN runs p ON p.id=$1 WHERE c.id=$0
+            """,
+            r => JsonSerializer.Serialize(
+                AcceptedTask(
+                    receipt.Child,
+                    receipt.Parent,
+                    r.GetString(0),
+                    Text(r, 1),
+                    r.GetString(2))),
+            receipt.Child,
+            receipt.Parent).Single();
+        return receipt with
+        {
+            State = "completed",
+            Output = output,
+            Outcome = null,
+            Operational = null,
+            InvalidOutput = false,
+        };
+    }
 
     private void ArmCalls(string run, IEnumerable<string> visits)
     {
@@ -351,7 +433,8 @@ public sealed partial class RunStore : IWorkflowInvocations
             return writer.Scalar(
                 "SELECT 1 FROM invocations origin JOIN run_tree tree ON " +
                 "tree.ancestor=origin.child JOIN runs ON runs.id=tree.child WHERE " +
-                $"origin.parent=$0 AND origin.visit=$1 AND (runs.state NOT IN ({Terminal}) OR " +
+                $"origin.root<>origin.child AND origin.parent=$0 AND origin.visit=$1 " +
+                $"AND (runs.state NOT IN ({Terminal}) OR " +
                 "runs.state IN ('uncertain','interrupted'))",
                 parent,
                 visit) != null;
@@ -383,12 +466,15 @@ public sealed partial class RunStore : IWorkflowInvocations
         if (
             depth > Catalog.CallLimits.Depth
             || Convert.ToInt32(
-                writer.Scalar("SELECT count(*) FROM invocations WHERE root=$0", root))
-                    >= Catalog.CallLimits.Total
+                writer.Scalar(
+                    "SELECT count(*) FROM invocations WHERE parent IN " +
+                    "(SELECT child FROM run_lineage WHERE ancestor=$0)",
+                    root)) >= Catalog.CallLimits.Total
             || Convert.ToInt32(
                 writer.Scalar(
                     "SELECT count(*) FROM invocations JOIN runs ON child=id WHERE " +
-                    $"root=$0 AND state NOT IN ({Terminal})",
+                    $"parent IN (SELECT child FROM run_lineage WHERE ancestor=$0) " +
+                    $"AND state NOT IN ({Terminal})",
                     root)) >= Catalog.CallLimits.Outstanding
             || RunCapacityReached()
         )
@@ -415,7 +501,7 @@ public sealed partial class RunStore : IWorkflowInvocations
             string.IsNullOrEmpty(call.Key)
             || call.Key.Length > 256
             || !Catalog.TryCallable(call.Binding, out CallableWorkflow? target)
-            || !Catalog.Available(target)
+            || !CallableAvailable(parent, target)
         )
             throw new InvalidOperationException("callable_unavailable");
         DemandResource(parent, "workflow", target.Name);
@@ -469,25 +555,34 @@ public sealed partial class RunStore : IWorkflowInvocations
         string root,
         WorkflowCall call,
         bool tools,
-        (string Run, string Block, string Visit)? block)
+        (string Run, string Block, string Visit)? block,
+        TaskPermit? permit)
     {
-        ChildSession? selection =
+        if (permit != null)
+        {
+            StartTask(parent, child.RunId, permit);
+            QueueObjective(child);
+            BindForecast(parent, call.Key, child.RunId, permit.CommandCall);
+            return;
+        }
+        WorkflowRow? row =
             block?.Run == parent
                 ? Catalog
                     .DesignFor(BlockVersion(parent))
                     ?.Rows.Single(r => r.Id == block.Value.Block)
-                    .ChildSessions?.GetValueOrDefault(call.Binding)
                 : null;
-        if (call.Delegation is { } metadata)
+        ChildSession? selection = row?.ChildSessions?.GetValueOrDefault(call.Binding);
+        bool independent = row?.Kind == "Delegate workflow" || selection?.Delegate == true;
+        if (independent)
         {
-            if (!tools || selection == null)
-                throw new InvalidDataException("unexpected_delegation");
-            Catalog.Secrets.Reject(metadata.GetRawText());
-            writer.Exec(
-                "INSERT INTO block_values VALUES($0,'call.delegation',$1)",
-                child.RunId,
-                metadata.GetRawText());
+            BindForecast(parent, null, child.RunId);
+            SubscribeInitiator(parent, child.RunId);
+            root = child.RunId;
+            writer.Exec("UPDATE invocations SET root=child,armed=1 WHERE child=$0", root);
+            QueueObjective(child);
+            writer.AfterCommit(Wake);
         }
+        SaveSelection(child.RunId, call, tools && selection != null);
         if (selection != null)
             DelegateSession(
                 owner,
@@ -495,10 +590,30 @@ public sealed partial class RunStore : IWorkflowInvocations
                 child.RunId,
                 root,
                 selection.Resolve(call.Delegation));
+        else if (independent)
+        {
+            string session = NewSession(owner, "", null, null, null).SessionId;
+            writer.Exec("UPDATE runs SET session=$1 WHERE id=$0", root, session);
+            checkouts.Request(root, session);
+        }
         else if (writer.Scalar("SELECT 1 FROM contexts WHERE id=$0", parent) != null)
         {
             Derive(child.RunId, ContextId(parent));
             Declare(child.RunId);
+        }
+    }
+
+    private void SaveSelection(string child, WorkflowCall call, bool expected)
+    {
+        if (call.Delegation is { } metadata)
+        {
+            if (!expected)
+                throw new InvalidDataException("unexpected_delegation");
+            Catalog.Secrets.Reject(metadata.GetRawText());
+            writer.Exec(
+                "INSERT INTO block_values VALUES($0,'call.delegation',$1)",
+                child,
+                metadata.GetRawText());
         }
     }
 

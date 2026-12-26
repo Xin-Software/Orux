@@ -9,6 +9,14 @@
 
 ## Use the workspace
 
+- [Share a weekly inference allowance](weekly.md) and inspect the [limits catalogue](limits.md).
+
+- [Configure Discovery](discovery.md) to investigate experiences and consult approved sources between conversations.
+- [Edit the brain workflow](brain.md) to change attention, recall, reflection and learning.
+- [Set up the brain](operations.md#set-up-the-brain) to recall preferences across conversations.
+- [Track commitments](commitments.md) to review predictions and deliver follow-ups.
+- [Review proposed beliefs](learning.md) from related experiences.
+
 - [Work with sessions and requests](operations.md) to find previous work, answer a request or see what happened in an execution.
 - [Build and edit workflows](workflows.md) to connect activities, test a draft and publish a revision.
 - [Check which activity supplies a result](workflows.md#check-which-value-a-workflow-returns) in Default and Advanced modes.
@@ -19,8 +27,12 @@
 
 ## Manage or integrate Orux
 
+- [Limit integration access](grants.md) with expiring tokens.
+- [Store and retrieve documents](documents.md) with versioned schemas.
+
 - [Administer a Linux installation](administration.md) for shared servers, provider credentials, updates, backups and recovery.
 - [Troubleshoot Orux](troubleshooting.md) when you cannot connect, publish or complete an execution.
 - [Workflow data reference](typed-workflows.md) for supported types, bindings and outcomes.
 - [API reference](api.md) for applications that connect to Orux.
+- [Brain research log](brain-research.md) covers experiments, results and open questions.
 - [Developer guide](development.md), [engineering architecture](architecture.md) and [Orux release notes](releases/README.md).

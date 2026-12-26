@@ -9,24 +9,23 @@ if (args is ["--session-crash", var point])
     modules = [new SessionCrash(point)];
 if (args.Contains("--ai"))
     modules.Add(new Orux.AI.AiModule());
-if (args.Contains("--completion-probe"))
-    modules.Add(new CompletionProbe());
-if (args.Contains("--fail-native-save"))
-    modules.Add(new PersistenceFailure());
-if (args.Contains("--history-probe"))
-    modules.Add(new HistoryProbe());
-if (args.Contains("--persistence-probe"))
-    modules.Add(new PersistenceProbe(args));
 await HostApplication.RunAsync(args.FirstOrDefault() == "--admin" ? args : [], modules: modules);
 
 static List<IOruxModule> SelectModules(string[] args)
 {
-    if (args.Contains("--pause-background-completion"))
-        return [new ManifestModule(false, false, false), new BackgroundResumeGate()];
+    if (args.Contains("--fail-native-save") || args.Contains("--pause-background-completion"))
+        return
+        [
+            new ManifestModule(false, false, false),
+            new CheckpointProbe(args.Contains("--fail-native-save"))
+        ];
     if (args.Contains("--crash-background-receipt"))
-        return [new ManifestModule(false, false, false), new BackgroundReceiptCrash()];
+        return [new ManifestModule(false, false, false), new SessionCrash("after-receipt")];
     if (args.Contains("--crash-delivery"))
-        return [new DeliveryCrash()];
+        return [new SessionCrash("after-delivery")];
+    if (args.Any(
+        a => a.EndsWith("-probe") || a.StartsWith("--crash-")))
+        throw new NotSupportedException("This probe targets the retired engine.");
     if (args.Contains("--omit"))
         return [];
     return

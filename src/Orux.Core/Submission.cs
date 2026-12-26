@@ -18,13 +18,24 @@ public sealed record Submission(
     string? SessionId,
     string Fingerprint)
 {
+    internal string? GrantId { get; init; }
+    internal string? BrainEvent { get; init; }
+
     /// <summary>Validates the request and resolves its workflow and revision.</summary>
     public static Submission Parse(
         JsonElement data,
         string? key,
         string? fallback,
         IRunAdmission db,
-        string owner)
+        string owner) => ParseForGrant(data, key, db, owner, null, fallback);
+
+    internal static Submission ParseForGrant(
+        JsonElement data,
+        string? key,
+        IRunAdmission db,
+        string owner,
+        string? grantId,
+        string? fallback = null)
     {
         Fields.Object(data, "workflow", "workflowVersion", "input", "idempotencyKey", "sessionId");
         string? sessionId = Fields.Text(data, "sessionId", 64);
@@ -37,6 +48,8 @@ public sealed record Submission(
         if (key != null && bodyKey != null && key != bodyKey)
             throw new ApiError(422, "inconsistent_key");
         string stableKey = Fields.Key(key ?? bodyKey);
+        if (grantId != null)
+            stableKey = grantId + " " + stableKey;
         string fingerprint = (typed ? "json-" : "") + Convert.ToHexString(
             SHA256.HashData(
                 JsonSerializer.SerializeToUtf8Bytes(
@@ -48,7 +61,8 @@ public sealed record Submission(
                 prompt,
                 stableKey,
                 sessionId,
-                fingerprint);
+                fingerprint)
+            { GrantId = grantId };
         RunSession? session = sessionId == null ? null : db.Session(owner, sessionId);
         (string workflow, string version) = Resolve(
             requestedWorkflow,
@@ -62,7 +76,10 @@ public sealed record Submission(
             throw new ApiError(422, "prompt_required");
         if (requestedVersion != null && requestedVersion != version)
             throw new ApiError(422, "unknown_version");
-        return new(workflow, version, prompt, stableKey, sessionId, fingerprint);
+        return new(workflow, version, prompt, stableKey, sessionId, fingerprint)
+        {
+            GrantId = grantId,
+        };
     }
 
     private static (string?, bool, JsonElement) ReadInput(JsonElement data)

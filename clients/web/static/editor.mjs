@@ -107,6 +107,46 @@ function field(
   };
   return n;
 }
+function sectionFields(panel, manager, changed, inspect) {
+  const area = el("details");
+  area.append(el("summary", "Input sections"));
+  panel.append(area);
+  field(area, "Use section preferences", !!manager.sections, enabled => {
+    if (enabled) manager.sections = {};
+    else delete manager.sections;
+    changed();
+    inspect();
+  }, {type: "checkbox"});
+  const policy = manager.sections;
+  if (!policy) return;
+  area.append(el("p", "The supplied pass-through manager uses these preferences. Leave both sizes blank to inherit the model setting."));
+  for (const [key, title, max] of [
+    ["preferredTokens", "Preferred input tokens", 2147483647],
+    ["preferredPercent", "Preferred window percentage", 100],
+  ]) {
+    field(area, title, policy[key], value => {
+      if (value === "") delete policy[key];
+      else {
+        delete policy.preferredPercent;
+        delete policy.preferredTokens;
+        policy[key] = value;
+      }
+      changed();
+      inspect();
+    }, {type: "number", min: 1, max});
+  }
+  const shares = {conversation: 20, memory: 15, work: 20, execution: 45};
+  area.append(el("p", "Blank shares inherit the model policy. Set all four to total 100%."));
+  for (const key of Object.keys(shares)) {
+    field(area, key + " share (%)", policy.shares?.[key], value => {
+      if (value === "") {
+        if (policy.shares) delete policy.shares[key];
+        if (!Object.keys(policy.shares || {}).length) delete policy.shares;
+      } else (policy.shares ??= {})[key] = value;
+      changed();
+    }, {type: "number", min: 0, max: 100});
+  }
+}
 export function schemaFields(parent, node, redraw, fixedObject = false) {
   const area = el("div", null, { class: "schema-fields" });
   parent.append(area);
@@ -289,7 +329,7 @@ export function canvas(
     );
     if (r.provider && r.model)
       card.append(el("small", r.provider + " / " + r.model));
-    else if (r.kind === "Call workflow" && r.tools?.length)
+    else if (["Call workflow", "Delegate workflow"].includes(r.kind) && r.tools?.length)
       card.append(el("small", r.tools[0].split("@")[0]));
     if (states[r.id])
       card.append(el("span", states[r.id], { class: "node-type" }));
@@ -720,7 +760,7 @@ export async function editor(root, base) {
       select(selected);
     }
   }
-  const typedEditor = () => dataEditor({field, group, button, el, rpc, base, catalog, graph, changed, simple: !advanced});
+  const typedEditor = (simple = !advanced) => dataEditor({field, group, button, el, rpc, base, catalog, graph, changed, simple});
   function types() {
     panel.replaceChildren(el("h2","Workflow and global types"));
     typedEditor().types(panel,types);
@@ -965,12 +1005,58 @@ export async function editor(root, base) {
         }).catch(error=>controls.append(el("p",error.message)));
       }
     }
-    if (typed && d.inputSchema) typedEditor().binding(panel,"Activity input",d.inputSchema,r.value,v=>set("value",v),r,inspect);
+    if (typed && ["Load Text","Load Skill"].includes(r.kind)) {
+      const skill = r.kind === "Load Skill";
+      field(panel, "Source", r.fileSource ? "file" : "direct", source => {
+        if (source === "file") r.fileSource = {};
+        else delete r.fileSource;
+        if (skill) delete r.value;
+        changed();
+        paint();
+        inspect();
+      }, {options:[["Direct","direct"],["From file","file"]]});
+      if (skill && !r.fileSource) {
+        const value = r.value?.value || {};
+        for (const [key, label, max] of [
+          ["name","Skill name",64], ["description","Description",1024], ["instructions","Skill instructions"]
+        ]) {
+          field(panel, label, value[key] || "", text => {
+            value[key] = text;
+            set("value", {kind:"literal", value});
+          }, {type:key === "instructions" ? "long" : "text", max});
+        }
+      } else {
+        const name = r.fileSource ? "File path or pattern" : "Text";
+        typedEditor().binding(panel, name, {type:"string"}, r.value || {kind:"template",value:""},
+          v => set("value",v), r, inspect);
+        if (r.fileSource) {
+          panel.append(el("small", "Paths start in the session working directory. Use ** to search subdirectories."));
+          if (!skill) field(panel, "Separator", r.fileSource.separator ?? "\n\n", v => {
+            r.fileSource.separator = v;
+            changed();
+          }, {type:"long", max:256});
+        }
+      }
+    } else if (typed && r.kind === "Create Context") {
+      const properties = r.value?.kind === "object" ? {...r.value.properties} : {message:r.value};
+      const editor = typedEditor(false);
+      for (const [key, label] of [["message","Message"],["instructions","Instructions"],["skills","Skills"]]) {
+        const schema = key === "skills" ? graph.descriptors.get("Load Skill").outputSchema : {type:"string"};
+        const value = properties[key] || {kind:"reference", source:""};
+        editor.binding(panel, label, schema, value, v => {
+          if (v.kind === "reference" && !v.source) delete properties[key];
+          else properties[key] = v;
+          set("value", {kind:"object", properties});
+        }, r, inspect);
+      }
+    } else if (typed && d.inputSchema)
+      typedEditor().binding(panel,"Activity input",d.inputSchema,r.value,v=>set("value",v),r,inspect);
     if (advanced && typed && fields.includes("model")) {
       const settings = group(panel,"Dynamic inference settings");
       rpc(base,"contracts",{design:graph.document,activity:r.id}).then(contract=>{
         if (!settings.isConnected) return;
         for (const [key,schema] of Object.entries(contract.inferenceSettings || {})) {
+          if (key === "skills" && ["Custom Inference", "Custom Agent"].includes(r.kind)) continue;
           if (r.inferenceSettings?.[key]) {
             settings.append(button("Use configured "+key,()=>{delete r.inferenceSettings[key];changed();inspect();}));
             typedEditor().binding(settings,key,schema,r.inferenceSettings[key],v=>{r.inferenceSettings[key]=v;changed();},r,inspect);
@@ -978,9 +1064,9 @@ export async function editor(root, base) {
         }
       }).catch(error=>settings.append(el("p",error.message)));
     }
-    if (typed && fields.includes("model"))
+    if (typed && fields.includes("model") && !d.inputSchema)
       typedEditor().binding(panel,"Prompt",{type:"string"},r.value,v=>set("value",v),r,inspect);
-    if (typed && ["Call workflow","Loop"].includes(r.kind) && r.tools?.length) {
+    if (typed && ["Call workflow","Delegate workflow","Loop"].includes(r.kind) && r.tools?.length) {
       const input=catalog.callables[r.tools[0]]?.input;
       if (input) typedEditor().binding(panel,"Workflow input",input.contract || input,r.value,v=>set("value",v),r,inspect);
     }
@@ -1039,6 +1125,10 @@ export async function editor(root, base) {
       });
       discover.disabled = !provider;
       panel.append(discover, status);
+      if (["Managed Agent", "Custom Agent"].includes(r.kind))
+        field(panel, "Skill loading", r.skillLoading || "onDemand", v => set("skillLoading", v), {
+          options:[["On demand", "onDemand"], ["Always include", "alwaysInclude"]]
+        });
       const advanced = group(panel, "Inference settings");
       if (catalog.assistantPreviews && !["Custom Inference","Custom Agent"].includes(r.kind))
         field(advanced, "Show live response", r.streamResponse, v => set("streamResponse", v), { type: "checkbox" });
@@ -1098,9 +1188,15 @@ export async function editor(root, base) {
         changed();inspect();
       },{options:[["Use supplied Context unchanged",""],...candidates.map(([key,c])=>[c.name+" · "+c.version.slice(0,8),key])]});
       if (r.contextWorkflow) field(panel,"Context replacement outcome",r.contextWorkflow.outcome,outcome=>{
-        r.contextWorkflow={binding:r.contextWorkflow.binding,outcome};changed();
+        r.contextWorkflow={...r.contextWorkflow,outcome};changed();
       },{options:(catalog.callables[r.contextWorkflow.binding]?.outcomes || []).filter(o=>o.schema?.type==="context").map(o=>[o.label,o.id])});
-      panel.append(el("p","The selected workflow replaces Context before each model request. No implicit history, skills or summaries are added."));
+      if (r.kind === "Custom Agent" && r.contextWorkflow?.binding.startsWith("workflow:manage-context@"))
+        sectionFields(panel, r.contextWorkflow, changed, inspect);
+      panel.append(el("p","The selected workflow replaces Context before each model request. Only skills in the resulting Context reach the model."));
+    }
+    if (["Managed Agent", "Custom Agent"].includes(r.kind) && root.hasAttribute("data-brain-profiles")) {
+      field(panel, "Brain Shell", r.brainShell, (v) => set("brainShell", v), { type: "checkbox" });
+      panel.append(el("p", "Only an authorised brain activation with a command profile can use this Shell."));
     }
     if (fields.includes("memory"))
       field(
@@ -1111,7 +1207,7 @@ export async function editor(root, base) {
         { type: "checkbox" },
       );
     if (fields.includes("tools")) {
-      const callable = ["Call workflow", "Intelligent Dispatch", "Loop"].includes(r.kind);
+      const callable = ["Call workflow", "Delegate workflow", "Intelligent Dispatch", "Loop"].includes(r.kind);
       field(
         panel,
         "Tools and callable revisions",
@@ -1143,13 +1239,20 @@ export async function editor(root, base) {
         if (c) {
           const summary = group(panel, c.name + " · " + c.version.slice(0, 8));
           const child = r.childSessions?.[key];
-          field(summary, "Independent child session", !!child, enabled => {
+          field(summary, r.kind === "Delegate workflow" ? "Named session" : "Independent child session", !!child, enabled => {
             if (enabled) (r.childSessions ||= {})[key] = { name: r.id };
             else delete r.childSessions[key];
             changed();
             inspect();
           }, {type: "checkbox"});
           if (child) {
+            if (["Managed Agent", "Custom Agent"].includes(r.kind))
+              field(summary, "Delegate workflow and return receipt", !!child.delegate, enabled => {
+                child.delegate = enabled; changed();
+              }, {type:"checkbox"});
+            field(summary, "Inherit environment", !!child.inheritEnvironment, enabled => {
+              child.inheritEnvironment = enabled; changed();
+            }, {type:"checkbox"});
             if (["Managed Agent", "Custom Agent", "Intelligent Dispatch"].includes(r.kind)) {
               for (const key of ["name", "directory", "readOnly", "environment"]) {
                 field(summary, "Agent selects " + key, child.select?.includes(key) || false, enabled => {
@@ -1246,7 +1349,7 @@ export async function editor(root, base) {
     }
     if (typed && r.kind === "Loop") {
       const body = catalog.callables?.[r.tools?.[0]];
-      field(panel, "Repeat outcome", r.repeatOutcome || "", value=>{set("repeatOutcome", value);inspect();},
+      field(panel, "Repeat outcome", r.loop?.repeatOutcome || "", value=>{set("loop", {repeatOutcome:value});inspect();},
         {options:[["Select a repeat outcome", ""],...(body?.outcomes || []).map(outcome=>[outcome.label,outcome.id])]});
       panel.append(el("p", "Elsa repeats the pinned body workflow. The repeat outcome supplies the next input. Other outcomes complete the Loop. Body variables and outputs are local to each iteration; carry state explicitly through the repeat value."));
     }

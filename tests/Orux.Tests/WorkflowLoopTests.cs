@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Orux.Core;
+using Orux.Workflows;
 using Xunit;
 
 namespace Orux.Tests;
@@ -67,7 +68,7 @@ public sealed class WorkflowLoopTests
                 Value: new(
                 "reference",
                 Source: "ports.entry.done"),
-                RepeatOutcome: "repeat"),
+                Loop: new("repeat")),
             new(
                 "ret",
                 "Return",
@@ -95,24 +96,18 @@ public sealed class WorkflowLoopTests
             []),
             Scheduling: "explicit");
         Assert.Empty(graph.Check(catalog));
-        JsonNode native = JsonNode.Parse(graph.Native(catalog))!;
-        Assert.Empty(WorkflowDesign.Read(Json(native.ToJsonString()), catalog).Check(catalog));
-        JsonNode loop = native[
-            "root"]![
-            "activities"]!.AsArray().Single(
-            n => (string?)n![
-            "id"] == "loop")!;
-        Assert.Equal("Elsa.While", (string?)loop["iterations"]!["type"]);
-        loop["iterations"]!["condition"]!["expression"]!["type"] = "JavaScript";
-        Assert.Throws<InvalidDataException>(
-            () => WorkflowDesign.Read(
-            Json(
-            native.ToJsonString()),
-            catalog));
+        WorkflowRevision revision = WorkflowRevision.Read(WorkflowRevision.Create(graph, catalog));
+        JsonNode native = JsonNode.Parse(revision.Compile(catalog))!;
+        revision.Verify(WorkflowCompiler.Render(native));
+        Assert.Empty(revision.Design.Check(catalog));
+        JsonNode loop = native["rows"]!.AsArray().Single(n => (string?)n!["id"] == "loop")!;
+        Assert.Equal("Loop", (string?)loop["kind"]);
+        loop["loop"] = null;
+        Assert.Throws<InvalidDataException>(() => revision.Verify(WorkflowCompiler.Render(native)));
         WorkflowDesign missing = graph with
         {
             Rows = graph.Rows.Select(
-            r => r.Id == "loop" ? r with { RepeatOutcome = "unknown" } : r).ToArray()
+            r => r.Id == "loop" ? r with { Loop = new("unknown") } : r).ToArray()
         };
         Assert.Contains(missing.Check(catalog), e => e.Contains("repeat outcome compatible"));
     }

@@ -1,0 +1,116 @@
+{
+  "id": "attend",
+  "title": "Attend",
+  "start": "entry",
+  "scheduling": "explicit",
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "Resume or create contextId. Set retain false to omit this turn. Use search alone to find subjects or list with empty text. Increase offset by 12 while more. Use consult with optional after and archive to inspect without switching. Send checkpoint with expectedRevision from workingState.revision (0 for first write) to replace route notes on settlement. Empty clears. Limit 2048 characters. On conflict preserve newer notes.",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "object",
+        "properties": {
+          "checkpoint": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer"
+          },
+          "contextId": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "retain": {
+            "type": "boolean"
+          },
+          "search": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "consult": {
+            "type": "string"
+          },
+          "after": {
+            "type": "integer"
+          },
+          "archive": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "grants": []
+  },
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Receive request",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "records"
+        }
+      ]
+    },
+    {
+      "id": "records",
+      "title": "Attend",
+      "kind": "Agent records",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "reply"
+        }
+      ],
+      "configuration": {
+        "method": "attend"
+      },
+      "value": {
+        "kind": "template",
+        "value": "{{ports.entry.done}}"
+      }
+    },
+    {
+      "id": "reply",
+      "title": "Return result",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.records.done"
+      }
+    }
+  ]
+}

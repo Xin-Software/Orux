@@ -1,0 +1,8 @@
+ƒx@d1fd90870fed94209b676c95ec932a771d7343e028686bc54a580702fb8f1d7ax$9c89dccb-f4cb-4aee-b4b7-b0c0f32eb23ax0concept:engineering/architecture/operator-memorygConcepty@Orux stores operator notes in the application ledger. A source execution identifies one note across sessions and workflow revisions.
+Elsa checkpoints and Managed Agent histories keep their existing lifetimes. Saving a note does not grant workflow access.
+
+The operator token controls memory. Integration grants cannot read operator notes. The web client rechecks the current revision before inserting text into an unsent message.
+Explicit submission sends that message to an ordinary workflow. The configured brain can recall relevant notes automatically.
+
+Commit content revisions and FTS5 changes together. Forgetting removes note content and search entries while advancing the source revision.
+Retain the revision to reject stale writes. Forgetting cannot erase original transcripts, copies in other messages or existing backups.oOperator memoryxGOwnership, explicit reuse and deletion of cross-session operator notes.eDraftx!2026-12-20T00:21:53.9989613+00:00x!2026-12-20T00:56:25.9574298+00:00x@233070fa02233ba273bb51c7a56340e3614ebc61af9cf14f162cd4f8bd5b9e7fhguidanceƒlarchitecturekpersistencefmemory‡ƒx6source:src/Orux.Persistence.Sqlite/OperatorMemories.csööƒx#source:src/Orux.Hosting/Protocol.csööƒx$source:clients/web/static/memory.mjsööƒrsource:docs/api.mdööƒxsource:tests/operator_memory.pyööƒx0source:src/Orux.Persistence.Sqlite/BrainInbox.csööƒx&source:src/Orux.Hosting/GrantAccess.csöö€€

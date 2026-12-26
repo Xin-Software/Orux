@@ -1,9 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <None Update="runtime/**/*.py" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="runtime/cli/orux" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../orux/src/orux/*.py" Link="runtime/orux/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Orux.Tests" />
     <PackageReference Include="Microsoft.Mxc.Sdk" />
-    <ProjectReference Include="../Orux.Elsa/Orux.Elsa.csproj" />
+    <InternalsVisibleTo Include="Orux.AI" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Orux.Core/Orux.Core.csproj" />
   </ItemGroup>
 </Project>

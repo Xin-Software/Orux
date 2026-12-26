@@ -1,0 +1,166 @@
+{
+  "id": "predict",
+  "title": "Predict",
+  "start": "entry",
+  "scheduling": "explicit",
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "Only for deliberate experiments. Record a testable hypothesis BEFORE requesting the effect in a separate turn. Use a unique id, integer confidence 0-100 and target shell for next command, effect for orux observe or delegate for next child. Omit key except for CLI delegation. Omit target for eventId, runId or reviewAt triggers. Returns receipt.",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique forecast identifier. Use a new ID for a different prediction.",
+            "maxLength": 128
+          },
+          "objective": {
+            "type": "string"
+          },
+          "criteria": {
+            "type": "string"
+          },
+          "desiredOutcome": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "Optional preferred result and quality of delivery. Predict what is likely separately, even when less desirable."
+          },
+          "prediction": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "shell",
+              "delegate",
+              "effect"
+            ],
+            "description": "Use shell for the next command. Omit for event, run or time triggers."
+          },
+          "key": {
+            "type": "string",
+            "description": "Only for a delegate request from the CLI. Omit for Shell predictions."
+          },
+          "intention": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "For action targets, describe your chosen action and decisive arguments without secrets. You can change your plan."
+          },
+          "intendedCommand": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "Optional exact non-sensitive next Shell command for comparison only. Only for target shell. Does not execute it."
+          },
+          "procedure": {
+            "type": "object",
+            "description": "For an action target only. Cite the exact reminder or recalled procedure revision that informs your forecast. Omit if unrelated.",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "id",
+              "revision"
+            ],
+            "additionalProperties": false
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "reviewAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "objective",
+          "criteria",
+          "prediction",
+          "confidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "grants": []
+  },
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Receive request",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "records"
+        }
+      ]
+    },
+    {
+      "id": "records",
+      "title": "Predict",
+      "kind": "Agent records",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "reply"
+        }
+      ],
+      "configuration": {
+        "method": "predict"
+      },
+      "value": {
+        "kind": "template",
+        "value": "{{ports.entry.done}}"
+      }
+    },
+    {
+      "id": "reply",
+      "title": "Return result",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.records.done"
+      }
+    }
+  ]
+}

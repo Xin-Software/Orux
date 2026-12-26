@@ -12,30 +12,22 @@ from workflow_scheduling import pending, answer
 
 def working_state(state, run):
     """Compare authoritative values/declarations, allowing lifecycle diagnostics to change."""
-    with sqlite3.connect(state/"elsa.db") as db:
-        snapshot=json.loads(db.execute("SELECT WorkflowState FROM WorkflowInstances WHERE Id=?",(run,)).fetchone()[0])
-    return {
-        "legacy": snapshot["properties"].get("Orux:Values"),
-        "owners": [{"id": c["id"], "variables": c["properties"].get("Variables"),
-                    "format": c["properties"].get("Orux:NativeValues"),
-                    "declarations": c.get("dynamicVariables")}
-                   for c in snapshot["activityExecutionContexts"]["$values"]
-                   if "Variables" in c["properties"]]
-    }
+    with sqlite3.connect(state/"orux.db") as db:
+        snapshot=json.loads(db.execute("SELECT body FROM execution_checkpoints WHERE run=?",(run,)).fetchone()[0])
+    return snapshot["slots"], snapshot["shared"], snapshot["properties"]
 
 
 def corrupt(state, run, mode):
-    with sqlite3.connect(state/"elsa.db") as db:
-        snapshot=json.loads(db.execute("SELECT WorkflowState FROM WorkflowInstances WHERE Id=?",(run,)).fetchone()[0])
-        owner=next(c for c in snapshot["activityExecutionContexts"]["$values"] if c["properties"].get("Orux:NativeValues")==1)
-        slots=owner["properties"]["Variables"]
+    with sqlite3.connect(state/"orux.db") as db:
+        snapshot=json.loads(db.execute("SELECT body FROM execution_checkpoints WHERE run=?",(run,)).fetchone()[0])
+        slots=snapshot["slots"]
         if mode=="missing": del slots["orux.value.ports.array.done"]
-        elif mode=="case": slots["orux.value.ports.array.done"]["case"]="unrecognised"
-        elif mode=="declaration": owner["dynamicVariables"]["$values"][0]["typeName"]="UnknownDevelopmentType"
-        elif mode=="format": owner["properties"]["Orux:NativeValues"]=999
-        elif mode=="missing-format": del owner["properties"]["Orux:NativeValues"]
+        elif mode=="case": slots["orux.value.ports.array.done"]["value"]["case"]="unrecognised"
+        elif mode=="declaration": slots["orux.value.unknown"]={"value":None}
+        elif mode=="format": snapshot["shared"]["Orux:NativeValues"]=999
+        elif mode=="missing-format": del snapshot["shared"]["Orux:NativeValues"]
         elif mode=="checkpoint": snapshot["properties"]["Orux:Values"]="{}"
-        db.execute("UPDATE WorkflowInstances SET WorkflowState=? WHERE Id=?",(json.dumps(snapshot),run))
+        db.execute("UPDATE execution_checkpoints SET body=? WHERE run=?",(json.dumps(snapshot),run))
 
 
 def exercise(state):
@@ -66,8 +58,8 @@ def exercise(state):
 
 
 def native_history_count(state, run):
-    with sqlite3.connect(state/"elsa.db") as db:
-        return db.execute("SELECT count(*) FROM WorkflowExecutionLogRecords WHERE WorkflowInstanceId=?",(run,)).fetchone()[0]
+    with sqlite3.connect(state/"orux.db") as db:
+        return db.execute("SELECT count(*) FROM activity_occurrences WHERE run=?",(run,)).fetchone()[0]
 
 
 def serialization_failure(state):

@@ -24,6 +24,23 @@ def body():
             dict(id="op-return",title="Propagate",kind="Return",text="",routes=[route("done","Done","$finish")])])
 
 
+def start_loop(api, child):
+    published=publish(api,child)
+    binding="workflow:"+child["id"]+"@"+published["basis"]
+    d=dict(id="native-loop",title="Native loop",start="entry",scheduling="explicit",data=dict(version=2,variables=[]),
+        callable=dict(description="Counter loop",input=dict(type="schema",contract={"type":"integer"}),grants=["workflow/iteration-body","tool/service_name"],outcomes=[dict(id="done",label="Done",schema={"type":"integer"})]),
+        rows=[row("entry","Workflow Input","",[route("done","Continue","loop")]),
+            dict(id="loop",title="Loop",kind="Loop",text="",tools=[binding],loop=dict(repeatOutcome="repeat"),value=ref("ports.entry.done"),routes=[]),
+            dict(id="ret",title="Return",kind="Return",text="",outcome="done",routes=[route("done","Done","$finish")])])
+    contract=api("workflow/manage/contracts",design=d,activity="loop")
+    port,=contract["declaredOutcomes"]
+    d["rows"][1]["routes"]=[route(port["id"],port["label"],"ret")]
+    d["rows"][2]["value"]=ref("ports.loop."+port["id"])
+    publish(api,d)
+    run=api("run/submit",workflow=d["id"],input={"value":0},idempotencyKey="loop")["runId"]
+    return published, run
+
+
 def exercise(state, parallel=False):
     with host(state,True) as api:
         child=body()
@@ -37,19 +54,7 @@ def exercise(state, parallel=False):
             child["rows"] += [row("fork","Parallel","",[route("left","Left","question"),route("right","Right","review")]),
                 row("review","Text input","Review iteration {{vars.counter}}",[route("done","Done","join")]),
                 row("join","Join","",[route("done","Continue","check")])]
-        published=publish(api,child)
-        binding="workflow:"+child["id"]+"@"+published["basis"]
-        d=dict(id="native-loop",title="Native loop",start="entry",scheduling="explicit",data=dict(version=2,variables=[]),
-            callable=dict(description="Counter loop",input=dict(type="schema",contract={"type":"integer"}),grants=["workflow/iteration-body","tool/service_name"],outcomes=[dict(id="done",label="Done",schema={"type":"integer"})]),
-            rows=[row("entry","Workflow Input","",[route("done","Continue","loop")]),
-                dict(id="loop",title="Loop",kind="Loop",text="",tools=[binding],repeatOutcome="repeat",value=ref("ports.entry.done"),routes=[]),
-                dict(id="ret",title="Return",kind="Return",text="",outcome="done",routes=[route("done","Done","$finish")])])
-        contract=api("workflow/manage/contracts",design=d,activity="loop")
-        port,=contract["declaredOutcomes"]
-        d["rows"][1]["routes"]=[route(port["id"],port["label"],"ret")]
-        d["rows"][2]["value"]=ref("ports.loop."+port["id"])
-        publish(api,d)
-        run=api("run/submit",workflow=d["id"],input={"value":0},idempotencyKey="loop")["runId"]
+        published, run = start_loop(api, child)
         first=next(q for q in pending(api,run,2 if parallel else 1) if q["title"]=="Question")
         assert first["description"]=="Iteration 1",first
     with host(state,True) as api:

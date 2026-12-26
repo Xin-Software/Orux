@@ -36,13 +36,10 @@ def exercise(state):
         publish(api,design)
         rid=api("run/submit",workflow=design["id"],input={"value":"42"},idempotencyKey="construct")["runId"]
         question=pending(api,rid,1)[0]
-        with sqlite3.connect(state/"elsa.db") as db:
-            snapshot=json.loads(db.execute("SELECT WorkflowState FROM WorkflowInstances WHERE Id=?",(rid,)).fetchone()[0])
-            assert "Orux:Values" not in snapshot["properties"]
-            contexts=snapshot["activityExecutionContexts"]["$values"]
-            owner=next(c for c in contexts if c["properties"].get("Orux:NativeValues")==1)
-            slots=owner["properties"]["Variables"]
-            values={key[len("orux.value."):]:value["payload"] for key,value in slots.items() if key.startswith("orux.value.") and value is not None}
+        with sqlite3.connect(state/"orux.db") as db:
+            snapshot=json.loads(db.execute("SELECT body FROM execution_checkpoints WHERE run=?",(rid,)).fetchone()[0])
+            assert snapshot["shared"]["Orux:NativeValues"]==1
+            values={key.removeprefix("orux.value."):slot["value"]["payload"] for key,slot in snapshot["slots"].items() if slot["value"] is not None}
             assert values["vars.count"]==1 and values["ports.array.done"]==[42,1,0],values
         with sqlite3.connect(state/"orux.db") as db:
             keys=[r[0] for r in db.execute("SELECT name FROM block_values WHERE run=?",(rid,))]
@@ -53,6 +50,13 @@ def exercise(state):
         answer(api,restored)
         result=finish(api,rid)
         assert result["result"]==dict(items=[42,1,0],flag=False,empty=None,text="Count 1; items [42,1,0]"),result
+        with sqlite3.connect(state/"orux.db") as db:
+            revision,body=db.execute("SELECT revision,body FROM execution_checkpoints WHERE run=?",(rid,)).fetchone()
+            terminal=json.loads(body)
+            assert terminal["revision"]==revision>snapshot["revision"]
+            assert terminal["definitionVersionId"]==snapshot["definitionVersionId"]
+            assert terminal["output"]["result"]==result["result"]
+            assert not any(terminal[key] for key in ("slots","shared","bookmarks","visits","arrivals"))
         source_schema={"type":"object","properties":{"value":{"type":["string","null"]}},"additionalProperties":False}
         for mode in ("optional", "coalesce"):
             output_schema={"type":"array","items":{"type":["string","null"]}} if mode=="optional" else {"type":"string"}

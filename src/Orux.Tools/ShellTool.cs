@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Tools;
 
-internal sealed record ShellTool(bool Approval, int Maximum) : IExecutableCommand
+internal sealed record ShellTool(bool Approval, int Maximum, bool Brain = false)
+    : IExecutableCommand
 {
     private static readonly CallValue Arguments = new(
         "object",
@@ -18,8 +19,10 @@ internal sealed record ShellTool(bool Approval, int Maximum) : IExecutableComman
     public JsonElement? StructuredOutput => null;
     public (string Revision, ProgramIdentity? Identity) Identify(string runtime) => (runtime, null);
     public Executable Bind(JsonElement input) => Command(input.GetProperty("command").GetString()!);
-    public string Description =>
-        $"Run {MxcRuntime.Shell} on {MxcRuntime.Platform} in the selected workspace "
+    public string Description => Brain
+        ? "Run Bash in the approved brain environment. Use orux --help for scoped operations "
+            + "or import orux in Python 3. Commands time out after 30 seconds."
+        : $"Run {MxcRuntime.Shell} on {MxcRuntime.Platform} in the selected workspace "
         + "or private home. Use pwd for the working directory and python -m orux "
         + $"--help. Deadline depends on the selected environment (up to {Maximum}s). "
         + "Use assigned callable workflows for delegation. Never start Orux from Shell.";

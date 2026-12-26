@@ -1,0 +1,484 @@
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Orux.Core;
+using Orux.Hosting;
+using Orux.Workflows;
+using Orux.Persistence.Sqlite;
+using Xunit;
+
+namespace Orux.Tests;
+
+/// <summary>Tests learning and recall without inference.</summary>
+public sealed class AssociativeRecallTests : IDisposable
+{
+    /// <summary>Checks relative swing and insufficient observations.</summary>
+    [Fact]
+    public void HistoricalSpread()
+    {
+        Assert.Null(RunStore.Variation([]));
+        Assert.Null(RunStore.Variation([12]));
+        Assert.Null(RunStore.Variation([0, 0]));
+        Assert.Equal(0d, RunStore.Variation([4, 4]));
+        Assert.Equal(0.5d, RunStore.Variation([10, 20, 30]));
+    }
+
+    private readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
+    private string Path => System.IO.Path.Combine(root.FullName, "brain.db");
+
+    /// <inheritdoc/>
+    public void Dispose() => root.Delete(true);
+
+    private BrainReceipt Start(RunStore store, string id, int limit = 10)
+    {
+        string run = store.Admit("local", new("echo", "orux-echo-v1", "hi", id, null, id)).RunId;
+        using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
+        db.Open();
+        using SqliteCommand command = db.CreateCommand();
+        command.CommandText = """
+            INSERT OR REPLACE INTO brain_config VALUES(1,$config);
+            INSERT INTO brain_inbox(event,thread,message,remember,created,state,run)
+            VALUES($event,'work','release',1,datetime('now'),'running',$run);
+            INSERT INTO focus_pins(event,focus,objective) VALUES($event,'work','release');
+            """;
+        BrainRevision revision = new("echo", "orux-echo-v1", "session");
+        string config = JsonSerializer.Serialize(
+            new
+            {
+                Settings = new BrainSettings("agent", "work", "test", null, 4, limit),
+                Active = revision,
+                Default = revision,
+            });
+        command.Parameters.AddWithValue("$config", config);
+        command.Parameters.AddWithValue("$event", id);
+        command.Parameters.AddWithValue("$run", run);
+        command.ExecuteNonQuery();
+        return new(id, "work", "release", "running", run, null, null, []);
+    }
+
+    private static Discovery Procedure(string cue = "Use local settings", bool dormant = false) =>
+        new(
+            RunStore.ProcedureMemory,
+            1,
+            JsonSerializer.SerializeToElement(
+                new
+                {
+                    scope = "project",
+                    cue,
+                    associations = new[] { "Example build", "compile" },
+                    guidance = "Detailed explanation about unrelated topics.",
+                    expectation = "A successful build",
+                    reconsiderWhen = "Configuration changes",
+                    dormant,
+                }));
+
+    private static StoredDocument Save(RunStore store, BrainReceipt item, Discovery change) =>
+        Assert.IsType<StoredDocument>(
+            store.PersonalChange(item, Guid.NewGuid().ToString("N"), change, null));
+
+    /// <summary>Restores a cue without granting edit authority.</summary>
+    [Fact]
+    public void CueIsNotARead()
+    {
+        StoredDocument doc;
+        using (RunStore store = new(Path))
+            doc = Save(store, Start(store, "first"), Procedure());
+        using RunStore next = new(Path);
+        BrainReceipt later = Start(next, "later");
+        Assert.Empty(next.Reminders(later, "unrelated compiler example", 4096));
+        Assert.Empty(next.Reminders(later, "compile", 20));
+        RunStore.Reminder cue = Assert.Single(next.Reminders(later, "Run EXAMPLE-build.", 4096));
+        Assert.Equal(doc.Id, cue.Id);
+        Assert.Equal("Use local settings", cue.Cue);
+        Assert.Equal("A successful build", cue.Expectation);
+        Assert.Equal("Configuration changes", cue.ReconsiderWhen);
+        Assert.DoesNotContain("explanation", JsonSerializer.Serialize(cue));
+        Assert.Empty(next.Reminders(later, "compile", 4096));
+        Discovery update = Procedure("Use new settings") with { Id = doc.Id, ExpectedRevision = 1 };
+        ApiError denied = Assert.Throws<ApiError>(() => Save(next, later, update));
+        Assert.Equal("document_conflict", denied.Message);
+        DocumentMatches matches = next.SearchDocuments(
+            new("local", true),
+            doc.Id,
+            null,
+            null,
+            false,
+            default);
+        next.RecallStimulus(later, doc.Id, matches, next.InstalledSettings(), retrieve: true);
+        Assert.Equal(2L, Save(next, later, update).Revision);
+        BrainReceipt third = Start(next, "third");
+        RunStore.Reminder revised = Assert.Single(next.Reminders(third, "compile", 4096));
+        Assert.Equal("Use new settings", revised.Cue);
+        Assert.True(next.ForgetDocument("local", doc.Id, 2));
+        Assert.Empty(next.Reminders(Start(next, "last"), "compile", 4096));
+    }
+
+    /// <summary>Checks profile, recall and integration restrictions.</summary>
+    [Fact]
+    public void ScopeAndAuthority()
+    {
+        using RunStore store = new(Path);
+        BrainReceipt author = Start(store, "first");
+        Save(store, author, Procedure());
+        Save(store, author, Procedure("dormant", true));
+        var host = new
+        {
+            cue = "Only on Host",
+            scope = "local",
+            associations = new[] { "compile" },
+            profile = "host"
+        };
+        Save(store, author, new(RunStore.MemoryCue, 1, JsonSerializer.SerializeToElement(host)));
+        Assert.Empty(store.Reminders(Start(store, "off", 0), "compile", 4096));
+        Assert.Empty(store.Reminders(Start(store, "@integration message"), "compile", 4096));
+        Assert.Single(store.Reminders(Start(store, "local"), "compile", 4096));
+    }
+
+    /// <summary>Bounds total cue cost and suppresses disputed cues.</summary>
+    [Fact]
+    public void CostAndContradiction()
+    {
+        using RunStore store = new(Path);
+        BrainReceipt author = Start(store, "first");
+        StoredDocument prior = Save(store, author, Procedure());
+        for (int i = 0;
+i < 10;
+i++)
+        {
+            string topic = i < 5 ? "first" : "second";
+            var payload = new
+            {
+                cue = new string('a', 120) + i,
+                scope = topic,
+                associations = new[] { topic }
+            };
+            Save(
+                store,
+                author,
+                new(RunStore.MemoryCue, 1, JsonSerializer.SerializeToElement(payload)));
+        }
+        Discovery correction = Procedure("replacement") with
+        {
+            Links = [new("contradicts", prior.Id)],
+        };
+        Save(store, author, correction);
+        BrainReceipt later = Start(store, "later");
+        List<RunStore.Reminder> first = store.Reminders(later, "first", 4096);
+        List<RunStore.Reminder> second = store.Reminders(later, "second", 4096);
+        Assert.NotEmpty(first);
+        Assert.True(Capacity.SerializedSize(first) + Capacity.SerializedSize(second) <= 1024);
+        BrainReceipt fresh = Start(store, "new");
+        RunStore.Reminder cue = Assert.Single(store.Reminders(fresh, "compile", 4096));
+        Assert.Equal("replacement", cue.Cue);
+    }
+
+    /// <summary>Rolls back invalid memories and receipts.</summary>
+    [Fact]
+    public void RejectIncompleteProcedure()
+    {
+        using RunStore store = new(Path);
+        BrainReceipt item = Start(store, "author");
+        var incomplete = new { scope = "site", cue = "release", associations = new[] { "build" } };
+        JsonElement payload = JsonSerializer.SerializeToElement(incomplete);
+        Discovery invalid = new(RunStore.ProcedureMemory, 1, payload);
+        ApiError error = Assert.Throws<ApiError>(
+            () => store.PersonalChange(item, "same", invalid, null));
+        Assert.Equal("invalid_memory_payload", error.Message);
+        store.PersonalChange(item, "same", Procedure(), null);
+        Assert.Empty(store.Reminders(Start(store, "later"), "build", 4096));
+    }
+
+    /// <summary>Replaces associations and retains history.</summary>
+    [Fact]
+    public void ChangeAssociations()
+    {
+        using RunStore store = new(Path);
+        BrainReceipt item = Start(store, "author");
+        StoredDocument old = Save(store, item, Procedure());
+        JsonElement payload = JsonSerializer.SerializeToElement(
+            new
+            {
+                scope = "other",
+                cue = "Run checks",
+                associations = new[] { "check" },
+                guidance = "Details",
+                expectation = "Tests pass",
+                reconsiderWhen = "New target",
+            });
+        Discovery update = new(old.Name, 1, payload, Id: old.Id, ExpectedRevision: old.Revision);
+        Save(store, item, update);
+        BrainReceipt later = Start(store, "later");
+        Assert.Empty(store.Reminders(later, "compile", 4096));
+        Assert.Equal(2L, Assert.Single(store.Reminders(later, "check", 4096)).Revision);
+        Assert.Equal(1L, store.ReadDocument("local", old.Id, 1).Revision);
+    }
+
+    /// <summary>Discovery can compare earlier selections with retained observations.</summary>
+    [Fact]
+    public void DiscoverySeesOriginalSelection()
+    {
+        using RunStore store = new(Path);
+        StoredDocument doc = Save(store, Start(store, "author"), Procedure());
+        BrainReceipt task = Start(store, "task");
+        Assert.Single(store.Reminders(task, "compile", 4096));
+        BrainReceipt review = Start(store, " discovery item");
+        using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
+        db.Open();
+        using SqliteCommand command = db.CreateCommand();
+        command.CommandText = """
+            UPDATE brain_inbox SET state='handled',reply='ok' WHERE event='task';
+            INSERT INTO focus_episodes(event,focus,seq,detail) VALUES('task','work',1,1);
+            INSERT INTO discovery_items(id,origin,reason,created,due,run,state,revision,reference)
+            VALUES('item','task','experience',0,0,$run,'running',0,'');
+            UPDATE brain_inbox SET state='discovering',message='item' WHERE run=$run;
+            """;
+        command.Parameters.AddWithValue("$run", review.RunId);
+        command.ExecuteNonQuery();
+        JsonElement view = JsonSerializer.SerializeToElement(store.DiscoveryView(review));
+        JsonElement prior = Assert.Single(view.GetProperty("selectedReminders").EnumerateArray());
+        Assert.Equal(doc.Id, prior.GetProperty("id").GetString());
+        Assert.Single(store.Reminders(review, "compile", 4096));
+    }
+
+    /// <summary>Uses the actual Encode, Orient and Attend activities across subjects.</summary>
+    [Fact]
+    public async Task RemindersReachReasoning()
+    {
+        using RunStore store = new(Path);
+        using ServiceProvider services = new ServiceCollection().BuildServiceProvider();
+        using WorkflowLibrary library = new(
+            services.GetRequiredService<IServiceScopeFactory>(),
+            store.Definitions,
+            store,
+            new(root.FullName),
+            store.Catalog);
+        using DocumentEmbeddings embeddings = new(store, new ConfigurationBuilder().Build());
+        RecordOperations records = new(store, new(store, embeddings), new(store, library));
+        string author = Start(store, "author").RunId!;
+        string input = """
+            {"name":"orux.procedure","version":1,"payload":{"scope":"test",
+            "associations":["release"],"cue":"Use profile A","guidance":"Long description.",
+            "expectation":"Success","reconsiderWhen":"Settings change"}}
+            """;
+        string mixed = input.Replace("{\"name\"", "{\"finding\":\"x\",\"name\"");
+        string rejected = await records.Execute(author, "encode", "", mixed, default);
+        Assert.Contains("invalid_learning_shape", rejected);
+        Assert.Contains("payloadSchema", rejected);
+        string incomplete = input.Replace("reconsiderWhen", "unexpected");
+        string invalid = await records.Execute(author, "encode", "", incomplete, default);
+        Assert.Contains("invalid_memory_payload", invalid);
+        Assert.Contains("reconsiderWhen", invalid);
+        string result = await records.Execute(author, "encode", "", input, default);
+        Assert.Contains("orux.procedure", result);
+        Save(store, store.Activation(author).Item, Procedure());
+        string run = Start(store, "operator").RunId!;
+        string view = await records.Execute(run, "orientSubject", "", "", default);
+        Assert.Contains("Use profile A", view);
+        Assert.Contains("\"expectation\":\"Success\"", view);
+        Assert.Contains("\"reconsiderWhen\":\"Settings change\"", view);
+        Assert.DoesNotContain("Long description", view);
+        Assert.DoesNotContain("Use local settings", view);
+        string context = await records.Execute(
+            run,
+            "attend",
+            "",
+            """{"contextId":"compile","objective":"release"}""",
+            default);
+        Assert.Contains("Use local settings", context);
+        Assert.DoesNotContain("Use profile A", context);
+    }
+
+    /// <summary>Investigate a command receipt without retaining the conversation.</summary>
+    /// <param name="exitCode">The recorded outcome of the command.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void CommandWithoutSubject(int exitCode)
+    {
+        using RunStore store = new(Path);
+        BrainReceipt job = Start(store, "job");
+        BrainReceipt review = Start(store, " discovery item");
+        using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
+        db.Open();
+        using SqliteCommand command = db.CreateCommand();
+        command.CommandText = """
+            INSERT INTO discovery_config(singleton,revision,paused,hourly) VALUES(1,'{}',1,8);
+            UPDATE brain_inbox SET state='handled',reply='ok' WHERE event='job';
+            """;
+        command.ExecuteNonQuery();
+        store.OfferExperience(job, new("handled"));
+        command.CommandText = "SELECT count(*) FROM discovery_items";
+        Assert.Equal(0L, command.ExecuteScalar());
+        command.CommandText = """
+            INSERT INTO local_calls(id,run,intent,done,tool,started,status)
+            VALUES('cmd',$job,1,1,'shell',datetime('now'),'completed');
+            INSERT INTO process_results(call,exit_code) VALUES('cmd',$exit);
+            """;
+        command.Parameters.AddWithValue("$job", job.RunId);
+        command.Parameters.AddWithValue("$exit", exitCode);
+        command.ExecuteNonQuery();
+        store.OfferExperience(job, new("handled"));
+        store.OfferExperience(job, new("handled"));
+        command.CommandText = "SELECT count(*) FROM discovery_items";
+        Assert.Equal(1L, command.ExecuteScalar());
+        command.CommandText = """
+            UPDATE discovery_items SET id='item',run=$review,state='running';
+            UPDATE brain_inbox SET state='discovering',message='item' WHERE run=$review;
+            """;
+        command.Parameters.AddWithValue("$review", review.RunId);
+        command.ExecuteNonQuery();
+        JsonElement view = JsonSerializer.SerializeToElement(store.DiscoveryView(review));
+        Assert.Equal(JsonValueKind.Null, view.GetProperty("Message").ValueKind);
+        Assert.Equal(job.RunId, view.GetProperty("observation").GetProperty("runId").GetString());
+        Assert.Empty(store.WorkingContexts());
+        Assert.NotNull(store.Investigate(review, new()));
+        Assert.Throws<ApiError>(
+            () => store.Investigate(review, new() { ["eventId"] = "other" }));
+        StoredDocument saved = Save(store, review, Procedure());
+        Assert.Equal("job", Assert.Single(saved.EvidenceEvents!));
+    }
+
+    /// <summary>A small allowance keeps the cue without a partial prediction.</summary>
+    [Fact]
+    public void ReminderFitsWholeExpectationOrNeitherField()
+    {
+        using RunStore store = new(Path);
+        Save(store, Start(store, "source"), Procedure());
+        BrainReceipt job = Start(store, "later");
+        RunStore.Reminder cue = Assert.Single(store.Reminders(job, "compile", 190));
+        Assert.Null(cue.Expectation);
+        Assert.Null(cue.ReconsiderWhen);
+        Assert.Equal("Use local settings", cue.Cue);
+        Assert.DoesNotContain("Expectation", JsonSerializer.Serialize(cue));
+    }
+
+    /// <summary>Only a current procedure seen in this run can inform a new forecast.</summary>
+    [Fact]
+    public void ForecastPinsSeenProcedure()
+    {
+        using RunStore store = new(Path);
+        BrainReceipt author = Start(store, "source");
+        StoredDocument doc = Save(store, author, Procedure());
+        BrainReceipt job = Start(store, "later");
+        JsonElement Forecast(string id) => JsonSerializer.SerializeToElement(
+            new
+            {
+                id,
+                target = "shell",
+                objective = "Compile",
+                criteria = "Exit zero",
+                prediction = "Local settings succeed",
+                confidence = 80,
+                procedure = new { id = doc.Id, revision = doc.Revision },
+            });
+        JsonElement first = Forecast("build");
+        ApiError unseen = Assert.Throws<ApiError>(() => store.Predict(job.RunId!, first));
+        Assert.Equal("procedure_unavailable", unseen.Message);
+        Assert.Empty(store.Promises("build"));
+        Assert.Single(store.Reminders(job, "compile", 4096));
+        JsonElement receipt = JsonSerializer.SerializeToElement(store.Predict(job.RunId!, first));
+        Assert.Equal("Local settings succeed", receipt.GetProperty("prediction").GetString());
+        Save(store, author, Procedure("Changed") with { Id = doc.Id, ExpectedRevision = 1 });
+        JsonElement stale = Forecast("retry");
+        Assert.Throws<ApiError>(() => store.Predict(job.RunId!, stale));
+        Assert.Empty(store.Promises("retry"));
+        object promise = Assert.Single(store.Promises("build"));
+        JsonElement saved = JsonSerializer.SerializeToElement(promise);
+        JsonElement link = saved.GetProperty("promise").GetProperty("procedure");
+        Assert.Equal(doc.Id, link.GetProperty("id").GetString());
+        Assert.Equal(1L, link.GetProperty("revision").GetInt64());
+    }
+
+    /// <summary>Comparison survives replay, changed plans and restart.</summary>
+    [Theory]
+    [InlineData("make fast", "same")]
+    [InlineData("make slow", "different")]
+    public void ForecastDoesNotConstrainAdmission(string actual, string comparison)
+    {
+        static JsonElement Plan(string intendedCommand) => JsonSerializer.SerializeToElement(
+            new
+            {
+                id = "plan",
+                target = "shell",
+                intention = "Use the fast build",
+                desiredOutcome = "Finish within a minute",
+                intendedCommand,
+                objective = "Build",
+                criteria = "Zero exit",
+                prediction = "Build succeeds",
+                confidence = 80,
+            });
+
+        string call;
+        using (RunStore store = new(Path))
+        {
+            string run = Start(store, "change").RunId!;
+            using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
+            db.Open();
+            using SqliteCommand command = db.CreateCommand();
+            command.CommandText = """
+                UPDATE runs SET state='running' WHERE id=$run;
+                INSERT INTO brain_origins VALUES($run,'change');
+                """;
+            command.Parameters.AddWithValue("$run", run);
+            command.ExecuteNonQuery();
+            object receipt = store.Predict(run, Plan("make fast"));
+            Assert.Contains("Use the fast build", JsonSerializer.Serialize(receipt));
+            Assert.Contains("Finish within a minute", JsonSerializer.Serialize(receipt));
+            call = store.BeginCommand(run, actual);
+            store.Predict(run, Plan("make fast"));
+            Assert.Throws<ApiError>(() => store.Predict(run, Plan("make slow")));
+            store.BeginCommand(run, "other");
+        }
+        using RunStore next = new(Path);
+        object row = Assert.Single(next.Promises("plan"));
+        JsonElement action = JsonSerializer.SerializeToElement(row).GetProperty("action");
+        Assert.Equal(call, action.GetProperty("callId").GetString());
+        Assert.Equal(comparison, action.GetProperty("commandComparison").GetString());
+        Assert.Contains("Finish within a minute", JsonSerializer.Serialize(row));
+        Assert.DoesNotContain("make fast", JsonSerializer.Serialize(row));
+    }
+
+    /// <summary>A forecast can be accurate while the outcome needs improvement.</summary>
+    [Fact]
+    public async Task ConfirmedFrictionNeedsEvidence()
+    {
+        const string review = """
+            {"evaluation":"confirmed","explanation":"Expected delay","improvement":true}
+            """;
+        (string decision, string status) = await DecisionContracts.Judgement(review, true);
+        Assert.Equal("valid", status);
+        BrainDisposition result = BrainDisposition.Read(decision);
+        Assert.Equal("confirmed", result.Evaluation);
+        Assert.Equal("improvement", result.Reason);
+        const string missing = """
+            {"evaluation":"unknown","explanation":"No result","improvement":true}
+            """;
+        Assert.Equal("invalid", (await DecisionContracts.Judgement(missing, false)).Item2);
+    }
+
+    /// <summary>Only active work with a visible procedure sees cited experience costs.</summary>
+    [Fact]
+    public void EffortRequiresVisibleProcedure()
+    {
+        using RunStore store = new(Path);
+        BrainReceipt source = Start(store, "before");
+        StoredDocument procedure = Save(store, source, Procedure());
+        using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
+        db.Open();
+        using SqliteCommand command = db.CreateCommand();
+        command.CommandText = """
+            INSERT OR IGNORE INTO focus_episodes(event,focus,seq) VALUES('before','work',1);
+            INSERT OR IGNORE INTO brain_origins VALUES($run,'before');
+            """;
+        command.Parameters.AddWithValue("$run", source.RunId);
+        command.ExecuteNonQuery();
+        BrainReceipt current = Start(store, "later");
+        Assert.Empty(store.ProcedureEffort(current));
+        Assert.Single(store.Reminders(current, "compile", 4096));
+        object sample = Assert.Single(store.ProcedureEffort(current));
+        Assert.Contains(procedure.Id, JsonSerializer.Serialize(sample));
+        Assert.Empty(store.ProcedureEffort(current with { EventId = "other" }));
+    }
+}

@@ -63,7 +63,7 @@ public sealed partial class RunStore
     {
         block ??=
             Catalog.CurrentBlock.Value is { } current && current.Run == run ? current.Block : null;
-        if (Catalog.DesignFor(BlockVersion(run)) is not { UsesExplicitScheduling: true } graph)
+        if (Catalog.DesignFor(BlockVersion(run)) is not { } graph)
             return run;
         if (block == null)
         {
@@ -241,8 +241,7 @@ public sealed partial class RunStore
                         Name: r.GetString(0),
                         Revision: r.GetInt64(1),
                         Matches: r.GetBoolean(2),
-                        NewSchema: r.IsDBNull(3) ? null : r.GetString(3)
-                    ),
+                        NewSchema: r.IsDBNull(3) ? null : r.GetString(3)),
                 source,
                 destination)
         )

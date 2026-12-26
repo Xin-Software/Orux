@@ -4,25 +4,45 @@ using Orux.Core;
 
 namespace Orux.Tools;
 
-internal abstract record ProcessInvocation;
+internal abstract record ProcessInvocation(string? Operation = null, JsonElement? Input = null);
 
 internal sealed record ProgramIdentity(string Target, string Digest);
 
 internal sealed record Executable(string Path, params string[] Arguments) : ProcessInvocation
 {
+    internal CommandEnvironment Variables { get; } = new();
+    internal bool IsShell { get; init; }
     internal ShellPreview? Preview { get; init; }
     internal ProgramIdentity? Identity { get; init; }
+
+    internal IDisposable? BindCredential(
+        IToolOperations ledger,
+        string run,
+        EnvironmentAccess access)
+    {
+        if (!IsShell)
+            return null;
+        CommandCredential? credential = (ledger as ICommandCredentials)?.Issue(run, access);
+        Variables.Token = credential?.Token;
+        return credential;
+    }
 
     internal string[] Argv => System.IO.Path.IsPathFullyQualified(Path)
         ? [Path, .. Arguments] : throw new SandboxFailure("invalid_executable");
 }
 
+internal sealed record FileRead(JsonElement Arguments)
+    : ProcessInvocation("load_files", Arguments);
+
 internal sealed record ProjectOperation(
     string Workspace,
     string Name,
-    JsonElement Arguments) : ProcessInvocation;
+    JsonElement Arguments) : ProcessInvocation(Name, Arguments);
 
-internal sealed class MxcProvider(EnvironmentRegistry registry)
+internal sealed class MxcProvider(
+    EnvironmentRegistry registry,
+    string? state = null,
+    BrainCommands? brain = null)
 {
     internal async Task<ProcessObservation> Dispatch(
         ProcessInvocation invocation,
@@ -37,7 +57,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
             throw new InvalidDataException("environment_required");
         string revision = tool is ExecutableTool executable
             ? executable.Revision() : MxcRuntime.Digest(descriptor.RequiresApproval);
-        if (tool.Resource.Revision != revision)
+        if (tool.RuntimeRevision != revision)
             throw ValueSchema.Error(descriptor.Name, "tool_runtime_revision_changed");
         cancellation.ThrowIfCancellationRequested();
         EnvironmentAccess access = invocation is ProjectOperation project
@@ -50,16 +70,19 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
                 false,
                 ledger.WorkspaceDirectory(run))
             : ledger.SelectedEnvironment(run);
-        object contracts = invocation is Executable
-            ? ledger.AssignedContracts(run)
-            : Array.Empty<object>();
         if (invocation is ProjectOperation && access.Write)
             ledger.ReserveWorkspaceWrite(run, call, access.Workspace!, 8192);
         else
             ledger.LocalIntent(run, call);
         try
         {
-            ProcessObservation result = await Execute(invocation, access, contracts, cancellation);
+            ProcessObservation result = await RunAuthorized(
+                invocation,
+                access,
+                ledger,
+                run,
+                call,
+                cancellation);
             ledger.SettleProcess(run, call, access, result.ExitCode, null);
             return result;
         }
@@ -77,6 +100,31 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
         }
     }
 
+    private async Task<ProcessObservation> RunAuthorized(
+        ProcessInvocation invocation,
+        EnvironmentAccess access,
+        IToolOperations ledger,
+        string run,
+        string call,
+        CancellationToken cancellation)
+    {
+        if (access.Environment is ":host" or ":sandbox")
+            return await BrainDispatch.Command(
+                brain,
+                invocation,
+                access,
+                ledger,
+                run,
+                call,
+                cancellation);
+        object contracts = invocation is Executable
+            ? ledger.AssignedContracts(run)
+            : Array.Empty<object>();
+        using IDisposable? credential =
+            (invocation as Executable)?.BindCredential(ledger, run, access);
+        return await Execute(invocation, access, contracts, cancellation);
+    }
+
     internal async Task<ProcessObservation> Execute(
         ProcessInvocation invocation,
         EnvironmentAccess access,
@@ -84,8 +132,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
         CancellationToken cancellation)
     {
         var program = invocation as Executable;
-        var project = invocation as ProjectOperation;
-        LaunchPaths paths = PrepareLaunch(invocation, access);
+        LaunchPaths paths = registry.PrepareLaunch(invocation, access);
         var snapshot = new
         {
             sessionId = access.Session,
@@ -98,6 +145,7 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
             shell = MxcRuntime.Shell,
             workingDirectory = paths.WorkingDirectory,
             access = paths.Mode,
+            network = paths.Network,
             access.PotentiallyModified,
             contracts,
         };
@@ -106,12 +154,18 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
         byte[] payload = JsonSerializer.SerializeToUtf8Bytes(
             new
             {
+                variables = program == null ? null : await program.Variables.Load(
+                    state,
+                    registry.Environments[access.Environment],
+                    program.IsShell,
+                    program.Preview,
+                    cancellation),
                 argv = program?.Argv,
                 identity = program?.Identity,
                 launchFailure,
                 programs = paths.Programs,
-                operation = project?.Name,
-                arguments = project?.Arguments,
+                operation = invocation.Operation,
+                arguments = invocation.Input,
                 snapshot,
                 projectIdentity = access.Subdirectory == null ? paths.Project?.Identity : null,
                 homeIdentity = paths.Home?.Identity,
@@ -128,81 +182,5 @@ internal sealed class MxcProvider(EnvironmentRegistry registry)
         if (result.ExitCode == 126 && result.Stderr == launchFailure)
             throw new SandboxFailure("executable_unavailable");
         return result;
-    }
-
-    private Sandbox? Authorize(ProcessInvocation invocation, EnvironmentAccess access)
-    {
-        if (invocation is ProjectOperation project)
-        {
-            if (access.Workspace != project.Workspace || access.Environment != "")
-                throw new SandboxFailure("invalid_project_access");
-            return null;
-        }
-        if (!registry.Environments.TryGetValue(access.Environment, out Sandbox? env)
-            || env.Revision != access.Revision)
-            throw new SandboxFailure("environment_revision_changed");
-        if (access.Workspace != env.Workspace || access.Write && env.Access != "write")
-            throw new SandboxFailure("environment_access_denied");
-        return env;
-    }
-
-    private LaunchPaths PrepareLaunch(ProcessInvocation invocation, EnvironmentAccess access)
-    {
-        Sandbox? env = Authorize(invocation, access);
-        Mount? project = access.Workspace == null ? null : registry.Projects[access.Workspace];
-        string mode = access.Write ? "write" : "read";
-        if (project == null)
-            mode = "none";
-        Mount? home = env != null && env.Access == mode ? env.Home : null;
-        int seconds = env?.TimeoutSeconds ?? 30;
-        if (seconds is < 1 or > 600)
-            throw new SandboxFailure("invalid_environment_timeout");
-        (string? workspace, Dictionary<string, string> shared) =
-            ResolvePaths(project, ref home, access, env);
-        Mount[] programs = env?.Programs ?? [];
-        return new(home, project, workspace, shared, mode, seconds, programs);
-    }
-
-    private static (string? Workspace, Dictionary<string, string> Shared) ResolvePaths(
-        Mount? project,
-        ref Mount? home,
-        EnvironmentAccess access,
-        Sandbox? env)
-    {
-        Dictionary<string, string> shared = [];
-        string? workspace = project?.Path;
-        try
-        {
-            foreach (Mount mount in env?.Programs ?? [])
-                StoragePaths.ValidateDirectory(mount.Path);
-            if (home != null)
-                StoragePaths.ValidateDirectory(home.Path);
-            if (access.Subdirectory is { } relative)
-            {
-                if (project == null)
-                    throw new SandboxFailure("invalid_child_directory");
-                workspace = StoragePaths.Descendant(project.Path, relative);
-                home = null;
-                foreach ((string? directory, string? permission) in env?.Shared ?? [])
-                {
-                    string path = StoragePaths.Descendant(project.Path, directory);
-                    if (
-                        Path.GetRelativePath(path, workspace).Split(Path.DirectorySeparatorChar)[0]
-                            != ".."
-                        || Path.GetRelativePath(workspace, path).Split(Path.DirectorySeparatorChar)[
-                            0] != ".."
-                    )
-                        throw new SandboxFailure("overlapping_shared_directory");
-                    shared.Add(path, access.Write ? permission : "read");
-                }
-            }
-            else if (workspace != null)
-                StoragePaths.ValidateDirectory(workspace);
-        }
-        catch (InvalidDataException)
-        {
-            throw new SandboxFailure("invalid_storage_path");
-        }
-        return (workspace, shared);
     }
 }

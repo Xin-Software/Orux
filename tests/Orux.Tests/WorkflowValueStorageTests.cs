@@ -1,10 +1,6 @@
+using Orux.Workflows;
 using System.Diagnostics;
 using System.Text.Json;
-using Elsa.Extensions;
-using Elsa.Workflows;
-using Elsa.Workflows.Activities;
-using Elsa.Workflows.Models;
-using Elsa.Workflows.State;
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Core;
 using Xunit;
@@ -14,21 +10,27 @@ namespace Orux.Tests;
 /// <summary>Tests native workflow value serialization and checkpoint isolation.</summary>
 public sealed class WorkflowValueStorageTests
 {
-    private static async Task<(ServiceProvider Services, ActivityExecutionContext Context)>
-        Context()
+    private static Task<(ServiceProvider, ActivityExecutionContext)> Context()
     {
         var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddElsa();
+        services.AddSingleton(new Catalog());
+        new ActivityRegistry(services).AddWorkflowActivities();
         ServiceProvider provider = services.BuildServiceProvider();
-        var root = new Sequence();
-        WorkflowGraph graph = await provider.GetRequiredService<IWorkflowGraphBuilder>().BuildAsync(
-            new Workflow { Root = root });
-        WorkflowExecutionContext workflow = await WorkflowExecutionContext.CreateAsync(
+        AuthoringExtensions.LoadDescriptors(provider, provider.GetRequiredService<Catalog>());
+        var design = new WorkflowDesign(
+            "test",
+            "Test",
+            "entry",
+            [new("entry", "Entry", "Workflow Input", "", [])],
+            Data: new(2, []));
+        var context = new WorkflowExecutionContext(
+            new Run("test", "test", "v1", "running", "", null, null),
+            new WorkflowState("v1"),
+            design,
+            "",
             provider,
-            graph,
-            Guid.NewGuid().ToString());
-        return (provider, await workflow.CreateActivityExecutionContextAsync(root));
+            default);
+        return Task.FromResult((provider, context.Root));
     }
 
     /// <summary>Checks case restoration and checkpoint replacement.</summary>
@@ -141,9 +143,6 @@ public sealed class WorkflowValueStorageTests
             return;
         (ServiceProvider? services, ActivityExecutionContext? context) = await Context();
         await using ServiceProvider owned = services;
-        IWorkflowStateSerializer serializer =
-            services.GetRequiredService<IWorkflowStateSerializer>();
-        IWorkflowStateExtractor extractor = services.GetRequiredService<IWorkflowStateExtractor>();
         Dictionary<string, OperationalValue<JsonElement>> values =
             Enumerable.Range(0, 128).ToDictionary(
             i => "node" + i,
@@ -168,10 +167,13 @@ public sealed class WorkflowValueStorageTests
         foreach (string representation in new[] { "string", "element" })
         {
             context.WorkflowExecutionContext.Properties[
-                "Orux:Values"] = representation == "string" ? checkpoint : element;
-            WorkflowState state = extractor.Extract(context.WorkflowExecutionContext);
-            string serialized = serializer.Serialize(state);
-            WorkflowState restored = serializer.Deserialize(serialized);
+                "Orux:Values"] = representation == "string"
+                ? JsonSerializer.SerializeToElement(checkpoint) : element;
+            WorkflowState state = context.WorkflowExecutionContext.State;
+            string serialized = JsonSerializer.Serialize(state, WorkflowDesign.Json);
+            WorkflowState restored = JsonSerializer.Deserialize<WorkflowState>(
+                serialized,
+                WorkflowDesign.Json)!;
             object property = restored.Properties["Orux:Values"];
             string json = representation == "string" ? property.ToString()! :
                 JsonSerializer.Serialize(property);
@@ -181,15 +183,19 @@ public sealed class WorkflowValueStorageTests
                 json,
                 WorkflowDesign.Json)!.Values.Count);
             var samples = new List<object>();
-            for (int sample = 0; sample < 5; sample++)
+            for (int sample = 0;
+sample < 5;
+sample++)
             {
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 GC.Collect();
                 long allocated = GC.GetAllocatedBytesForCurrentThread();
                 Stopwatch clock = Stopwatch.StartNew();
-                for (int i = 0; i < 20; i++)
-                    serializer.Serialize(state);
+                for (int i = 0;
+i < 20;
+i++)
+                    JsonSerializer.Serialize(state, WorkflowDesign.Json);
                 clock.Stop();
                 samples.Add(
                     new
@@ -269,11 +275,11 @@ public sealed class WorkflowValueStorageTests
             });
         foreach (WorkflowRow? row in rows)
             CheckpointBaseline.Output(
-            context,
-            graph,
-            row,
-            ["done"],
-            new Successful<JsonElement>(payload));
+                        context,
+                        graph,
+                        row,
+                        ["done"],
+                        new Successful<JsonElement>(payload));
         int checkpointBytes = System.Text.Encoding.UTF8.GetByteCount(
             context.WorkflowExecutionContext.GetProperty<string>(
             "Orux:Values")!);
@@ -282,7 +288,9 @@ public sealed class WorkflowValueStorageTests
             void Execute() => ExerciseCheckpoint(mode, context, graph, rows);
             Execute();
             var samples = new List<object>();
-            for (int sample = 0; sample < 5; sample++)
+            for (int sample = 0;
+sample < 5;
+sample++)
             {
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
@@ -290,7 +298,9 @@ public sealed class WorkflowValueStorageTests
                 long allocated = GC.GetAllocatedBytesForCurrentThread();
                 int[] gc = Enumerable.Range(0, 3).Select(GC.CollectionCount).ToArray();
                 Stopwatch clock = Stopwatch.StartNew();
-                for (int iteration = 0; iteration < 10; iteration++)
+                for (int iteration = 0;
+iteration < 10;
+iteration++)
                     Execute();
                 clock.Stop();
                 samples.Add(
@@ -328,7 +338,9 @@ public sealed class WorkflowValueStorageTests
                 ["done"],
                 new Successful<JsonElement>(JsonSerializer.SerializeToElement(1)));
         else
-            for (int read = 0; read < 5; read++)
+            for (int read = 0;
+read < 5;
+read++)
                 Assert.True(
                     CheckpointBaseline.State(context, graph).Values.ContainsKey(rows[^1].Id));
     }

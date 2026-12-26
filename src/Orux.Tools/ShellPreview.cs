@@ -13,6 +13,7 @@ internal sealed class ShellPreview : IDisposable
     private readonly string run;
     private readonly string call;
     private readonly string command;
+    private ProtectedValues? variables;
     private string stdout = "";
     private string stderr = "";
     private long version;
@@ -34,6 +35,28 @@ internal sealed class ShellPreview : IDisposable
         Publish();
     }
 
+    internal void Protect(ProtectedValues masking) => variables = masking;
+
+    internal byte[] CapturedPrefix(ReadOnlySpan<byte> bytes)
+    {
+        // Keep partial UTF-8 sequences and split credentials out of persistent artifacts.
+        char[] prefix = new char[bytes.Length];
+        int length = Encoding.UTF8.GetDecoder().GetChars(bytes, prefix, false);
+        string text = new(prefix, 0, length);
+        string safe = secrets.Preview(variables?.Preview(text) ?? text);
+        ReadOnlySpan<byte> marker = "\n[stream capture limit reached]"u8;
+        byte[] captured = new byte[bytes.Length];
+        Encoding.UTF8.GetEncoder().Convert(
+            safe,
+            captured.AsSpan(0, bytes.Length - marker.Length),
+            false,
+            out _,
+            out int written,
+            out _);
+        marker.CopyTo(captured.AsSpan(written));
+        return captured[..(written + marker.Length)];
+    }
+
     internal void Update(ReadOnlyMemory<byte> bytes, bool error)
     {
         lock (sync)
@@ -43,7 +66,8 @@ internal sealed class ShellPreview : IDisposable
             // Wait for complete UTF-8 characters before checking for split secrets.
             if (!System.Text.Unicode.Utf8.IsValid(bytes.Span))
                 return;
-            string text = secrets.Preview(Encoding.UTF8.GetString(bytes.Span));
+            string raw = Encoding.UTF8.GetString(bytes.Span);
+            string text = secrets.Preview(variables?.Preview(raw) ?? raw);
             if (error)
                 stderr = text;
             else

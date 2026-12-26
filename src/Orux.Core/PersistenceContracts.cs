@@ -75,6 +75,10 @@ public interface IResourceAccounting
     /// <summary>Records the diagnostic reason associated with a run.</summary>
     void SetReason(string run, string reason);
 
+    /// <summary>Records a rejected request without creating a provider charge.</summary>
+    void RecordRefusal(string run, string reason, int limit, int requested, string unit) =>
+        SetReason(run, reason);
+
     /// <summary>Records the prompt parts returned by a model attempt.</summary>
     void RecordModelResponse(string run, string attempt, IReadOnlyList<PromptPart> response);
 
@@ -100,6 +104,28 @@ public interface IResourceAccounting
         int outputCap,
         int? estimatedBytes = null,
         IReadOnlyList<PromptPart>? prompt = null);
+
+    /// <summary>Settles a provider response with optional cache write accounting.</summary>
+    bool SettleReported(
+        string run,
+        string attempt,
+        long? input,
+        long? output,
+        long? cached,
+        long? reasoning,
+        double? elapsedMs,
+        string? finish,
+        bool estimatedInput,
+        CacheWrites? writes) => Settle(
+        run,
+        attempt,
+        input,
+        output,
+        cached,
+        reasoning,
+        elapsedMs,
+        finish,
+        estimatedInput);
 
     /// <summary>
     /// Settles a reserved attempt using the available usage and outcome information.
@@ -155,9 +181,6 @@ public interface IWorkflowDefinitions
     /// <summary>Records a workflow file and its publication status.</summary>
     void RecordDefinition(DefinitionFile file, bool published);
 
-    /// <summary>Reads the published workflow body for the requested revision.</summary>
-    JsonElement PublishedBody(string id, string version);
-
     /// <summary>Lists the stored revisions of a workflow.</summary>
     List<string> HistoryVersions(string id);
 
@@ -207,10 +230,12 @@ public interface IRunDispatch
     bool PolicyCurrent(Run run);
 
     /// <summary>Records a run state observed by the dispatcher.</summary>
-    void Observe(Run run, string state, string? result = null);
+    void Observe(Run run, string state, JsonElement? result = null);
 
     /// <summary>Claims the next runnable run and its prompt, when available.</summary>
     (Run Run, string Prompt)? Next();
+    /// <summary>Reserves one worker for work outside delegated execution trees.</summary>
+    (Run Run, string Prompt)? NextForeground() => Next();
 
     /// <summary>Waits until the dispatcher is signalled that work is available.</summary>
     Task WaitForWork(CancellationToken token);
@@ -294,6 +319,14 @@ public interface IBlockState
         string port = "result",
         string resultCase = "success");
 
+    /// <summary>Commits successful output, route decisions and grants together.</summary>
+    void RouteVisit(
+        string run,
+        string visit,
+        WorkflowRow row,
+        JsonElement output,
+        WorkflowRoute[] routes);
+
     /// <summary>Records the reply and optional outcome selected by a visit.</summary>
     void SetReply(string run, string visit, string? outcome = null);
 
@@ -364,6 +397,8 @@ public interface IToolOperations : IResourceUse
 
     /// <summary>Starts a local tool call and returns its identifier.</summary>
     string BeginLocalCall(string run, string? toolName = null);
+    /// <summary>Checks completed Shell commands before resuming a budget wait.</summary>
+    string BeginCommand(string run, string command) => BeginLocalCall(run, BuiltInTools.Shell);
     /// <summary>Records the process outcome for a local call.</summary>
     void SettleProcess(
         string run,
@@ -389,4 +424,12 @@ public interface IToolOperations : IResourceUse
 
     /// <summary>Gets the name of the service handling the run.</summary>
     string ServiceName(string run);
+}
+
+// A single ordinary worker still owns maintenance and foreground dispatch.
+// Only the independent Discovery tree may use the additional read-only worker.
+internal interface IDiscoveryDispatch
+{
+    Task WaitForDiscovery(CancellationToken token);
+    (Run Run, string Prompt)? NextDiscoveryRun(bool discovery);
 }

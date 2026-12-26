@@ -23,6 +23,11 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 	}
 	defer done()
 	p.Connected = true
+	p.Brain = slices.Contains(s.Caps.Features, "brain-v1")
+	p.BrainProfiles = slices.Contains(s.Caps.Features, "brain-profiles")
+	p.BrainCallables = slices.Contains(s.Caps.Features, "brain-callables")
+	p.BrainSetupDiscovery = slices.Contains(s.Caps.Features, "brain-setup-discovery")
+	p.BrainDiscovery = slices.Contains(s.Caps.Features, "brain-discovery")
 	p.ContextStructure = s.Caps.ContextStructure
 	p.Author = slices.Contains(s.Caps.Features, "workflow-authoring")
 	call := func(method string, params, out any) {
@@ -76,7 +81,19 @@ func (a *app) workspace(w http.ResponseWriter, r *http.Request) {
 			workflow["recentExecutions"] = recent.Items
 			workflow["hasMoreExecutions"] = recent.NextCursor != ""
 		}
+	case "brain":
+		if !p.Brain {
+			http.NotFound(w, r)
+			return
+		}
+		p.Heading = id
+		p.OperatorMemory = slices.Contains(s.Caps.Features, "operator-memory")
+		call("brain/status", M{}, &p.Detail)
+		if p.BrainProfiles {
+			call("brain/profiles", M{}, &p.Environments)
+		}
 	case "sessions":
+		p.OperatorMemory = slices.Contains(s.Caps.Features, "operator-memory")
 		p.SharedSessions = slices.Contains(s.Caps.Features, "shared-sessions")
 		if id == "" && q.Get("tool") == "" {
 			p.Archived = q.Get("archived") == "true"

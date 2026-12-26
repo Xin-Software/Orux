@@ -42,9 +42,8 @@ internal sealed class WorkflowConnections(
         foreach (WorkflowRow fork in graph.Rows.Where(r => r.Kind == "Parallel"))
             IndexFork(fork);
         CollectInputs();
-        if (graph.UsesExplicitScheduling)
-            foreach (WorkflowRow row in graph.Rows)
-                CheckScheduling(row);
+        foreach (WorkflowRow row in graph.Rows)
+            CheckScheduling(row);
         foreach (WorkflowRow row in graph.Rows)
         {
             inspect?.Invoke(row, recovery ? unconditional[row.Id] : before[row.Id]);
@@ -248,8 +247,8 @@ internal sealed class WorkflowConnections(
                 "Merge before Join.");
         if ((!groups.TryGetValue(
             row.Id,
-            out List<string[]>? incoming)
-                || incoming.Count < 2 || incoming.Any(g => g.Length != 1)))
+            out List<string[]>? incoming) || incoming.Count < 2 || incoming.Any(g =>
+                 g.Length != 1)))
             errors.Add(
                 $"{row.Id} · Join requires one guaranteed contribution from every " +
                 "parallel branch. Converge conditional alternatives with Merge " +
@@ -262,8 +261,8 @@ internal sealed class WorkflowConnections(
             fork => fork.Value.Count(arm => arm.Contains(row.Id)) > 1 &&
             (!activations.TryGetValue(
                 fork.Key,
-                out List<HashSet<string>>? active)
-                    || active.Count(arm => arm.Contains(row.Id)) > 1)))
+                out List<HashSet<string>>? active) || active.Count(arm =>
+                     arm.Contains(row.Id)) > 1)))
             errors.Add(
                 $"{row.Id} · Merge accepts mutually exclusive paths, not concurrent " +
                 "parallel contributions. Use Join to synchronise parallel branches.");
@@ -274,7 +273,9 @@ internal sealed class WorkflowConnections(
         WorkflowRow[][] parallelRows = concurrent[forkId]
             .Select(branch => branch.Select(id => rows[id]).ToArray())
             .ToArray();
-        for (int i = 0; i < parallelRows.Length; i++)
+        for (int i = 0;
+i < parallelRows.Length;
+i++)
         {
             var writes = parallelRows[i]
                 .Where(r => r.Kind == "Set variable" && r.VariableScope != "session")

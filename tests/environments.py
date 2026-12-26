@@ -1,8 +1,10 @@
 """Disposable administrator-provisioned home and project. Never point at live data."""
 
+import ipaddress
 import json
 import os
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -11,13 +13,17 @@ import time
 from pathlib import Path
 
 import websocket
+from brain_management import git
+from grants import http
+from installed_model import installed_model, provider_config
 from registered_tools import HOST, open_service, request
-from workflow_invocation import ref, ret, typed_graph
+from workflow_invocation import ROOT, caller, finish, publish, ref, ret, route, row, typed_graph
+
 
 home, project = map(Path, sys.argv[1:3])
 if len(sys.argv) == 4:
     HOST = Path(sys.argv[3]).resolve()
-with tempfile.TemporaryDirectory() as temp:
+with tempfile.TemporaryDirectory() as temp, installed_model() as model:
     root = Path(temp)
     env = {
         **os.environ,
@@ -25,16 +31,15 @@ with tempfile.TemporaryDirectory() as temp:
         "XDG_CONFIG_HOME": str(root / "config"),
         "ORUX_TOKEN": secrets.token_hex(32),
         "ORUX_CAPTURE_EVIDENCE": "false",
-        "ORUX_PROVIDER": "fixture",
         "TEST_SECRET": "private",
     }
 
-    def admin(*args):
-        return subprocess.check_output([HOST, "--admin", *args], env=env, text=True)
+    def admin(*args, value=None):
+        return subprocess.check_output([HOST, "--admin", *args], env=env, text=True, input=value)
 
     admin("setup", "--non-interactive")
     config_path = root / "config/orux/config.toml"
-    settings = config_path.read_text()
+    settings = config_path.read_text() + provider_config(model)
 
     def configure(grants, *, shell_approval=False):
         text = settings + "\n[access]\ngrants=" + json.dumps(grants) + "\n"
@@ -43,7 +48,7 @@ with tempfile.TemporaryDirectory() as temp:
         config_path.write_text(text)
 
     shell_grants = [
-        "workflow/shell-agent", "model/default", "tool/shell", "workspace/code",
+        "workflow/shell-agent", "provider/simulator", "tool/shell", "workspace/code",
         "workspace-write/code", "environment/dev", "tool/workspace_read",
         "tool/workspace_patch", "tool/attempt_write", "tool/pause",
     ]
@@ -65,7 +70,7 @@ with tempfile.TemporaryDirectory() as temp:
     programs.mkdir()
     program = programs / "calculate"
     program.write_text("""#!/usr/bin/python3 -I
-import json, sys
+import json, os, sys
 from pathlib import Path
 try:
     Path(__file__).with_name("forbidden").touch()
@@ -75,7 +80,7 @@ except OSError as error:
     assert error.errno == 30
 else:
     sys.exit(2)
-print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
+print(json.dumps({"count": len(sys.argv[2]), "padding": os.getenv("DEMO_TOKEN", "x" * 1500)}))
 """)
     program.chmod(0o700)
     with socket.socket() as sock:
@@ -134,6 +139,89 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
             time.sleep(0.025)
         raise RuntimeError("run timeout")
 
+    def settled(rid, expected):
+        for _ in range(300):
+            status = rpc("run/get", runId=rid)
+            if status["state"] == expected and not status["checkout"]["held"]:
+                return status
+            time.sleep(0.04)
+        raise AssertionError(status)
+
+    def check_sandbox_replacement():
+        remote = root / "origin.git"
+        git(root, "init", "--quiet", "--bare", "--initial-branch=task", remote)
+
+        def sandbox(name):
+            directory = root / name
+            directory.mkdir()
+            git(root, "clone", "--quiet", "--no-local", remote, directory / "work")
+            admin("environment", "register", name, str(directory), "--grant-shell")
+            session_id = rpc("workflow/manage/tool-test-session", tool="shell",
+                             environmentId=name)["sessionId"]
+            return directory, session_id
+
+        def checkpoint(directory, method, **params):
+            output = subprocess.check_output([
+                sys.executable, ROOT / "clients/orux.py", "--url", f"ws://127.0.0.1:{port}/v1/ws",
+                method, json.dumps(params),
+            ], cwd=directory / "work", env=env, text=True)
+            return json.loads(output)
+
+        original, first = sandbox("original")
+        result = run(first, command='echo checkpoint > "$HOME/work/source"')
+        assert result["exitCode"] == 0
+        work = original / "work"
+        git(work, "add", "source")
+        git(work, "commit", "-qm", "Verified checkpoint")
+        git(work, "push", "--quiet", "origin", "task")
+        commit = git(work, "rev-parse", "HEAD")
+        rid = submit(first, {"command": 'echo unpublished >> "$HOME/work/source"'})
+        assert settled(rid, "completed")["result"]["exitCode"] == 0
+        saved = checkpoint(original, "checkpoint/save", runId=rid, branch="task")
+        assert saved["payload"]["commit"] == commit and saved["payload"]["gap"]
+        stop()
+        admin("environment", "retire", "original")
+        shutil.rmtree(original)
+        start()
+
+        replacement, second = sandbox("replacement")
+        assert second != first
+        recovery = checkpoint(replacement, "checkpoint/check", id=saved["id"])
+        assert recovery["matches"] and recovery["verifiedCommit"] == commit
+        assert recovery["gap"] and not recovery["dirty"]
+        result = run(second, command='cd "$HOME/work" && echo resumed >> source && cat source')
+        assert result["exitCode"] == 0 and result["stdout"] == "checkpoint\nresumed\n"
+
+    def connect(session, address, port):
+        command = f"""python -c 'import socket; socket.create_connection(("{address}", {port}), 2)'"""
+        return run(session, command=command)["exitCode"] == 0
+
+    def check_network(offline, online):
+        # Select a non-loopback host interface without sending traffic to the internet.
+        with socket.socket(type=socket.SOCK_DGRAM) as route:
+            route.connect(("192.0.2.1", 443))
+            address = route.getsockname()[0]
+        with socket.socket() as listener:
+            listener.bind((address, 0))
+            listener.listen()
+            listener.settimeout(3)
+            target = listener.getsockname()
+            assert not connect(offline, *target)
+            assert connect(online, *target)
+            connection, _ = listener.accept()
+            connection.close()
+            assert not connect(online, "127.0.0.1", port)
+
+    # Stand in for the service account's CLI without accessing the user's keyring.
+    gh = root / "gh"
+    credential = root / "credential"
+    gh.write_text("""#!/bin/sh
+test "$*" = "auth token --hostname github.com" || exit 1
+test -z "$GH_TOKEN$GITHUB_TOKEN" || exit 2
+cat "${0%/*}/credential"
+""")
+    gh.chmod(0o700)
+    env.update(PATH=str(root) + ":" + env["PATH"], GH_TOKEN="ambient", GITHUB_TOKEN="ambient")
     live = root / "live"
     live.mkdir()
     start()
@@ -151,13 +239,132 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
             "workflow/manage/tool-test-session", tool="shell", environmentId="live"
         )["sessionId"]
         assert run(session, command="echo ready")["stdout"].strip() == "ready"
+        probe = submit(session, {"command": "true"})
+        version = settled(probe, "completed")["workflowVersion"]
+        binding = dict(workflowVersion=version, environmentId="live")
+        approval = rpc("token/create", command=binding, expiresAt=int(time.time()) + 300,
+                       scopes=[dict(operation="run/get", resource=probe)])
+        assert not approval.get("token")
+        parent = approval["grant"]["id"]
+        assert rpc("token/inspect", id=parent)["command"] == binding
+        rpc.base = f"http://127.0.0.1:{port}"
+        # MXC isolates loopback. Relay the bearer through the disposable private home.
+        for revoke in (False, True):
+            command = """
+printf %s "$ORUX_TOKEN" > "$HOME/pending"
+mv "$HOME/pending" "$HOME/relay"
+while test -e "$HOME/relay"; do sleep 0.05; done
+echo "$ORUX_TOKEN"
+echo "$ORUX_TOKEN" >&2
+"""
+            rid = submit(session, {"command": command})
+            relay = live / "relay"
+            for _ in range(200):
+                if relay.exists():
+                    break
+                time.sleep(0.05)
+            try:
+                bearer = relay.read_text()
+                assert bearer and bearer != env["ORUX_TOKEN"]
+                assert http(rpc, bearer, "runs/" + probe, 200)["runId"] == probe
+                http(rpc, bearer, "runs/" + rid, 403)
+                http(rpc, bearer, "resources", 403)
+                http(rpc, bearer, "runs/" + probe + "/cancel", 403, {})
+                child = next(g for g in rpc("token/list")
+                             if g.get("parentId") == parent and g["active"])
+                assert not child["canIssue"] and child["expiresAt"] <= time.time() + 60
+                if revoke:
+                    rpc("token/revoke", id=parent)
+                    http(rpc, bearer, "runs/" + probe, 401)
+            finally:
+                relay.unlink(missing_ok=True)
+            output = settled(rid, "completed")["result"]
+            assert output["stdout"].strip() == output["stderr"].strip() == "[redacted]"
+            http(rpc, bearer, "runs/" + probe, 401)
+            assert rpc("token/inspect", id=child["id"])["revoked"]
+        assert run(session, command='test -z "${ORUX_TOKEN+present}"')["exitCode"] == 0
+        check_sandbox_replacement()
+        admin("environment", "set", "live", "DEMO_URL", value="one & two")
+        assert run(session, command='printf %s "$DEMO_URL"')["stdout"] == "one & two"
+        admin("environment", "set", "live", "DEMO_URL", value="updated")
+        assert run(session, command='printf %s "$DEMO_URL"')["stdout"] == "updated"
+        admin("environment", "unset", "live", "DEMO_URL")
+        assert run(session, command='echo "${DEMO_URL-unset}"')["stdout"].strip() == "unset"
+        token = secrets.token_hex(20)
+        admin("environment", "set", "live", "DEMO_TOKEN", "--sensitive", value=token)
+        listing = admin("environment", "list")
+        assert token not in listing
+        assert json.loads(listing)["variables"]["live"] == {"DEMO_TOKEN": True}
+        result = run(session, command='echo "${#DEMO_TOKEN} $DEMO_TOKEN"; echo "$DEMO_TOKEN" >&2')
+        assert result["stdout"].strip() == "40 [redacted]" and token not in str(result)
+        for key in ("PATH", "ORUX_RUNTIME", "BASH_ENV", "bad-key"):
+            try:
+                admin("environment", "set", "live", key, value="override")
+            except subprocess.CalledProcessError:
+                continue
+            raise AssertionError(f"accepted invalid name {key}")
+        network = root / "network"
+        network.mkdir()
+        try:
+            admin("environment", "register", "online", str(network), "--inherit-github-auth")
+        except subprocess.CalledProcessError:
+            pass
+        else:
+            raise AssertionError("GitHub authentication implicitly enabled networking")
+        admin("environment", "register", "online", str(network), "--grant-shell",
+              "--allow-network", "--inherit-github-auth")
+        online = rpc(
+            "workflow/manage/tool-test-session", tool="shell", environmentId="online"
+        )["sessionId"]
+        assert run(session, command='echo "${GH_TOKEN-unset}"')["stdout"].strip() == "unset"
+        for length in (20, 24):
+            secret = secrets.token_hex(length)
+            credential.write_text(secret + "\n")
+            result = run(online, command='echo "${#GH_TOKEN} $GH_TOKEN"; echo "$GH_TOKEN" >&2')
+            assert result["stdout"].strip() == f"{length * 2} [redacted]"
+            assert secret not in str(result) and secret not in admin("environment", "list")
+        assert run(online, command='echo "${DEMO_TOKEN-unset}"')["stdout"].strip() == "unset"
+        check_network(session, online)
+        check = """set -e
+test ! -e /run/docker.sock
+test ! -e /run/systemd/resolve/io.systemd.Resolve
+test ! -e /etc/ssh/ssh_config
+test ! -e /etc/passwd || test /etc/passwd -ef /dev/null
+test ! -e /etc/shadow || test /etc/shadow -ef /dev/null
+cat /etc/resolv.conf"""
+        result = run(online, command=check)
+        assert result["exitCode"] == 0, result
+
+        def nameservers(text):
+            return [parts[1] for line in text.splitlines()
+                    if len(parts := line.split()) >= 2 and parts[0] == "nameserver"]
+
+        addresses = nameservers(Path("/etc/resolv.conf").read_text())
+        host = [ipaddress.ip_address(addr) for addr in addresses]
+        if all(addr.is_loopback for addr in host) and any(addr.version == 4 for addr in host):
+            assert nameservers(result["stdout"]) == ["10.0.2.3"]
+        assert run(session, command="test ! -e /etc/resolv.conf")["exitCode"] == 0
+        snapshot = 'python -c "import orux; print(orux.runtime()[\'network\'])"'
+        assert run(online, command=snapshot)["stdout"].strip() == "outbound"
+        assert run(session, command=snapshot)["stdout"].strip() == "none"
+        credential.unlink()
+        rid = submit(online, {"command": "touch unexpected"})
+        settled(rid, "failed")
+        receipt, = rpc("execution/tools", executionId=rid)["items"]
+        assert receipt["process"]["error"] == "github_auth_unavailable", receipt
+        assert not (network / "unexpected").exists()
         admin("environment", "register", "hidden", str(home))
         assert "environment/hidden" not in rpc("workflow/manage/list")["resources"]
     finally:
         stop()
+    admin("environment", "update", "online", str(network), "--grant-shell")
+    updated = json.loads(admin("environment", "list"))["environments"]["online"]
+    assert not updated["allowNetwork"] and not updated["inheritGitHubAuth"]
+    admin("environment", "retire", "online")
     admin("environment", "retire", "private")
     admin("environment", "retire", "hidden")
     admin("environment", "retire", "live")
+    admin("environment", "retire", "replacement")
 
     (programs / "alias").symlink_to(program)
     private = root / "hidden"
@@ -170,14 +377,9 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
     register("--programs=" + str(programs))
     isolated = root / "isolated"
     isolated.mkdir()
-    admin("environment", "register", "isolated", str(isolated))
-    def settled(rid, expected):
-        for _ in range(300):
-            status = rpc("run/get", runId=rid)
-            if status["state"] == expected and not status["checkout"]["held"]:
-                return status
-            time.sleep(0.04)
-        raise AssertionError(status)
+    # Registered programs must still run without a GitHub login.
+    admin("environment", "register", "isolated", str(isolated),
+          "--allow-network", "--inherit-github-auth")
 
     def requires_environment(name, arguments, expected):
         try:
@@ -232,6 +434,12 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
              executable="/usr/bin/bash", arguments=["-c", "exit 126"]),
         dict(name="bad_encoding", description="Invalid UTF-8.", executable="/usr/bin/printf",
              arguments=[r'"\377"'], output={"type": "string"}),
+        dict(name="pin", description="Return a number.", executable="/usr/bin/printf",
+             arguments=["123456"], output={"type": "integer"}),
+        dict(name="flag", description="Return a Boolean.", executable="/usr/bin/printf",
+             arguments=["true"], output={"type": "boolean"}),
+        dict(name="wrong_scalar", description="Return a Boolean instead of text.",
+             executable="/usr/bin/printf", arguments=["true"], output={"type": "string"}),
         dict(name="malformed", description="Invalid JSON.", executable="/usr/bin/printf",
              arguments=["1 2"], output={"type": "integer"}),
         dict(name="mismatch", description="Wrong type.", executable="/usr/bin/printf",
@@ -274,9 +482,9 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
     for definition in definitions:
         save(definition)
     save(dict(calculate, name="unassigned"))
-    grants = ["environment/dev", "model/default", "workflow/print-agent", "workflow/measure"]
+    grants = ["environment/dev", "provider/simulator", "workflow/print-agent", "workflow/measure"]
     grants.extend("tool/" + item["name"] for item in definitions)
-    grants.extend(["workflow/measure-agent", "environment/isolated"])
+    grants.extend(["workflow/measure-agent", "workflow/recover-output", "environment/isolated"])
     configure(grants)
     start()
     try:
@@ -289,6 +497,9 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
         assert "unassigned" not in names
         descriptor = next(d["capabilities"] for d in available if d["id"] == "calculate")
         assert descriptor["outputSchema"] == output, descriptor
+        isolated_print = rpc("workflow/manage/tool-test-session", tool="print_value",
+                             environmentId="isolated")["sessionId"]
+        assert run(isolated_print, text="hello", count=2)["stdout"] == "hello:2"
         unavailable = rpc("workflow/manage/tool-test-session", tool="calculate",
                           environmentId="isolated")["sessionId"]
         rid = submit(unavailable, {"text": "test"})
@@ -296,6 +507,9 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
         receipt, = rpc("execution/tools", executionId=rid)["items"]
         assert receipt["settled"] and receipt["process"]["error"] == "executable_unavailable"
         assert run(tool("calculate"), text="test") == {"count": 4, "padding": "x" * 1500}
+        admin("environment", "set", "dev", "DEMO_TOKEN", "--sensitive", value='demo"token')
+        assert run(tool("calculate"), text="test") == {"count": 4, "padding": "[redacted]"}
+        admin("environment", "unset", "dev", "DEMO_TOKEN")
         kind = next(b["kind"] for b in rpc("workflow/manage/list")["blocks"]
                     if b["kind"].endswith("InvokeTool"))
         step = dict(id="work", title="Count", kind=kind, text="", configuration={"tool":"calculate"},
@@ -307,6 +521,31 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
         rpc("workflow/manage/publish", id="measure", revision=rev)
         measure = rpc("session/start", workflow="measure", environmentId="dev")["sessionId"]
         assert run(measure, text="hello") == 5
+        for name, value in [("pin", "123456"), ("flag", "true"), ("pin", "2345")]:
+            session = tool(name)
+            assert run(session) == (123456 if name == "pin" else True)
+            admin("environment", "set", "dev", "PRIVATE_VALUE", "--sensitive", value=value)
+            rid = submit(session, {})
+            settled(rid, "failed")
+            receipt, = rpc("execution/tools", executionId=rid)["items"]
+            assert receipt["settled"] and receipt["status"] == "failed", receipt
+            admin("environment", "unset", "dev", "PRIVATE_VALUE")
+        # Masking must not convert invalid Boolean output into a valid string.
+        admin("environment", "set", "dev", "PRIVATE_VALUE", "--sensitive", value="true")
+        settled(submit(tool("wrong_scalar"), {}), "failed")
+        work = row("work", kind, "", [
+            route("Done", "Done", "format"), route("operational", "Failed", "format")
+        ])
+        work.update(configuration={"tool": "malformed"}, value=dict(kind="literal", value={}))
+        recover = row("format", "Format text", "", [route("done", "Done", "ret")])
+        recover.update(value=dict(kind="template", value="unexpected success"),
+                       recoveryInput=dict(kind="template", value="{{error.code}}"))
+        publish(rpc, typed_graph("recover-output", [work, recover, ret("ret", "ports.format.done")],
+                                grants=["environment/dev", "tool/malformed"]))
+        recovery = rpc("session/start", workflow="recover-output", environmentId="dev")["sessionId"]
+        admin("environment", "set", "dev", "PRIVATE_VALUE", "--sensitive", value="demo-token")
+        assert settled(submit(recovery, "test"), "completed")["result"] == "tool_output_invalid"
+        admin("environment", "unset", "dev", "PRIVATE_VALUE")
         for name, code in [("malformed", 0), ("mismatch", 0), ("nonzero", 1),
                            ("escape", None), ("broken", None), ("bad_encoding", 0)]:
             rid = submit(tool(name), {})
@@ -343,8 +582,9 @@ print(json.dumps({"count": len(sys.argv[2]), "padding": "x" * 1500}))
             ("measure-agent", "calculate", {"text": literal}, "count", len(literal)),
         ]:
             design["id"] = key
+            design["rows"][1].update(provider="simulator", model="check")
             design["rows"][1]["tools"] = [name]
-            design["callable"]["grants"] = ["environment/dev", "model/default", "tool/" + name]
+            design["callable"]["grants"] = ["environment/dev", "provider/simulator", "tool/" + name]
             rev = rpc("workflow/manage/save", id=key, revision=0, design=design)["revision"]
             rpc("workflow/manage/publish", id=key, revision=rev)
             agent = rpc("session/start", workflow=key, environmentId="dev")["sessionId"]
@@ -502,12 +742,13 @@ exit 7""",
             ).read_text()
         )
         design["callable"]["grants"] = [
-            "model/default",
+            "provider/simulator",
             "environment/dev",
             "workspace/code",
             "workspace-write/code",
             "tool/shell",
         ]
+        design["rows"][1].update(provider="simulator", model="check")
         key = design["id"]
         rev = rpc("workflow/manage/save", id=key, revision=0, design=design)["revision"]
         assert not rpc("workflow/manage/check", id=key, revision=rev)["errors"]
@@ -587,16 +828,6 @@ exit 7""",
         ), response
         # Worktrees are prepared by an ordinary shell. Each native child sees a
         # distinct directory, with no implicit access to shared repository metadata.
-        from workflow_invocation import (
-            caller,
-            finish,
-            publish,
-            ret,
-            route,
-            row,
-            typed_graph,
-        )
-
         setup = run(
             shell,
             command="""set -e
@@ -667,6 +898,7 @@ git rev-parse HEAD > committed"""
             .read_text()
             .replace("workflow:shell-agent@REVISION", binding)
         )
+        coordinator["rows"][1].update(provider="simulator", model="check")
         publish(rpc, coordinator)
         team = rpc("session/start", workflow="coordinator", environmentId="dev")[
             "sessionId"

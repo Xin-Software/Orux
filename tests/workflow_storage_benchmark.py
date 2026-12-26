@@ -55,8 +55,8 @@ def run(binary):
                             wall=(time.perf_counter()-started)*1000
                             occurrences=records(api,rid)
                             stamps=[datetime.fromisoformat(o[k]) for o in occurrences for k in ("startedAt","updatedAt")]
-                            with sqlite3.connect(state/"elsa.db") as db:
-                                raw=db.execute("SELECT WorkflowState FROM WorkflowInstances WHERE Id=?",(rid,)).fetchone()[0]
+                            with sqlite3.connect(state/"orux.db") as db:
+                                raw=db.execute("SELECT body FROM execution_checkpoints WHERE run=?",(rid,)).fetchone()[0]
                                 snapshot=json.loads(raw)
                             children=Path(f"/proc/{os.getpid()}/task/{os.getpid()}/children").read_text().split()
                             memory=[]
@@ -64,7 +64,7 @@ def run(binary):
                                 fields={line.split(':')[0]:line.split(':')[1].strip() for line in Path(f"/proc/{pid}/status").read_text().splitlines() if ':' in line}
                                 memory.append({k:fields.get(k) for k in ("VmRSS","VmHWM")})
                             samples.append(dict(warmup=iteration==0,wallMs=wall,occurrenceSpanMs=(max(stamps)-min(stamps)).total_seconds()*1000,
-                                workflowStateBytes=len(raw.encode()),nativeVariableBytes=sum(len(json.dumps(c["properties"].get("Variables",{})).encode()) for c in snapshot.get("activityExecutionContexts",{}).get("$values",[])),
+                                workflowStateBytes=len(raw.encode()),nativeVariableBytes=len(json.dumps(snapshot["slots"]).encode()),
                                 databaseBytes=sum(p.stat().st_size for p in state.glob("*.db*")),memory=memory))
                         results.append(dict(parallel=parallel,count=count,payloadBytes=size,samples=samples))
     return results

@@ -121,8 +121,8 @@ def measure(binary, directory, repetitions, startup_only=False):
             elapsed=lambda a,b:1000*(datetime.fromisoformat(b)-datetime.fromisoformat(a)).total_seconds()
             samples.setdefault("occurrence to tool admission ms",[]).append(elapsed(owner["startedAt"],tool["startedAt"]))
             samples.setdefault("tool admission to settlement ms",[]).append(elapsed(tool["startedAt"],tool["settledAt"]))
-            with sqlite3.connect(state/"elsa.db") as native:
-                raw=native.execute("SELECT WorkflowState FROM WorkflowInstances WHERE Id=?",(rid,)).fetchone()[0]
+            with sqlite3.connect(state/"orux.db") as native:
+                raw=native.execute("SELECT body FROM execution_checkpoints WHERE run=?",(rid,)).fetchone()[0]
                 samples.setdefault("native workflow state bytes",[]).append(len(raw.encode()))
         for metric, values in sorted(samples.items()):
             print(

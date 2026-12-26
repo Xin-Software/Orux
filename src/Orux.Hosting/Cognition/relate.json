@@ -1,0 +1,141 @@
+{
+  "id": "relate",
+  "title": "Relate",
+  "start": "entry",
+  "scheduling": "explicit",
+  "data": {
+    "version": 2,
+    "variables": []
+  },
+  "callable": {
+    "description": "Review one pair from graph.turns. Use event IDs, higher seq first. Give previous active kind from edges or none. Use latest pair revision from history, zero if absent. Repeat kind to confirm, change to revise, none to withdraw. Cite relevant event IDs. Give confidence in this assessment (0–100) and a short factual basis. Operator pairs are protected.",
+    "input": {
+      "type": "schema",
+      "contract": {
+        "type": "object",
+        "properties": {
+          "newer": {
+            "type": "string"
+          },
+          "older": {
+            "type": "string"
+          },
+          "previous": {
+            "type": "string",
+            "enum": [
+              "none",
+              "supersedes",
+              "supports",
+              "contradicts",
+              "related"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "none",
+              "supersedes",
+              "supports",
+              "contradicts",
+              "related"
+            ]
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "basis": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "confidence": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8
+          }
+        },
+        "required": [
+          "newer",
+          "older",
+          "previous",
+          "kind",
+          "expectedRevision",
+          "basis",
+          "confidence",
+          "evidence"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "outcomes": [
+      {
+        "id": "done",
+        "label": "Done",
+        "schema": {
+          "type": "string"
+        }
+      }
+    ],
+    "grants": []
+  },
+  "rows": [
+    {
+      "id": "entry",
+      "title": "Receive request",
+      "kind": "Workflow Input",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "records"
+        }
+      ]
+    },
+    {
+      "id": "records",
+      "title": "Relate",
+      "kind": "Agent records",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "reply"
+        }
+      ],
+      "configuration": {
+        "method": "reviewLink"
+      },
+      "value": {
+        "kind": "template",
+        "value": "{{ports.entry.done}}"
+      }
+    },
+    {
+      "id": "reply",
+      "title": "Return result",
+      "kind": "Return",
+      "text": "",
+      "routes": [
+        {
+          "id": "done",
+          "label": "Done",
+          "to": "$finish"
+        }
+      ],
+      "outcome": "done",
+      "value": {
+        "kind": "reference",
+        "source": "ports.records.done"
+      }
+    }
+  ]
+}

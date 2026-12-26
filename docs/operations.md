@@ -6,6 +6,7 @@ A **workflow** defines the steps to follow. A **session** keeps the inputs, resu
 
 | Open | To do this |
 | --- | --- |
+| **[Brain](#set-up-the-brain)** | Start a conversation with the shared agent on a compatible AI server. |
 | **Sessions** | Start work with a published workflow or reopen previous work. |
 | **Requests** | Find decisions and answers that need a response. |
 | **Workflows** | Open a draft or inspect recent executions. |
@@ -18,6 +19,136 @@ Select the moon for dark mode or the sun for light mode.
 When you select the same mode as your device, Orux follows future device changes automatically.
 
 ![The appearance button sits beside the server name in the top right corner.](images/appearance.png)
+
+## Set up the brain
+
+The **Brain** tab appears when the AI server supports conversations.
+Setup creates one agent for all operators on the server.
+You can continue to use existing sessions independently.
+
+1. [Connect a model provider](first-ai-conversation.md#connect-a-model-provider).
+2. Open **Brain**.
+3. Enter the agent’s identity and instructions. Describe its role and responsibilities.
+4. Select a model that supports tool calls. Enter the provider ID if you use a specific connection.
+5. Review **Learn in the background**. The default allows up to 24 additional model requests per hour. Provider charges can apply.
+6. If necessary, change the history and recall limits under **Advanced memory settings**.
+7. Review the [execution profile](environments.md#brain-execution-profiles), account, directory, tools and network access.
+8. Select **Set up brain**.
+
+![An operator configures Atlas with background learning enabled.](images/brain-setup.png)
+
+Orux provides one editable brain. Setup publishes **orux-brain** and its [cognitive workflows](brain.md#edit-the-strategies).
+With background learning enabled, setup also starts [Discovery](discovery-ui.md) with automatic intake.
+Open **Brain** and expand **Discovery** to pause learning or change the hourly limit.
+If you clear the checkbox, you can install Discovery later. Upgrades preserve existing settings.
+If the server predates combined setup, install Discovery separately.
+
+For new brains the web client selects **Host** when policy and prerequisites allow it.
+Otherwise it selects **No environment**.
+To change the selection, open **Workflow and recovery**.
+Select another profile and then **Apply profile**.
+[Edit the brain](brain.md) to change how it selects subjects, recalls evidence and learns.
+The model can receive messages, instructions and matching operator memories, including notes from other conversations.
+Set **Memories per message** to zero during setup to stop automatic recall.
+
+### Check recall across conversations
+
+The callable coordinator decides whether to search. Inspect the Recall execution to verify its choice.
+
+1. Enter “Use UTC for incident reports.” in **Message**.
+2. Select **Remember this message across conversations**.
+3. Select **Send**.
+4. Wait for **handled**.
+5. Select **New conversation**.
+6. Send “Write an incident report.”
+7. Follow **Memory source** to inspect the execution that supplied the note.
+
+![The test provider uses UTC in a new conversation. The reply links to revision 1 of the note.](images/brain-recall.png)
+
+Select **Operator memory** to [edit or forget the note](#reuse-a-note-across-sessions).
+Test the change in a new conversation.
+Previous messages can still contain the old preference.
+
+Open **Brain** to resume the default operator discussion. Existing conversation links still open their original thread.
+The [revised coordinator](brain.md#continue-a-discussion) can receive recent exchanges without a memory search.
+Set **Recent turns per conversation** to zero to disable automatic dialogue history.
+
+The conversation list shows up to 100 recent conversations.
+Each conversation shows up to 32 recent messages with their results.
+For an uncertain result, inspect **Execution** before you send another message.
+
+### Manage working contexts
+
+Open **Working contexts** on the **Brain** tab.
+Each context shows its objective, detail level, revision, and retained size.
+A reduced context can also show a cue that the brain uses to resume work.
+
+Select a context and then select **Use context** to apply it to future messages in the current conversation.
+You can select a context before you send the first message in a new conversation.
+
+Select **Reduce detail** to reduce retained detail by one level.
+Select **Retire context** to remove a condensed context from working memory.
+These controls leave the conversation history available.
+Manual reduction creates a preview. It leaves the reflection checkpoint unchanged.
+If the context changed, close and reopen **Working contexts** before you retry.
+
+Enter the maximum context count and maximum detail bytes to change the shared limits.
+Select **Apply limits** and confirm the change.
+The server can reduce or retire eligible contexts to fit.
+
+![The operator inspects a reduced migration context and sets shared limits.](images/brain-contexts.png)
+
+### Review promises
+
+Open **Promises** on the **Brain** tab to inspect the objective, criteria and triggers.
+An event or execution trigger can have an optional deadline.
+Use **Original conversation**, **Source execution**, and **Review execution** to trace the commitment when these links are available.
+The panel also shows delivery receipts and recorded observations when available.
+
+Select **Release promise** to cancel an outstanding commitment when the server permits it.
+An active or uncertain review requires investigation before release.
+
+When a prediction has a recorded observation, compare it with the prediction.
+Select **Confirm prediction** or **Contradict prediction** to record the result.
+A prediction without an observation stays unresolved.
+
+![The migration promise shows a review time, a trigger, and a prediction that has no observation.](images/brain-promises.png)
+
+### Compare evidence and review beliefs
+
+Open **Beliefs** on the **Brain** tab.
+Enter a topic without spaces.
+Copy the event IDs for two to eight distinct experiences from conversation history.
+Enter these IDs separated by spaces in **Evidence event IDs**.
+Select **Compare evidence**.
+
+Select **Find beliefs** to check the comparison and see earlier decisions for that topic.
+Open **Comparison execution** to inspect the sources.
+Check the selected events and contrary evidence before you decide.
+
+Select **Approve belief** to make the belief available for recall.
+Select **Reject belief** to retain the review record without approving the conclusion.
+See [Review proposed beliefs](learning.md) for evidence and recall requirements.
+
+![A migration belief cites two events and identifies contrary evidence before operator review.](images/brain-beliefs.png)
+
+### Change or recover the brain
+
+Open **Workflow and recovery** on the **Brain** tab.
+Select **Disable brain** to stop new messages while you investigate failures.
+Other workflows remain available.
+
+1. Select **Open workflow designer** to inspect or change the workflow.
+2. Validate and publish your changes.
+3. Return to **Workflow and recovery**.
+4. Enter the published workflow ID.
+5. Select **Review published version**.
+6. Check the version before you confirm activation.
+
+Activation enables the brain.
+Use **Restore previous** when available to return to the previous version.
+Use **Restore default** to recover the original version.
+Use **Resume current** to enable the same version after a stop.
 
 ## Create a session
 
@@ -62,6 +193,28 @@ For long output, open **Execution details** to find the retained output.
 If the server disables or expires evidence, the session cannot show the saved command or output.
 
 ![The expanded pwd command shows the working directory and exit code.](images/shell.png)
+
+## Reuse a note across sessions
+
+All authenticated clients on this server can read and edit operator memory.
+Keep credentials and private information out of notes.
+
+1. Select the bookmark beside your message.
+2. Edit **Memory text** to keep only the information you need.
+3. Select **Save memory**.
+4. Open another session with a text input.
+5. Select **Operator memory** beside **Switch session**.
+6. Enter a phrase in **Search memories**.
+7. Select **Search**.
+8. Select **Insert into message**.
+9. Review the message before you send it.
+
+![Operator memory shows the source execution and controls to edit, insert or forget a note.](images/operator-memory.png)
+
+Orux keeps one note per execution. **Source execution** opens the original run.
+**Edit** changes the saved note. **Forget** removes the note and its revisions.
+The original transcript, execution records, backups and messages that already contain the text remain.
+The brain can recall matching notes automatically. Other workflows receive a note when you include it in their input.
 
 ## Find or organise your sessions
 

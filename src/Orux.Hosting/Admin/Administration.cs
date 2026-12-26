@@ -50,31 +50,25 @@ internal static partial class Administration
         }
     }
 
-    internal static HashSet<string> ApplyEnvironment(Dictionary<string, string?> values)
+    internal static bool IsSecretVariable(string name) =>
+        name.EndsWith("_TOKEN") || name.EndsWith("_KEY") || name.EndsWith("_SECRET");
+
+    internal static HashSet<string> ApplyEnvironment(
+        Dictionary<string, string?> values,
+        IReadOnlyList<IOruxModule> modules)
     {
         var overridden = new HashSet<string>();
-        // Preserve explicit deployment overrides, including opted-in historical aliases.
-        foreach (
-            string key in values
-                .Keys.Concat(LegacyEnvironment.Settings)
-                .Concat(
-                    [
-                    "ORUX_LOG_LEVEL",
-                    "ORUX_EVENT_SECRET",
-                    "ORUX_EVENT_TOKEN",
-                    "ORUX_PREVIOUS_EVENT_SECRET",
-                    "OPENAI_API_KEY",
-                ])
-                .Distinct()
-                .ToArray()
-        )
-            if (
-                (
-                    key.StartsWith("ORUX_")
-                    || LegacyEnvironment.Settings.Contains(key)
-                    || LegacyEnvironment.IsSecretVariable(key)
-                ) && Environment.GetEnvironmentVariable(key) is { } value
-            )
+        // Only current configuration keys and live credentials can override the file.
+        string[] keys = [
+            .. values.Keys,
+            .. ServerConfiguration.Schema(modules).Values.Select(rule => rule.Key),
+            "ORUX_LOG_LEVEL", "ORUX_EVENT_SECRET", "ORUX_EVENT_TOKEN",
+            "ORUX_PREVIOUS_EVENT_SECRET", "OPENAI_API_KEY",
+        ];
+        foreach (string key in keys.Distinct())
+            if ((key.StartsWith("ORUX_") || key == "OTEL_EXPORTER_OTLP_ENDPOINT"
+                || IsSecretVariable(key))
+                && Environment.GetEnvironmentVariable(key) is { } value)
             {
                 values[key] = value;
                 overridden.Add(key);
@@ -121,15 +115,6 @@ file sealed class InstallationCommands(
 {
     internal async Task<int> Run(string[] args)
     {
-        if (args is ["config", "migrate-env", var environmentFile])
-        {
-            paths.Prepare();
-            LegacyEnvironment.Import(Path.GetFullPath(environmentFile), paths, store);
-            Console.WriteLine(
-                "Environment imported. Review config.toml and run config validate "
-                    + "before starting the service.");
-            return 0;
-        }
         if (args is ["setup"] or ["setup", "--non-interactive"])
             return await Setup(args);
         if (args is ["config", "path"])
@@ -252,15 +237,10 @@ file sealed class InstallationCommands(
 
     private int Preflight()
     {
-        if (
-            File.Exists(Path.Combine(paths.Data, "orux.db"))
-            != File.Exists(Path.Combine(paths.Data, "elsa.db"))
-        )
-            throw new InvalidDataException(
-                "Incomplete database pair. Restore both databases from a consistent backup.");
-        foreach (string name in new[] { "orux.db", "elsa.db" })
-            if (File.Exists(Path.Combine(paths.Data, name)))
-                ServiceDiagnostics.CheckDatabase(Path.Combine(paths.Data, name));
+        StateCompatibility.Validate(paths.Data);
+        string ledger = Path.Combine(paths.Data, "orux.db");
+        if (File.Exists(ledger))
+            ServiceDiagnostics.CheckDatabase(ledger);
         return 0;
     }
 
@@ -307,7 +287,7 @@ file sealed class ConfigurationCommands(
         if (args is ["config", "set", var field, var raw])
             return Set(field, raw);
         Dictionary<string, string?> values = ServerConfiguration.Load(paths, modules, store);
-        HashSet<string> overridden = ApplyEnvironment(values);
+        HashSet<string> overridden = ApplyEnvironment(values, modules);
         if (args is ["run", "--port", var port])
             values["ORUX_PORT"] = port;
         IConfigurationRoot config = new ConfigurationBuilder()
@@ -495,11 +475,7 @@ file sealed class ConfigurationDisplay(
         var redaction = new ProtectedValues();
         store.Protect(redaction);
         foreach ((string? key, string? value) in values)
-            if (
-                LegacyEnvironment.IsSecretVariable(key)
-                || key.EndsWith(":secret")
-                || key.EndsWith("_TOKEN")
-            )
+            if (IsSecretVariable(key) || key.EndsWith(":secret"))
                 redaction.Register(value);
         return redaction;
     }

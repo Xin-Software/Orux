@@ -30,13 +30,13 @@ def run(binary,destination):
                     assert result['state']=='completed',result
                     rss={line.split(':')[0]:int(line.split()[1]) for line in Path(f'/proc/{api.pid}/status').read_text().splitlines() if line.startswith(('VmRSS:','VmHWM:'))}
                     storage={}
-                    for dbname in ['orux.db','elsa.db']:
+                    for dbname in ['orux.db']:
                         with reader(state / dbname) as db:
                             storage[dbname], storage[dbname+'Wal'] = allocation(db, state / dbname)
-                            if dbname == 'elsa.db':
+                            if dbname == 'orux.db':
                                 storage['nativeStateBytes'] = db.execute(
-                                    'SELECT length(CAST(WorkflowState AS BLOB)) '
-                                    'FROM WorkflowInstances WHERE Id=?', (rid,)
+                                    'SELECT length(CAST(body AS BLOB)) '
+                                    'FROM execution_checkpoints WHERE run=?', (rid,)
                                 ).fetchone()[0]
                     samples.append(dict(kind=kind,messages=count,iteration=iteration,wallMs=elapsed,rssKiB=rss,storage=storage,usage=api('usage/get',runId=rid)))
     destination.write_text(json.dumps(samples,indent=2)+'\n')

@@ -56,8 +56,7 @@ internal sealed class LiveProviders(
         {
             (DateTime, DateTime) stamp = (
                 File.GetLastWriteTimeUtc(paths.Config),
-                File.GetLastWriteTimeUtc(Path.Combine(paths.ConfigDir, "auth.json"))
-            );
+                File.GetLastWriteTimeUtc(Path.Combine(paths.ConfigDir, "auth.json")));
             if (loaded == stamp)
                 return;
             try
@@ -139,13 +138,10 @@ internal static class ProviderRemoval
             reader => reader.GetString(0)))
         {
             using var document = JsonDocument.Parse(body);
-            JsonElement root = document.RootElement.GetProperty("root");
-            foreach (JsonElement activity in root.GetProperty("activities").EnumerateArray())
+            WorkflowDesign design = document.RootElement.GetProperty("design")
+                .Deserialize<WorkflowDesign>(WorkflowDesign.Json)!;
+            foreach (WorkflowRow row in design.Rows)
             {
-                JsonElement expression = activity.GetProperty("settings").GetProperty("expression");
-                WorkflowRow row = JsonSerializer.Deserialize<WorkflowRow>(
-                    expression.GetProperty("value").GetString()!,
-                    WorkflowDesign.Json)!;
                 ValueBinding? binding = row.InferenceSettings?.GetValueOrDefault("provider");
                 if (binding is { Kind: not "literal" })
                 {

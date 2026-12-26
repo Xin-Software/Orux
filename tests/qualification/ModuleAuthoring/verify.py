@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["websocket-client==1.9.0"]
 # ///
-"""Qualify a module via descriptor discovery, draft RPC, native importer and worker."""
+"""Qualify a module via descriptor discovery, draft RPC, JSON publication and execution."""
 from contextlib import closing, contextmanager
 import json
 import os
@@ -185,10 +185,13 @@ with tempfile.TemporaryDirectory() as state:
             source.backup(snapshot)
         published = call("workflow/manage/publish", id="probe", revision=revision)
         body = json.loads((Path(state) / "workflows/probe.json").read_text())
-        native = next(item for item in body["root"]["activities"] if item["type"] == kind)
-        assert native["allowEmpty"] == {"typeName":"Boolean","expression":{"type":"Literal","value":True}}
+        revision_data = call("workflow/manage/revision", id="probe", version=published["basis"])
+        assert body["design"] == revision_data["design"] and "root" not in body
+        assert revision_data["native"] == body["design"]
+        check = next(item for item in body["design"]["rows"] if item["kind"] == kind)
+        assert check["configuration"]["allowEmpty"] is True
     # Recreate the durable boundary after file replacement and before the application commit.
-    # Elsa and the published file are current; the application ledger still holds the draft.
+    # The published file is current; the application ledger still holds the draft.
     with closing(sqlite3.connect(before_publish)) as snapshot, closing(sqlite3.connect(database)) as ledger:
         snapshot.backup(ledger)
     with serve(state, "--grant") as call:

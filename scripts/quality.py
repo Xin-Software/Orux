@@ -9,26 +9,28 @@ def architecture(module, dependency):
     """Apply the layer constraints in docs/architecture.md, including transitive references."""
     name = dependency.casefold()
     reason = None
-    if module == "Orux.Core" and name.startswith(("orux.", "elsa", "microsoft.aspnetcore")):
+    if name.startswith(("elsa", "orux.elsa")):
+        reason = "Use the Orux workflow runtime."
+    elif module == "Orux.Core" and name.startswith(("orux.", "elsa", "microsoft.aspnetcore")):
         reason = "Keep Core independent of the workflow runtime, host and adapters."
     elif module == "Orux.Persistence.Sqlite" and (
         name.startswith("elsa") or name.startswith("orux.") and name != "orux.core"
     ):
         reason = "The ledger implements Core contracts independently of the runtime."
-    elif module in {"Orux.Elsa", "Orux.Tools", "Orux.AI.Module"} and name.startswith("orux."):
-        allowed = {"orux.core"} if module == "Orux.Elsa" else {"orux.core", "orux.elsa"}
+    elif module == "Orux.Tools" and name.startswith("orux."):
+        allowed = {"orux.core"}
         if name not in allowed:
             reason = "Use Core contracts and keep workflow modules independent of other adapters."
-    if module not in {"Orux.AI.Module", "Orux.AI"} and name.startswith(
+    if module != "Orux.AI" and name.startswith(
         ("microsoft.agents.ai", "microsoft.extensions.ai", "openai", "orux.ai", "azure.ai.openai")
     ):
         reason = "Keep inference SDKs in the AI module and its executable."
-    if module in {"Orux.Core", "Orux.Elsa", "Orux.Tools", "Orux.AI.Module"} and name.startswith(
+    if module in {"Orux.Core", "Orux.Tools"} and name.startswith(
         ("dapper", "microsoft.data.sqlite", "sqlitepclraw", "system.data.sqlite", "elsa.persistence",
          "microsoft.entityframeworkcore", "orux.persistence")
     ):
         reason = "Use Core persistence contracts. The ledger and host own database access."
-    if module in {"Orux.Core", "Orux.Elsa", "Orux.AI.Module", "Orux.Persistence.Sqlite"} and name.startswith("microsoft.mxc"):
+    if module in {"Orux.Core", "Orux.Persistence.Sqlite"} and name.startswith("microsoft.mxc"):
         reason = "Keep process containment in the tools module."
     if reason:
         return f"{module} references {dependency}. {reason}"

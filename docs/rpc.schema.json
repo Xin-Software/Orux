@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Orux JSON-RPC v1",
-  "description": "Typed workflow authoring uses workflow/manage/contracts for comparison operators, inference settings, success and failure contracts. workflow/manage/bindings accepts an optional outcome with after=true. See docs/typed-workflows.md for binding fields and resource authority. Typed Choice routes declare output.schema and output.value. Contracts discovery includes outputPorts keyed by stable outcome ID; bindings use ports.ACTIVITY.OUTCOME. Typed Choice responses submit option IDs, with optionDescriptors supplying labels. Workflow Input and Return are explicit typed boundary activities. Their schemas come from the declared callable contract; explicit-boundary graphs require one entry and terminal Return paths. Named callable contracts declare outcomes [{id,label,schema}] instead of output; Return selects row.outcome. contracts returns declaredOutcomes and outputPorts, with no common output for independently typed activities. Intelligent Dispatch toolAssignmentIds maps pinned callable bindings to stable assignment IDs. Runs and child receipts expose the selected outcome separately from result/output. See docs/typed-workflows.md for projection and encoding. WorkflowDesign.scheduling=\"explicit\" pins native token execution for typed acyclic Input/Return workflows. Merge converges exclusive alternatives and Join synchronises complete parallel regions. Publication rejects incompatible convergence and cycles. See docs/typed-workflows.md. Construct Object, Construct Array, Convert and Fallback declare responseSchema; Format text produces String. Array bindings use kind=array and ordered items containing bindings. Within construction, kind=optional with source and property explicitly omits absent optional fields/items; present null is preserved. The server checks required properties, item contracts and bounds. See docs/typed-workflows.md. Explicit scheduling also supports cancellationSources (stable Cancel/Race activity IDs), independently typed Race ports and Wait for settlement. Cancellation is best effort, not confirmation of settlement. Loop selects one pinned callable body with repeatOutcome and a typed initial value; native Elsa While owns repetition. See docs/typed-workflows.md. Intrinsic operational cases are internal; public schemas describe successful values only. Activity recoveryInput replaces the input for Failure only. Cancelled always propagates. An explicit operational continuation intercepts either case without recovering it. contracts exposes recoveryInput and operationalContinuationRequired. bindings accepts recovery=true to offer the standard error contract and sources guaranteed on recovery paths. Operational connections are optional. implicitDestination reports the inferred target or $finish when resolved. Operational-only Return omits outcome and value and is permitted only where successful activation cannot occur. Native operation cancellation completes with a value and normal completion token; it is distinct from native path/workflow termination. execution/occurrences returns OccurrencePage; execution/occurrence returns ActivityOccurrence, defined in $defs. nativeCheckpointObservedAt is the last observed successful native checkpoint only, not a durability watermark for current execution records. The AI catalogue contains Managed Inference (String), Custom Inference (Context), Managed Agent (String), Custom Agent (Context), and Intelligent Dispatch (String). Custom activities return ContextResult and optionally assign contextWorkflow {binding,outcome,revision}; publication pins the revision and validates a Context input and selected Context output. Context is declared in shared contracts as {type:\"context\"}; the Context definition describes its wire value. Dispatch requires one assigned callable and has no free-text response port. initialize/capabilities exposes effective capacity and capacityCeilings in bytes, plus contextStructure, the server-owned structural view used to render nominal Context values in session, interaction and tool-input forms.",
+  "description": "Typed workflow authoring uses workflow/manage/contracts for comparison operators, inference settings, success and failure contracts. workflow/manage/bindings accepts an optional outcome with after=true. See docs/typed-workflows.md for binding fields and resource authority. Typed Choice routes declare output.schema and output.value. Contracts discovery includes outputPorts keyed by stable outcome ID; bindings use ports.ACTIVITY.OUTCOME. Typed Choice responses submit option IDs, with optionDescriptors supplying labels. Workflow Input and Return are explicit typed boundary activities. Their schemas come from the declared callable contract; explicit-boundary graphs require one entry and terminal Return paths. Named callable contracts declare outcomes [{id,label,schema}] instead of output; Return selects row.outcome. contracts returns declaredOutcomes and outputPorts, with no common output for independently typed activities. Intelligent Dispatch toolAssignmentIds maps pinned callable bindings to stable assignment IDs. Runs and child receipts expose the selected outcome separately from result/output. See docs/typed-workflows.md for projection and encoding. WorkflowDesign.scheduling=\"explicit\" pins native token execution for typed acyclic Input/Return workflows. Merge converges exclusive alternatives and Join synchronises complete parallel regions. Publication rejects incompatible convergence and cycles. See docs/typed-workflows.md. Construct Object, Construct Array, Convert and Fallback declare responseSchema; Format text produces String. Array bindings use kind=array and ordered items containing bindings. Within construction, kind=optional with source and property explicitly omits absent optional fields/items; present null is preserved. The server checks required properties, item contracts and bounds. See docs/typed-workflows.md. Explicit scheduling also supports cancellationSources (stable Cancel/Race activity IDs), independently typed Race ports and Wait for settlement. Cancellation is best effort, not confirmation of settlement. Loop selects one pinned callable body with loop.repeatOutcome and a typed initial value; native Elsa While owns repetition. See docs/typed-workflows.md. Intrinsic operational cases are internal; public schemas describe successful values only. Activity recoveryInput replaces the input for Failure only. Cancelled always propagates. An explicit operational continuation intercepts either case without recovering it. contracts exposes recoveryInput and operationalContinuationRequired. bindings accepts recovery=true to offer the standard error contract and sources guaranteed on recovery paths. Operational connections are optional. implicitDestination reports the inferred target or $finish when resolved. Operational-only Return omits outcome and value and is permitted only where successful activation cannot occur. Native operation cancellation completes with a value and normal completion token; it is distinct from native path/workflow termination. execution/occurrences returns OccurrencePage; execution/occurrence returns ActivityOccurrence, defined in $defs. nativeCheckpointObservedAt is the last observed successful native checkpoint only, not a durability watermark for current execution records. The AI catalogue contains Managed Inference (String), Custom Inference (Context), Managed Agent (String), Custom Agent (Context), and Intelligent Dispatch (String). Custom activities return ContextResult and optionally assign contextWorkflow {binding,outcome,revision}; publication pins the revision and validates a Context input and selected Context output. Context is declared in shared contracts as {type:\"context\"}; the Context definition describes its wire value. Dispatch requires one assigned callable and has no free-text response port. initialize/capabilities exposes effective capacity and capacityCeilings in bytes, plus contextStructure, the server-owned structural view used to render nominal Context values in session, interaction and tool-input forms.",
   "oneOf": [
     {
       "$ref": "#/$defs/request"
@@ -20,6 +20,68 @@
     }
   ],
   "$defs": {
+    "PredictionStatus": {
+      "description": "Additional fields on brain/promises records. A background review waits for Discovery. Its run ID identifies the Discovery execution. Internal review never replaces the original delivery.",
+      "type": "object",
+      "properties": {
+        "reviewState": {"type": ["string", "null"]},
+        "reviewRunId": {"type": ["string", "null"]},
+        "delivery": {"type": ["string", "null"]},
+        "reconsiderationState": {"type": ["string", "null"]},
+        "reconsiderationRunId": {"type": ["string", "null"]},
+        "evaluation": {"enum": ["confirmed", "contradicted", null]},
+        "action": {
+          "type": ["object", "null"],
+          "properties": {
+            "callId": {"type": ["string", "null"]},
+            "key": {"type": ["string", "null"]},
+            "runId": {"type": ["string", "null"]},
+            "state": {"type": "string"}
+          },
+          "required": ["callId", "state"]
+        }
+      }
+    },
+    "EffectReport": {
+      "description": "The originating Shell reports one subcommand status through observe.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "pattern": "^[!-~]{1,128}$"},
+        "exitCode": {"type": "integer", "minimum": 0, "maximum": 255}
+      },
+      "required": ["id", "exitCode"],
+      "additionalProperties": false
+    },
+    "CommandPrediction": {
+      "description": "Parameters for predict through the scoped Shell transport only.",
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "pattern": "^[!-~]{1,128}$"},
+        "key": {"type": "string", "pattern": "^[!-~]{1,128}$"},
+        "target": {"enum": ["effect", "shell", "delegate"]},
+        "desiredOutcome": {"type": "string", "minLength": 1, "maxLength": 512},
+        "intention": {"type": "string", "minLength": 1, "maxLength": 512},
+        "procedure": {
+          "description": "Optional current personal procedure seen by the activation and used for this forecast.",
+          "type": "object",
+          "properties": {
+            "id": {"type": "string", "pattern": "^[!-~]{1,128}$"},
+            "revision": {"type": "integer", "minimum": 1}
+          },
+          "required": ["id", "revision"],
+          "additionalProperties": false
+        },
+        "objective": {"type": "string", "minLength": 1, "maxLength": 512},
+        "criteria": {"type": "string", "minLength": 1, "maxLength": 512},
+        "prediction": {"type": "string", "minLength": 1, "maxLength": 512},
+        "confidence": {"type": "integer", "minimum": 0, "maximum": 100}
+      },
+      "if": {"required": ["key"]},
+      "then": {"properties": {"target": {"const": "delegate"}}},
+      "else": {"properties": {"target": {"enum": ["effect", "shell"]}}},
+      "required": ["id", "objective", "criteria", "prediction", "confidence"],
+      "additionalProperties": false
+    },
     "request": {
       "type": "object",
       "properties": {
@@ -37,6 +99,7 @@
             "initialize",
             "workflow/list",
             "workflow/default",
+            "environment/get",
             "session/start",
             "session/get",
             "session/continue",
@@ -45,6 +108,63 @@
             "session/list",
             "session/rename",
             "session/archive",
+            "memory/search",
+            "memory/save",
+            "memory/forget",
+            "brain/profiles",
+            "brain/profile",
+            "brain/discovery",
+            "brain/discovery-install",
+            "brain/discovery-activate",
+            "brain/discovery-control",
+            "brain/budget",
+            "brain/charges",
+            "brain/verify-usage",
+            "brain/resources",
+            "brain/permits",
+            "brain/permit",
+            "brain/source",
+            "brain/sources",
+            "brain/status",
+            "brain/disable",
+            "brain/template",
+            "brain/authority",
+            "brain/context-history",
+            "brain/replace",
+            "brain/contexts",
+            "token/current",
+            "token/list",
+            "brain/setup",
+            "brain/send",
+            "brain/history",
+            "brain/subscriptions",
+            "brain/reconcile",
+            "brain/subscribe",
+            "brain/activate",
+            "brain/restore",
+            "brain/limits",
+            "brain/compact",
+            "brain/relationship-history",
+            "brain/associate",
+            "brain/focus",
+            "brain/consolidate",
+            "brain/beliefs",
+            "brain/review-belief",
+            "brain/promises",
+            "brain/promise",
+            "brain/evaluate",
+            "brain/release",
+            "token/create",
+            "token/inspect",
+            "token/revoke",
+            "document/define",
+            "document/type",
+            "document/save",
+            "document/migrate",
+            "document/read",
+            "document/forget",
+            "document/recall",
+            "document/search",
             "run/submit",
             "run/get",
             "run/list",
@@ -81,6 +201,8 @@
             "workflow/manage/try",
             "workflow/manage/revision",
             "workflow/manage/publish",
+            "workflow/manage/revise",
+            "workflow/manage/compare",
             "workflow/manage/unpublish",
             "workflow/manage/discard",
             "workflow/manage/rebase",
@@ -108,6 +230,69 @@
       ],
       "additionalProperties": false,
       "allOf": [
+        {"if": {"properties": {"method": {"const": "environment/get"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"environmentId": {"type": "string"}}, "additionalProperties": false, "required": ["environmentId"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "workflow/manage/revise"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}, "published": {"type": "string"}, "revision": {"type": "integer"}, "dataVersion": {"type": "integer"}, "design": {"type": "object"}, "rationale": {"type": "string"}, "evidence": {"type": "string"}}, "required": ["id", "published", "revision", "dataVersion", "design", "rationale", "evidence"], "additionalProperties": false}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "workflow/manage/compare"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}, "version": {"type": "string"}}, "required": ["id", "version"], "additionalProperties": false}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/profiles"}}}, "then": {"properties": {"params": {"type": "object", "properties": {}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "brain/profile"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"profile": {"enum": ["host", "sandbox", "none"]}}, "additionalProperties": false, "required": ["profile"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/discovery-control"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"action": {"enum": ["agent", "automatic", "pause", "resume", "budget", "unthrottle", "discard", "retry"]}, "id": {"type": "string"}, "hourly": {"type": "integer", "minimum": 0, "maximum": 1000}}, "additionalProperties": false, "required": ["action"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/discovery-activate"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"workflow": {"type": "string"}, "version": {"type": "string"}, "hourly": {"type": "integer", "minimum": 0, "maximum": 1000}}, "additionalProperties": false, "required": ["workflow", "version"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/discovery-install"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"intake": {"enum": ["agent", "automatic"]}, "hourly": {"type": "integer", "minimum": 0, "maximum": 1000}}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "brain/discovery"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"offset": {"type": "integer", "minimum": 0}}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "brain/budget"}}}, "then": {"properties": {"params": {"type": "object", "properties": {}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "brain/charges"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"cursor": {"type": "string", "maxLength": 64}}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "brain/verify-usage"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"attempt": {"type": "string", "maxLength": 64}, "input": {"type": "integer", "minimum": 0, "maximum": 100000000}, "output": {"type": "integer", "minimum": 0, "maximum": 100000000}}, "additionalProperties": false, "required": ["attempt", "input", "output"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/resources"}}}, "then": {"properties": {"params": {"type": "object", "properties": {
+          "eventId": {"type": "string", "maxLength": 512},
+          "runId": {"type": "string", "maxLength": 128},
+          "itemId": {"type": "string", "maxLength": 128},
+          "layer": {"enum": ["foreground", "discovery"]},
+          "cursor": {"type": "string", "maxLength": 128}
+        }, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "brain/permits"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"offset": {"type": "integer", "minimum": 0}}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "brain/permit"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"workflow": {"type": "string"}, "version": {"type": "string"}, "enabled": {"type": "boolean"}, "environment": {"type": "string"}, "expiresAt": {"type": "integer", "minimum": 1}}, "additionalProperties": false, "required": ["workflow", "version", "enabled"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/sources"}}}, "then": {"properties": {"params": {"type": "object", "properties": {}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "brain/source"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer", "minimum": 1}, "enabled": {"type": "boolean"}}, "additionalProperties": false, "required": ["id","revision","enabled"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/status"}}}, "then": {"properties": {"params": {"type": "object", "properties": {}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "brain/disable"}}}, "then": {"properties": {"params": {"type": "object", "properties": {}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "brain/template"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"install": {"type": "boolean"}, "capability": {"type":"string","maxLength":64}}, "not":{"required":["install","capability"]}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "brain/authority"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"version": {"type": "string"}, "grantId": {"type": "string"}}, "additionalProperties": false, "required": ["version"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/context-history"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"contextId": {"type": "string"}, "after": {"type": "integer"}, "archive": {"type": "boolean"}}, "additionalProperties": false, "required": ["contextId"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/replace"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"contextId": {"type": "string"}, "expectedRevision": {"type": "integer"}, "level": {"enum": ["reduced", "condensed", "retired"]}, "summary": {"type": "string"}, "events": {"type": "array", "maxItems": 32, "items": {"type": "string"}}}, "additionalProperties": false, "required": ["contextId", "expectedRevision", "level", "summary", "events"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/contexts"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"offset": {"type": "integer", "minimum": 0}, "limit": {"type": "integer", "minimum": 1, "maximum": 64}}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "token/current"}}}, "then": {"properties": {"params": {"type": "object", "properties": {}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "token/list"}}}, "then": {"properties": {"params": {"type": "object", "properties": {}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "brain/setup"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"discovery": {"type": "boolean", "default": false, "description": "Install and start Discovery with the callable coordinator."}, "template": {"enum": ["callable", "sequential"]}, "profile": {"enum": ["host", "sandbox", "none"]}, "identity": {"type": "string"}, "instructions": {"type": "string"}, "model": {"type": "string"}, "provider": {"type": "string"}, "historyLimit": {"type": "integer", "minimum": 0, "maximum": 2147483647}, "recallLimit": {"type": "integer"}}, "additionalProperties": false, "required": ["identity", "instructions", "model"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/send"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"eventId": {"type": "string"}, "conversationId": {"type": "string"}, "text": {"type": "string"}, "remember": {"type": "boolean"}}, "additionalProperties": false, "required": ["eventId", "conversationId", "text"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/history"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"conversationId": {"type": "string"}, "grantId": {"type": "string"}, "eventId": {"type": "string"}}, "additionalProperties": false, "required": ["conversationId"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/subscriptions"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"conversationId": {"type": "string"}}, "additionalProperties": false, "required": ["conversationId"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/reconcile"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"runId": {"type": "string"}}, "additionalProperties": false, "required": ["runId"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/subscribe"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"runId": {"type": "string"}, "conversationId": {"type": "string"}}, "additionalProperties": false, "required": ["runId", "conversationId"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/activate"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"workflow": {"type": "string"}, "version": {"type": "string"}}, "additionalProperties": false, "required": ["workflow", "version"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/restore"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"target": {"type": "string"}}, "additionalProperties": false, "required": ["target"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/limits"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"contexts": {"type": "integer", "minimum": 0, "maximum": 2147483647}, "detailBytes": {"type": "integer"}}, "additionalProperties": false, "required": ["contexts", "detailBytes"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/compact"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"contextId": {"type": "string"}, "expectedRevision": {"type": "integer"}}, "additionalProperties": false, "required": ["contextId", "expectedRevision"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/relationship-history"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"newer": {"type": "string"}, "older": {"type": "string"}, "before": {"type": "integer", "minimum": 0}}, "additionalProperties": false, "required": ["newer", "older"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/associate"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"newer": {"type": "string"}, "older": {"type": "string"}, "kind": {"enum": ["supersedes", "supports", "contradicts", "related"]}, "active": {"type": "boolean"}}, "additionalProperties": false, "required": ["newer", "older", "kind", "active"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/focus"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"conversationId": {"type": "string"}, "contextId": {"type": "string"}, "objective": {"type": "string"}}, "additionalProperties": false, "required": ["conversationId", "contextId", "objective"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/consolidate"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"topic": {"type": "string", "pattern": "^[!-~]{1,64}$"}, "events": {"type": "array", "minItems": 2, "maxItems": 8, "uniqueItems": true, "items": {"type": "string", "pattern": "^[!-~]{1,128}$"}}}, "additionalProperties": false, "required": ["topic", "events"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/beliefs"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"topic": {"type": "string", "pattern": "^[!-~]{1,64}$"}, "offset": {"type": "integer", "minimum": 0}}, "additionalProperties": false, "required": ["topic"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/review-belief"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"topic": {"type": "string", "pattern": "^[!-~]{1,64}$"}, "id": {"type": "string"}, "decision": {"enum": ["approve", "reject"]}}, "additionalProperties": false, "required": ["topic", "id", "decision"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/promises"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}, "offset": {"type": "integer"}}, "additionalProperties": false}}}},
+        {"if": {"properties": {"method": {"const": "brain/promise"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}, "sourceEventId": {"type": "string"}, "promise": {"type": "object", "properties": {"kind": {"enum": ["intention", "expectation"]}, "objective": {"type": "string"}, "criteria": {"type": "string"}, "reviewAt": {"type": "string", "format": "date-time", "pattern": "Z$"}, "eventId": {"type": "string", "pattern": "^[!-~]{1,128}$"}, "runId": {"type": "string", "pattern": "^[!-~]{1,128}$"}, "prediction": {"type": "string"}, "desiredOutcome": {"type": "string", "minLength": 1, "maxLength": 512}, "confidence": {"type": "integer"}}, "additionalProperties": false, "required": ["objective", "criteria"], "anyOf": [{"required": ["reviewAt"]}, {"required": ["eventId"]}, {"required": ["runId"]}], "not": {"required": ["eventId", "runId"]}}}, "additionalProperties": false, "required": ["id", "promise"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/evaluate"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}, "outcome": {"enum": ["confirmed", "contradicted"]}}, "additionalProperties": false, "required": ["id", "outcome"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "brain/release"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}}, "additionalProperties": false, "required": ["id"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "token/create"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"expiresAt": {"type": "integer"}, "scopes": {"type": "array", "items": {"type": "object", "properties": {"operation": {"type": "string"}, "resource": {"type": "string"}}, "additionalProperties": false, "required": ["operation", "resource"]}}, "canIssue": {"type": "boolean"}, "brainVersion": {"type": "string"}, "approveCustomBrain": {"const": true}, "maxInputs": {"type": "integer"}, "command": {"type": "object", "properties": {"workflowVersion": {"type": "string"}, "environmentId": {"type": "string"}}, "additionalProperties": false, "required": ["workflowVersion", "environmentId"]}}, "additionalProperties": false, "required": ["expiresAt", "scopes"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "token/inspect"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}}, "additionalProperties": false, "required": ["id"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "token/revoke"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}}, "additionalProperties": false, "required": ["id"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "document/define"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"name": {"type": "string"}, "version": {"type": "integer"}, "schema": {"type": "object"}, "index": {"type": "object"}}, "additionalProperties": false, "required": ["name", "version", "schema"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "document/type"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"name": {"type": "string"}, "version": {"type": "integer"}}, "additionalProperties": false, "required": ["name", "version"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "document/save"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"name": {"type": "string"}, "version": {"type": "integer"}, "runId": {"type": "string"}, "expectedRevision": {"type": "integer"}, "payload": {"type": "object"}, "id": {"type": "string"}, "links": {"type": "array"}, "personal": {"type": "boolean"}}, "additionalProperties": false, "required": ["name", "version", "runId", "expectedRevision", "payload"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "document/migrate"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"name": {"type": "string"}, "version": {"type": "integer"}, "runId": {"type": "string"}, "expectedRevision": {"type": "integer"}, "payload": {"type": "object"}, "id": {"type": "string"}, "links": {"type": "array"}, "personal": {"type": "boolean"}}, "additionalProperties": false, "required": ["name", "version", "runId", "expectedRevision", "payload"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "document/read"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}, "revision": {"type": "integer"}}, "additionalProperties": false, "required": ["id"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "document/forget"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"id": {"type": "string"}, "expectedRevision": {"type": "integer"}}, "additionalProperties": false, "required": ["id", "expectedRevision"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "document/recall"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"query": {"type": "string"}}, "additionalProperties": false, "required": ["query"]}}, "required": ["params"]}},
+        {"if": {"properties": {"method": {"const": "document/search"}}}, "then": {"properties": {"params": {"type": "object", "properties": {"query": {"type": "string"}, "semantic": {"type": "boolean"}, "follow": {"type": "boolean"}, "personal": {"type": "boolean"}, "name": {"type": "string"}}, "additionalProperties": false, "required": ["query"]}}, "required": ["params"]}},
         {
           "if": {
             "properties": {
@@ -279,6 +464,111 @@
                 "additionalProperties": false,
                 "required": [
                   "sessionId"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "memory/search"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "query": {
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "offset": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "memory/save"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "runId",
+                  "expectedRevision",
+                  "text"
+                ]
+              }
+            },
+            "required": [
+              "params"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "memory/forget"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "runId",
+                  "expectedRevision"
                 ]
               }
             },
@@ -2190,6 +2480,59 @@
         },
         "revision": {
           "type": "string"
+        },
+        "sections": {
+          "type": "object",
+          "description": "Set one preferred size. Section shares must total 100 with defaults applied.",
+          "properties": {
+            "preferredTokens": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "preferredPercent": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "shares": {
+              "type": "object",
+              "properties": {
+                "conversation": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "default": 20
+                },
+                "memory": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "default": 15
+                },
+                "work": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "default": 20
+                },
+                "execution": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "default": 45
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false,
+          "not": {
+            "required": [
+              "preferredTokens",
+              "preferredPercent"
+            ]
+          }
         }
       },
       "required": [

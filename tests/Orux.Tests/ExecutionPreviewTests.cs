@@ -22,4 +22,20 @@ public sealed class ExecutionPreviewTests
         previews.Clear("run", "second");
         Assert.Null(previews.Read("run"));
     }
+
+    /// <summary>Checks that an earlier short secret cannot expose a longer secret tail.</summary>
+    [Fact]
+    public void ShorterSecretsRegisteredFirstDoNotLeakLongerSuffixes()
+    {
+        var catalog = new Catalog();
+        catalog.Secrets.Register("secret");
+        catalog.Secrets.Register("secret-token-123");
+        Assert.Equal("[redacted]", catalog.Secrets.Redact("secret-token-123"));
+        Assert.Equal("[redacted]", catalog.Secrets.Redact("secret"));
+        ExecutionPreviews previews = catalog.Previews;
+        previews.Update("run", "longer", 1, "token secret-token-123.");
+        Assert.Equal("token [redacted].", previews.Read("run")!.Text);
+        previews.Update("run", "shorter", 2, "token secret.");
+        Assert.Equal("token [redacted].", previews.Read("run")!.Text);
+    }
 }

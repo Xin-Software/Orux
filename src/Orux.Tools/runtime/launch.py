@@ -57,6 +57,7 @@ if request["argv"] is not None:
     if sys.platform == "win32" and not runtime["home"]:
         runtime["home"] = os.environ["TEMP"]
     env = {
+        **request["variables"],
         "HOME": runtime["home"],
         "ORUX_RUNTIME": json.dumps(runtime),
         "PYTHONPATH": library,
@@ -93,4 +94,8 @@ if request["argv"] is not None:
 else:
     from project_tools import dispatch
 
-    print(json.dumps(dispatch(request["operation"], request["arguments"])))
+    result = dispatch(request["operation"], request["arguments"])
+    if request["operation"] == "load_files":
+        sys.stdout.buffer.write(json.dumps(result, ensure_ascii=False).encode("utf-8"))
+    else:
+        print(json.dumps(result))

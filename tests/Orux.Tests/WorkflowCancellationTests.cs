@@ -1,5 +1,7 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Orux.Core;
+using Orux.Workflows;
 using Xunit;
 
 namespace Orux.Tests;
@@ -84,6 +86,30 @@ public sealed class WorkflowCancellationTests
         2,
         []),
         Scheduling: "explicit");
+
+    /// <summary>Rejects a missing native operation before the activity can run.</summary>
+    [Fact]
+    public void CancellationSourceRequiresNativeOperation()
+    {
+        Catalog catalog = Catalog();
+        WorkflowDesign graph = Design();
+        var question = new WorkflowRow(
+            "question",
+            "Question",
+            "Text input",
+            "Continue?",
+            [new("done", "Done", "ret")],
+            CancellationSources: ["cancel"]);
+        WorkflowRow cancel = graph.Rows[1] with { Routes = [new("done", "Done", "question")] };
+        graph = graph with { Rows = [graph.Entry, cancel, question, graph.Rows[2]] };
+        Assert.Empty(graph.Check(catalog));
+        WorkflowRevision revision = WorkflowRevision.Read(WorkflowRevision.Create(graph, catalog));
+        JsonNode body = JsonNode.Parse(revision.Compile(catalog))!;
+        revision.Verify(WorkflowCompiler.Render(body));
+        JsonObject activity = body["rows"]![2]!.AsObject();
+        Assert.True(activity.Remove("cancellationSources"));
+        Assert.Throws<InvalidDataException>(() => revision.Verify(WorkflowCompiler.Render(body)));
+    }
 
     /// <summary>Rejects invalid sources and cancellation on execution boundaries.</summary>
     [Theory]

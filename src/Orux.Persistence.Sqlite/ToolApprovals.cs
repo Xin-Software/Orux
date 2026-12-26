@@ -30,7 +30,7 @@ public sealed partial class RunStore
                     environmentRevision = selected.Revision,
                     selected.Workspace,
                     access = AccessMode(selected),
-                    descriptor.Network,
+                    selected.Network,
                 },
                 JsonSerializerOptions.Web);
             return (body, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(body))));

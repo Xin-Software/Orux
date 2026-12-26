@@ -102,7 +102,7 @@ internal sealed class ProviderCommands(
         IConfiguration config,
         InstallPaths paths,
         IReadOnlyList<IOruxModule> modules) =>
-            new ProviderCommands(config, paths, modules).Run(args);
+             new ProviderCommands(config, paths, modules).Run(args);
 
     private async Task<int> Run(string[] args)
     {
@@ -217,7 +217,7 @@ internal sealed class ProviderCommands(
             throw new InvalidDataException(
                 "Use provider add|edit NAME TYPE [ENDPOINT [CREDENTIAL]], list, show NAME, "
                     + "test NAME or remove NAME --yes. "
-                        + "Adding connections requires the AI profile.");
+                    + "Adding connections requires the AI profile.");
         string id = args.Length > 2 ? args[2] : Prompt("Connection name", "local");
         if (!WorkflowDesign.Identifier(id))
             throw new InvalidDataException("Invalid connection name.");
@@ -356,7 +356,7 @@ internal static class ServiceStatus
                 paths,
                 modules,
                 paths.Store);
-            ApplyEnvironment(values);
+            ApplyEnvironment(values, modules);
             IConfigurationRoot cfg = new ConfigurationBuilder()
                 .AddInMemoryCollection(values)
                 .Build();
@@ -495,14 +495,6 @@ internal static class ServiceDiagnostics
                 "SQLite integrity check failed. Restore a verified backup.");
         if (Path.GetFileName(file) == "orux.db")
             Orux.Persistence.Sqlite.RunStore.CheckSchema(db, Protocol.Owner);
-        if (Path.GetFileName(file) == "elsa.db")
-        {
-            command.CommandText = "SELECT 1 FROM sqlite_schema WHERE name='__EFMigrationsHistory'";
-            if (command.ExecuteScalar() != null)
-                throw new InvalidDataException(
-                    "Legacy Elsa schema. Keep the previous installation and "
-                        + "follow the database migration guide.");
-        }
     }
 }
 
@@ -543,7 +535,7 @@ file sealed class DiagnosticReport
                     paths,
                     modules,
                     paths.Store);
-                ApplyEnvironment(values);
+                ApplyEnvironment(values, modules);
                 IConfigurationRoot proposed = new ConfigurationBuilder()
                     .AddInMemoryCollection(values)
                     .Build();
@@ -572,16 +564,11 @@ file sealed class DiagnosticReport
                 if (!PrivateFiles.Check(paths.Data, true))
                     throw new InvalidDataException("Data directory missing. Run orux setup.");
             });
-        foreach (string name in new[] { "orux.db", "elsa.db" })
-        {
-            string file = Path.Combine(paths.Data, name);
-            if (!File.Exists(file))
-            {
-                Console.WriteLine($"N/A   {name} has not been created.");
-                continue;
-            }
-            Check(name, () => ServiceDiagnostics.CheckDatabase(file));
-        }
+        string file = Path.Combine(paths.Data, "orux.db");
+        if (File.Exists(file))
+            Check("orux.db", () => ServiceDiagnostics.CheckDatabase(file));
+        else
+            Console.WriteLine("N/A   orux.db has not been created.");
     }
 
     internal void Resources(InstallPaths paths)
@@ -590,8 +577,8 @@ file sealed class DiagnosticReport
             "Memory",
             () =>
                 Console.WriteLine(
-                    File.ReadLines("/proc/meminfo")
-                        .First(line => line.StartsWith("MemAvailable:"))));
+                    File.ReadLines("/proc/meminfo").First(line =>
+                         line.StartsWith("MemAvailable:"))));
         Check(
             "Disk space",
             () =>

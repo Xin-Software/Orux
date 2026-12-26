@@ -159,7 +159,7 @@ type page struct {
 	Area, Heading, ID, Name, Base, CSRF, Error, Local                                                             string
 	Connected, Author, Archived                                                                                   bool
 	Profiles                                                                                                      map[string]profile.Connection
-	SharedSessions                                                                                                bool
+	SharedSessions, OperatorMemory, Brain, BrainProfiles, BrainCallables, BrainDiscovery, BrainSetupDiscovery     bool
 	Items, Workflows, Workspaces, Environments, Artifacts, Pending, Turns, Visits, Children, ValueEvidence, Tools []M
 	Detail, Session, Usage, Artifact, TestTool, ToolEvidence                                                      M
 	ModelCalls                                                                                                    []M
@@ -215,6 +215,7 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("POST /connections/{action}", a.connection)
 	mux.HandleFunc("GET /s/{server}/{area}", a.workspace)
 	mux.HandleFunc("POST /s/{server}/environments", a.saveEnvironment)
+	mux.HandleFunc("POST /s/{server}/environments/variables", a.saveVariable)
 	mux.HandleFunc("POST /s/{server}/providers", a.saveProvider)
 	mux.HandleFunc("POST /s/{server}/action/{action}", a.action)
 	mux.HandleFunc("POST /s/{server}/editor/{action}", a.editorRPC)

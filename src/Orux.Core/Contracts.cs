@@ -18,7 +18,7 @@ public class ApiError(int status, string code) : Exception(code)
 /// <param name="WorkflowVersion">The workflow version used for the run.</param>
 /// <param name="State">The run state.</param>
 /// <param name="CreatedAt">The timestamp when the run was created.</param>
-/// <param name="Result">The legacy text result, when available.</param>
+/// <param name="Result">The JSON result, when available.</param>
 /// <param name="SessionId">The associated session identifier, when present.</param>
 public sealed record Run(
     string RunId,
@@ -26,19 +26,12 @@ public sealed record Run(
     string WorkflowVersion,
     string State,
     string CreatedAt,
-    [property: JsonIgnore] string? Result,
+    JsonElement? Result,
     string? SessionId)
 {
-    /// <summary>Gets the typed result when present or the legacy text result.</summary>
-    [JsonPropertyName("result")]
-    public object? PublicResult =>
-        TypedResult.ValueKind == JsonValueKind.Undefined ? Result : TypedResult;
-    /// <summary>Gets the typed workflow result.</summary>
-    [JsonIgnore]
-    public JsonElement TypedResult { get; init; }
     /// <summary>Gets whether a typed result is present.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public bool HasTypedResult => TypedResult.ValueKind != JsonValueKind.Undefined;
+    public bool HasTypedResult => Result.HasValue;
 
     /// <summary>Gets the resource ownership status for this run.</summary>
     [System.Text.Json.Serialization.JsonIgnore(

@@ -1,3 +1,5 @@
+import { brain } from "./brain.mjs";
+import { memoryDialog } from "./memory.mjs";
 import { Graph } from "./graph.mjs";
 import { editor, canvas, rpc, typeAdministration, responseFields } from "./editor.mjs";
 let workspace;
@@ -202,6 +204,7 @@ function init() {
     control.disabled = false;
   for (const panel of root.querySelectorAll("[data-value-schema]"))
     if (!panel.closest("#snapshot")) responseFields(panel);
+  if (root.querySelector("#brain")) brain(root, base, signal);
   const typePanel = root.querySelector("[data-type-admin]");
   if (typePanel) typeAdministration(typePanel, base).catch(error=>{typePanel.textContent=error.message;});
   if (root.querySelector("#author"))
@@ -349,6 +352,7 @@ document.addEventListener("click", (e) => {
       syncWorkspace(dialog.querySelector("[name=environmentId]"));
     }
     dialog.showModal();
+    if (dialog.id === "memory") memoryDialog(dialog, opener);
   }
   if (e.target.matches("[data-close-session]")) e.target.closest("dialog").close();
   if (e.target.matches("[data-next-step]"))

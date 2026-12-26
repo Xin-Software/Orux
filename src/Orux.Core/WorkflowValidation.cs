@@ -143,6 +143,9 @@ internal sealed class WorkflowRowValidation(
             CheckModel();
         CheckInvocation();
         CheckHistory();
+        CheckGuidance();
+        if (row.FileSource?.Validate(row.Kind) is { } error)
+            Error(error);
         CheckContext();
         CheckTools();
         CheckVariables();
@@ -164,6 +167,20 @@ internal sealed class WorkflowRowValidation(
         }
         CheckPorts(ports);
         CheckTemplates();
+    }
+
+    private void CheckGuidance()
+    {
+        bool validLoading = row.Kind switch
+        {
+            "Managed Agent" or "Custom Agent" =>
+                row.SkillLoading is null or "alwaysInclude" or "onDemand",
+            "Managed Inference" or "Custom Inference" =>
+                row.SkillLoading is null or "alwaysInclude",
+            _ => row.SkillLoading == null,
+        };
+        if (!validLoading)
+            Error("Only agents can load skills on demand.");
     }
 
     private bool ValidId()
@@ -244,7 +261,7 @@ internal sealed class WorkflowRowValidation(
             Error("Live responses require a named provider on an Agent or Inference activity.");
         CheckChildSessions();
         if (
-            row.Kind is "Call workflow" or "Loop"
+            row.SingleCallable
             && (row.Tools?.Length != 1 || !catalog.TryCallable(row.Tools[0], out _))
         )
             Error("Select exactly one callable workflow.");
@@ -288,16 +305,18 @@ internal sealed class WorkflowRowValidation(
 
     private bool ValidContext(ContextWorkflowAssignment management)
     {
+        if (management.Sections is { } policy && !policy.Valid())
+            return false;
         if (!row.IsCustomAi || !catalog.TryCallable(
             management.Binding,
             out CallableWorkflow? manager) || manager.Input.Contract is not { } managerInput)
             return false;
         return ValueSchema.Compile(ContextContract.Schema).AssignableTo(
-            ValueSchema.Compile(managerInput))
-            && manager.Outcomes?.SingleOrDefault(o => o.Id == management.Outcome) is { } terminal
+            ValueSchema.Compile(managerInput)) && manager.Outcomes?.SingleOrDefault(o =>
+                 o.Id == management.Outcome) is { } terminal
             && ValueSchema.Compile(terminal.Schema).AssignableTo(
                 ValueSchema.Compile(ContextContract.Schema))
-            && management.Revision == catalog.ToolRevision(management.Binding);
+                    && management.Revision == catalog.ToolRevision(management.Binding);
     }
 
     private void CheckTools()
@@ -344,24 +363,14 @@ internal sealed class WorkflowRowValidation(
 
     private void CheckLoop()
     {
-        if (row.RepeatOutcome != null && row.Kind != "Loop")
+        if (row.Loop != null && row.Kind != "Loop")
             Error("Only Loop selects a repeat outcome.");
-        if (row.Kind == "Loop")
-        {
-            if (row.Tools is [var bodyBinding] && catalog.TryCallable(
-                bodyBinding,
-                out CallableWorkflow? body))
-            {
-                WorkflowOutcome? repeat = body.Outcomes?.SingleOrDefault(
-                    o => o.Id == row.RepeatOutcome);
-                if (repeat == null || body.Outcomes!.Length < 2 || !ValueSchema.Compile(
-                    repeat.Schema).AssignableTo(
-                    ValueSchema.Compile(JsonSerializer.SerializeToElement(body.Input.Schema()))))
-                    Error(
-                        "Select a repeat outcome compatible with the body input "
-                            + "and at least one terminal outcome.");
-            }
-        }
+        if (row.Kind == "Loop" && row.Tools is [var binding]
+            && catalog.TryCallable(binding, out CallableWorkflow? body)
+            && row.Loop?.Accepts(body) != true)
+            Error(
+                "Select a repeat outcome compatible with the body input "
+                    + "and at least one terminal outcome.");
         if (row.Outcome != null && row.Kind != "Return")
             Error("Only Return selects a workflow terminal outcome.");
     }
@@ -372,8 +381,8 @@ internal sealed class WorkflowRowValidation(
         {
             MatchCollection inputs = Binding.Matches(row.Text);
             if (inputs.Any(
-                m => m.Groups[1].Value == "input")
-                    || inputs.Select(m => m.Value).Distinct().Count() < 2)
+                m => m.Groups[1].Value == "input") || inputs.Select(m =>
+                     m.Value).Distinct().Count() < 2)
                 Error(
                     "Choose at least two distinct named bindings for the combined output. "
                         + "A routed input is ambiguous here.");

@@ -1,0 +1,17 @@
+{
+  "weekly": {
+    "tokens": 1000000,
+    "gbp": 5,
+    "models": [
+      {
+        "provider": "openai",
+        "model": "check",
+        "inputBound": 16000,
+        "outputBound": 8192,
+        "priceVersion": "fixture-1",
+        "inputPerMillion": 2,
+        "outputPerMillion": 8
+      }
+    ]
+  }
+}

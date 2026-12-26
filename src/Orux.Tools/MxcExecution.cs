@@ -9,8 +9,16 @@ internal static class MxcExecution
         ContainerRequest request,
         byte[] payload,
         CancellationToken cancellation,
-        ShellPreview? preview = null) => Supervise(
-        (stop, interrupt) => Execute(request, payload, stop, interrupt, cancellation, preview),
+        ShellPreview? preview = null,
+        bool drain = false) => Supervise(
+        (stop, interrupt) => Execute(
+            request,
+            payload,
+            stop,
+            interrupt,
+            cancellation,
+            preview,
+            drain),
         TimeSpan.FromMilliseconds((double)request.TimeoutMs!),
         cancellation,
         TimeSpan.FromSeconds(5));
@@ -59,11 +67,12 @@ internal static class MxcExecution
 
     private const int PipeLimit = 32768;
 
-    private static async Task<ReadOnlyMemory<byte>> ReadPipe(
+    internal static async Task<ReadOnlyMemory<byte>> ReadPipe(
         Stream stream,
         Action interrupt,
         ShellPreview? preview,
-        bool error)
+        bool error,
+        bool drain = false)
     {
         byte[] bytes = new byte[PipeLimit + 1];
         int count = 0;
@@ -74,6 +83,12 @@ internal static class MxcExecution
                 return bytes.AsMemory(0, count);
             count += read;
             preview?.Update(bytes.AsMemory(0, count), error);
+        }
+        if (drain && preview != null)
+        {
+            // Continue draining so verbose commands can finish with their actual exit status.
+            await stream.CopyToAsync(Stream.Null);
+            return preview.CapturedPrefix(bytes.AsSpan(0, PipeLimit));
         }
         interrupt();
         await stream.CopyToAsync(Stream.Null);
@@ -86,7 +101,8 @@ internal static class MxcExecution
         CancellationToken stop,
         Action interrupt,
         CancellationToken cancellation,
-        ShellPreview? preview)
+        ShellPreview? preview,
+        bool drain)
     {
         if (cancellation.IsCancellationRequested)
             throw new SandboxFailure("cancelled");
@@ -106,9 +122,9 @@ internal static class MxcExecution
             }
         });
         Task<ReadOnlyMemory<byte>> stdout =
-            ReadPipe(process.StandardOutput!, interrupt, preview, false);
+            ReadPipe(process.StandardOutput!, interrupt, preview, false, drain);
         Task<ReadOnlyMemory<byte>> stderr =
-            ReadPipe(process.StandardError!, interrupt, preview, true);
+            ReadPipe(process.StandardError!, interrupt, preview, true, drain);
         try
         {
             using Stream stdin = process.StandardInput!;
@@ -123,16 +139,31 @@ internal static class MxcExecution
         }
         WaitResult result = await process.WaitAsync();
         await Task.WhenAll(stdout, stderr);
+        return Observe(
+            result.ExitCode,
+            await stdout,
+            await stderr,
+            timer,
+            result.TimedOut || stop.IsCancellationRequested,
+            cancellation);
+    }
+
+    internal static ProcessObservation Observe(
+        int exitCode,
+        ReadOnlyMemory<byte> output,
+        ReadOnlyMemory<byte> errors,
+        Stopwatch timer,
+        bool timedOut,
+        CancellationToken cancellation)
+    {
         if (cancellation.IsCancellationRequested)
             throw new SandboxFailure("cancelled");
-        ReadOnlyMemory<byte> output = await stdout;
-        ReadOnlyMemory<byte> errors = await stderr;
         if (output.Length > PipeLimit || errors.Length > PipeLimit)
             throw new SandboxFailure("output_limit");
-        if (result.TimedOut || stop.IsCancellationRequested)
+        if (timedOut)
             throw new SandboxFailure("timeout");
         return ProcessObservation.Decode(
-            result.ExitCode,
+            exitCode,
             output,
             errors,
             timer.ElapsedMilliseconds);

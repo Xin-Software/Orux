@@ -4,27 +4,27 @@
     "calls": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 64
+      "maximum": 4096
     },
     "cumulativeInput": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 1048576
+      "maximum": 2147483647
     },
     "cumulativeOutput": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 16384
+      "maximum": 2147483647
     },
     "activities": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 512
+      "maximum": 65536
     },
     "tools": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 64
+      "maximum": 4096
     },
     "runAgeSeconds": {
       "type": "integer",
@@ -35,8 +35,34 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 120
+    },
+    "weekly": {
+      "$ref": "./weekly.schema.json"
+    },
+    "reuseSettledReservations": {
+      "type": "boolean"
     }
   },
   "additionalProperties": false,
-  "$schema": "https://json-schema.org/draft/2020-12/schema"
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "if": {
+    "not": {
+      "required": [
+        "weekly"
+      ]
+    }
+  },
+  "then": {
+    "properties": {
+      "tools": {
+        "maximum": 64
+      },
+      "calls": {
+        "maximum": 64
+      },
+      "activities": {
+        "maximum": 512
+      }
+    }
+  }
 }

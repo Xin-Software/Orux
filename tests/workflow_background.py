@@ -83,8 +83,8 @@ def exercise(state):
             time.sleep(.02)
         else:raise AssertionError("Cancellation request was not recorded")
         assert api("run/get",runId=rid)["state"]=="suspended"
-        with sqlite3.connect(state/"elsa.db") as db:
-            snapshot=json.loads(db.execute("SELECT WorkflowState FROM WorkflowInstances WHERE Id=?",(rid,)).fetchone()[0])
+        with sqlite3.connect(state/"orux.db") as db:
+            snapshot=json.loads(db.execute("SELECT body FROM execution_checkpoints WHERE run=?",(rid,)).fetchone()[0])
         assert json.loads(snapshot["properties"]["Orux:CancellationSignals"])==["cancel"]
         before={o["id"]:o["resultCase"] for o in records(api,rid)}
     with host(state,False,binary=BINARY) as api:
@@ -104,18 +104,16 @@ def exercise(state):
             question=pending(api,rid,1)[0]
             if cancelled:answer(api,question)
             for _ in range(200):
-                with sqlite3.connect(state/"elsa.db") as db:
-                    stored=db.execute("SELECT count(*) FROM BookmarkQueueItems WHERE WorkflowInstanceId=?",(rid,)).fetchone()[0]
+                with sqlite3.connect(state/"orux.db") as db:
+                    stored=db.execute("SELECT count(*) FROM operation_receipts WHERE run=?",(rid,)).fetchone()[0]
                 if stored:break
                 time.sleep(.03)
             else:raise AssertionError("No native completion receipt persisted")
         # Duplicate transport delivery after hard termination must not republish a
         # consumed result or dispatch the original operation again.
-        with sqlite3.connect(state/"elsa.db") as db:
-            columns=[r[1] for r in db.execute("PRAGMA table_info(BookmarkQueueItems)")]
-            quoted=','.join('"'+name+'"' for name in columns)
-            selected=','.join('?' if name.lower()=='id' else '"'+name+'"' for name in columns)
-            db.execute(f"INSERT INTO BookmarkQueueItems ({quoted}) SELECT {selected} FROM BookmarkQueueItems WHERE WorkflowInstanceId=? LIMIT 1",('duplicate-'+rid,rid))
+        with sqlite3.connect(state/"orux.db") as db:
+            assert db.execute("INSERT OR IGNORE INTO operation_receipts SELECT * FROM operation_receipts WHERE run=?",(rid,)).rowcount==0
+            assert db.execute("SELECT count(*) FROM operation_receipts WHERE run=?",(rid,)).fetchone()[0]==1
         with host(state,False,binary=BINARY,args=() if cancelled else ("--pause-background-completion",)) as api:
             if not cancelled:
                 for _ in range(200):

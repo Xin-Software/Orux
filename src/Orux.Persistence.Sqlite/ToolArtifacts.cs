@@ -12,7 +12,7 @@ public sealed partial class RunStore
         Catalog.Secrets.Reject(text);
         int size = Encoding.UTF8.GetByteCount(text);
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        string root = TraceParent(run).Root;
+        string root = writer.BudgetRoot(run);
         writer.Exec("DELETE FROM tool_artifacts WHERE expires<=$0", now);
         if (size > 131072 || Convert.ToInt64(
             writer.Scalar(

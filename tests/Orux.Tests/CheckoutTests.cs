@@ -43,6 +43,53 @@ public sealed class CheckoutTests : IDisposable
             new(workflow, catalog.Version(workflow), "hello", id, s.SessionId, id));
     }
 
+    /// <summary>Runs and transcripts preserve JSON values, including an explicit null.</summary>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("false")]
+    [InlineData("\"answer\"")]
+    [InlineData("{\"items\":[1,2]}")]
+    public void ResultsKeepTheirTypeAcrossRestart(string json)
+    {
+        RunSession session = store.CreateSession("o", "echo");
+        Assert.False(Queue(session).HasTypedResult);
+        Run run = store.Next()!.Value.Run;
+        JsonElement value = JsonSerializer.Deserialize<JsonElement>(json);
+        store.Observe(run, "completed", value);
+        store.Release(run.RunId);
+        store.Dispose();
+        store = Open();
+        Run restored = store.Get("o", run.RunId);
+        Assert.True(restored.HasTypedResult);
+        Assert.True(JsonElement.DeepEquals(value, restored.Result.GetValueOrDefault()));
+        JsonElement turn = JsonSerializer.SerializeToElement(
+            store.Transcript("o", session.SessionId))[0];
+        Assert.True(turn.GetProperty("hasTypedResult").GetBoolean());
+        Assert.True(JsonElement.DeepEquals(value, turn.GetProperty("result")));
+    }
+
+    /// <summary>A second dispatch cannot consume another workspace reservation.</summary>
+    [Fact]
+    public void DuplicateDispatchRollsBackWorkspaceUsage()
+    {
+        Queue(store.CreateSession("o", "echo", environmentId: "a"));
+        string run = store.Next()!.Value.Run.RunId;
+        string call = store.BeginLocalCall(run);
+        store.ReserveWorkspaceWrite(run, call, "code", 32);
+        InvalidOperationException conflict = Assert.Throws<InvalidOperationException>(
+            () => store.ReserveWorkspaceWrite(run, call, "code", 64));
+        Assert.Equal("local_operation_uncertain", conflict.Message);
+        using var connection = new SqliteConnection(
+            $"Data Source={Path.Combine(dir.FullName, "db")};Pooling=False");
+        connection.Open();
+        using SqliteCommand sql = connection.CreateCommand();
+        sql.CommandText = "SELECT files,bytes FROM workspace_usage WHERE workspace='code'";
+        using SqliteDataReader reader = sql.ExecuteReader();
+        Assert.True(reader.Read());
+        Assert.Equal(1, reader.GetInt32(0));
+        Assert.Equal(32, reader.GetInt32(1));
+    }
+
     /// <summary>Continuing releases queued work without resolving or replaying the run.</summary>
     [Theory]
     [InlineData("provider_access_denied")]
@@ -174,7 +221,7 @@ public sealed class CheckoutTests : IDisposable
         Run other = store.Next()!.Value.Run;
         Assert.Equal("before", store.Checkpoint(other.RunId, "agent", "binding"));
         store.StageCheckpoint(other.RunId, "agent", "binding", "newer");
-        store.Observe(other, "completed", "ok");
+        store.Observe(other, "completed", JsonSerializer.SerializeToElement("ok"));
         store.Release(other.RunId);
         store.ResumeOperation(waiting.RunId);
         Run resumed = store.Next()!.Value.Run;
@@ -202,18 +249,22 @@ public sealed class CheckoutTests : IDisposable
             return (long)sql.ExecuteScalar()!;
         }
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        for (int i = 1; i <= 20; i++)
+        for (int i = 1;
+i <= 20;
+i++)
         {
             Queue(session);
             Run run = store.Next()!.Value.Run;
-            for (int update = 0; update < 5; update++)
+            for (int update = 0;
+update < 5;
+update++)
                 store.StageCheckpoint(
                     run.RunId,
                     "agent",
                     "model",
                     new string('a', 48000) + i + "/" + update);
             Assert.InRange(Count("revisions"), 1, 2);
-            store.Observe(run, "completed", "ok");
+            store.Observe(run, "completed", JsonSerializer.SerializeToElement("ok"));
             Assert.Equal(i, store.Session("o", session.SessionId).Revision);
             Assert.True(store.Get("o", run.RunId).Checkout!.Held);
             if (i == 10)
@@ -279,7 +330,7 @@ public sealed class CheckoutTests : IDisposable
         Run shared = Queue(store.CreateSession("o", "echo", environmentId: environment));
         Run concurrent = store.Next()!.Value.Run;
         Assert.Equal(shared.RunId, concurrent.RunId);
-        store.Observe(concurrent, "completed", "ok");
+        store.Observe(concurrent, "completed", JsonSerializer.SerializeToElement("ok"));
         store.Release(shared.RunId);
         Run second = Queue(session);
         Assert.True(second.Checkout!.Waiting);
@@ -295,7 +346,7 @@ public sealed class CheckoutTests : IDisposable
         Assert.Equal(second.RunId, other.RunId);
         store.ResumeOperation(first.RunId);
         Assert.Null(store.Next());
-        store.Observe(other, "completed", "ok");
+        store.Observe(other, "completed", JsonSerializer.SerializeToElement("ok"));
         store.Release(other.RunId);
         store.Dispose();
         store = Open();
@@ -303,7 +354,7 @@ public sealed class CheckoutTests : IDisposable
         Assert.Equal(first.RunId, active.RunId);
         Assert.True(store.SelectedEnvironment(active.RunId).PotentiallyModified);
         store.StageCheckpoint(active.RunId, "agent", "profile", "private");
-        store.Observe(active, "completed", "ok");
+        store.Observe(active, "completed", JsonSerializer.SerializeToElement("ok"));
         store.Release(active.RunId);
         Run review = Queue(session, "confirm");
         Assert.Equal(review.RunId, store.Next()!.Value.Run.RunId);

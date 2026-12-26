@@ -70,6 +70,7 @@ internal sealed class LiveEnvironments(Catalog catalog, string state, IConfigura
             throw new InvalidDataException("Local tools require a non-root service account.");
 
         var staging = new Catalog();
+        staging.Access.BrainCommands = catalog.Access.BrainCommands;
         var tools = registry.Load(staging, approval, state, catalog.Secrets)
             .Append(new ArtifactTool(catalog.Secrets, false))
             .Append(new ArtifactTool(catalog.Secrets, true))

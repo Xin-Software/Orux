@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
@@ -414,10 +415,10 @@ public sealed class InvocationTests : IDisposable
             () =>
             store.DemandResource(first.RunId, "tool", "read_file"));
         store.SetReply(first.RunId, "ret", "done");
-        store.Observe(first, "completed", "\"one\"");
+        store.Observe(first, "completed", JsonSerializer.SerializeToElement("one"));
         Assert.False(store.Ready(parent.RunId, "visit"));
         store.SetReply(second.RunId, "ret", "done");
-        store.Observe(second, "completed", "\"two\"");
+        store.Observe(second, "completed", JsonSerializer.SerializeToElement("two"));
         Assert.True(store.Ready(parent.RunId, "visit"));
         Assert.Equal(2, store.Consume(parent.RunId, "visit").Count);
         Assert.Throws<InvalidOperationException>(() => store.Consume(parent.RunId, "visit"));
@@ -453,7 +454,10 @@ public sealed class InvocationTests : IDisposable
         Assert.True(store.HasUnsettledChildren(parent.RunId));
         if (state == "completed")
             store.SetReply(child.RunId, "ret", "done");
-        store.Observe(child, state, state == "completed" ? "\"value\"" : null);
+        store.Observe(
+            child,
+            state,
+            state == "completed" ? JsonSerializer.SerializeToElement("value") : null);
         Assert.Equal(unsettled, store.HasUnsettledChildren(parent.RunId));
         Assert.False(store.HasUnsettledChildren(child.RunId));
     }
@@ -463,7 +467,9 @@ public sealed class InvocationTests : IDisposable
     public void DepthBoundStopsFurtherAdmissionsAndCancellationCoversTheSubtree()
     {
         Run current = parent;
-        for (int depth = 0; depth < 4; depth++)
+        for (int depth = 0;
+depth < 4;
+depth++)
         {
             store.BeginCalls(
                 current.RunId,

@@ -19,21 +19,36 @@ internal static partial class Administration
     private static int EnvironmentCommand(InstallPaths paths, string[] args)
     {
         paths.Prepare();
-        bool adding = args is ["environment", "register", ..];
         using FileStream registryLock = PrivateFiles.Lock(
             Path.Combine(paths.Data, ".environments.lock"));
-        using FileStream? offline = adding || args is ["environment", "list"]
-            ? null : Offline(paths);
+
         var registry = EnvironmentRegistry.Read(paths.Data, verify: false);
         if (args is ["environment", "list"])
         {
-            Console.WriteLine(JsonSerializer.Serialize(registry, JsonSerializerOptions.Web));
+            var variables = registry.Environments.Keys.ToDictionary(
+                id => id,
+                id => CommandVariables.Read(paths.Data, id)
+                    .ToDictionary(pair => pair.Key, pair => pair.Value.Sensitive));
+            var listing = new { registry.Projects, registry.Environments, variables };
+            Console.WriteLine(JsonSerializer.Serialize(listing, JsonSerializerOptions.Web));
             return 0;
         }
         if (args.Length < 3 || !WorkspaceTools.ValidName(args[2]))
             throw new InvalidDataException(
                 "Expected a lowercase environment or workspace identifier.");
+        if (args is ["environment", "set" or "unset", _, ..])
+            return ChangeVariable(paths, registry, args);
+        return ChangeRegistration(paths, registry, args);
+    }
+
+    private static int ChangeRegistration(
+        InstallPaths paths,
+        EnvironmentRegistry registry,
+        string[] args)
+    {
         string name = args[2];
+        bool adding = args is ["environment", "register", ..];
+        using FileStream? offline = adding ? null : Offline(paths);
         if (!adding)
             RequireIdleStore(paths.Data);
         switch (args)
@@ -66,8 +81,46 @@ internal static partial class Administration
             || registry.Environments.Count > 32
         )
             throw new InvalidDataException("Environment registry capacity exceeded.");
+        // Never inherit values left behind by an interrupted retirement.
+        if (adding)
+            File.Delete(CommandVariables.FilePath(paths.Data, name));
         PrivateFiles.Write(EnvironmentRegistry.FilePath(paths.Data), bytes);
+        if (args is ["environment", "retire", _])
+            File.Delete(CommandVariables.FilePath(paths.Data, name));
         Console.WriteLine("Registration saved. Check resource grants before use.");
+        return 0;
+    }
+
+    private static int ChangeVariable(
+        InstallPaths paths,
+        EnvironmentRegistry registry,
+        string[] args)
+    {
+        string id = args[2];
+        if (!registry.Environments.ContainsKey(id))
+            throw new InvalidDataException("Unknown environment.");
+        string path = CommandVariables.FilePath(paths.Data, id);
+        Dictionary<string, CommandVariable> values = CommandVariables.Read(paths.Data, id);
+        switch (args)
+        {
+            case ["environment", "set", _, _] or ["environment", "set", _, _, "--sensitive"]:
+                string key = args[3];
+                char[] buffer = new char[CommandVariables.MaximumBytes + 1];
+                int length = Console.In.ReadBlock(buffer, 0, buffer.Length);
+                string value = new(buffer, 0, length);
+                CommandVariables.Validate(key, value);
+                values[key] = new(value, args.Length == 5);
+                break;
+            case ["environment", "unset", _, var name]:
+                values.Remove(name);
+                break;
+            default:
+                throw new InvalidDataException("Expected environment set or unset ID NAME.");
+        }
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(values);
+        if (bytes.Length > CommandVariables.MaximumBytes)
+            throw new InvalidDataException("Environment variable capacity exceeded.");
+        PrivateFiles.Write(path, bytes);
         return 0;
     }
 
@@ -132,8 +185,16 @@ internal static partial class Administration
         List<string> programs = [];
         string[] flags = args.Skip(4 + options).ToArray();
         bool shell = flags.Contains("--grant-shell");
+        bool network = flags.Contains("--allow-network");
+        bool github = flags.Contains("--inherit-github-auth");
+        ValidateNetwork(network, github);
+        string[] switches =
+        [
+            "--grant-shell", "--grant-environment", "--allow-network",
+            "--inherit-guidance", "--inherit-github-auth",
+        ];
         int seconds = ParseEnvironmentOptions(
-            flags.Where(flag => flag is not ("--grant-shell" or "--grant-environment")),
+            flags.Where(flag => !switches.Contains(flag)),
             workspace,
             shared,
             programs);
@@ -153,7 +214,18 @@ internal static partial class Administration
         {
             GrantEnvironment = shell || flags.Contains("--grant-environment"),
             GrantShell = shell,
+            AllowNetwork = network,
+            InheritGitHubAuth = github,
+            InheritGuidance = flags.Contains("--inherit-guidance"),
         };
+    }
+
+    private static void ValidateNetwork(bool network, bool github)
+    {
+        if (github && !network)
+            throw new InvalidDataException("GitHub authentication requires --allow-network.");
+        if (network && !OperatingSystem.IsLinux())
+            throw new InvalidDataException("External networking requires Linux MXC.");
     }
 
     private static int ParseEnvironmentOptions(

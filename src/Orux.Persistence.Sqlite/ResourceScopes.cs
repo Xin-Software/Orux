@@ -47,26 +47,6 @@ public sealed partial class RunStore
     internal const string Unfinished =
         "state IN ('queued','running','resuming','suspended','cancelling')";
 
-    private int UpgradeProviderSnapshots()
-    {
-        // Only the original sealed catalog can reconstruct a legacy run's providers.
-        List<(string Id, string Owner)> pending = writer.Rows(
-            "SELECT id,owner FROM runs JOIN policies ON policies.run=runs.id WHERE "
-                + Unfinished + " AND revision=$0 AND NOT EXISTS "
-                + "(SELECT 1 FROM provider_snapshots WHERE run=runs.id)",
-            r => (Id: r.GetString(0), Owner: r.GetString(1)),
-            Catalog.PolicyRevision);
-        foreach ((string id, string owner) in pending)
-        {
-            SaveProviderSnapshot(id, owner);
-            writer.Exec(
-                "UPDATE policies SET revision=$0 WHERE run=$1",
-                Catalog.RunPolicyRevision,
-                id);
-        }
-        return pending.Count;
-    }
-
     private void SaveProviderSnapshot(string run, string owner)
     {
         writer.Exec("INSERT INTO provider_snapshots VALUES($0)", run);
@@ -120,15 +100,7 @@ public sealed partial class RunStore
         bool persistValue = true) => writer.Write(
         () =>
         {
-            // A join can only keep grants available on every contributing leg.
-            string[]? inherited = Scope(run, source);
-            string[]? previous = Scope(run, target);
-            string[][] scopes = new[] { inherited, grants, previous }.OfType<string[]>().ToArray();
-            if (scopes.Length != 0)
-                SaveScope(
-                    run,
-                    target,
-                    scopes.Skip(1).Aggregate(scopes[0].AsEnumerable(), (a, b) => a.Intersect(b)));
+            RouteGrants(run, source, target, grants);
             if (!persistValue)
                 return 0;
             return writer.Exec(
@@ -137,4 +109,17 @@ public sealed partial class RunStore
                 "input." + target,
                 Catalog.Secrets.Redact(value));
         });
+
+    private void RouteGrants(string run, string source, string target, string[]? grants)
+    {
+        // A join can only keep grants available on every contributing leg.
+        string[]? inherited = Scope(run, source);
+        string[]? previous = Scope(run, target);
+        string[][] scopes = new[] { inherited, grants, previous }.OfType<string[]>().ToArray();
+        if (scopes.Length != 0)
+            SaveScope(
+                run,
+                target,
+                scopes.Skip(1).Aggregate(scopes[0].AsEnumerable(), (a, b) => a.Intersect(b)));
+    }
 }

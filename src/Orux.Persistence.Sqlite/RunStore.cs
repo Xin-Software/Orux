@@ -6,10 +6,12 @@ namespace Orux.Persistence.Sqlite;
 public sealed partial class RunStore
     : IDisposable,
         IRunAdmission,
+        IBrainGuidance,
         ISessionStore,
         IExecutionRecords,
         IHumanInteractions,
         IRunDispatch,
+        IDiscoveryDispatch,
         IBlockState,
         IResourceUse,
         IToolOperations
@@ -17,6 +19,7 @@ public sealed partial class RunStore
     private readonly SqliteConnection db;
     private readonly SqliteWriteContext writer;
     private readonly SessionCheckouts checkouts;
+    internal SqliteConversation Conversation { get; }
     private readonly bool captureEvidence;
     private readonly SqliteAccounting accounting;
     /// <summary>Gets the resource accounting service used by the store.</summary>
@@ -26,11 +29,9 @@ public sealed partial class RunStore
     private readonly Lock wakeLock = new();
     private bool disposed;
     private readonly SemaphoreSlim wake = new(0, 8);
-    private const int SupportedSchema = 8;
+    private const int SupportedSchema = 12;
     private const string Columns =
-        "id,workflow,version,state,created,result,session,CASE WHEN result IS NOT NULL THEN "
-        + "(SELECT CASE WHEN json_valid(body) THEN json_type(body,'$.customProperties.oruxData') "
-        + "END FROM workflow_revisions WHERE version=runs.version) END,(SELECT value FROM "
+        "id,workflow,version,state,created,result,session,(SELECT value FROM "
         + "block_values WHERE run=runs.id AND name='reply.outcome' AND runs.state='completed')";
 
     /// <summary>Gets the catalog of workflow resources.</summary>
@@ -46,12 +47,14 @@ public sealed partial class RunStore
         int databaseMiB = 512,
         Catalog? catalog = null,
         ActiveRunRegistry? active = null,
-        bool captureEvidence = true)
+        bool captureEvidence = true,
+        TimeProvider? clock = null)
     {
         this.captureEvidence = captureEvidence;
         Active = active ?? new();
         Catalog = catalog ?? new();
         Limits = limits ?? new ExecutionLimits();
+        Limits.Weekly?.Validate();
         db = new(
             new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         if (databaseMiB is < 1 or > 16384)
@@ -63,13 +66,15 @@ public sealed partial class RunStore
         db.CreateFunction<string, bool>("orux_active_operation", Active.HasOperation);
         writer = new(db);
         checkouts = new(writer);
-        accounting = new(writer, Limits, InvocationPolicyCurrent, Catalog, captureEvidence);
-        Definitions = new SqliteWorkflowDefinitions(writer);
-        long pages = databaseMiB * 1048576L / Convert.ToInt64(writer.Scalar("PRAGMA page_size"));
-        if (Convert.ToInt64(writer.Scalar($"PRAGMA max_page_count={pages}")) > pages)
-            throw new InvalidDataException("Application database already exceeds configured limit");
-        writer.Exec("PRAGMA journal_mode=WAL");
-        writer.Exec("PRAGMA foreign_keys=ON");
+        accounting = new(
+            writer,
+            Limits,
+            InvocationPolicyCurrent,
+            Catalog,
+            captureEvidence,
+            clock ?? TimeProvider.System);
+        Definitions = new SqliteWorkflowDefinitions(writer, CheckPublication, CommitProcedure);
+        ConfigureStorage(databaseMiB);
         int schema;
         try
         {
@@ -83,10 +88,10 @@ public sealed partial class RunStore
         if (schema == 0)
             writer.Write(
             () => writer.Exec(
-            """
+            $"""
             CREATE TABLE runs(id TEXT PRIMARY KEY, owner TEXT NOT NULL, key TEXT NOT NULL,
-              workflow TEXT NOT NULL, version TEXT NOT NULL, prompt TEXT NOT NULL, state TEXT NOT
-              NULL,
+              fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, version TEXT NOT NULL,
+              prompt TEXT NOT NULL, state TEXT NOT NULL,
               created TEXT NOT NULL, result TEXT, session TEXT REFERENCES sessions(id),updated TEXT
               NOT NULL,checkpoint_at TEXT,record_revision INTEGER NOT NULL DEFAULT 0,
               UNIQUE(owner,key));
@@ -98,7 +103,7 @@ public sealed partial class RunStore
             CREATE TABLE sessions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,workflow TEXT NOT
                     NULL,revision INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE preferences(owner TEXT PRIMARY KEY,workflow TEXT);
-                    PRAGMA user_version=8;
+            PRAGMA user_version={SupportedSchema};
             """));
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS resolutions(run TEXT NOT NULL REFERENCES runs(id),type "
@@ -118,11 +123,8 @@ public sealed partial class RunStore
             "CREATE TABLE IF NOT EXISTS local_intents(run TEXT PRIMARY KEY REFERENCES runs(id),"
                 + "done INTEGER NOT NULL)");
         writer.Exec(
-            "CREATE TABLE IF NOT EXISTS admissions(run TEXT PRIMARY KEY REFERENCES runs(id),"
-                + "fingerprint TEXT NOT NULL)");
-        writer.Exec(
-            "CREATE TABLE IF NOT EXISTS external_failures(run TEXT PRIMARY KEY "
-                + "REFERENCES runs(id))");
+            "CREATE TABLE IF NOT EXISTS external_failures(" +
+            "run TEXT PRIMARY KEY REFERENCES runs(id))");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS annotations(run TEXT REFERENCES runs(id),seq INTEGER,actor "
                 + "TEXT NOT NULL,note TEXT NOT NULL,PRIMARY KEY(run,seq))");
@@ -149,11 +151,6 @@ public sealed partial class RunStore
                 + "started TEXT NOT NULL,settled TEXT,status TEXT NOT NULL,result TEXT,"
                 + "evidence_availability TEXT NOT NULL DEFAULT 'unavailable',model_attempt TEXT "
                 + "REFERENCES attempts(id))");
-        if (writer.Scalar(
-            "SELECT 1 FROM pragma_table_info('local_calls') WHERE name='visit'") == null)
-            throw new InvalidDataException(
-                "Obsolete development state. Reset the state directory for the operational value "
-                    + "architecture.");
         writer.Exec(
             "CREATE TABLE IF NOT EXISTS metrics(run TEXT REFERENCES runs(id),name TEXT NOT NULL,"
                 + "value REAL NOT NULL,seq INTEGER NOT NULL,PRIMARY KEY(run,seq))");
@@ -190,16 +187,25 @@ public sealed partial class RunStore
                 + "block_questions(id),digest TEXT NOT NULL,call TEXT UNIQUE REFERENCES "
                 + "local_calls(id))");
         InitializeInvocations();
+        InitializeGrants();
+        InitializeMemories();
+        InitializeBrain();
+        InitializeAttention();
+        InitializeDialogueSearch();
+        Conversation = new(writer, Catalog);
+        Conversation.Initialize();
+        InitializeLearning();
+        InitializeDocuments();
+        InitializeReferences();
+        InitializeMemoryGraph();
         InitializeWorkflows();
+        InitializeEvidencePayloads(schema);
         accounting.InitializeUsage();
         InitializeCheckouts();
-        if (Catalog.PolicyRevision.Length != 0)
-            writer.Write(UpgradeProviderSnapshots);
+        InitializeCheckpoints();
         if (Catalog.Access.RefreshEnvironments != null)
             writer.Write(RecoverEnvironments);
         Active.CancellationSettled += Wake;
-        if (schema == 7)
-            writer.Exec("PRAGMA user_version=8");
     }
 
     internal static int CheckSchema(SqliteConnection connection, string? owner)
@@ -209,18 +215,9 @@ public sealed partial class RunStore
         int schema = Convert.ToInt32(command.ExecuteScalar());
         if (schema > SupportedSchema)
             throw new InvalidDataException("Unsupported application database version");
-        if (schema == 7)
-        {
-            command.CommandText = "SELECT 1 FROM sessions LIMIT 1";
-            if (command.ExecuteScalar() != null)
-                throw new InvalidDataException(
-                    "Legacy workflow-pinned sessions. Drain and archive state before "
-                        + "upgrading to independent sessions.");
-        }
-        if (schema is not (0 or 7 or SupportedSchema))
+        if (schema is not (0 or 11 or SupportedSchema))
             throw new InvalidDataException(
-                "Obsolete development database. Reset Orux state before "
-                    + "starting the typed-only server.");
+                "Obsolete database. Reset Orux state by selecting a fresh ORUX_STATE directory.");
         if (schema != 0 && owner != null)
             CheckOwner(command, owner);
         return schema;
@@ -253,5 +250,17 @@ public sealed partial class RunStore
             disposed = true;
             wake.Dispose();
         }
+    }
+    private void ConfigureStorage(int databaseMiB)
+    {
+        // Every SQLite index needs a root page. Leave room for data in a new minimum-size
+        // ledger. Existing ledgers retain their page size and never require an implicit VACUUM.
+        if (databaseMiB == 1 && writer.Scalar("PRAGMA page_count") is 0L)
+            writer.Exec("PRAGMA page_size=1024");
+        long pages = databaseMiB * 1048576L / Convert.ToInt64(writer.Scalar("PRAGMA page_size"));
+        if (Convert.ToInt64(writer.Scalar($"PRAGMA max_page_count={pages}")) > pages)
+            throw new InvalidDataException("Application database already exceeds configured limit");
+        writer.Exec("PRAGMA journal_mode=WAL");
+        writer.Exec("PRAGMA foreign_keys=ON");
     }
 }

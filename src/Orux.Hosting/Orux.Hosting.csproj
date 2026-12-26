@@ -3,14 +3,16 @@
     <OutputType>Library</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Orux.Tests" />
     <ProjectReference Include="../Orux.Persistence.Sqlite/Orux.Persistence.Sqlite.csproj" />
     <ProjectReference Include="../Orux.Tools/Orux.Tools.csproj" />
     <PackageReference Include="Tomlyn" />
-    <PackageReference Include="FluentMigrator.Runner.SQLite" />
-    <PackageReference Include="Elsa.Persistence.Dapper" />
-    <PackageReference Include="Elsa.Workflows.Runtime.Distributed" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <EmbeddedResource Include="DefaultBrain.json" />
+    <EmbeddedResource Include="Discovery.json" />
+    <EmbeddedResource Include="SequentialBrain.json" />
+    <EmbeddedResource Include="Cognition/*.json" />
     <Content Update="Definitions/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -21,8 +21,8 @@ public sealed class NativeShellTests
             File.WriteAllText(
                 commands,
                 """
-                    [{"name":"count","executable":"/usr/bin/wc","arguments":[],"network":"none"}]
-                    """);
+                [{"name":"count","executable":"/usr/bin/wc","arguments":[],"network":"none"}]
+                """);
             string packages = Directory.CreateDirectory(
                 Path.Combine(state.FullName, "registered-tools")).FullName;
             string marker = Path.Combine(packages, "count.active");
@@ -84,6 +84,17 @@ public sealed class NativeShellTests
                 TimeSpan.FromSeconds(1),
                 cancelled.Token,
                 TimeSpan.FromSeconds(1)));
+        Assert.Equal("cancelled", error.Message);
+    }
+
+    /// <summary>Caller cancellation stops GitHub authentication before launch.</summary>
+    [Fact]
+    public async Task CancelledGitHubAuthentication()
+    {
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        SandboxFailure error = await Assert.ThrowsAsync<SandboxFailure>(
+            () => GitHubAuthentication.Read(cancelled.Token));
         Assert.Equal("cancelled", error.Message);
     }
 

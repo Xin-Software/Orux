@@ -23,10 +23,21 @@ public sealed record Sandbox(
 
     /// <summary>Gets the local grant for Shell under the default access policy.</summary>
     public bool GrantShell { get; init; }
+
+    /// <summary>Allows outbound connections from processes in this environment.</summary>
+    public bool AllowNetwork { get; init; }
+
+    /// <summary>Allows Managed Agent to use project instructions and skills.</summary>
+    public bool InheritGuidance { get; init; }
+
+    /// <summary>Allows Shell to use the service account's GitHub CLI login.</summary>
+    public bool InheritGitHubAuth { get; init; }
+
+    internal string Network => AllowNetwork ? "outbound" : "none";
 }
 
 /// <summary>Stores registered project and environment definitions.</summary>
-public sealed record EnvironmentRegistry(
+public sealed partial record EnvironmentRegistry(
     Dictionary<string, Mount> Projects,
     Dictionary<string, Sandbox> Environments)
 {
@@ -69,8 +80,8 @@ public sealed record EnvironmentRegistry(
         CheckOverlap(
             mount,
             Projects.Values.Concat(
-                Environments.Values.Where(e => e.Id != replace)
-                    .Select(e => e.Home)).Concat(Programs));
+                Environments.Values.Where(e => e.Id != replace).Select(e =>
+                     e.Home)).Concat(Programs));
     }
 
     /// <summary>Checks read-only program directories against private and mutable storage.</summary>
@@ -185,6 +196,7 @@ public sealed record EnvironmentRegistry(
                 "mxc",
                 env.Workspace,
                 env.Access,
+                env.Network,
                 Runtime: MxcRuntime.Shell + ", Python 3",
                 Shared: env.Shared,
                 TimeoutSeconds: env.TimeoutSeconds);
@@ -194,14 +206,16 @@ public sealed record EnvironmentRegistry(
                     env.Id,
                     1,
                     env.Revision,
-                    "Persistent Python and shell environment")
+                    env.InheritGitHubAuth
+                        ? "Shell inherits the server account’s GitHub CLI authentication."
+                        : "Persistent Python and shell environment")
                 {
                     Capabilities = policy,
                 },
                 true);
         }
         int maximum = Environments.Values.Max(e => e.TimeoutSeconds);
-        var provider = new MxcProvider(this);
+        var provider = new MxcProvider(this, state, catalog.Access.BrainCommands as BrainCommands);
         var shell = new ShellTool(approval, maximum);
         yield return new ExecutableTool(provider, secrets ?? catalog.Secrets, maximum, shell);
         foreach (ExecutableDefinition definition in ExecutableDefinition.Read(state))
@@ -232,7 +246,9 @@ internal static class StoragePaths
             )
         )
             throw new InvalidDataException("Expected an absolute path on a local fixed drive.");
-        for (var dir = new DirectoryInfo(path); dir != null; dir = dir.Parent)
+        for (var dir = new DirectoryInfo(path);
+dir != null;
+dir = dir.Parent)
             if (!dir.Exists || dir.Attributes.HasFlag(FileAttributes.ReparsePoint))
                 throw new InvalidDataException("Missing or aliased directory.");
     }
