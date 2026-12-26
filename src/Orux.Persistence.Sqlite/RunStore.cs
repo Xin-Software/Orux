@@ -19,6 +19,7 @@ public sealed partial class RunStore
 {
     private readonly SqliteConnection db;
     private readonly Commitments commitments;
+    private readonly DelegatedTasks delegatedTasks;
     private readonly SqliteWriteContext writer;
     private readonly SessionCheckouts checkouts;
     internal SqliteConversation Conversation { get; }
@@ -65,6 +66,15 @@ public sealed partial class RunStore
         db.CreateFunction<string, bool>("orux_active_operation", Active.HasOperation);
         writer = new(db, Catalog);
         checkouts = new(writer);
+        delegatedTasks = new(
+            writer,
+            Catalog,
+            () => RequireBrain().Active,
+            CurrentProfile,
+            RequireProfile,
+            ProtectedWorkflow,
+            version => Audit(null, "brain/permit", version),
+            AdmitTask);
         commitments = new(
             writer,
             Catalog,

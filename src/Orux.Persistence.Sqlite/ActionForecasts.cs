@@ -6,23 +6,6 @@ namespace Orux.Persistence.Sqlite;
 public sealed partial class RunStore
 {
 
-    // Admission runs under the command channel lock. A rejected attempt closes
-    // only its own forecasts before a retry can reuse the logical key.
-    private object AttemptTask(ShellCaller caller, string brain, DelegateTask task)
-    {
-        (string run, string call) = caller;
-        (string key, JsonElement data) = task;
-        try
-        {
-            return RequestTask(run, call, brain, key, data);
-        }
-        catch (Exception error) when (error is ApiError or InvalidOperationException)
-        {
-            writer.Write(() => BindForecast(run, key, null, call));
-            throw;
-        }
-    }
-
     private int BindForecast(string run, string? key, string? child, string? call = null) =>
         writer.Promise.ForecastLinks.UpdateBindForecast(run, key, child, call);
 
