@@ -44,7 +44,7 @@ def exercise(binary, directory):
     ai_host = "Orux.AI" in binary
     with open(binary + ".deps.json") as deps:
         packages = json.load(deps)["libraries"]
-    assert any(pkg.startswith("Elsa.Persistence.Dapper/") for pkg in packages)
+    assert not any(pkg.startswith(("Elsa.", "Elsa/")) for pkg in packages)
     assert not any("EntityFrameworkCore" in pkg or "Persistence.EFCore" in pkg for pkg in packages)
     if not ai_host:
         assert not any(pkg.startswith(("Microsoft.Agents.AI/", "Microsoft.Extensions.AI", "OpenAI/")) for pkg in packages)
@@ -196,7 +196,7 @@ def exercise(binary, directory):
         with open(f"/proc/{proc.pid}/status") as f:
             rss = next(int(l.split()[1]) for l in f if l.startswith("VmRSS:"))
         size = sum(os.path.getsize(os.path.join(env["ORUX_STATE"], f)) for f in os.listdir(env["ORUX_STATE"])
-                   if f in ("elsa.db", "orux.db") or f.endswith(("-wal", "-shm")))
+                   if f == "orux.db" or f.endswith(("-wal", "-shm")))
         print(f"stage={stage} rss_kib={rss} sqlite_bytes={size}")
 
     try:
@@ -309,7 +309,7 @@ def exercise(binary, directory):
         restore = os.path.join(directory, "restored")
         os.mkdir(restore, 0o700)
         for f in os.listdir(env["ORUX_STATE"]):
-            if f in ("orux.db", "elsa.db") or f.endswith(("-wal", "-shm")):
+            if f == "orux.db" or f.endswith(("-wal", "-shm")):
                 shutil.copy2(os.path.join(env["ORUX_STATE"], f), restore)
         env["ORUX_STATE"] = restore
         proc = start()
@@ -474,7 +474,7 @@ def exercise(binary, directory):
             proc = start()
             wait(stalled, "uncertain")
             assert http("/v1/runs/"+stalled+"/usage")["calls"] == 1
-        # Elsa has committed completion. Fail Orux's terminal transaction independently.
+        # The runtime has saved its completion checkpoint. Fail Orux's terminal transaction independently.
         with sqlite3.connect(os.path.join(env["ORUX_STATE"], "orux.db")) as connection:
             connection.execute("""CREATE TRIGGER lose_terminal BEFORE UPDATE OF record_revision ON runs
                 WHEN NEW.state='completed' BEGIN SELECT RAISE(ABORT,'fault'); END;""")

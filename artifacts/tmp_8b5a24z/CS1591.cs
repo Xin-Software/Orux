@@ -1,0 +1,1 @@
+namespace NCS1591; public class Exposed {}

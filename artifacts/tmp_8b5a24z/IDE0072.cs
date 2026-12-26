@@ -1,0 +1,1 @@
+namespace NIDE0072; enum E { A, B } class C { int F(E e) => e switch { E.A => 0, _ => 1 }; }

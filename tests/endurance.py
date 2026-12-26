@@ -75,9 +75,9 @@ def sample(state, pid, cycles):
             continue
     result = dict(cycles=cycles, **memory(pid), children=children, descriptors=len(links),
                   sockets=sum(link.startswith("socket:") for link in links),
-                  databaseHandles=sum(link in {str(state / "orux.db"), str(state / "elsa.db")}
+                  databaseHandles=sum(link == str(state / "orux.db")
                                       for link in links))
-    for name in ("orux", "elsa"):
+    for name in ("orux",):
         path = state / (name + ".db")
         with reader(path) as db:
             result[name], result[name + "Wal"] = allocation(db, path)
@@ -101,7 +101,7 @@ def check(current, warm):
     assert current["VmHWM"] <= 1024 * 1024, current
     for key, allowance in dict(VmRSS=256 * 1024, descriptors=32, sockets=4, databaseHandles=4).items():
         assert current[key] <= warm[key] + allowance, current
-    growth = sum(current[key] - warm[key] for key in ("orux", "elsa"))
+    growth = sum(current[key] - warm[key] for key in ("orux",))
     assert growth <= 8 * 1024**2 + (n - warm["cycles"]) * 65536, current
 
 

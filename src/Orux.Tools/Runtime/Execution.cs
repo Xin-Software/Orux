@@ -9,6 +9,7 @@ namespace Orux.Workflows;
 /// <summary>Dispatches runs and reconciles their workflow runtime state.</summary>
 public sealed partial class Execution(
     IServiceScopeFactory scopes,
+    IHostApplicationLifetime lifetime,
     IRunDispatch store,
     ICheckpoints checkpoints,
     IBlockState blocks,

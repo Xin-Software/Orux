@@ -16,7 +16,7 @@ internal sealed class ToolFixtures : IOruxModule, IConfigurableModule
             ["provider"] = new("ORUX_PROVIDER", "string", "Test model provider", ["fixture"]),
         };
 
-    public void RegisterActivities(ActivityRegistry elsa) { }
+    public void RegisterActivities(ActivityRegistry registry) { }
 
     public void Configure(
         IServiceCollection services,

@@ -206,7 +206,7 @@ python -m pip install websocket-client==1.9.0 uv==0.13.1
 ./scripts/qualify.sh
 ```
 
-The full workflow runs the same script. It restores centrally pinned packages, builds Debug and Release, runs the .NET tests, qualifies Elsa persistence across three processes and exercises Microsoft Agent Framework with an offline provider. It then exercises both service profiles, workflow invocation and authoring, independent module activities and provider sessions, checks formatting and assembles the archives. Set `ORUX_NATIVE_SHELL_TEST=1` to require MXC execution on Linux. Run `bash .github/scripts/qualify-environments.sh` for isolation and recovery checks.
+The full workflow runs the same script. It restores centrally pinned packages, builds Debug and Release, runs the .NET tests, qualifies workflow restarts and child delivery and exercises Microsoft Agent Framework with an offline provider. It then exercises both service profiles, workflow invocation and authoring, independent module activities and provider sessions, checks formatting and assembles the archives. Set `ORUX_NATIVE_SHELL_TEST=1` to require MXC execution on Linux. Run `bash .github/scripts/qualify-environments.sh` for isolation and recovery checks.
 
 Run `python3 tests/subject_stage.py` to check template adoption and restoration on the current schema.
 Run `python3 tests/commitments.py` to check delayed work across active and retired subjects.
@@ -318,7 +318,7 @@ Incompatible pre-release databases and workflow formats require new development 
 
 ### Native completion delivery
 
-The single-host runtime uses Elsa's distributed bookmark queue worker with no processing throttle. Native bounded wake signals, durable queue storage, workflow/queue locks and periodic recovery remain active. `ORUX_BOOKMARK_THROTTLE_MS` accepts 0–500 (default 0) for controlled diagnostics or rollback. It is a processing throttle, not an idle polling interval. The production default is zero; do not change durability boundaries to reduce latency.
+The single-host runtime stores background receipts and workflow checkpoints in orux.db. Run `python3 tests/workflow_background.py` after a Debug build to exercise cancellation, crash recovery and duplicate delivery.
 
 ## Performance workloads
 

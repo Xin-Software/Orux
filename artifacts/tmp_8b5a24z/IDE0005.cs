@@ -1,0 +1,1 @@
+namespace NIDE0005; using System.Net; class C {}

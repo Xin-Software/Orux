@@ -1,0 +1,1 @@
+namespace NORUX002; class C { dynamic[] M(List<dynamic> arg) => arg.ToArray(); }

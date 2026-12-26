@@ -1,0 +1,1 @@
+namespace NS1854; class C { int F(int x) { int y = x + 1; y = x; return y; } }

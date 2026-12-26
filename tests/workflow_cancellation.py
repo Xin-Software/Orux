@@ -82,9 +82,9 @@ def composed_races(state):
             run = api("run/submit", workflow=design["id"], input={"value":None}, idempotencyKey=mode)["runId"]
             count = 1 if mode == "sequential" else 2
             questions = pending(api, run, count)
-            with sqlite3.connect(state/"elsa.db") as db:
-                state_json = json.loads(db.execute("SELECT WorkflowState FROM WorkflowInstances WHERE Id=?", (run,)).fetchone()[0])
-            waits = [b["activityId"] for b in state_json["bookmarks"]["$values"] if b["name"] == "Orux.Settlement"]
+            with sqlite3.connect(state/"orux.db") as db:
+                state_json = json.loads(db.execute("SELECT body FROM execution_checkpoints WHERE run=?", (run,)).fetchone()[0])
+            waits = [b["activityId"] for b in state_json["bookmarks"] if b["name"] == "Orux.Settlement"]
             assert sorted(waits) == {"parallel":["arace", "bchoose"], "sequential":["bchoose"], "nested":["finalwait"]}[mode], waits
         with host(state, True) as api:
             for index, question in enumerate(questions):
@@ -128,8 +128,8 @@ def exercise(state):
             if mode=="first-success":assert completed["result"]==8 and completed["outcome"]=="text",completed
             trace=records(api,run)
             assert sum((e["provenance"] or {}).get("cancellationRequest") is not None for e in trace)==(2 if mode=="cancelled" else 1),trace
-            with sqlite3.connect(state/"elsa.db") as db:
-                snapshot=json.loads(db.execute("SELECT WorkflowState FROM WorkflowInstances WHERE Id=?",(run,)).fetchone()[0])
+            with sqlite3.connect(state/"orux.db") as db:
+                snapshot=json.loads(db.execute("SELECT body FROM execution_checkpoints WHERE run=?",(run,)).fetchone()[0])
             winner=json.loads(snapshot["properties"]["Orux:Race:race"])
             assert winner["source"]=="text",winner
             assert not any(q["state"]=="pending" for q in api("interaction/list",runId=run))
@@ -162,8 +162,8 @@ def exercise(state):
         publish(api, suspended)
         run = api("run/submit", workflow=suspended["id"], input={"value":None}, idempotencyKey="restart-race")["runId"]
         question = pending(api, run, 1)[0]
-        with sqlite3.connect(state/"elsa.db") as db:
-            snapshot = json.loads(db.execute("SELECT WorkflowState FROM WorkflowInstances WHERE Id=?", (run,)).fetchone()[0])
+        with sqlite3.connect(state/"orux.db") as db:
+            snapshot = json.loads(db.execute("SELECT body FROM execution_checkpoints WHERE run=?", (run,)).fetchone()[0])
         winner = snapshot["properties"]["Orux:Race:race"]
         assert json.loads(winner)["source"] == "count"
     with host(state, True) as api:
@@ -172,8 +172,8 @@ def exercise(state):
         finish(api, run, "failed")
         assert api("execution/detail", executionId=run)["failure"]["code"] == "conversion_invalid"
         assert not any(item["activityId"].startswith("return-") for item in records(api, run))
-        with sqlite3.connect(state/"elsa.db") as db:
-            snapshot = json.loads(db.execute("SELECT WorkflowState FROM WorkflowInstances WHERE Id=?", (run,)).fetchone()[0])
+        with sqlite3.connect(state/"orux.db") as db:
+            snapshot = json.loads(db.execute("SELECT body FROM execution_checkpoints WHERE run=?", (run,)).fetchone()[0])
         assert snapshot["properties"]["Orux:Race:race"] == winner
     for key,value in (("text","[1,2]"),("count",42)):
         with host(state,True) as api:
@@ -264,8 +264,8 @@ def exercise(state):
         run=api("run/submit",workflow=d["id"],input={"value":None},idempotencyKey="latch")["runId"]
         questions=pending(api,run,2)
         assert not any(q["title"]=="Must not ask" for q in questions)
-        with sqlite3.connect(state/"elsa.db") as db:
-            snapshot=json.loads(db.execute("SELECT WorkflowState FROM WorkflowInstances WHERE Id=?",(run,)).fetchone()[0])
+        with sqlite3.connect(state/"orux.db") as db:
+            snapshot=json.loads(db.execute("SELECT body FROM execution_checkpoints WHERE run=?",(run,)).fetchone()[0])
             assert json.loads(snapshot["properties"]["Orux:CancellationSignals"])==["cancel"]
     with host(state,True) as api:
         questions=pending(api,run,2)

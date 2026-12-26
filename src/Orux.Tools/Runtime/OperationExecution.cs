@@ -237,7 +237,7 @@ public partial class WorkflowBlock
     ) =>
         Follow(context, Row(context), output.Value, [output.Outcome]);
 
-    private async ValueTask OperationCompleted(ActivityCompletedContext completed)
+    internal async ValueTask OperationCompleted(ActivityCompletedContext completed)
     {
         ActivityExecutionContext context = completed.TargetContext;
         using var authority = new OperationScope(

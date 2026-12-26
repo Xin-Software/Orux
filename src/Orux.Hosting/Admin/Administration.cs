@@ -249,8 +249,7 @@ file sealed class InstallationCommands(
 
     private int Preflight()
     {
-        if (File.Exists(Path.Combine(paths.Data, "elsa.db")))
-            throw new InvalidDataException("Use a fresh ORUX_STATE for the native runtime.");
+        HostStorage.Validate(paths.Data);
         string ledger = Path.Combine(paths.Data, "orux.db");
         if (File.Exists(ledger))
             ServiceDiagnostics.CheckDatabase(ledger);

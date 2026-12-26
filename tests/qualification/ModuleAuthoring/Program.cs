@@ -13,6 +13,10 @@ await HostApplication.RunAsync(args.FirstOrDefault() == "--admin" ? args : [], m
 
 static List<IOruxModule> SelectModules(string[] args)
 {
+    if (args.Contains("--fail-native-save") || args.Contains("--pause-background-completion"))
+        return [new ManifestModule(false, false, false), new CheckpointProbe(args.Contains("--fail-native-save"))];
+    if (args.Contains("--crash-background-receipt"))
+        return [new ManifestModule(false, false, false), new SessionCrash("after-receipt")];
     if (args.Contains("--crash-delivery"))
         return [new SessionCrash("after-delivery")];
     if (args.Any(a => a.EndsWith("-probe") || a.StartsWith("--crash-")

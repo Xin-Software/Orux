@@ -25,7 +25,7 @@ internal sealed class WorkflowExecutionContext
     private readonly Dictionary<string, WorkflowRow> rows;
     private readonly ControlFlow plan;
     private readonly Queue<ActivityExecutionContext> ready = new();
-    private readonly List<Task<Func<ValueTask>>> operations = [];
+    internal List<string> Pending { get; } = [];
     internal WorkflowState State { get; }
     internal string Id { get; }
     internal string Prompt { get; }
@@ -37,7 +37,7 @@ internal sealed class WorkflowExecutionContext
     internal Dictionary<string, object> Output => State.Output;
     internal List<Bookmark> Bookmarks => State.Bookmarks;
     internal List<ActivityExecutionContext> ActivityExecutionContexts { get; } = [];
-    internal bool HasAny => ready.Count > 0 || operations.Count > 0;
+    internal bool HasAny => ready.Count > 0;
 
     internal WorkflowExecutionContext(
         Run run,
@@ -75,7 +75,8 @@ internal sealed class WorkflowExecutionContext
             ActivityExecutionContext? parent = visit.Parent == null
                 ? null : ActivityExecutionContexts.Single(c => c.Id == visit.Parent);
             Activity activity = parent == null ? Activity.Bind(services, row)
-                : new LoopIterationBlock { Id = row.Id + "__iteration" };
+                : parent.Activity is LoopBlock ? new LoopIterationBlock { Id = row.Id + "__iteration" }
+                : new AsyncOperationBlock { Id = row.Id + "__operation" };
             ActivityExecutionContexts.Add(new(this, activity, row, visit, parent));
         }
     }
@@ -126,18 +127,35 @@ internal sealed class WorkflowExecutionContext
         if (child is LoopIterationBlock)
             ready.Enqueue(next);
         else
-            operations.Add(Operate(next, owner, completed));
+        {
+            next.CreateBookmark(new CreateBookmarkArgs { BookmarkName = "BackgroundActivity" });
+            Pending.Add(next.Id);
+            Phase(next, owner, "dispatch");
+        }
         return ValueTask.CompletedTask;
     }
 
-    private static async Task<Func<ValueTask>> Operate(
-        ActivityExecutionContext child,
-        ActivityExecutionContext owner,
-        Func<ActivityCompletedContext, ValueTask> completed
-    )
+    private void Phase(ActivityExecutionContext child, ActivityExecutionContext owner, string phase) =>
+        child.GetRequiredService<IExecutionRecords>().RecordActivity(
+            Id, child.Activity.Id, child.Id, "activity.completed", null,
+            owner.Id, owner.Activity.Id, phase, false
+        );
+
+    private async ValueTask Deliver(ActivityExecutionContext child)
     {
-        await ActivityEvidence.Invoke(child, child.Activity.StartAsync);
-        return () => completed(new(owner, child));
+        ActivityExecutionContext owner = child.ParentActivityExecutionContext!;
+        string body = child.GetRequiredService<ICheckpoints>().Receipt(Id, child.Id)
+            ?? throw new InvalidDataException("Missing operation receipt.");
+        OperationReceipt receipt = JsonSerializer.Deserialize<OperationReceipt>(body)!;
+        if (receipt.Result == null)
+            throw new InvalidOperationException("Background activity faulted.");
+        foreach (var entry in receipt.Properties)
+            owner.Visit.Properties.TryAdd(entry.Key, entry.Value);
+        child.SetProperty("operationResult", receipt.Result);
+        child.Status = ActivityStatus.Completed;
+        Phase(child, owner, "delivery");
+        await ActivityEvidence.Invoke(owner,
+            context => ((WorkflowBlock)context.Activity).OperationCompleted(new(context, child)));
     }
 
     private static ExecuteActivityDelegate Callback(Activity activity, string name)
@@ -163,6 +181,11 @@ internal sealed class WorkflowExecutionContext
             c => c.Id == wait.ActivityInstanceId && c.Activity.Id == wait.ActivityId
         );
         Bookmarks.Remove(wait);
+        if (context.Activity is AsyncOperationBlock)
+        {
+            await Deliver(context);
+            return;
+        }
         await ActivityEvidence.Invoke(context, Callback(context.Activity, wait.Callback));
         if (context.ParentActivityExecutionContext is { Activity: LoopBlock loop } owner)
         {
@@ -184,12 +207,6 @@ internal sealed class WorkflowExecutionContext
             {
                 if (context.Status == ActivityStatus.Running)
                     await ActivityEvidence.Invoke(context, context.Activity.StartAsync);
-            }
-            else
-            {
-                Task<Func<ValueTask>> operation = await Task.WhenAny(operations);
-                operations.Remove(operation);
-                await (await operation)();
             }
         }
         State.Visits = ActivityExecutionContexts

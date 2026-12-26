@@ -38,11 +38,9 @@ def exercise(state):
                 evidence = api('execution/value-evidence', executionId=rid, occurrenceId=occurrence['id'], direction='output', portId='result')
                 assert evidence['availability'] in ('notCaptured', 'unavailable') and evidence['value'] is None
         assert seen_phases
-    with sqlite3.connect(state/'elsa.db') as db:
-        assert db.execute('SELECT count(*) FROM ActivityExecutionRecords').fetchone()[0] == 0
-        assert db.execute('SELECT count(*) FROM WorkflowExecutionLogRecords').fetchone()[0] == 0
-        assert db.execute('SELECT count(*) FROM WorkflowInstances').fetchone()[0] > 0
+    assert not (state/'elsa.db').exists()
     with sqlite3.connect(state/'orux.db') as db:
+        assert db.execute('SELECT count(*) FROM execution_checkpoints').fetchone()[0] > 0
         assert db.execute('SELECT count(*) FROM occurrence_evidence WHERE value IS NOT NULL').fetchone()[0] == 0
         assert not db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('journal','payloads')").fetchall()
         assert db.execute('SELECT count(*) FROM model_evidence WHERE parts IS NOT NULL').fetchone()[0] == 0

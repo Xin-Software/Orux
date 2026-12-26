@@ -1,0 +1,1 @@
+namespace NS1125; class C { bool F(bool x) => x == true; }

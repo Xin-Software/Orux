@@ -1,0 +1,1 @@
+namespace NS3358; class C { int F(bool a, bool b) => a ? b ? 1 : 2 : 3; }

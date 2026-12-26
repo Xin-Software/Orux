@@ -1,0 +1,1 @@
+namespace NIDE0010; enum E { A, B } class C { void F(E e) { switch(e) { case E.A: break; default: break; } } }

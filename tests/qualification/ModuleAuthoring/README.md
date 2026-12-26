@@ -1,8 +1,12 @@
+# Module qualification
 
-## Native persistence and history investigation
+Build the solution in Debug and run `python3 tests/qualification/ModuleAuthoring/verify.py` to check descriptor discovery, typed configuration, publication, restart and grants.
 
-`--fail-native-save` installs a qualification-only fault injector. Creating `fail-save` in the temporary state directory makes a resumed save serialize an invalid operational case; `tests/workflow_native_memory.py` verifies that authoritative SQLite values survive unchanged. Never configure this module in production.
+The qualification host also supports controlled failures in temporary state directories.
 
-`--history-probe --persistence-probe` shadows native semantic journal entries and commit notifications while preserving all production admission/evidence logic. `tests/native_history.py <new-directory>` compares Release capture configurations; `tests/native_history_integrations.py <new-directory>` inspects existing Agent/Inference/loop/background Debug journeys. Use fresh private directories and do not run timing comparisons alongside builds or qualification. These probes must not replace the public execution-record API or remove correctness-bearing journal records.
+- `tests/workflow_background.py` kills the worker after a durable receipt and pauses delivery while an approval arrives.
+- `tests/workflow_native_memory.py` corrupts persisted slots and injects a checkpoint save failure.
+- `tests/workflow_invocation.py` kills the worker after child delivery.
+- `tests/session_recovery.py` exercises session transaction boundaries.
 
-Set `ORUX_HISTORY_STRUCTURED=1` for Construct Object chains carrying structured conversation-like payloads instead of Format Text chains. This exercises existing object contracts; it does not implement Context.
+The production host does not register these probes.

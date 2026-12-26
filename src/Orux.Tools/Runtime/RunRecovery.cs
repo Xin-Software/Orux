@@ -11,13 +11,13 @@ public sealed partial class Execution
         await services.GetRequiredService<WorkflowLibrary>().Initialize();
         foreach (Run run in store.Suspended())
         {
-            WorkflowState? state = LoadState(run);
+            WorkflowState? state = Restore(run);
             RecoverWaiting(run, state);
             store.Release(run.RunId);
         }
         foreach (Run run in store.RunningRecoveries())
         {
-            WorkflowState? state = LoadState(run);
+            WorkflowState? state = Restore(run);
             if (state?.SubStatus == WorkflowSubStatus.Executing)
                 store.Observe(run, "uncertain");
             else if (state == null || !RecoverRunning(run, state))
@@ -26,10 +26,24 @@ public sealed partial class Execution
         }
     }
 
+    private WorkflowState? Restore(Run run)
+    {
+        try
+        {
+            return LoadState(run);
+        }
+        catch (Exception error) when (error is JsonException or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
     private void RecoverWaiting(Run run, WorkflowState? state)
     {
         if (state == null || !CanResume(run, state))
             store.Observe(run, "uncertain");
+        else if (LostJob(run, state))
+            store.Observe(run, store.Ambiguous(run.RunId) ? "uncertain" : "interrupted");
         else if (ReadyToResume(run, state))
             store.Observe(run, "resuming");
     }
@@ -80,7 +94,7 @@ public sealed partial class Execution
 
     private bool ReadyToResume(Run run, WorkflowState state) =>
         SettlementReady(run, state.Bookmarks) || state.Bookmarks.Any(
-            b => OperationReady(run, b) || ReceiptReady(run, b)
+            b => HasReceipt(run, b) || OperationReady(run, b) || ReceiptReady(run, b)
         );
 
     private bool RecoverRunning(Run run, WorkflowState state)
@@ -108,7 +122,7 @@ public sealed partial class Execution
         if (!store.PolicyCurrent(run) || state.DefinitionVersionId != run.WorkflowVersion
             || state.SubStatus != WorkflowSubStatus.Suspended)
             return false;
-        if (state.Bookmarks.Count == 0 || store.Ambiguous(run.RunId)
+        if (state.Bookmarks.Count == 0 || LostJob(run, state) || store.Ambiguous(run.RunId)
             || !KnownBookmarks(run, state.Bookmarks))
             return false;
         if (ReadyToResume(run, state))

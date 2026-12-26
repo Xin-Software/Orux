@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Data.Sqlite;
 using System.Security.Cryptography;
 using System.Text;
@@ -564,7 +565,7 @@ internal static class HostStorage
         builder.Services.AddSingleton<IBlockState>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<IResourceUse>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<IToolOperations>(sp => sp.GetRequiredService<RunStore>());
-        builder.Services.AddSingleton<ICheckpoints>(sp => sp.GetRequiredService<RunStore>());
+        builder.Services.TryAddSingleton<ICheckpoints>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<Execution>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<Execution>());
         builder.Services.AddHostedService(sp => sp.GetRequiredService<WorkflowLibrary>());
@@ -779,68 +780,34 @@ internal static class ExecutionRoutes
 
     internal static void MapRecords(WebApplication app)
     {
-        app.MapGet(
-            "/v1/executions",
-            (
-                RunStore db,
-                string? after,
-                int? limit,
-                string? workflow,
-                string? status
-            ) => db.Executions(Protocol.Owner, after, limit ?? 50, workflow, status)
+        RouteGroupBuilder group = app.MapGroup("/v1/executions");
+        void Read(string route, string action) => group.MapGet(
+            route,
+            (HttpRequest request, RunStore db) => Record(request, db, action)
         );
-        app.MapGet(
-            "/v1/executions/{id}",
-            (RunStore db, string id) => db.Execution(Protocol.Owner, id)
-        );
-        app.MapGet(
-            "/v1/executions/{id}/occurrences",
-            (RunStore db, string id, string? after, int? limit) =>
-                db.Occurrences(Protocol.Owner, id, after, limit ?? 50)
-        );
-        app.MapGet(
-            "/v1/executions/{id}/occurrences/{occurrence}",
-            (RunStore db, string id, string occurrence) =>
-                db.Occurrence(Protocol.Owner, id, occurrence)
-        );
-        app.MapGet(
-            "/v1/executions/{id}/occurrences/{occurrence}/evidence/{direction}/{port}",
-            (
-                RunStore db,
-                string id,
-                string occurrence,
-                string direction,
-                string port
-            ) => db.EvidenceValue(Protocol.Owner, id, occurrence, direction, port)
-        );
-        app.MapGet(
-            "/v1/executions/{id}/models",
-            (RunStore db, string id, string? after, int? limit) =>
-                db.ModelInvocations(Protocol.Owner, id, after, limit ?? 50)
-        );
-        app.MapGet(
-            "/v1/executions/{id}/models/{invocation}/evidence/{direction}",
-            (RunStore db, string id, string invocation, string direction) =>
-                db.ModelEvidence(Protocol.Owner, id, invocation, direction)
-        );
-        app.MapGet(
-            "/v1/executions/{id}/tools/{invocation}/evidence",
-            (RunStore db, string id, string invocation) =>
-                db.ToolEvidence(Protocol.Owner, id, invocation)
-        );
-        app.MapPost(
-            "/v1/executions/{id}/expire-evidence",
-            (RunStore db, string id) =>
-            {
-                db.ExpireEvidence(Protocol.Owner, id);
-                return new { expired = true };
-            }
-        );
-        app.MapGet(
-            "/v1/executions/{id}/tools",
-            (RunStore db, string id, string? after, int? limit) =>
-                db.ToolInvocations(Protocol.Owner, id, after, limit ?? 50)
-        );
+        Read("", "list");
+        Read("/{executionId}", "detail");
+        Read("/{executionId}/occurrences", "occurrences");
+        Read("/{executionId}/occurrences/{occurrenceId}", "occurrence");
+        Read("/{executionId}/occurrences/{occurrenceId}/evidence/{direction}/{portId}", "value-evidence");
+        Read("/{executionId}/models", "models");
+        Read("/{executionId}/models/{invocationId}/evidence/{direction}", "model-evidence");
+        Read("/{executionId}/tools", "tools");
+        Read("/{executionId}/tools/{invocationId}/evidence", "tool-evidence");
+        group.MapPost("/{executionId}/expire-evidence",
+            (HttpRequest request, RunStore db) => Record(request, db, "expire-evidence"));
+    }
+
+    private static object? Record(HttpRequest request, RunStore db, string action)
+    {
+        var fields = new Dictionary<string, object?>(request.RouteValues);
+        foreach (string name in new[] { "after", "workflow", "status" })
+            if (request.Query.TryGetValue(name, out var value))
+                fields[name] = value.ToString();
+        if (request.Query.TryGetValue("limit", out var limit))
+            fields["limit"] = int.TryParse(limit, out int count)
+                ? count : throw new ApiError(422, "invalid_record_page");
+        return Protocol.ExecutionRecord(db, "execution/" + action, JsonSerializer.SerializeToElement(fields));
     }
 
     internal static void MapRuns(WebApplication app, string? fallback)

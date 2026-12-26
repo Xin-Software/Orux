@@ -2,6 +2,23 @@
 
 # Orux
 
+> **Experimental runtime** · This branch runs typed Orux JSON workflows directly.
+> Start with an empty, private state directory. Existing paired databases, compiled
+> extensions and execution fingerprints from `feature/brain` require a separate installation.
+> Keep your original state intact. There is no in-place migration.
+> Release downloads below refer to the published product.
+
+Build from this checkout with the SDK in `global.json`. To start the base service locally,
+set `ORUX_TOKEN` to a private bearer token and run
+
+```bash
+export ORUX_STATE="$(mktemp -d)"
+dotnet run --project src/Orux.Service
+```
+
+Reuse that directory when testing restarts. To run the AI service, select `src/Orux.AI`.
+See [architecture](docs/architecture.md) for checkpoint and recovery behaviour.
+
 Orux is a browser workspace for building and running workflows. Use it to review a request before work continues, turn meeting notes into a checklist with an AI assistant, or reuse the same steps across several tasks.
 
 **[Get started with Orux](docs/getting-started.md)** · [Documentation](docs/README.md)

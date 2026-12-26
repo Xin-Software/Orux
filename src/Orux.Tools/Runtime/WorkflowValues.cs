@@ -390,6 +390,8 @@ file static class NativeSlots
 
     internal static void ValidateRestored(ActivityExecutionContext owner, WorkflowDesign graph)
     {
+        if (owner.WorkflowExecutionContext.Properties.ContainsKey("Orux:Values"))
+            throw new InvalidDataException("Legacy workflow value state.");
         if (owner.GetProperty<int>(
             Format
         ) != 1)

@@ -20,7 +20,7 @@ from workflow_invocation import finish, host, publish, ret, text, typed_graph, w
 
 
 def integrity(state):
-    for name in ("orux.db", "elsa.db"):
+    for name in ("orux.db",):
         with reader(state / name) as db:
             assert db.execute("pragma integrity_check").fetchall() == [("ok",)], name
             assert not db.execute("pragma foreign_key_check").fetchall(), name

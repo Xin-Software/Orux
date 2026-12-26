@@ -15,6 +15,86 @@ public static class Protocol
     /// <summary>Identifies this instance's ledger entries across token replacements.</summary>
     public const string Owner = "local";
 
+    internal static string Id(JsonElement p, string name) =>
+        Fields.Text(p, name, 64) ?? throw new ApiError(422, "missing_id");
+
+    private static int PageLimit(JsonElement p)
+    {
+        long limit = Fields.Number(p, "limit", 50);
+        if (limit is < 1 or > 100)
+            throw new ApiError(422, "invalid_record_page");
+        return (int)limit;
+    }
+
+    internal static object? ExecutionRecord(RunStore db, string method, JsonElement p)
+    {
+        switch (method)
+        {
+            case "execution/list":
+                return db.Executions(
+                    Owner,
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p),
+                    Fields.Text(p, "workflow", 128),
+                    Fields.Text(p, "status", 32)
+                );
+            case "execution/detail":
+                return db.Execution(Owner, Id(p, "executionId"));
+            case "execution/occurrences":
+                return db.Occurrences(
+                    Owner,
+                    Id(p, "executionId"),
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p)
+                );
+            case "execution/occurrence":
+                return db.Occurrence(Owner, Id(p, "executionId"), Id(p, "occurrenceId"));
+            case "execution/value-evidence":
+                return db.EvidenceValue(
+                    Owner,
+                    Id(p, "executionId"),
+                    Id(p, "occurrenceId"),
+                    Id(p, "direction"),
+                    Id(p, "portId")
+                );
+            case "execution/models":
+                return db.ModelInvocations(
+                    Owner,
+                    Id(p, "executionId"),
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p)
+                );
+            case "execution/tool-evidence":
+                return db.ToolEvidence(Owner, Id(p, "executionId"), Id(p, "invocationId"));
+            case "execution/expire-evidence":
+                db.ExpireEvidence(Owner, Id(p, "executionId"));
+                return new { expired = true };
+            case "execution/tools":
+                return db.ToolInvocations(
+                    Owner,
+                    Id(p, "executionId"),
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p)
+                );
+            case "execution/model-evidence":
+                return db.ModelEvidence(
+                    Owner,
+                    Id(p, "executionId"),
+                    Id(p, "invocationId"),
+                    Id(p, "direction")
+                );
+            case "execution/children":
+                return db.ChildInvocations(
+                    Owner,
+                    Id(p, "executionId"),
+                    Fields.Text(p, "after", 128),
+                    PageLimit(p)
+                );
+            default:
+                throw new RpcError(-32601, "method_not_found");
+        }
+    }
+
     /// <summary>Lists workflow names, versions, and entry information.</summary>
     public static object Workflows(Catalog catalog) =>
         catalog
@@ -410,86 +490,6 @@ file sealed class RpcSession(
         return value.GetBoolean();
     }
 
-    private static string Id(JsonElement p, string name) =>
-        Fields.Text(p, name, 64) ?? throw new ApiError(422, "missing_id");
-
-    private static int PageLimit(JsonElement p)
-    {
-        long limit = Fields.Number(p, "limit", 50);
-        if (limit is < 1 or > 100)
-            throw new ApiError(422, "invalid_record_page");
-        return (int)limit;
-    }
-
-    private object? ExecutionRecord(string method, JsonElement p)
-    {
-        switch (method)
-        {
-            case "execution/list":
-                return db.Executions(
-                    Owner,
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p),
-                    Fields.Text(p, "workflow", 128),
-                    Fields.Text(p, "status", 32)
-                );
-            case "execution/detail":
-                return db.Execution(Owner, Id(p, "executionId"));
-            case "execution/occurrences":
-                return db.Occurrences(
-                    Owner,
-                    Id(p, "executionId"),
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p)
-                );
-            case "execution/occurrence":
-                return db.Occurrence(Owner, Id(p, "executionId"), Id(p, "occurrenceId"));
-            case "execution/value-evidence":
-                return db.EvidenceValue(
-                    Owner,
-                    Id(p, "executionId"),
-                    Id(p, "occurrenceId"),
-                    Id(p, "direction"),
-                    Id(p, "portId")
-                );
-            case "execution/models":
-                return db.ModelInvocations(
-                    Owner,
-                    Id(p, "executionId"),
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p)
-                );
-            case "execution/tool-evidence":
-                return db.ToolEvidence(Owner, Id(p, "executionId"), Id(p, "invocationId"));
-            case "execution/expire-evidence":
-                db.ExpireEvidence(Owner, Id(p, "executionId"));
-                return new { expired = true };
-            case "execution/tools":
-                return db.ToolInvocations(
-                    Owner,
-                    Id(p, "executionId"),
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p)
-                );
-            case "execution/model-evidence":
-                return db.ModelEvidence(
-                    Owner,
-                    Id(p, "executionId"),
-                    Id(p, "invocationId"),
-                    Id(p, "direction")
-                );
-            case "execution/children":
-                return db.ChildInvocations(
-                    Owner,
-                    Id(p, "executionId"),
-                    Fields.Text(p, "after", 128),
-                    PageLimit(p)
-                );
-            default:
-                throw new RpcError(-32601, "method_not_found");
-        }
-    }
-
     private object? ExecutionRequest(string method, JsonElement p)
     {
         switch (method)
@@ -550,7 +550,7 @@ file sealed class RpcSession(
                     Fields.Number(p, "offset", 0)
                 );
             default:
-                return ExecutionRecord(method, p);
+                return ExecutionRecord(db, method, p);
         }
     }
 

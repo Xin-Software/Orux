@@ -11,9 +11,36 @@ public sealed partial class RunStore : ICheckpoints
               run TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
               revision INTEGER NOT NULL,
               body TEXT NOT NULL CHECK(json_valid(body))
+            );
+            CREATE TABLE IF NOT EXISTS operation_receipts(
+              run TEXT REFERENCES runs(id) ON DELETE CASCADE,
+              visit TEXT NOT NULL,
+              body TEXT NOT NULL CHECK(json_valid(body)),
+              PRIMARY KEY(run,visit)
             )
             """
         );
+
+    void ICheckpoints.Complete(string run, string visit, string body) =>
+        writer.Write(() =>
+        {
+            int inserted = writer.Exec(
+                "INSERT OR IGNORE INTO operation_receipts VALUES($0,$1,$2)", run, visit, body
+            );
+            if (inserted == 1 && writer.Scalar(
+                "SELECT state FROM runs WHERE id=$0", run
+            ) is "suspended")
+                Change(run, "resuming");
+            return inserted;
+        });
+
+    string? ICheckpoints.Receipt(string run, string visit)
+    {
+        lock (writer.Sync)
+            return writer.Scalar(
+                "SELECT body FROM operation_receipts WHERE run=$0 AND visit=$1", run, visit
+            ) as string;
+    }
 
     string? ICheckpoints.Read(string run)
     {

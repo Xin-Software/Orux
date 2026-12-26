@@ -85,12 +85,12 @@ public sealed class LocalToolsModule : IOruxModule, IConfigurableModule
     }
 
     /// <summary>Registers local tool workflow activities with the host.</summary>
-    public void RegisterActivities(ActivityRegistry elsa)
+    public void RegisterActivities(ActivityRegistry registry)
     {
-        elsa.AddAuthorableActivity<InvokeTool>();
-        if (elsa.Services.Any(
+        registry.AddAuthorableActivity<InvokeTool>();
+        if (registry.Services.Any(
             s => s.ImplementationInstance is LocalTools { Writable: true }
         ))
-            elsa.AddAuthorableActivity<LocalTool>();
+            registry.AddAuthorableActivity<LocalTool>();
     }
 }

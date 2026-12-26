@@ -1,4 +1,4 @@
-"""Functional propagation on the real Elsa host, with native checkpoint recovery."""
+"""Functional propagation on the Orux host, with native checkpoint recovery."""
 from record_queries import records
 import copy
 import json
@@ -191,19 +191,18 @@ def exercise(state):
             run = api("run/submit", workflow=joined["id"], input={"value":True}, idempotencyKey="bad-"+mode)["runId"]
             pending(api, run, 1)
             damaged[mode] = run
-    with sqlite3.connect(state/"elsa.db") as db:
+    with sqlite3.connect(state/"orux.db") as db:
         for mode, corrupt in damaged.items():
-            snapshot = json.loads(db.execute("SELECT WorkflowState FROM WorkflowInstances WHERE Id=?", (corrupt,)).fetchone()[0])
-            owner = next(c for c in snapshot["activityExecutionContexts"]["$values"] if c["properties"].get("Orux:NativeValues") == 1)
-            props = owner["properties"]
-            slots = props["Variables"]
+            snapshot = json.loads(db.execute("SELECT body FROM execution_checkpoints WHERE run=?", (corrupt,)).fetchone()[0])
+            props = snapshot["shared"]
+            slots = snapshot["slots"]
             key = "orux.value.ports.choose.operational"
             if mode == "source": del props["Orux:continuation.merge"]
             if mode == "selection": del props["Orux:outcome.choose"]
             if mode == "missing": del slots[key]
             if mode == "unexpected": slots["orux.value.ports.unknown.operational"] = slots[key]
             if mode == "successful": slots[key] = slots["orux.value.ports.entry.done"]
-            db.execute("UPDATE WorkflowInstances SET WorkflowState=? WHERE Id=?", (json.dumps(snapshot), corrupt))
+            db.execute("UPDATE execution_checkpoints SET body=? WHERE run=?", (json.dumps(snapshot), corrupt))
     with host(state,True) as api:
         for corrupt in damaged.values():
             for outstanding in api("interaction/list", runId=corrupt):

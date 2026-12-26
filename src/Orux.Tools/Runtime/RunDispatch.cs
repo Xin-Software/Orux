@@ -63,12 +63,15 @@ public sealed partial class Execution
             {
                 await turn.Execute(wait);
             }
-            catch (Exception error) when (error is ApiError or InvalidOperationException
+            catch (Exception error) when (error is ApiError or InvalidOperationException or InvalidDataException
                 && !store.Ambiguous(run.RunId))
             {
                 state.SubStatus = WorkflowSubStatus.Faulted;
             }
             Save(run, state);
+            if (state.SubStatus == WorkflowSubStatus.Suspended)
+                foreach (string id in turn.Pending)
+                    StartJob(run, graph, prompt, state, id);
             scope.ServiceProvider.GetRequiredService<IExecutionRecords>().CheckpointObserved(
                 run.RunId
             );
@@ -101,7 +104,8 @@ public sealed partial class Execution
 
     private string? NextVisit(Run run, WorkflowState state, string[] ordinary)
     {
-        string? visit = blocks.ResolvedVisit(run.RunId, ordinary);
+        string? visit = state.Bookmarks.FirstOrDefault(b => HasReceipt(run, b))?.ActivityInstanceId
+            ?? blocks.ResolvedVisit(run.RunId, ordinary);
         if (visit == null)
             visit = state.Bookmarks.FirstOrDefault(
             b => OperationReady(run, b) || ReceiptReady(run, b)
@@ -120,7 +124,10 @@ public sealed partial class Execution
             store.Observe(run, "uncertain");
             return;
         }
-        blocks.WaitQuestions(run, ordinary, ordinary.Length == state.Bookmarks.Count());
+        blocks.WaitQuestions(run, ordinary, ordinary.Length == state.Bookmarks.Count);
+        // A receipt may have committed between NextVisit and the suspension transaction.
+        if (state.Bookmarks.Any(b => HasReceipt(run, b)))
+            store.ResumeOperation(run.RunId);
     }
 
     private void ObserveOperation(Run run, object? terminal)

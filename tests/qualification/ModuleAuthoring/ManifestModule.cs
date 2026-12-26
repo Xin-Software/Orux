@@ -228,17 +228,17 @@ internal sealed class ManifestModule(
             );
     }
 
-    public void RegisterActivities(ActivityRegistry elsa)
+    public void RegisterActivities(ActivityRegistry registry)
     {
         if (unsupportedAttribute)
-            elsa.AddAuthorableActivity<CheckLabel>();
+            registry.AddAuthorableActivity<CheckLabel>();
         if (unsupported)
-            elsa.AddAuthorableActivity<UnsupportedDate>();
-        elsa.AddAuthorableActivity<PositiveCount>();
-        elsa.AddAuthorableActivity<CooperativeDelay>();
-        elsa.AddAuthorableActivity<SettlingDelay>();
-        elsa.AddAuthorableActivity<UnexpectedFault>();
-        elsa.AddAuthorableActivity<CountFindings>();
-        elsa.AddAuthorableActivity<CheckManifest>("validator", "artifact-manifest");
+            registry.AddAuthorableActivity<UnsupportedDate>();
+        registry.AddAuthorableActivity<PositiveCount>();
+        registry.AddAuthorableActivity<CooperativeDelay>();
+        registry.AddAuthorableActivity<SettlingDelay>();
+        registry.AddAuthorableActivity<UnexpectedFault>();
+        registry.AddAuthorableActivity<CountFindings>();
+        registry.AddAuthorableActivity<CheckManifest>("validator", "artifact-manifest");
     }
 }

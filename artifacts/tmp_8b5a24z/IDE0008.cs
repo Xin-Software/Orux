@@ -1,0 +1,1 @@
+namespace NIDE0008; class C { void M() { var n = F(); } int F() => 2; }
