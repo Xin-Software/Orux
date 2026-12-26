@@ -26,7 +26,7 @@ public sealed partial class RunStore
 
     private bool CanRecoverDecision(Run run)
     {
-        if (AmbiguousEffects(run.RunId))
+        if (recovery.AmbiguousEffects(run.RunId))
             return false;
         if (run.State == "completed" && ProcedureCommitted(run.RunId))
             return true;

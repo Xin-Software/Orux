@@ -282,93 +282,10 @@ public sealed partial class RunStore
         });
     }
 
-    /// <summary>Lists runs marked as running when recovery begins.</summary>
-    public List<Run> RunningRecoveries()
-    {
-        lock (writer.Sync)
-            return writer.Execution.Runs.RunningRecoveries().Select(ReadRun).ToList();
-    }
-
-    /// <summary>Lists runs in the suspended state.</summary>
-    public List<Run> Suspended()
-    {
-        lock (writer.Sync)
-            return writer.Execution.Runs.Suspended().Select(ReadRun).ToList();
-    }
-
-    /// <summary>Records a state observed by the dispatcher.</summary>
-    public void Observe(Run run, string state, JsonElement? result = null) => writer.Write(
-        () =>
-    {
-        if ((string?)writer.Execution.Runs.GetStateById(run.RunId) != run.State)
-            return 0;
-        if (state == "completed")
-            (state, result) = CompleteRun(run, result);
-        string? json = result is { } value
-            ? JsonSerializer.Serialize(Catalog.Secrets.Redact(value)) : null;
-        Change(run.RunId, state, json);
-        if (state is "uncertain" or "failed" or "interrupted")
-            CloseInteraction(run.RunId, "invalidated");
-        // Manual reconciliation has no dispatcher to release the checkout.
-        if (run.State is "uncertain" or "interrupted")
-            ReleaseIfIdle(TraceParent(run.RunId).Root);
-        return 0;
-    });
-
-    /// <summary>Marks a run for resumption after a native operation.</summary>
-    public void ResumeOperation(string run) => writer.Write(
-        () =>
-    {
-        if (writer.Execution.Runs.GetStateById(run)
-            is string state && state is "suspended" or "running")
-            Change(
-                run,
-                "resuming");
-        return 0;
-    });
-
-    private void CloseInteraction(string run, string state)
-    {
-        if (writer.Execution.BlockQuestions.UpdateCloseInteraction(run, state) > 0)
-            writer.DescendantProjectionChanged(run);
-    }
-
-    private void Change(string id, string state, string? result = null)
-    {
-        writer.Execution.Runs.UpdateChange(id, state, result, Now());
-        if (state == "cancelling" || IsTerminal(state) && state != "completed")
-        {
-            CancelChildren(id);
-        }
-        if (IsTerminal(state))
-            NotifyCaller(id, state);
-        if (state is "resuming" or "cancelling" or "suspended")
-            writer.AfterCommit(Wake);
-        Observability.Transitions.Add(1, new KeyValuePair<string, object?>("state", state));
-        writer.ChildProjectionChanged(id);
-        if (state == "suspended" || IsTerminal(state))
-            NotifySubscribers(id);
-        if (state == "uncertain")
-            writer.SessionQueueChanged(id);
-    }
-
-    private void NotifyCaller(string id, string state)
-    {
-        if (writer.Execution.Invocations.ReadNotifyCaller(id) is string parent)
-        {
-            string? parentState =
-                writer.Execution.Runs.GetStateById(parent) as string;
-            if (state is ("uncertain" or "interrupted") && parentState is ("failed" or "cancelled"))
-                Change(parent, "uncertain");
-            else if (parentState == "suspended")
-                Change(parent, "resuming");
-        }
-    }
-
     private static JsonElement? ReadResult(string? result) =>
         result == null ? null : JsonSerializer.Deserialize<JsonElement>(result);
 
-    private static Run ReadRun(RunsMap.RunRow r) => new(
+    internal static Run ReadRun(RunsMap.RunRow r) => new(
         r.Id,
         r.Workflow,
         r.Version,
@@ -473,24 +390,6 @@ public sealed partial class RunStore
                 "invalid_choice");
     }
 
-    private (string State, JsonElement? Result) CompleteRun(Run run, JsonElement? result)
-    {
-        if (!ValidOutput(run.RunId, result?.GetRawText()))
-        {
-            writer.Execution.RecordInvalidOutput(run.RunId);
-            return ("failed", null);
-        }
-        if (RemainingAge(run) <= TimeSpan.Zero)
-        {
-            string state = Ambiguous(run.RunId) ? "uncertain" : "failed";
-            writer.Execution.RecordTimeout(run.RunId);
-            return (state, null);
-        }
-        if (writer.Execution.Runs.GetSessionById(run.RunId) is string)
-            PublishContext(run.RunId);
-        return ("completed", result);
-    }
-
     internal static bool IsTerminal(string state) => state switch
     {
         "completed" or "cancelled" or "failed" => true,
@@ -498,14 +397,25 @@ public sealed partial class RunStore
         _ => false,
     };
 
-    private void CancelChildren(string id)
-    {
-        foreach ((string Id, string State) child in writer.Execution.Invocations.CancelChildren(id)
-            .Select(r => (Id: r.Child, State: r.State)).ToList())
-        {
-            CloseInteraction(child.Id, "cancelled");
-            Change(child.Id, child.State == "queued" ? "cancelled" : "cancelling");
-            writer.AfterCommit(() => Active.Signal(child.Id));
-        }
-    }
+    /// <summary>Lists runs marked as running when recovery begins.</summary>
+    public List<Run> RunningRecoveries() =>
+        lifecycle.RunningRecoveries();
+
+    /// <summary>Lists runs in the suspended state.</summary>
+    public List<Run> Suspended() =>
+        lifecycle.Suspended();
+
+    /// <summary>Records a state observed by the dispatcher.</summary>
+    public void Observe(Run run, string state, JsonElement? result = null) =>
+        lifecycle.Observe(run, state, result);
+
+    /// <summary>Marks a run for resumption after a native operation.</summary>
+    public void ResumeOperation(string run) =>
+        lifecycle.ResumeOperation(run);
+
+    private void Change(string id, string state, string? result = null) =>
+        lifecycle.Change(id, state, result);
+
+    private void CloseInteraction(string run, string state) =>
+        lifecycle.CloseInteraction(run, state);
 }

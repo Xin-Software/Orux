@@ -22,6 +22,8 @@ public sealed partial class RunStore
     private readonly DelegatedTasks delegatedTasks;
     private readonly BrainCycle brainCycle;
     private readonly Settlement settlement;
+    private readonly ExecutionLifecycle lifecycle;
+    private readonly ExecutionRecovery recovery;
     private readonly SqliteWriteContext writer;
     private readonly SessionCheckouts checkouts;
     internal SqliteConversation Conversation { get; }
@@ -68,6 +70,20 @@ public sealed partial class RunStore
         db.CreateFunction<string, bool>("orux_active_operation", Active.HasOperation);
         writer = new(db, Catalog);
         checkouts = new(writer);
+        recovery = new(
+            writer,
+            Limits,
+            HasOpenAttempt);
+        lifecycle = new(
+            writer,
+            recovery,
+            Catalog,
+            Active,
+            Wake,
+            run => ReleaseIfIdle(TraceParent(run).Root),
+            NotifySubscribers,
+            ValidOutput,
+            PublishContext);
         settlement = new(
             writer,
             run => Get("local", run),
