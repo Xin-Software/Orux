@@ -70,7 +70,7 @@ def exercise(root):
         dbpath = state_directory(root) / "orux.db"
         with sqlite3.connect(dbpath) as db:
             assert db.execute("SELECT count(*) FROM work_drafts").fetchone() == (0,)
-            assert db.execute("SELECT count(*) FROM dialogue_positions").fetchone() == (15,)
+            assert db.execute("SELECT count(position) FROM dialogue_turns").fetchone() == (15,)
         with host(root, True, configuration=config) as api:
             run = send("resume")
             # Subject inference precedes the first reasoning request.
@@ -113,11 +113,11 @@ def exercise(root):
         # Verify rebuilding derived positions from retained turns.
         with sqlite3.connect(dbpath) as db:
             db.executescript("DROP TRIGGER position_dialogue; DROP TRIGGER abandon_draft;"
-                             "DROP TABLE dialogue_positions; DROP TABLE work_drafts;"
+                             "UPDATE dialogue_turns SET position=NULL; DROP TABLE work_drafts;"
                              "DROP TABLE work_checkpoints;")
         with host(root, True, configuration=config):
             with sqlite3.connect(dbpath) as db:
-                assert db.execute("SELECT count(*) FROM dialogue_positions").fetchone() == (26,)
+                assert db.execute("SELECT count(position) FROM dialogue_turns").fetchone() == (26,)
         print("Conversation blocks, original evidence, Discovery, checkpoints and rebuild passed")
 
 

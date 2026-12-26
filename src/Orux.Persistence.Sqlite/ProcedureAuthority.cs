@@ -82,7 +82,7 @@ public sealed partial class RunStore
 
     private bool ProtectedWorkflow(string id) =>
         id == "orux-brain" || Catalog.Builtins.ContainsKey(id)
-            || writer.Brain.BrainSessions.ReadProtectedWorkflow(id) != null;
+            || writer.Session.Sessions.ReadProtectedWorkflow(id) != null;
 
     private bool Vacant(string id)
     {

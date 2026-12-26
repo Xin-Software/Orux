@@ -10,8 +10,6 @@ public sealed partial class RunStore
         {
             writer.Execute(
                 """
-                CREATE TABLE IF NOT EXISTS session_environments(session TEXT PRIMARY KEY
-                    REFERENCES sessions(id),environment TEXT NOT NULL,revision TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS child_sessions(parent TEXT REFERENCES
                     sessions(id),name TEXT,session TEXT UNIQUE REFERENCES sessions(id),directory
                     TEXT,readonly INTEGER NOT NULL,closed INTEGER NOT NULL DEFAULT 0,PRIMARY
@@ -24,7 +22,6 @@ public sealed partial class RunStore
                 CREATE TABLE IF NOT EXISTS process_results(call TEXT PRIMARY KEY REFERENCES
                     local_calls(id),environment TEXT,workspace TEXT,access TEXT,exit_code
                     INTEGER,error TEXT);
-                CREATE TABLE IF NOT EXISTS quiet_runs(run TEXT PRIMARY KEY REFERENCES runs(id));
                 """);
             InitializeContexts();
             foreach (
@@ -39,7 +36,7 @@ public sealed partial class RunStore
     {
         string root = TraceParent(run).Root;
         if (dispatch)
-            writer.Execution.QuietRuns.DeleteWaitQuestions(run);
+            writer.Execution.Runs.ClearQuiet(run);
         if (checkouts.Acquire(root))
         {
             AcquireContext(root);

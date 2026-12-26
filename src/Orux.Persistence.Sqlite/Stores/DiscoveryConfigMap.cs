@@ -9,7 +9,7 @@ internal sealed class DiscoveryConfigMap(SqliteWriteContext db)
         db.Scalar(
             """
             SELECT hourly FROM discovery_config
-            WHERE EXISTS(SELECT 1 FROM discovery_runs WHERE run=@root)
+            WHERE EXISTS(SELECT 1 FROM brain_origins WHERE run=@root AND discovery_item IS NOT NULL)
             """,
             new { root });
 

@@ -8,11 +8,11 @@ public sealed partial class RunStore
     public void ObserveCheckpoint(string run, string? checkpoint) => writer.Write(
         () =>
         {
-            string? prior = writer.Dispatch.RemoteCheckpoints.GetCheckpointByRun(run) as string;
+            string? prior = writer.Execution.Runs.GetCheckpointByRun(run) as string;
             if (prior == checkpoint)
                 return 0;
 
-            writer.Dispatch.RemoteCheckpoints.InsertObserveCheckpoint(run, checkpoint);
+            writer.Execution.Runs.SetRemoteCheckpoint(run, checkpoint);
             writer.Changed(run);
             return 0;
         });
@@ -100,7 +100,7 @@ public sealed partial class RunStore
             if (writer.Execution.Runs.GetStateById(run) as string != "suspended")
                 return 0;
 
-            writer.Dispatch.RemoteCancellations.InsertExternalCancelled(run);
+            writer.Execution.Runs.MarkRemoteCancelled(run);
             writer.Changed(run);
             Change(run, "cancelling");
             return 0;
@@ -114,7 +114,7 @@ public sealed partial class RunStore
             if (KnownRemoteFailure(run))
                 return "failed";
 
-            if (writer.Dispatch.RemoteCancellations.GetRunByRun(run) != null)
+            if (writer.Execution.Runs.HasRemoteCancellations(run) != null)
                 return "cancelled";
 
             return Ambiguous(run) ? "uncertain" : "cancelled";
@@ -128,7 +128,7 @@ public sealed partial class RunStore
             if (writer.Execution.Runs.GetStateById(run) as string != "suspended")
                 return 0;
 
-            writer.Dispatch.ExternalFailures.InsertExternalFailed(run);
+            writer.Execution.Runs.MarkExternalFailure(run);
             Change(run, "cancelling");
             return 0;
         });
@@ -137,7 +137,7 @@ public sealed partial class RunStore
     public bool KnownRemoteFailure(string run)
     {
         lock (writer.Sync)
-            return writer.Dispatch.ExternalFailures.GetRunByRun(run) != null;
+            return writer.Execution.Runs.HasExternalFailures(run) != null;
     }
 
     /// <summary>Persists a delegated result and marks a suspended run ready to resume.</summary>

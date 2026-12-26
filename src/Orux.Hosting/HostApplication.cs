@@ -513,6 +513,7 @@ internal static class HostStorage
             sp => new DocumentEmbeddings(sp.GetRequiredService<RunStore>(), config));
         builder.Services.AddHostedService(sp => sp.GetRequiredService<DocumentEmbeddings>());
         builder.Services.AddSingleton<IRunAdmission>(sp => sp.GetRequiredService<RunStore>());
+        builder.Services.AddSingleton<ISessionQueries>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<ISessionStore>(sp => sp.GetRequiredService<RunStore>());
         builder.Services.AddSingleton<IResourceAccounting>(
             sp =>
@@ -670,10 +671,10 @@ file static class ServiceRoutes
     {
         app.MapGet(
             "/v1/sessions",
-            (ISessionStore db) => db.Sessions(Protocol.Owner));
+            (ISessionQueries db) => db.Sessions(Protocol.Owner));
         app.MapGet(
             "/v1/sessions/{id}",
-            (string id, ISessionStore db) => db.Session(Protocol.Owner, id));
+            (string id, ISessionQueries db) => db.Session(Protocol.Owner, id));
         app.MapPost(
             "/v1/sessions",
             async (HttpContext ctx, ISessionStore db) =>

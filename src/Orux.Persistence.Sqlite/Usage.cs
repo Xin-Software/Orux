@@ -15,7 +15,7 @@ internal sealed partial class SqliteAccounting(
     public void SetReason(string run, string reason) => writer.Write(
         () =>
     {
-        int inserted = writer.Execution.Reasons.InsertRecordRefusal(run, reason);
+        int inserted = writer.Execution.Runs.TrySetReason(run, reason);
         if (inserted != 0)
             writer.Changed(run);
         return inserted;
@@ -37,7 +37,7 @@ internal sealed partial class SqliteAccounting(
         long remaining) => writer.Write(
             () =>
         {
-            int added = writer.Execution.Reasons.InsertRecordRefusal(run, reason);
+            int added = writer.Execution.Runs.TrySetReason(run, reason);
             if (added != 0 && catalog.CurrentBlock.Value is { } block && block.Run == run)
                 writer.Execution.ActivityOccurrences.UpdateRecordRefusal(
                     run,
@@ -104,39 +104,33 @@ internal sealed partial class SqliteAccounting(
     internal void InitializeUsage() => writer.Write(
         () => writer.Execute(
         """
-        CREATE TABLE IF NOT EXISTS section_reports(
-            attempt TEXT PRIMARY KEY,report TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS prompt_changes(
-            attempt TEXT PRIMARY KEY,previous TEXT,section TEXT,bytes INTEGER);
-        CREATE TABLE IF NOT EXISTS cache_writes(
-            attempt TEXT PRIMARY KEY,total INTEGER,brief INTEGER,extended INTEGER);
-        CREATE TABLE IF NOT EXISTS usage_detail(
-            attempt TEXT PRIMARY KEY,cached INTEGER,reasoning INTEGER);
         CREATE TABLE IF NOT EXISTS attempts(
             id TEXT PRIMARY KEY, run TEXT NOT NULL REFERENCES runs(id),
             input_cap INTEGER NOT NULL, output_cap INTEGER NOT NULL, input INTEGER, output INTEGER,
             state TEXT NOT NULL,block TEXT,visit TEXT,started TEXT NOT NULL,settled TEXT,
-            provider TEXT,model TEXT,duration REAL,finish TEXT);
-        CREATE TABLE IF NOT EXISTS brain_limits(
-            run TEXT PRIMARY KEY REFERENCES runs(id),calls INTEGER,tools INTEGER,
-            activities INTEGER) WITHOUT ROWID;
-        CREATE TABLE IF NOT EXISTS action_proposals(
-            attempt TEXT PRIMARY KEY REFERENCES attempts(id),tools TEXT NOT NULL,
-            count INTEGER NOT NULL) WITHOUT ROWID;
+            provider TEXT,model TEXT,duration REAL,finish TEXT,
+            limit_source TEXT,
+            reported INTEGER NOT NULL DEFAULT 0,
+            cached INTEGER,
+            reasoning INTEGER,
+            cache_total INTEGER,
+            cache_brief INTEGER,
+            cache_extended INTEGER,
+            previous TEXT,
+            section TEXT,
+            change_bytes INTEGER,
+            report TEXT,
+            proposal_tools TEXT,
+            proposal_count INTEGER);
         CREATE TABLE IF NOT EXISTS budget_waits(
             run TEXT PRIMARY KEY REFERENCES runs(id),event TEXT NOT NULL,reset INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS budget_events ON budget_waits(event);
-        CREATE TABLE IF NOT EXISTS command_digests(
-            call TEXT PRIMARY KEY REFERENCES local_calls(id),digest TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS operating_admissions(
             root TEXT PRIMARY KEY REFERENCES runs(id),stimulus TEXT NOT NULL,
-            period INTEGER NOT NULL) WITHOUT ROWID;
+            period INTEGER NOT NULL,completed INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
         CREATE INDEX IF NOT EXISTS admitted_stimulus ON operating_admissions(stimulus);
-        CREATE TABLE IF NOT EXISTS completed_leases(
-            root TEXT PRIMARY KEY REFERENCES operating_admissions(root)) WITHOUT ROWID;
         CREATE VIEW IF NOT EXISTS active_admissions AS
-            SELECT a.* FROM operating_admissions a
-            WHERE NOT EXISTS(SELECT 1 FROM completed_leases c WHERE c.root=a.root);
+            SELECT root,stimulus,period FROM operating_admissions WHERE completed=0;
         CREATE TABLE IF NOT EXISTS operating_periods(
             period INTEGER PRIMARY KEY,tokens INTEGER,gbp_nano INTEGER);
         CREATE TABLE IF NOT EXISTS operating_holds(
@@ -151,8 +145,6 @@ internal sealed partial class SqliteAccounting(
             AND r.state IN ('completed','cancelled','interrupted','uncertain','failed')
             THEN 'uncertain' ELSE a.state END AS billing_state
         FROM attempts a JOIN runs r ON r.id=a.run;
-        CREATE TABLE IF NOT EXISTS output_limits(
-            attempt TEXT PRIMARY KEY REFERENCES attempts(id),source TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS model_evidence(
             attempt TEXT NOT NULL REFERENCES attempts(id),direction TEXT NOT NULL,
             availability TEXT NOT NULL,parts TEXT,PRIMARY KEY(attempt,direction));
@@ -272,7 +264,8 @@ internal sealed partial class SqliteAccounting(
             visit,
             DateTimeOffset.UtcNow.ToString("O"),
             provider,
-            model);
+            model,
+            effective.Source);
         RecordWindow(run, visit, id, output);
         if (tariff != null)
             writer.Usage.WeeklyCharges.InsertReserveAttempt(
@@ -290,7 +283,6 @@ internal sealed partial class SqliteAccounting(
         ComparePrompt(id, run, provider, model, prompt);
         TraceRecall(run, id, prompt);
         writer.SharedCallBudgetChanged(run);
-        writer.Usage.OutputLimits.InsertReserveAttempt(id, effective.Source);
         return new ModelReservation(id, effective);
     });
 
@@ -314,16 +306,6 @@ internal sealed partial class SqliteAccounting(
             finish,
             estimatedInput,
             null);
-
-    private void RecordWrites(string attempt, CacheWrites? writes)
-    {
-        if (writes != null)
-            writer.Usage.CacheWrites.InsertRecordWrites(
-                attempt,
-                writes.Total,
-                writes.Short,
-                writes.Extended);
-    }
 
     public bool SettleReported(
         string run,
@@ -358,8 +340,7 @@ internal sealed partial class SqliteAccounting(
         }
         if (writer.Usage.WeeklyCharges.ReadSettleReported(attempt, input, output) != null)
             throw new InvalidOperationException("settlement_conflict");
-        RecordWrites(attempt, writes);
-        writer.Usage.UsageDetail.InsertSettleReported(attempt, cached, reasoning);
+        writer.Usage.Report(attempt, cached, reasoning, writes);
         bool settled = writer.Usage.Attempts.UpdateSettleReportedInput(
                        run,
                        attempt,

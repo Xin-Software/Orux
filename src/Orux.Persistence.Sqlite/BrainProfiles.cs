@@ -30,7 +30,7 @@ public sealed partial class RunStore
     }
 
     private string SessionProfile(BrainRevision brain) =>
-        writer.Session.SessionEnvironments.ReadSessionProfile(brain.SessionId) as string ?? "none";
+        writer.Session.Sessions.ReadSessionProfile(brain.SessionId) as string ?? "none";
 
     private string CurrentProfile(BrainRevision brain)
     {
@@ -46,7 +46,7 @@ public sealed partial class RunStore
             return false;
         return name ==
             "none" || RequireProfile(name).Revision ==
-                writer.Session.SessionEnvironments.GetRevisionBySession(
+                writer.Session.Sessions.GetRevisionBySession(
                                 brain.SessionId) as string;
     }
 
@@ -55,7 +55,7 @@ public sealed partial class RunStore
         if (name == "none")
             return;
         BrainProfile profile = RequireProfile(name);
-        writer.Session.SessionEnvironments.InsertPinProfile(session, ":" + name, profile.Revision);
+        writer.Session.Sessions.PinEnvironment(session, ":" + name, profile.Revision);
     }
 
     internal void ChangeProfile(string name) =>

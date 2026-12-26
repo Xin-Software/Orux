@@ -419,7 +419,7 @@ i++)
             using SqliteCommand command = db.CreateCommand();
             command.CommandText = """
                 UPDATE runs SET state='running' WHERE id=$run;
-                INSERT INTO brain_origins VALUES($run,'change');
+                INSERT INTO brain_origins(run,event) VALUES($run,'change');
                 """;
             command.Parameters.AddWithValue("$run", run);
             command.ExecuteNonQuery();
@@ -470,7 +470,7 @@ i++)
         using SqliteCommand command = db.CreateCommand();
         command.CommandText = """
             INSERT OR IGNORE INTO focus_episodes(event,focus,seq) VALUES('before','work',1);
-            INSERT OR IGNORE INTO brain_origins VALUES($run,'before');
+            INSERT OR IGNORE INTO brain_origins(run,event) VALUES($run,'before');
             """;
         command.Parameters.AddWithValue("$run", source.RunId);
         command.ExecuteNonQuery();

@@ -48,10 +48,6 @@ public sealed partial class RunStore
             event TEXT PRIMARY KEY REFERENCES focus_episodes(event),item TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS opportunity_members ON discovery_members(item);
-        CREATE TABLE IF NOT EXISTS discovery_runs(
-            run TEXT PRIMARY KEY REFERENCES runs(id),item TEXT NOT NULL
-        ) WITHOUT ROWID;
-        CREATE INDEX IF NOT EXISTS discovery_attempts ON discovery_runs(item);
         CREATE TABLE IF NOT EXISTS discovery_presented(
             run TEXT,item TEXT,PRIMARY KEY(run,item)
         ) WITHOUT ROWID;

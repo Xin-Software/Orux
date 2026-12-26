@@ -116,7 +116,8 @@ internal sealed class BrainInboxMap(SqliteWriteContext db)
                 operating_held THEN 'operating_allowance_exhausted' ELSE reason END AS Reason,
                 sources FROM brain_inbox WHERE state='running' OR (state='deferred' AND
                 reason='capacity_changed'
-                AND wake IS NULL AND run IN (SELECT run FROM brain_decisions))
+                AND wake IS NULL AND run IN (SELECT run FROM brain_origins WHERE decision IS NOT
+                    NULL))
             ORDER BY state DESC,seq LIMIT 1
             """);
 
@@ -148,7 +149,7 @@ internal sealed class BrainInboxMap(SqliteWriteContext db)
         db.Scalar(
             """
             SELECT substr(e.environment,2) FROM brain_inbox b JOIN runs r ON r.id=b.run
-            JOIN session_environments e ON e.session=r.session
+            JOIN sessions e ON e.id=r.session AND e.environment IS NOT NULL
             WHERE b.run=@run AND b.state='running' AND instr(b.event,' ')=0
             """,
             new { run });
@@ -273,7 +274,7 @@ internal sealed class BrainInboxMap(SqliteWriteContext db)
             """
             SELECT b.event, substr(b.message,1,1024) AS Message FROM brain_inbox b JOIN runs r
                 ON r.id=b.run
-            LEFT JOIN session_environments s ON s.session=r.session
+            LEFT JOIN sessions s ON s.id=r.session AND s.environment IS NOT NULL
             WHERE b.seq<(SELECT seq FROM brain_inbox WHERE event=@current)
                 AND instr(b.event,' ')=0 AND b.state='handled'
                 AND coalesce(substr(s.environment,2),'none')=@profile
@@ -352,11 +353,10 @@ internal sealed class BrainInboxMap(SqliteWriteContext db)
             UPDATE brain_inbox SET attempts=attempts+1
             WHERE event=(SELECT reference FROM discovery_items WHERE id=@item AND
                 reason='prediction');
-            INSERT INTO discovery_runs(run, item) VALUES(@run,@item);
             INSERT INTO brain_inbox(event,thread,message,remember,created,state,run)
             VALUES(@brainEvent,' discovery ',@item,0,@now,'discovering',@run)
             ON CONFLICT(event) DO UPDATE SET state='discovering',run=@run;
-            INSERT INTO brain_origins(run, event) VALUES(@run,@brainEvent)
+            INSERT INTO brain_origins(run,event,discovery_item) VALUES(@run,@brainEvent,@item)
             """,
             new { run, item, brainEvent, now });
 

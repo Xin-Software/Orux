@@ -6,7 +6,7 @@ namespace Orux.Persistence.Sqlite;
 public sealed partial class RunStore
 {
     private void PinExecutionLimits(string run) =>
-        writer.Usage.BrainLimits.InsertPinExecutionLimits(
+        writer.Execution.Runs.PinExecutionLimits(
                                 run,
                                 Limits.Calls,
                                 Limits.Tools,
@@ -22,7 +22,7 @@ public sealed partial class RunStore
         };
         string root = writer.BudgetRoot(run);
         var pinned =
-            writer.Usage.BrainLimits.ExecutionPressure(root)
+            writer.Execution.Runs.ExecutionPressure(root)
                 .Select(r => new { Calls = r.Calls, Tools = r.Tools, Activities = r.Activities })
                     .SingleOrDefault();
         return new
@@ -31,7 +31,7 @@ public sealed partial class RunStore
             attempts = Gauge(pinned?.Calls, accounting.UsageForRun(root, true).Calls),
             tools = Gauge(pinned?.Tools, TreeToolAdmissions(root)),
             activities = Gauge(pinned?.Activities, TreeActivityCharges(root)),
-            reason = writer.Execution.Reasons.GetReasonByRun(run),
+            reason = writer.Execution.Runs.GetReasonByRun(run),
             failedActivity = writer.Execution.ActivityOccurrences.ReadExecutionPressure(run),
             refusal =
                 writer.Execution.ActivityOccurrences.ExecutionPressure(run)
@@ -63,7 +63,7 @@ internal sealed partial class SqliteAccounting
             .SelectMany(r => r.Tools ?? []).Distinct().ToArray() ?? [];
         string[] names = calls.Take(32).Select(
             c => ProposalName(c.Data!.Value, bindings)).ToArray();
-        writer.Usage.ActionProposals.InsertRecordProposals(
+        writer.Usage.Attempts.RecordProposals(
             attempt,
             JsonSerializer.Serialize(names),
             calls.Length);

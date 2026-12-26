@@ -87,4 +87,16 @@ public sealed record RunSession(
 
     /// <summary>Gets whether the session is a workspace session.</summary>
     public bool Workspace { get; init; }
+
+    /// <summary>Validates a label and preserves fields that the owner omitted.</summary>
+    public RunSession WithLabel(string? title, bool? archived, ProtectedValues secrets)
+    {
+        if (title != null)
+        {
+            if (title.Length > 96 || title.Any(char.IsControl))
+                throw new ApiError(422, "invalid_session_title");
+            secrets.Reject(title);
+        }
+        return this with { Title = title?.Trim() ?? Title, Archived = archived ?? Archived };
+    }
 }

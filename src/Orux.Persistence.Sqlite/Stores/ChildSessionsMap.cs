@@ -14,7 +14,7 @@ internal sealed class ChildSessionsMap(SqliteWriteContext db)
         db.Query<ChildSessionsRow>(
             """
             SELECT name,c.session,closed,environment FROM child_sessions c LEFT JOIN
-                session_environments e ON e.session=c.session
+                sessions e ON e.id=c.session AND e.environment IS NOT NULL
             WHERE parent=@parent ORDER BY name
             """,
             new { parent });

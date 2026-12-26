@@ -157,7 +157,7 @@ public sealed partial class RunStore
         )
             throw new InvalidOperationException("child_session_closed");
         if (
-            writer.Session.SessionEnvironments.GetEnvironmentBySession(session)
+            writer.Session.Sessions.GetEnvironmentBySession(session)
                 as string
             != environment
         )
@@ -173,7 +173,7 @@ public sealed partial class RunStore
                 r =>
                 r.Type == "environment" && r.Id == environment);
             if (
-                writer.Session.SessionEnvironments.GetRevisionBySession(session)
+                writer.Session.Sessions.GetRevisionBySession(session)
                     as string
                 != resource.Revision
             )

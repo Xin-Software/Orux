@@ -159,8 +159,8 @@ i++)
         string run = store.Admit("local", new("echo", "orux-echo-v1", "hi", "k", null, "k")).RunId;
         Query(
             """
-            INSERT INTO brain_origins VALUES($value,'task');
-            INSERT INTO operating_admissions VALUES($value,'event:task',0);
+            INSERT INTO brain_origins(run,event) VALUES($value,'task');
+            INSERT INTO operating_admissions(root,stimulus,period) VALUES($value,'event:task',0);
             """,
             run);
         store.CheckOperatingLease(run);

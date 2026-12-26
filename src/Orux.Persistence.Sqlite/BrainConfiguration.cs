@@ -26,9 +26,6 @@ public sealed partial class RunStore
             CREATE TABLE IF NOT EXISTS brain_config(
                 id INTEGER PRIMARY KEY CHECK(id=1),document TEXT NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS brain_sessions(
-                session TEXT PRIMARY KEY REFERENCES sessions(id)
-            );
             CREATE TABLE IF NOT EXISTS brain_permits(
                 brain TEXT,workflow TEXT,version TEXT,environment TEXT,
                 revision TEXT,expires INTEGER,
@@ -42,13 +39,13 @@ public sealed partial class RunStore
                 sources TEXT NOT NULL DEFAULT '[]',wake TEXT,
                 operating_held INTEGER NOT NULL DEFAULT 0
             );
-            CREATE TABLE IF NOT EXISTS brain_decisions(
-                run TEXT PRIMARY KEY REFERENCES runs(id),decision TEXT NOT NULL
-            );
             CREATE TABLE IF NOT EXISTS brain_origins(
                 run TEXT PRIMARY KEY REFERENCES runs(id),
-                event TEXT NOT NULL REFERENCES brain_inbox(event)
+                event TEXT NOT NULL REFERENCES brain_inbox(event),
+                decision TEXT,discovery_item TEXT
             );
+            CREATE INDEX IF NOT EXISTS discovery_attempts ON brain_origins(discovery_item)
+                WHERE discovery_item IS NOT NULL;
             CREATE INDEX IF NOT EXISTS origin_event ON brain_origins(event);
             CREATE INDEX IF NOT EXISTS brain_due ON brain_inbox(state,wake);
             CREATE INDEX IF NOT EXISTS brain_ready ON brain_inbox(state,seq);
@@ -195,7 +192,7 @@ public sealed partial class RunStore
             throw new ApiError(422, "incompatible_brain");
         RunSession session = NewSession("local", workflow, version, null, null);
         PinProfile(session.SessionId, profile);
-        writer.Brain.BrainSessions.InsertPinBrain(session.SessionId);
+        writer.Session.Sessions.MarkBrainSession(session.SessionId);
         return new(workflow, version, session.SessionId);
     }
 

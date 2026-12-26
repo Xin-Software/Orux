@@ -87,9 +87,9 @@ def totals(path):
         rows = db.execute("""
             WITH RECURSIVE roots(run,layer,event) AS (
                 SELECT o.run,CASE WHEN instr(o.event,' ')=0 THEN 'work' ELSE 'internal' END,o.event
-                FROM brain_origins o WHERE NOT EXISTS(SELECT 1 FROM discovery_runs d WHERE d.run=o.run)
+                FROM brain_origins o WHERE o.discovery_item IS NULL
                 UNION ALL
-                SELECT d.run,'discovery',q.origin FROM discovery_runs d JOIN discovery_items q ON q.id=d.item
+                SELECT d.run,'discovery',q.origin FROM brain_origins d JOIN discovery_items q ON q.id=d.discovery_item
             ), tree(run,layer,event) AS (
                 SELECT * FROM roots UNION SELECT i.child,t.layer,t.event FROM tree t JOIN invocations i ON i.parent=t.run
             )

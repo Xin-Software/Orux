@@ -19,8 +19,7 @@ internal sealed class WorkCheckpointsMap(SqliteWriteContext db)
                 @route
                 ORDER BY seq DESC LIMIT 1
             )
-            SELECT d.event,w.body,p.position FROM latest w JOIN dialogue_turns d USING(seq)
-            JOIN dialogue_positions p USING(seq)
+            SELECT d.event,w.body,d.position FROM latest w JOIN dialogue_turns d USING(seq)
             JOIN brain_inbox b USING(event) WHERE d.thread=@conversationId AND d.route IS
                 @route AND b.state='handled'
             AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)

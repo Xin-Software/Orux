@@ -226,9 +226,9 @@ public sealed partial class RunStore
                     "resuming")
                 return 0;
             if (quiescent)
-                writer.Execution.QuietRuns.InsertWaitQuestions(run.RunId);
+                writer.Execution.Runs.MarkQuiet(run.RunId);
             else
-                writer.Execution.QuietRuns.DeleteWaitQuestions(run.RunId);
+                writer.Execution.Runs.ClearQuiet(run.RunId);
             ArmCalls(run.RunId, visits);
             foreach (string v in visits)
                 if (

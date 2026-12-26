@@ -12,21 +12,24 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
         () =>
         {
             if (writer.Scalar(
-                "SELECT 1 FROM sqlite_master WHERE name='dialogue_positions'") != null)
+                "SELECT 1 FROM sqlite_master WHERE name='work_drafts'") != null)
                 return false;
             writer.Execute(
                 """
-                CREATE TABLE dialogue_positions(
-                    seq INTEGER PRIMARY KEY REFERENCES dialogue_turns(seq) ON DELETE CASCADE,
-                    thread TEXT NOT NULL, route TEXT, position INTEGER NOT NULL);
-                CREATE INDEX dialogue_position ON dialogue_positions(thread,route,position);
-                INSERT INTO dialogue_positions
-                SELECT seq,thread,route,row_number() OVER(PARTITION BY thread,route ORDER BY seq)
-                FROM dialogue_turns;
+                CREATE INDEX IF NOT EXISTS dialogue_position
+                    ON dialogue_turns(thread,route,position);
+                WITH ranked AS (
+                    SELECT seq,row_number() OVER(PARTITION BY thread,route ORDER BY seq) AS n
+                    FROM dialogue_turns
+                )
+                UPDATE dialogue_turns SET position=(SELECT n FROM ranked WHERE
+                    seq=dialogue_turns.seq)
+                WHERE position IS NULL;
                 CREATE TRIGGER position_dialogue AFTER INSERT ON dialogue_turns BEGIN
-                    INSERT INTO dialogue_positions
-                    SELECT NEW.seq,NEW.thread,NEW.route,coalesce(max(position),0)+1
-                    FROM dialogue_positions WHERE thread=NEW.thread AND route IS NEW.route;
+                    UPDATE dialogue_turns SET position=(
+                        SELECT coalesce(max(position),0)+1 FROM dialogue_turns
+                        WHERE thread=NEW.thread AND route IS NEW.route
+                    ) WHERE seq=NEW.seq;
                 END;
                 CREATE TABLE work_drafts(
                     run TEXT PRIMARY KEY,body TEXT NOT NULL,expected INTEGER NOT NULL,route TEXT);
@@ -45,7 +48,7 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
     private const int BlockSize = 4;
 
     internal bool ClosedBlock(string origin) =>
-        writer.Conversation.DialoguePositions.ReadClosedBlock(
+        writer.Conversation.DialogueTurns.ReadClosedBlock(
                                 origin,
                                 BlockSize) != null;
 
@@ -56,7 +59,7 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
     {
         long start = end - size + 1;
         long middle = start + size / 2;
-        return writer.Conversation.DialoguePositions.ExtractBlock(
+        return writer.Conversation.DialogueTurns.ExtractBlock(
                    thread,
                    route,
                    start,
@@ -87,7 +90,7 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
         {
             string thread = item.ConversationId;
             string? route = Route(item.EventId);
-            long count = (long)writer.Conversation.DialoguePositions.ReadBlocks(thread, route)!;
+            long count = (long)writer.Conversation.DialogueTurns.ReadBlocks(thread, route)!;
             long end = (count - recent) / BlockSize * BlockSize;
             var blocks = new List<object>();
             while (end >= BlockSize && blocks.Count < 6)

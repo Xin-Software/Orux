@@ -174,8 +174,8 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
     internal long? ReadAwaitAllowance(string runId) =>
         db.Scalar<long?>(
             """
-            SELECT 1 FROM run_lineage l JOIN reasons r ON r.run=l.child
-            WHERE l.ancestor=@runId AND r.reason='weekly_budget_exhausted'
+            SELECT 1 FROM run_lineage l JOIN runs r ON r.id=l.child
+            WHERE l.ancestor=@runId AND r.run_reason='weekly_budget_exhausted'
             """,
             new { runId });
 
@@ -192,10 +192,10 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
     internal object? ReadCapacityWait(string root) =>
         db.Scalar(
             """
-            SELECT r.reason FROM run_lineage l JOIN reasons r ON r.run=l.child
-            WHERE l.ancestor=@root AND r.reason IN ('discovery_request_limit',
+            SELECT r.run_reason FROM run_lineage l JOIN runs r ON r.id=l.child
+            WHERE l.ancestor=@root AND r.run_reason IN ('discovery_request_limit',
                 'weekly_budget_exhausted')
-            ORDER BY r.reason DESC LIMIT 1
+            ORDER BY r.run_reason DESC LIMIT 1
             """,
             new { root });
 
@@ -307,7 +307,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
         return db.Query<InvocationsPageRow>(
             $"""
             SELECT parent,root,child,visit, call_key AS CallKey,binding,state,result,
-                EXISTS(SELECT 1 FROM reasons WHERE run=child AND reason='call_output_invalid')
+                EXISTS(SELECT 1 FROM runs WHERE id=child AND run_reason='call_output_invalid')
                 AS InvalidOutput, (SELECT value FROM block_values WHERE run=child AND
                 name='reply.outcome') AS Outcome, (SELECT value FROM block_values WHERE
                 run=child AND name='reply.operation') AS Operation FROM

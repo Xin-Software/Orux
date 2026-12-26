@@ -19,62 +19,18 @@ public sealed partial class RunStore
         string workflow,
         string? draftVersion,
         string? workspaceId,
-        string? environmentId)
-    {
-        if (workflow.Length > 0 && draftVersion == null)
-            Catalog.Version(workflow);
-        string id = writer.Session.Create(owner, workflow, draftVersion);
-        if (environmentId != null)
-        {
-            Resource resource =
-                Catalog
-                    .Discover(owner)
-                    .SingleOrDefault(r => r.Type == "environment" && r.Id == environmentId)
-                ?? throw new ApiError(403, "environment_unavailable");
-            if (
-                resource.Capabilities is not EnvironmentPolicy policy
-                || workspaceId != null && workspaceId != policy.Workspace
-            )
-                throw new ApiError(422, "environment_workspace_mismatch");
-            workspaceId = policy.Workspace;
-            writer.Session.SessionEnvironments.InsertPinProfile(
-                id,
-                environmentId,
-                resource.Revision);
-        }
-        if (workspaceId != null)
-        {
-            Resource workspace = Catalog.Discover(owner)
-                .SingleOrDefault(r => r.Type == "workspace" && r.Id == workspaceId)
-                ?? throw new ApiError(403, "workspace_unavailable");
-            writer.Session.SessionWorkspaces.Insert(id, workspaceId, workspace.Revision);
-        }
-        return Session(owner, id);
-    }
+        string? environmentId) =>
+        writer.Session.Create(owner, workflow, draftVersion, workspaceId, environmentId);
 
     /// <summary>Lists active sessions for the owner.</summary>
     public List<RunSession> Sessions(string owner) => Sessions(owner, false);
 
     /// <summary>Lists sessions in the selected archive view.</summary>
-    public List<RunSession> Sessions(string owner, bool archived)
-    {
-        lock (writer.Sync)
-            return writer.Session.Sessions.List(owner, archived).Select(r => ReadSession(r) with
-            {
-                LatestRun = r.LatestWorkflow is null
-                ? null
-                : new SessionRunSummary(r.LatestWorkflow!, r.State, r.Created),
-            }).ToList();
-    }
+    public List<RunSession> Sessions(string owner, bool archived) =>
+        writer.Session.List(owner, archived);
 
-    /// <summary>Returns a session owned by the given subject.</summary>
-    public RunSession Session(string owner, string id)
-    {
-        lock (writer.Sync)
-            return writer.Session.Sessions.Session(owner, id)
-                .Select(ReadSession).SingleOrDefault()
-                    ?? throw new ApiError(404, "unknown_session");
-    }
+    /// <summary>Gets a session owned by the caller.</summary>
+    public RunSession Session(string owner, string id) => writer.Session.Get(owner, id);
 
     /// <summary>Gets session details including any uncertain execution holding it.</summary>
     public RunSession SessionDetails(string owner, string id)
@@ -107,49 +63,7 @@ public sealed partial class RunStore
         string owner,
         string id,
         string? title,
-        bool? archived) => writer.Write(
-            () =>
-    {
-        RunSession current = Session(owner, id);
-        if (title != null)
-        {
-            if (title.Length > 96 || title.Any(char.IsControl))
-                throw new ApiError(422, "invalid_session_title");
-            Catalog.Secrets.Reject(title);
-        }
-        writer.Session.SetLabel(
-            id,
-            title?.Trim() ?? current.Title,
-            archived ?? current.Archived);
-        return Session(owner, id);
-    });
-
-    private RunSession ReadSession(SessionsMap.SessionRow r)
-    {
-        string workflow = r.Workflow;
-        bool draft = r.Version is not null;
-        string? version = draft
-            ? r.Version!
-            : Catalog.Active.GetValueOrDefault(workflow)
-                ?? Catalog.Builtins.GetValueOrDefault(workflow);
-        return new(r.Id, workflow, r.Revision, version)
-        {
-            Draft = draft,
-            EnvironmentId = r.Environment,
-            Title = r.Title,
-            Archived = r.Archived,
-            Entry = Catalog.Entry(version),
-            WorkspaceId = r.Workspace,
-            Workspace =
-                workflow == "workspace-agent"
-                || Catalog
-                    .DesignFor(version)
-                    ?.Rows.Any(
-                        row =>
-                        row.Tools?.Any(t => t is "list_files" or "read_file" or "write_file")
-                        == true) == true,
-        };
-    }
+        bool? archived) => writer.Session.Label(owner, id, title, archived);
 
     /// <summary>Checks whether the run’s workflow allows the model profile.</summary>
     public bool AllowsModel(string run, string alias)

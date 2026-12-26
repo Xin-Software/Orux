@@ -39,6 +39,6 @@ public sealed partial class RunStore
     {
         if (Limits.Weekly is not { Operating: true })
             return;
-        writer.Usage.CompletedLeases.UpdateCheckOperatingLease(run, Limits.RunAgeSeconds);
+        writer.Usage.OperatingAdmissions.UpdateCheckOperatingLease(run, Limits.RunAgeSeconds);
     }
 }

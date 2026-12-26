@@ -174,7 +174,7 @@ public sealed partial class RunStore : IWorkflowInvocations
         });
 
     private long TreeActivityCharges(string run) => Convert.ToInt64(
-        writer.Execution.ActivityCharges.ReadTreeActivityCharges(writer.BudgetRoot(run)));
+        writer.Execution.Runs.ReadTreeActivityCharges(writer.BudgetRoot(run)));
 
     // Receipts are charged at admission, including failed/cancelled operations. Deterministic
     // child calls do not consume the model-tool budget. All callers hold writer's transaction.

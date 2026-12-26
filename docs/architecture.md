@@ -105,6 +105,29 @@ The combined `IWorkflowDefinitions` contract remains available for publication a
 Queries share the same database as commands. They can see earlier changes inside the current transaction.
 Keep the writer lock for the full lifetime of a streamed result. Materialize results before releasing it.
 
+Session readers use `ISessionQueries`. Session creation and checkpoint staging use `ISessionCommands`.
+The combined `ISessionStore` supports operations that need both contracts.
+The session store validates resource grants and saves their revisions with the session.
+A label change preserves omitted fields and does not advance the workflow context revision.
+
+### Aggregate storage and upgrades
+
+Back up the complete state directory while the service is stopped before trying this branch.
+Opening an existing schema 11 or 12 ledger upgrades it to schema 13 in a transaction.
+Earlier builds reject schema 13. Restore the backup to return to an earlier build.
+Allow free space for the transaction. SQLite can reuse released pages without shrinking the existing file.
+
+Keep scalar data with its owner when both share a lifetime and a key.
+Runs own policy pins, activation counts, the terminal reason, quiet state, remote status and execution limits.
+Model attempts own usage, cache statistics, prompt diagnostics, output limits and action proposals.
+The reported flag distinguishes a missing report from a report with unknown counts.
+Dialogue positions belong to individual turns. Brain activations retain the pending decision and optional Discovery item.
+Local calls retain command digests. Operating admissions retain lease completion.
+
+Keep independent collections and histories separate. Charges, evidence, checkpoints and receipts have distinct lifecycle rules.
+The provider snapshot marker distinguishes an intentionally empty provider set from missing information.
+Do not infer permissions from an empty collection of provider revisions.
+
 ### Commit and recovery rules
 
 `SqliteWriteContext.Write` owns the connection lock, transaction and revision increments.

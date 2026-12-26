@@ -124,7 +124,7 @@ internal sealed class LocalCallsMap(SqliteWriteContext db)
                     SELECT rowid AS position,id,status,evidence_availability,result
                     FROM local_calls WHERE run=t.id AND tool=@shell ORDER BY rowid DESC LIMIT 32
                 ) ORDER BY position
-            )) AS Invocations, (SELECT reason FROM reasons WHERE run=t.id) AS Reason, (SELECT
+            )) AS Invocations, (SELECT run_reason FROM runs WHERE id=t.id) AS Reason, (SELECT
                 revision FROM operator_memories WHERE run=t.id) AS Revision FROM (SELECT rowid
                 AS position,id,prompt,result,state FROM runs
                 WHERE session=@id AND owner=@owner ORDER BY rowid DESC LIMIT 16) t ORDER BY
@@ -190,4 +190,13 @@ internal sealed class LocalCallsMap(SqliteWriteContext db)
             UPDATE local_calls SET done=1,status='completed',settled=@settled WHERE id=@call
             """,
             new { call, settled });
+
+    internal void InsertBeginCommand(string call, string digest)
+    {
+        if (db.Execute(
+            "UPDATE local_calls SET command_digest=@digest " +
+            "WHERE id=@call AND command_digest IS NULL",
+            new { call, digest }) != 1)
+            throw new InvalidDataException("Missing or previously recorded command.");
+    }
 }

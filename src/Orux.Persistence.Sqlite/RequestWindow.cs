@@ -8,7 +8,7 @@ internal sealed partial class SqliteAccounting
     private void RecordWindow(string run, string? visit, string attempt, OutputLimit output)
     {
         if (output.Sections is { } report)
-            writer.Usage.SectionReports.InsertRecordWindow(
+            writer.Usage.Attempts.RecordWindow(
                 attempt,
                 System.Text.Json.JsonSerializer.Serialize(report));
         if (visit == null || output.Context is not { } context)

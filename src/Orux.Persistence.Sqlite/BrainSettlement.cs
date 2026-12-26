@@ -23,14 +23,14 @@ public sealed partial class RunStore
         Catalog.Secrets.Reject(decision);
         if (Ambiguous(item.RunId!))
             throw new ApiError(409, "unsettled_action");
-        writer.Brain.BrainDecisions.InsertSaveDecision(item.EventId, item.RunId, decision);
+        writer.Brain.BrainOrigins.InsertSaveDecision(item.EventId, item.RunId, decision);
         if (Decision(item) != decision)
             throw new ApiError(409, "decision_conflict");
         return true;
     }
 
     private string? Decision(BrainReceipt item) =>
-        writer.Brain.BrainDecisions.GetDecisionByRun(item.RunId) as string;
+        writer.Brain.BrainOrigins.GetDecisionByRun(item.RunId) as string;
 
     private bool SettleBrain(BrainReceipt pending)
     {
@@ -150,7 +150,7 @@ public sealed partial class RunStore
                 if (disposition.State == "deferred")
                     CheckOperatingLease(run.RunId);
                 OfferExperience(pending, disposition);
-                writer.Brain.BrainDecisions.DeleteCommitDisposition(run.RunId);
+                writer.Brain.BrainOrigins.DeleteCommitDisposition(run.RunId);
                 if (IsOperatorEvent(pending.EventId) && config.Active.SessionId == run.SessionId)
                     StoreBrain(config with { Failures = 0 });
                 return true;
@@ -178,7 +178,7 @@ public sealed partial class RunStore
                 if (id == null)
                     return 0;
                 bool uncertain = retry && reason is "interrupted" or "uncertain";
-                bool checkpoint = writer.Brain.BrainDecisions.ReadRejectBrainEvent(id) != null;
+                bool checkpoint = writer.Brain.BrainOrigins.ReadRejectBrainEvent(id) != null;
                 if (retry && !uncertain && !checkpoint && RetryReview(id, reason))
                     return 1;
                 if (writer.Brain.BrainInbox.UpdateRejectBrainEvent(

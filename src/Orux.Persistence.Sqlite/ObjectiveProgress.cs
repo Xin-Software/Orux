@@ -36,7 +36,7 @@ public sealed partial class RunStore
                 objective = CurrentObjective(item, discovery),
                 elapsedSeconds = writer.Execution.Runs.ReadObjectiveProgress(run),
                 environment =
-                    writer.Session.SessionEnvironments.ReadObjectiveProgress(run) ?? "none",
+                    writer.Session.Sessions.ReadObjectiveProgress(run) ?? "none",
                 context =
                     writer.Execution.ActivityOccurrences.ObjectiveProgress(run)
                         .Select(r => JsonSerializer.Deserialize<JsonElement?>(r)).SingleOrDefault(),

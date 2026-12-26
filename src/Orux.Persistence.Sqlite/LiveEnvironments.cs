@@ -40,7 +40,7 @@ public sealed partial class RunStore
             {
                 string previous = Catalog.RevisionWith(
                     next.Entries.Values.Where(r => prior.Contains(r.Type + "/" + r.Id)));
-                writer.Execution.Policies.UpdateRecordEnvironments(revision, previous);
+                writer.Execution.Runs.UpdateRecordEnvironments(revision, previous);
             }
         }
         return writer.Execution.ExecutionCatalog.InsertRecordEnvironments(

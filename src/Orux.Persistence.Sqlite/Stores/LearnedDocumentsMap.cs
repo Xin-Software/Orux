@@ -22,7 +22,8 @@ internal sealed class LearnedDocumentsMap(SqliteWriteContext db)
             """
             SELECT DISTINCT b.event,b.seq FROM learned_documents l
             JOIN json_each(l.evidence) j JOIN brain_inbox b ON b.event=j.value
-            JOIN runs r ON r.id=b.run LEFT JOIN session_environments s ON s.session=r.session
+            JOIN runs r ON r.id=b.run LEFT JOIN sessions s ON s.id=r.session AND s.environment
+                IS NOT NULL
             WHERE l.id=@cueId AND l.revision=@revision AND b.seq<(SELECT seq FROM brain_inbox
                 WHERE event=@origin)
               AND b.state='handled' AND instr(b.event,' ')=0

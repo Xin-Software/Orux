@@ -148,7 +148,7 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
         db.Query<CumulativeProgressRow>(
             """
             WITH RECURSIVE roots AS (
-                SELECT run FROM discovery_runs WHERE @discovery AND item=@item
+                SELECT run FROM brain_origins WHERE @discovery AND discovery_item=@item
                 UNION ALL SELECT run FROM brain_origins WHERE NOT @discovery AND event=@item
             ), included AS (
                 SELECT run FROM roots UNION
@@ -167,9 +167,9 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
     internal List<ExecutionPressureRow> ExecutionPressure(string run) =>
         db.Query<ExecutionPressureRow>(
             """
-            SELECT a.id,a.block,p.tools,p.count FROM attempts a
-            JOIN action_proposals p ON p.attempt=a.id
-            WHERE a.run=@run ORDER BY a.rowid DESC LIMIT 1
+            SELECT a.id,a.block,a.proposal_tools AS Tools,a.proposal_count AS Count
+            FROM attempts a WHERE a.run=@run AND a.proposal_tools IS NOT NULL ORDER BY a.rowid
+                DESC LIMIT 1
             """,
             new { run });
 
@@ -180,17 +180,14 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
         db.Query<ModelInvocationsRow>(
             """
             SELECT a.id,a.run,a.visit,a.block,a.state,a.started,a.settled,a.provider,a.model,
-                a.input_cap AS InputCap, a.output_cap AS OutputCap,a.input,a.output,d.cached,
-                d.reasoning,
-            a.duration,a.finish,p.availability, q.availability AS OutputAvailability,l.source,
-                c.total,c.brief,c.extended,h.previous,h.section,h.bytes,w.price,s.report
+                a.input_cap AS InputCap, a.output_cap AS OutputCap,a.input,a.output,a.cached,
+                a.reasoning,
+            a.duration,a.finish,p.availability, q.availability AS OutputAvailability,
+                a.limit_source AS Source,
+                a.cache_total AS Total,a.cache_brief AS Brief,a.cache_extended AS Extended,
+                a.previous,a.section,a.change_bytes AS Bytes,w.price,a.report
             FROM attempts a
-            LEFT JOIN section_reports s ON s.attempt=a.id
-            LEFT JOIN prompt_changes h ON h.attempt=a.id
             LEFT JOIN weekly_charges w ON w.attempt=a.id
-            LEFT JOIN cache_writes c ON c.attempt=a.id
-            LEFT JOIN output_limits l ON l.attempt=a.id
-            LEFT JOIN usage_detail d ON d.attempt=a.id
             LEFT JOIN model_evidence p ON p.attempt=a.id AND p.direction='request'
             LEFT JOIN model_evidence q ON q.attempt=a.id AND q.direction='response'
             WHERE a.run=@run AND a.rowid>@cursor ORDER BY a.rowid LIMIT @pageLimit
@@ -229,7 +226,7 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """
             SELECT count(*) FROM attempts a
             LEFT JOIN invocations i ON i.child=a.run
-            JOIN discovery_runs d ON d.run=coalesce(i.root,a.run)
+            JOIN brain_origins d ON d.run=coalesce(i.root,a.run) AND d.discovery_item IS NOT NULL
             WHERE a.started>@started
             """,
             new { started });
@@ -255,11 +252,11 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
         long? extended) =>
         db.Scalar<long?>(
             """
-            SELECT 1 FROM attempts a JOIN usage_detail d ON d.attempt=a.id
-            LEFT JOIN cache_writes c ON c.attempt=a.id WHERE a.id=@attempt
-            AND c.total IS @total AND c.brief IS @brief AND c.extended IS @extended
-            AND a.input IS @input AND a.output IS @output AND d.cached IS @cached AND
-                d.reasoning IS @reasoning
+            SELECT 1 FROM attempts a WHERE a.reported=1 AND a.id=@attempt
+            AND a.cache_total IS @total AND a.cache_brief IS @brief AND a.cache_extended IS
+                @extended
+            AND a.input IS @input AND a.output IS @output AND a.cached IS @cached AND
+                a.reasoning IS @reasoning
             """,
             new { attempt, input, output, cached, reasoning, total, brief, extended });
 
@@ -276,7 +273,7 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
                 ReportedInput , COALESCE(sum(output),0) AS ReportedOutput, COALESCE(sum(CASE
                 WHEN state<>'settled' THEN 1 ELSE 0 END),0) AS Unsettled, COALESCE(sum(cached),
                 0) AS ReportedCachedInput, COALESCE(sum(reasoning),0) AS ReportedReasoning
-                FROM attempts LEFT JOIN usage_detail ON usage_detail.attempt=attempts.id
+                FROM attempts
             WHERE run=@run OR (@inclusive AND run IN (SELECT child FROM run_lineage WHERE
                 ancestor=@run))
             """,
@@ -291,15 +288,17 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
         string? visit,
         string started,
         string? provider,
-        string? model) =>
+        string? model,
+        string source) =>
         db.Execute(
             """
             INSERT INTO attempts(id, run, input_cap, output_cap, input, output, state, block,
-                visit, started, settled, provider, model, duration, finish) VALUES(@id,@run,
+                visit, started, settled, provider, model, duration, finish, limit_source)
+                    VALUES(@id,@run,
                 @inputCap,@outputCap,NULL,NULL,'reserved',@block,@visit,@started,NULL,@provider,
-                @model,NULL,NULL)
+                @model,NULL,NULL,@source)
             """,
-            new { id, run, inputCap, outputCap, block, visit, started, provider, model });
+            new { id, run, inputCap, outputCap, block, visit, started, provider, model, source });
 
     internal int UpdateSettleReported(
         string run,
@@ -341,4 +340,34 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
                 AND id=@attempt AND state='reserved'
             """,
             new { run, attempt, input, output });
+
+    internal int RecordPromptChange(string attempt, string previous, string section, long bytes) =>
+        db.Execute(
+            "UPDATE attempts SET previous=@previous,section=@section,change_bytes=@bytes " +
+            "WHERE id=@attempt",
+            new { attempt, previous, section, bytes });
+
+    internal int RecordWindow(string attempt, string? report) =>
+        db.Execute("UPDATE attempts SET report=@report WHERE id=@attempt", new { attempt, report });
+
+    internal int RecordProposals(string attempt, string tools, int callsLength) =>
+        db.Execute(
+            "UPDATE attempts SET proposal_tools=@tools,proposal_count=@callsLength " +
+            "WHERE id=@attempt AND proposal_tools IS NULL",
+            new { attempt, tools, callsLength });
+
+    internal int Report(
+        string attempt,
+        long? cached,
+        long? reasoning,
+        long? total,
+        long? brief,
+        long? extended) =>
+        db.Execute(
+            """
+            UPDATE attempts SET reported=1,cached=@cached,reasoning=@reasoning,
+                cache_total=@total,cache_brief=@brief,cache_extended=@extended
+            WHERE id=@attempt AND state='reserved' AND reported=0
+            """,
+            new { attempt, cached, reasoning, total, brief, extended });
 }

@@ -316,9 +316,9 @@ internal sealed class FocusEpisodesMap(SqliteWriteContext db)
             UPDATE focus_pins SET archived=1,
                 objective=(SELECT objective FROM working_memory WHERE id=@id)
             WHERE focus=@id AND archived=0 AND event IN (
-                SELECT event FROM brain_inbox LEFT JOIN brain_decisions USING(run)
+                SELECT brain_inbox.event FROM brain_inbox LEFT JOIN brain_origins USING(run)
                 WHERE (state='running' OR
-                    (state='deferred' AND brain_decisions.run IS NOT NULL))
+                    (state='deferred' AND brain_origins.decision IS NOT NULL))
                     AND selected_run=run
             );
             DELETE FROM focus_pins WHERE focus=@id AND archived=0 AND event IN

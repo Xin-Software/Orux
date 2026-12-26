@@ -30,8 +30,8 @@ public interface IRunAdmission
     Run Cancel(string owner, string id);
 }
 
-/// <summary>Stores sessions, their chat history, and agent checkpoints.</summary>
-public interface ISessionStore
+/// <summary>Reads session state and agent checkpoints.</summary>
+public interface ISessionQueries
 {
     /// <summary>Indicates whether the run can use the given model alias.</summary>
     bool AllowsModel(string run, string alias);
@@ -45,6 +45,13 @@ public interface ISessionStore
     /// <summary>Gets a session owned by the caller.</summary>
     RunSession Session(string owner, string id);
 
+    /// <summary>Loads a checkpoint with the expected model binding.</summary>
+    string? Checkpoint(string run, string activity, string binding);
+}
+
+/// <summary>Creates sessions and stages checkpoints.</summary>
+public interface ISessionCommands
+{
     /// <summary>Creates a session for a workflow or a selected draft.</summary>
     RunSession CreateSession(
         string owner,
@@ -53,11 +60,13 @@ public interface ISessionStore
         string? workspaceId = null,
         string? environmentId = null);
 
-    /// <summary>Loads a checkpoint with the expected model binding.</summary>
-    string? Checkpoint(string run, string activity, string binding);
-
     /// <summary>Stages a checkpoint for the activity and its model binding.</summary>
     void StageCheckpoint(string run, string activity, string binding, string value);
+}
+
+/// <summary>Combines both contracts for callers that coordinate session operations.</summary>
+public interface ISessionStore : ISessionQueries, ISessionCommands
+{
 }
 
 /// <summary>A text or structured part of a prompt or model response.</summary>

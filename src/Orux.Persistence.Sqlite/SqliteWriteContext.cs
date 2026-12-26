@@ -7,7 +7,7 @@ internal sealed class SqliteWriteContext
 {
     private readonly SqliteConnection db;
 
-    internal SqliteWriteContext(SqliteConnection connection)
+    internal SqliteWriteContext(SqliteConnection connection, Orux.Core.Catalog? catalog = null)
     {
         db = connection;
         Brain = new(this);
@@ -22,7 +22,7 @@ internal sealed class SqliteWriteContext
         Memory = new(this);
         Promise = new(this);
         Relationship = new(this);
-        Session = new(this);
+        Session = new(this, catalog ?? new());
         Task = new(this);
         Usage = new(this);
         Workflow = new(this);

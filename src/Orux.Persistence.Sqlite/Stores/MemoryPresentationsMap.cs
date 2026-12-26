@@ -51,7 +51,7 @@ internal sealed class MemoryPresentationsMap(SqliteWriteContext db)
             JOIN documents d USING(id,revision) JOIN learned_documents l USING(id,revision)
             JOIN json_each(l.evidence) j JOIN focus_episodes e ON e.event=j.value
             JOIN brain_inbox b ON b.event=e.event JOIN runs r ON r.id=b.run
-            LEFT JOIN session_environments s ON s.session=r.session
+            LEFT JOIN sessions s ON s.id=r.session AND s.environment IS NOT NULL
             WHERE d.owner='local' AND d.personal=1 AND d.name=@procedureMemory AND
                 instr(e.event,' ')=0
                 AND coalesce(substr(s.environment,2),'none')=@profile

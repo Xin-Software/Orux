@@ -36,8 +36,8 @@ internal sealed class TaskEventsMap(SqliteWriteContext db)
                 JOIN brain_origins o ON o.event IN (@reviewPrefix||p.id,
                 @reconsiderPrefix||p.id) WHERE b.event IN events
                 UNION
-                SELECT r.run,'discovery' FROM discovery_items d JOIN discovery_runs r ON
-                r.item=d.id
+                SELECT r.run,'discovery' FROM discovery_items d JOIN brain_origins r ON
+                r.discovery_item=d.id
                 WHERE d.origin IN events OR d.id IN (
                     SELECT item FROM discovery_members WHERE event IN events)
             ), tree(run,layer) AS (

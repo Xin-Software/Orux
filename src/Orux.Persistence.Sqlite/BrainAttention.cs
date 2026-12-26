@@ -32,7 +32,7 @@ public sealed partial class RunStore
             INSERT OR IGNORE INTO attention_limits VALUES(1,0,1048576);
             CREATE TABLE IF NOT EXISTS dialogue_turns(
                 seq INTEGER PRIMARY KEY,event TEXT UNIQUE REFERENCES brain_inbox(event),
-                thread TEXT NOT NULL,route TEXT
+                thread TEXT NOT NULL,route TEXT,position INTEGER
             );
             CREATE INDEX IF NOT EXISTS dialogue_order ON dialogue_turns(thread,route,seq);
             CREATE TABLE IF NOT EXISTS dialogue_exclusions(event TEXT PRIMARY KEY);

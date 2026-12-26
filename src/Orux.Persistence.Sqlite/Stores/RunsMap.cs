@@ -141,7 +141,7 @@ internal sealed class RunsMap(SqliteWriteContext db)
     internal List<CheckoutTreeRow> CheckoutTree(string root) =>
         db.Query<CheckoutTreeRow>(
             """
-            SELECT id,state, id IN (SELECT run FROM quiet_runs) AS Quiet, id IN (SELECT run
+            SELECT id,state, quiet AS Quiet, id IN (SELECT run
                 FROM dispatching) AS Busy FROM runs WHERE id=@root OR id IN (SELECT child FROM
                 invocations WHERE root=@root)
             """,
@@ -164,7 +164,8 @@ internal sealed class RunsMap(SqliteWriteContext db)
                 c.holder IS NOT NULL AND c.holder<>q.root) AND (NOT @foreground OR id NOT IN
                 (SELECT i.child FROM invocations i JOIN invocations d ON d.child=i.root WHERE
                 d.root=d.child)) AND (@discovery IS NULL OR @discovery=EXISTS(SELECT 1 FROM
-                discovery_runs WHERE run=coalesce((SELECT root FROM invocations WHERE
+                brain_origins WHERE discovery_item IS NOT NULL AND run=coalesce((SELECT root
+                    FROM invocations WHERE
                 child=runs.id),runs.id))) AND (@allowStart OR state!='queued' OR id NOT IN
                 (SELECT root FROM operating_holds WHERE released IS NULL)) ORDER BY created
                 LIMIT 1
@@ -371,8 +372,9 @@ internal sealed class RunsMap(SqliteWriteContext db)
     internal List<ResolveEnvironmentRow> ResolveEnvironment(string id) =>
         db.Query<ResolveEnvironmentRow>(
             """
-            SELECT e.session,e.environment,e.revision FROM runs r JOIN session_environments e
-                ON r.session=e.session WHERE r.id=@id
+            SELECT e.id AS Session,e.environment,e.environment_revision AS Revision FROM runs r
+                JOIN sessions e
+                ON r.session=e.id AND e.environment IS NOT NULL WHERE r.id=@id
             """,
             new { id });
 
@@ -387,10 +389,9 @@ internal sealed class RunsMap(SqliteWriteContext db)
     internal List<SelectedWorkspaceRow> SelectedWorkspace(string id) =>
         db.Query<SelectedWorkspaceRow>(
             """
-            SELECT w.workspace,w.revision,c.holder,e.environment
-            FROM runs r JOIN session_workspaces w ON w.session=r.session
+            SELECT w.workspace,w.workspace_revision AS Revision,c.holder,w.environment
+            FROM runs r JOIN sessions w ON w.id=r.session AND w.workspace IS NOT NULL
             LEFT JOIN checkouts c ON c.resource='session/'||r.session
-            LEFT JOIN session_environments e ON e.session=r.session
             WHERE r.id=@id
             """,
             new { id });
@@ -420,12 +421,14 @@ internal sealed class RunsMap(SqliteWriteContext db)
         string prompt,
         string created,
         string? session,
-        string fingerprint) =>
+        string fingerprint,
+        string? policy) =>
         db.Execute(
             """
             INSERT INTO runs(id,owner,key,workflow,version,prompt,state,created,result,session,
-                updated,fingerprint) VALUES(@id,@owner,@inputKey,@workflow,@version,@prompt,
-                'queued',@created,NULL,@session,@created,@fingerprint)
+                updated,fingerprint,policy_revision) VALUES(@id,@owner,@inputKey,@workflow,
+                    @version,@prompt,
+                'queued',@created,NULL,@session,@created,@fingerprint,@policy)
             """,
             new
             {
@@ -438,6 +441,7 @@ internal sealed class RunsMap(SqliteWriteContext db)
                 created,
                 session,
                 fingerprint,
+                policy,
             });
 
     internal int UpdateAssignChildContext(string root, string session) =>
@@ -459,4 +463,94 @@ internal sealed class RunsMap(SqliteWriteContext db)
         db.Execute(
             "UPDATE runs SET record_revision=record_revision+1 WHERE id=@run",
             new { run });
+
+    internal string? GetRevisionByRun(string id) =>
+        db.Scalar<string>("SELECT policy_revision FROM runs WHERE id=@id", new { id });
+
+    internal int UpdateRecordEnvironments(string revision, string previous) =>
+        db.Execute(
+            """
+            UPDATE runs SET policy_revision=@revision WHERE policy_revision=@previous
+            AND state IN ('queued','running','resuming','suspended','cancelling',
+                'uncertain','interrupted')
+            """,
+            new { revision, previous });
+
+    internal string? GetReasonByRun(string id) =>
+        db.Scalar<string>("SELECT run_reason FROM runs WHERE id=@id", new { id });
+
+    internal string? CompletionReason(string id, string state) =>
+        db.Scalar<string>(
+            """
+            SELECT run_reason FROM runs WHERE id=@id AND run_reason IS NOT NULL
+            UNION ALL SELECT 'operating_allowance_exhausted' FROM operating_holds
+            WHERE root=@id AND released IS NULL AND @state='queued' LIMIT 1
+            """,
+            new { id, state });
+
+    internal void ReplaceReason(string run, string reason) =>
+        db.Execute("UPDATE runs SET run_reason=@reason WHERE id=@run", new { run, reason });
+
+    internal int TrySetReason(string run, string reason) =>
+        db.Execute(
+            "UPDATE runs SET run_reason=@reason WHERE id=@run AND run_reason IS NULL",
+            new { run, reason });
+
+    internal void ClearQuiet(string id) =>
+        db.Execute("UPDATE runs SET quiet=0 WHERE id=@id AND quiet=1", new { id });
+
+    internal void MarkQuiet(string id) =>
+        db.Execute("UPDATE runs SET quiet=1 WHERE id=@id AND quiet=0", new { id });
+
+    internal long ReadTreeActivityCharges(string ancestor) =>
+        db.Scalar<long>(
+            "SELECT coalesce(sum(activation_count),0) FROM runs WHERE id IN " +
+            "(SELECT child FROM run_lineage WHERE ancestor=@ancestor)",
+            new { ancestor });
+
+    internal void ChargeActivation(string id) =>
+        db.Execute(
+            "UPDATE runs SET activation_count=coalesce(activation_count,0)+1 WHERE id=@id",
+            new { id });
+
+    internal long? HasExternalFailures(string id) =>
+        db.Scalar<long?>("SELECT 1 FROM runs WHERE id=@id AND external_failed=1", new { id });
+
+    internal long? HasRemoteCancellations(string id) =>
+        db.Scalar<long?>("SELECT 1 FROM runs WHERE id=@id AND remote_cancelled=1", new { id });
+
+    internal void MarkExternalFailure(string id) =>
+        db.Execute("UPDATE runs SET external_failed=1 WHERE id=@id", new { id });
+
+    internal void MarkRemoteCancelled(string id) =>
+        db.Execute("UPDATE runs SET remote_cancelled=1 WHERE id=@id", new { id });
+
+    internal string? GetCheckpointByRun(string id) =>
+        db.Scalar<string>("SELECT remote_checkpoint FROM runs WHERE id=@id", new { id });
+
+    internal void SetRemoteCheckpoint(string id, string? checkpoint) =>
+        db.Execute(
+            "UPDATE runs SET remote_checkpoint=@checkpoint WHERE id=@id",
+            new { id, checkpoint });
+
+    internal sealed class PinnedLimits
+    {
+        internal int Calls { get; init; }
+        internal int Tools { get; init; }
+        internal int Activities { get; init; }
+    }
+
+    internal List<PinnedLimits> ExecutionPressure(string id) =>
+        db.Query<PinnedLimits>(
+            """
+            SELECT call_limit AS Calls,tool_limit AS Tools,activity_limit AS Activities
+            FROM runs WHERE id=@id AND call_limit IS NOT NULL
+            """,
+            new { id });
+
+    internal void PinExecutionLimits(string id, int calls, int tools, int activities) =>
+        db.Execute(
+            "UPDATE runs SET call_limit=@calls,tool_limit=@tools,activity_limit=@activities " +
+            "WHERE id=@id AND call_limit IS NULL",
+            new { id, calls, tools, activities });
 }

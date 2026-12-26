@@ -13,7 +13,7 @@ internal sealed partial class SqliteAccounting
         if (writer.Usage.OperatingAdmissions.HasRoot(root) != null)
             return true;
         string stimulus =
-            writer.Discovery.DiscoveryRuns.ReadAdmitOperating(root) as string ?? "run:" + root;
+            writer.Brain.BrainOrigins.ReadAdmitOperating(root) as string ?? "run:" + root;
         long period = Period();
         if (!Admitted(stimulus) && !ReadBalance(period).AllowsNewWork(policy))
             return false;

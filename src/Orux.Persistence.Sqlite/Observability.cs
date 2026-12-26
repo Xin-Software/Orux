@@ -62,6 +62,6 @@ public sealed partial class RunStore
     {
         if (TreeActivityCharges(run) >= Limits.Activities)
             throw new InvalidOperationException("activity_limit");
-        writer.Execution.ActivityCharges.InsertChargeActivation(run);
+        writer.Execution.Runs.ChargeActivation(run);
     }
 }

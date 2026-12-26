@@ -31,6 +31,59 @@ public sealed class StoreTests : IDisposable
         null,
         key));
 
+    /// <summary>Preserves session pins and omitted label fields.</summary>
+    [Fact]
+    public void SessionLabelPreservesPinsAndOmittedFields()
+    {
+        ISessionCommands commands = store;
+        ISessionQueries queries = store;
+        RunSession session = commands.CreateSession("owner", "echo", "orux-echo-v1");
+        string id = session.SessionId;
+        store.LabelSession("owner", id, "  Example  ", true);
+        Assert.Empty(queries.Sessions("owner"));
+        Assert.Throws<ApiError>(() => store.LabelSession("owner", id, "bad\nlabel", false));
+        RunSession archived = Assert.Single(store.Sessions("owner", true));
+        Assert.Equal("Example", archived.Title);
+        Assert.True(archived.Draft);
+        Assert.Equal(session.WorkflowVersion, archived.WorkflowVersion);
+        store.LabelSession("owner", id, null, false);
+        Assert.Equal("Example", queries.Session("owner", id).Title);
+        Assert.Throws<ApiError>(() => queries.Session("other", id));
+    }
+
+    /// <summary>Checks that a refused upgrade leaves the ledger at the original version.</summary>
+    [Fact]
+    public void IncompleteLedgerRollsBackUpgrade()
+    {
+        string path = Path.Combine(dir.FullName, "partial.db");
+        using var db = new SqliteConnection($"Data Source={path};Pooling=False");
+        db.Open();
+        using SqliteCommand command = db.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE sessions(id TEXT PRIMARY KEY);
+            CREATE TABLE attempts(id TEXT PRIMARY KEY);
+            CREATE TABLE section_reports(attempt TEXT);
+            CREATE TABLE prompt_changes(attempt TEXT);
+            CREATE TABLE cache_writes(attempt TEXT);
+            CREATE TABLE usage_detail(attempt TEXT);
+            CREATE TABLE brain_origins(run TEXT PRIMARY KEY,event TEXT);
+            CREATE TABLE brain_decisions(run TEXT PRIMARY KEY,decision TEXT);
+            CREATE TABLE discovery_runs(run TEXT PRIMARY KEY,item TEXT);
+            INSERT INTO brain_origins VALUES('run','event');
+            INSERT INTO brain_decisions VALUES('run','pending');
+            PRAGMA user_version=12;
+            """;
+        command.ExecuteNonQuery();
+        // The missing local_calls table causes a failure after the first two drops.
+        Assert.Throws<SqliteException>(() => new RunStore(path));
+        command.CommandText = "SELECT decision FROM brain_decisions WHERE run='run'";
+        Assert.Equal("pending", command.ExecuteScalar());
+        command.CommandText = "PRAGMA user_version";
+        Assert.Equal(12L, command.ExecuteScalar());
+        command.CommandText = "SELECT count(*) FROM pragma_table_info('brain_origins')";
+        Assert.Equal(2L, command.ExecuteScalar());
+    }
+
     /// <summary>Requires a table mapping for each application table in a fresh ledger.</summary>
     [Fact]
     public void StoresCoverTheLedgerSchema()

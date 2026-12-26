@@ -9,8 +9,6 @@ public sealed partial class RunStore
     {
         writer.Execute(
             """
-            CREATE TABLE IF NOT EXISTS draft_sessions(session TEXT PRIMARY KEY REFERENCES
-                sessions(id),version TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS workflow_clock(tick INTEGER PRIMARY KEY AUTOINCREMENT);
             CREATE TABLE IF NOT EXISTS workflow_drafts(id TEXT PRIMARY KEY,revision INTEGER NOT
             NULL,basis TEXT,design TEXT NOT NULL);

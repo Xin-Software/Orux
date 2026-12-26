@@ -13,8 +13,8 @@ internal sealed class ExternalMap(SqliteWriteContext db)
     internal List<ExternalStatusRow> ExternalStatus(string run) =>
         db.Query<ExternalStatusRow>(
             """
-            SELECT remote,revision,polls,checkpoint FROM external LEFT JOIN remote_checkpoints
-                USING(run) WHERE run=@run
+            SELECT remote,revision,polls,remote_checkpoint AS Checkpoint
+            FROM external JOIN runs ON runs.id=external.run WHERE run=@run
             """,
             new { run });
 

@@ -30,7 +30,7 @@ public sealed partial class RunStore
     private readonly Lock wakeLock = new();
     private bool disposed;
     private readonly SemaphoreSlim wake = new(0, 8);
-    private const int SupportedSchema = 12;
+    private const int SupportedSchema = 13;
 
     /// <summary>Gets the catalog of workflow resources.</summary>
     public Catalog Catalog { get; }
@@ -62,7 +62,7 @@ public sealed partial class RunStore
         // A native cancellation turn must not decide uncertainty while a live
         // operation is still closing pipes and recording its settlement.
         db.CreateFunction<string, bool>("orux_active_operation", Active.HasOperation);
-        writer = new(db);
+        writer = new(db, Catalog);
         checkouts = new(writer);
         accounting = new(
             writer,
@@ -77,6 +77,8 @@ public sealed partial class RunStore
         try
         {
             schema = CheckSchema(db, Catalog.Access.Owner);
+            if (schema is 11 or 12)
+                UpgradeAggregates(schema);
         }
         catch
         {
@@ -92,14 +94,30 @@ public sealed partial class RunStore
               prompt TEXT NOT NULL, state TEXT NOT NULL,
               created TEXT NOT NULL, result TEXT, session TEXT REFERENCES sessions(id),updated TEXT
               NOT NULL,checkpoint_at TEXT,record_revision INTEGER NOT NULL DEFAULT 0,
-              UNIQUE(owner,key));
+            policy_revision TEXT,
+            run_reason TEXT,
+            activation_count INTEGER,
+            quiet INTEGER NOT NULL DEFAULT 0,
+            external_failed INTEGER NOT NULL DEFAULT 0,
+            remote_cancelled INTEGER NOT NULL DEFAULT 0,
+            remote_checkpoint TEXT,
+            call_limit INTEGER,
+            tool_limit INTEGER,
+            activity_limit INTEGER,
+            UNIQUE(owner,key));
             CREATE INDEX ready ON runs(state,created);
-            CREATE TABLE activity_charges(run TEXT PRIMARY KEY REFERENCES runs(id),activations
-            INTEGER NOT NULL);
             CREATE TABLE mutation_receipts(run TEXT REFERENCES runs(id),visit TEXT,variable TEXT NOT
             NULL,value TEXT NOT NULL,PRIMARY KEY(run,visit));
             CREATE TABLE sessions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,workflow TEXT NOT
-                    NULL,revision INTEGER NOT NULL DEFAULT 0);
+                    NULL,revision INTEGER NOT NULL DEFAULT 0,
+            title TEXT,
+            archived INTEGER,
+            workspace TEXT,
+            workspace_revision TEXT,
+            environment TEXT,
+            environment_revision TEXT,
+            draft_version TEXT,
+            is_brain INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE preferences(owner TEXT PRIMARY KEY,workflow TEXT);
             PRAGMA user_version={SupportedSchema};
             """));
@@ -121,14 +139,8 @@ public sealed partial class RunStore
             "CREATE TABLE IF NOT EXISTS local_intents(run TEXT PRIMARY KEY REFERENCES runs(id),"
                 + "done INTEGER NOT NULL)");
         writer.Execute(
-            "CREATE TABLE IF NOT EXISTS external_failures(" +
-            "run TEXT PRIMARY KEY REFERENCES runs(id))");
-        writer.Execute(
             "CREATE TABLE IF NOT EXISTS annotations(run TEXT REFERENCES runs(id),seq INTEGER,actor "
                 + "TEXT NOT NULL,note TEXT NOT NULL,PRIMARY KEY(run,seq))");
-        writer.Execute(
-            "CREATE TABLE IF NOT EXISTS policies(run TEXT PRIMARY KEY REFERENCES runs(id), "
-                + "revision TEXT NOT NULL)");
         writer.Execute(
             "CREATE TABLE IF NOT EXISTS provider_snapshots("
                 + "run TEXT PRIMARY KEY REFERENCES runs(id))");
@@ -138,17 +150,11 @@ public sealed partial class RunStore
                 + "provider TEXT NOT NULL,revision TEXT NOT NULL,PRIMARY KEY(run,provider))");
         writer.Execute("CREATE TEMP TABLE dispatching(run TEXT PRIMARY KEY)");
         writer.Execute(
-            "CREATE TABLE IF NOT EXISTS reasons(run TEXT PRIMARY KEY REFERENCES runs(id),reason "
-                + "TEXT NOT NULL)");
-        writer.Execute(
-            "CREATE TABLE IF NOT EXISTS remote_checkpoints(run TEXT PRIMARY KEY REFERENCES "
-                + "runs(id),checkpoint TEXT)");
-        writer.Execute(
             "CREATE TABLE IF NOT EXISTS local_calls(id TEXT PRIMARY KEY,run TEXT REFERENCES "
                 + "runs(id),intent INTEGER NOT NULL,done INTEGER NOT NULL,visit TEXT,tool TEXT,"
                 + "started TEXT NOT NULL,settled TEXT,status TEXT NOT NULL,result TEXT,"
                 + "evidence_availability TEXT NOT NULL DEFAULT 'unavailable',model_attempt TEXT "
-                + "REFERENCES attempts(id))");
+                + "REFERENCES attempts(id),command_digest TEXT)");
         writer.Execute(
             "CREATE TABLE IF NOT EXISTS metrics(run TEXT REFERENCES runs(id),name TEXT NOT NULL,"
                 + "value REAL NOT NULL,seq INTEGER NOT NULL,PRIMARY KEY(run,seq))");
@@ -157,21 +163,12 @@ public sealed partial class RunStore
                 + "NOT NULL,checkpoint TEXT NOT NULL,digest TEXT NOT NULL,operation TEXT NOT NULL,"
                 + "outcome TEXT NOT NULL,PRIMARY KEY(run,key),UNIQUE(run,checkpoint))");
         writer.Execute(
-            "CREATE TABLE IF NOT EXISTS remote_cancellations(run TEXT PRIMARY KEY REFERENCES "
-                + "runs(id))");
-        writer.Execute(
             "CREATE TABLE IF NOT EXISTS session_providers(session TEXT REFERENCES sessions(id),"
                 + "provider TEXT,revision TEXT NOT NULL,PRIMARY KEY(session,provider))");
         writer.Execute("CREATE INDEX IF NOT EXISTS runs_session_owner ON runs(session,owner)");
         writer.Execute(
-            "CREATE TABLE IF NOT EXISTS session_labels(session TEXT PRIMARY KEY REFERENCES "
-                + "sessions(id), title TEXT, archived INTEGER NOT NULL DEFAULT 0)");
-        writer.Execute(
             "CREATE TABLE IF NOT EXISTS resource_scopes(run TEXT REFERENCES runs(id),block TEXT,"
                 + "grants TEXT NOT NULL,PRIMARY KEY(run,block))");
-        writer.Execute(
-            "CREATE TABLE IF NOT EXISTS session_workspaces(session TEXT PRIMARY KEY REFERENCES "
-                + "sessions(id),workspace TEXT NOT NULL,revision TEXT NOT NULL)");
         writer.Execute(
             "CREATE TABLE IF NOT EXISTS workspace_usage(workspace TEXT PRIMARY KEY,files INTEGER "
                 + "NOT NULL,bytes INTEGER NOT NULL)");
@@ -197,7 +194,8 @@ public sealed partial class RunStore
         InitializeReferences();
         InitializeMemoryGraph();
         InitializeWorkflows();
-        InitializeEvidencePayloads(schema);
+        if (schema is 0 or SupportedSchema)
+            InitializeEvidencePayloads(schema);
         accounting.InitializeUsage();
         InitializeCheckouts();
         InitializeCheckpoints();
@@ -214,7 +212,7 @@ public sealed partial class RunStore
         int schema = connection.ExecuteScalar<int>("PRAGMA user_version");
         if (schema > SupportedSchema)
             throw new InvalidDataException("Unsupported application database version");
-        if (schema is not (0 or 11 or SupportedSchema))
+        if (schema is not (0 or 11 or 12 or SupportedSchema))
             throw new InvalidDataException(
                 "Obsolete database. Reset Orux state by selecting a fresh ORUX_STATE directory.");
         if (schema != 0 && owner != null)

@@ -46,7 +46,7 @@ public sealed partial class RunStore
             string call = AdmitLocalCall(run, BuiltInTools.Shell);
             writer.Promise.ForecastIntentions.UpdateBeginCommand(call, digest);
             if (Limits.Weekly != null)
-                writer.Usage.CommandDigests.InsertBeginCommand(call, digest);
+                writer.Dispatch.LocalCalls.InsertBeginCommand(call, digest);
             return call;
         });
 

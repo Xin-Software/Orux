@@ -8,7 +8,7 @@ internal sealed class SessionCheckouts(SqliteWriteContext writer)
     internal void Request(string root, string session)
     {
         foreach (
-            string key in writer.Session.SessionWorkspaces.Request(session)
+            string key in writer.Session.Sessions.Request(session)
         )
         {
             writer.Session.Checkouts.InsertRequest(key);

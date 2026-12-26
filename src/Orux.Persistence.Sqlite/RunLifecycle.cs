@@ -17,7 +17,7 @@ public sealed partial class RunStore
                 return false;
             if (!HasProviderSnapshot(run.RunId))
                 return false;
-            return writer.Execution.Policies.GetRevisionByRun(run.RunId) as string ==
+            return writer.Execution.Runs.GetRevisionByRun(run.RunId) as string ==
                 Catalog.RunPolicyRevision
                     && ProviderSnapshotCurrent(run.RunId);
         }
@@ -65,7 +65,8 @@ public sealed partial class RunStore
             input.Prompt,
             Now(),
             input.SessionId,
-            input.Fingerprint);
+            input.Fingerprint,
+            Catalog.RunPolicyRevision);
         if (input.GrantId != null)
             BindGrant(input, id);
         if (input.BrainEvent != null)
@@ -92,7 +93,6 @@ public sealed partial class RunStore
         if (Catalog.Access.For(owner) is { } grants)
             SaveScope(id, "", grants);
         SaveProviderSnapshot(id, owner);
-        writer.Execution.Policies.InsertRun(id, Catalog.RunPolicyRevision);
         writer.Changed(id);
         writer.AfterCommit(Wake);
         return Get(owner, id);
@@ -109,7 +109,7 @@ public sealed partial class RunStore
             return run with
             {
                 Checkout = checkouts.Status(id),
-                Reason = writer.Execution.Reasons.ReadGet(id, run.State) as string,
+                Reason = writer.Execution.Runs.CompletionReason(id, run.State),
             };
         }
     }
@@ -214,7 +214,7 @@ public sealed partial class RunStore
                                     .Select(r => (Id: r.Id, State: r.State)).ToList()
             )
         {
-            writer.Execution.Reasons.InsertCompleteRun(run.Id);
+            writer.Execution.RecordTimeout(run.Id);
             CloseInteraction(run.Id, "expired");
             Change(run.Id, run.State == "queued" ? "failed" : "cancelling");
             writer.AfterCommit(() => Active.Signal(run.Id));
@@ -414,7 +414,7 @@ public sealed partial class RunStore
     private void CheckEnvironmentRevision(string owner, string environment, string session)
     {
         string? revision =
-            writer.Session.SessionEnvironments.GetRevisionBySession(session) as string;
+            writer.Session.Sessions.GetRevisionBySession(session) as string;
         if (environment is ":host" or ":sandbox"
             && RequireProfile(environment[1..]).Revision == revision)
             return;
@@ -436,7 +436,7 @@ public sealed partial class RunStore
         )
             throw new ApiError(409, "delegated_session_requires_parent");
         if (input.BrainEvent == null
-            && writer.Brain.BrainSessions.HasSession(input.SessionId) != null)
+            && writer.Session.Sessions.HasSession(input.SessionId) != null)
             throw new ApiError(403, "protected_brain_session");
         RunSession session = Session(owner, input.SessionId);
         if (session.EnvironmentId is { } environment)
@@ -477,13 +477,13 @@ public sealed partial class RunStore
     {
         if (!ValidOutput(run.RunId, result?.GetRawText()))
         {
-            writer.Execution.Reasons.InsertCompleteRunRun(run.RunId);
+            writer.Execution.RecordInvalidOutput(run.RunId);
             return ("failed", null);
         }
         if (RemainingAge(run) <= TimeSpan.Zero)
         {
             string state = Ambiguous(run.RunId) ? "uncertain" : "failed";
-            writer.Execution.Reasons.InsertCompleteRun(run.RunId);
+            writer.Execution.RecordTimeout(run.RunId);
             return (state, null);
         }
         if (writer.Execution.Runs.GetSessionById(run.RunId) is string)

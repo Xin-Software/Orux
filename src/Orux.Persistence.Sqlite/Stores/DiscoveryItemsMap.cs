@@ -106,9 +106,9 @@ internal sealed class DiscoveryItemsMap(SqliteWriteContext db)
         int blockSize) =>
         db.Query<DiscoveryBlockRow>(
             """
-            SELECT p.thread,p.route,p.position FROM discovery_items i
-            JOIN dialogue_turns d ON d.event=i.origin JOIN dialogue_positions p USING(seq)
-            WHERE i.run=@runId AND i.state='running' AND p.position % @blockSize=0
+            SELECT d.thread,d.route,d.position FROM discovery_items i
+            JOIN dialogue_turns d ON d.event=i.origin
+            WHERE i.run=@runId AND i.state='running' AND d.position % @blockSize=0
             """,
             new { runId, blockSize });
 
@@ -155,7 +155,8 @@ internal sealed class DiscoveryItemsMap(SqliteWriteContext db)
             SELECT id,coalesce(json_extract(interest,'$.topic'),subject,reason) AS topic,rowid
             FROM discovery_items WHERE state='done' AND attempts>0 ORDER BY rowid DESC LIMIT 3
             ), tree(item,run) AS (
-                SELECT item,run FROM discovery_runs WHERE item IN (SELECT id FROM recent)
+                SELECT discovery_item AS item,run FROM brain_origins
+                WHERE discovery_item IN (SELECT id FROM recent)
                 UNION SELECT item,child FROM tree JOIN invocations ON parent=tree.run
             )
             SELECT substr(topic,1,80) AS Topic, coalesce(sum(input+output),0) AS Tokens,
@@ -298,7 +299,7 @@ internal sealed class DiscoveryItemsMap(SqliteWriteContext db)
             """
             SELECT substr(e.environment,2) FROM discovery_items i
             JOIN brain_inbox b ON b.event=i.origin JOIN runs r ON r.id=b.run
-            JOIN session_environments e ON e.session=r.session WHERE i.run=@run
+            JOIN sessions e ON e.id=r.session AND e.environment IS NOT NULL WHERE i.run=@run
             """,
             new { run });
 
