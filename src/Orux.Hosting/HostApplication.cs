@@ -4,7 +4,6 @@ using Microsoft.Data.Sqlite;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -387,7 +386,7 @@ file static class HostPolicy
     }
 }
 
-file static class HostTelemetry
+internal static class HostTelemetry
 {
     internal static void Configure(WebApplicationBuilder builder, IConfiguration config)
     {
@@ -399,28 +398,23 @@ file static class HostTelemetry
                 k.Limits.MaxConcurrentConnections = 64;
                 k.Limits.MaxConcurrentUpgradedConnections = 32;
             });
-        OpenTelemetryBuilder telemetry = builder
-            .Services.AddOpenTelemetry()
-            .ConfigureResource(r => r.AddService("orux"));
-        bool export = config["OTEL_EXPORTER_OTLP_ENDPOINT"] != null;
-        telemetry.WithTracing(
-            t =>
-            {
-                t.AddSource(Observability.Name);
-                if (export)
-                    t.AddOtlpExporter(
-                        o =>
-                            o.Endpoint = new Uri(config["OTEL_EXPORTER_OTLP_ENDPOINT"]!));
-            });
-        telemetry.WithMetrics(
-            m =>
-            {
-                m.AddMeter(Observability.Name);
-                if (export)
-                    m.AddOtlpExporter(
-                        o =>
-                            o.Endpoint = new Uri(config["OTEL_EXPORTER_OTLP_ENDPOINT"]!));
-            });
+        Register(
+            builder.Services,
+            config["OTEL_EXPORTER_OTLP_ENDPOINT"],
+            Environment.GetEnvironmentVariable("OTEL_SDK_DISABLED") ?? config["OTEL_SDK_DISABLED"]);
+    }
+
+    internal static void Register(IServiceCollection services, string? endpoint, string? disabled)
+    {
+        if (string.IsNullOrWhiteSpace(endpoint) || bool.TryParse(disabled, out bool off) && off)
+            return;
+        var receiver = new Uri(endpoint);
+        services.AddOpenTelemetry()
+            .ConfigureResource(r => r.AddService("orux"))
+            .WithTracing(t => t.AddSource(Observability.Name)
+                .AddOtlpExporter(options => options.Endpoint = receiver))
+            .WithMetrics(m => m.AddMeter(Observability.Name)
+                .AddOtlpExporter(options => options.Endpoint = receiver));
     }
 }
 

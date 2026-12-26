@@ -1,4 +1,4 @@
-"""Restart Host at the first compacted request with an open publication review."""
+"""Restart Orux at the first compacted request with an open publication review."""
 from contextlib import closing
 import json
 import os
@@ -14,12 +14,13 @@ from commitments import send
 from workflow_invocation import host, state_directory
 
 
-def exercise(root):
+def exercise(root, profile="host"):
     work = root / "work"
     work.mkdir()
     dbpath = state_directory(root) / "orux.db"
     started, resume = Event(), Event()
     views, results = {}, {}
+    publications = []
 
     def chat(request):
         messages = request["messages"]
@@ -29,6 +30,8 @@ def exercise(root):
         if messages[-1]["role"] == "tool":
             if event in ("note", "stale", "race", "correct"):
                 results[event] = json.loads(json.loads(messages[-1]["content"])["value"])
+        elif event == "publish" and profile == "none":
+            publications.append(event)
         elif event == "publish":
             return call("shell", command="printf 'published\\n' >> effects")
         elif event == "learn":
@@ -47,7 +50,15 @@ def exercise(root):
                         checkpoint="Review cobalt" if event == "correct" else "Review amber")
         return dict(role="assistant", content="Recorded")
 
+    def assert_once():
+        if profile == "none":
+            assert publications == ["publish"]
+        else:
+            assert (work / "effects").read_text().splitlines() == ["published"]
+
     def service(config):
+        if profile == "none":
+            return host(root, True, configuration=config)
         return host(root, True, configuration=dict(config, Brain__HostDirectory=str(work),
                     Brain__HostAccount=pwd.getpwuid(os.getuid()).pw_name))
 
@@ -59,7 +70,7 @@ def exercise(root):
         try:
             with service(config) as api:
                 api("brain/setup", identity="Engineer", instructions="Review releases.", model="check",
-                    profile="host", historyLimit=2)
+                    profile=profile, historyLimit=2)
                 version = api("brain/status")["version"]
                 first = send(api, "publish", "Publish once.")
                 api("brain/promise", id="publish", promise=dict(objective="Review deployment",
@@ -77,7 +88,7 @@ def exercise(root):
         finally:
             resume.set()
 
-        # The simulator has no cache. Restart Host with the same pinned profile.
+        # The simulator has no cache. Restart Orux with the same pinned profile.
         with service(config) as api:
             stopped = wait(api, "original", "interrupt", "uncertain")
             assert not api("brain/status")["enabled"]
@@ -85,7 +96,7 @@ def exercise(root):
             run = stopped["runId"]
             session = api("run/get", runId=run)["sessionId"]
             assert api("session/get", sessionId=session)["blockingRunId"] == run
-            assert (work / "effects").read_text().splitlines() == ["published"]
+            assert_once()
             assert receipts() == saved
             api("session/continue", sessionId=session, runId=run)
             restored = api("brain/restore", target="current")
@@ -116,7 +127,7 @@ def exercise(root):
             assert api("brain/promises", id="publish")[0]["state"] == "open"
             assert send(api, "publish", "Publish once.")["runId"] == first["runId"]
             assert send(api, "learn", "Remember the review policy.")["eventId"] == "learn"
-            assert (work / "effects").read_text().splitlines() == ["published"]
+            assert_once()
             assert receipts() == saved
             with closing(sqlite3.connect(dbpath)) as db:
                 assert db.execute("SELECT count(*) FROM work_drafts").fetchone() == (0,)
@@ -124,9 +135,11 @@ def exercise(root):
                 assert events[:6] == ["publish", "learn", "note", "other0", "other1", "other2"]
                 assert len(events) == 11, events
                 assert events[-5:] == ["correct", "stale", "check", "race", "final"], events
-    print("Compacted Host restart, stale checkpoint, obligation and receipts passed")
+    print(f"Compacted {profile} restart, stale checkpoint, obligation and receipts passed")
 
 
 if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        exercise(Path(folder), "none")
     with tempfile.TemporaryDirectory() as folder:
         exercise(Path(folder))

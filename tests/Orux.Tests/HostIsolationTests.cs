@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Data.Sqlite;
 using Orux.Core;
 using Orux.Hosting;
@@ -12,6 +13,22 @@ namespace Orux.Tests;
 /// <summary>Verifies host isolation and safe handling of existing state.</summary>
 public sealed class HostIsolationTests
 {
+    /// <summary>Requires explicit configuration before the host registers telemetry.</summary>
+    [Theory]
+    [InlineData(null, null, false)]
+    [InlineData(" ", "false", false)]
+    [InlineData("invalid endpoint", "TRUE", false)]
+    [InlineData("http://127.0.0.1:4317", null, true)]
+    public void TelemetryRequiresEndpoint(string? endpoint, string? disabled, bool enabled)
+    {
+        var services = new ServiceCollection();
+        HostTelemetry.Register(services, endpoint, disabled);
+        if (enabled)
+            Assert.NotEmpty(services);
+        else
+            Assert.Empty(services);
+    }
+
     /// <summary>Checks that the host fails closed before it creates storage.</summary>
     [Theory]
     [InlineData(null)]

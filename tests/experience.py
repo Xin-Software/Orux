@@ -148,7 +148,12 @@ def opposing_results(state):
             return "{}"
         if turn.get("stage") == "reflection":
             observed.extend(turn["comparison"]["experiences"])
-            return "No change"
+            page = turn["context"]
+            events = [entry["eventId"] for entry in page["turns"]]
+            if turn.get("current"):
+                events.append(turn["current"]["eventId"])
+            return json.dumps(dict(contextId=page["id"], expectedRevision=page["revision"],
+                                   events=events, level="condensed", summary="No change", learning=[]))
         if turn["eventId"] == "compare":
             return json.dumps(dict(disposition="handled", reply="Compared", reflect="build",
                                    compare="Build"))

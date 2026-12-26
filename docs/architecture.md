@@ -88,6 +88,13 @@ A session holds interaction state independently of workflows. A run pins one pub
 
 A single writer coordinates admission, invocations, resource use, session changes and checkpoints. Each run retains the exact workflow revision it started with. If a checkpoint still contains a consumed child delivery, Orux marks the parent uncertain and preserves the child result for inspection.
 
+### Telemetry
+
+Orux leaves OpenTelemetry tracing and metrics off by default.
+Set `telemetry.endpoint` or `OTEL_EXPORTER_OTLP_ENDPOINT` to enable OTLP export.
+Set `OTEL_SDK_DISABLED=true` before startup to disable it even with a configured receiver.
+Local workflow evidence, usage accounting and recovery records remain available.
+
 ### SQLite stores and mappings
 
 The persistence project uses Dapper over Microsoft.Data.Sqlite. Each aggregate store owns a set of table maps.
