@@ -8,17 +8,11 @@ public sealed partial class RunStore
     public void ObserveCheckpoint(string run, string? checkpoint) => writer.Write(
         () =>
         {
-            string? prior = writer.Scalar(
-                "SELECT checkpoint FROM remote_checkpoints WHERE run=$0",
-                run) as string;
+            string? prior = writer.Dispatch.RemoteCheckpoints.GetCheckpointByRun(run) as string;
             if (prior == checkpoint)
                 return 0;
 
-            writer.Exec(
-                "INSERT INTO remote_checkpoints VALUES($0,$1) " +
-                "ON CONFLICT(run) DO UPDATE SET checkpoint=excluded.checkpoint",
-                run,
-                checkpoint);
+            writer.Dispatch.RemoteCheckpoints.InsertObserveCheckpoint(run, checkpoint);
             writer.Changed(run);
             return 0;
         });
@@ -29,18 +23,14 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             Get(owner, run);
-            return writer.Rows<object>(
-                "SELECT remote,revision,polls,checkpoint FROM external " +
-                "LEFT JOIN remote_checkpoints USING(run) WHERE run=$0",
-                r => new
-                {
-                    externalId = r.IsDBNull(0) ? null : r.GetString(0),
-                    contractRevision = r.GetString(1),
-                    polls = r.GetInt32(2),
-                    humanOnlyCheckpoint = r.IsDBNull(3) ? null : r.GetString(3),
-                    historyComplete = false
-                },
-                run).SingleOrDefault() ?? throw new ApiError(404, "unknown_external_operation");
+            return writer.Dispatch.External.ExternalStatus(run).Select(r => (object)new
+            {
+                externalId = r.Remote,
+                contractRevision = r.Revision,
+                polls = r.Polls,
+                humanOnlyCheckpoint = r.Checkpoint,
+                historyComplete = false
+            }).SingleOrDefault() ?? throw new ApiError(404, "unknown_external_operation");
         }
     }
 
@@ -49,13 +39,7 @@ public sealed partial class RunStore
         () =>
         {
             string key = Guid.NewGuid().ToString("N");
-            if (writer.Exec(
-                "INSERT OR IGNORE INTO external(run,key,revision,polls,due) " +
-                "SELECT id,$1,$2,0,$3 FROM runs WHERE id=$0 AND state='running'",
-                run,
-                key,
-                revision,
-                Now()) != 1)
+            if (writer.Dispatch.External.InsertCreateExternalIntent(run, key, revision, Now()) != 1)
                 throw new InvalidOperationException("ambiguous_external_create");
 
             writer.Changed(run);
@@ -66,14 +50,14 @@ public sealed partial class RunStore
     public bool HasExternalIntent(string run)
     {
         lock (writer.Sync)
-            return writer.Scalar("SELECT key FROM external WHERE run=$0", run) != null;
+            return writer.Dispatch.External.GetKeyByRun(run) != null;
     }
 
     /// <summary>Records the external operation identifier returned on acceptance.</summary>
     public void ExternalAccepted(string run, string id) => writer.Write(
         () =>
         {
-            writer.Exec("UPDATE external SET remote=$1 WHERE run=$0", run, id);
+            writer.Dispatch.External.UpdateExternalAccepted(run, id);
             writer.Changed(run);
             return 0;
         });
@@ -83,17 +67,13 @@ public sealed partial class RunStore
         writer.Write<(Run, string, string)?>(
             () =>
             {
-                (Run Run, string Id, string Revision, int Polls) work = writer.Rows(
-                    $"SELECT {Columns},remote AS externalId,x.revision AS externalRevision," +
-                    "polls AS externalPolls FROM runs JOIN external x ON x.run=runs.id " +
-                    "WHERE state='suspended' AND due<=$0 ORDER BY due LIMIT 1",
-                    r => (
+                (Run Run, string Id, string Revision, int Polls) work =
+                    writer.Execution.Runs.DueExternal(Now()).Select(r => (
                         Run: ReadRun(r),
-                        Id: r.GetString(r.GetOrdinal("externalId")),
-                        Revision: r.GetString(r.GetOrdinal("externalRevision")),
-                        Polls: r.GetInt32(r.GetOrdinal("externalPolls"))
-                    ),
-                    Now()).SingleOrDefault();
+                        Id: r.ExternalId,
+                        Revision: r.ExternalRevision,
+                        Polls: r.ExternalPolls
+    )).SingleOrDefault();
 
                 if (work.Run == null)
                     return null;
@@ -107,8 +87,7 @@ public sealed partial class RunStore
                 }
 
                 double delay = Math.Min(30, 1 + work.Polls) + Random.Shared.NextDouble();
-                writer.Exec(
-                    "UPDATE external SET polls=polls+1,due=$1 WHERE run=$0",
+                writer.Dispatch.External.UpdateDueExternal(
                     work.Run.RunId,
                     DateTimeOffset.UtcNow.AddSeconds(delay).ToString("O"));
                 return (work.Run, work.Id, work.Revision);
@@ -118,10 +97,10 @@ public sealed partial class RunStore
     public void ExternalCancelled(string run) => writer.Write(
         () =>
         {
-            if (writer.Scalar("SELECT state FROM runs WHERE id=$0", run) as string != "suspended")
+            if (writer.Execution.Runs.GetStateById(run) as string != "suspended")
                 return 0;
 
-            writer.Exec("INSERT OR IGNORE INTO remote_cancellations VALUES($0)", run);
+            writer.Dispatch.RemoteCancellations.InsertExternalCancelled(run);
             writer.Changed(run);
             Change(run, "cancelling");
             return 0;
@@ -135,7 +114,7 @@ public sealed partial class RunStore
             if (KnownRemoteFailure(run))
                 return "failed";
 
-            if (writer.Scalar("SELECT run FROM remote_cancellations WHERE run=$0", run) != null)
+            if (writer.Dispatch.RemoteCancellations.GetRunByRun(run) != null)
                 return "cancelled";
 
             return Ambiguous(run) ? "uncertain" : "cancelled";
@@ -146,10 +125,10 @@ public sealed partial class RunStore
     public void ExternalFailed(string run) => writer.Write(
         () =>
         {
-            if (writer.Scalar("SELECT state FROM runs WHERE id=$0", run) as string != "suspended")
+            if (writer.Execution.Runs.GetStateById(run) as string != "suspended")
                 return 0;
 
-            writer.Exec("INSERT OR IGNORE INTO external_failures VALUES($0)", run);
+            writer.Dispatch.ExternalFailures.InsertExternalFailed(run);
             Change(run, "cancelling");
             return 0;
         });
@@ -158,17 +137,17 @@ public sealed partial class RunStore
     public bool KnownRemoteFailure(string run)
     {
         lock (writer.Sync)
-            return writer.Scalar("SELECT run FROM external_failures WHERE run=$0", run) != null;
+            return writer.Dispatch.ExternalFailures.GetRunByRun(run) != null;
     }
 
     /// <summary>Persists a delegated result and marks a suspended run ready to resume.</summary>
     public void ExternalReady(string run, string value) => writer.Write(
         () =>
         {
-            if (writer.Scalar("SELECT state FROM runs WHERE id=$0", run) as string != "suspended")
+            if (writer.Execution.Runs.GetStateById(run) as string != "suspended")
                 return 0;
 
-            writer.Exec("UPDATE external SET value=$1 WHERE run=$0", run, value);
+            writer.Dispatch.External.UpdateExternalReady(run, value);
             Change(run, "resuming");
             return 0;
         });
@@ -177,14 +156,14 @@ public sealed partial class RunStore
     public bool HasDelegatedResult(string run)
     {
         lock (writer.Sync)
-            return writer.Scalar("SELECT value FROM external WHERE run=$0", run) is string;
+            return writer.Dispatch.External.GetValueByRun(run) is string;
     }
 
     /// <summary>Reads the persisted delegated result for the run.</summary>
     public string DelegatedResult(string run)
     {
         lock (writer.Sync)
-            return writer.Scalar("SELECT value FROM external WHERE run=$0", run) as string
+            return writer.Dispatch.External.GetValueByRun(run) as string
                 ?? throw new InvalidOperationException("missing_external_result");
     }
 }

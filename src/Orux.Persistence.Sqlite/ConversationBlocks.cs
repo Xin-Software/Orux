@@ -5,9 +5,8 @@ namespace Orux.Persistence.Sqlite;
 internal sealed partial class SqliteConversation(SqliteWriteContext writer, Catalog catalog)
 {
     // Only an explicit route partitions dialogue. The current subject can change mid-turn.
-    internal string? Route(string eventId) => writer.Scalar(
-        "SELECT focus FROM focus_pins WHERE event=$0 AND routed=1",
-        eventId) as string;
+    internal string? Route(string eventId) =>
+        writer.Conversation.FocusPins.ReadRoute(eventId) as string;
     // Positions are immutable within a conversation and route. Never duplicate source text.
     internal void Initialize() => writer.Write(
         () =>
@@ -15,7 +14,7 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
             if (writer.Scalar(
                 "SELECT 1 FROM sqlite_master WHERE name='dialogue_positions'") != null)
                 return false;
-            writer.Exec(
+            writer.Execute(
                 """
                 CREATE TABLE dialogue_positions(
                     seq INTEGER PRIMARY KEY REFERENCES dialogue_turns(seq) ON DELETE CASCADE,
@@ -45,13 +44,10 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
 
     private const int BlockSize = 4;
 
-    internal bool ClosedBlock(string origin) => writer.Scalar(
-        """
-        SELECT 1 FROM dialogue_positions p JOIN dialogue_turns d USING(seq)
-        WHERE d.event=$0 AND p.position % $1=0
-        """,
-        origin,
-        BlockSize) != null;
+    internal bool ClosedBlock(string origin) =>
+        writer.Conversation.DialoguePositions.ReadClosedBlock(
+                                origin,
+                                BlockSize) != null;
 
     private sealed record Extract(string EventId, string Message, string Reply);
 
@@ -60,43 +56,27 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
     {
         long start = end - size + 1;
         long middle = start + size / 2;
-        return writer.Rows(
-            $"""
-            SELECT d.event,substr(b.message,1,97),substr(b.reply,1,65)
-            FROM dialogue_positions p JOIN dialogue_turns d USING(seq)
-            JOIN brain_inbox b USING(event)
-            WHERE p.thread=$0 AND p.route IS $1 AND p.position IN ($2,$3,$4,$5)
-                AND {RunStore.EligibleDialogue}
-            ORDER BY p.position
-            """,
-            r => new Extract(
-                r.GetString(0),
-                RunStore.Excerpt(r.GetString(1), 96),
-                RunStore.Excerpt(r.GetString(2), 64)),
-            thread,
-            route,
-            start,
-            middle - 1,
-            middle,
-            end);
+        return writer.Conversation.DialoguePositions.ExtractBlock(
+                   thread,
+                   route,
+                   start,
+                   middle - 1,
+                   middle,
+                   end).Select(r => new Extract(
+                       r.Event,
+                       RunStore.Excerpt(r.Message, 96),
+                       RunStore.Excerpt(r.Reply, 64))).ToList();
     }
 
     internal object? DiscoveryBlock(BrainReceipt item)
     {
-        var scope = writer.Rows(
-            """
-            SELECT p.thread,p.route,p.position FROM discovery_items i
-            JOIN dialogue_turns d ON d.event=i.origin JOIN dialogue_positions p USING(seq)
-            WHERE i.run=$0 AND i.state='running' AND p.position % $1=0
-            """,
-            r => new
+        var scope =
+            writer.Discovery.DiscoveryItems.DiscoveryBlock(item.RunId, BlockSize).Select(r => new
             {
-                Thread = r.GetString(0),
-                Route = r.IsDBNull(1) ? null : r.GetString(1),
-                End = r.GetInt64(2),
-            },
-            item.RunId,
-            BlockSize).SingleOrDefault();
+                Thread = r.Thread,
+                Route = r.Route,
+                End = r.Position,
+            }).SingleOrDefault();
         return scope == null ? null
             : ExtractBlock(scope.Thread, scope.Route, scope.End, BlockSize);
     }
@@ -107,13 +87,7 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
         {
             string thread = item.ConversationId;
             string? route = Route(item.EventId);
-            long count = (long)writer.Scalar(
-                """
-                SELECT coalesce(max(position),0) FROM dialogue_positions
-                WHERE thread=$0 AND route IS $1
-                """,
-                thread,
-                route)!;
+            long count = (long)writer.Conversation.DialoguePositions.ReadBlocks(thread, route)!;
             long end = (count - recent) / BlockSize * BlockSize;
             var blocks = new List<object>();
             while (end >= BlockSize && blocks.Count < 6)
@@ -137,25 +111,15 @@ internal sealed partial class SqliteConversation(SqliteWriteContext writer, Cata
         {
             string? route = Route(item.EventId);
             var turns = new List<object>();
-            foreach (var turn in writer.ReadRows(
-                $"""
-                WITH recent AS (
-                    SELECT * FROM dialogue_turns WHERE thread=$0 AND route IS $1
-                    ORDER BY seq DESC LIMIT $2
-                )
-                SELECT d.event,b.message,b.reply FROM recent d
-                JOIN brain_inbox b USING(event)
-                WHERE {RunStore.EligibleDialogue} ORDER BY d.seq DESC
-                """,
-                row => new
-                {
-                    eventId = row.GetString(0),
-                    message = row.GetString(1),
-                    reply = row.GetString(2),
-                },
-                item.ConversationId,
-                route,
-                limit))
+            foreach (var turn in writer.Conversation.DialogueTurns.RecentTurns(
+                                item.ConversationId,
+                                route,
+                                limit).Select(row => new
+                                {
+                                    eventId = row.Event,
+                                    message = row.Message,
+                                    reply = row.Reply,
+                                }))
             {
                 remaining -= Capacity.SerializedSize(turn) + 1;
                 if (remaining < 0)

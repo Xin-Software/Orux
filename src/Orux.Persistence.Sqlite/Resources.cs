@@ -18,18 +18,14 @@ public sealed partial class RunStore
         {
             DemandResource(run, resource.Type, resource.Id);
             if (resource.Type == "provider" && resource.Capabilities != null &&
-                writer.Scalar("SELECT session FROM runs WHERE id=$0", run) is string session)
+                writer.Execution.Runs.GetSessionById(run) is string session)
             {
-                writer.Exec(
-                    "INSERT OR IGNORE INTO session_providers VALUES($0,$1,$2)",
+                writer.Session.SessionProviders.InsertRecordResource(
                     session,
                     resource.Id,
                     resource.Revision);
                 if (!Equals(
-                    writer.Scalar(
-                        "SELECT revision FROM session_providers WHERE session=$0 AND provider=$1",
-                        session,
-                        resource.Id),
+                    writer.Session.SessionProviders.ReadRecordResource(session, resource.Id),
                     resource.Revision))
                     throw new InvalidDataException("provider_binding_changed");
             }
@@ -39,8 +35,7 @@ public sealed partial class RunStore
 
     private void WriteResolution(string run, Resource resource)
     {
-        writer.Exec(
-            "INSERT INTO resolutions(run,type,id,revision) VALUES($0,$1,$2,$3)",
+        writer.Execution.Resolutions.InsertWriteResolution(
             run,
             resource.Type,
             resource.Id,
@@ -54,10 +49,9 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             Get(owner, run);
-            return writer.Rows<object>(
-                "SELECT type,id,revision FROM resolutions WHERE run=$0 ORDER BY rowid LIMIT 128",
-                r => new { type = r.GetString(0), id = r.GetString(1), revision = r.GetString(2) },
-                run);
+            return writer.Execution.Resolutions.Resolved(run)
+                .Select(r => (object)new { type = r.Type, id = r.Id, revision = r.Revision })
+                    .ToList();
         }
     }
 }

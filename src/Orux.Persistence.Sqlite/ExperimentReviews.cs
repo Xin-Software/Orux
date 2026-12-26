@@ -20,19 +20,14 @@ public sealed partial class RunStore
         if (!IsDiscovery(item.EventId))
             return null;
         lock (writer.Sync)
-            return writer.Scalar(
-                """
-                SELECT reference FROM discovery_items
-                WHERE run=$0 AND state='running' AND reason='prediction'
-                """,
-                item.RunId) as string;
+            return writer.Discovery.DiscoveryItems.ReadExperimentReference(item.RunId) as string;
     }
 
     // The inbox row preserves the existing deadline, late evidence and promise API.
     // Only the Discovery item owns a run. A paused installation must never wake the foreground.
     private void QueueExperiment(string origin, string reference)
     {
-        writer.Exec("UPDATE brain_inbox SET state='background' WHERE event=$0", reference);
+        writer.Brain.BrainInbox.UpdateQueueExperiment(reference);
         OfferDiscovery(new(origin, "prediction", reference));
     }
 
@@ -49,9 +44,8 @@ public sealed partial class RunStore
             || decision.Reason is not (null or "improvement")
             || decision.Evaluation is not (null or "confirmed" or "contradicted"))
             throw new ApiError(422, "invalid_prediction_output");
-        if ((decision.Evaluation != null || decision.Reason != null) && writer.Scalar(
-            "SELECT observation FROM brain_promises WHERE id=$0",
-            ReviewId(reference)) is not string)
+        if ((decision.Evaluation != null || decision.Reason != null)
+            && writer.Promise.BrainPromises.GetObservationById(ReviewId(reference)) is not string)
             throw new ApiError(422, "unobserved_prediction");
         Catalog.Secrets.Reject(decision.Reply ?? "");
         return decision;
@@ -62,27 +56,9 @@ public sealed partial class RunStore
     {
         string first = ReviewPrefix + id;
         string late = ReconsiderPrefix + id;
-        if (writer.Scalar(
-            """
-            SELECT state FROM discovery_items WHERE reason='prediction'
-                AND reference IN ($0,$1) AND state IN ('running','uncertain')
-            """,
-            first,
-            late) is string)
+        if (writer.Discovery.DiscoveryItems.ReadFinishManualExperiment(first, late) is string)
             throw new ApiError(409, "promise_conflict");
-        writer.Exec(
-            """
-            UPDATE discovery_items SET state='discarded',detail='manual_evaluation'
-            WHERE reason='prediction' AND reference IN ($0,$1)
-                AND state IN ('pending','backlog','failed');
-            UPDATE brain_promises SET state='reviewed',closed=$2
-            WHERE id=$3 AND state='queued' AND EXISTS(
-                SELECT 1 FROM discovery_items WHERE reference=$0 AND reason='prediction');
-            """,
-            first,
-            late,
-            Now(),
-            id);
+        writer.Discovery.DiscoveryItems.UpdateFinishManualExperiment(first, late, Now(), id);
     }
 
     private void CloseExperiment(string? reference, string state, BrainDisposition? verdict)
@@ -90,23 +66,16 @@ public sealed partial class RunStore
         if (reference == null || state != "done" || verdict == null)
             return;
         string id = ReviewId(reference);
-        BrainReceipt review = writer.Rows(
-            InboxColumns + "WHERE event=$0",
-            Receipt,
-            reference).Single();
+        BrainReceipt review =
+            writer.Brain.BrainInbox.ReceiveBrainMessage(reference).Select(Receipt).Single();
         if (review.State == "ignored")
             return;
         if (!Reconsidering(reference))
             ConfirmDelivery(id, review, "queued");
-        if (verdict.Evaluation != null && writer.Scalar(
-            "SELECT evaluation FROM brain_promises WHERE id=$0",
-            id) is not string)
+        if (verdict.Evaluation != null
+            && writer.Promise.BrainPromises.GetEvaluationById(id) is not string)
             EvaluatePrediction(id, verdict.Evaluation);
-        writer.Exec(
-            "UPDATE brain_inbox SET state='handled',reply=$1,reason=$2 WHERE event=$0",
-            reference,
-            verdict.Reply,
-            verdict.Reason);
+        writer.Brain.BrainInbox.UpdateCloseExperiment(reference, verdict.Reply, verdict.Reason);
         OfferReview(review, verdict);
     }
 
@@ -115,23 +84,13 @@ public sealed partial class RunStore
         if (!IsOperatorEvent(item.EventId))
             return [];
         lock (writer.Sync)
-            return writer.Rows<object>(
-                """
-                SELECT b.id,b.proposal FROM brain_promises b
-                LEFT JOIN pending_obligations p ON p.id=b.id
-                WHERE b.evaluation IS NULL AND b.observation IS NULL AND b.state!='released'
-                  AND json_extract(b.proposal,'$.prediction') IS NOT NULL
-                  AND (json_extract(b.proposal,'$.eventId')=$0
-                    OR p.focus=$2 OR (p.thread=$1 AND p.focus IS NULL AND $2 IS NULL))
-                ORDER BY json_extract(b.proposal,'$.eventId')=$0 DESC,b.rowid DESC LIMIT 8
-                """,
-                row => new
-                {
-                    id = row.GetString(0),
-                    forecast = JsonSerializer.Deserialize<JsonElement>(row.GetString(1)),
-                },
-                item.EventId,
-                item.ConversationId,
-                subject).ToArray();
+            return writer.Promise.BrainPromises.ActivePredictions(
+                       item.EventId,
+                       item.ConversationId,
+                       subject).Select(row => (object)new
+                       {
+                           id = row.Id,
+                           forecast = JsonSerializer.Deserialize<JsonElement>(row.Proposal),
+                       }).ToList().ToArray();
     }
 }

@@ -15,7 +15,7 @@ internal sealed partial class SqliteAccounting(
     public void SetReason(string run, string reason) => writer.Write(
         () =>
     {
-        int inserted = writer.Exec("INSERT OR IGNORE INTO reasons VALUES($0,$1)", run, reason);
+        int inserted = writer.Execution.Reasons.InsertRecordRefusal(run, reason);
         if (inserted != 0)
             writer.Changed(run);
         return inserted;
@@ -35,17 +35,11 @@ internal sealed partial class SqliteAccounting(
         int requested,
         string unit,
         long remaining) => writer.Write(
-        () =>
+            () =>
         {
-            int added = writer.Exec("INSERT OR IGNORE INTO reasons VALUES($0,$1)", run, reason);
+            int added = writer.Execution.Reasons.InsertRecordRefusal(run, reason);
             if (added != 0 && catalog.CurrentBlock.Value is { } block && block.Run == run)
-                writer.Exec(
-                    """
-                    UPDATE activity_occurrences SET provenance=json_set(
-                        coalesce(provenance,'{}'),'$.refusal',
-                        json_object('limit',$2,'requested',$3,'unit',$4,'remaining',$5))
-                    WHERE run=$0 AND visit=$1
-                    """,
+                writer.Execution.ActivityOccurrences.UpdateRecordRefusal(
                     run,
                     block.Visit,
                     limit,
@@ -61,16 +55,11 @@ internal sealed partial class SqliteAccounting(
         int omittedMessages,
         int beforeBytes,
         int afterBytes) => writer.Write(
-        () =>
+            () =>
     {
         (string Run, string Block, string Visit)? occurrence = catalog.CurrentBlock.Value;
         if (occurrence?.Run == run)
-            writer.Exec(
-                """
-                UPDATE activity_occurrences
-                SET provenance=json_set(COALESCE(provenance,'{}'),'$.compaction',json($2))
-                WHERE run=$0 AND visit=$1
-                """,
+            writer.Execution.ActivityOccurrences.UpdateRecordCompaction(
                 run,
                 occurrence.Value.Visit,
                 JsonSerializer.Serialize(
@@ -83,9 +72,9 @@ internal sealed partial class SqliteAccounting(
         string run,
         string attempt,
         IReadOnlyList<PromptPart> response) => writer.Write(
-        () =>
+            () =>
     {
-        if (writer.Scalar("SELECT 1 FROM attempts WHERE run=$0 AND id=$1", run, attempt) == null)
+        if (writer.Usage.Attempts.ReadModelEvidence(run, attempt) == null)
             throw new InvalidOperationException("unknown_attempt");
         CaptureModelEvidence(attempt, "response", response);
         RecordProposals(attempt, response);
@@ -105,9 +94,7 @@ internal sealed partial class SqliteAccounting(
             captureEvidence,
             catalog.Secrets,
             original);
-        writer.Exec(
-            "INSERT INTO model_evidence VALUES($0,$1,$2,$3) "
-                + "ON CONFLICT(attempt,direction) DO NOTHING",
+        writer.Usage.ModelEvidence.InsertCaptureModelEvidence(
             attempt,
             direction,
             evidence.Availability,
@@ -115,7 +102,7 @@ internal sealed partial class SqliteAccounting(
     }
 
     internal void InitializeUsage() => writer.Write(
-        () => writer.Exec(
+        () => writer.Execute(
         """
         CREATE TABLE IF NOT EXISTS section_reports(
             attempt TEXT PRIMARY KEY,report TEXT NOT NULL);
@@ -189,7 +176,7 @@ internal sealed partial class SqliteAccounting(
     {
         lock (writer.Sync)
         {
-            if (writer.Scalar("SELECT 1 FROM runs WHERE id=$0 AND owner=$1", run, owner) == null)
+            if (writer.Execution.Runs.ReadGetUsage(run, owner) == null)
                 throw new ApiError(404, "unknown_run");
             return UsageForRun(run, inclusive);
         }
@@ -207,26 +194,19 @@ internal sealed partial class SqliteAccounting(
             return UsageForRun(run).Unsettled > 0;
     }
 
-    internal Usage UsageForRun(string run, bool inclusive = false) => writer.Rows(
-        """
-        SELECT count(*),COALESCE(sum(input_cap),0),COALESCE(sum(output_cap),0),
-            COALESCE(sum(input),0),COALESCE(sum(output),0),
-            COALESCE(sum(CASE WHEN state<>'settled' THEN 1 ELSE 0 END),0),
-            COALESCE(sum(cached),0),COALESCE(sum(reasoning),0)
-        FROM attempts LEFT JOIN usage_detail ON usage_detail.attempt=attempts.id
-        WHERE run=$0 OR ($1 AND run IN (SELECT child FROM run_lineage WHERE ancestor=$0))
-        """,
-        r => new Usage(
-            r.GetInt64(0),
-            r.GetInt64(1),
-            r.GetInt64(2),
-            r.GetInt64(3),
-            r.GetInt64(4),
-            r.GetInt64(5),
-            r.GetInt64(6),
-            r.GetInt64(7)),
-        run,
-        inclusive).Single();
+    internal Usage UsageForRun(
+        string run,
+        bool inclusive = false) => writer.Usage.Attempts.UsageForRun(
+            run,
+            inclusive).Select(r => new Usage(
+                r.Calls,
+                r.ReservedInput,
+                r.ReservedOutput,
+                r.ReportedInput,
+                r.ReportedOutput,
+                r.Unsettled,
+                r.ReportedCachedInput,
+                r.ReportedReasoning)).Single();
 
     public string Reserve(
         string run,
@@ -245,10 +225,8 @@ internal sealed partial class SqliteAccounting(
 
     private (string? Provider, string? Model) ReadModelBinding(string run, string? visit)
     {
-        string? binding = writer.Scalar(
-            "SELECT binding FROM activity_occurrences WHERE visit=$0 AND run=$1",
-            visit,
-            run) as string;
+        string? binding =
+            writer.Execution.ActivityOccurrences.ReadModelBinding(visit, run) as string;
         JsonElement? configuration = binding == null
             ? (JsonElement?)null
             : JsonSerializer.Deserialize<JsonElement>(binding);
@@ -265,9 +243,8 @@ internal sealed partial class SqliteAccounting(
         OutputLimit output,
         IReadOnlyList<PromptPart>? prompt,
         bool allowReduction) => writer.Write(
-        () =>
+            () =>
     {
-
         string id = Guid.NewGuid().ToString("N");
         (string Run, string Block, string Visit)? block = catalog.CurrentBlock.Value;
         string? visit = block?.Run == run ? block?.Visit : null;
@@ -286,9 +263,7 @@ internal sealed partial class SqliteAccounting(
             inputCap = tariff.InputBound;
         }
         OutputLimit effective = CheckReservation(run, inputCap, output, allowReduction);
-        writer.Exec(
-            "INSERT INTO attempts "
-                + "VALUES($0,$1,$2,$3,NULL,NULL,'reserved',$4,$5,$6,NULL,$7,$8,NULL,NULL)",
+        writer.Usage.Attempts.InsertReserveAttempt(
             id,
             run,
             inputCap,
@@ -300,16 +275,14 @@ internal sealed partial class SqliteAccounting(
             model);
         RecordWindow(run, visit, id, output);
         if (tariff != null)
-            writer.Exec(
-                "INSERT INTO weekly_charges(attempt,period,price,ri,ro) VALUES($0,$1,$2,$3,$4)",
+            writer.Usage.WeeklyCharges.InsertReserveAttempt(
                 id,
                 period,
                 tariff.PriceVersion,
                 Rate(tariff.InputPerMillion),
                 Rate(tariff.OutputPerMillion));
         if (Limits.Weekly is { Operating: true } terms)
-            writer.Exec(
-                "INSERT OR REPLACE INTO operating_periods VALUES($0,$1,$2)",
+            writer.Usage.OperatingPeriods.InsertReserveAttempt(
                 period,
                 terms.OperatingTokens,
                 (long?)(terms.OperatingGbp * Scale));
@@ -317,7 +290,7 @@ internal sealed partial class SqliteAccounting(
         ComparePrompt(id, run, provider, model, prompt);
         TraceRecall(run, id, prompt);
         writer.SharedCallBudgetChanged(run);
-        writer.Exec("INSERT INTO output_limits VALUES($0,$1)", id, effective.Source);
+        writer.Usage.OutputLimits.InsertReserveAttempt(id, effective.Source);
         return new ModelReservation(id, effective);
     });
 
@@ -331,22 +304,21 @@ internal sealed partial class SqliteAccounting(
         double? elapsedMs = null,
         string? finish = null,
         bool estimatedInput = false) => SettleReported(
-        run,
-        attempt,
-        input,
-        output,
-        cached,
-        reasoning,
-        elapsedMs,
-        finish,
-        estimatedInput,
-        null);
+            run,
+            attempt,
+            input,
+            output,
+            cached,
+            reasoning,
+            elapsedMs,
+            finish,
+            estimatedInput,
+            null);
 
     private void RecordWrites(string attempt, CacheWrites? writes)
     {
         if (writes != null)
-            writer.Exec(
-                "INSERT INTO cache_writes VALUES($0,$1,$2,$3)",
+            writer.Usage.CacheWrites.InsertRecordWrites(
                 attempt,
                 writes.Total,
                 writes.Short,
@@ -367,70 +339,39 @@ internal sealed partial class SqliteAccounting(
         writer.Write(
             () =>
     {
-        string prior = writer.Scalar(
-            "SELECT state FROM attempts WHERE run=$0 AND id=$1",
-            run,
-            attempt) as string
-            ?? throw new InvalidOperationException("unknown_attempt");
+        string prior = writer.Usage.Attempts.ReadSettleReportedState(run, attempt) as string
+        ?? throw new InvalidOperationException("unknown_attempt");
         if (prior != "reserved")
         {
-            object? identical = writer.Scalar(
-                """
-                SELECT 1 FROM attempts a JOIN usage_detail d ON d.attempt=a.id
-                LEFT JOIN cache_writes c ON c.attempt=a.id WHERE a.id=$0
-                AND c.total IS $5 AND c.brief IS $6 AND c.extended IS $7
-                AND a.input IS $1 AND a.output IS $2 AND d.cached IS $3 AND d.reasoning IS $4
-                """,
-                attempt,
-                input,
-                output,
-                cached,
-                reasoning,
-                writes?.Total,
-                writes?.Short,
-                writes?.Extended);
+            object? identical = writer.Usage.Attempts.ReadSettleReported(
+                                attempt,
+                                input,
+                                output,
+                                cached,
+                                reasoning,
+                                writes?.Total,
+                                writes?.Short,
+                                writes?.Extended);
             if (identical == null)
                 throw new InvalidOperationException("settlement_conflict");
             return prior == "settled";
         }
-        if (writer.Scalar(
-            """
-            SELECT 1 FROM weekly_charges WHERE attempt=$0 AND verified_input IS NOT NULL
-                AND (verified_input IS NOT $1 OR verified_output IS NOT $2)
-            """,
-            attempt,
-            input,
-            output) != null)
+        if (writer.Usage.WeeklyCharges.ReadSettleReported(attempt, input, output) != null)
             throw new InvalidOperationException("settlement_conflict");
         RecordWrites(attempt, writes);
-        writer.Exec("INSERT INTO usage_detail VALUES($0,$1,$2)", attempt, cached, reasoning);
-        bool settled = writer.Exec(
-            """
-            UPDATE attempts SET input=$2,output=$3,state='settled'
-            WHERE run=$0 AND id=$1 AND state='reserved'
-            AND $2 BETWEEN 0 AND (CASE WHEN $6 THEN 2147483647 ELSE input_cap END) AND
-                        $3 >= 0 AND (output_cap=0 OR $3 <= output_cap)
-            AND ($4 IS NULL OR $4 BETWEEN 0 AND $2) AND ($5 IS NULL OR $5 BETWEEN 0 AND $3)
-            """,
-            run,
-            attempt,
-            input,
-            output,
-            cached,
-            reasoning,
-            estimatedInput && writer.Scalar(
-                "SELECT 1 FROM weekly_charges WHERE attempt=$0",
-                attempt) == null) == 1;
+        writer.Usage.UsageDetail.InsertSettleReported(attempt, cached, reasoning);
+        bool settled = writer.Usage.Attempts.UpdateSettleReportedInput(
+                       run,
+                       attempt,
+                       input,
+                       output,
+                       cached,
+                       reasoning,
+                       estimatedInput
+                           && writer.Usage.WeeklyCharges.HasAttempt(attempt) == null) == 1;
         if (!settled)
-            writer.Exec(
-                "UPDATE attempts SET state='uncertain',input=$2,output=$3 "
-                    + "WHERE run=$0 AND id=$1 AND state='reserved'",
-                run,
-                attempt,
-                input,
-                output);
-        writer.Exec(
-            "UPDATE attempts SET settled=$2,duration=$3,finish=$4 WHERE run=$0 AND id=$1",
+            writer.Usage.Attempts.UpdateSettleReportedState(run, attempt, input, output);
+        writer.Usage.Attempts.UpdateSettleReported(
             run,
             attempt,
             settled ? DateTimeOffset.UtcNow.ToString("O") : null,
@@ -452,7 +393,7 @@ internal sealed partial class SqliteAccounting(
         Usage used = UsageForRun(root, true);
         if (!OperationScope.CanAdmit(
             run,
-            writer.Scalar("SELECT state FROM runs WHERE id=$0", run) as string) || inputCap < 1
+            writer.Execution.Runs.GetStateById(run) as string) || inputCap < 1
                 || output.Tokens < 1)
             throw new InvalidOperationException("provider_budget_unavailable");
         CheckUnsettledAttempts(run, root);
@@ -461,19 +402,10 @@ internal sealed partial class SqliteAccounting(
             throw new InvalidOperationException("provider_call_limit");
         if (Limits.CumulativeInput == null && Limits.CumulativeOutput == null)
             return output;
-        (long chargedInput, long chargedOutput) = writer
-            .Rows(
-                """
-                SELECT coalesce(sum(CASE WHEN state<>'settled' THEN input_cap
-                                      WHEN $1 THEN input ELSE max(input,input_cap) END),0),
-                coalesce(sum(CASE WHEN state='settled' AND $1 THEN output ELSE
-                           output_cap END),0)
-                FROM attempts WHERE run IN (SELECT child FROM run_lineage WHERE ancestor=$0)
-                """,
-                r => (r.GetInt64(0), r.GetInt64(1)),
-                root,
-                Limits.ReuseSettledReservations)
-            .Single();
+        (long chargedInput, long chargedOutput) = writer.Usage.Attempts.CheckReservation(
+                                root,
+                                Limits.ReuseSettledReservations)
+                                    .Select(r => (r.Used, r.Reserved)).Single();
         if (chargedInput + inputCap > Limits.CumulativeInput)
             throw new InvalidOperationException("input_budget_limit");
         if (Limits.CumulativeOutput is not { } budget)
@@ -486,16 +418,13 @@ internal sealed partial class SqliteAccounting(
 
     private void CheckUnsettledAttempts(string run, string root)
     {
-        List<(string State, string? Visit)> unsettled = writer.Rows(
-            "SELECT a.state,a.visit FROM attempts a WHERE a.run=$0 AND a.state<>'settled'",
-            r => (State: r.GetString(0), Visit: r.IsDBNull(1) ? null : r.GetString(1)),
-            run);
+        List<(string State, string? Visit)> unsettled =
+            writer.Usage.Attempts.CheckUnsettledAttempts(run)
+                .Select(r => (State: r.State, Visit: r.Visit)).ToList();
         if (unsettled.Any(
             a => a.State != "reserved" || !OperationScope.Allows(run)
-                || !OperationScope.OtherActive(run, a.Visit)) || writer.Scalar(
-            "SELECT 1 FROM attempts WHERE state='uncertain' "
-                    + "AND (run=$0 OR run IN (SELECT child FROM run_lineage WHERE ancestor=$0))",
-            root) != null)
+                || !OperationScope.OtherActive(run, a.Visit))
+                    || writer.Usage.Attempts.ReadCheckUnsettledAttempts(root) != null)
             throw new InvalidOperationException("usage_uncertain");
     }
 
@@ -515,21 +444,15 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             Get(owner, run);
-            if (writer.Scalar(
-                "SELECT 1 FROM attempts WHERE run=$0 AND id=$1",
-                run,
-                attempt) == null)
+            if (writer.Usage.Attempts.ReadModelEvidence(run, attempt) == null)
                 throw new ApiError(404, "unknown_model_invocation");
-            return writer.Rows(
-                "SELECT availability,parts FROM model_evidence WHERE attempt=$0 AND direction=$1",
-                r => new ModelValueEvidence(
+            return writer.Usage.ModelEvidence.ModelEvidence(attempt, direction)
+                .Select(r => new ModelValueEvidence(
                     attempt,
                     direction,
-                    r.GetString(0),
-                    r.IsDBNull(1) ? null : JsonSerializer.Deserialize<JsonElement>(
-                    r.GetString(1))),
-                attempt,
-                direction).SingleOrDefault() ?? new(attempt, direction, "unavailable", null);
+                    r.Availability,
+                    r.Parts is null ? null : JsonSerializer.Deserialize<JsonElement>(
+    r.Parts!))).SingleOrDefault() ?? new(attempt, direction, "unavailable", null);
         }
     }
 

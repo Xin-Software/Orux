@@ -1,9 +1,50 @@
+using Dapper;
 using Microsoft.Data.Sqlite;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteWriteContext(SqliteConnection db)
+internal sealed class SqliteWriteContext
 {
+    private readonly SqliteConnection db;
+
+    internal SqliteWriteContext(SqliteConnection connection)
+    {
+        db = connection;
+        Brain = new(this);
+        Checkpoint = new(this);
+        Context = new(this);
+        Conversation = new(this);
+        Discovery = new(this);
+        Dispatch = new(this);
+        Document = new(this);
+        Execution = new(this);
+        Grant = new(this);
+        Memory = new(this);
+        Promise = new(this);
+        Relationship = new(this);
+        Session = new(this);
+        Task = new(this);
+        Usage = new(this);
+        Workflow = new(this);
+    }
+
+    internal BrainStore Brain { get; }
+    internal CheckpointStore Checkpoint { get; }
+    internal ContextStore Context { get; }
+    internal ConversationStore Conversation { get; }
+    internal DiscoveryStore Discovery { get; }
+    internal DispatchStore Dispatch { get; }
+    internal DocumentStore Document { get; }
+    internal ExecutionStore Execution { get; }
+    internal GrantStore Grant { get; }
+    internal MemoryStore Memory { get; }
+    internal PromiseStore Promise { get; }
+    internal RelationshipStore Relationship { get; }
+    internal SessionStore Session { get; }
+    internal TaskStore Task { get; }
+    internal UsageStore Usage { get; }
+    internal WorkflowStore Workflow { get; }
+
     internal object Sync { get; } = new();
     private readonly HashSet<Action> committed = [];
     private readonly HashSet<string> changed = [];
@@ -13,41 +54,24 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
     internal void ChildProjectionChanged(string run)
     {
         Changed(run);
-        foreach (string parent in Rows(
-            "SELECT parent FROM invocations WHERE child=$0",
-            r => r.GetString(0),
-            run))
+        foreach (string parent in Execution.Invocations.ChildProjectionChanged(run))
             Changed(parent);
     }
     internal void DescendantProjectionChanged(string run)
     {
         Changed(run);
-        foreach (string ancestor in Rows(
-            "SELECT ancestor FROM run_lineage WHERE child=$0",
-            r => r.GetString(0),
-            run))
+        foreach (string ancestor in Execution.Invocations.DescendantProjectionChanged(run))
             Changed(ancestor);
     }
     // A session page can already be watching a later queued run.
     internal void SessionQueueChanged(string run)
     {
-        foreach (string waiting in Rows(
-            "SELECT id FROM runs WHERE session=(SELECT session FROM runs WHERE id=$0) "
-                + "AND state='queued'",
-            r => r.GetString(0),
-            run))
+        foreach (string waiting in Execution.Runs.SessionQueueChanged(run))
             Changed(waiting);
     }
 
     internal string BudgetRoot(string run) =>
-        Scalar(
-            """
-            WITH RECURSIVE chain(id) AS (
-                SELECT $0 UNION ALL SELECT parent FROM invocations JOIN chain ON child=id
-            )
-            SELECT id FROM chain WHERE NOT EXISTS(SELECT 1 FROM invocations WHERE child=id)
-            """,
-            run) as string ?? run;
+        Execution.Invocations.ReadBudgetRoot(run) as string ?? run;
 
     internal void SharedCallBudgetChanged(string run)
     {
@@ -55,10 +79,7 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
         string root = BudgetRoot(run);
         Changed(root);
         Changed(run);
-        foreach (string member in Rows(
-            "SELECT child FROM run_lineage WHERE ancestor=$0",
-            r => r.GetString(0),
-            root))
+        foreach (string member in Execution.Invocations.SharedCallBudgetChanged(root))
             Changed(member);
     }
     internal void AfterCommit(Action action) => committed.Add(action);
@@ -77,7 +98,7 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
             {
                 value = operation();
                 foreach (string run in changed)
-                    Exec("UPDATE runs SET record_revision=record_revision+1 WHERE id=$0", run);
+                    Execution.Runs.UpdateRecordRevision(run);
                 notifications = [.. committed];
                 transaction.Commit();
             }
@@ -104,42 +125,18 @@ internal sealed class SqliteWriteContext(SqliteConnection db)
     }
 
     private SqliteTransaction? current;
-    private SqliteCommand Command(string sql, object?[] args)
-    {
-        SqliteCommand command = db.CreateCommand();
-        command.Transaction = current;
-        command.CommandText = sql;
-        for (int i = 0;
-i < args.Length;
-++i)
-            command.Parameters.AddWithValue("$" + i, args[i] ?? DBNull.Value);
-        return command;
-    }
+    internal List<T> Query<T>(string sql, object? parameters = null) =>
+        db.Query<T>(sql, parameters, current).AsList();
 
-    internal List<T> Rows<T>(string sql, Func<SqliteDataReader, T> read, params object?[] args)
-        => ReadRows(sql, read, args).ToList();
+    internal IEnumerable<T> Stream<T>(string sql, object? parameters = null) =>
+        db.Query<T>(sql, parameters, current, buffered: false);
 
-    internal IEnumerable<T> ReadRows<T>(
-        string sql,
-        Func<SqliteDataReader, T> read,
-        params object?[] args)
-    {
-        using SqliteCommand command = Command(sql, args);
-        using SqliteDataReader reader = command.ExecuteReader();
-        while (reader.Read())
-            yield return read(reader);
-    }
+    internal int Execute(string sql, object? parameters = null) =>
+        db.Execute(sql, parameters, current);
 
-    internal int Exec(string sql, params object?[] args)
-    {
-        using SqliteCommand command = Command(sql, args);
-        return command.ExecuteNonQuery();
-    }
+    internal T? Scalar<T>(string sql, object? parameters = null) =>
+        db.ExecuteScalar<T>(sql, parameters, current);
 
-    internal object? Scalar(string sql, params object?[] args)
-    {
-        using SqliteCommand command = Command(sql, args);
-        return command.ExecuteScalar();
-    }
-
+    internal object? Scalar(string sql, object? parameters = null) =>
+        db.ExecuteScalar(sql, parameters, current);
 }

@@ -1,3 +1,4 @@
+using Orux.Persistence.Sqlite;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Orux.Tools;
@@ -136,19 +137,9 @@ internal static partial class Administration
                     Mode = SqliteOpenMode.ReadOnly,
                 }.ToString());
             connection.Open();
-            using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = "SELECT 1 FROM sqlite_master WHERE name='checkouts'";
-            if (command.ExecuteScalar() != null)
-            {
-                command.CommandText = "SELECT 1 FROM checkouts WHERE holder IS NOT NULL";
-                if (command.ExecuteScalar() != null)
-                    throw new InvalidDataException("An execution still owns checkout.");
-            }
-            command.CommandText =
-                "SELECT 1 FROM runs WHERE state IN "
-                    + "('queued','running','resuming','suspended','cancelling','uncertain') "
-                    + "LIMIT 1";
-            if (command.ExecuteScalar() != null)
+            if (CheckoutsMap.HasHolder(connection))
+                throw new InvalidDataException("An execution still owns checkout.");
+            if (RunsMap.RequiresDrain(connection))
                 throw new InvalidDataException(
                     "Drain active and resolve uncertain runs before changing resource policy.");
         }

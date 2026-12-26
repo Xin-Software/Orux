@@ -31,6 +31,84 @@ public sealed class StoreTests : IDisposable
         null,
         key));
 
+    /// <summary>Requires a table mapping for each application table in a fresh ledger.</summary>
+    [Fact]
+    public void StoresCoverTheLedgerSchema()
+    {
+        string path = Path.Combine(dir.FullName, "catalog.db");
+        // Live environment refresh adds the execution catalog during startup.
+        var catalog = new Catalog();
+        catalog.Access.RefreshEnvironments = _ => { };
+        using var ledger = new RunStore(path, catalog: catalog);
+        using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
+        connection.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT name FROM pragma_table_list
+            WHERE schema='main' AND type IN ('table','virtual') AND name NOT GLOB 'sqlite_*'
+            """;
+        using SqliteDataReader reader = command.ExecuteReader();
+        var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read())
+            expected.Add(reader.GetString(0).Replace("_", "") + "Map");
+        // These tables exist only on the writer's connection.
+        expected.Add(nameof(DispatchingMap));
+        expected.Add(nameof(RetiredContextsMap));
+
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.NonPublic;
+        string[] mappings = typeof(SqliteWriteContext).GetProperties(flags)
+            .Select(property => property.PropertyType)
+            .Where(type => type.Name.EndsWith("Store", StringComparison.Ordinal))
+            .SelectMany(type => type.GetProperties(flags))
+            .Select(property => property.PropertyType.Name)
+            .Where(name => name.EndsWith("Map", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(expected.Count, mappings.Length);
+        Assert.True(expected.SetEquals(mappings), string.Join(", ", expected.Except(
+            mappings,
+            StringComparer.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>Checks empty projections, named parameters, revision conflicts and FTS.</summary>
+    [Fact]
+    public void MemoryIndexAndRevisionChangeTogether()
+    {
+        string id = Admit().RunId;
+        Assert.Empty(store.SearchMemories("owner", "", null, 0).Items);
+        const string text = "O'Brien keeps @owner and $1 as text";
+        Assert.Equal(1, store.SaveMemory("owner", id, text, 0).Revision);
+        Assert.Throws<ApiError>(() => store.SaveMemory("owner", id, "stale", 0));
+        OperatorMemory row = Assert.Single(store.SearchMemories("owner", "keeps", id, 0).Items);
+        Assert.Equal(text, row.Text);
+        Assert.Equal(id, row.RunId);
+        Assert.Null(row.SessionId);
+        Assert.Empty(store.SearchMemories("other", "", null, 0).Items);
+        Assert.Equal(2, store.ForgetMemory("owner", id, 1).Revision);
+        Assert.Empty(store.SearchMemories("owner", "keeps", null, 0).Items);
+        Assert.Throws<ApiError>(() => store.SaveMemory("owner", id, "stale", 1));
+    }
+
+    /// <summary>Queries see only committed workflow revisions.</summary>
+    [Fact]
+    public void WorkflowRolesShareThePublicationTransaction()
+    {
+        IWorkflowQueries queries = store.Definitions;
+        IWorkflowCommands commands = store.Definitions;
+        const string id = "draft";
+        JsonElement design = JsonSerializer.SerializeToElement(new { name = id });
+        WorkflowDraft initial = commands.SaveDraft(id, 0, null, design);
+        WorkflowDraft current = commands.SaveDraft(id, initial.Revision, null, design);
+        var file = new DefinitionFile(id, "v1", "{}", "draft.json");
+        Assert.Throws<ApiError>(() => commands.PublishDraft(file, initial));
+        Assert.Null(queries.RevisionBody(file.Version));
+        Assert.Empty(queries.Files());
+        Assert.Equal(current.Revision, queries.Draft(id)!.Revision);
+        commands.PublishDraft(file, current);
+        Assert.Equal(file.Body, queries.RevisionBody(file.Version));
+        Assert.Equal(file.Path, Assert.Single(queries.Files()).Path);
+    }
+
     /// <summary>A failure on the last branch rolls back every branch of the visit.</summary>
     [Fact]
     public void ParallelRoutingIsAtomic()

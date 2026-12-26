@@ -15,7 +15,7 @@ public sealed partial class RunStore
         writer.Write(
             () =>
             {
-                writer.Exec(
+                writer.Execute(
                     """
                     CREATE TABLE IF NOT EXISTS evidence_payloads(
                         id INTEGER PRIMARY KEY,run TEXT NOT NULL REFERENCES runs(id),
@@ -26,10 +26,10 @@ public sealed partial class RunStore
                 if (writer.Scalar(
                     "SELECT 1 FROM pragma_table_info('occurrence_evidence') " +
                     "WHERE name='payload_id'") == null)
-                    writer.Exec(
+                    writer.Execute(
                         "ALTER TABLE occurrence_evidence ADD COLUMN payload_id INTEGER " +
                         "REFERENCES evidence_payloads(id)");
-                return writer.Exec(
+                return writer.Execute(
                     $"""
                     CREATE INDEX IF NOT EXISTS evidence_references
                         ON occurrence_evidence(payload_id) WHERE payload_id IS NOT NULL;
@@ -56,20 +56,12 @@ public sealed partial class RunStore
     {
         if (body == null || Encoding.UTF8.GetByteCount(body) < SharedEvidenceBytes)
             return null;
-        string run = writer.Scalar(
-            "SELECT run FROM activity_occurrences WHERE visit=$0",
-            visit) as string ?? throw new InvalidDataException("Unknown evidence visit.");
+        string run =
+            writer.Execution.ActivityOccurrences.GetRunByVisit(visit) as string
+                ?? throw new InvalidDataException("Unknown evidence visit.");
         byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(body));
-        if (writer.Scalar(
-            "SELECT id FROM evidence_payloads WHERE run=$0 AND digest=$1 AND body=$2",
-            run,
-            digest,
-            body) is long id)
+        if (writer.Execution.EvidencePayloads.ReadEvidencePayloadId(run, digest, body) is long id)
             return id;
-        return (long)writer.Scalar(
-            "INSERT INTO evidence_payloads(run,digest,body) VALUES($0,$1,$2) RETURNING id",
-            run,
-            digest,
-            body)!;
+        return (long)writer.Execution.EvidencePayloads.ReadEvidencePayload(run, digest, body)!;
     }
 }

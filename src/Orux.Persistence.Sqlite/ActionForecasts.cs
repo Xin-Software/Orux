@@ -29,22 +29,13 @@ public sealed partial class RunStore
             if (key != null)
             {
                 Catalog.Secrets.Reject(Fields.Key(key));
-                if (writer.Scalar(
-                    """
-                    SELECT 1 FROM invocations
-                    WHERE parent=$0 AND visit='command' AND call_key=$1
-                    """,
-                    run,
-                    key) != null)
+                if (writer.Execution.Invocations.ReadForecast(run, key) != null)
                     throw new ApiError(409, "already_admitted");
             }
             BrainPromise promise = BrainPromise.Forecast(data, call, key);
             bool inserted = InsertPromise(source, id, promise);
             RecordIntention(id, promise, data, inserted);
-            writer.Exec(
-                "INSERT OR IGNORE INTO forecast_links(id,call) VALUES($0,$1)",
-                id,
-                call);
+            writer.Promise.ForecastLinks.InsertForecast(id, call);
             if (promise.Intention != null || promise.DesiredOutcome != null)
                 return (object)new
                 {
@@ -72,34 +63,22 @@ public sealed partial class RunStore
         }
         if (!inserted)
         {
-            const string query = "SELECT digest FROM forecast_intentions WHERE id=$0";
-            if (writer.Scalar(query, id) as string != digest)
+            if (writer.Promise.ForecastIntentions.GetDigestById(id) as string != digest)
                 throw new ApiError(409, "idempotency_conflict");
         }
         else if (digest != null)
-            writer.Exec("INSERT INTO forecast_intentions(id,digest) VALUES($0,$1)", id, digest);
+            writer.Promise.ForecastIntentions.InsertRecordIntention(id, digest);
     }
 
     // A presentation is evidence for a prediction, never permission to edit a document.
     private void CheckForecastProcedure(string run, BrainPromise.ProcedureReference procedure)
     {
-        if (writer.Scalar(
-            """
-            SELECT 1 FROM documents d JOIN document_versions v USING(id,revision)
-            JOIN learned_documents l USING(id,revision)
-            WHERE d.owner='local' AND d.personal=1 AND d.name=$0 AND d.id=$1 AND d.revision=$2
-                AND NOT coalesce(json_extract(v.payload,'$.dormant'),0)
-                AND coalesce(json_extract(v.payload,'$.profile'),$4)=$4
-                AND NOT EXISTS(SELECT 1 FROM memory_challenges WHERE target=$1)
-                AND (EXISTS(SELECT 1 FROM memory_presentations
-                    WHERE run=$3 AND id=$1 AND revision=$2)
-                OR EXISTS(SELECT 1 FROM learning_reads WHERE run=$3 AND id=$1 AND revision=$2))
-            """,
-            ProcedureMemory,
-            procedure.Id,
-            procedure.Revision,
-            run,
-            CommandProfile(run) ?? "none") == null)
+        if (writer.Document.Documents.ReadCheckForecastProcedure(
+                ProcedureMemory,
+                procedure.Id,
+                procedure.Revision,
+                run,
+                CommandProfile(run) ?? "none") == null)
             throw new ApiError(409, "procedure_unavailable");
     }
 
@@ -109,30 +88,14 @@ public sealed partial class RunStore
             Fields.Object(data, "id", "exitCode");
             string id = Fields.Key(Argument(data, "id"));
             long code = Fields.Number(data, "exitCode", 256);
-            if (code > 255 || writer.Exec(
-                """
-                UPDATE forecast_links SET reported=$3 WHERE id=$0 AND call=$1
-                  AND (reported IS NULL OR reported=$3)
-                  AND id IN (SELECT id FROM brain_promises WHERE source=$2 AND state!='released'
-                    AND json_extract(proposal,'$.action.target')='effect')
-                """,
-                id,
-                call,
-                run,
-                code) != 1)
+            if (code > 255
+                || writer.Promise.ForecastLinks.UpdateObserveEffect(id, call, run, code) != 1)
                 throw new ApiError(409, "invalid_effect_report");
             return new { id, callId = call, exitCode = code };
         });
 
-    private void SelectForecastCall(string run, string call) => writer.Exec(
-        """
-        UPDATE forecast_links SET call=$1 WHERE call IS NULL AND id IN (
-            SELECT id FROM brain_promises WHERE source=$0 AND state='open'
-            AND json_extract(proposal,'$.action.target') IN ('shell','effect')
-        )
-        """,
-        run,
-        call);
+    private void SelectForecastCall(string run, string call) =>
+        writer.Promise.ForecastLinks.UpdateSelectForecastCall(run, call);
 
     // Admission runs under the command channel lock. A rejected attempt closes
     // only its own forecasts before a retry can reuse the logical key.
@@ -151,18 +114,7 @@ public sealed partial class RunStore
     }
 
     private int BindForecast(string run, string? key, string? child, string? call = null) =>
-        writer.Exec(
-            """
-            UPDATE forecast_links SET child=$2,call=$3,rejected=$2 IS NULL
-            WHERE child IS NULL AND rejected=0 AND (call IS NULL OR call=$3)
-            AND id IN (SELECT id FROM brain_promises WHERE source=$0 AND state='open'
-                AND json_extract(proposal,'$.action.target')='delegate'
-                AND json_extract(proposal,'$.action.key') IS $1)
-            """,
-            run,
-            key,
-            child,
-            call);
+        writer.Promise.ForecastLinks.UpdateBindForecast(run, key, child, call);
 
     private const string ForecastView = """
         CREATE TABLE IF NOT EXISTS forecast_links(

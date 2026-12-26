@@ -1,3 +1,4 @@
+using Orux.Persistence.Sqlite;
 using System.Text.Json;
 using Orux.Core;
 using Microsoft.Data.Sqlite;
@@ -111,27 +112,8 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
                     Pooling = false
                 }.ToString());
             db.Open();
-            using SqliteCommand command = db.CreateCommand();
-            command.CommandText =
-                """
-                SELECT 'workflow:' || r.id || '@' || r.version FROM workflow_revisions r
-                WHERE EXISTS (
-                    SELECT 1 FROM json_each(
-                        CASE WHEN json_valid(r.body) THEN r.body END,
-                        '$.design.typeDependencies'
-                    ) p WHERE p.value GLOB @pattern
-                )
-                UNION SELECT 'draft:' || d.id FROM workflow_drafts d
-                WHERE EXISTS (
-                    SELECT 1 FROM json_tree(d.design) p
-                    WHERE p.key='$ref' AND (p.value=@alias OR p.value GLOB @pattern)
-                )
-                """;
-            command.Parameters.AddWithValue("@pattern", prefix + "*");
-            command.Parameters.AddWithValue("@alias", "global:" + id);
-            using SqliteDataReader reader = command.ExecuteReader();
-            while (reader.Read())
-                consumers.Add(reader.GetString(0));
+            consumers.UnionWith(
+                WorkflowRevisionsMap.TypeConsumers(db, prefix + "*", "global:" + id));
         }
         return consumers.ToArray();
     }

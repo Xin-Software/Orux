@@ -54,8 +54,8 @@ public sealed partial class RunStore
             JsonSerializerOptions.Web);
         return (proposal, Convert.ToHexStringLower(
             SHA256.HashData(
-            Encoding.UTF8.GetBytes(
-            proposal))));
+                Encoding.UTF8.GetBytes(
+                    proposal))));
     }
 
     /// <summary>Stages a one-time approval for the proposed tool call.</summary>
@@ -66,13 +66,11 @@ public sealed partial class RunStore
         Resource tool,
         JsonElement arguments,
         string? operationId = null) => writer.Write(
-        () =>
+            () =>
     {
         string id = operationId ?? visit;
         (string? proposal, string? digest) = ToolProposal(run, id, tool, arguments);
-        writer.Exec(
-            "INSERT INTO block_questions VALUES($0,$1,$2,'confirm',$3,$4,$5," +
-            "'staged',NULL,NULL,NULL,$6,$7,$8)",
+        writer.Execution.BlockQuestions.InsertStageToolApproval(
             id,
             run,
             block,
@@ -82,9 +80,9 @@ public sealed partial class RunStore
             Now(),
             DateTimeOffset.UtcNow.AddHours(
                 1).ToString(
-                "O"),
+                    "O"),
             visit);
-        writer.Exec("INSERT INTO tool_approvals VALUES($0,$1,NULL)", id, digest);
+        writer.Dispatch.ToolApprovals.InsertStageToolApproval(id, digest);
         writer.Changed(run);
         return 0;
     });
@@ -95,27 +93,20 @@ public sealed partial class RunStore
         string call,
         Resource tool,
         JsonElement arguments) => writer.Write(
-        () =>
+            () =>
     {
         (string Run, string Block, string Visit)? block = Catalog.CurrentBlock.Value;
         if (block?.Run != run)
             throw new InvalidOperationException("tool_approval_required");
         string id = ToolInvocationScope.ApprovalId ?? block.Value.Visit;
         (string _, string? digest) = ToolProposal(run, id, tool, arguments);
-        if (!OperationAdmitted(run) || writer.Exec(
-            """
-            UPDATE tool_approvals SET call=$0
-            WHERE call IS NULL AND digest=$1 AND visit=$2 AND EXISTS
-            (SELECT 1 FROM block_questions q JOIN runs r ON r.id=q.run
-             WHERE q.id=$2 AND q.run=$3 AND q.visit=$5 AND q.state='resolved'
-            AND q.answer='approve' AND q.expires>$4)
-            """,
-            call,
-            digest,
-            id,
-            run,
-            Now(),
-            block.Value.Visit) != 1)
+        if (!OperationAdmitted(run) || writer.Dispatch.ToolApprovals.UpdateConsumeToolApproval(
+                            call,
+                            digest,
+                            id,
+                            run,
+                            Now(),
+                            block.Value.Visit) != 1)
             throw new InvalidOperationException("tool_approval_required");
         writer.Changed(run);
         return 0;

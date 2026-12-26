@@ -6,14 +6,11 @@ namespace Orux.Persistence.Sqlite;
 public sealed partial class RunStore
 {
     private string[]? Scope(string run, string block) =>
-        writer.Scalar(
-            "SELECT grants FROM resource_scopes WHERE run=$0 AND block=$1",
-            run,
-            block) is string json ? JsonSerializer.Deserialize<string[]>(json) : null;
+        writer.Dispatch.ResourceScopes.ReadScope(run, block)
+            is string json ? JsonSerializer.Deserialize<string[]>(json) : null;
 
     private void SaveScope(string run, string block, IEnumerable<string> keys) =>
-        writer.Exec(
-            "INSERT OR REPLACE INTO resource_scopes VALUES($0,$1,$2)",
+        writer.Dispatch.ResourceScopes.InsertSaveScope(
             run,
             block,
             JsonSerializer.Serialize(keys.Distinct().Order(StringComparer.Ordinal)));
@@ -23,7 +20,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            string owner = writer.Scalar("SELECT owner FROM runs WHERE id=$0", run) as string
+            string owner = writer.Execution.Runs.GetOwnerById(run) as string
                 ?? throw new InvalidOperationException("unknown_run");
             string key = type + "/" + id;
             (string Run, string Block, string Visit)? active = Catalog.CurrentBlock.Value;
@@ -42,17 +39,16 @@ public sealed partial class RunStore
         Scope(run, block) is { } scope && !scope.Contains(key);
 
     private bool HasProviderSnapshot(string run) =>
-        writer.Scalar("SELECT 1 FROM provider_snapshots WHERE run=$0", run) != null;
+        writer.Dispatch.ProviderSnapshots.HasRun(run) != null;
 
     internal const string Unfinished =
         "state IN ('queued','running','resuming','suspended','cancelling')";
 
     private void SaveProviderSnapshot(string run, string owner)
     {
-        writer.Exec("INSERT INTO provider_snapshots VALUES($0)", run);
+        writer.Dispatch.ProviderSnapshots.InsertSaveProviderSnapshot(run);
         foreach (Resource resource in Catalog.Discover(owner).Where(r => r.Type == "provider"))
-            writer.Exec(
-                "INSERT INTO snapshot_providers VALUES($0,$1,$2)",
+            writer.Dispatch.SnapshotProviders.InsertSaveProviderSnapshot(
                 run,
                 resource.Id,
                 resource.Revision);
@@ -60,31 +56,23 @@ public sealed partial class RunStore
 
     private bool SnapshotPermits(string run, string provider)
     {
-        string? revision = writer.Scalar(
-            "SELECT revision FROM snapshot_providers WHERE run=$0 AND provider=$1",
-            run,
-            provider) as string;
+        string? revision =
+            writer.Dispatch.SnapshotProviders.ReadSnapshotPermits(run, provider) as string;
         return revision != null && Catalog.Access.Find("provider", provider)?.Revision == revision;
     }
 
     private bool ProviderSnapshotCurrent(string run) =>
-        writer.Rows(
-            "SELECT provider,revision FROM snapshot_providers WHERE run=$0",
-            reader => (Provider: reader.GetString(0), Revision: reader.GetString(1)),
-            run).All(
-            snapshot => Catalog.Access.Find("provider", snapshot.Provider)?.Revision
+        writer.Dispatch.SnapshotProviders.ProviderSnapshotCurrent(run)
+            .Select(reader => (Provider: reader.Provider, Revision: reader.Revision)).ToList().All(
+                snapshot => Catalog.Access.Find("provider", snapshot.Provider)?.Revision
                 == snapshot.Revision);
 
     private void InheritProviderSnapshot(string parent, string child)
     {
         if (!HasProviderSnapshot(parent))
             throw Denied();
-        writer.Exec("DELETE FROM snapshot_providers WHERE run=$0", child);
-        writer.Exec(
-            "INSERT INTO snapshot_providers SELECT $0,provider,revision FROM snapshot_providers "
-                + "WHERE run=$1",
-            child,
-            parent);
+        writer.Dispatch.SnapshotProviders.DeleteInheritProviderSnapshot(child);
+        writer.Dispatch.SnapshotProviders.InsertInheritProviderSnapshot(child, parent);
     }
 
     private static InvalidOperationException Denied() =>
@@ -98,16 +86,15 @@ public sealed partial class RunStore
         string value,
         string[]? grants,
         bool persistValue = true) => writer.Write(
-        () =>
+            () =>
         {
             RouteGrants(run, source, target, grants);
             if (!persistValue)
                 return 0;
-            return writer.Exec(
-                "INSERT OR REPLACE INTO block_values VALUES($0,$1,$2)",
-                run,
-                "input." + target,
-                Catalog.Secrets.Redact(value));
+            return writer.Execution.BlockValues.InsertPutBlockValue(
+                       run,
+                       "input." + target,
+                       Catalog.Secrets.Redact(value));
         });
 
     private void RouteGrants(string run, string source, string target, string[]? grants)

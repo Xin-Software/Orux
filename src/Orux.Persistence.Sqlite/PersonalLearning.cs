@@ -16,30 +16,14 @@ public sealed partial class RunStore
             (_, BrainSettings settings, bool external) = Activation(item.RunId!);
             if (external)
                 throw new ApiError(403, "forbidden");
-            return writer.Rows(
-                """
-                WITH current AS (
-                    SELECT d.rowid AS seq,d.id,d.name,d.revision,v.payload,v.links
-                    FROM documents d
-                    JOIN document_versions v USING(id,revision)
-                    JOIN learned_documents USING(id,revision)
-                    WHERE d.owner='local' AND d.personal=1
-                )
-                SELECT id,revision,substr(json_extract(payload,'$.scope'),1,80)
-                FROM current WHERE name=$0 AND id NOT IN (
-                    SELECT json_extract(link.value,'$.Id') FROM current k,json_each(k.links) link
-                    WHERE k.name!=$0
-                )
-                ORDER BY seq DESC LIMIT $1
-                """,
-                r => new
-                {
-                    id = r.GetString(0),
-                    revision = r.GetInt64(1),
-                    scope = r.GetValue(2),
-                },
-                FindingType,
-                Math.Min(4, settings.RecallLimit));
+            return writer.Document.Documents.PendingDiscoveries(
+                       FindingType,
+                       Math.Min(4, settings.RecallLimit)).Select(r => new
+                       {
+                           id = r.Id,
+                           revision = r.Revision,
+                           scope = r.Content,
+                       }).ToList();
         }
     }
 
@@ -48,8 +32,7 @@ public sealed partial class RunStore
         if (item.RunId == null)
             return;
         foreach (StoredDocument document in documents.Where(d => d.EvidenceEvents != null))
-            writer.Exec(
-                "INSERT OR IGNORE INTO learning_reads VALUES($0,$1,$2)",
+            writer.Document.LearningReads.InsertRecordLearningReads(
                 item.RunId,
                 document.Id,
                 document.Revision);
@@ -60,7 +43,7 @@ public sealed partial class RunStore
         string operation,
         Discovery change,
         string? model) => writer.Write<object>(
-        () =>
+            () =>
         {
             if (Activation(item.RunId!).External)
                 throw new ApiError(403, "forbidden");
@@ -113,11 +96,11 @@ public sealed partial class RunStore
         return current;
     }
 
-    private bool ReadRevision(BrainReceipt item, StoredDocument document) => writer.Scalar(
-        "SELECT 1 FROM learning_reads WHERE run=$0 AND id=$1 AND revision=$2",
-        item.RunId,
-        document.Id,
-        document.Revision) != null;
+    private bool ReadRevision(BrainReceipt item, StoredDocument document) =>
+        writer.Document.LearningReads.ReadRevision(
+                                item.RunId,
+                                document.Id,
+                                document.Revision) != null;
 
     internal object LearningConflict(BrainReceipt item, string id)
     {
@@ -190,9 +173,7 @@ public sealed partial class RunStore
         DocumentDefinition definition)
     {
         // An earlier installation may already own this name. Never adopt a different schema.
-        if (writer.Scalar(
-            "SELECT definition FROM document_types WHERE owner='local' AND name=$0 AND version=1",
-            change.Name) is not string prior)
+        if (writer.Document.DocumentTypes.ReadEnsurePersonalType(change.Name) is not string prior)
             LearnType(item.EventId, change, definition);
         else if (prior != JsonSerializer.Serialize(definition))
             throw new ApiError(403, "protected_definition");
@@ -202,7 +183,7 @@ public sealed partial class RunStore
         BrainReceipt item,
         string operation,
         DocumentDefinition definition) => writer.Write(
-        () =>
+            () =>
         {
             if (Activation(item.RunId!).External)
                 throw new ApiError(403, "forbidden");

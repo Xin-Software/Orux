@@ -88,6 +88,23 @@ A session holds interaction state independently of workflows. A run pins one pub
 
 A single writer coordinates admission, invocations, resource use, session changes and checkpoints. Each run retains the exact workflow revision it started with. If a checkpoint still contains a consumed child delivery, Orux marks the parent uncertain and preserves the child result for inspection.
 
+### SQLite stores and mappings
+
+The persistence project uses Dapper over Microsoft.Data.Sqlite. Each aggregate store owns a set of table maps.
+Use the store for operations that change several tables together. For example, `MemoryStore` changes the revision,
+the document and its search entry together. `WorkflowStore` checks the draft revision before assigning a new one.
+The existing `RunStore` coordinates operations across stores. Some domain rules still live there.
+
+Each map owns SQL for a table, including joins for its read models. Use named parameters for values.
+Give computed columns explicit names. Use a projection with named properties for nullable results and SQLite expressions.
+SQLite can report different column types for an empty result. Constructor binding can fail in that case.
+The schema test includes application tables and virtual tables. SQLite owns the internal search index tables.
+
+Workflow readers can depend on `IWorkflowQueries`. Writers use `IWorkflowCommands`.
+The combined `IWorkflowDefinitions` contract remains available for publication and authoring.
+Queries share the same database as commands. They can see earlier changes inside the current transaction.
+Keep the writer lock for the full lifetime of a streamed result. Materialize results before releasing it.
+
 ### Commit and recovery rules
 
 `SqliteWriteContext.Write` owns the connection lock, transaction and revision increments.

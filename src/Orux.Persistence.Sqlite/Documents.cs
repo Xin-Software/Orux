@@ -7,7 +7,7 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-    private void InitializeDocuments() => writer.Exec(
+    private void InitializeDocuments() => writer.Execute(
         """
         CREATE TABLE IF NOT EXISTS document_types(
             owner TEXT, name TEXT, version INTEGER, definition TEXT NOT NULL,
@@ -79,17 +79,10 @@ public sealed partial class RunStore
     private DocumentDefinition AddType(string owner, DocumentDefinition definition)
     {
         definition.Compile();
-        long next = (long)writer.Scalar(
-            """
-            SELECT COALESCE(MAX(version),0)+1 FROM document_types
-            WHERE owner=$0 AND name=$1
-            """,
-            owner,
-            definition.Name)!;
+        long next = (long)writer.Document.DocumentTypes.ReadAddType(owner, definition.Name)!;
         if (next != definition.Version)
             throw new ApiError(409, "definition_conflict");
-        writer.Exec(
-            "INSERT INTO document_types VALUES($0,$1,$2,$3)",
+        writer.Document.DocumentTypes.InsertAddType(
             owner,
             definition.Name,
             next,
@@ -101,13 +94,9 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            string body = writer.Scalar(
-                """
-                SELECT definition FROM document_types WHERE owner=$0 AND name=$1 AND version=$2
-                """,
-                owner,
-                name,
-                version) as string ?? throw new ApiError(404, "unknown_definition");
+            string body =
+                writer.Document.DocumentTypes.ReadDocumentType(owner, name, version) as string
+                    ?? throw new ApiError(404, "unknown_definition");
             return JsonSerializer.Deserialize<DocumentDefinition>(body)!;
         }
     }
@@ -140,11 +129,7 @@ public sealed partial class RunStore
         }
         else
             ReviseDocument(owner, edit, migrate, hash);
-        writer.Exec(
-            """
-            INSERT INTO document_versions(id,revision,version,payload,links)
-            VALUES($0,$1,$2,$3,$4)
-            """,
+        writer.Document.DocumentVersions.InsertWriteDocument(
             id,
             revision,
             edit.Version,
@@ -153,7 +138,6 @@ public sealed partial class RunStore
         IndexDocument(id, type.Index, edit.Payload, model);
         return ReadDocument(owner, id);
     }
-
 
     private void CheckLinks(string owner, string id, DocumentLink[] links)
     {
@@ -169,13 +153,9 @@ public sealed partial class RunStore
 
     private void AddDocument(string owner, string id, DocumentEdit edit, string hash)
     {
-        if (writer.Scalar(
-            "SELECT 1 FROM runs WHERE owner=$0 AND id=$1",
-            owner,
-            edit.RunId) == null)
+        if (writer.Execution.Runs.FindSourceRun(owner, edit.RunId) == null)
             throw new ApiError(404, "unknown_run");
-        writer.Exec(
-            "INSERT INTO documents VALUES(NULL,$0,$1,$2,$3,1,$4,$5)",
+        writer.Document.Documents.InsertAddDocument(
             id,
             owner,
             edit.RunId,
@@ -192,12 +172,9 @@ public sealed partial class RunStore
             throw new ApiError(409, "document_conflict");
         if (migrate ? prior.Version >= edit.Version : prior.Version != edit.Version)
             throw new ApiError(409, "document_conflict");
-        writer.Exec(
-            "UPDATE documents SET revision=revision+1, hash=$1 WHERE id=$0",
-            edit.Id,
-            hash);
-        writer.Exec("DELETE FROM document_exact WHERE id=$0", edit.Id);
-        writer.Exec("DELETE FROM document_embeddings WHERE id=$0", edit.Id);
+        writer.Document.Documents.UpdateReviseDocument(edit.Id, hash);
+        writer.Document.DocumentExact.DeleteReviseDocument(edit.Id);
+        writer.Document.DocumentEmbeddings.DeleteReviseDocument(edit.Id);
     }
 
     private void IndexDocument(
@@ -206,23 +183,13 @@ public sealed partial class RunStore
         JsonElement payload,
         string? model)
     {
-        writer.Exec(
-            """
-            INSERT OR REPLACE INTO document_search(rowid,content)
-            SELECT rowid,(SELECT group_concat(atom,' ') FROM json_tree($1) WHERE atom IS NOT NULL)
-            FROM documents WHERE id=$0
-            """,
-            id,
-            payload.GetRawText());
+        writer.Document.DocumentSearch.InsertIndexDocument(id, payload.GetRawText());
         if (index == null)
             return;
         foreach (string field in index.Exact)
             if (payload.TryGetProperty(field, out JsonElement value)
                 && value.ValueKind == JsonValueKind.String)
-                writer.Exec(
-                    "INSERT OR IGNORE INTO document_exact VALUES($0,$1)",
-                    id,
-                    value.GetString());
+                writer.Document.DocumentExact.InsertIndexDocument(id, value.GetString());
         if (index.Semantic.Length == 0)
             return;
         string input = string.Join(
@@ -230,14 +197,7 @@ public sealed partial class RunStore
             index.Semantic.Where(k => payload.TryGetProperty(k, out _)).Select(
                 k => payload.GetProperty(k).ToString()));
         if (!string.IsNullOrWhiteSpace(input))
-            writer.Exec(
-                """
-                INSERT INTO document_embeddings(id,revision,hash,model,input)
-                SELECT id,revision,hash,$1,$2 FROM documents WHERE id=$0
-                """,
-                id,
-                model ?? "",
-                input);
+            writer.Document.DocumentEmbeddings.InsertIndexDocument(id, model ?? "", input);
     }
 
     internal bool ForgetDocument(string owner, string id, long revision) => writer.Write(
@@ -245,9 +205,7 @@ public sealed partial class RunStore
         {
             if (ReadDocument(owner, id).Revision != revision)
                 throw new ApiError(409, "document_conflict");
-            writer.Exec(
-                "DELETE FROM document_search WHERE rowid=(SELECT rowid FROM documents WHERE id=$0)",
-                id);
-            return writer.Exec("DELETE FROM documents WHERE id=$0", id) == 1;
+            writer.Document.DocumentSearch.DeleteForgetDocument(id);
+            return writer.Document.Documents.DeleteForgetDocument(id) == 1;
         });
 }

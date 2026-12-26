@@ -33,40 +33,28 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            HistoryPage page = writer.Rows(
-                """
-                SELECT objective,revision,level,cue FROM working_memory
-                WHERE id=$0 AND (level!='retired' OR $1)
-                """,
-                r => new HistoryPage(
-                    id,
-                    r.GetString(0),
-                    r.GetInt64(1),
-                    r.GetString(2),
-                    r.GetString(3),
-                    [],
-                    false),
-                id,
-                archive).SingleOrDefault() ?? NewSubject(id, current);
-            List<Observation> rows = writer.Rows(
-                """
-                SELECT e.seq,e.event,b.message,b.reply,e.processed,e.archived,b.run
-                FROM focus_episodes e JOIN brain_inbox b USING(event)
-                WHERE e.focus=$0 AND e.seq>$1 AND ($2 OR e.archived=0)
-                    AND (NOT $3 OR e.processed=0) ORDER BY e.seq LIMIT 33
-                """,
-                r => new Observation(
-                    r.GetInt64(0),
-                    r.GetString(1),
-                    r.GetString(2),
-                    r.GetString(3),
-                    r.GetBoolean(4),
-                    r.GetBoolean(5),
-                    r.GetString(6)),
-                id,
-                after,
-                archive,
-                pendingOnly);
+            HistoryPage page =
+                writer.Conversation.WorkingMemory.ContextHistory(id, archive)
+                    .Select(r => new HistoryPage(
+                        id,
+                        r.Objective,
+                        r.Revision,
+                        r.Level,
+                        r.Cue,
+                        [],
+                        false)).SingleOrDefault() ?? NewSubject(id, current);
+            List<Observation> rows = writer.Conversation.FocusEpisodes.ContextHistory(
+                                id,
+                                after,
+                                archive,
+                                pendingOnly).Select(r => new Observation(
+                                    r.Seq,
+                                    r.Event,
+                                    r.Message,
+                                    r.Reply,
+                                    r.Processed,
+                                    r.Archived,
+                                    r.Run)).ToList();
             int budget = Math.Min(Capacity.Current.ValueBytes, Capacity.Current.RequestBytes) / 2;
             Observation[] turns = rows.Take(32).TakeWhile(
                 row => (budget -= JsonSerializer.SerializeToUtf8Bytes(row).Length) >= 0).ToArray();
@@ -80,22 +68,12 @@ public sealed partial class RunStore
     {
         if (item == null || !SelectedSubject(item, id))
             throw new ApiError(404, "unknown_context");
-        long revision = writer.Scalar(
-            "SELECT revision FROM working_memory WHERE id=$0",
-            id) as long? ?? 0;
+        long revision = writer.Conversation.WorkingMemory.GetRevisionById(id) as long? ?? 0;
         return new(id, RouteFocus(item).Objective, revision, "new", "", [], false);
     }
 
     private bool SelectedSubject(BrainReceipt item, string id) =>
-        writer.Scalar(
-            """
-            SELECT 1 FROM focus_pins JOIN brain_inbox USING(event)
-            WHERE event=$0 AND focus=$1 AND selected_run=run AND run=$2 AND state='running'
-                AND archived=0 AND evaluated=0
-            """,
-            item.EventId,
-            id,
-            item.RunId) != null;
+        writer.Conversation.FocusPins.ReadSelectedSubject(item.EventId, id, item.RunId) != null;
 
     internal object? CurrentExperience(BrainReceipt item, HistoryPage page)
     {
@@ -152,26 +130,14 @@ public sealed partial class RunStore
             EnsureSubject(active, id);
         VerifyReplacement(id, expected, active?.EventId);
         ValidateRepresentation(level, summary);
-        List<string> pending = writer.Rows(
-            """
-            SELECT event FROM focus_episodes WHERE focus=$0 AND processed=0 AND archived=0
-            ORDER BY seq LIMIT 33
-            """,
-            r => r.GetString(0),
-            id);
+        List<string> pending = writer.Conversation.FocusEpisodes.ReplaceFocus(id);
         if (includesCurrent)
             pending.Add(active!.EventId);
         if (events.Length > 32 || !pending.Take(events.Length).SequenceEqual(events))
             throw new ApiError(409, "invalid_checkpoint");
         if (pending.Count > events.Length && (level != "reduced" || events.Length == 0))
             throw new ApiError(409, "invalid_checkpoint");
-        writer.Exec(
-            """
-            UPDATE focus_episodes SET processed=1 WHERE focus=$0
-                AND event IN (SELECT value FROM json_each($1));
-            UPDATE focus_episodes SET detail=0 WHERE focus=$0 AND processed=1
-                AND ($2!='reduced' OR seq<(SELECT max(seq) FROM focus_episodes WHERE focus=$0));
-            """,
+        writer.Conversation.FocusEpisodes.UpdateReplaceFocus(
             id,
             JsonSerializer.Serialize(events),
             level);
@@ -196,21 +162,16 @@ public sealed partial class RunStore
             throw new ApiError(409, "invalid_checkpoint");
         if (!ProcedureCommitted(item.RunId!))
         {
-            writer.Exec("SAVEPOINT check_disposition");
+            writer.Execute("SAVEPOINT check_disposition");
             ApplyCommitments(item, BrainDisposition.Read(Decision(item)!));
-            writer.Exec("ROLLBACK TO check_disposition; RELEASE check_disposition");
+            writer.Execute("ROLLBACK TO check_disposition; RELEASE check_disposition");
         }
-        writer.Exec("UPDATE focus_pins SET evaluated=1 WHERE event=$0", item.EventId);
+        writer.Conversation.FocusPins.UpdateCheckpointExperience(item.EventId);
         EnsureSubject(item, id);
     }
 
     private void EnsureSubject(BrainReceipt item, string id) =>
-        writer.Exec(
-            """
-            INSERT INTO working_memory VALUES($0,$1,0,'detailed',0,$2,0,'')
-            ON CONFLICT(id) DO UPDATE SET objective=$1,level='detailed',cue='',visits=0
-                WHERE level='retired'
-            """,
+        writer.Conversation.WorkingMemory.InsertEnsureSubject(
             id,
             RouteFocus(item).Objective,
             Now());
@@ -223,28 +184,14 @@ public sealed partial class RunStore
     }
 
     private bool OverCapacity(AttentionLimit limits) =>
-        writer.Scalar(
-            """
-            SELECT 1 FROM (SELECT count(*) AS n,sum(size) AS bytes FROM focus_usage
-                WHERE level!='retired') WHERE ($0>0 AND n>$0) OR bytes>$1
-            """,
-            limits.Contexts,
-            limits.DetailBytes) != null;
+        writer.Conversation.WorkingMemory.ReadOverCapacity(limits.Contexts, limits.DetailBytes)
+            != null;
 
     private void VerifyReplacement(string id, long expected, string? activeEvent = null)
     {
-        if (writer.Scalar(
-            "SELECT 1 FROM working_memory WHERE id=$0 AND revision=$1 AND level!='retired'",
-            id,
-            expected) == null)
+        if (writer.Conversation.WorkingMemory.ReadVerifyReplacement(id, expected) == null)
             throw new ApiError(409, "context_changed");
-        if (writer.Scalar(
-            """
-            SELECT 1 FROM focus_pins JOIN brain_inbox USING(event)
-            WHERE focus=$0 AND state='running' AND event IS NOT $1
-            """,
-            id,
-            activeEvent) != null)
+        if (writer.Conversation.FocusPins.ReadVerifyReplacement(id, activeEvent) != null)
             throw new ApiError(409, "context_active");
     }
 }

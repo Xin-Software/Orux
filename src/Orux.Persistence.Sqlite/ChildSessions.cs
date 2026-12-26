@@ -7,31 +7,18 @@ public sealed partial class RunStore
     // The nearest explicit session owns resource selection. Invocation ancestry,
     // cancellation, scope and accounting always use the original execution tree.
     private string SessionRun(string run) =>
-        writer.Scalar(
-            """
-            SELECT ancestor FROM run_tree JOIN runs ON id=ancestor
-            LEFT JOIN invocations i ON i.child=ancestor
-            WHERE run_tree.child=$0 AND session IS NOT NULL ORDER BY coalesce(i.depth,0) DESC
-                LIMIT 1
-            """,
-            run) as string
+        writer.Execution.Invocations.ReadSessionRun(run) as string
         ?? TraceParent(run).Root;
 
     /// <summary>Gets the directory that the parent delegated.</summary>
     public string? WorkspaceDirectory(string run)
     {
         lock (writer.Sync)
-            return writer.Scalar(
-                    "SELECT directory FROM child_sessions JOIN runs ON "
-                        + "runs.session=child_sessions.session WHERE runs.id=$0",
-                    SessionRun(run)) as string;
+            return writer.Session.ChildSessions.ReadWorkspaceDirectory(SessionRun(run)) as string;
     }
 
     private bool DelegatedReadOnly(string run) =>
-        writer.Scalar(
-            "SELECT 1 FROM child_sessions JOIN runs ON "
-                + "runs.session=child_sessions.session WHERE runs.id=$0 AND readonly=1",
-            SessionRun(run)) != null;
+        writer.Session.ChildSessions.ReadDelegatedReadOnly(SessionRun(run)) != null;
 
     private void DelegateSession(
         string owner,
@@ -42,7 +29,7 @@ public sealed partial class RunStore
         string? profile = null)
     {
         string parentSession =
-            writer.Scalar("SELECT session FROM runs WHERE id=$0", SessionRun(parent)) as string
+            writer.Execution.Runs.GetSessionById(SessionRun(parent)) as string
             ?? throw new InvalidOperationException("parent_session_required");
         selection = ResolveSelection(parent, selection);
         string? directory = selection.Directory;
@@ -61,18 +48,14 @@ public sealed partial class RunStore
             DemandResource(child, "environment", environment);
         }
         string? session =
-            writer.Scalar(
-                "SELECT session FROM child_sessions WHERE parent=$0 AND name=$1",
-                parentSession,
-                selection.Name) as string;
+            writer.Session.ChildSessions
+                .ReadChildSessionsSession(parentSession, selection.Name) as string;
         if (session != null && profile != null)
             throw new InvalidOperationException("child_environment_mismatch");
         if (session == null)
         {
             session = NewSession(owner, "", null, null, environment).SessionId;
-            writer.Exec(
-                "INSERT INTO child_sessions(parent,name,session,directory,readonly) "
-                    + "VALUES($0,$1,$2,$3,$4)",
+            writer.Session.ChildSessions.InsertDelegateSession(
                 parentSession,
                 selection.Name,
                 session,
@@ -81,14 +64,10 @@ public sealed partial class RunStore
         }
         ValidateChildAccess(parent, child, session, directory, environment, readOnly);
         if (
-            writer.Scalar(
-                "SELECT 1 FROM invocations JOIN runs ON id=child WHERE session=$0 AND "
-                    + "consumed=0 AND root=$1",
-                session,
-                root) != null
+            writer.Execution.Invocations.ReadDelegateSession(session, root) != null
         )
             throw new InvalidOperationException("child_session_busy");
-        writer.Exec("UPDATE runs SET session=$1 WHERE id=$0", child, session);
+        writer.Execution.Runs.UpdateAssignChildContext(child, session);
         if (profile != null)
             PinProfile(session, profile);
         checkouts.Request(root, session);
@@ -99,14 +78,7 @@ public sealed partial class RunStore
     }
 
     private List<string> OutstandingDelegates(string root) =>
-        writer.Rows(
-            """
-            SELECT child FROM invocations JOIN runs ON id=child WHERE root=$0 AND consumed=0
-                AND session IS NOT NULL AND state IN
-                ('suspended','resuming','running','cancelling')
-            """,
-            r => r.GetString(0),
-            root);
+        writer.Execution.Invocations.OutstandingDelegates(root);
 
     /// <summary>Lists child sessions and optionally closes an idle child.</summary>
     public object ChildSessions(string owner, string parent, string? close) =>
@@ -117,40 +89,21 @@ public sealed partial class RunStore
             if (close != null)
             {
                 string child =
-                    writer.Scalar(
-                        "SELECT session FROM child_sessions WHERE parent=$0 AND name=$1",
-                        parent,
-                        close) as string
+                    writer.Session.ChildSessions.ReadChildSessionsSession(parent, close) as string
                     ?? throw new ApiError(404, "unknown_child_session");
                 if (
-                    writer.Scalar(
-                        $$"""
-                        SELECT 1 FROM child_sessions WHERE parent=$0 AND closed=0
-                        UNION ALL SELECT 1 FROM runs JOIN invocations ON child=id WHERE
-                            session=$0 AND (consumed=0 OR (child=root AND {{Unfinished}}))
-                        UNION ALL SELECT 1 FROM checkouts WHERE holder IS NOT NULL AND
-                            resource IN ('session/'||$0,'session/'||$1)
-                        """,
-                        child,
-                        parent) != null
+                    writer.Session.ChildSessions.ReadChildSessions(child, parent) != null
                 )
                     throw new ApiError(409, "child_session_busy");
-                writer.Exec("UPDATE child_sessions SET closed=1 WHERE session=$0", child);
+                writer.Session.ChildSessions.UpdateChildSessions(child);
             }
-            return writer.Rows(
-                """
-                SELECT name,c.session,closed,environment FROM child_sessions c LEFT JOIN
-                    session_environments e ON e.session=c.session
-                WHERE parent=$0 ORDER BY name
-                """,
-                r => new
-                {
-                    name = r.GetString(0),
-                    sessionId = r.GetString(1),
-                    closed = r.GetBoolean(2),
-                    environmentId = r.IsDBNull(3) ? null : r.GetString(3),
-                },
-                parent);
+            return writer.Session.ChildSessions.ChildSessions(parent).Select(r => new
+            {
+                name = r.Name,
+                sessionId = r.Session,
+                closed = r.Closed,
+                environmentId = r.Environment,
+            }).ToList();
         });
 
     private ChildSession ResolveSelection(string parent, ChildSession selection)
@@ -199,22 +152,19 @@ public sealed partial class RunStore
         bool readOnly)
     {
         if (
-            writer.Scalar("SELECT 1 FROM child_sessions WHERE session=$0 AND closed=1", session)
+            writer.Session.ChildSessions.ReadValidateChildAccessSession(session)
             != null
         )
             throw new InvalidOperationException("child_session_closed");
         if (
-            writer.Scalar("SELECT environment FROM session_environments WHERE session=$0", session)
+            writer.Session.SessionEnvironments.GetEnvironmentBySession(session)
                 as string
             != environment
         )
             throw new InvalidOperationException("child_environment_mismatch");
         if (
-            writer.Scalar(
-                "SELECT 1 FROM child_sessions WHERE session=$0 AND directory IS $1 AND readonly=$2",
-                session,
-                directory,
-                readOnly) == null
+            writer.Session.ChildSessions.ReadValidateChildAccess(session, directory, readOnly) ==
+                null
         )
             throw new InvalidOperationException("child_workspace_mismatch");
         if (environment != null)
@@ -223,7 +173,7 @@ public sealed partial class RunStore
                 r =>
                 r.Type == "environment" && r.Id == environment);
             if (
-                writer.Scalar("SELECT revision FROM session_environments WHERE session=$0", session)
+                writer.Session.SessionEnvironments.GetRevisionBySession(session)
                     as string
                 != resource.Revision
             )

@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
@@ -29,7 +28,7 @@ internal sealed record Grant(
 public sealed partial class RunStore
 {
     private void InitializeGrants() =>
-        writer.Exec(
+        writer.Execute(
             """
             CREATE TABLE IF NOT EXISTS bearer_grants(
               id TEXT PRIMARY KEY, parent TEXT REFERENCES bearer_grants(id), digest BLOB UNIQUE,
@@ -53,66 +52,47 @@ public sealed partial class RunStore
             );
             """);
 
-    private const string Descendants = """
-        WITH RECURSIVE tree(id) AS (
-          SELECT id FROM bearer_grants WHERE id=$0 OR ($0 IS NULL AND parent IS NULL)
-          UNION ALL SELECT g.id FROM bearer_grants g JOIN tree t ON g.parent=t.id
-        )
-        """;
-
-    private const string GrantColumns = """
-        SELECT id,parent,expires,issue,scopes,version,remaining,revoked,depth,
-               workflow,environment,id IN (SELECT approved FROM custom_brain_grants)
-        FROM bearer_grants LEFT JOIN command_grants ON grant_id=id
-        """ + " ";
-
-    private static Grant ReadGrant(SqliteDataReader r) =>
+    private static Grant ReadGrant(BearerGrantsMap.GrantRow r) =>
         new(
-            r.GetString(0),
-            r.IsDBNull(1) ? null : r.GetString(1),
-            r.GetInt64(2),
-            r.GetBoolean(3),
-            JsonSerializer.Deserialize<GrantScope[]>(r.GetString(4))!,
-            r.IsDBNull(5) ? null : r.GetString(5),
-            r.GetInt32(6),
-            r.GetBoolean(7),
-            r.GetInt32(8))
+            r.Id,
+            r.Parent,
+            r.Expires,
+            r.Issue,
+            JsonSerializer.Deserialize<GrantScope[]>(r.Scopes)!,
+            r.Version,
+            r.Remaining,
+            r.Revoked,
+            r.Depth)
         {
-            ApproveCustomBrain = r.GetBoolean(11),
-            Command = r.IsDBNull(9) ? null : new(r.GetString(9), r.GetString(10)),
+            ApproveCustomBrain = r.ApproveCustomBrain,
+            Command = r.Workflow is null ? null : new(r.Workflow!, r.Environment),
         };
 
     private Grant ActiveGrant(string id)
     {
-        Grant? grant = writer.Rows(GrantColumns + "WHERE id=$0", ReadGrant, id).SingleOrDefault();
+        Grant? grant =
+            writer.Grant.BearerGrants.ActiveGrant(id).Select(ReadGrant).SingleOrDefault();
         return grant is { Active: true } ? grant : throw new ApiError(401, "unauthorized");
     }
 
     internal string? AuthenticateGrant(string bearer)
     {
         lock (writer.Sync)
-            return writer.Scalar(
-                "SELECT id FROM bearer_grants WHERE digest=$0 AND revoked=0 AND expires>$1",
-                SHA256.HashData(Encoding.UTF8.GetBytes(bearer)),
-                DateTimeOffset.UtcNow.ToUnixTimeSeconds()) as string;
+            return writer.Grant.BearerGrants.ReadAuthenticateGrant(
+                       SHA256.HashData(Encoding.UTF8.GetBytes(bearer)),
+                       DateTimeOffset.UtcNow.ToUnixTimeSeconds()) as string;
     }
 
     internal bool GrantCurrent(string? id)
     {
         lock (writer.Sync)
-            return id == null || writer.Scalar(
-                "SELECT 1 FROM bearer_grants WHERE id=$0 AND revoked=0 AND expires>$1",
-                id,
-                DateTimeOffset.UtcNow.ToUnixTimeSeconds()) != null;
+            return id == null || writer.Grant.BearerGrants.ReadGrantCurrent(
+                                id,
+                                DateTimeOffset.UtcNow.ToUnixTimeSeconds()) != null;
     }
 
     private void Audit(string? caller, string operation, string? target) =>
-        writer.Exec(
-            "INSERT INTO grant_audit VALUES($0,$1,$2,$3)",
-            Now(),
-            caller,
-            operation,
-            target);
+        writer.Grant.GrantAudit.InsertAudit(Now(), caller, operation, target);
 
     internal void RecordDenial(string id, string method)
     {
@@ -138,8 +118,8 @@ public sealed partial class RunStore
         Grant grant = ActiveGrant(id);
         GrantScope scope = new("brain/send", thread[(id.Length + 2)..]);
         for (Grant? current = grant;
-current != null;
-current = ParentGrant(current))
+            current != null;
+            current = ParentGrant(current))
         {
             if (!current.Scopes.Contains(scope) || current.RemainingInputs < 0)
                 throw new ApiError(403, "forbidden");
@@ -166,12 +146,7 @@ current = ParentGrant(current))
     }
 
     private bool RunGrantCurrent(string run) => GrantCurrent(
-        writer.Scalar(
-            """
-            SELECT grant_id FROM grant_runs
-            WHERE run=coalesce((SELECT root FROM invocations WHERE child=$0),$0)
-            """,
-            run) as string);
+        writer.Grant.GrantRuns.ReadRunGrantCurrent(run) as string);
 
     private void BindGrant(Submission input, string run)
     {
@@ -186,21 +161,12 @@ current = ParentGrant(current))
                 throw new ApiError(403, "forbidden");
             ChargeGrant(grant);
         }
-        writer.Exec("INSERT INTO grant_runs VALUES($0,$1)", run, grant.Id);
+        writer.Grant.GrantRuns.InsertBindGrant(run, grant.Id);
     }
 
     private void ChargeGrant(Grant grant)
     {
-        int charged = writer.Exec(
-            """
-            WITH RECURSIVE lineage(id) AS (
-              SELECT $0 UNION ALL SELECT parent FROM bearer_grants g JOIN lineage l ON g.id=l.id
-              WHERE parent IS NOT NULL
-            )
-            UPDATE bearer_grants SET remaining=remaining-1
-            WHERE id IN lineage AND remaining>0
-            """,
-            grant.Id);
+        int charged = writer.Grant.BearerGrants.UpdateChargeGrant(grant.Id);
         if (charged != grant.Depth)
             throw new ApiError(429, "grant_exhausted");
     }
@@ -217,7 +183,7 @@ current = ParentGrant(current))
                 CheckBrainRevision(grant, RequireBrain());
             string? token = StoreGrant(grant);
             if (grant.ApproveCustomBrain)
-                writer.Exec("INSERT INTO custom_brain_grants VALUES($0)", grant.Id);
+                writer.Grant.CustomBrainGrants.InsertCreateGrant(grant.Id);
             if (grant.Command != null)
                 BindCommand(grant.Id, grant.Command);
             return new { token, grant };
@@ -243,8 +209,7 @@ current = ParentGrant(current))
     {
         string? token = grant.Command == null
             ? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) : null;
-        writer.Exec(
-            "INSERT INTO bearer_grants VALUES($0,$1,$2,$3,$4,$5,$6,$7,0,$8)",
+        writer.Grant.BearerGrants.InsertStoreGrant(
             grant.Id,
             grant.ParentId,
             token == null ? null : SHA256.HashData(Encoding.UTF8.GetBytes(token)),
@@ -271,22 +236,16 @@ current = ParentGrant(current))
                 if (operation == "token/list")
                 {
                     Audit(caller, operation, null);
-                    return writer.Rows(
-                        Descendants + GrantColumns
-                            + "WHERE id IN tree ORDER BY bearer_grants.rowid DESC",
-                        ReadGrant,
-                        caller);
+                    return writer.Grant.BearerGrants.ManageGrantId(caller)
+                        .Select(ReadGrant).ToList();
                 }
-                Grant visible = writer.Rows(
-                    Descendants + GrantColumns + "WHERE id=$1 AND id IN tree",
-                    ReadGrant,
-                    caller,
-                    target).SingleOrDefault() ?? throw new ApiError(404, "unknown_grant");
+                Grant visible =
+                    writer.Grant.BearerGrants.ManageGrant(caller, target)
+                        .Select(ReadGrant).SingleOrDefault()
+                            ?? throw new ApiError(404, "unknown_grant");
                 if (operation == "token/revoke")
                 {
-                    writer.Exec(
-                        Descendants + "UPDATE bearer_grants SET revoked=1 WHERE id IN tree",
-                        target);
+                    writer.Grant.BearerGrants.UpdateManageGrant(target);
                     visible = visible with { Revoked = true };
                 }
                 Audit(caller, operation, visible.Id);

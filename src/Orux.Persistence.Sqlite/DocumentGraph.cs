@@ -8,7 +8,7 @@ public sealed partial class RunStore
     {
         if (writer.Scalar("SELECT 1 FROM sqlite_master WHERE name='document_edges'") != null)
             return;
-        writer.Exec(
+        writer.Execute(
             """
             CREATE TABLE document_edges(
                 src TEXT REFERENCES documents(id) ON DELETE CASCADE,
@@ -31,19 +31,9 @@ public sealed partial class RunStore
 
     private List<StoredDocument> DocumentNeighbours(StoredDocument seed)
     {
-        List<string> ids = writer.Rows(
-            """
-            SELECT d.id FROM document_edges e JOIN documents d
-                ON d.id=CASE WHEN e.dst=$0 THEN e.src ELSE e.dst END
-            WHERE ((e.dst=$0 AND e.target_rev=$1 AND e.rev=d.revision)
-                OR (e.src=$0 AND e.rev=$1 AND e.target_rev=d.revision))
-                AND d.owner='local' AND d.personal=1
-            ORDER BY e.kind='supersedes' AND e.dst=$0 DESC,e.kind='contradicts' DESC,d.rowid DESC
-            LIMIT 8
-            """,
-            r => r.GetString(0),
-            seed.Id,
-            seed.Revision);
+        List<string> ids = writer.Relationship.DocumentEdges.DocumentNeighbours(
+                               seed.Id,
+                               seed.Revision);
         return ids.Select(id => ReadDocument("local", id)).ToList();
     }
 
@@ -51,15 +41,9 @@ public sealed partial class RunStore
     {
         if (doc.Links.Length == 0)
             return doc;
-        List<DocumentLink> links = writer.Rows(
-            """
-            SELECT e.kind,e.dst FROM document_edges e JOIN documents d ON d.id=e.dst
-            WHERE e.src=$0 AND e.rev=$1 AND d.revision=e.target_rev
-                AND d.personal=1 AND d.owner='local' ORDER BY e.rowid
-            """,
-            r => new DocumentLink(r.GetString(0), r.GetString(1)),
-            doc.Id,
-            doc.Revision);
+        List<DocumentLink> links =
+            writer.Relationship.DocumentEdges.ScopeLinks(doc.Id, doc.Revision)
+                .Select(r => new DocumentLink(r.Kind, r.Dst)).ToList();
         return doc with { Links = links.ToArray() };
     }
 

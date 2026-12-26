@@ -6,7 +6,7 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-    private void InitializeReferences() => writer.Exec(
+    private void InitializeReferences() => writer.Execute(
         """
         CREATE TABLE IF NOT EXISTS approved_references(
             id TEXT,revision INTEGER,PRIMARY KEY(id,revision),
@@ -24,21 +24,11 @@ public sealed partial class RunStore
         ) WITHOUT ROWID;
         """);
 
-    private const string ApprovedReferences =
-        """
-        FROM approved_references a JOIN documents d USING(id,revision)
-        JOIN document_versions v USING(id,revision)
-        """;
-
-    private const string AvailableReferences = " WHERE d.owner='local' AND d.personal=0";
-    private const string Collection = ApprovedReferences + AvailableReferences;
-
     internal object References()
     {
         lock (writer.Sync)
-            return writer.Rows(
-                "SELECT d.id,d.revision " + Collection + " ORDER BY d.id",
-                r => new { id = r.GetString(0), revision = r.GetInt64(1) });
+            return writer.Document.ApprovedReferences.References()
+                .Select(r => new { id = r.Id, revision = r.Revision }).ToList();
     }
 
     internal object ApproveReference(string id, long revision, bool enabled) => writer.Write(
@@ -51,29 +41,18 @@ public sealed partial class RunStore
                 StoredDocument source = ReadDocument("local", id);
                 if (source.Personal || source.Revision != revision)
                     throw new ApiError(422, "invalid_reference");
-                writer.Exec(
-                    "INSERT OR IGNORE INTO approved_references VALUES($0,$1)",
-                    id,
-                    revision);
+                writer.Document.ApprovedReferences.InsertApproveReference(id, revision);
                 CheckCollectionSize();
             }
             else
-                writer.Exec(
-                    "DELETE FROM approved_references WHERE id=$0 AND revision=$1",
-                    id,
-                    revision);
+                writer.Document.ApprovedReferences.DeleteApproveReference(id, revision);
             return References();
         });
 
     private void CheckCollectionSize()
     {
-        writer.Exec(
-            """
-            DELETE FROM approved_references WHERE NOT EXISTS (
-                SELECT 1 FROM documents d WHERE d.id=approved_references.id
-                AND d.revision=approved_references.revision)
-            """);
-        if ((long)writer.Scalar("SELECT count(*) FROM approved_references")! > 64)
+        writer.Document.ApprovedReferences.DeleteCheckCollectionSize();
+        if ((long)writer.Document.ApprovedReferences.Count()! > 64)
             throw new ApiError(409, "reference_capacity");
     }
 
@@ -94,27 +73,15 @@ public sealed partial class RunStore
             if (offset is < 0 or >= 64)
                 throw new ApiError(422, "invalid_offset");
             string now = Now();
-            var claims = writer.Rows(
-                """
-                SELECT d.id,d.revision,v.version,
-                    CASE WHEN length(v.payload)<=768 THEN v.payload
-                        ELSE substr(content,max(1,instr(highlight(document_search,0,$2,''),$2)-240),
-                                    768) END,
-                    length(v.payload)>768
-                """ + " " + ApprovedReferences +
-                """
-                 JOIN document_search ON document_search.rowid=d.rowid
-                """ + AvailableReferences +
-                " AND document_search MATCH $0 ORDER BY rank,d.id LIMIT 4 OFFSET $1",
-                r => new
-                {
-                    reference = Citation(r.GetString(0), r.GetInt64(1), r.GetInt32(2), now),
-                    excerpt = r.GetString(3),
-                    truncated = r.GetBoolean(4),
-                },
-                terms,
-                offset,
-                Guid.NewGuid().ToString("N"));
+            var claims = writer.Document.ApprovedReferences.Explore(
+                             terms,
+                             offset,
+                             Guid.NewGuid().ToString("N")).Select(r => new
+                             {
+                                 reference = Citation(r.Id, r.Revision, r.Version, now),
+                                 excerpt = r.Excerpt,
+                                 truncated = r.Truncated,
+                             }).ToList();
             foreach (var claim in claims)
                 RegisterRead(run, item.RunId!, claim.reference);
             return new { topic, questions = request["questions"], claims };
@@ -131,8 +98,7 @@ public sealed partial class RunStore
 
     private void RegisterRead(string run, string root, SourceReference source)
     {
-        writer.Exec(
-            "INSERT OR IGNORE INTO reference_reads VALUES($0,$1,$2,$3,$4,0)",
+        writer.Document.ReferenceReads.InsertRegisterRead(
             run,
             root,
             source.Id,
@@ -146,17 +112,15 @@ public sealed partial class RunStore
             {
                 RequireResearch(item);
                 SourceReference[] sources = ResearchSources(run, item.RunId!);
-                if ((long)writer.Scalar(
-                    "SELECT count(*) FROM reference_reads WHERE run=$0",
-                    run)! != sources.Length)
+                if ((long)writer.Document.ReferenceReads.CountRun(run)! != sources.Length)
                     return new { status = "revoked" };
                 if (sources.Length == 0)
                 {
-                    object? any = writer.Scalar("SELECT 1 " + Collection + " LIMIT 1");
+                    object? any = writer.Document.ApprovedReferences.ReadResearch();
                     return new { status = any == null ? "unavailable" : "no_current_matches" };
                 }
                 Catalog.Secrets.Reject(interpretation);
-                writer.Exec("UPDATE reference_reads SET released=1 WHERE run=$0", run);
+                writer.Document.ReferenceReads.UpdateResearch(run);
                 return new
                 {
                     status = "found",
@@ -169,27 +133,13 @@ public sealed partial class RunStore
             });
 
     private SourceReference[] ResearchSources(string run, string root) =>
-        writer.Rows(
-            "SELECT d.id,d.revision,v.version,rr.retrieved "
-                + ApprovedReferences + " JOIN reference_reads rr USING(id,revision)"
-                + AvailableReferences +
-            " AND rr.run=$0 AND rr.root=$1 ORDER BY d.id LIMIT 4",
-            r => Citation(r.GetString(0), r.GetInt64(1), r.GetInt32(2), r.GetString(3)),
-            run,
-            root).ToArray();
+        writer.Document.ApprovedReferences.ResearchSources(run, root)
+            .Select(r => Citation(r.Id, r.Revision, r.Version, r.Retrieved)).ToList().ToArray();
 
-    private SourceReference ReadCitation(string root, string reference) => writer.Rows(
-        """
-        SELECT d.id,d.revision,v.version,rr.retrieved FROM reference_reads rr
-        JOIN approved_references a USING(id,revision)
-        JOIN documents d USING(id,revision)
-        JOIN document_versions v USING(id,revision)
-        WHERE rr.root=$0 AND rr.released=1 AND d.owner='local' AND d.personal=0
-        AND 'ref/'||d.id||'/'||d.revision=$1 ORDER BY rr.retrieved DESC,rr.run LIMIT 1
-        """,
-        r => Citation(r.GetString(0), r.GetInt64(1), r.GetInt32(2), r.GetString(3)),
-        root,
-        reference).SingleOrDefault() ?? throw new ApiError(403, "reference_unavailable");
+    private SourceReference ReadCitation(string root, string reference) =>
+        writer.Document.ReferenceReads.ReadCitation(root, reference)
+            .Select(r => Citation(r.Id, r.Revision, r.Version, r.Retrieved)).SingleOrDefault()
+                ?? throw new ApiError(403, "reference_unavailable");
 
     private Discovery SelectCitations(
         BrainReceipt item,
@@ -222,8 +172,7 @@ public sealed partial class RunStore
         SourceReference[] references = citations.DistinctBy(c => c.Reference).ToArray();
         if (references.Length > 16)
             throw new ApiError(422, "too_many_references");
-        writer.Exec(
-            "INSERT INTO reference_citations VALUES($0,$1,$2)",
+        writer.Document.ReferenceCitations.InsertCite(
             result.Id,
             result.Revision,
             JsonSerializer.Serialize(references));

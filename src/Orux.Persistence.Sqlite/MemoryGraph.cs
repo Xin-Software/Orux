@@ -10,7 +10,7 @@ public sealed partial class RunStore
     private void InitializeMemoryGraph() => writer.Write(
         () =>
         {
-            writer.Exec(
+            writer.Execute(
                 """
                 CREATE TABLE IF NOT EXISTS exchange_links(
                     newer INTEGER REFERENCES dialogue_turns(seq) ON DELETE CASCADE,
@@ -39,26 +39,20 @@ public sealed partial class RunStore
     // Resume from the committed sequence, including turns written by an earlier binary.
     private bool IndexDialogueLinks()
     {
-        long after = (long)writer.Scalar("SELECT seq FROM graph_cursor WHERE id=1")!;
-        var turns = writer.Rows(
-            """
-            SELECT d.seq,d.thread,d.route,b.message FROM dialogue_turns d
-            JOIN brain_inbox b USING(event) WHERE d.seq>$0 ORDER BY d.seq LIMIT 128
-            """,
-            r => new
-            {
-                Seq = r.GetInt64(0),
-                Thread = r.GetString(1),
-                Route = Text(r, 2),
-                Message = r.GetString(3),
-            },
-            after);
+        long after = (long)writer.Relationship.GraphCursor.ReadIndexDialogueLinks()!;
+        var turns = writer.Conversation.DialogueTurns.IndexDialogueLinks(after).Select(r => new
+        {
+            Seq = r.Seq,
+            Thread = r.Thread,
+            Route = r.Route,
+            Message = r.Message,
+        }).ToList();
         foreach (var turn in turns)
         {
             SuggestCorrection(turn.Seq, turn.Thread, turn.Route, turn.Message);
             after = turn.Seq;
         }
-        writer.Exec("UPDATE graph_cursor SET seq=$0 WHERE id=1", after);
+        writer.Relationship.GraphCursor.UpdateIndexDialogueLinks(after);
         return turns.Count == 128;
     }
 
@@ -77,21 +71,14 @@ public sealed partial class RunStore
         HashSet<string> terms = Anchors(message);
         if (terms.Count < 2)
             return;
-        var prior = writer.Rows(
-            $"""
-            SELECT d.seq,b.message FROM dialogue_turns d JOIN brain_inbox b USING(event)
-            WHERE {EligibleDialogue} AND d.seq<$2 ORDER BY d.seq DESC LIMIT 32
-            """,
-            r => new { Seq = r.GetInt64(0), Text = r.GetString(1) },
-            thread,
-            route,
-            seq).Select(p => new { p.Seq, Score = Anchors(p.Text).Count(terms.Contains) })
+        var prior =
+            writer.Conversation.DialogueTurns.SuggestCorrection(thread, route, seq)
+                .Select(r => new { Seq = r.Seq, Text = r.Message })
+                    .ToList()
+                        .Select(p => new { p.Seq, Score = Anchors(p.Text).Count(terms.Contains) })
             .Where(p => p.Score >= 2).MaxBy(p => p.Score);
         if (prior != null)
-            writer.Exec(
-                "INSERT OR IGNORE INTO exchange_links VALUES($0,$1,'supersedes','inferred',1)",
-                seq,
-                prior.Seq);
+            writer.Relationship.ExchangeLinks.InsertSuggestCorrection(seq, prior.Seq);
     }
 
     private static bool RelationshipKind(string kind) =>
@@ -103,17 +90,11 @@ public sealed partial class RunStore
             {
                 if (!RelationshipKind(kind))
                     throw new ApiError(422, "invalid_relationship");
-                int count = writer.Exec(
-                    """
-                    INSERT OR REPLACE INTO exchange_links
-                    SELECT n.seq,o.seq,$2,'operator',$3 FROM dialogue_turns n,dialogue_turns o
-                    WHERE n.event=$0 AND o.event=$1 AND n.thread=o.thread
-                        AND n.route IS o.route AND n.seq>o.seq
-                    """,
-                    newer,
-                    older,
-                    kind,
-                    active);
+                int count = writer.Relationship.ExchangeLinks.InsertAssociate(
+                                newer,
+                                older,
+                                kind,
+                                active);
                 if (count != 1)
                     throw new ApiError(422, "invalid_relationship");
                 Audit(null, "brain/associate", newer);

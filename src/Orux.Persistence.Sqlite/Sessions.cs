@@ -23,16 +23,7 @@ public sealed partial class RunStore
     {
         if (workflow.Length > 0 && draftVersion == null)
             Catalog.Version(workflow);
-        if (Convert.ToInt64(writer.Scalar("SELECT count(*) FROM sessions")) >= 10000)
-            throw new ApiError(429, "session_capacity");
-        string id = Guid.NewGuid().ToString("N");
-        writer.Exec(
-            "INSERT INTO sessions(id,owner,workflow) VALUES($0,$1,$2)",
-            id,
-            owner,
-            workflow);
-        if (draftVersion != null)
-            writer.Exec("INSERT INTO draft_sessions VALUES($0,$1)", id, draftVersion);
+        string id = writer.Session.Create(owner, workflow, draftVersion);
         if (environmentId != null)
         {
             Resource resource =
@@ -46,8 +37,7 @@ public sealed partial class RunStore
             )
                 throw new ApiError(422, "environment_workspace_mismatch");
             workspaceId = policy.Workspace;
-            writer.Exec(
-                "INSERT INTO session_environments VALUES($0,$1,$2)",
+            writer.Session.SessionEnvironments.InsertPinProfile(
                 id,
                 environmentId,
                 resource.Revision);
@@ -57,25 +47,10 @@ public sealed partial class RunStore
             Resource workspace = Catalog.Discover(owner)
                 .SingleOrDefault(r => r.Type == "workspace" && r.Id == workspaceId)
                 ?? throw new ApiError(403, "workspace_unavailable");
-            writer.Exec(
-                "INSERT INTO session_workspaces VALUES($0,$1,$2)",
-                id,
-                workspaceId,
-                workspace.Revision);
+            writer.Session.SessionWorkspaces.Insert(id, workspaceId, workspace.Revision);
         }
         return Session(owner, id);
     }
-
-    private const string SessionColumns = """
-        SELECT s.id,s.workflow,s.revision,v.version,l.title,coalesce(l.archived,0), w.workspace,
-        (SELECT environment FROM session_environments WHERE session=s.id)
-        """;
-
-    private const string SessionTables = """
-        FROM sessions s
-        LEFT JOIN session_workspaces w ON w.session=s.id LEFT JOIN draft_sessions v ON
-            v.session=s.id LEFT JOIN session_labels l ON l.session=s.id
-        """;
 
     /// <summary>Lists active sessions for the owner.</summary>
     public List<RunSession> Sessions(string owner) => Sessions(owner, false);
@@ -84,39 +59,21 @@ public sealed partial class RunStore
     public List<RunSession> Sessions(string owner, bool archived)
     {
         lock (writer.Sync)
-            return writer.Rows(
-                $"""
-                {SessionColumns},r.workflow,r.state,r.created
-                {SessionTables}
-                LEFT JOIN runs r ON r.rowid=(
-                    SELECT rowid FROM runs WHERE session=s.id AND owner=s.owner
-                    ORDER BY rowid DESC LIMIT 1
-                )
-                WHERE s.owner=$0 AND s.id NOT IN (SELECT session FROM child_sessions)
-                    AND s.id NOT IN (SELECT session FROM brain_sessions)
-                    AND coalesce(l.archived,0)=$1
-                ORDER BY s.rowid DESC LIMIT 100
-                """,
-                r => ReadSession(r) with
-                {
-                    LatestRun = r.IsDBNull(8)
-                        ? null
-                        : new SessionRunSummary(r.GetString(8), r.GetString(9), r.GetString(10)),
-                },
-                owner,
-                archived);
+            return writer.Session.Sessions.List(owner, archived).Select(r => ReadSession(r) with
+            {
+                LatestRun = r.LatestWorkflow is null
+                ? null
+                : new SessionRunSummary(r.LatestWorkflow!, r.State, r.Created),
+            }).ToList();
     }
 
     /// <summary>Returns a session owned by the given subject.</summary>
     public RunSession Session(string owner, string id)
     {
         lock (writer.Sync)
-            return writer.Rows(
-                SessionColumns + " " + SessionTables + " WHERE s.owner=$0 AND s.id=$1",
-                ReadSession,
-                owner,
-                id)
-                .SingleOrDefault() ?? throw new ApiError(404, "unknown_session");
+            return writer.Session.Sessions.Session(owner, id)
+                .Select(ReadSession).SingleOrDefault()
+                    ?? throw new ApiError(404, "unknown_session");
     }
 
     /// <summary>Gets session details including any uncertain execution holding it.</summary>
@@ -126,14 +83,8 @@ public sealed partial class RunStore
             return Session(owner, id) with { BlockingRunId = BlockingRun(owner, id) };
     }
 
-    private string? BlockingRun(string owner, string session) => writer.Scalar(
-        """
-        SELECT r.id FROM checkouts c JOIN runs r ON r.id=c.holder
-        WHERE c.resource='session/'||$1 AND r.session=$1 AND r.owner=$0
-        AND r.state='uncertain'
-        """,
-        owner,
-        session) as string;
+    private string? BlockingRun(string owner, string session) =>
+        writer.Session.Checkouts.ReadBlockingRun(owner, session) as string;
 
     /// <summary>Releases an uncertain execution without replaying or settling it.</summary>
     public Run ContinueSession(string owner, string session, string run) => writer.Write(
@@ -157,7 +108,7 @@ public sealed partial class RunStore
         string id,
         string? title,
         bool? archived) => writer.Write(
-        () =>
+            () =>
     {
         RunSession current = Session(owner, id);
         if (title != null)
@@ -166,31 +117,29 @@ public sealed partial class RunStore
                 throw new ApiError(422, "invalid_session_title");
             Catalog.Secrets.Reject(title);
         }
-        writer.Exec(
-            "INSERT INTO session_labels VALUES($0,$1,$2) ON CONFLICT(session) DO UPDATE "
-                + "SET title=excluded.title,archived=excluded.archived",
+        writer.Session.SetLabel(
             id,
             title?.Trim() ?? current.Title,
             archived ?? current.Archived);
         return Session(owner, id);
     });
 
-    private RunSession ReadSession(Microsoft.Data.Sqlite.SqliteDataReader r)
+    private RunSession ReadSession(SessionsMap.SessionRow r)
     {
-        string workflow = r.GetString(1);
-        bool draft = !r.IsDBNull(3);
+        string workflow = r.Workflow;
+        bool draft = r.Version is not null;
         string? version = draft
-            ? r.GetString(3)
+            ? r.Version!
             : Catalog.Active.GetValueOrDefault(workflow)
                 ?? Catalog.Builtins.GetValueOrDefault(workflow);
-        return new(r.GetString(0), workflow, r.GetInt64(2), version)
+        return new(r.Id, workflow, r.Revision, version)
         {
             Draft = draft,
-            EnvironmentId = r.IsDBNull(7) ? null : r.GetString(7),
-            Title = r.IsDBNull(4) ? null : r.GetString(4),
-            Archived = r.GetBoolean(5),
+            EnvironmentId = r.Environment,
+            Title = r.Title,
+            Archived = r.Archived,
             Entry = Catalog.Entry(version),
-            WorkspaceId = r.IsDBNull(6) ? null : r.GetString(6),
+            WorkspaceId = r.Workspace,
             Workspace =
                 workflow == "workspace-agent"
                 || Catalog
@@ -206,21 +155,15 @@ public sealed partial class RunStore
     public bool AllowsModel(string run, string alias)
     {
         lock (writer.Sync)
-            return writer.Scalar("SELECT workflow FROM runs WHERE id=$0", run) is string workflow &&
+            return writer.Execution.Runs.GetWorkflowById(run) is string workflow &&
                 Catalog.Models.Any(p => p.Id == alias && p.Workflows.Contains(workflow));
     }
 
     private sealed record AnsweredQuestion(string Question, string Answer);
 
     private List<AnsweredQuestion> Answered(string run) =>
-        writer.Rows(
-                """
-        SELECT description,CASE WHEN octet_length(answer)>32768 THEN
-            '[Large response omitted]' ELSE answer END FROM block_questions
-        WHERE run=$0 AND state='resolved' ORDER BY rowid
-        """,
-        r => new AnsweredQuestion(r.GetString(0), r.GetString(1)),
-        run);
+        writer.Execution.BlockQuestions.Answered(run)
+            .Select(r => new AnsweredQuestion(r.Description, r.Answer)).ToList();
 
     /// <summary>Returns recent runs and tool summaries for the session.</summary>
     public object Transcript(string owner, string id)
@@ -228,51 +171,24 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             Session(owner, id);
-            return writer.Rows(
-                """
-                SELECT id,CASE WHEN octet_length(prompt)>65536 THEN '[Large input omitted]'
-                    ELSE prompt END,
-                    CASE WHEN octet_length(result)<=65536 THEN result END,state,
-                (SELECT json_group_array(label) FROM (
-                    SELECT 'tool.' || status || COALESCE(' ' || tool,'') AS label
-                    FROM local_calls WHERE run=t.id ORDER BY rowid LIMIT 32
-                )),coalesce(octet_length(result)>65536,0),
-                (SELECT json_group_array(json_object(
-                    'id',id,'status',status,'availability',evidence_availability,
-                    'command',json_extract(result,'$.command'),
-                    'output',json_extract(result,'$.result'),
-                    'reason',json_extract(result,'$.reason')
-                )) FROM (
-                    SELECT id,status,evidence_availability,result FROM (
-                        SELECT rowid AS position,id,status,evidence_availability,result
-                        FROM local_calls WHERE run=t.id AND tool=$2 ORDER BY rowid DESC LIMIT 32
-                    ) ORDER BY position
-                )), (SELECT reason FROM reasons WHERE run=t.id)
-                ,(SELECT revision FROM operator_memories WHERE run=t.id)
-                FROM (SELECT rowid AS position,id,prompt,result,state FROM runs
-                    WHERE session=$0 AND owner=$1 ORDER BY rowid DESC LIMIT 16) t ORDER BY position
-                """,
-                r =>
-                {
-                    JsonElement? result = ReadResult(r, 2);
-                    return new
-                    {
-                        runId = r.GetString(0),
-                        memoryRevision = r.IsDBNull(8) ? 0 : r.GetInt64(8),
-                        prompt = r.GetString(1),
-                        hasTypedResult = result.HasValue,
-                        result,
-                        state = r.GetString(3),
-                        activity = JsonSerializer.Deserialize<string[]>(r.GetString(4)),
-                        resultOmitted = r.GetBoolean(5),
-                        shellCalls = JsonSerializer.Deserialize<JsonElement>(r.GetString(6)),
-                        reason = Text(r, 7),
-                        questions = Answered(r.GetString(0)),
-                    };
-                },
-                id,
-                owner,
-                BuiltInTools.Shell);
+            return writer.Dispatch.LocalCalls.Transcript(id, owner, BuiltInTools.Shell).Select(r =>
+{
+    JsonElement? result = ReadResult(r.Result);
+    return new
+    {
+        runId = r.Id,
+        memoryRevision = r.Revision is null ? 0 : r.Revision.Value,
+        prompt = r.Prompt,
+        hasTypedResult = result.HasValue,
+        result,
+        state = r.State,
+        activity = JsonSerializer.Deserialize<string[]>(r.Tools),
+        resultOmitted = r.Omitted,
+        shellCalls = JsonSerializer.Deserialize<JsonElement>(r.Invocations),
+        reason = r.Reason,
+        questions = Answered(r.Id),
+    };
+}).ToList();
         }
     }
 
@@ -280,9 +196,7 @@ public sealed partial class RunStore
     public string? Default(string owner)
     {
         lock (writer.Sync)
-            return writer.Scalar(
-                "SELECT workflow FROM preferences WHERE owner=$0",
-                owner) as string;
+            return writer.Session.Preferences.GetWorkflowByOwner(owner) as string;
     }
 
     /// <summary>Sets or clears the owner’s default workflow.</summary>
@@ -291,11 +205,7 @@ public sealed partial class RunStore
     {
         if (workflow != null)
             Catalog.Version(workflow);
-        writer.Exec(
-            "INSERT INTO preferences VALUES($0,$1) ON CONFLICT(owner) DO UPDATE "
-                + "SET workflow=excluded.workflow",
-            owner,
-            workflow);
+        writer.Session.Preferences.InsertSetDefault(owner, workflow);
         return workflow;
     });
 
@@ -306,7 +216,7 @@ public sealed partial class RunStore
             new[]
     {
                 "agent",
-                writer.Scalar("SELECT workflow FROM runs WHERE id=$0", run),
+                writer.Execution.Runs.GetWorkflowById(run),
                 BlockVersion(run),
                 activity,
     });
@@ -331,10 +241,8 @@ public sealed partial class RunStore
             () =>
     {
         if (
-            writer.Scalar(
-                "SELECT 1 FROM contexts JOIN runs USING(id) WHERE id=$0 AND state='running'",
-                run) == null
-        )
+            writer.Context.Contexts.ReadStageCheckpoint(run) == null
+    )
             return 0;
         Checkpoint(run, activity, binding);
         string serialized = JsonSerializer.Serialize(new AgentCheckpoint(binding, value));

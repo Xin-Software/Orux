@@ -15,21 +15,7 @@ public sealed partial class RunStore
 
     // Capture the accepted action. A deferred activation can select another subject later.
     private void CaptureSubject(string work, string run) =>
-        writer.Exec(
-            """
-            INSERT OR IGNORE INTO followup_subjects(work,source,focus,objective,archived)
-            SELECT $0,o.run,p.focus,coalesce(w.objective,p.objective),
-                coalesce(e.archived,p.archived,0)
-            FROM brain_origins o JOIN brain_inbox b USING(event)
-            LEFT JOIN focus_episodes e ON e.event=o.event AND b.run=o.run
-            LEFT JOIN focus_pins p ON p.event=o.event
-                AND (p.selected_run=o.run OR e.focus=p.focus)
-            LEFT JOIN working_memory w ON w.id=p.focus AND w.level!='retired'
-                AND coalesce(e.archived,p.archived,0)=0
-            WHERE o.run=$1
-            """,
-            work,
-            run);
+        writer.Conversation.FollowupSubjects.InsertCaptureSubject(work, run);
 
     private static string? WorkKey(string eventId, string message)
     {
@@ -45,34 +31,23 @@ public sealed partial class RunStore
     {
         if (key == null)
             return null;
-        return writer.Rows(
-            """
-            SELECT o.event,s.source,s.focus,s.objective,s.archived FROM followup_subjects s
-            JOIN brain_origins o ON o.run=s.source JOIN brain_inbox b USING(event)
-            WHERE s.work=$0 AND b.thread=$1
-            """,
-            row => new Subject(
-                row.GetString(0),
-                row.GetString(1),
-                Text(row, 2),
-                Text(row, 3),
-                row.GetBoolean(4)),
-            key,
-            thread).SingleOrDefault();
+        return writer.Conversation.FollowupSubjects.Origin(key, thread).Select(row => new Subject(
+            row.Event,
+            row.Source,
+            row.Focus,
+            row.Objective,
+            row.Archived)).SingleOrDefault();
     }
 
     private void PinFollowup(string eventId, string thread, string key)
     {
         Subject? origin = Origin(key, thread);
-        writer.Exec(
-            """
-            INSERT OR REPLACE INTO focus_pins(event,focus,objective) VALUES($0,$1,$2)
-            """,
+        writer.Conversation.FocusPins.InsertPinFollowup(
             eventId,
             origin is { Archived: false } ? origin.ContextId : null,
             origin?.Objective);
     }
 
     private bool HasSubject(string eventId) =>
-        writer.Scalar("SELECT focus FROM focus_pins WHERE event=$0", eventId) is string;
+        writer.Conversation.FocusPins.GetFocusByEvent(eventId) is string;
 }

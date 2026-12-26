@@ -17,7 +17,7 @@ public sealed partial class RunStore
     private void InitializeBrain()
     {
         InitializePromises();
-        writer.Exec(
+        writer.Execute(
             """
             CREATE TABLE IF NOT EXISTS workflow_subscriptions(
                 run TEXT REFERENCES runs(id),thread TEXT NOT NULL,PRIMARY KEY(run,thread)
@@ -95,12 +95,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            if (writer.Scalar(
-                """
-                SELECT 1 FROM brain_inbox
-                WHERE run=coalesce((SELECT root FROM invocations WHERE child=$0),$0)
-                """,
-                run) == null)
+            if (writer.Brain.BrainInbox.ReadInstructionsFor(run) == null)
                 return null;
             BrainSettings settings = RequireBrain().Settings;
             return $"You are {settings.Identity}. {settings.Instructions}\n"
@@ -119,11 +114,11 @@ public sealed partial class RunStore
                 string? active = Catalog.Active.GetValueOrDefault(id);
                 if (draft == null && active == null)
                 {
-                    writer.Exec("INSERT OR IGNORE INTO brain_install VALUES(1)");
+                    writer.Brain.BrainInstall.InsertReserveBrainSetup();
                     return null;
                 }
                 if (draft == null || draft.Basis != active
-                    || writer.Scalar("SELECT id FROM brain_install") == null)
+                    || writer.Brain.BrainInstall.ReadReserveBrainSetup() == null)
                     throw new ApiError(409, "brain_workflow_exists");
                 if (!JsonElement.DeepEquals(draft.Design, design))
                     throw new ApiError(409, "brain_workflow_exists");
@@ -131,15 +126,14 @@ public sealed partial class RunStore
             });
 
     private BrainConfig? Config() =>
-        writer.Scalar("SELECT document FROM brain_config") is string json
+        writer.Brain.BrainConfig.ReadConfig() is string json
             ? JsonSerializer.Deserialize<BrainConfig>(json) : null;
 
     private BrainConfig RequireBrain() =>
         Config() ?? throw new ApiError(409, "brain_not_configured");
 
-    private int StoreBrain(BrainConfig config) => writer.Exec(
-        "INSERT OR REPLACE INTO brain_config(id,document) VALUES(1,$0)",
-        JsonSerializer.Serialize(config));
+    private int StoreBrain(BrainConfig config) => writer.Brain.BrainConfig.InsertStoreBrain(
+                                JsonSerializer.Serialize(config));
 
     internal bool BrainInstalled()
     {
@@ -181,14 +175,9 @@ public sealed partial class RunStore
                 previousVersion = config.Previous?.Version,
                 defaultVersion = config.Default.Version,
                 config.Failures,
-                conversations = writer.Rows(
-                    """
-                    SELECT thread,substr(message,1,72),min(seq) FROM brain_inbox
-                    WHERE instr(thread,' ')=0 GROUP BY thread
-                    ORDER BY (SELECT max(seq) FROM brain_inbox i
-                    WHERE i.thread=brain_inbox.thread) DESC LIMIT 100
-                    """,
-                    r => new { conversationId = r.GetString(0), title = r.GetString(1) }),
+                conversations =
+                    writer.Brain.BrainInbox.BrainStatus()
+                        .Select(r => new { conversationId = r.Thread, title = r.Message }).ToList(),
             };
         }
     }
@@ -206,7 +195,7 @@ public sealed partial class RunStore
             throw new ApiError(422, "incompatible_brain");
         RunSession session = NewSession("local", workflow, version, null, null);
         PinProfile(session.SessionId, profile);
-        writer.Exec("INSERT INTO brain_sessions VALUES($0)", session.SessionId);
+        writer.Brain.BrainSessions.InsertPinBrain(session.SessionId);
         return new(workflow, version, session.SessionId);
     }
 
@@ -286,7 +275,7 @@ public sealed partial class RunStore
                 if (Config() != null)
                     throw new ApiError(409, "brain_already_configured");
                 BrainRevision original = PinBrain(workflow, version, profile);
-                writer.Exec("DELETE FROM brain_install");
+                writer.Brain.BrainInstall.DeleteConfigureBrain();
                 int saved = StoreBrain(new(settings, original, original));
                 if (discovery is { } learning)
                 {
@@ -298,11 +287,7 @@ public sealed partial class RunStore
 
     private BrainRevision LastWorking(BrainConfig config)
     {
-        const string handled = """
-            SELECT 1 FROM brain_inbox b JOIN runs r ON r.id=b.run
-            WHERE r.session=$0 AND b.state='handled' AND instr(b.event,' ')=0 LIMIT 1
-            """;
-        if (writer.Scalar(handled, config.Active.SessionId) != null)
+        if (writer.Brain.BrainInbox.ReadLastWorking(config.Active.SessionId) != null)
             return config.Active;
         return config.Previous ?? config.Default;
     }

@@ -11,40 +11,25 @@ internal sealed record EmbeddingJob(
 
 public sealed partial class RunStore
 {
-    private const string CurrentEmbeddings =
-        """
-        FROM documents d JOIN document_embeddings e
-        ON e.id=d.id AND d.revision=e.revision AND d.hash=e.hash
-        WHERE d.owner=$0 AND e.model=$1
-        """;
-
     internal EmbeddingJob? NextEmbedding(string owner, string model)
     {
         lock (writer.Sync)
-            return writer.Rows(
-                "SELECT e.id,e.revision,e.hash,e.input " + CurrentEmbeddings
-                    + " AND e.vector IS NULL AND e.attempts<3 ORDER BY e.attempts,e.rowid LIMIT 1",
-                r => new EmbeddingJob(
-                    r.GetString(0),
-                    r.GetInt64(1),
-                    r.GetString(2),
+            return writer.Document.Documents.NextEmbedding(owner, model)
+                .Select(r => new EmbeddingJob(
+                    r.Id,
+                    r.Revision,
+                    r.Hash,
                     model,
-                    r.GetString(3)),
-                owner,
-                model).SingleOrDefault();
+                    r.Input)).SingleOrDefault();
     }
 
     internal void FinishEmbedding(EmbeddingJob job, float[]? vector) => writer.Write(
-        () => writer.Exec(
-            """
-            UPDATE document_embeddings SET vector=$4,attempts=attempts+1
-            WHERE id=$0 AND revision=$1 AND hash=$2 AND model=$3
-            """,
-            job.Id,
-            job.Revision,
-            job.Hash,
-            job.Model,
-            vector == null ? null : JsonSerializer.Serialize(vector)));
+        () => writer.Document.DocumentEmbeddings.UpdateFinishEmbedding(
+                  job.Id,
+                  job.Revision,
+                  job.Hash,
+                  job.Model,
+                  vector == null ? null : JsonSerializer.Serialize(vector)));
 
     private sealed record VectorMatch(string Id, long Revision, double Score);
     private sealed record VectorRanking(VectorMatch[] Matches, bool Complete);
@@ -59,7 +44,7 @@ public sealed partial class RunStore
     {
         long last;
         lock (writer.Sync)
-            last = (long?)writer.Scalar("SELECT max(rowid) FROM document_embeddings") ?? 0;
+            last = (long?)writer.Document.DocumentEmbeddings.ReadRankDocuments() ?? 0;
         long cursor = 0;
         bool complete = true;
         VectorMatch[] best = [];
@@ -93,20 +78,14 @@ public sealed partial class RunStore
         long last)
     {
         lock (writer.Sync)
-            return writer.Rows(
-                """
-                SELECT e.rowid,e.id,e.revision,CASE WHEN e.model=$3 THEN e.vector END
-                FROM document_embeddings e CROSS JOIN documents d ON d.id=e.id
-                AND d.revision=e.revision AND d.hash=e.hash
-                WHERE e.rowid>$4 AND e.rowid<=$5 AND
-                """ + DocumentScope + " ORDER BY e.rowid LIMIT 64",
-                r => new VectorPageEntry(r.GetInt64(0), r.GetString(1), r.GetInt64(2), Text(r, 3)),
-                filter.Owner,
-                filter.Personal,
-                filter.Name,
-                model,
-                cursor,
-                last);
+            return writer.Document.DocumentEmbeddings.ReadVectors(
+                       filter.Owner,
+                       filter.Personal,
+                       filter.Name,
+                       model,
+                       cursor,
+                       last).Select(r => new VectorPageEntry(r.Rowid, r.Id, r.Revision, r.Vector))
+                           .ToList();
     }
 
     // Keep exact references first. Combine the two rankings without comparing BM25
@@ -130,8 +109,8 @@ public sealed partial class RunStore
             return double.NaN;
         double dot = 0, left = 0, right = 0;
         for (int i = 0;
-i < a.Length;
-++i)
+            i < a.Length;
+            ++i)
         {
             dot += (double)a[i] * b[i];
             left += (double)a[i] * a[i];

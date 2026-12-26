@@ -157,8 +157,8 @@ public interface IHumanInteractions
         string key);
 }
 
-/// <summary>Stores workflow files, published revisions, and drafts.</summary>
-public interface IWorkflowDefinitions
+/// <summary>Reads published definitions and saved workflow drafts.</summary>
+public interface IWorkflowQueries
 {
     /// <summary>Lists recorded workflow files.</summary>
     List<WorkflowFileReference> Files();
@@ -175,26 +175,35 @@ public interface IWorkflowDefinitions
     /// <summary>Lists workflow identifiers with saved drafts.</summary>
     List<string> DraftIds();
 
+    /// <summary>Lists the stored revisions of a workflow.</summary>
+    List<string> HistoryVersions(string id);
+
+    /// <summary>Loads the saved draft for a workflow.</summary>
+    WorkflowDraft? Draft(string id);
+}
+
+/// <summary>Changes workflow drafts, file registrations and published revisions.</summary>
+public interface IWorkflowCommands
+{
     /// <summary>Publishes the given workflow draft.</summary>
     WorkflowDraft PublishDraft(DefinitionFile file, WorkflowDraft draft);
 
     /// <summary>Records a workflow file and its publication status.</summary>
     void RecordDefinition(DefinitionFile file, bool published);
 
-    /// <summary>Lists the stored revisions of a workflow.</summary>
-    List<string> HistoryVersions(string id);
-
     /// <summary>Removes the workflow’s file registration.</summary>
     void RemoveFile(string id);
-
-    /// <summary>Loads the saved draft for a workflow.</summary>
-    WorkflowDraft? Draft(string id);
 
     /// <summary>Discards the draft at the expected revision.</summary>
     void DiscardDraft(string id, long revision);
 
     /// <summary>Saves a draft against the expected revision and optional published basis.</summary>
     WorkflowDraft SaveDraft(string id, long expected, string? basis, JsonElement design);
+}
+
+/// <summary>Combines both roles for callers that coordinate workflow publication.</summary>
+public interface IWorkflowDefinitions : IWorkflowQueries, IWorkflowCommands
+{
 }
 
 /// <summary>Claims and observes runs during dispatch and recovery.</summary>

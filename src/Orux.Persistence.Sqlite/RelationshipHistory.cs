@@ -11,7 +11,7 @@ public sealed partial class RunStore
     {
         if (writer.Scalar("SELECT 1 FROM sqlite_master WHERE name='relationship_reviews'") != null)
             return;
-        writer.Exec(
+        writer.Execute(
             """
             CREATE TABLE relationship_reviews(
                 item TEXT,newer INTEGER,older INTEGER,revision INTEGER,
@@ -65,20 +65,11 @@ public sealed partial class RunStore
         return JsonSerializer.Serialize(ids);
     }
 
-    private long LatestReview(long newer, long older) => (long)writer.Scalar(
-        """
-        SELECT coalesce(max(revision),0) FROM relationship_reviews
-        WHERE newer=$0 AND older=$1
-        """,
-        newer,
-        older)!;
+    private long LatestReview(long newer, long older) =>
+        (long)writer.Relationship.RelationshipReviews.ReadLatestReview(newer, older)!;
 
     private void SaveAssessment(string item, long a, long b, LinkAssessment assessment) =>
-        writer.Exec(
-            """
-            UPDATE relationship_reviews SET confidence=$3,basis=$4,evidence=$5
-            WHERE item=$0 AND newer=$1 AND older=$2
-            """,
+        writer.Relationship.RelationshipReviews.UpdateSaveAssessment(
             item,
             a,
             b,
@@ -103,31 +94,20 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            var pair = writer.Rows(
-                """
-                SELECT n.seq,o.seq,n.thread,n.route FROM dialogue_turns n,dialogue_turns o
-                WHERE n.event=$0 AND o.event=$1 AND n.thread=o.thread
-                    AND n.route IS o.route AND n.seq>o.seq
-                """,
-                r => new
+            var pair =
+                writer.Conversation.DialogueTurns.RelationshipHistory(newer, older).Select(r => new
                 {
-                    A = new LinkTurn(r.GetInt64(0), newer, "", null),
-                    B = new LinkTurn(r.GetInt64(1), older, "", null),
-                    Thread = r.GetString(2),
-                    Route = Text(r, 3),
-                },
-                newer,
-                older).SingleOrDefault();
+                    A = new LinkTurn(r.Seq, newer, "", null),
+                    B = new LinkTurn(r.RelatedSeq, older, "", null),
+                    Thread = r.Thread,
+                    Route = r.Route,
+                }).SingleOrDefault();
             if (pair == null)
                 return Array.Empty<LinkReview>();
-            bool Visible(string id) => writer.Scalar(
-                $"""
-                SELECT 1 FROM dialogue_turns d JOIN brain_inbox b USING(event)
-                WHERE {EligibleDialogue} AND d.event=$2
-                """,
-                pair.Thread,
-                pair.Route,
-                id) != null;
+            bool Visible(string id) => writer.Conversation.DialogueTurns.ReadRelationshipHistory(
+                                pair.Thread,
+                                pair.Route,
+                                id) != null;
             if (!Visible(newer) || !Visible(older))
                 return Array.Empty<LinkReview>();
             return ReadReviews(pair.A, pair.B, Visible, before, 16);
@@ -141,25 +121,19 @@ public sealed partial class RunStore
         long before,
         int limit)
     {
-        List<LinkReview> reviews = writer.Rows(
-            """
-            SELECT revision,previous,kind,confidence,basis,evidence FROM relationship_reviews
-            JOIN relationship_changes USING(item,newer,older)
-            WHERE newer=$0 AND older=$1 AND revision<$2 ORDER BY revision DESC LIMIT $3
-            """,
-            r => new LinkReview(
-                newer.Event,
-                older.Event,
-                r.GetInt64(0),
-                r.GetString(1),
-                r.GetString(2),
-                r.IsDBNull(3) ? null : r.GetInt32(3),
-                Text(r, 4),
-                r.IsDBNull(5) ? null : JsonSerializer.Deserialize<string[]>(r.GetString(5))),
-            newer.Seq,
-            older.Seq,
-            before,
-            limit);
+        List<LinkReview> reviews = writer.Relationship.RelationshipReviews.ReadReviews(
+                                newer.Seq,
+                                older.Seq,
+                                before,
+                                limit).Select(r => new LinkReview(
+                                    newer.Event,
+                                    older.Event,
+                                    r.Revision,
+                                    r.Previous,
+                                    r.Kind,
+                                    r.Confidence,
+                                    r.Basis,
+r.Evidence is null ? null : JsonSerializer.Deserialize<string[]>(r.Evidence!))).ToList();
         return reviews.Select(
             review => review.Evidence?.All(visible) == true
                 ? review : review with
@@ -179,26 +153,18 @@ public sealed partial class RunStore
         string kind,
         LinkAssessment? review)
     {
-        var prior = writer.Rows(
-            """
-            SELECT previous,kind,revision,confidence,basis,evidence FROM relationship_reviews
-            JOIN relationship_changes USING(item,newer,older)
-            WHERE item=$0 AND newer=$1 AND older=$2
-            """,
-            r => new
+        var prior =
+            writer.Relationship.RelationshipReviews.ReplayLink(item, newer, older).Select(r => new
             {
-                Previous = r.GetString(0),
-                Kind = r.GetString(1),
-                Revision = r.GetInt64(2),
-                Assessment = r.IsDBNull(3) ? null : new LinkAssessment(
-                    r.GetInt64(2) - 1,
-                    r.GetInt32(3),
-                    r.GetString(4),
-                    r.GetString(5)),
-            },
-            item,
-            newer,
-            older).SingleOrDefault();
+                Previous = r.Previous,
+                Kind = r.Kind,
+                Revision = r.Revision,
+                Assessment = r.Confidence is null ? null : new LinkAssessment(
+                    r.Revision - 1,
+                    r.Confidence.Value,
+                    r.Basis,
+                    r.Evidence),
+            }).SingleOrDefault();
         if (prior == null)
             return null;
         if (prior.Previous != previous || prior.Kind != kind || prior.Assessment != review)

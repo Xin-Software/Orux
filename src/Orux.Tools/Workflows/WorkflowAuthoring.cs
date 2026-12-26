@@ -413,7 +413,7 @@ file sealed class WorkflowEditor(Catalog catalog)
 
     internal object List(
         string owner,
-        IWorkflowDefinitions store,
+        IWorkflowQueries store,
         Dictionary<string, string> diagnostics)
     {
         return new

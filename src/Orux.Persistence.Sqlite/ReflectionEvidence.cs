@@ -65,25 +65,15 @@ public sealed partial class RunStore
 
     private string EvidenceRun(BrainReceipt item, string id)
     {
-        if (IsDiscovery(item.EventId) && writer.Scalar(
-            """
-            SELECT b.run FROM discovery_items d JOIN brain_inbox b ON d.origin=b.event
-            WHERE d.run=$0 AND d.origin=$1 AND d.state='running' AND d.reason='experience'
-                AND d.reference=b.run AND b.state='handled'
-            """,
-            item.RunId,
-            id) is string run)
+        if (IsDiscovery(item.EventId)
+            && writer.Discovery.DiscoveryItems.ReadEvidenceRun(item.RunId, id) is string run)
             return run;
         return RetainedRun(id);
     }
 
     private string RetainedRun(string id) =>
-        writer.Scalar(
-            """
-            SELECT b.run FROM focus_episodes JOIN brain_inbox b USING(event)
-            WHERE event=$0 AND instr(event,' ')=0 AND b.state='handled'
-            """,
-            id) as string ?? throw new ApiError(404, "unknown_experience");
+        writer.Conversation.FocusEpisodes.ReadRetainedRun(id) as string
+            ?? throw new ApiError(404, "unknown_experience");
 
     private object ObservationPage(string run, string call, JsonObject request)
     {
@@ -166,8 +156,8 @@ public sealed partial class RunStore
         };
         int remaining = budget - Capacity.SerializedSize(Page());
         for (int i = tools.Length - 1;
-i >= 0;
-i--)
+            i >= 0;
+            i--)
         {
             object detail = CallEvidence(registered[i]);
             int extra = Capacity.SerializedSize(detail) - Capacity.SerializedSize(tools[i]);
@@ -206,33 +196,22 @@ i--)
     }
 
     private List<object> CallForecasts(string run, string call) =>
-        writer.Rows<object>(
-            """
-            SELECT p.id,created,json_extract(proposal,'$.prediction'),
-                json_extract(proposal,'$.confidence'),json_extract(proposal,'$.criteria'),
-                json_extract(proposal,'$.action.key'),evaluation,f.reported,
-                json_extract(proposal,'$.intention'),f.command_comparison,
-                json_extract(proposal,'$.procedure'),json_extract(proposal,'$.desiredOutcome')
-            FROM brain_promises p JOIN action_observations f ON f.id=p.id
-            WHERE p.source=$0 AND f.call=$1 ORDER BY p.rowid LIMIT 4
-            """,
-            row => new
-            {
-                id = row.GetString(0),
-                created = row.GetString(1),
-                prediction = Catalog.Secrets.Redact(row.GetString(2)),
-                confidence = row.GetInt64(3),
-                criteria = Catalog.Secrets.Redact(row.GetString(4)),
-                key = Text(row, 5),
-                evaluation = Text(row, 6),
-                reported = Integer(row, 7),
-                intention = Text(row, 8) is string plan ? Catalog.Secrets.Redact(plan) : null,
-                commandComparison = Text(row, 9),
-                desiredOutcome = Text(row, 11) is string goal ? Catalog.Secrets.Redact(goal) : null,
-                procedure = JsonSerializer.Deserialize<JsonElement>(Text(row, 10) ?? "null"),
-            },
-            run,
-            call);
+        writer.Promise.BrainPromises.CallForecasts(run, call).Select(row => (object)new
+        {
+            id = row.Id,
+            created = row.Created,
+            prediction = Catalog.Secrets.Redact(row.Prediction),
+            confidence = row.Confidence,
+            criteria = Catalog.Secrets.Redact(row.Criteria),
+            key = row.TaskKey,
+            evaluation = row.Evaluation,
+            reported = row.Reported,
+            intention = row.Intention is string plan ? Catalog.Secrets.Redact(plan) : null,
+            commandComparison = row.CommandComparison,
+            desiredOutcome = row.DesiredOutcome
+                is string goal ? Catalog.Secrets.Redact(goal) : null,
+            procedure = JsonSerializer.Deserialize<JsonElement>(row.Procedure ?? "null"),
+        }).ToList();
 
     private object? ArtifactExcerpt(string run, string call) =>
         ArtifactText(run, call) is string text
@@ -240,10 +219,9 @@ i--)
             : null;
 
     private string? ArtifactText(string run, string call) =>
-        writer.Rows(
-            "SELECT body FROM tool_artifacts WHERE run=$0 AND id=$1 AND expires>$2",
-            r => Catalog.Secrets.Redact(r.GetString(0)),
+        writer.Dispatch.ToolArtifacts.ArtifactText(
             run,
             call,
-            DateTimeOffset.UtcNow.ToUnixTimeSeconds()).SingleOrDefault();
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                .Select(r => Catalog.Secrets.Redact(r)).SingleOrDefault();
 }

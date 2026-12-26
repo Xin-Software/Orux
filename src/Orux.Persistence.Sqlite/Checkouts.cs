@@ -8,7 +8,7 @@ public sealed partial class RunStore
         writer.Write(
             () =>
         {
-            writer.Exec(
+            writer.Execute(
                 """
                 CREATE TABLE IF NOT EXISTS session_environments(session TEXT PRIMARY KEY
                     REFERENCES sessions(id),environment TEXT NOT NULL,revision TEXT NOT NULL);
@@ -28,9 +28,7 @@ public sealed partial class RunStore
                 """);
             InitializeContexts();
             foreach (
-                string root in writer.Rows(
-                    "SELECT DISTINCT holder FROM checkouts WHERE holder IS NOT NULL",
-                    r => r.GetString(0))
+                string root in writer.Session.Checkouts.InitializeCheckouts()
             )
                 ReleaseIfIdle(root);
             return 0;
@@ -41,7 +39,7 @@ public sealed partial class RunStore
     {
         string root = TraceParent(run).Root;
         if (dispatch)
-            writer.Exec("DELETE FROM quiet_runs WHERE run=$0", run);
+            writer.Execution.QuietRuns.DeleteWaitQuestions(run);
         if (checkouts.Acquire(root))
         {
             AcquireContext(root);
@@ -60,18 +58,12 @@ public sealed partial class RunStore
     }
 
     private List<(string Id, string State, bool Quiet, bool Busy)> CheckoutTree(string root) =>
-        writer.Rows(
-            """
-            SELECT id,state,id IN (SELECT run FROM quiet_runs),id IN (SELECT run FROM dispatching)
-            FROM runs WHERE id=$0 OR id IN (SELECT child FROM invocations WHERE root=$0)
-            """,
-            r =>
-                (
-                    Id: r.GetString(0),
-                    State: r.GetString(1),
-                    Quiet: r.GetBoolean(2),
-                    Busy: r.GetBoolean(3)),
-            root);
+        writer.Execution.Runs.CheckoutTree(root).Select(r =>
+            (
+                Id: r.Id,
+                State: r.State,
+                Quiet: r.Quiet,
+                Busy: r.Busy)).ToList();
 
     private void ReleaseIfIdle(string root)
     {
@@ -108,20 +100,16 @@ public sealed partial class RunStore
             () =>
         {
             if (
-                writer.Scalar(
-                    "SELECT 1 FROM local_calls WHERE run=$0 AND id=$1 AND intent=1 AND done=0",
-                    run,
-                    call) == null
+                writer.Dispatch.LocalCalls.ReadSettleProcess(run, call) == null
             )
                 throw new InvalidOperationException("invalid_process_receipt");
-            return writer.Exec(
-                "INSERT INTO process_results VALUES($0,$1,$2,$3,$4,$5)",
-                call,
-                access.Environment,
-                access.Workspace,
-                AccessMode(access),
-                exitCode,
-                error);
+            return writer.Dispatch.ProcessResults.InsertSettleProcess(
+                       call,
+                       access.Environment,
+                       access.Workspace,
+                       AccessMode(access),
+                       exitCode,
+                       error);
         });
 
     /// <summary>Lists the tool contracts available to the run.</summary>
@@ -133,7 +121,7 @@ public sealed partial class RunStore
             if (block?.Run != run)
                 return Array.Empty<object>();
             WorkflowDesign? design = Catalog.DesignFor(
-                writer.Scalar("SELECT version FROM runs WHERE id=$0", run) as string);
+                writer.Execution.Runs.GetVersionById(run) as string);
             var contracts = new List<object>();
             WorkflowRow? row = design?.Rows.SingleOrDefault(r => r.Id == block.Value.Block);
             if (row == null)
@@ -191,13 +179,10 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             string root = TraceParent(run).Root;
-            (string Session, string Id, string Revision) row = writer
-                .Rows(
-                    "SELECT e.session,e.environment,e.revision FROM runs r JOIN "
-                        + "session_environments e ON r.session=e.session WHERE r.id=$0",
-                    r => (Session: r.GetString(0), Id: r.GetString(1), Revision: r.GetString(2)),
-                    SessionRun(run))
-                .SingleOrDefault();
+            (string Session, string Id, string Revision) row =
+                writer.Execution.Runs.ResolveEnvironment(SessionRun(run))
+                    .Select(r => (Session: r.Session, Id: r.Environment, Revision: r.Revision))
+                        .SingleOrDefault();
             if (row.Id == null || checkouts.Status(root) is not { Held: true } status)
                 throw new InvalidOperationException("environment_checkout_required");
             if (row.Id is ":host" or ":sandbox")

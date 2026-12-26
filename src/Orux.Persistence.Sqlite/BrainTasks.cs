@@ -37,8 +37,7 @@ public sealed partial class RunStore
                 if (expires <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                     throw new ApiError(422, "invalid_expiry");
                 TaskTarget(workflow, version);
-                writer.Exec(
-                    "INSERT OR REPLACE INTO brain_permits VALUES($0,$1,$2,$3,$4,$5)",
+                writer.Brain.BrainPermits.InsertPermitTask(
                     brain,
                     workflow,
                     version,
@@ -47,11 +46,7 @@ public sealed partial class RunStore
                     expires);
             }
             else
-                writer.Exec(
-                    "DELETE FROM brain_permits WHERE brain=$0 AND workflow=$1 AND version=$2",
-                    brain,
-                    workflow,
-                    version);
+                writer.Brain.BrainPermits.DeletePermitTask(brain, workflow, version);
             Audit(null, "brain/permit", version);
             return new
             {
@@ -90,21 +85,12 @@ public sealed partial class RunStore
     }
 
     private List<TaskPermit> Permits(string brain, long offset, string? version = null) =>
-        writer.Rows(
-            """
-            SELECT workflow,version,environment,revision,expires FROM brain_permits
-            WHERE brain=$0 AND ($1 IS NULL OR version=$1)
-            ORDER BY workflow,version LIMIT 8 OFFSET $2
-            """,
-            r => new TaskPermit(
-                r.GetString(0),
-                r.GetString(1),
-                Text(r, 2),
-                Text(r, 3),
-                r.IsDBNull(4) ? null : r.GetInt64(4)),
-            brain,
-            version,
-            offset);
+        writer.Brain.BrainPermits.Permits(brain, version, offset).Select(r => new TaskPermit(
+            r.Workflow,
+            r.Version,
+            r.Environment,
+            r.Revision,
+            r.Expires)).ToList();
 
     internal object PermittedTasks(long offset = 0)
     {
@@ -118,8 +104,8 @@ public sealed partial class RunStore
     private IEnumerable<object> EligibleTasks(string brain)
     {
         for (long cursor = 0;
-;
-cursor += 8)
+            ;
+            cursor += 8)
         {
             List<TaskPermit> page = Permits(brain, cursor);
             foreach (TaskPermit permit in page)
@@ -178,9 +164,7 @@ cursor += 8)
         string? id = permit.Environment == ":inherit"
             ? ":" + CurrentProfile(RequireBrain().Active) : permit.Environment;
         bool special = id is ":host" or ":sandbox";
-        writer.Exec(
-            "UPDATE invocations SET root=child,armed=1,consumed=1 WHERE child=$0",
-            child);
+        writer.Execution.Invocations.UpdateStartTask(child);
         DelegateSession(
             "local",
             parent,
@@ -194,11 +178,5 @@ cursor += 8)
     }
 
     private bool ApprovedTaskSession(string run, string session) =>
-        writer.Scalar(
-            """
-            SELECT 1 FROM invocations i JOIN runs r ON i.child=r.id
-            WHERE i.root=i.child AND i.visit='command' AND i.child=$0 AND r.session=$1
-            """,
-            run,
-            session) != null;
+        writer.Execution.Invocations.ReadApprovedTaskSession(run, session) != null;
 }

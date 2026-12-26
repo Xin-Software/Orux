@@ -17,24 +17,16 @@ public sealed partial class RunStore
         HashSet<string> terms = Anchors(query);
         if (terms.Count < 2)
             return null;
-        var turns = writer.Rows(
-            $"""
-            SELECT d.seq,d.event,substr(b.message,1,384),
-                EXISTS(SELECT 1 FROM exchange_links l
-                       WHERE l.active AND (l.newer=d.seq OR l.older=d.seq))
-            FROM dialogue_turns d JOIN brain_inbox b USING(event)
-            WHERE {EligibleDialogue} AND d.seq<$2 ORDER BY d.seq DESC LIMIT 64
-            """,
-            r => new
-            {
-                Seq = r.GetInt64(0),
-                Id = r.GetString(1),
-                Message = r.GetString(2),
-                Linked = r.GetBoolean(3),
-            },
-            thread,
-            route,
-            before ?? long.MaxValue);
+        var turns = writer.Conversation.DialogueTurns.ActivateDialogue(
+                        thread,
+                        route,
+                        before ?? long.MaxValue).Select(r => new
+                        {
+                            Seq = r.Seq,
+                            Id = r.Event,
+                            Message = r.Message,
+                            Linked = r.Linked,
+                        }).ToList();
         return turns.Select(
             (t, age) => new DialogueMatch(
                 t.Seq,
@@ -67,8 +59,8 @@ public sealed partial class RunStore
     private object? LinkCue(string thread, string? route, DialogueMatch seed)
     {
         for (int depth = 0;
-depth < 4;
-depth++)
+            depth < 4;
+            depth++)
         {
             Neighbour? link = Neighbours(thread, route, seed.Seq)
                 .OrderByDescending(n => n.Kind == "supersedes" && n.Turn.Sequence > seed.Seq)

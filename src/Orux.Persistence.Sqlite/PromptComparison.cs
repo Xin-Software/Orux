@@ -61,11 +61,6 @@ internal sealed partial class SqliteAccounting
         // Revoking the last tool exposes the next instruction at the old tool boundary.
         if (index < last.Parts.Length && last.Parts[index].Section == "tools")
             change = "tools";
-        writer.Exec(
-            "INSERT INTO prompt_changes VALUES($0,$1,$2,$3)",
-            id,
-            last.Id,
-            change,
-            bytes);
+        writer.Usage.PromptChanges.InsertComparePrompt(id, last.Id, change, bytes);
     }
 }

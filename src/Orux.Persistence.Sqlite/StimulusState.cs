@@ -5,7 +5,7 @@ public sealed partial class RunStore
     // Only the scheduler owns a hold. A model may legitimately use any reason as a checkpoint.
     private void InitializeStimulusState()
     {
-        writer.Exec(
+        writer.Execute(
             """
             CREATE TRIGGER IF NOT EXISTS settle_interest AFTER UPDATE OF state ON brain_inbox
             WHEN NEW.state IN ('handled','failed','uncertain','ignored') BEGIN
@@ -39,18 +39,6 @@ public sealed partial class RunStore
     {
         if (Limits.Weekly is not { Operating: true })
             return;
-        writer.Exec(
-            """
-            WITH lease AS MATERIALIZED (
-                SELECT a.root,max(0,unixepoch(r.updated,'subsec')
-                    -unixepoch(r.created,'subsec')) AS seconds
-                FROM active_admissions a JOIN runs r ON r.id=a.root
-                WHERE a.stimulus=(SELECT stimulus FROM active_admissions WHERE root=$0)
-            )
-            INSERT INTO completed_leases SELECT root FROM lease
-            WHERE (SELECT sum(seconds) FROM lease)>=$1
-            """,
-            run,
-            Limits.RunAgeSeconds);
+        writer.Usage.CompletedLeases.UpdateCheckOperatingLease(run, Limits.RunAgeSeconds);
     }
 }

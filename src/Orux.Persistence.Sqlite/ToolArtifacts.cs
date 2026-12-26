@@ -13,24 +13,19 @@ public sealed partial class RunStore
         int size = Encoding.UTF8.GetByteCount(text);
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         string root = writer.BudgetRoot(run);
-        writer.Exec("DELETE FROM tool_artifacts WHERE expires<=$0", now);
+        writer.Dispatch.ToolArtifacts.DeleteStoreToolArtifact(now);
         if (size > 131072 || Convert.ToInt64(
-            writer.Scalar(
-            "SELECT coalesce(sum(size),0) FROM tool_artifacts WHERE root=$0",
-            root)) + size > 524288 ||
+            writer.Dispatch.ToolArtifacts.ReadStoreToolArtifactCoalesce(root)) + size > 524288 ||
             Convert.ToInt64(
-                writer.Scalar(
-                "SELECT coalesce(sum(size),0) FROM tool_artifacts")) + size > 4194304)
+                writer.Dispatch.ToolArtifacts.ReadStoreToolArtifact()) + size > 4194304)
             throw new InvalidOperationException("artifact_quota");
-        if (writer.Exec(
-            "INSERT INTO tool_artifacts SELECT id,run,$2,$3,$4,$5 " +
-            "FROM local_calls WHERE id=$0 AND run=$1 AND done=0",
+        if (writer.Dispatch.ToolArtifacts.InsertStoreToolArtifact(
                 call,
-            run,
-            root,
-            now + 86400,
-            text,
-            size) != 1)
+                run,
+                root,
+                now + 86400,
+                text,
+                size) != 1)
             throw new InvalidOperationException(
                     "unknown_tool_call");
         writer.Changed(run);
@@ -43,22 +38,16 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             Get(owner, run);
-            return writer.Rows(
-                "SELECT id,size,expires FROM tool_artifacts " +
-                "WHERE run=$0 AND expires>$1 ORDER BY rowid",
-                r =>
-                new
-                {
-                    id = r.GetString(
-                    0),
-                    bytes = r.GetInt32(
-                    1),
-                    expires = DateTimeOffset.FromUnixTimeSeconds(
-                    r.GetInt64(
-                    2))
-                },
-                run,
-                DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            return writer.Dispatch.ToolArtifacts.ToolArtifacts(
+                       run,
+                       DateTimeOffset.UtcNow.ToUnixTimeSeconds()).Select(r =>
+                           new
+                           {
+                               id = r.Id,
+                               bytes = r.Size,
+                               expires = DateTimeOffset.FromUnixTimeSeconds(
+                               r.Expires)
+                           }).ToList();
         }
     }
 
@@ -83,26 +72,20 @@ public sealed partial class RunStore
     {
         if (offset is < 0 or > 131072)
             throw new ApiError(422, "invalid_artifact_offset");
-        return writer.Rows(
-            "SELECT substr(body,$3+1,$4),length(body) FROM tool_artifacts " +
-            "WHERE run=$0 AND id=$1 AND expires>$2",
-                r => new
-                {
-                    id,
-                    offset,
-                    text = r.GetString(
-                    0),
-                    characters = r.GetInt32(
-                    1),
-                    more = offset + limit < r.GetInt32(
-                    1)
-                },
-                run,
-            id,
-            DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            offset,
-            limit).SingleOrDefault() ?? throw new ApiError(
-                    404,
-                    "unknown_artifact");
+        return writer.Dispatch.ToolArtifacts.ArtifactPage(
+                   run,
+                   id,
+                   DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                   offset,
+                   limit).Select(r => new
+                   {
+                       id,
+                       offset,
+                       text = r.Content,
+                       characters = r.Length,
+                       more = offset + limit < r.Length
+                   }).SingleOrDefault() ?? throw new ApiError(
+                       404,
+                       "unknown_artifact");
     }
 }

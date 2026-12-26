@@ -471,10 +471,7 @@ internal static class StateCompatibility
                     Pooling = false
                 }.ToString());
             connection.Open();
-            using SqliteCommand command = connection.CreateCommand();
-            command.CommandText =
-                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='execution_checkpoints'";
-            if (command.ExecuteScalar() == null)
+            if (!ExecutionCheckpointsMap.Exists(connection))
                 throw new InvalidDataException(message);
         }
         catch (SqliteException error) when (error.SqliteErrorCode is 11 or 26)

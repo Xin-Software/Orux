@@ -9,7 +9,7 @@ public sealed partial class RunStore
     internal static bool IsDiscovery(string id) =>
         id.StartsWith(DiscoveryPrefix, StringComparison.Ordinal);
 
-    private void InitializeDiscovery() => writer.Exec(
+    private void InitializeDiscovery() => writer.Execute(
         """
         CREATE TABLE IF NOT EXISTS opportunity_cues(
             origin TEXT PRIMARY KEY,reason TEXT NOT NULL,presented TEXT,seen INTEGER DEFAULT 0);
@@ -75,46 +75,33 @@ public sealed partial class RunStore
     private string? OfferDiscovery(Opportunity work)
     {
         if (work.Reason != "prediction"
-            && writer.Scalar("SELECT 1 FROM discovery_config") == null)
+            && writer.Discovery.DiscoveryConfig.ReadOfferReduction() == null)
             return null;
         // Store the original deduplication key even when all dispatch slots are occupied.
-        bool full = writer.Scalar(
-            """
-            SELECT 1 FROM discovery_items WHERE state IN ('pending','running')
-            AND due<=unixepoch() LIMIT 1 OFFSET 255
-            """) != null;
+        bool full = writer.Discovery.DiscoveryItems.ReadOfferDiscoveryState() != null;
         string state = full ? "backlog" : "pending";
         string id = Guid.NewGuid().ToString("N");
-        int added = writer.Exec(
-            """
-            INSERT OR IGNORE INTO discovery_items(
-                id,origin,reason,reference,revision,parent,interest,created,due,state,subject)
-            VALUES($0,$1,$2,$3,$4,$5,$6,$7,$7,$8,(SELECT focus FROM focus_episodes WHERE event=$1))
-            """,
-            id,
-            work.Origin,
-            work.Reason,
-            work.Reference,
-            work.Revision,
-            work.Parent,
-            work.Interest,
-            DiscoveryTime,
-            work.Reason == "interest" ? "staged" : state);
+        int added = writer.Discovery.DiscoveryItems.InsertOfferDiscovery(
+                        id,
+                        work.Origin,
+                        work.Reason,
+                        work.Reference,
+                        work.Revision,
+                        work.Parent,
+                        work.Interest,
+                        DiscoveryTime,
+                        work.Reason == "interest" ? "staged" : state);
         if (added != 0 && full)
-            writer.Exec("UPDATE discovery_config SET overflow=overflow+1");
-        return writer.Scalar(
-            """
-            SELECT id FROM discovery_items
-            WHERE origin=$0 AND reason=$1 AND reference=$2 AND revision=$3
-            """,
-            work.Origin,
-            work.Reason,
-            work.Reference,
-            work.Revision) as string;
+            writer.Discovery.DiscoveryConfig.UpdateOfferDiscovery();
+        return writer.Discovery.DiscoveryItems.ReadOfferDiscovery(
+                   work.Origin,
+                   work.Reason,
+                   work.Reference,
+                   work.Revision) as string;
     }
 
     private bool AgentIntake() =>
-        writer.Scalar("SELECT intake FROM discovery_config") is "agent";
+        writer.Discovery.DiscoveryConfig.ReadAgentIntake() is "agent";
 
     private void OfferFinding(BrainReceipt item, StoredDocument document)
     {
@@ -123,17 +110,13 @@ public sealed partial class RunStore
     }
 
     // The inbox settlement trigger activates root interests before we offer the block.
-    private bool PendingInvestigation(string origin) => writer.Scalar(
-        """
-        SELECT 1 FROM discovery_items WHERE origin=$0 AND reason='interest'
-            AND parent IS NULL AND attempts=0 AND state IN ('pending','backlog')
-        """,
-        origin) != null;
+    private bool PendingInvestigation(string origin) =>
+        writer.Discovery.DiscoveryItems.ReadPendingInvestigation(origin) != null;
 
     internal void OfferExperience(BrainReceipt item, BrainDisposition disposition)
     {
         if (disposition.State != "handled"
-            || writer.Scalar("SELECT 1 FROM discovery_config") == null)
+            || writer.Discovery.DiscoveryConfig.ReadOfferReduction() == null)
             return;
         if (IsReview(item.EventId))
         {
@@ -151,68 +134,38 @@ public sealed partial class RunStore
         }
         else if (ReviewRelationship(item.EventId))
             OfferDiscovery(new(item.EventId, "experience", item.RunId!));
-        else if (writer.Scalar(
-            "SELECT 1 FROM focus_episodes WHERE event=$0",
-            item.EventId) != null)
+        else if (writer.Conversation.FocusEpisodes.HasEvent(item.EventId) != null)
             QueueEpisode(item.EventId);
         else if (HasCommand(item))
             OfferDiscovery(new(item.EventId, "experience", item.RunId!));
-        writer.Exec(
-            """
-            UPDATE discovery_signals SET seen=$0
-            WHERE seen IS NULL AND item IN (
-                SELECT item FROM discovery_presented WHERE run=$1)
-            """,
-            item.EventId,
-            item.RunId);
+        writer.Discovery.DiscoverySignals.UpdateOfferExperience(item.EventId, item.RunId);
     }
 
     // Preserve the operational receipt without inventing a subject or retaining the dialogue.
-    private bool HasCommand(BrainReceipt item, bool failedOnly = false) => writer.Scalar(
-        """
-        SELECT 1 FROM local_calls c JOIN process_results p ON p.call=c.id
-        WHERE c.run=$0 AND c.tool='shell' AND (NOT $1 OR p.exit_code!=0) LIMIT 1
-        """,
-        item.RunId,
-        failedOnly) != null;
+    private bool HasCommand(BrainReceipt item, bool failedOnly = false) =>
+        writer.Dispatch.LocalCalls.ReadHasCommand(item.RunId, failedOnly) != null;
 
     // Combine up to four ordinary turns before admission. Never append to a claimed page.
     private void QueueEpisode(string origin)
     {
-        if (writer.Scalar("SELECT 1 FROM discovery_members WHERE event=$0", origin) != null)
+        if (writer.Discovery.DiscoveryMembers.HasEvent(origin) != null)
             return;
-        string? id = writer.Scalar(
-            """
-            SELECT d.id FROM discovery_items d
-            JOIN focus_episodes e ON e.event=d.origin AND e.archived=0
-            JOIN focus_episodes n ON n.event=$0 AND n.focus=e.focus AND n.archived=0
-            WHERE d.state IN ('pending','backlog') AND d.attempts=0 AND d.reason='experience'
-                AND (SELECT count(*) FROM discovery_members WHERE item=d.id)<4
-                AND NOT EXISTS(SELECT 1 FROM local_calls c JOIN brain_inbox b ON b.run=c.run
-                    WHERE b.event IN ($0,d.origin))
-            ORDER BY d.rowid DESC LIMIT 1
-            """,
-            origin) as string ?? OfferDiscovery(new(origin, "experience"));
+        string? id =
+            writer.Discovery.DiscoveryItems.ReadQueueEpisode(origin) as string
+                ?? OfferDiscovery(new(origin, "experience"));
         if (id != null)
-            writer.Exec("INSERT INTO discovery_members VALUES($0,$1)", origin, id);
+            writer.Discovery.DiscoveryMembers.InsertQueueEpisode(origin, id);
     }
 
-    private bool DiscoveryMember(string item, string eventId) => writer.Scalar(
-        "SELECT 1 FROM discovery_members WHERE item=$0 AND event=$1",
-        item,
-        eventId) != null;
+    private bool DiscoveryMember(string item, string eventId) =>
+        writer.Discovery.DiscoveryMembers.ReadDiscoveryMember(item, eventId) != null;
 
     private void OfferReview(BrainReceipt item, BrainDisposition disposition)
     {
         if (disposition.Evaluation != "contradicted" && disposition.Reason != "improvement"
             && !Reconsidering(item.EventId))
             return;
-        if (writer.Scalar(
-            """
-            SELECT o.event FROM brain_promises p JOIN brain_origins o ON p.source=o.run
-            JOIN focus_episodes e ON e.event=o.event WHERE p.id=$0
-            """,
-            ReviewId(item.EventId)) is string origin)
+        if (writer.Promise.BrainPromises.ReadOfferReview(ReviewId(item.EventId)) is string origin)
         {
             if (AgentIntake())
                 RecordReviewCue(origin, item);
@@ -225,23 +178,13 @@ public sealed partial class RunStore
     {
         if (AgentIntake())
             return;
-        if (writer.Scalar("SELECT 1 FROM discovery_config") == null)
+        if (writer.Discovery.DiscoveryConfig.ReadOfferReduction() == null)
             return;
-        if (writer.Scalar(
-            """
-            SELECT event FROM focus_episodes WHERE focus=$0 AND archived=0
-                AND processed=0 AND instr(event,' ')=0 ORDER BY seq DESC LIMIT 1
-            """,
-            id) is string origin)
+        if (writer.Conversation.FocusEpisodes.ReadOfferReduction(id) is string origin)
             QueueEpisode(origin);
     }
 
-    private string? DiscoveryOrigin(string eventId) => writer.Scalar(
-        """
-        SELECT origin FROM discovery_items d JOIN brain_inbox b ON b.event=d.origin
-        LEFT JOIN focus_episodes e ON e.event=d.origin
-        WHERE d.id=$0 AND instr(origin,' ')=0 AND (e.event IS NOT NULL
-            OR (d.reason='experience' AND d.reference=b.run AND b.state='handled'))
-        """,
-        DiscoveryItem(eventId)) as string;
+    private string? DiscoveryOrigin(string eventId) =>
+        writer.Discovery.DiscoveryItems.ReadDiscoveryOrigin(
+                                DiscoveryItem(eventId)) as string;
 }

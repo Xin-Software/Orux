@@ -9,28 +9,20 @@ internal sealed partial class SqliteAccounting
     {
         if (Limits.Weekly is not { Operating: true } policy)
             return true;
-        string root = writer.Scalar(
-            "SELECT root FROM invocations WHERE child=$0",
-            run) as string ?? run;
-        if (writer.Scalar("SELECT 1 FROM operating_admissions WHERE root=$0", root) != null)
+        string root = writer.Execution.Invocations.GetRootByChild(run) as string ?? run;
+        if (writer.Usage.OperatingAdmissions.HasRoot(root) != null)
             return true;
-        string stimulus = writer.Scalar(
-            """
-            SELECT coalesce(
-                (SELECT 'discovery:'||item FROM discovery_runs WHERE run=$0),
-                (SELECT 'event:'||event FROM brain_origins WHERE run=$0))
-            """,
-            root) as string ?? "run:" + root;
+        string stimulus =
+            writer.Discovery.DiscoveryRuns.ReadAdmitOperating(root) as string ?? "run:" + root;
         long period = Period();
         if (!Admitted(stimulus) && !ReadBalance(period).AllowsNewWork(policy))
             return false;
-        writer.Exec("INSERT INTO operating_admissions VALUES($0,$1,$2)", root, stimulus, period);
+        writer.Usage.OperatingAdmissions.InsertAdmitOperating(root, stimulus, period);
         return true;
     }
 
-    internal bool Admitted(string stimulus) => writer.Scalar(
-        "SELECT 1 FROM active_admissions WHERE stimulus=$0 LIMIT 1",
-        stimulus) != null;
+    internal bool Admitted(string stimulus) =>
+        writer.Usage.OperatingAdmissions.ReadAdmitted(stimulus) != null;
 
     internal bool OpenForNewWork() => Limits.Weekly is not { Operating: true } policy
         || ReadBalance(Period()).AllowsNewWork(policy);
@@ -41,19 +33,9 @@ internal sealed partial class SqliteAccounting
 
     private object HeldWork() => new
     {
-        executions = writer.Scalar(
-            """
-            SELECT count(*) FROM operating_holds h JOIN runs r ON r.id=h.root
-            WHERE released IS NULL AND r.state='queued'
-            """),
-        stimuli = writer.Scalar(
-            "SELECT count(*) FROM brain_inbox WHERE state='queued' AND operating_held=1"),
-        reviewsAtRisk = writer.Scalar(
-            """
-            SELECT count(*) FROM brain_inbox WHERE state='queued'
-                AND (event LIKE ' review %' OR event LIKE ' reconsider %')
-                AND operating_held=1
-            """),
+        executions = writer.Usage.OperatingHolds.ReadHeldWork(),
+        stimuli = writer.Brain.BrainInbox.ReadHeldWorkCount(),
+        reviewsAtRisk = writer.Brain.BrainInbox.ReadHeldWork(),
     };
 }
 
@@ -63,38 +45,21 @@ public sealed partial class RunStore
 
     private void RefreshStimuli(BrainConfig config)
     {
-        if (writer.Scalar(
-            "SELECT 1 FROM brain_inbox WHERE state='queued' LIMIT 1") == null)
+        if (writer.Brain.BrainInbox.ReadRefreshStimuliState() == null)
             return;
         bool hold = !accounting.OpenForNewWork() && NeedsInference(config.Active.Version, []);
-        const string pending = """
-            WHERE state='queued' AND operating_held IS NOT ($0 AND NOT EXISTS(
-                SELECT 1 FROM active_admissions WHERE stimulus='event:'||brain_inbox.event))
-            """;
-        if (writer.Scalar("SELECT 1 FROM brain_inbox " + pending + " LIMIT 1", hold) != null)
+        if (writer.Brain.BrainInbox.ReadRefreshStimuli(hold) != null)
             writer.Write(
-                () => writer.Exec(
-                    "UPDATE brain_inbox SET operating_held=1-operating_held " + pending,
-                    hold));
+                () => writer.Brain.BrainInbox.UpdateRefreshStimuli(hold));
     }
 
     // Check active duplicates per authenticated grant before consuming its input allowance.
     private void CheckSource(BrainMessage message, string grant)
     {
-        if (writer.Scalar(
-            """
-            SELECT 1 FROM brain_inbox WHERE thread=$0 AND message=$1
-                AND state IN ('queued','running','deferred') LIMIT 1
-            """,
-            message.ConversationId,
-            message.Text) != null)
+        if (writer.Brain.BrainInbox.ReadCheckSourceThread(message.ConversationId, message.Text)
+            != null)
             throw new ApiError(429, "duplicate_pending_message");
-        if (writer.Scalar(
-            """
-            SELECT 1 FROM brain_inbox WHERE state IN ('queued','running','deferred')
-                AND instr(event,'@'||$0||' ')=1 LIMIT 1 OFFSET 15
-            """,
-            grant) != null)
+        if (writer.Brain.BrainInbox.ReadCheckSource(grant) != null)
             throw new ApiError(429, "integration_backpressure");
     }
 
@@ -105,14 +70,11 @@ public sealed partial class RunStore
         if (Limits.Weekly is { Operating: true } && NeedsInference(run.WorkflowVersion, [])
             && !accounting.AdmitOperating(run.RunId))
         {
-            writer.Exec("INSERT OR IGNORE INTO operating_holds(root) VALUES($0)", run.RunId);
+            writer.Usage.OperatingHolds.InsertReleaseExecution(run.RunId);
             writer.Changed(run.RunId);
             return false;
         }
-        writer.Exec(
-            "UPDATE operating_holds SET released=$1 WHERE root=$0 AND released IS NULL",
-            run.RunId,
-            Now());
+        writer.Usage.OperatingHolds.UpdateReleaseExecution(run.RunId, Now());
         return true;
     }
 
@@ -120,7 +82,7 @@ public sealed partial class RunStore
     private void QueueObjective(Run run)
     {
         if (!accounting.OpenForNewWork() && NeedsInference(run.WorkflowVersion, []))
-            writer.Exec("INSERT INTO operating_holds(root) VALUES($0)", run.RunId);
+            writer.Usage.OperatingHolds.InsertQueueObjective(run.RunId);
     }
 
     private bool NeedsInference(string revision, HashSet<string> visited)

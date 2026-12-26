@@ -14,14 +14,14 @@ public sealed partial class RunStore
                 || !double.IsFinite(value))
                 throw new ApiError(422, "invalid_metric");
 
-            if (Convert.ToInt64(writer.Scalar("SELECT count(*) FROM metrics WHERE run=$0", run))
+            if (Convert.ToInt64(writer.Execution.Metrics.CountRun(run))
                 >= 32)
                 throw new ApiError(429, "metric_limit");
 
             writer.Changed(run);
             long seq = Convert.ToInt64(
-                writer.Scalar("SELECT COALESCE(MAX(seq),0)+1 FROM metrics WHERE run=$0", run));
-            writer.Exec("INSERT INTO metrics VALUES($0,$1,$2,$3)", run, name, value, seq);
+                writer.Execution.Metrics.ReadRecordMetric(run));
+            writer.Execution.Metrics.InsertRecordMetric(run, name, value, seq);
             return new Metric(name, value, seq);
         });
 
@@ -31,10 +31,8 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             Get(owner, run);
-            return writer.Rows(
-                "SELECT name,value,seq FROM metrics WHERE run=$0 ORDER BY seq LIMIT 32",
-                r => new Metric(r.GetString(0), r.GetDouble(1), r.GetInt64(2)),
-                run);
+            return writer.Execution.Metrics.Metrics(run)
+                .Select(r => new Metric(r.Name, r.Value, r.Seq)).ToList();
         }
     }
 
@@ -43,9 +41,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            string owner = writer.Scalar(
-                "SELECT owner FROM runs WHERE id=$0",
-                run) as string ?? throw new ApiError(
+            string owner = writer.Execution.Runs.GetOwnerById(run) as string ?? throw new ApiError(
                 404,
                 "unknown_run");
             Evidence snapshot = Snapshot(run);

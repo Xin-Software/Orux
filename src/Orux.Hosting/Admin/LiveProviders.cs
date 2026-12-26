@@ -118,24 +118,14 @@ internal static class ProviderRemoval
 
     private static void CheckRuns(SqliteWriteContext writer, string name)
     {
-        bool snapshots = writer.Scalar(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='provider_snapshots'") != null;
-        string filter = snapshots
-            ? " AND (NOT EXISTS (SELECT 1 FROM provider_snapshots WHERE run=runs.id) "
-                + "OR EXISTS (SELECT 1 FROM snapshot_providers WHERE run=runs.id AND provider=$0))"
-            : "";
-        if (writer.Scalar(
-            "SELECT 1 FROM runs WHERE " + RunStore.Unfinished + filter + " LIMIT 1",
-            snapshots ? [name] : []) != null)
+        if (writer.Execution.Runs.ProtectsProvider(name))
             throw new ProviderConflict(3, "An unfinished run protects this provider.");
     }
 
     private static void CheckPublished(SqliteWriteContext writer, string name, bool confirmed)
     {
         bool dynamicSelection = false;
-        foreach (string body in writer.Rows(
-            "SELECT body FROM workflow_files JOIN workflow_revisions USING(id,version)",
-            reader => reader.GetString(0)))
+        foreach (string body in writer.Workflow.WorkflowFiles.PublishedBodies())
         {
             using var document = JsonDocument.Parse(body);
             WorkflowDesign design = document.RootElement.GetProperty("design")

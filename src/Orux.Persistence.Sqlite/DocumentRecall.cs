@@ -12,37 +12,23 @@ internal sealed record DocumentFilter(string Owner, bool Personal, string? Name 
 
 public sealed partial class RunStore
 {
-    private const string DocumentScope =
-        " d.owner=$0 AND d.personal >= $1 AND ($2 IS NULL OR d.name=$2) ";
-
     internal StoredDocument ReadDocument(string owner, string id, long? revision = null)
     {
         lock (writer.Sync)
-            return writer.Rows(
-                """
-                SELECT d.run,d.name,d.personal,v.revision,v.version,v.payload,v.links,
-                    v.created,l.evidence,c.citations
-                FROM documents d JOIN document_versions v ON d.id=v.id
-                LEFT JOIN learned_documents l ON l.id=v.id AND l.revision=v.revision
-                LEFT JOIN reference_citations c ON c.id=v.id AND c.revision=v.revision
-                WHERE d.owner=$0 AND d.id=$1 AND v.revision=COALESCE($2,d.revision)
-                """,
-                r => new StoredDocument(
+            return writer.Document.Documents.ReadDocument(owner, id, revision)
+                .Select(r => new StoredDocument(
                     id,
-                    r.GetString(0),
-                    r.GetInt64(3),
-                    r.GetString(1),
-                    r.GetInt32(4),
-                    JsonSerializer.Deserialize<JsonElement>(r.GetString(5)),
-                    JsonSerializer.Deserialize<DocumentLink[]>(r.GetString(6))!,
-                    r.GetString(7),
-                    r.GetBoolean(2),
-                    r.IsDBNull(8) ? null : JsonSerializer.Deserialize<string[]>(r.GetString(8)),
-                    r.IsDBNull(9) ? null : JsonSerializer.Deserialize<SourceReference[]>(
-                        r.GetString(9))),
-                owner,
-                id,
-                revision).SingleOrDefault() ?? throw new ApiError(404, "unknown_document");
+                    r.Run,
+                    r.Revision,
+                    r.Name,
+                    r.Version,
+                    JsonSerializer.Deserialize<JsonElement>(r.Payload),
+                    JsonSerializer.Deserialize<DocumentLink[]>(r.Links)!,
+                    r.Created,
+                    r.Personal,
+                    r.Evidence is null ? null : JsonSerializer.Deserialize<string[]>(r.Evidence!),
+                    r.Citations is null ? null : JsonSerializer.Deserialize<SourceReference[]>(
+        r.Citations!))).SingleOrDefault() ?? throw new ApiError(404, "unknown_document");
     }
 
     internal IReadOnlyList<StoredDocument> RecallPersonal(string owner, string query, int limit)
@@ -82,12 +68,12 @@ public sealed partial class RunStore
         }
     }
 
-    private long? CurrentDocument(DocumentFilter filter, string id) => (long?)writer.Scalar(
-        "SELECT d.revision FROM documents d WHERE " + DocumentScope + "AND d.id=$3",
-        filter.Owner,
-        filter.Personal,
-        filter.Name,
-        id);
+    private long? CurrentDocument(DocumentFilter filter, string id) =>
+        (long?)writer.Document.Documents.ReadCurrentDocument(
+                                filter.Owner,
+                                filter.Personal,
+                                filter.Name,
+                                id);
 
     private void FollowLinks(DocumentFilter filter, List<StoredDocument> items)
     {
@@ -109,17 +95,11 @@ public sealed partial class RunStore
         string query,
         out int exact)
     {
-        List<string> ids = writer.Rows(
-            "SELECT id FROM documents d WHERE " + DocumentScope +
-            """
-            AND (id=$3 OR run=$3 OR id IN (SELECT id FROM document_exact WHERE value=$3))
-            ORDER BY id=$3 DESC,rowid DESC LIMIT 20
-            """,
-            r => r.GetString(0),
-            filter.Owner,
-            filter.Personal,
-            filter.Name,
-            query);
+        List<string> ids = writer.Document.Documents.MatchDocumentsId(
+                               filter.Owner,
+                               filter.Personal,
+                               filter.Name,
+                               query);
         exact = ids.Count;
         string terms = string.Join(
             " OR ",
@@ -127,12 +107,7 @@ public sealed partial class RunStore
                 .Distinct(StringComparer.OrdinalIgnoreCase).Take(32).Select(word => $"\"{word}\""));
         if (terms.Length != 0)
             ids.AddRange(
-                writer.Rows(
-                    """
-                    SELECT d.id FROM documents d JOIN document_search s ON s.rowid=d.rowid
-                    WHERE document_search MATCH $3 AND
-                    """ + DocumentScope + "ORDER BY rank,d.rowid DESC LIMIT 20",
-                    r => r.GetString(0),
+                writer.Document.Documents.MatchDocuments(
                     filter.Owner,
                     filter.Personal,
                     filter.Name,

@@ -53,19 +53,9 @@ public sealed partial class RunStore
         }
     }
 
-    private List<PriorWork> RecentWork(string current, string profile) => writer.Rows(
-        """
-        SELECT b.event,substr(b.message,1,1024)
-        FROM brain_inbox b JOIN runs r ON r.id=b.run
-        LEFT JOIN session_environments s ON s.session=r.session
-        WHERE b.seq<(SELECT seq FROM brain_inbox WHERE event=$0)
-            AND instr(b.event,' ')=0 AND b.state='handled'
-            AND coalesce(substr(s.environment,2),'none')=$1
-        ORDER BY b.seq DESC LIMIT 256
-        """,
-        r => new PriorWork(r.GetString(0), r.GetString(1)),
-        current,
-        profile);
+    private List<PriorWork> RecentWork(string current, string profile) =>
+        writer.Brain.BrainInbox.RecentWork(current, profile)
+            .Select(r => new PriorWork(r.Event, r.Message)).ToList();
 
     private static readonly HashSet<string> EffortStopWords =
         ["the", "and", "for", "with", "this", "please"];

@@ -1,3 +1,4 @@
+using Dapper;
 using Microsoft.Data.Sqlite;
 using Orux.Core;
 
@@ -30,9 +31,6 @@ public sealed partial class RunStore
     private bool disposed;
     private readonly SemaphoreSlim wake = new(0, 8);
     private const int SupportedSchema = 12;
-    private const string Columns =
-        "id,workflow,version,state,created,result,session,(SELECT value FROM "
-        + "block_values WHERE run=runs.id AND name='reply.outcome' AND runs.state='completed')";
 
     /// <summary>Gets the catalog of workflow resources.</summary>
     public Catalog Catalog { get; }
@@ -59,7 +57,7 @@ public sealed partial class RunStore
             new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         if (databaseMiB is < 1 or > 16384)
             throw new InvalidDataException(
-            "Application database limit must be 1 to 16384 MiB");
+                "Application database limit must be 1 to 16384 MiB");
         db.Open();
         // A native cancellation turn must not decide uncertainty while a live
         // operation is still closing pipes and recording its settlement.
@@ -87,7 +85,7 @@ public sealed partial class RunStore
         }
         if (schema == 0)
             writer.Write(
-            () => writer.Exec(
+                () => writer.Execute(
             $"""
             CREATE TABLE runs(id TEXT PRIMARY KEY, owner TEXT NOT NULL, key TEXT NOT NULL,
               fingerprint TEXT NOT NULL, workflow TEXT NOT NULL, version TEXT NOT NULL,
@@ -105,84 +103,84 @@ public sealed partial class RunStore
             CREATE TABLE preferences(owner TEXT PRIMARY KEY,workflow TEXT);
             PRAGMA user_version={SupportedSchema};
             """));
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS resolutions(run TEXT NOT NULL REFERENCES runs(id),type "
                 + "TEXT NOT NULL,id TEXT NOT NULL,revision TEXT NOT NULL)");
-        writer.Exec("CREATE INDEX IF NOT EXISTS resolutions_run ON resolutions(run)");
-        writer.Exec(
+        writer.Execute("CREATE INDEX IF NOT EXISTS resolutions_run ON resolutions(run)");
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS inbox(event TEXT PRIMARY KEY,run TEXT UNIQUE REFERENCES "
                 + "runs(id),value TEXT NOT NULL,digest TEXT NOT NULL)");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS external(run TEXT PRIMARY KEY REFERENCES runs(id),key TEXT "
                 + "UNIQUE NOT NULL,revision TEXT NOT NULL,remote TEXT,value TEXT,polls INTEGER NOT "
                 + "NULL,due TEXT NOT NULL)");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS callbacks(event TEXT PRIMARY KEY,run TEXT NOT NULL "
                 + "REFERENCES runs(id),digest TEXT NOT NULL)");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS local_intents(run TEXT PRIMARY KEY REFERENCES runs(id),"
                 + "done INTEGER NOT NULL)");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS external_failures(" +
             "run TEXT PRIMARY KEY REFERENCES runs(id))");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS annotations(run TEXT REFERENCES runs(id),seq INTEGER,actor "
                 + "TEXT NOT NULL,note TEXT NOT NULL,PRIMARY KEY(run,seq))");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS policies(run TEXT PRIMARY KEY REFERENCES runs(id), "
                 + "revision TEXT NOT NULL)");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS provider_snapshots("
                 + "run TEXT PRIMARY KEY REFERENCES runs(id))");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS snapshot_providers("
                 + "run TEXT NOT NULL REFERENCES provider_snapshots(run),"
                 + "provider TEXT NOT NULL,revision TEXT NOT NULL,PRIMARY KEY(run,provider))");
-        writer.Exec("CREATE TEMP TABLE dispatching(run TEXT PRIMARY KEY)");
-        writer.Exec(
+        writer.Execute("CREATE TEMP TABLE dispatching(run TEXT PRIMARY KEY)");
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS reasons(run TEXT PRIMARY KEY REFERENCES runs(id),reason "
                 + "TEXT NOT NULL)");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS remote_checkpoints(run TEXT PRIMARY KEY REFERENCES "
                 + "runs(id),checkpoint TEXT)");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS local_calls(id TEXT PRIMARY KEY,run TEXT REFERENCES "
                 + "runs(id),intent INTEGER NOT NULL,done INTEGER NOT NULL,visit TEXT,tool TEXT,"
                 + "started TEXT NOT NULL,settled TEXT,status TEXT NOT NULL,result TEXT,"
                 + "evidence_availability TEXT NOT NULL DEFAULT 'unavailable',model_attempt TEXT "
                 + "REFERENCES attempts(id))");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS metrics(run TEXT REFERENCES runs(id),name TEXT NOT NULL,"
                 + "value REAL NOT NULL,seq INTEGER NOT NULL,PRIMARY KEY(run,seq))");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS external_decisions(run TEXT REFERENCES runs(id),key TEXT "
                 + "NOT NULL,checkpoint TEXT NOT NULL,digest TEXT NOT NULL,operation TEXT NOT NULL,"
                 + "outcome TEXT NOT NULL,PRIMARY KEY(run,key),UNIQUE(run,checkpoint))");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS remote_cancellations(run TEXT PRIMARY KEY REFERENCES "
                 + "runs(id))");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS session_providers(session TEXT REFERENCES sessions(id),"
                 + "provider TEXT,revision TEXT NOT NULL,PRIMARY KEY(session,provider))");
-        writer.Exec("CREATE INDEX IF NOT EXISTS runs_session_owner ON runs(session,owner)");
-        writer.Exec(
+        writer.Execute("CREATE INDEX IF NOT EXISTS runs_session_owner ON runs(session,owner)");
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS session_labels(session TEXT PRIMARY KEY REFERENCES "
                 + "sessions(id), title TEXT, archived INTEGER NOT NULL DEFAULT 0)");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS resource_scopes(run TEXT REFERENCES runs(id),block TEXT,"
                 + "grants TEXT NOT NULL,PRIMARY KEY(run,block))");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS session_workspaces(session TEXT PRIMARY KEY REFERENCES "
                 + "sessions(id),workspace TEXT NOT NULL,revision TEXT NOT NULL)");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS workspace_usage(workspace TEXT PRIMARY KEY,files INTEGER "
                 + "NOT NULL,bytes INTEGER NOT NULL)");
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS tool_artifacts(id TEXT PRIMARY KEY REFERENCES "
                 + "local_calls(id),run TEXT REFERENCES runs(id),root TEXT NOT NULL,expires INTEGER "
                 + "NOT NULL,body TEXT NOT NULL,size INTEGER NOT NULL)");
-        writer.Exec("CREATE INDEX IF NOT EXISTS tool_artifacts_run ON tool_artifacts(run)");
-        writer.Exec(
+        writer.Execute("CREATE INDEX IF NOT EXISTS tool_artifacts_run ON tool_artifacts(run)");
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS tool_approvals(visit TEXT PRIMARY KEY REFERENCES "
                 + "block_questions(id),digest TEXT NOT NULL,call TEXT UNIQUE REFERENCES "
                 + "local_calls(id))");
@@ -208,31 +206,31 @@ public sealed partial class RunStore
         Active.CancellationSettled += Wake;
     }
 
+    internal static bool IntegrityCheck(SqliteConnection connection) =>
+        connection.ExecuteScalar<string>("PRAGMA quick_check") == "ok";
+
     internal static int CheckSchema(SqliteConnection connection, string? owner)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "PRAGMA user_version";
-        int schema = Convert.ToInt32(command.ExecuteScalar());
+        int schema = connection.ExecuteScalar<int>("PRAGMA user_version");
         if (schema > SupportedSchema)
             throw new InvalidDataException("Unsupported application database version");
         if (schema is not (0 or 11 or SupportedSchema))
             throw new InvalidDataException(
                 "Obsolete database. Reset Orux state by selecting a fresh ORUX_STATE directory.");
         if (schema != 0 && owner != null)
-            CheckOwner(command, owner);
+            CheckOwner(connection, owner);
         return schema;
     }
 
-    private static void CheckOwner(SqliteCommand command, string owner)
+    private static void CheckOwner(SqliteConnection connection, string owner)
     {
         // Merging distinct owners can collide on idempotency keys and session defaults.
-        command.CommandText = """
-            SELECT 1 FROM runs WHERE owner<>$owner
-            UNION ALL SELECT 1 FROM sessions WHERE owner<>$owner
-            UNION ALL SELECT 1 FROM preferences WHERE owner<>$owner LIMIT 1
+        const string sql = """
+            SELECT 1 FROM runs WHERE owner<>@owner
+            UNION ALL SELECT 1 FROM sessions WHERE owner<>@owner
+            UNION ALL SELECT 1 FROM preferences WHERE owner<>@owner LIMIT 1
             """;
-        command.Parameters.AddWithValue("$owner", owner);
-        if (command.ExecuteScalar() != null)
+        if (connection.ExecuteScalar(sql, new { owner }) != null)
         {
             throw new InvalidDataException(
                 "Incompatible ledger ownership. Archive the original database pair "
@@ -256,11 +254,11 @@ public sealed partial class RunStore
         // Every SQLite index needs a root page. Leave room for data in a new minimum-size
         // ledger. Existing ledgers retain their page size and never require an implicit VACUUM.
         if (databaseMiB == 1 && writer.Scalar("PRAGMA page_count") is 0L)
-            writer.Exec("PRAGMA page_size=1024");
+            writer.Execute("PRAGMA page_size=1024");
         long pages = databaseMiB * 1048576L / Convert.ToInt64(writer.Scalar("PRAGMA page_size"));
         if (Convert.ToInt64(writer.Scalar($"PRAGMA max_page_count={pages}")) > pages)
             throw new InvalidDataException("Application database already exceeds configured limit");
-        writer.Exec("PRAGMA journal_mode=WAL");
-        writer.Exec("PRAGMA foreign_keys=ON");
+        writer.Execute("PRAGMA journal_mode=WAL");
+        writer.Execute("PRAGMA foreign_keys=ON");
     }
 }

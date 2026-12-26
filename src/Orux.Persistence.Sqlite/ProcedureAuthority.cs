@@ -33,13 +33,8 @@ public sealed partial class RunStore
         if (!config.Enabled || config.Procedures is not { } binding
             || binding.Version != config.Active.Version || !GrantCurrent(binding.GrantId))
             return null;
-        if (writer.Scalar(
-            """
-            SELECT b.event FROM brain_inbox b JOIN runs r ON r.id=b.run
-            WHERE b.run=$0 AND r.session=$1 AND b.state='running'
-            """,
-            run,
-            config.Active.SessionId) is not string source || !IsOperatorEvent(source))
+        if (writer.Brain.BrainInbox.ReadProcedureAuthority(run, config.Active.SessionId)
+            is not string source || !IsOperatorEvent(source))
             return null;
         return ActiveGrant(binding.GrantId);
     }
@@ -68,12 +63,11 @@ public sealed partial class RunStore
                 if (ProcedureGrant(parent, target.Workflow, create) != grant
                     || !ManagedPublication.Pure(Catalog.DesignFor(target.Version)))
                     throw new ApiError(403, "forbidden");
-                return writer.Exec(
-                    "INSERT OR IGNORE INTO procedure_trials VALUES($0,$1,$2,$3)",
-                    parent,
-                    target.Binding,
-                    grant,
-                    create);
+                return writer.Workflow.ProcedureTrials.InsertPermitTrial(
+                           parent,
+                           target.Binding,
+                           grant,
+                           create);
             });
 
     private bool CallableAvailable(string parent, CallableWorkflow target)
@@ -81,21 +75,14 @@ public sealed partial class RunStore
         if (Catalog.Available(target))
             return true;
         // The unpublished binding is visible only to this activation while its grant is current.
-        return writer.Rows(
-            "SELECT grant_id,creation FROM procedure_trials WHERE parent=$0 AND binding=$1",
-            r => (Grant: r.GetString(0), Create: r.GetBoolean(1)),
-            parent,
-            target.Binding).Any(
-            trial => ApprovedGrant(parent, target.Workflow, trial.Create) == trial.Grant);
+        return writer.Workflow.ProcedureTrials.CallableAvailable(parent, target.Binding)
+            .Select(r => (Grant: r.GrantId, Create: r.Creation)).ToList().Any(
+                trial => ApprovedGrant(parent, target.Workflow, trial.Create) == trial.Grant);
     }
 
     private bool ProtectedWorkflow(string id) =>
-        id == "orux-brain" || Catalog.Builtins.ContainsKey(id) || writer.Scalar(
-            """
-            SELECT 1 FROM brain_sessions b JOIN sessions s ON s.id=b.session
-            WHERE s.workflow=$0 LIMIT 1
-            """,
-            id) != null;
+        id == "orux-brain" || Catalog.Builtins.ContainsKey(id)
+            || writer.Brain.BrainSessions.ReadProtectedWorkflow(id) != null;
 
     private bool Vacant(string id)
     {

@@ -7,14 +7,7 @@ internal sealed partial class SqliteWorkflowDefinitions
 {
     public void DiscardUnpublished() =>
         writer.Write(
-            () => writer.Exec(
-                """
-                DELETE FROM pending_publications;
-                DELETE FROM procedure_decisions WHERE decision IS NOT NULL
-                    AND (version IS NOT NULL OR NOT EXISTS (
-                        SELECT 1 FROM brain_inbox i WHERE i.run=procedure_decisions.run
-                        AND i.state='running'));
-                """));
+            () => writer.Workflow.PendingPublications.DeleteDiscardUnpublished());
 
     public WorkflowDraft Publish(
         DefinitionFile file,
@@ -39,7 +32,7 @@ internal sealed partial class SqliteWorkflowDefinitions
             return writer.Write(
                 () =>
                 {
-                    WriteDefinition(file, true);
+                    writer.Workflow.WriteDefinition(file, true);
                     return CompletePublication(file)!;
                 });
         }
@@ -51,52 +44,36 @@ internal sealed partial class SqliteWorkflowDefinitions
         ManagedPublication publication)
     {
         checkPublication(publication, file);
-        return writer.Exec(
-            "INSERT OR REPLACE INTO pending_publications VALUES($0,$1,$2,$3,$4,$5,$6,$7,$8)",
-            file.Id,
-            file.Version,
-            draft.Basis ?? "",
-            draft.Revision,
-            draft.Design.GetRawText(),
-            publication.Author,
-            publication.Rationale,
-            publication.Evidence,
-            DateTimeOffset.UtcNow.ToString("O"));
+        return writer.Workflow.PendingPublications.InsertStagePublication(
+                   file.Id,
+                   file.Version,
+                   draft.Basis ?? "",
+                   draft.Revision,
+                   draft.Design.GetRawText(),
+                   publication.Author,
+                   publication.Rationale,
+                   publication.Evidence,
+                   DateTimeOffset.UtcNow.ToString("O"));
     }
 
     private int ClearPublication(string id) =>
-        writer.Exec(
-            """
-            DELETE FROM pending_publications WHERE id=$0;
-            DELETE FROM procedure_decisions WHERE workflow=$0 AND decision IS NOT NULL;
-            """,
-            id);
+        writer.Workflow.PendingPublications.DeleteClearPublication(id);
 
     private WorkflowDraft? CompletePublication(DefinitionFile file)
     {
-        WorkflowDraft? pending = writer.Rows(
-            """
-            SELECT revision,design FROM pending_publications WHERE id=$0 AND version=$1
-            """,
-            r => new WorkflowDraft(
-                file.Id,
-                r.GetInt64(0),
-                file.Version,
-                JsonSerializer.Deserialize<JsonElement>(r.GetString(1))),
-            file.Id,
-            file.Version).SingleOrDefault();
+        WorkflowDraft? pending = writer.Workflow.PendingPublications.CompletePublication(
+                                file.Id,
+                                file.Version).Select(r => new WorkflowDraft(
+                                    file.Id,
+                                    r.Revision,
+                                    file.Version,
+JsonSerializer.Deserialize<JsonElement>(r.Design))).SingleOrDefault();
         if (pending == null)
             return null;
-        writer.Exec(
-            """
-            INSERT INTO managed_publications
-            SELECT id,version,previous,author,rationale,evidence,created
-            FROM pending_publications WHERE id=$0
-            """,
-            file.Id);
+        writer.Workflow.ManagedPublications.InsertCompletePublication(file.Id);
         commitProcedure(file);
         ClearPublication(file.Id);
-        return WriteDraft(file.Id, pending.Revision, file.Version, pending.Design);
+        return writer.Workflow.WriteDraft(file.Id, pending.Revision, file.Version, pending.Design);
     }
 }
 
@@ -124,23 +101,17 @@ public sealed partial class RunStore
         string? id = Fields.Text(data, "id", 64);
         string? version = Fields.Text(data, "version", 100);
         lock (writer.Sync)
-            return writer.Rows(
-                """
-                SELECT previous,author,rationale,evidence,created FROM managed_publications
-                WHERE id=$0 AND version=$1 ORDER BY rowid DESC LIMIT 1
-                """,
-                row => new
+            return writer.Workflow.ManagedPublications.ComparePublication(id, version)
+                .Select(row => new
                 {
-                    previous = row.GetString(0) is "" ? null : row.GetString(0),
-                    author = row.GetString(1),
-                    rationale = row.GetString(2),
-                    evidence = row.GetString(3),
-                    created = row.GetString(4),
+                    previous = row.Previous is "" ? null : row.Previous,
+                    author = row.Author,
+                    rationale = row.Rationale,
+                    evidence = row.Evidence,
+                    created = row.Created,
                     version,
-                    before = row.GetString(0) is "" ? null : Catalog.DesignFor(row.GetString(0)),
+                    before = row.Previous is "" ? null : Catalog.DesignFor(row.Previous),
                     after = Catalog.DesignFor(version),
-                },
-                id,
-                version).SingleOrDefault() ?? throw new ApiError(404, "unknown_publication");
+                }).SingleOrDefault() ?? throw new ApiError(404, "unknown_publication");
     }
 }

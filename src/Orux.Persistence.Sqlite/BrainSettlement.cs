@@ -7,14 +7,11 @@ public sealed partial class RunStore
 {
     private void WakeDeferred()
     {
-        const string due = "state='deferred' AND wake<=$0";
         string now = Now();
-        if (writer.Scalar("SELECT 1 FROM brain_inbox WHERE " + due + " LIMIT 1", now) == null)
+        if (writer.Brain.BrainInbox.ReadWakeDeferred(now) == null)
             return;
         writer.Write(
-            () => writer.Exec(
-                "UPDATE brain_inbox SET state='queued',run=NULL,wake=NULL WHERE " + due,
-                now));
+            () => writer.Brain.BrainInbox.UpdateWakeDeferred(now));
     }
 
     // Only a workflow that explicitly checkpoints a handled decision opts into fallback.
@@ -26,21 +23,14 @@ public sealed partial class RunStore
         Catalog.Secrets.Reject(decision);
         if (Ambiguous(item.RunId!))
             throw new ApiError(409, "unsettled_action");
-        writer.Exec(
-            """
-            INSERT OR IGNORE INTO brain_decisions
-            SELECT run,$2 FROM brain_inbox WHERE event=$0 AND run=$1 AND state='running'
-            """,
-            item.EventId,
-            item.RunId,
-            decision);
+        writer.Brain.BrainDecisions.InsertSaveDecision(item.EventId, item.RunId, decision);
         if (Decision(item) != decision)
             throw new ApiError(409, "decision_conflict");
         return true;
     }
 
     private string? Decision(BrainReceipt item) =>
-        writer.Scalar("SELECT decision FROM brain_decisions WHERE run=$0", item.RunId) as string;
+        writer.Brain.BrainDecisions.GetDecisionByRun(item.RunId) as string;
 
     private bool SettleBrain(BrainReceipt pending)
     {
@@ -88,10 +78,7 @@ public sealed partial class RunStore
             return false;
         // Only an unfinished, tool-free inference after the checkpoint can be abandoned.
         // Keep its reservation and uncertain run visible. Never repeat the provider request.
-        List<string?> blocks = writer.Rows(
-            "SELECT block FROM attempts WHERE run=$0 AND state!='settled'",
-            row => Text(row, 0),
-            run.RunId);
+        List<string?> blocks = writer.Usage.Attempts.CanRecoverDecision(run.RunId);
         if (blocks is not [string block] || Catalog.DesignFor(run.WorkflowVersion)?
             .Rows.SingleOrDefault(r => r.Id == block)?.Kind != "Managed Inference")
             return false;
@@ -115,23 +102,13 @@ public sealed partial class RunStore
             }
             // Leave the decision intact. A change in capacity retries settlement only.
             writer.Write(
-                () => writer.Exec(
-                    """
-                    UPDATE brain_inbox SET state='deferred',reason='attention_capacity'
-                    WHERE event=$0 AND run=$1
-                    """,
-                    item.EventId,
-                    run.RunId));
+                () => writer.Brain.BrainInbox.UpdateSettleDecision(item.EventId, run.RunId));
             return true;
         }
     }
 
     private void CapacityChanged() =>
-        writer.Exec(
-            """
-            UPDATE brain_inbox SET reason='capacity_changed'
-            WHERE state='deferred' AND reason='attention_capacity' AND wake IS NULL
-            """);
+        writer.Brain.BrainInbox.UpdateCapacityChanged();
 
     private void CheckDeferral(string id)
     {
@@ -140,14 +117,14 @@ public sealed partial class RunStore
         if (Limits.Weekly is { Operating: true } && IsOperatorEvent(id))
             return;
         if (Convert.ToInt32(
-            writer.Scalar("SELECT attempts FROM brain_inbox WHERE event=$0", id)) >= 3)
+            writer.Brain.BrainInbox.GetAttemptsByEvent(id)) >= 3)
             throw new ApiError(409, "deferral_limit");
     }
 
     private void ApplyCommitments(BrainReceipt pending, BrainDisposition disposition)
     {
         if (disposition.State == "handled" && Remember(pending.EventId))
-            WriteMemory("local", pending.RunId!, pending.Text, 0);
+            writer.Memory.Save("local", pending.RunId!, pending.Text, 0);
         SettlePromise(pending, disposition);
     }
 
@@ -155,10 +132,7 @@ public sealed partial class RunStore
         writer.Write(
             () =>
             {
-                writer.Exec(
-                    """
-                    UPDATE brain_inbox SET state=$0,reply=$1,reason=$2,wake=$3 WHERE event=$4
-                    """,
+                writer.Brain.BrainInbox.UpdateCommitDisposition(
                     disposition.State,
                     disposition.Reply,
                     disposition.Reason,
@@ -176,7 +150,7 @@ public sealed partial class RunStore
                 if (disposition.State == "deferred")
                     CheckOperatingLease(run.RunId);
                 OfferExperience(pending, disposition);
-                writer.Exec("DELETE FROM brain_decisions WHERE run=$0", run.RunId);
+                writer.Brain.BrainDecisions.DeleteCommitDisposition(run.RunId);
                 if (IsOperatorEvent(pending.EventId) && config.Active.SessionId == run.SessionId)
                     StoreBrain(config with { Failures = 0 });
                 return true;
@@ -186,46 +160,31 @@ public sealed partial class RunStore
     {
         if (EventGrant(item.EventId) != null)
             return false;
-        return writer.Scalar(
-            "SELECT 1 FROM focus_pins WHERE event=$0 AND selected_run=$1",
-            item.EventId,
-            run.RunId) != null;
+        return writer.Conversation.FocusPins.ReadRetainEpisode(item.EventId, run.RunId) != null;
     }
 
     private bool RetryReview(string id, string reason) =>
-        IsReview(id) && writer.Exec(
-            """
-            UPDATE brain_inbox SET state='deferred',reason=$1,wake=$2
-            WHERE event=$0 AND state='running' AND attempts<3
-            """,
-            id,
-            reason,
-            DateTimeOffset.UtcNow.AddSeconds(2).ToString("O")) == 1;
+        IsReview(id) && writer.Brain.BrainInbox.UpdateRetryReview(
+                            id,
+                            reason,
+                            DateTimeOffset.UtcNow.AddSeconds(2).ToString("O")) == 1;
 
     private void RejectBrainEvent(string? id, string reason, bool retry = true) =>
         writer.Write(
             () =>
             {
-                id ??= writer.Scalar(
-                    "SELECT event FROM brain_inbox WHERE state='running' LIMIT 1") as string
-                        ?? writer.Scalar(NextQueuedEvent) as string;
+                id ??= writer.Brain.BrainInbox.ReadRejectBrainEventEvent() as string
+                        ?? writer.Brain.BrainInbox.ReadRejectBrainEvent() as string;
                 if (id == null)
                     return 0;
                 bool uncertain = retry && reason is "interrupted" or "uncertain";
-                bool checkpoint = writer.Scalar(
-                    "SELECT 1 FROM brain_decisions JOIN brain_inbox USING(run) WHERE event=$0",
-                    id) != null;
+                bool checkpoint = writer.Brain.BrainDecisions.ReadRejectBrainEvent(id) != null;
                 if (retry && !uncertain && !checkpoint && RetryReview(id, reason))
                     return 1;
-                if (writer.Exec(
-                    """
-                    UPDATE brain_inbox SET state=$0,reason=$1 WHERE event=$2
-                    AND (state IN ('running','queued') OR
-                        (state='deferred' AND wake IS NULL AND reason='capacity_changed'))
-                    """,
-                    uncertain ? "uncertain" : "failed",
-                    reason,
-                    id) == 0)
+                if (writer.Brain.BrainInbox.UpdateRejectBrainEvent(
+                        uncertain ? "uncertain" : "failed",
+                        reason,
+                        id) == 0)
                     return 0;
                 BrainConfig config = RequireBrain();
                 if (!IsOperatorEvent(id))

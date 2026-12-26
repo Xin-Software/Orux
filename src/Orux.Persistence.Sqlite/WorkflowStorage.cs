@@ -7,7 +7,7 @@ public sealed partial class RunStore
 {
     private void InitializeWorkflows()
     {
-        writer.Exec(
+        writer.Execute(
             """
             CREATE TABLE IF NOT EXISTS draft_sessions(session TEXT PRIMARY KEY REFERENCES
                 sessions(id),version TEXT NOT NULL);
@@ -61,13 +61,7 @@ public sealed partial class RunStore
         writer.Write(
             () =>
         {
-            writer.Exec(
-                """
-                INSERT INTO activity_occurrences(run,visit,block,title,number,started,updated)
-                SELECT $0,$1,$2,$3,COUNT(*)+1,$4,$4 FROM activity_occurrences WHERE run=$0 AND
-                block=$2
-                ON CONFLICT(visit) DO UPDATE SET title=excluded.title
-                """,
+            writer.Execution.ActivityOccurrences.InsertBeginVisit(
                 run,
                 visit,
                 row.Id,
@@ -75,9 +69,7 @@ public sealed partial class RunStore
                 Now());
             writer.Changed(run);
             return Convert.ToInt32(
-                writer.Scalar(
-                "SELECT number FROM activity_occurrences WHERE visit=$0",
-                visit));
+                writer.Execution.ActivityOccurrences.GetNumberByVisit(visit));
         });
 
     /// <summary>Records the input supplied to an activity visit.</summary>
@@ -85,10 +77,10 @@ public sealed partial class RunStore
         string visit,
         string field,
         string value) => CaptureValue(
-        visit,
-        "input",
-        field,
-        value);
+            visit,
+            "input",
+            field,
+            value);
 
     /// <summary>Records an activity output for the selected port and result case.</summary>
     public void VisitOutput(
@@ -96,11 +88,11 @@ public sealed partial class RunStore
         string output,
         string port = "result",
         string resultCase = "success") => CaptureValue(
-        visit,
-        "output",
-        port,
-        output,
-        resultCase);
+            visit,
+            "output",
+            port,
+            output,
+            resultCase);
 
     private void CaptureValue(
         string visit,
@@ -108,18 +100,16 @@ public sealed partial class RunStore
         string port,
         string value,
         string resultCase = "success") => writer.Write(
-        () =>
+            () =>
     {
-        if (writer.Scalar(
-            "SELECT run FROM activity_occurrences WHERE visit=$0",
-            visit) is string run)
+        if (writer.Execution.ActivityOccurrences.GetRunByVisit(visit) is string run)
             writer.Changed(
-            run);
+                run);
         CapturedEvidence evidence = EvidenceCapture.Capture(
             captureEvidence,
             Catalog.Secrets,
             JsonSerializer.Deserialize<JsonElement>(
-            value));
+                value));
         return WriteEvidence(visit, direction, port, evidence, resultCase);
     });
 
@@ -131,22 +121,14 @@ public sealed partial class RunStore
         string resultCase)
     {
         long? payload = EvidencePayload(visit, evidence.Body);
-        return writer.Exec(
-            """
-            INSERT INTO occurrence_evidence(
-                visit,direction,port,availability,value,result_case,payload_id
-            ) VALUES($0,$1,$2,$3,$4,$5,$6)
-            ON CONFLICT(visit,direction,port) DO UPDATE SET
-                availability=excluded.availability,value=excluded.value,
-                result_case=excluded.result_case,payload_id=excluded.payload_id
-            """,
-            visit,
-            direction,
-            port,
-            evidence.Availability,
-            payload == null ? evidence.Body : null,
-            resultCase,
-            payload);
+        return writer.Execution.OccurrenceEvidence.InsertWriteEvidence(
+                   visit,
+                   direction,
+                   port,
+                   evidence.Availability,
+                   payload == null ? evidence.Body : null,
+                   resultCase,
+                   payload);
     }
 
     /// <inheritdoc/>
@@ -188,43 +170,32 @@ public sealed partial class RunStore
     {
         if (direction is not ("input" or "output") || port.Length is < 1 or > 128)
             throw new ApiError(
-            422,
-            "invalid_evidence_reference");
+                422,
+                "invalid_evidence_reference");
         lock (writer.Sync)
         {
             ActivityOccurrence observed = Occurrence(owner, run, occurrence);
             JsonElement? contract = EvidenceContract(run, observed, direction, port);
-            return writer.Rows(
-                """
-                SELECT e.availability,COALESCE(e.value,p.body),e.result_case
-                FROM occurrence_evidence e
-                LEFT JOIN evidence_payloads p ON p.id=e.payload_id AND p.run=$3
-                WHERE e.visit=$0 AND e.direction=$1 AND e.port=$2
-                """,
-                r => new ValueEvidence(
-                    occurrence,
-                    port,
-                    direction,
-                    r.GetString(
-                    0),
-                    r.IsDBNull(
-                    1) ? null : JsonSerializer.Deserialize<JsonElement>(
-                    r.GetString(
-                    1)),
-                    r.GetString(
-                    2),
-                    contract),
-                occurrence,
-                direction,
-                port,
-                run).SingleOrDefault() ?? new(
-                    occurrence,
-                    port,
-                    direction,
-                    "unavailable",
-                    null,
-                    null,
-                    contract);
+            return writer.Execution.OccurrenceEvidence.EvidenceValue(
+                       occurrence,
+                       direction,
+                       port,
+                       run).Select(r => new ValueEvidence(
+                           occurrence,
+                           port,
+                           direction,
+                           r.Availability,
+                           r.Value is null ? null : JsonSerializer.Deserialize<JsonElement>(
+                               r.Value!),
+                           r.ResultCase,
+                           contract)).SingleOrDefault() ?? new(
+                               occurrence,
+                               port,
+                               direction,
+                               "unavailable",
+                               null,
+                               null,
+                               contract);
         }
     }
 
@@ -235,21 +206,12 @@ public sealed partial class RunStore
         Run execution = Get(owner, run);
         if (execution.State is not ("completed" or "failed" or "cancelled") || Ambiguous(run))
             throw new ApiError(409, "execution_evidence_protected");
-        writer.Exec(
-            "UPDATE occurrence_evidence SET availability='expired',value=NULL,payload_id=NULL "
-                + "WHERE visit IN (SELECT visit FROM activity_occurrences WHERE run=$0)",
-            run);
-        writer.Exec(
-            "UPDATE local_calls SET result=NULL,evidence_availability='expired' WHERE run=$0",
-            run);
-        writer.Exec(
-            "UPDATE model_evidence SET availability='expired',parts=NULL WHERE attempt IN (SELECT "
-                + "id FROM attempts WHERE run=$0)",
-            run);
+        writer.Execution.OccurrenceEvidence.UpdateExpireEvidence(run);
+        writer.Dispatch.LocalCalls.UpdateExpireEvidence(run);
+        writer.Usage.ModelEvidence.UpdateExpireEvidence(run);
         writer.Changed(run);
         return 0;
     });
-
 
     private JsonElement? EvidenceContract(
         string run,
@@ -268,7 +230,7 @@ public sealed partial class RunStore
                 contract = typed.Output(row, port).Document;
             else if (direction == "input" && port == "input")
                 contract = typed.Input(
-                row)?.Document;
+                    row)?.Document;
         }
         return contract;
     }

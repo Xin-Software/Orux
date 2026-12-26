@@ -34,33 +34,18 @@ public sealed partial class RunStore
     }
 
     private List<object> RelatedEpisodes(string topic, string[] events, int limit) =>
-        writer.Rows<object>(
-            """
-            WITH recent AS (
-                SELECT event FROM focus_episodes ORDER BY rowid DESC LIMIT 128
-            ), matches AS (
-                SELECT e.event,e.focus,b.run,b.message,b.reply,e.seq
-                FROM focus_episodes e JOIN brain_inbox b USING(event)
-                WHERE b.state='handled' AND instr(b.event,' ')=0 AND
-                    (e.event IN (SELECT value FROM json_each($0)) OR
-                     (e.event IN recent AND instr(lower(b.message),lower($1))>0))
-            )
-            SELECT event,focus,run,substr(message,1,384),substr(reply,1,256),
-                length(message)>384 OR length(reply)>256 FROM matches
-            ORDER BY seq DESC LIMIT $2
-            """,
-            row => new
-            {
-                eventId = row.GetString(0),
-                contextId = row.GetString(1),
-                runId = row.GetString(2),
-                message = row.GetString(3),
-                reply = row.GetString(4),
-                truncated = row.GetBoolean(5),
-            },
+        writer.Conversation.FocusEpisodes.RelatedEpisodes(
             JsonSerializer.Serialize(events),
             topic,
-            limit);
+            limit).Select(row => (object)new
+            {
+                eventId = row.Event,
+                contextId = row.Focus,
+                runId = row.Run,
+                message = row.Message,
+                reply = row.Reply,
+                truncated = row.Truncated,
+            }).ToList();
 
     private string[] DiscoverySources(
         Discovery change,
@@ -72,13 +57,8 @@ public sealed partial class RunStore
         if (selection.Length is 0 or > 32 || (requireCurrent && !selection.Intersect(events).Any()))
             throw new ApiError(422, "invalid_evidence");
         string[] prior = selection.Except(events).ToArray();
-        if (writer.Scalar(
-            """
-            SELECT count(*) FROM focus_episodes JOIN brain_inbox USING(event)
-            WHERE state='handled' AND instr(event,' ')=0
-                AND event IN (SELECT value FROM json_each($0))
-            """,
-            JsonSerializer.Serialize(prior)) is not long count || count != prior.Length)
+        if (writer.Conversation.FocusEpisodes.ReadDiscoverySources(
+                JsonSerializer.Serialize(prior)) is not long count || count != prior.Length)
             throw new ApiError(422, "invalid_evidence");
         return selection.Distinct().ToArray();
     }

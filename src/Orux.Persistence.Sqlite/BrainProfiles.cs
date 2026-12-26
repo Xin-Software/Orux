@@ -30,9 +30,7 @@ public sealed partial class RunStore
     }
 
     private string SessionProfile(BrainRevision brain) =>
-        writer.Scalar(
-            "SELECT substr(environment,2) FROM session_environments WHERE session=$0",
-            brain.SessionId) as string ?? "none";
+        writer.Session.SessionEnvironments.ReadSessionProfile(brain.SessionId) as string ?? "none";
 
     private string CurrentProfile(BrainRevision brain)
     {
@@ -46,9 +44,10 @@ public sealed partial class RunStore
     {
         if (SessionProfile(brain) != name)
             return false;
-        return name == "none" || RequireProfile(name).Revision == writer.Scalar(
-            "SELECT revision FROM session_environments WHERE session=$0",
-            brain.SessionId) as string;
+        return name ==
+            "none" || RequireProfile(name).Revision ==
+                writer.Session.SessionEnvironments.GetRevisionBySession(
+                                brain.SessionId) as string;
     }
 
     private void PinProfile(string session, string name)
@@ -56,11 +55,7 @@ public sealed partial class RunStore
         if (name == "none")
             return;
         BrainProfile profile = RequireProfile(name);
-        writer.Exec(
-            "INSERT INTO session_environments VALUES($0,$1,$2)",
-            session,
-            ":" + name,
-            profile.Revision);
+        writer.Session.SessionEnvironments.InsertPinProfile(session, ":" + name, profile.Revision);
     }
 
     internal void ChangeProfile(string name) =>
@@ -78,13 +73,7 @@ public sealed partial class RunStore
     // Only the actual operator activation gets the command bridge. Neither a synchronous
     // descendant nor a task with its own Shell grant can inherit that authority.
     private string? CommandProfile(string run) =>
-        writer.Scalar(
-            """
-            SELECT substr(e.environment,2) FROM brain_inbox b JOIN runs r ON r.id=b.run
-            JOIN session_environments e ON e.session=r.session
-            WHERE b.run=$0 AND b.state='running' AND instr(b.event,' ')=0
-            """,
-            run) as string;
+        writer.Brain.BrainInbox.ReadCommandProfile(run) as string;
 
     IRegisteredTool? IBrainGuidance.ShellFor(string run)
     {

@@ -10,11 +10,7 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            if (writer.Scalar(
-                """
-                SELECT event FROM brain_inbox WHERE run=$0 AND state IN ('running','discovering')
-                """,
-                run) is not string id || !IsDiscovery(id))
+            if (writer.Brain.BrainInbox.ReadEffortFor(run) is not string id || !IsDiscovery(id))
                 return null;
             Usage usage = accounting.UsageForRun(run, true);
             if (usage.Calls == 0)
@@ -38,102 +34,57 @@ public sealed partial class RunStore
                 runId = run,
                 layer = discovery ? "discovery" : "foreground",
                 objective = CurrentObjective(item, discovery),
-                elapsedSeconds = writer.Scalar(
-                    "SELECT max(0,unixepoch()-unixepoch(created)) FROM runs WHERE id=$0",
-                    run),
-                environment = writer.Scalar(
-                    """
-                    SELECT substr(environment,2) FROM session_environments e
-                    JOIN runs r ON e.session=r.session WHERE r.id=$0
-                    """,
-                    run) ?? "none",
-                context = writer.Rows(
-                    """
-                    SELECT json_extract(provenance,'$.modelWindow')
-                    FROM activity_occurrences WHERE run=$0
-                    AND json_extract(provenance,'$.modelWindow') IS NOT NULL
-                    ORDER BY rowid DESC LIMIT 1
-                    """,
-                    r => JsonSerializer.Deserialize<JsonElement?>(r.GetString(0)),
-                    run).SingleOrDefault(),
+                elapsedSeconds = writer.Execution.Runs.ReadObjectiveProgress(run),
+                environment =
+                    writer.Session.SessionEnvironments.ReadObjectiveProgress(run) ?? "none",
+                context =
+                    writer.Execution.ActivityOccurrences.ObjectiveProgress(run)
+                        .Select(r => JsonSerializer.Deserialize<JsonElement?>(r)).SingleOrDefault(),
                 usage = accounting.UsageForRun(run, true),
                 cumulative = CumulativeProgress(item, discovery),
                 procedureEffort = ProcedureEffort(item),
                 recentInvestigations = discovery ? InvestigationCosts() : null,
                 limits = ExecutionPressure(run),
                 commands = RecentCommands(run),
-                children = writer.Rows(
-                    """
-                    SELECT r.id,r.workflow,r.state FROM invocations i
-                    JOIN runs r ON r.id=i.child WHERE i.parent=$0
-                    ORDER BY r.created DESC LIMIT 8
-                    """,
-                    r => new
-                    {
-                        runId = r.GetString(0),
-                        workflow = r.GetString(1),
-                        state = r.GetString(2),
-                    },
-                    run),
+                children = writer.Execution.Invocations.ObjectiveProgress(run).Select(r => new
+                {
+                    runId = r.Id,
+                    workflow = r.Workflow,
+                    state = r.State,
+                }).ToList(),
             };
         }
     }
 
     // The two indexes bind continuations to an event or item, independent of session reuse.
-    private object CumulativeProgress(BrainReceipt item, bool discovery) => writer.Rows(
-        """
-        WITH RECURSIVE roots AS (
-            SELECT run FROM discovery_runs WHERE $0 AND item=$1
-            UNION ALL SELECT run FROM brain_origins WHERE NOT $0 AND event=$1
-        ), included AS (
-            SELECT run FROM roots UNION
-            SELECT child FROM invocations JOIN included ON parent=included.run
-        )
-        SELECT (SELECT count(*) FROM roots),count(*),coalesce(sum(input),0),
-            coalesce(sum(output),0),count(*) FILTER (WHERE state!='settled'),
-            (SELECT count(*) FROM local_calls WHERE tool='shell' AND run IN included),
-            (SELECT count(*) FROM local_calls c JOIN process_results p ON p.call=c.id
-                WHERE c.tool='shell' AND c.run IN included AND p.exit_code!=0)
-        FROM attempts WHERE run IN included
-        """,
-        r => new
-        {
-            activations = r.GetInt64(0),
-            requests = r.GetInt64(1),
-            inputTokens = r.GetInt64(2),
-            outputTokens = r.GetInt64(3),
-            unsettled = r.GetInt64(4),
-            commands = r.GetInt64(5),
-            nonzeroExits = r.GetInt64(6),
-        },
-        discovery,
-        discovery ? item.Text : item.EventId).Single();
+    private object CumulativeProgress(BrainReceipt item, bool discovery) =>
+        writer.Usage.Attempts.CumulativeProgress(
+                                discovery,
+                                discovery ? item.Text : item.EventId).Select(r => new
+                                {
+                                    activations = r.Activations,
+                                    requests = r.Requests,
+                                    inputTokens = r.InputTokens,
+                                    outputTokens = r.OutputTokens,
+                                    unsettled = r.Unsettled,
+                                    commands = r.Commands,
+                                    nonzeroExits = r.NonzeroExits,
+                                }).Single();
 
-    private object RecentCommands(string run) => writer.Rows(
-        """
-        SELECT c.id,c.status,p.exit_code,c.started,c.settled
-        FROM local_calls c LEFT JOIN process_results p ON p.call=c.id
-        WHERE c.run=$0 AND c.tool='shell' ORDER BY c.rowid DESC LIMIT 8
-        """,
-        r => new
+    private object RecentCommands(string run) =>
+        writer.Dispatch.LocalCalls.RecentCommands(run).Select(r => new
         {
-            callId = r.GetString(0),
-            status = r.GetString(1),
-            exitCode = r.IsDBNull(2) ? (int?)null : r.GetInt32(2),
-            started = r.GetString(3),
-            settled = Text(r, 4),
-        },
-        run);
+            callId = r.Id,
+            status = r.Status,
+            exitCode = r.ExitCode is null ? (int?)null : r.ExitCode.Value,
+            started = r.Started,
+            settled = r.Settled,
+        }).ToList();
 
     private object? CurrentObjective(BrainReceipt item, bool discovery) =>
         discovery
-            ? writer.Scalar(
-                """
-                SELECT coalesce(substr(json_extract(interest,'$.topic'),1,256),subject,reason)
-                FROM discovery_items WHERE run=$0
-                """,
-                item.RunId)
-            : writer.Scalar("SELECT objective FROM focus_pins WHERE event=$0", item.EventId);
+            ? writer.Discovery.DiscoveryItems.ReadCurrentObjective(item.RunId)
+            : writer.Conversation.FocusPins.GetObjectiveByEvent(item.EventId);
 
     internal object ResourcePressure()
     {
@@ -141,15 +92,11 @@ public sealed partial class RunStore
             return new
             {
                 scope = "installation",
-                commitments = writer.Scalar("SELECT count(*) FROM pending_obligations"),
-                nextReview = writer.Scalar(
-                    "SELECT min(json_extract(proposal,'$.reviewAt')) FROM pending_obligations"),
-                inbox = writer.Scalar(
-                    "SELECT count(*) FROM brain_inbox WHERE state IN ('queued','deferred')"),
-                waitingOperators = writer.Scalar(
-                    "SELECT count(*) FROM brain_inbox WHERE state='queued' AND instr(event,' ')=0"),
-                discovery = writer.Scalar(
-                    "SELECT count(*) FROM discovery_items WHERE state IN ('pending','backlog')"),
+                commitments = writer.Promise.BrainPromises.ReadResourcePressureCount(),
+                nextReview = writer.Promise.BrainPromises.ReadResourcePressure(),
+                inbox = writer.Brain.BrainInbox.ReadResourcePressureCount(),
+                waitingOperators = writer.Brain.BrainInbox.ReadResourcePressure(),
+                discovery = writer.Discovery.DiscoveryItems.ReadResourcePressure(),
                 storage = new
                 {
                     source = "SQLite",

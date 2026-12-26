@@ -86,18 +86,14 @@ public sealed partial class RunStore
     {
         foreach (DocumentLink link in document.Links)
             if (link.Kind is "supersedes" or "contradicts")
-                writer.Exec(
-                    "INSERT OR IGNORE INTO memory_challenges VALUES($0,$1)",
-                    link.Id,
-                    document.Id);
+                writer.Document.MemoryChallenges.InsertIndexAssociations(link.Id, document.Id);
         if (document.Name is not (ProcedureMemory or MemoryCue))
             return;
         string[] phrases = AssociationPhrases(document.Payload);
         if (document.Payload.TryGetProperty("dormant", out JsonElement flag) && flag.GetBoolean())
             return;
         foreach (string phrase in phrases)
-            writer.Exec(
-                "INSERT INTO memory_terms VALUES($0,$1,$2)",
+            writer.Document.MemoryTerms.InsertIndexAssociations(
                 phrase.Split(' ')[0],
                 phrase,
                 document.Id);

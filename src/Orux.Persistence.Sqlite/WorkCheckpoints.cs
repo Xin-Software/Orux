@@ -16,43 +16,28 @@ internal sealed partial class SqliteConversation
             {
                 if (expected != (CurrentCheckpoint(item)?.Revision ?? 0))
                     return (object)new { staged = false, conflict = true };
-                int changed = writer.Exec(
-                    """
-                    INSERT INTO work_drafts(run,body,expected,route)
-                    SELECT run,$1,$3,CASE WHEN routed THEN focus END
-                    FROM brain_inbox JOIN focus_pins USING(event)
-                    WHERE run=$0 AND state='running'
-                    AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions WHERE event=$2)
-                    ON CONFLICT(run) DO UPDATE SET
-                        body=excluded.body,expected=excluded.expected,route=excluded.route
-                    """,
-                    item.RunId,
-                    body.Trim(),
-                    item.EventId,
-                    expected);
+                int changed = writer.Conversation.WorkDrafts.InsertDraftCheckpoint(
+                                item.RunId,
+                                body.Trim(),
+                                item.EventId,
+                                expected);
                 return new { staged = changed == 1 };
             });
     }
 
     internal void CommitCheckpoint(BrainReceipt item)
     {
-        if (writer.Scalar(
-            "SELECT expected FROM work_drafts WHERE run=$0",
-            item.RunId) is long expected && expected == (CurrentCheckpoint(item)?.Revision ?? 0))
+        if (writer.Conversation.WorkDrafts.GetExpectedByRun(item.RunId)
+            is long expected && expected ==
+            (CurrentCheckpoint(item)?.Revision
+                ?? 0))
             SaveCheckpoint(item);
-        writer.Exec("DELETE FROM work_drafts WHERE run=$0", item.RunId);
+        writer.Conversation.WorkDrafts.DeleteCommitCheckpoint(item.RunId);
     }
 
     private void SaveCheckpoint(BrainReceipt item)
     {
-        writer.Exec(
-            """
-            INSERT OR IGNORE INTO work_checkpoints
-            SELECT d.seq,d.thread,d.route,w.body FROM dialogue_turns d
-            JOIN brain_inbox b USING(event) JOIN work_drafts w USING(run)
-            WHERE d.event=$0 AND w.route IS d.route
-            """,
-            item.EventId);
+        writer.Conversation.WorkCheckpoints.InsertSaveCheckpoint(item.EventId);
     }
 
     internal object? WorkingCheckpoint(BrainReceipt item)
@@ -72,18 +57,7 @@ internal sealed partial class SqliteConversation
     private CheckpointNote? CurrentCheckpoint(BrainReceipt item)
     {
         string? route = Route(item.EventId);
-        return writer.Rows(
-            $"""
-            WITH latest AS (
-                SELECT seq,body FROM work_checkpoints WHERE thread=$0 AND route IS $1
-                ORDER BY seq DESC LIMIT 1
-            )
-            SELECT d.event,w.body,p.position FROM latest w JOIN dialogue_turns d USING(seq)
-            JOIN dialogue_positions p USING(seq)
-            JOIN brain_inbox b USING(event) WHERE {RunStore.EligibleDialogue}
-            """,
-            r => new CheckpointNote(r.GetString(0), r.GetString(1), r.GetInt64(2)),
-            item.ConversationId,
-            route).SingleOrDefault();
+        return writer.Conversation.WorkCheckpoints.CurrentCheckpoint(item.ConversationId, route)
+            .Select(r => new CheckpointNote(r.Event, r.Body, r.Position)).SingleOrDefault();
     }
 }

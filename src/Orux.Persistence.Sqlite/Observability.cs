@@ -14,7 +14,7 @@ public sealed partial class RunStore
         string? phase = null,
         bool authored = true,
         string? title = null) => writer.Write(
-        () =>
+            () =>
     {
         if (type == "activity.started")
             ChargeActivation(run);
@@ -22,20 +22,7 @@ public sealed partial class RunStore
         string now = Now();
         if (authored && ownerOccurrence == null)
         {
-            writer.Exec(
-                """
-                INSERT INTO activity_occurrences(
-                    run,visit,block,number,started,updated,status,completed,duration,
-                    activations,title
-                )
-                SELECT $0,$1,$2,COUNT(*)+1,$3,$3,$4,$5,$6,$7,$8
-                FROM activity_occurrences WHERE run=$0 AND block=$2
-                ON CONFLICT(visit) DO UPDATE SET status=excluded.status,updated=excluded.updated,
-                    title=COALESCE(excluded.title,activity_occurrences.title),
-                    completed=excluded.completed,
-                    duration=activity_occurrences.duration+excluded.duration,
-                    activations=activity_occurrences.activations+excluded.activations
-                """,
+            writer.Execution.ActivityOccurrences.InsertRecordActivity(
                 run,
                 occurrence,
                 activity,
@@ -49,11 +36,7 @@ public sealed partial class RunStore
         else if (ownerOccurrence != null && ownerActivity != null &&
             phase is "dispatch" or "background" or "delivery")
         {
-            writer.Exec(
-                """
-                UPDATE activity_occurrences SET updated=$2,phases=json_set(phases,$3,json($4))
-                WHERE run=$0 AND visit=$1
-                """,
+            writer.Execution.ActivityOccurrences.UpdateRecordActivity(
                 run,
                 ownerOccurrence,
                 now,
@@ -79,9 +62,6 @@ public sealed partial class RunStore
     {
         if (TreeActivityCharges(run) >= Limits.Activities)
             throw new InvalidOperationException("activity_limit");
-        writer.Exec(
-            "INSERT INTO activity_charges VALUES($0,1) " +
-            "ON CONFLICT(run) DO UPDATE SET activations=activations+1",
-            run);
+        writer.Execution.ActivityCharges.InsertChargeActivation(run);
     }
 }

@@ -1,3 +1,4 @@
+using Orux.Persistence.Sqlite;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -409,20 +410,10 @@ internal static class ServiceStatus
                         Pooling = false,
                     }.ToString());
                 db.Open();
-                using SqliteCommand command = db.CreateCommand();
-                command.CommandText = """
-                    SELECT (SELECT count(*) FROM workflow_files),
-                           (SELECT count(*) FROM runs WHERE state IN
-                              ('queued','running','resuming','suspended','cancelling')),
-                           (SELECT count(*) FROM block_questions WHERE state='pending')
-                    """;
-                using SqliteDataReader row = command.ExecuteReader();
-                if (row.Read())
-                {
-                    report["Published workflows"] = row.GetInt64(0);
-                    report["Active executions"] = row.GetInt64(1);
-                    report["Pending interactions"] = row.GetInt64(2);
-                }
+                RunsMap.Status counts = RunsMap.ReadStatusCounts(db);
+                report["Published workflows"] = counts.Published;
+                report["Active executions"] = counts.Active;
+                report["Pending interactions"] = counts.Pending;
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -488,9 +479,7 @@ internal static class ServiceDiagnostics
                 Pooling = false,
             }.ToString());
         db.Open();
-        using SqliteCommand command = db.CreateCommand();
-        command.CommandText = "PRAGMA quick_check";
-        if (!Equals(command.ExecuteScalar(), "ok"))
+        if (!RunStore.IntegrityCheck(db))
             throw new InvalidDataException(
                 "SQLite integrity check failed. Restore a verified backup.");
         if (Path.GetFileName(file) == "orux.db")

@@ -14,12 +14,12 @@ public sealed class CommitTests
         using var db = new SqliteConnection("Data Source=:memory:");
         db.Open();
         var writer = new SqliteWriteContext(db);
-        writer.Exec("CREATE TABLE sample(value INTEGER)");
+        writer.Execute("CREATE TABLE sample(value INTEGER)");
         int delivered = 0;
         int Abort()
         {
             writer.AfterCommit(() => delivered++);
-            writer.Exec("INSERT INTO sample VALUES(1)");
+            writer.Execute("INSERT INTO sample VALUES(1)");
             throw new InvalidOperationException();
         }
         Assert.Throws<InvalidOperationException>(() => writer.Write(Abort));
@@ -36,7 +36,7 @@ public sealed class CommitTests
         {
             writer.AfterCommit(Delay);
             writer.AfterCommit(() => delivered++);
-            return writer.Exec("INSERT INTO sample VALUES(2)");
+            return writer.Execute("INSERT INTO sample VALUES(2)");
         }
         Task<int> first = Task.Run(() => writer.Write(Insert));
         try

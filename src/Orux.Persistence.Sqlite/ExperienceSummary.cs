@@ -44,17 +44,9 @@ public sealed partial class RunStore
 
     private ExperienceSummary? CitedHistory(Reminder cue, string? origin, string profile)
     {
-        const string query = """
-            SELECT DISTINCT b.event,b.seq FROM learned_documents l
-            JOIN json_each(l.evidence) j JOIN brain_inbox b ON b.event=j.value
-            JOIN runs r ON r.id=b.run LEFT JOIN session_environments s ON s.session=r.session
-            WHERE l.id=$0 AND l.revision=$1 AND b.seq<(SELECT seq FROM brain_inbox WHERE event=$2)
-              AND b.state='handled' AND instr(b.event,' ')=0
-              AND coalesce(substr(s.environment,2),'none')=$3
-            ORDER BY b.seq DESC LIMIT 24
-            """;
         return SummariseExperience(
-            writer.Rows(query, r => r.GetString(0), cue.Id, cue.Revision, origin, profile)
+            writer.Document.LearnedDocuments.CitedHistory(cue.Id, cue.Revision, origin, profile)
+                .Select(r => r.Event).ToList()
                 .Select(id => ExperienceEffort(id))
                 .Where(HasMeasuredWork)
                 .ToArray());

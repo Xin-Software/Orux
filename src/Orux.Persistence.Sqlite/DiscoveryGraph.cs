@@ -7,12 +7,9 @@ namespace Orux.Persistence.Sqlite;
 public sealed partial class RunStore
 {
     private bool ReviewRelationship(string origin) =>
-        writer.Scalar(
-            """
-            SELECT 1 FROM dialogue_turns d JOIN exchange_links l ON l.newer=d.seq
-            WHERE d.event=$0 AND l.origin='inferred' AND l.active
-            """,
-            origin) != null && DiscoveryRevision() is { } revision
+        writer.Conversation.DialogueTurns.ReadReviewRelationship(origin)
+            != null && DiscoveryRevision()
+            is { } revision
             && Catalog.DesignFor(revision.Version)?.Rows.Any(
                 row => row.Kind == "Agent records"
                     && row.Configuration?.TryGetValue("method", out JsonElement method) == true
@@ -26,21 +23,13 @@ public sealed partial class RunStore
         if (!IsDiscovery(item.EventId))
             throw new ApiError(403, "discovery_required");
         int limit = Math.Min(8, RequireBrain().Settings.HistoryLimit);
-        var scope = writer.Rows(
-            """
-            SELECT t.thread,t.route,t.seq,substr(b.message,1,384) FROM discovery_items i
-            JOIN dialogue_turns t ON t.event=i.origin JOIN brain_inbox b ON b.event=t.event
-            WHERE i.run=$0 AND i.state='running'
-                AND i.reason IN ('experience','interest')
-            """,
-            r => new
-            {
-                Thread = r.GetString(0),
-                Route = Text(r, 1),
-                Seq = r.GetInt64(2),
-                Message = r.GetString(3),
-            },
-            item.RunId).SingleOrDefault();
+        var scope = writer.Discovery.DiscoveryItems.LinkTurns(item.RunId).Select(r => new
+        {
+            Thread = r.Thread,
+            Route = r.Route,
+            Seq = r.Seq,
+            Message = r.Message,
+        }).SingleOrDefault();
         if (scope == null || limit < 2)
             return [];
         DialogueMatch? related = ActivateDialogue(
@@ -49,30 +38,14 @@ public sealed partial class RunStore
             scope.Message,
             scope.Seq,
             limit - 1);
-        List<LinkTurn> turns = writer.Rows(
-            $"""
-            WITH recent AS (
-                SELECT d.seq FROM dialogue_turns d JOIN brain_inbox b USING(event)
-                WHERE {EligibleDialogue} AND d.seq<=$2 ORDER BY d.seq DESC LIMIT $3
-            ), linked AS (
-                SELECT d.seq FROM exchange_links l JOIN dialogue_turns d ON d.seq=l.older
-                JOIN brain_inbox b USING(event)
-                WHERE l.newer=$2 AND l.active AND {EligibleDialogue}
-                ORDER BY l.older DESC LIMIT $3
-            )
-            SELECT d.seq,d.event,substr(b.message,1,384),substr(b.reply,1,256)
-            FROM dialogue_turns d JOIN brain_inbox b USING(event)
-            WHERE (d.seq=$4 OR d.seq IN (SELECT seq FROM recent UNION SELECT seq FROM linked))
-                AND {EligibleDialogue}
-            ORDER BY d.seq=$2 DESC,d.seq IN (SELECT seq FROM linked) DESC,d.seq=$4 DESC,d.seq DESC
-            LIMIT $3
-            """,
-            r => new LinkTurn(r.GetInt64(0), r.GetString(1), r.GetString(2), Text(r, 3)),
-            scope.Thread,
-            scope.Route,
-            scope.Seq,
-            limit,
-            related?.Seq);
+        List<LinkTurn> turns = writer.Conversation.DialogueTurns.LinkTurns(
+                                scope.Thread,
+                                scope.Route,
+                                scope.Seq,
+                                limit,
+                                related?.Seq)
+                                    .Select(r => new LinkTurn(r.Seq, r.Event, r.Message, r.Reply))
+                                        .ToList();
         return turns.FirstOrDefault()?.Seq == scope.Seq ? turns : [];
     }
 
@@ -97,19 +70,15 @@ public sealed partial class RunStore
         }
     }
 
-    private List<Relationship> PairLinks(LinkTurn newer, LinkTurn older) => writer.Rows(
-        """
-        SELECT kind,origin FROM exchange_links WHERE newer=$0 AND older=$1 AND active
-        """,
-        r => new Relationship(newer.Event, r.GetString(0), older.Event, r.GetString(1)),
-        newer.Seq,
-        older.Seq);
+    private List<Relationship> PairLinks(LinkTurn newer, LinkTurn older) =>
+        writer.Relationship.ExchangeLinks.PairLinks(newer.Seq, older.Seq)
+            .Select(r => new Relationship(newer.Event, r.Kind, older.Event, r.Origin)).ToList();
 
     internal object Relate(
         BrainReceipt item,
         JsonObject request,
         bool assessed = false) => writer.Write<object>(
-        () =>
+            () =>
         {
             List<LinkTurn> turns = LinkTurns(item);
             LinkTurn? newer = turns.Find(t => t.Event == (string?)request["newer"]);
@@ -134,10 +103,7 @@ public sealed partial class RunStore
     {
         long a = newer.Seq;
         long b = older.Seq;
-        if (writer.Scalar(
-            "SELECT 1 FROM exchange_links WHERE newer=$0 AND older=$1 AND origin='operator'",
-            a,
-            b) != null)
+        if (writer.Relationship.ExchangeLinks.ReadChangeLink(a, b) != null)
             throw new ApiError(409, "operator_relationship");
         long? receipt = ReplayLink(item.Text, a, b, previous, kind, review);
         if (receipt != null)
@@ -149,15 +115,10 @@ public sealed partial class RunStore
             throw new ApiError(409, "relationship_conflict");
         if (kind == "none" && current == "none")
             throw new ApiError(422, "invalid_relationship");
-        writer.Exec("UPDATE exchange_links SET active=0 WHERE newer=$0 AND older=$1", a, b);
+        writer.Relationship.ExchangeLinks.UpdateChangeLink(a, b);
         if (kind != "none")
-            writer.Exec(
-                "INSERT OR REPLACE INTO exchange_links VALUES($0,$1,$2,'discovery',1)",
-                a,
-                b,
-                kind);
-        writer.Exec(
-            "INSERT INTO relationship_changes VALUES($0,$1,$2,$3,$4,$5)",
+            writer.Relationship.ExchangeLinks.InsertChangeLink(a, b, kind);
+        writer.Relationship.RelationshipChanges.InsertChangeLink(
             item.Text,
             a,
             b,

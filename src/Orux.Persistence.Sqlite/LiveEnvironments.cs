@@ -23,7 +23,7 @@ public sealed partial class RunStore
 
     private int RecoverEnvironments()
     {
-        writer.Exec(
+        writer.Execute(
             "CREATE TABLE IF NOT EXISTS execution_catalog("
                 + "id INTEGER PRIMARY KEY CHECK(id=1), resources TEXT NOT NULL)");
         return RecordEnvironments(Catalog.Access.Execution, Catalog.RunPolicyRevision);
@@ -33,23 +33,17 @@ public sealed partial class RunStore
     // last catalog with current revisions so any other policy change still fails closed.
     private int RecordEnvironments(ExecutionResources next, string revision)
     {
-        if (writer.Scalar("SELECT resources FROM execution_catalog") is string json)
+        if (writer.Execution.ExecutionCatalog.ReadRecordEnvironments() is string json)
         {
             HashSet<string> prior = JsonSerializer.Deserialize<HashSet<string>>(json)!;
             if (prior.Count < next.Restricted.Count && prior.IsSubsetOf(next.Restricted))
             {
                 string previous = Catalog.RevisionWith(
                     next.Entries.Values.Where(r => prior.Contains(r.Type + "/" + r.Id)));
-                writer.Exec(
-                    "UPDATE policies SET revision=$0 WHERE revision=$1 AND run IN "
-                        + "(SELECT id FROM runs WHERE " + Unfinished
-                        + " OR state IN ('uncertain','interrupted'))",
-                    revision,
-                    previous);
+                writer.Execution.Policies.UpdateRecordEnvironments(revision, previous);
             }
         }
-        return writer.Exec(
-            "INSERT OR REPLACE INTO execution_catalog VALUES(1,$0)",
-            JsonSerializer.Serialize(next.Restricted));
+        return writer.Execution.ExecutionCatalog.InsertRecordEnvironments(
+                   JsonSerializer.Serialize(next.Restricted));
     }
 }

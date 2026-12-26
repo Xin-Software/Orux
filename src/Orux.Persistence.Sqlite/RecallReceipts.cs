@@ -14,25 +14,17 @@ public sealed partial class RunStore
         writer.Write(
             () =>
             {
-                writer.Exec(
-                    """
-                    INSERT OR IGNORE INTO recall_receipts(root,run,visit,digest,sources)
-                    VALUES($0,$1,$2,$3,$4)
-                    """,
+                writer.Usage.RecallReceipts.InsertRecordRecall(
                     item.RunId,
                     block.Run,
                     block.Visit,
                     SqliteAccounting.RecallDigest(result),
                     JsonSerializer.Serialize(sources));
                 // Keep the legacy inbox projection ordered and distinct across refinements.
-                if (writer.Scalar(
-                    "SELECT sources FROM brain_inbox WHERE run=$0 " +
-                        "AND state IN ('running','discovering')",
-                    item.RunId) is string prior)
+                if (writer.Brain.BrainInbox.ReadRecordRecall(item.RunId) is string prior)
                 {
                     BrainEvidence[] seen = JsonSerializer.Deserialize<BrainEvidence[]>(prior)!;
-                    writer.Exec(
-                        "UPDATE brain_inbox SET sources=$1 WHERE run=$0",
+                    writer.Brain.BrainInbox.UpdateRecordRecall(
                         item.RunId,
                         JsonSerializer.Serialize(seen.Union(sources)));
                 }
@@ -52,7 +44,7 @@ internal sealed partial class SqliteAccounting
         if (prompt == null)
             return;
         string root = writer.BudgetRoot(run);
-        if (writer.Scalar("SELECT 1 FROM recall_receipts WHERE root=$0 LIMIT 1", root) == null)
+        if (writer.Usage.RecallReceipts.ReadTraceRecall(root) == null)
             return;
         foreach (PromptPart part in prompt)
         {
@@ -66,20 +58,12 @@ internal sealed partial class SqliteAccounting
                 continue;
             string? origin = InvocationRun(part);
             if (origin == null)
-                writer.Exec(
-                    """
-                    INSERT OR IGNORE INTO recall_ambiguities
-                    SELECT $0,id FROM recall_receipts WHERE root=$1 AND digest=$2
-                    """,
+                writer.Usage.RecallAmbiguities.InsertTraceRecall(
                     attempt,
                     root,
                     RecallDigest(value));
             else
-                writer.Exec(
-                    """
-                    INSERT OR IGNORE INTO recall_deliveries
-                    SELECT $0,id FROM recall_receipts WHERE root=$1 AND digest=$2 AND run=$3
-                    """,
+                writer.Usage.RecallDeliveries.InsertTraceRecall(
                     attempt,
                     root,
                     RecallDigest(value),

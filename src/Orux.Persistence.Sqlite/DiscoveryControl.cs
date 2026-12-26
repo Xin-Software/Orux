@@ -6,7 +6,7 @@ namespace Orux.Persistence.Sqlite;
 public sealed partial class RunStore
 {
     private BrainRevision? DiscoveryRevision() =>
-        writer.Scalar("SELECT revision FROM discovery_config") is string json
+        writer.Discovery.DiscoveryConfig.ReadDiscoveryRevision() is string json
             ? JsonSerializer.Deserialize<BrainRevision>(json) : null;
 
     internal object DiscoveryStatus(long offset = 0)
@@ -15,49 +15,40 @@ public sealed partial class RunStore
         {
             if (DiscoveryRevision() is not { } active)
                 return new { configured = false };
-            int hourly = Convert.ToInt32(writer.Scalar("SELECT hourly FROM discovery_config"));
+            int hourly = Convert.ToInt32(writer.Discovery.DiscoveryConfig.ReadSaveDiscovery());
             return new
             {
                 configured = true,
-                intake = writer.Scalar("SELECT intake FROM discovery_config"),
+                intake = writer.Discovery.DiscoveryConfig.ReadAgentIntake(),
                 active.Workflow,
                 active.Version,
-                paused = writer.Scalar("SELECT paused FROM discovery_config") is 1L,
+                paused = writer.Discovery.DiscoveryConfig.ReadDiscoveryStatusPaused() is 1L,
                 hourly = hourly < 0 ? (int?)null : hourly,
                 budgetAvailable = DiscoveryBudgetAvailable(hourly) && WeeklyAvailable(),
-                overflow = writer.Scalar("SELECT overflow FROM discovery_config"),
-                items = writer.Rows(
-                    """
-                    SELECT id,origin,reason,subject,reference,revision,parent,state,
-                        attempts,run,detail,created,due,step,failures,
-                        json_extract(interest,'$.priority'),json_extract(interest,'$.opportunity'),
-                        json_extract(interest,'$.decision')
-                    FROM discovery_items
-                    ORDER BY state NOT IN ('done','expired','discarded') DESC,
-                        rowid DESC LIMIT 32 OFFSET $0
-                    """,
-                    r => new
-                    {
-                        id = r.GetString(0),
-                        origin = r.GetString(1),
-                        reason = r.GetString(2),
-                        subject = Text(r, 3),
-                        reference = Text(r, 4),
-                        revision = r.GetInt64(5),
-                        parent = Text(r, 6),
-                        state = r.GetString(7),
-                        attempts = r.GetInt32(8),
-                        runId = Text(r, 9),
-                        detail = Text(r, 10),
-                        created = r.GetInt64(11),
-                        due = r.GetInt64(12),
-                        continuation = r.GetInt32(13),
-                        failures = r.GetInt32(14),
-                        priority = Text(r, 15),
-                        opportunity = Text(r, 16),
-                        decision = Text(r, 17),
-                    },
-                    Math.Max(0, offset)),
+                overflow = writer.Discovery.DiscoveryConfig.ReadDiscoveryStatus(),
+                items =
+                    writer.Discovery.DiscoveryItems.DiscoveryStatus(Math.Max(0, offset))
+                        .Select(r => new
+                        {
+                            id = r.Id,
+                            origin = r.Origin,
+                            reason = r.Reason,
+                            subject = r.Subject,
+                            reference = r.Reference,
+                            revision = r.Revision,
+                            parent = r.Parent,
+                            state = r.State,
+                            attempts = r.Attempts,
+                            runId = r.Run,
+                            detail = r.Detail,
+                            created = r.Created,
+                            due = r.Due,
+                            continuation = r.Step,
+                            failures = r.Failures,
+                            priority = r.Priority,
+                            opportunity = r.Opportunity,
+                            decision = r.Decision,
+                        }).ToList(),
             };
         }
     }
@@ -91,19 +82,12 @@ public sealed partial class RunStore
         BrainRevision revision = DiscoveryRevision() is { } prior
             && prior.Version == version
             ? prior : PinBrain(workflow, version, "none");
-        return writer.Exec(
-            """
-            INSERT INTO discovery_config(singleton,revision,paused,hourly,intake)
-            VALUES(1,$0,$3,$1,coalesce($2,'automatic'))
-            ON CONFLICT(singleton) DO UPDATE SET
-                revision=excluded.revision,paused=excluded.paused,hourly=excluded.hourly,
-                intake=coalesce($2,discovery_config.intake)
-            """,
-            JsonSerializer.Serialize(revision),
-            hourly == -1 ? writer.Scalar("SELECT hourly FROM discovery_config") ?? 24
+        return writer.Discovery.DiscoveryConfig.InsertSaveDiscovery(
+                   JsonSerializer.Serialize(revision),
+                   hourly == -1 ? writer.Discovery.DiscoveryConfig.ReadSaveDiscovery() ?? 24
                 : hourly,
-            intake,
-            paused ? 1 : 0);
+                   intake,
+                   paused ? 1 : 0);
     }
 
     private static readonly HashSet<string> DiscoveryMethods =
@@ -149,9 +133,7 @@ public sealed partial class RunStore
 
     private void ReleaseDiscovery(string id)
     {
-        if (writer.Scalar(
-            "SELECT run FROM discovery_items WHERE id=$0 AND state='uncertain'",
-            id) is not string run)
+        if (writer.Discovery.DiscoveryItems.ReadReleaseDiscovery(id) is not string run)
             return;
         if (Get("local", run).SessionId is string session && BlockingRun("local", session) == run)
             ReleaseBlocker("local", session, run);
@@ -159,14 +141,13 @@ public sealed partial class RunStore
 
     private int ConfigureDiscovery(string action, long hourly) => action switch
     {
-        "agent" or "automatic" => writer.Exec("UPDATE discovery_config SET intake=$0", action),
-        "pause" or "resume" => writer.Exec(
-            "UPDATE discovery_config SET paused=$0",
-            action == "pause" ? 1 : 0),
-        "unthrottle" => writer.Exec("UPDATE discovery_config SET hourly=-1"),
-        "budget" when hourly is >= 0 and <= 1000 => writer.Exec(
-            "UPDATE discovery_config SET hourly=$0",
-            hourly),
+        "agent" or "automatic" => writer.Discovery.DiscoveryConfig.UpdateConfigureDiscoveryIntake(
+                                action),
+        "pause" or "resume" => writer.Discovery.DiscoveryConfig.UpdateConfigureDiscoveryPaused(
+                                action == "pause" ? 1 : 0),
+        "unthrottle" => writer.Discovery.DiscoveryConfig.UpdateConfigureDiscoveryHourly(),
+        "budget" when hourly is >= 0 and <= 1000 =>
+            writer.Discovery.DiscoveryConfig.UpdateConfigureDiscovery(hourly),
         _ => throw new ApiError(422, "invalid_discovery_action"),
     };
 
@@ -181,24 +162,8 @@ public sealed partial class RunStore
                     ReleaseDiscovery(id);
                 int changed = action switch
                 {
-                    "discard" => writer.Exec(
-                        """
-                        UPDATE discovery_items SET state='discarded',interest=NULL
-                        WHERE id=$0 AND state IN ('pending','backlog','failed','uncertain')
-                        """,
-                        id),
-                    "retry" => writer.Exec(
-                        """
-                        UPDATE discovery_items SET state='pending',due=unixepoch(),failures=0
-                        WHERE id=$0 AND state='failed'
-                        AND NOT EXISTS(SELECT 1 FROM discovery_signals WHERE item=$0)
-                        AND NOT EXISTS(SELECT 1 FROM relationship_changes WHERE item=$0)
-                        AND NOT EXISTS(SELECT 1 FROM discovery_items WHERE parent=$0)
-                        AND NOT EXISTS (
-                            SELECT 1 FROM learning_receipts l JOIN brain_origins o
-                            ON o.event=l.activation WHERE o.run=discovery_items.run)
-                        """,
-                        id),
+                    "discard" => writer.Discovery.DiscoveryItems.UpdateControlDiscoveryState(id),
+                    "retry" => writer.Discovery.DiscoveryItems.UpdateControlDiscovery(id),
                     _ => ConfigureDiscovery(action, hourly),
                 };
                 if (changed == 0)

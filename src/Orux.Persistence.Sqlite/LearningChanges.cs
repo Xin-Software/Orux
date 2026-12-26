@@ -31,7 +31,7 @@ public sealed partial class RunStore
         Replacement? replacement,
         string? model,
         string? operation) => writer.Write(
-        () =>
+            () =>
         {
             if (Activation(item.RunId!).External)
                 throw new ApiError(403, "forbidden");
@@ -53,29 +53,18 @@ public sealed partial class RunStore
     // The receipt survives forgetting a document. Only surviving revisions carry payloads.
     private StoredDocument[]? ReplayLearning(string activation, string operation, string digest)
     {
-        string? prior = (string?)writer.Scalar(
-            "SELECT digest FROM learning_receipts WHERE activation=$0 AND operation=$1",
-            activation,
-            operation);
+        string? prior = (string?)writer.Document.LearningReceipts.ReadReplayLearning(
+                                activation,
+                                operation);
         if (prior != null && prior != digest)
             throw new ApiError(409, "idempotency_conflict");
         if (prior == null)
         {
-            writer.Exec(
-                "INSERT INTO learning_receipts VALUES($0,$1,$2)",
-                activation,
-                operation,
-                digest);
+            writer.Document.LearningReceipts.InsertReplayLearning(activation, operation, digest);
             return null;
         }
-        return writer.Rows(
-            """
-            SELECT id,revision FROM learned_documents
-            WHERE activation=$0 AND batch=$1 ORDER BY rowid
-            """,
-            r => ReadDocument("local", r.GetString(0), r.GetInt64(1)),
-            activation,
-            operation).ToArray();
+        return writer.Document.LearnedDocuments.ReplayLearning(activation, operation)
+            .Select(r => ReadDocument("local", r.Id, r.Revision)).ToList().ToArray();
     }
 
     private StoredDocument LearnDocument(
@@ -89,7 +78,7 @@ public sealed partial class RunStore
         StoredDocument? prior = change.Id == null ? null : ReadDocument("local", change.Id);
         if (prior is { EvidenceEvents: null })
             throw new ApiError(403, "protected_document");
-        if (writer.Scalar("SELECT 1 FROM learned_types WHERE name=$0", change.Name) == null)
+        if (writer.Document.LearnedTypes.HasName(change.Name) == null)
             throw new ApiError(403, "protected_definition");
         foreach (DocumentLink link in change.Links ?? [])
             if (link == null || !ReadDocument("local", link.Id).Personal)
@@ -110,8 +99,7 @@ public sealed partial class RunStore
             model);
         string[] sources = (prior?.EvidenceEvents ?? []).Union(DiscoverySources(change, events))
             .TakeLast(64).ToArray();
-        writer.Exec(
-            "INSERT INTO learned_documents VALUES($0,$1,$2,$3,$4)",
+        writer.Document.LearnedDocuments.InsertLearnDocument(
             document.Id,
             document.Revision,
             item.EventId,
@@ -129,12 +117,10 @@ public sealed partial class RunStore
         if (definition.Version == 1)
         {
             AddType("local", definition);
-            writer.Exec("INSERT INTO learned_types VALUES($0,$1)", definition.Name, source);
+            writer.Document.LearnedTypes.InsertLearnType(definition.Name, source);
             return;
         }
-        if (writer.Scalar(
-            "SELECT 1 FROM learned_types WHERE name=$0",
-            definition.Name) == null)
+        if (writer.Document.LearnedTypes.HasName(definition.Name) == null)
             throw new ApiError(403, "protected_definition");
         AddType("local", definition);
     }

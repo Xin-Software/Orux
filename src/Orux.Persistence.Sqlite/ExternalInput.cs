@@ -8,11 +8,8 @@ public sealed partial class RunStore
     public string ExternalInputTarget(string run, string revision)
     {
         lock (writer.Sync)
-            return writer.Scalar(
-                "SELECT remote FROM external JOIN runs ON runs.id=external.run " +
-                "WHERE run=$0 AND revision=$1 AND runs.state='suspended'",
-                run,
-                revision) as string ?? throw new ApiError(409, "external_input_unavailable");
+            return writer.Dispatch.External.ReadExternalInputTarget(run, revision) as string
+                ?? throw new ApiError(409, "external_input_unavailable");
     }
 
     /// <summary>Reads the prior outcome for a matching idempotent external decision.</summary>
@@ -20,11 +17,10 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            (string Checkpoint, string Digest, string Outcome) existing = writer.Rows(
-                "SELECT checkpoint,digest,outcome FROM external_decisions WHERE run=$0 AND key=$1",
-                r => (Checkpoint: r.GetString(0), Digest: r.GetString(1), Outcome: r.GetString(2)),
-                run,
-                key).SingleOrDefault();
+            (string Checkpoint, string Digest, string Outcome) existing =
+                writer.Dispatch.ExternalDecisions.ExternalDecision(run, key)
+                    .Select(r => (Checkpoint: r.Checkpoint, Digest: r.Digest, Outcome: r.Outcome))
+                        .SingleOrDefault();
             if (existing.Outcome != null
                 && (existing.Checkpoint != checkpoint || existing.Digest != digest))
                 throw new ApiError(409, "idempotency_conflict");
@@ -46,18 +42,14 @@ public sealed partial class RunStore
                 return ("", existing);
             string operation = Guid.NewGuid().ToString("N");
             if (Convert.ToInt64(
-                writer.Scalar(
-                "SELECT count(*) FROM external_decisions WHERE run=$0",
-                run)) >= 16)
+                writer.Dispatch.ExternalDecisions.CountRun(run)) >= 16)
                 throw new ApiError(429, "external_input_capacity");
-            if (writer.Exec(
-                "INSERT OR IGNORE INTO external_decisions " +
-                "SELECT id,$1,$2,$3,$4,'pending' FROM runs WHERE id=$0 AND state='suspended'",
-                run,
-                key,
-                checkpoint,
-                digest,
-                operation) != 1)
+            if (writer.Dispatch.ExternalDecisions.InsertExternalDecisionIntent(
+                    run,
+                    key,
+                    checkpoint,
+                    digest,
+                    operation) != 1)
                 throw new ApiError(409, "checkpoint_claimed");
             writer.Changed(run);
             return (operation, null);
@@ -68,14 +60,10 @@ public sealed partial class RunStore
         string run,
         string key,
         string outcome) => writer.Write(
-        () =>
+            () =>
     {
-        writer.Exec(
-            "UPDATE external_decisions SET outcome=$2 WHERE run=$0 AND key=$1",
-            run,
-            key,
-            outcome);
-        writer.Exec("UPDATE external SET due=$1 WHERE run=$0", run, Now());
+        writer.Dispatch.ExternalDecisions.UpdateExternalDecisionOutcome(run, key, outcome);
+        writer.Dispatch.External.UpdateExternalDecisionOutcome(run, Now());
         writer.Changed(run);
         return 0;
     });

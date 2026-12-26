@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Microsoft.Data.Sqlite;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
@@ -23,7 +22,7 @@ public sealed partial class RunStore
             if (writer.Scalar(
                 "SELECT 1 FROM sqlite_master WHERE name='dialogue_search'") != null)
                 return false;
-            writer.Exec(
+            writer.Execute(
                 """
                 CREATE VIEW dialogue_source AS
                     SELECT d.seq,b.message,b.reply FROM dialogue_turns d
@@ -39,19 +38,13 @@ public sealed partial class RunStore
             return true;
         });
 
-    internal const string EligibleDialogue = """
-        d.thread=$0 AND d.route IS $1 AND b.state='handled'
-        AND NOT EXISTS(SELECT 1 FROM dialogue_exclusions x WHERE x.event=d.event)
-        AND NOT EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND m.revision>1)
-        """;
-
-    private static Exchange ReadExchange(SqliteDataReader row) => new(
-        row.GetInt64(0),
-        row.GetString(1),
-        row.GetString(2),
-        row.GetString(3),
-        row.GetString(4),
-        row.GetBoolean(5));
+    private static Exchange ReadExchange(DialogueTurnsMap.ExchangeRow row) => new(
+        row.Seq,
+        row.Event,
+        row.Run,
+        row.Message,
+        row.Reply,
+        row.Match);
 
     private Candidate[] DialogueMatches(
         BrainReceipt item,
@@ -89,47 +82,24 @@ public sealed partial class RunStore
         bool exact)
     {
         if (exact)
-            return writer.Rows(
-                $"""
-                SELECT d.seq,d.event,b.run,b.message,b.reply,1
-                FROM dialogue_turns d JOIN brain_inbox b USING(event)
-                WHERE {EligibleDialogue} AND d.event=$2
-                """,
-                ReadExchange,
-                thread,
-                route,
-                query[6..]);
+            return writer.Conversation.DialogueTurns.DialogueSeedsSeq(thread, route, query[6..])
+                .Select(ReadExchange).ToList();
         string[] terms = Regex.Matches(query, @"[\p{L}\p{N}]+")
             .Select(m => m.Value.ToLowerInvariant())
             .Where(t => t.Length >= 2 && !EffortStopWords.Contains(t))
             .Distinct().Take(24).Select(t => $"\"{t}\"").ToArray();
         if (terms.Length == 0)
             return [];
-        return writer.Rows(
-            $"""
-            SELECT d.seq,d.event,b.run,b.message,b.reply,1
-            FROM dialogue_search JOIN dialogue_turns d ON d.seq=dialogue_search.rowid
-            JOIN brain_inbox b ON b.event=d.event
-            WHERE {EligibleDialogue} AND dialogue_search MATCH $2
-            ORDER BY bm25(dialogue_search,2.0,1.0),d.seq DESC LIMIT $3
-            """,
-            ReadExchange,
-            thread,
-            route,
-            string.Join(" OR ", terms),
-            limit);
+        return writer.Conversation.DialogueSearch.DialogueSeeds(
+                   thread,
+                   route,
+                   string.Join(" OR ", terms),
+                   limit).Select(ReadExchange).ToList();
     }
 
-    private List<Exchange> FollowingTurn(string thread, string? route, long after) => writer.Rows(
-        $"""
-        SELECT d.seq,d.event,b.run,b.message,b.reply,0
-        FROM dialogue_turns d JOIN brain_inbox b USING(event)
-        WHERE {EligibleDialogue} AND d.seq>$2 ORDER BY d.seq LIMIT 1
-        """,
-        ReadExchange,
-        thread,
-        route,
-        after);
+    private List<Exchange> FollowingTurn(string thread, string? route, long after) =>
+        writer.Conversation.DialogueTurns.FollowingTurn(thread, route, after)
+            .Select(ReadExchange).ToList();
 
     private string WithDialogue(string stimulus, Candidate[] selected, bool graph)
     {

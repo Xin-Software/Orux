@@ -42,7 +42,7 @@ public sealed partial class RunStore
             if (!IsOperatorEvent(item.EventId) && !IsDiscovery(item.EventId))
                 return [];
             string[] words = Words(situation).Take(128).ToArray();
-            if (words.Length == 0 || writer.Scalar("SELECT 1 FROM memory_terms LIMIT 1") == null)
+            if (words.Length == 0 || writer.Document.MemoryTerms.ReadReminders() == null)
                 return [];
             string profile = IsDiscovery(item.EventId)
                 ? OriginProfile(item.RunId) : CommandProfile(item.RunId) ?? "none";
@@ -64,44 +64,20 @@ public sealed partial class RunStore
     }
 
     // Discovery uses the environment of the original event, never its own command authority.
-    private string OriginProfile(string run) => writer.Scalar(
-        """
-        SELECT substr(e.environment,2) FROM discovery_items i
-        JOIN brain_inbox b ON b.event=i.origin JOIN runs r ON r.id=b.run
-        JOIN session_environments e ON e.session=r.session WHERE i.run=$0
-        """,
-        run) as string ?? "none";
+    private string OriginProfile(string run) =>
+        writer.Discovery.DiscoveryItems.ReadOriginProfile(run) as string ?? "none";
 
-    private List<Reminder> Associated(string[] words, string profile, string run) => writer.Rows(
-        """
-        WITH hits AS (
-            SELECT id,count(*) AS matches,max(length(phrase)) AS specificity
-            FROM memory_terms WHERE word IN (SELECT value FROM json_each($0))
-                AND instr($1,' '||phrase||' ')>0 GROUP BY id
-        )
-        SELECT d.id,d.revision,json_extract(v.payload,'$.scope'),json_extract(v.payload,'$.cue'),
-            CASE WHEN d.name=$3 THEN json_extract(v.payload,'$.expectation') END,
-            CASE WHEN d.name=$3 THEN json_extract(v.payload,'$.reconsiderWhen') END
-        FROM hits h JOIN documents d USING(id) JOIN document_versions v USING(id,revision)
-        JOIN learned_documents l USING(id,revision)
-        WHERE d.owner='local' AND d.personal=1
-            AND coalesce(json_extract(v.payload,'$.profile'),$2)=$2
-            AND NOT EXISTS(SELECT 1 FROM memory_challenges WHERE target=d.id)
-            AND NOT EXISTS(SELECT 1 FROM memory_presentations p
-                WHERE p.run=$4 AND p.id=d.id AND p.revision=d.revision)
-        ORDER BY matches DESC,specificity DESC,json_extract(v.payload,'$.profile') IS NULL,
-            v.created DESC,length(json_extract(v.payload,'$.cue')),d.rowid DESC LIMIT 32
-        """,
-        r => new Reminder(r.GetString(0), r.GetInt64(1), r.GetString(2), r.GetString(3))
-        {
-            Expectation = Text(r, 4),
-            ReconsiderWhen = Text(r, 5),
-        },
-        JsonSerializer.Serialize(words.Distinct()),
-        " " + string.Join(' ', words) + " ",
-        profile,
-        ProcedureMemory,
-        run);
+    private List<Reminder> Associated(string[] words, string profile, string run) =>
+        writer.Document.MemoryTerms.Associated(
+                                JsonSerializer.Serialize(words.Distinct()),
+                                " " + string.Join(' ', words) + " ",
+                                profile,
+                                ProcedureMemory,
+                                run).Select(r => new Reminder(r.Id, r.Revision, r.Title, r.Content)
+                                {
+                                    Expectation = r.Expectation,
+                                    ReconsiderWhen = r.ReconsiderWhen,
+                                }).ToList();
 
     private List<Reminder> Present(
         List<Reminder> matches,
@@ -111,10 +87,9 @@ public sealed partial class RunStore
         int available,
         Func<Reminder, ExperienceSummary?> history)
     {
-        (int count, int spent) = writer.Rows(
-            "SELECT count(*),coalesce(sum(bytes),0) FROM memory_presentations WHERE run=$0",
-            r => (r.GetInt32(0), r.GetInt32(1)),
-            run).Single();
+        (int count, int spent) =
+            writer.Document.MemoryPresentations.Present(run)
+                .Select(r => (r.Count, r.Bytes)).Single();
         // Reserve the JSON property, brackets and separators once per response.
         const int overhead = 24;
         int remaining = Math.Min(available, allowance - spent) - overhead;
@@ -129,8 +104,7 @@ public sealed partial class RunStore
             int bytes = Capacity.SerializedSize(match);
             if (bytes + 1 > remaining)
                 continue;
-            writer.Exec(
-                "INSERT INTO memory_presentations VALUES($0,$1,$2,$3)",
+            writer.Document.MemoryPresentations.InsertPresent(
                 run,
                 match.Id,
                 match.Revision,

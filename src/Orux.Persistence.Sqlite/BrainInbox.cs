@@ -1,29 +1,21 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.Data.Sqlite;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-    private const string InboxColumns =
-        $"""
-        SELECT event,thread,message,state,run,reply,
-            CASE WHEN state='queued' AND operating_held THEN '{HeldReason}' ELSE reason END,
-            sources FROM brain_inbox
-        """ + " ";
-
-    private static BrainReceipt Receipt(SqliteDataReader row) =>
+    private static BrainReceipt Receipt(BrainInboxMap.ReceiptRow row) =>
         new(
-            row.GetString(0),
-            row.GetString(1),
-            row.GetString(2),
-            row.GetString(3),
-            Text(row, 4),
-            Text(row, 5),
-            Text(row, 6),
-            JsonSerializer.Deserialize<BrainEvidence[]>(row.GetString(7))!);
+            row.Event,
+            row.Thread,
+            row.Message,
+            row.State,
+            row.Run,
+            row.Reply,
+            row.Reason,
+            JsonSerializer.Deserialize<BrainEvidence[]>(row.Sources)!);
 
     private static string? EventGrant(string eventId) =>
         eventId.StartsWith('@') && eventId.IndexOf(' ') is > 0 and var end
@@ -37,10 +29,9 @@ public sealed partial class RunStore
         return writer.Write(
             () =>
             {
-                BrainReceipt? prior = writer.Rows(
-                    InboxColumns + "WHERE event=$0",
-                    Receipt,
-                    message.EventId).SingleOrDefault();
+                BrainReceipt? prior =
+                    writer.Brain.BrainInbox.ReceiveBrainMessage(message.EventId)
+                        .Select(Receipt).SingleOrDefault();
                 if (prior != null)
                     return CheckRetry(message, prior);
                 BrainConfig config = RequireBrain();
@@ -54,11 +45,7 @@ public sealed partial class RunStore
                     CheckSource(message, grant);
                     CheckBrainGrant(grant, message.ConversationId, config, reserve: true);
                 }
-                writer.Exec(
-                    """
-                    INSERT INTO brain_inbox(event,thread,message,remember,created)
-                    VALUES($0,$1,$2,$3,$4)
-                    """,
+                writer.Brain.BrainInbox.InsertReceiveBrainMessage(
                     message.EventId,
                     message.ConversationId,
                     message.Text,
@@ -67,10 +54,8 @@ public sealed partial class RunStore
                 if (grant == null)
                     PinFocus(message.EventId, message.ConversationId, message.Text);
                 writer.AfterCommit(Wake);
-                return writer.Rows(
-                    InboxColumns + "WHERE event=$0",
-                    Receipt,
-                    message.EventId).Single();
+                return writer.Brain.BrainInbox.ReceiveBrainMessage(message.EventId)
+                    .Select(Receipt).Single();
             });
     }
 
@@ -83,21 +68,13 @@ public sealed partial class RunStore
     }
 
     private bool Remember(string id) => Convert.ToBoolean(
-        writer.Scalar("SELECT remember FROM brain_inbox WHERE event=$0", id));
+        writer.Brain.BrainInbox.GetRememberByEvent(id));
 
     internal BrainReceipt[] BrainHistory(string thread, string? eventId = null)
     {
         lock (writer.Sync)
-            return writer.Rows(
-                InboxColumns + """
-                WHERE thread=$0 AND (($1 IS NULL AND event NOT LIKE ' reconsider %'
-                    AND NOT EXISTS(SELECT 1 FROM discovery_items
-                        WHERE reason='prediction' AND reference=brain_inbox.event))
-                    OR event=$1) ORDER BY seq DESC LIMIT 32
-                """,
-                Receipt,
-                thread,
-                eventId).AsEnumerable().Reverse().ToArray();
+            return writer.Brain.BrainInbox.BrainHistory(thread, eventId)
+                .Select(Receipt).ToList().AsEnumerable().Reverse().ToArray();
     }
 
     // Reviews can pass at most three direct requests in the same arrival group.
@@ -140,13 +117,9 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            BrainReceipt? pending = writer.Rows(
-                InboxColumns + """
-                WHERE state='running' OR (state='deferred' AND reason='capacity_changed'
-                    AND wake IS NULL AND run IN (SELECT run FROM brain_decisions))
-                ORDER BY state DESC,seq LIMIT 1
-                """,
-                Receipt).SingleOrDefault();
+            BrainReceipt? pending =
+                writer.Brain.BrainInbox.NextBrainActivationEvent()
+                    .Select(Receipt).SingleOrDefault();
             if (pending != null && !SettleBrain(pending))
                 return null;
             if (Config() is not { Enabled: true } config)
@@ -154,15 +127,12 @@ public sealed partial class RunStore
             WakeDeferred();
             QueueReviews();
             RefreshStimuli(config);
-            BrainReceipt? next = writer.Rows(
-                InboxColumns + "WHERE event=(" + NextQueuedEvent + ")",
-                Receipt).SingleOrDefault();
+            BrainReceipt? next =
+                writer.Brain.BrainInbox.NextBrainActivation().Select(Receipt).SingleOrDefault();
             if (next == null)
                 return null;
             if (EventGrant(next.EventId) == null && (!IsOperatorEvent(next.EventId)
-                || writer.Scalar(
-                    "SELECT 1 FROM focus_pins WHERE event=$0",
-                    next.EventId) == null))
+                || writer.Conversation.FocusPins.HasEvent(next.EventId) == null))
                 writer.Write(
                     () =>
                     {
@@ -204,9 +174,7 @@ public sealed partial class RunStore
         if (IsReview(item.EventId))
         {
             lock (writer.Sync)
-                if (writer.Scalar(
-                    "SELECT json_extract(proposal,'$.prediction') FROM brain_promises WHERE id=$0",
-                    ReviewId(item.EventId)) is string)
+                if (writer.Promise.BrainPromises.ReadStimulusKind(ReviewId(item.EventId)) is string)
                     return "prediction";
         }
         return IsOperatorEvent(item.EventId) ? "operator" : "followup";
@@ -217,9 +185,8 @@ public sealed partial class RunStore
         lock (writer.Sync)
         {
             string key = ExperimentReference(item) ?? item.EventId;
-            return IsReview(key) && writer.Scalar(
-                "SELECT observation FROM brain_promises WHERE id=$0",
-                ReviewId(key)) is string;
+            return IsReview(key)
+                && writer.Promise.BrainPromises.GetObservationById(ReviewId(key)) is string;
         }
     }
 
@@ -229,15 +196,11 @@ public sealed partial class RunStore
             return null;
         using JsonDocument data = JsonDocument.Parse(item.Text);
         string run = data.RootElement.GetProperty("runId").GetString()!;
-        return writer.Rows(
-            """
-            SELECT state,EXISTS(
-                SELECT 1 FROM block_questions WHERE id=$1 AND state='pending'
-            ) FROM runs WHERE id=$0 AND owner='local'
-            """,
-            row => new { runId = run, state = row.GetString(0), pending = row.GetBoolean(1) },
-            run,
-            data.RootElement.GetProperty("interactionId").GetString()).SingleOrDefault();
+        return writer.Execution.Runs.CurrentWork(
+                   run,
+                   data.RootElement.GetProperty("interactionId").GetString())
+                       .Select(row => new { runId = run, state = row.State, pending = row.Pending })
+                           .SingleOrDefault();
     }
 
     internal string ActivationView(BrainReceipt item)
@@ -252,22 +215,19 @@ public sealed partial class RunStore
         bool retain,
         string? contextId,
         string? objective) => writer.Write(
-        () =>
+            () =>
         {
             if (IsOperatorEvent(item.EventId) && !HasExplicitRoute(item.EventId))
                 PinSelection(
                     item,
                     contextId ?? throw new ApiError(422, "context_required"),
                     objective);
-            if (writer.Exec(
-                "UPDATE focus_pins SET selected_run=$0 WHERE event=$1 AND archived=0",
-                retain ? item.RunId : null,
-                item.EventId) == 0)
+            if (writer.Conversation.FocusPins.UpdateAttend(
+                    retain ? item.RunId : null,
+                    item.EventId) == 0)
                 throw new ApiError(409, "context_changed");
             if (!retain && IsOperatorEvent(item.EventId))
-                writer.Exec(
-                    "INSERT OR IGNORE INTO dialogue_exclusions VALUES($0)",
-                    item.EventId);
+                writer.Conversation.DialogueExclusions.InsertAttend(item.EventId);
             return Attention(item, limit);
         });
 
@@ -344,13 +304,10 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            BrainReceipt item = writer.Rows(
-                InboxColumns + """
-                WHERE run=coalesce((SELECT root FROM invocations WHERE child=$0),$0)
-                AND state IN ('running','discovering')
-                """,
-                Receipt,
-                run).SingleOrDefault() ?? throw new ApiError(403, "activation_required");
+            BrainReceipt item =
+                writer.Brain.BrainInbox.Activation(run)
+                    .Select(Receipt).SingleOrDefault()
+                        ?? throw new ApiError(403, "activation_required");
             return (item, RequireBrain().Settings, EventGrant(item.EventId) != null);
         }
     }
@@ -359,14 +316,9 @@ public sealed partial class RunStore
     {
         lock (writer.Sync)
         {
-            var history = writer.ReadRows(
-                """
-                SELECT message,reply FROM brain_inbox
-                WHERE thread=$0 AND state='handled' ORDER BY seq DESC LIMIT $1
-                """,
-                row => new { message = row.GetString(0), reply = row.GetString(1) },
-                item.ConversationId,
-                limit);
+            var history =
+                writer.Brain.BrainInbox.IntegrationStimulus(item.ConversationId, limit)
+                    .Select(row => new { message = row.Message, reply = row.Reply });
             return Stimulus(item, RecentTurns(history), []);
         }
     }
@@ -408,10 +360,9 @@ public sealed partial class RunStore
                 matches.SemanticComplete);
             if (item.RunId != null && !retrieve)
                 writer.Write(
-                    () => writer.Exec(
-                        "UPDATE focus_pins SET selected_run=$0 WHERE event=$1",
-                        retain ? item.RunId : null,
-                        item.EventId));
+                    () => writer.Conversation.FocusPins.UpdateRecallStimulus(
+                              retain ? item.RunId : null,
+                              item.EventId));
             RecordLearningReads(item, selected.Select(c => c.Content).OfType<StoredDocument>());
             return (WithDialogue(stimulus, selected, mode == GraphMode.Expand), sources);
         }
@@ -446,23 +397,15 @@ public sealed partial class RunStore
         }
         BrainConfig config = RequireBrain();
         if (!config.Enabled || config.Active.SessionId != input.SessionId
-            || writer.Exec(
-                """
-                UPDATE brain_inbox SET state='running',run=$0,sources='[]',attempts=attempts+1
-                WHERE event=$1 AND state='queued'
-                """,
-                run,
-                input.BrainEvent) != 1)
+            || writer.Brain.BrainInbox.UpdateAttachActivation(run, input.BrainEvent) != 1)
             throw new ApiError(409, "brain_changed");
         if (input.GrantId is { } grant)
         {
-            string thread = (string)writer.Scalar(
-                "SELECT thread FROM brain_inbox WHERE event=$0",
-                input.BrainEvent)!;
+            string thread = (string)writer.Brain.BrainInbox.GetThreadByEvent(input.BrainEvent)!;
             CheckBrainGrant(grant, thread, config, reserve: false);
         }
         // Deferral replaces the inbox run. Accepted work retains its original event.
-        writer.Exec("INSERT INTO brain_origins VALUES($0,$1)", run, input.BrainEvent);
+        writer.Brain.BrainOrigins.InsertAttachActivation(run, input.BrainEvent);
         if (Limits.Weekly is { Operating: true } && NeedsInference(input.Version, [])
             && !accounting.AdmitOperating(run))
             throw new ApiError(409, "brain_changed");

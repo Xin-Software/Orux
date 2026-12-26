@@ -13,7 +13,7 @@ internal sealed partial class SqliteAccounting
         DateTime today = clock.GetUtcNow().UtcDateTime.Date;
         int days = ((int)today.DayOfWeek + 6) % 7;
         long monday = new DateTimeOffset(today.AddDays(-days)).ToUnixTimeSeconds();
-        long? latest = writer.Scalar("SELECT max(period) FROM weekly_charges") as long?;
+        long? latest = writer.Usage.WeeklyCharges.ReadPeriod() as long?;
         return Math.Max(monday, latest ?? monday);
     }
 
@@ -71,37 +71,19 @@ internal sealed partial class SqliteAccounting
 
     private static long Rate(decimal? value) => (long)(1000 * (value ?? 0));
 
-    private Balance ReadBalance(long period) => writer.Rows(
-        """
-        WITH entries AS (
-            SELECT price,ri,ro,a.billing_state state,
-                coalesce(w.verified_input,CASE WHEN a.state='settled' THEN a.input END) i,
-                coalesce(w.verified_output,CASE WHEN a.state='settled' THEN a.output END) o,
-                a.input_cap ic,a.output_cap oc,
-                a.input>a.input_cap OR a.output>a.output_cap breach
-            FROM weekly_charges w JOIN weekly_attempts a ON a.id=w.attempt WHERE period=$0
-        )
-        SELECT coalesce(sum(i+o),0),coalesce(sum(ic+oc) FILTER(WHERE i IS NULL),0),
-            coalesce(sum(i*ri+o*ro),0),coalesce(sum(ic*ri+oc*ro) FILTER(WHERE i IS NULL),0),
-            count(*) FILTER(WHERE state='uncertain' AND i IS NULL),
-            coalesce(sum(ic+oc) FILTER(WHERE state='uncertain' AND i IS NULL),0),
-            coalesce(sum(ic*ri+oc*ro) FILTER(WHERE state='uncertain' AND i IS NULL),0),
-            count(*) FILTER(WHERE price IS NULL),count(*) FILTER(WHERE breach),count(*)
-        FROM entries
-        """,
-        r => new Balance(
+    private Balance ReadBalance(long period) =>
+        writer.Usage.WeeklyCharges.ReadBalance(period).Select(r => new Balance(
             period,
-            r.GetInt64(0),
-            r.GetInt64(1),
-            r.GetInt64(2),
-            r.GetInt64(3),
-            r.GetInt64(4),
-            r.GetInt64(5),
-            r.GetInt64(6),
-            r.GetInt64(7),
-            r.GetInt64(8),
-            r.GetInt64(9)),
-        period).Single();
+            r.Used,
+            r.Held,
+            r.Cost,
+            r.Reserved,
+            r.Unknown,
+            r.UnknownTokens,
+            r.UnknownCost,
+            r.Unpriced,
+            r.Breaches,
+            r.Calls)).Single();
 
     internal object Budget()
     {
@@ -116,13 +98,9 @@ internal sealed partial class SqliteAccounting
                 scope = "installation",
                 resetAt = DateTimeOffset.FromUnixTimeSeconds(b.Period + Week),
                 requests = b.Calls,
-                recentRequests = writer.Scalar(
-                    """
-                    SELECT count(*) FROM weekly_charges w JOIN attempts a ON a.id=w.attempt
-                    WHERE period=$0 AND a.started>=$1
-                    """,
-                    b.Period,
-                    clock.GetUtcNow().AddHours(-1).ToString("O")),
+                recentRequests = writer.Usage.WeeklyCharges.ReadBudget(
+                                b.Period,
+                                clock.GetUtcNow().AddHours(-1).ToString("O")),
                 policy = policy.Operating ? "operating" : "strict",
                 operatingTokens = policy.OperatingTokens,
                 operatingGbp = policy.OperatingGbp,
@@ -169,16 +147,12 @@ internal sealed partial class SqliteAccounting
             m => m.Provider == provider
                 && m.Model == model)
                     ?? throw new InvalidOperationException("weekly_unsupported_model");
-        if (binding.PriceVersion != null && writer.Scalar(
-            """
-            SELECT 1 FROM weekly_charges w JOIN attempts a ON w.attempt=a.id
-            WHERE a.provider=$0 AND a.model=$1 AND price=$2 AND (ri<>$3 OR ro<>$4) LIMIT 1
-            """,
-            provider,
-            model,
-            binding.PriceVersion,
-            Rate(binding.InputPerMillion),
-            Rate(binding.OutputPerMillion)) != null)
+        if (binding.PriceVersion != null && writer.Usage.WeeklyCharges.ReadAuthorize(
+                                provider,
+                                model,
+                                binding.PriceVersion,
+                                Rate(binding.InputPerMillion),
+                                Rate(binding.OutputPerMillion)) != null)
             throw new InvalidOperationException("weekly_price_version_conflict");
         Balance b = ReadBalance(Period());
         if (b.Ceiling(policy) is string reason)
@@ -192,18 +166,7 @@ internal sealed partial class SqliteAccounting
     internal object VerifyUsage(string attempt, long input, long output) => writer.Write(
         () =>
         {
-            if (writer.Exec(
-                """
-                UPDATE weekly_charges SET verified_input=$1,verified_output=$2
-                WHERE attempt=$0 AND (verified_input IS NULL OR
-                    (verified_input=$1 AND verified_output=$2))
-                AND EXISTS(SELECT 1 FROM weekly_attempts
-                    WHERE id=$0 AND billing_state='uncertain'
-                    AND $1 BETWEEN 0 AND input_cap AND $2 BETWEEN 0 AND output_cap)
-                """,
-                attempt,
-                input,
-                output) != 1)
+            if (writer.Usage.WeeklyCharges.UpdateVerifyUsage(attempt, input, output) != 1)
                 throw new ApiError(409, "weekly_verification_conflict");
             return new { attempt, input, output };
         });

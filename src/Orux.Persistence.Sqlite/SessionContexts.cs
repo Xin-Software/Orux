@@ -9,7 +9,7 @@ public sealed partial class RunStore
     // distinct from a reference to an explicit JSON null.
     private void InitializeContexts()
     {
-        writer.Exec(
+        writer.Execute(
             """
             CREATE TABLE IF NOT EXISTS contexts(id TEXT PRIMARY KEY,parent TEXT,period INTEGER
                 NOT NULL DEFAULT 1,error TEXT);
@@ -26,7 +26,7 @@ public sealed partial class RunStore
                 TEXT,error TEXT,PRIMARY KEY(source,period));
             """);
         foreach (string action in new[] { "DELETE", "UPDATE" })
-            writer.Exec(
+            writer.Execute(
                 $"""
                 CREATE TRIGGER IF NOT EXISTS reclaim_{action} AFTER {action} ON context_values
                 BEGIN
@@ -41,22 +41,8 @@ public sealed partial class RunStore
     // Persistent contexts and suspended trees are never descendants of a run.
     private void RetireContexts(string root)
     {
-        writer.Exec(
-            """
-            WITH RECURSIVE retired(id) AS (
-                SELECT $0 UNION SELECT child FROM invocations WHERE root=$0
-                UNION SELECT c.id FROM contexts c JOIN retired r ON c.parent=r.id
-            ) INSERT INTO retired_contexts SELECT id FROM retired
-            """,
-            root);
-        writer.Exec(
-            """
-            UPDATE mutation_receipts SET value='' WHERE run IN retired_contexts;
-            DELETE FROM context_values WHERE context IN retired_contexts;
-            DELETE FROM reconciled WHERE source IN retired_contexts;
-            DELETE FROM contexts WHERE id IN retired_contexts;
-            DELETE FROM retired_contexts;
-            """);
+        writer.Context.RetiredContexts.UpdateRetireContexts(root);
+        writer.Execution.MutationReceipts.UpdateRetireContexts();
     }
 
     private string ContextId(string run, string? block = null)
@@ -77,8 +63,8 @@ public sealed partial class RunStore
         string id = run + flow.ContextPaths.GetValueOrDefault(block);
         if (
             id != run
-            && writer.Scalar("SELECT 1 FROM contexts WHERE id=$0", run) != null
-            && writer.Scalar("SELECT 1 FROM contexts WHERE id=$0", id) == null
+            && writer.Context.Contexts.HasId(run) != null
+            && writer.Context.Contexts.HasId(id) == null
         )
             throw new InvalidDataException("missing_branch_context");
         return id;
@@ -86,27 +72,23 @@ public sealed partial class RunStore
 
     private void Derive(string id, string parent, bool refresh = false)
     {
-        if (writer.Exec("INSERT OR IGNORE INTO contexts(id,parent) VALUES($0,$1)", id, parent) == 0)
+        if (writer.Context.Contexts.InsertDerive(id, parent) == 0)
         {
-            if (writer.Scalar("SELECT parent FROM contexts WHERE id=$0", id) as string != parent)
+            if (writer.Context.Contexts.GetParentById(id) as string != parent)
                 throw new InvalidDataException("context_parent_mismatch");
             if (!refresh)
                 return;
-            writer.Exec("UPDATE contexts SET period=period+1,error=NULL WHERE id=$0", id);
-            writer.Exec("DELETE FROM context_values WHERE context=$0", id);
+            writer.Context.Contexts.UpdateDerive(id);
+            writer.Context.ContextValues.DeleteDerive(id);
         }
-        writer.Exec(
-            "INSERT INTO context_values SELECT $0,name,current,current FROM "
-                + "context_values WHERE context=$1",
-            id,
-            parent);
+        writer.Context.ContextValues.InsertDerive(id, parent);
     }
 
     private void AcquireContext(string root)
     {
         string persistent =
-            "session/" + writer.Scalar("SELECT session FROM runs WHERE id=$0", root);
-        writer.Exec("INSERT OR IGNORE INTO contexts(id) VALUES($0)", persistent);
+            "session/" + writer.Execution.Runs.GetSessionById(root);
+        writer.Context.Contexts.InsertAcquireContext(persistent);
         Derive(root, persistent, true);
         Declare(root);
     }
@@ -119,11 +101,7 @@ public sealed partial class RunStore
         {
             string schema = JsonSerializer.Serialize(v.Schema);
             string? existing =
-                writer.Scalar(
-                    "SELECT schema_text FROM context_values JOIN revisions ON current=id "
-                        + "WHERE context=$0 AND name=$1",
-                    run,
-                    v.Key) as string;
+                writer.Context.ContextValues.ReadDeclare(run, v.Key) as string;
             if (
                 existing != null
                 && !JsonElement.DeepEquals(
@@ -131,8 +109,7 @@ public sealed partial class RunStore
                     v.Schema)
             )
             {
-                writer.Exec(
-                    "UPDATE contexts SET error=$1 WHERE id=$0",
+                writer.Context.Contexts.UpdateDeclare(
                     run,
                     "Incompatible session schema for " + v.Key);
                 return;
@@ -144,22 +121,12 @@ public sealed partial class RunStore
 
     private void WriteContext(string context, string name, string schema, string value)
     {
-        writer.Exec("INSERT INTO revisions(schema_text,value) VALUES($0,$1)", schema, value);
-        writer.Exec(
-            """
-            INSERT INTO context_values(context,name,current) VALUES($0,$1,last_insert_rowid())
-            ON CONFLICT(context,name) DO UPDATE SET current=excluded.current
-            """,
-            context,
-            name);
+        writer.Context.Revisions.InsertWriteContext(schema, value);
+        writer.Context.ContextValues.InsertWriteContext(context, name);
     }
 
     private string? ReadContext(string context, string name) =>
-        writer.Scalar(
-            "SELECT value FROM context_values JOIN revisions ON current=id WHERE "
-                + "context=$0 AND name=$1",
-            context,
-            name) as string;
+        writer.Context.ContextValues.ReadContext(context, name) as string;
 
     // Called inside the same transaction as consumption, convergence or release.
     private bool IncompatibleSchema(string destination, string name, string? schema)
@@ -182,17 +149,15 @@ public sealed partial class RunStore
         foreach (string source in sources.Order(StringComparer.Ordinal))
         {
             if (
-                writer.Scalar("SELECT parent FROM contexts WHERE id=$0", source) as string
+                writer.Context.Contexts.GetParentById(source) as string
                 != destination
             )
                 throw new InvalidDataException("context_parent_mismatch");
-            if (writer.Scalar("SELECT error FROM contexts WHERE id=$0", source) is string invalid)
+            if (writer.Context.Contexts.GetErrorById(source) is string invalid)
                 error ??= invalid;
-            List<(string Parent, string? Error)> prior = writer.Rows(
-                "SELECT r.destination,r.error FROM reconciled r JOIN contexts c ON "
-                    + "r.source=c.id AND r.period=c.period WHERE c.id=$0",
-                r => (Parent: r.GetString(0), Error: r.IsDBNull(1) ? null : r.GetString(1)),
-                source);
+            List<(string Parent, string? Error)> prior =
+                writer.Context.Reconciled.MergeContexts(source)
+                    .Select(r => (Parent: r.Destination, Error: r.Error)).ToList();
             if (prior.Count > 0)
             {
                 if (prior[0].Parent != destination)
@@ -204,20 +169,12 @@ public sealed partial class RunStore
         }
         if (error == null)
             foreach ((string? name, (string Source, long Revision) change) in changes)
-                writer.Exec(
-                    """
-                    INSERT INTO context_values(context,name,current) VALUES($0,$1,$2)
-                    ON CONFLICT(context,name) DO UPDATE SET current=excluded.current
-                    """,
+                writer.Context.ContextValues.InsertMergeContexts(
                     destination,
                     name,
                     change.Revision);
         foreach (string source in sources)
-            writer.Exec(
-                "INSERT OR IGNORE INTO reconciled SELECT id,period,parent,$1 FROM "
-                    + "contexts WHERE id=$0",
-                source,
-                error);
+            writer.Context.Reconciled.InsertMergeContexts(source, error);
         return error;
     }
 
@@ -228,22 +185,14 @@ public sealed partial class RunStore
         ref string? error)
     {
         foreach (
-            (string Name, long Revision, bool Matches, string? NewSchema) change in writer.Rows(
-                """
-                SELECT v.name,v.current,v.baseline IS d.current,CASE WHEN v.baseline IS
-                    NULL THEN r.schema_text END
-                FROM context_values v JOIN revisions r ON r.id=v.current
-                LEFT JOIN context_values d ON d.context=$1 AND d.name=v.name
-                WHERE v.context=$0 AND v.baseline IS NOT v.current ORDER BY v.name
-                """,
-                r =>
+            (string Name, long Revision, bool Matches, string? NewSchema) change in
+                writer.Context.ContextValues.CollectChanges(source, destination)
+                .Select(r =>
                     (
-                        Name: r.GetString(0),
-                        Revision: r.GetInt64(1),
-                        Matches: r.GetBoolean(2),
-                        NewSchema: r.IsDBNull(3) ? null : r.GetString(3)),
-                source,
-                destination)
+                        Name: r.Name,
+                        Revision: r.Current,
+                        Matches: r.Matches,
+                        NewSchema: r.NewSchema)).ToList()
         )
         {
             // A caller can declare a variable without giving it an initial
@@ -262,21 +211,16 @@ public sealed partial class RunStore
 
     private void PublishContext(string root)
     {
-        string session = (string)writer.Scalar("SELECT session FROM runs WHERE id=$0", root)!;
-        if (writer.Scalar("SELECT error FROM contexts WHERE id=$0", root) is string)
+        string session = (string)writer.Execution.Runs.GetSessionById(root)!;
+        if (writer.Context.Contexts.GetErrorById(root) is string)
             return;
         if (
-            writer.Scalar(
-                """
-                SELECT 1 FROM reconciled r JOIN contexts c ON c.id=r.source AND c.period=r.period
-                WHERE c.id=$0 AND r.destination=c.parent AND r.error IS NULL
-                """,
-                root) != null
+            writer.Context.Reconciled.ReadPublishContext(root) != null
         )
             return;
         if (MergeContexts([root], "session/" + session) is { } error)
             throw new InvalidDataException(error);
-        writer.Exec("UPDATE sessions SET revision=revision+1 WHERE id=$0", session);
+        writer.Session.Sessions.UpdatePublishContext(session);
     }
 
     /// <summary>Reconciles branch state and returns any session conflict.</summary>
@@ -284,16 +228,16 @@ public sealed partial class RunStore
         writer.Write(
             () =>
         {
-            if (writer.Scalar("SELECT 1 FROM contexts WHERE id=$0", run) == null)
+            if (writer.Context.Contexts.HasId(run) == null)
             {
                 if (
-                    writer.Scalar("SELECT session FROM runs WHERE id=$0", TraceParent(run).Root)
+                    writer.Execution.Runs.GetSessionById(TraceParent(run).Root)
                     is string
                 )
                     throw new InvalidDataException("missing_session_context");
                 return null;
             }
-            if (writer.Scalar("SELECT error FROM contexts WHERE id=$0", run) is string error)
+            if (writer.Context.Contexts.GetErrorById(run) is string error)
                 return error;
             return ReconcileBranches(run, block, winner);
         });
