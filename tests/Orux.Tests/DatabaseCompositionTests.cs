@@ -28,8 +28,8 @@ public sealed class DatabaseCompositionTests
     {
         using var database = new SqliteDatabase(":memory:");
         var input = new Submission("echo", "orux-echo-v1", "hello", "key", null, "fingerprint");
-        Run run = database.Admission.Admit("owner", input);
-        Assert.Equal(run.RunId, database.Admission.Admit("owner", input).RunId);
+        Run run = database.Admit("owner", input);
+        Assert.Equal(run.RunId, database.Admit("owner", input).RunId);
         (Run Run, string Prompt)? claim = database.Dispatch.Next();
         Assert.NotNull(claim);
         Assert.Equal(run.RunId, claim.Value.Run.RunId);
@@ -57,7 +57,7 @@ public sealed class DatabaseCompositionTests
         using var first = new SqliteDatabase(":memory:");
         using var second = new SqliteDatabase(":memory:");
         using ServiceProvider other = Register(second);
-        first.Admission.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "one"));
+        first.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "one"));
         Assert.Null(other.GetRequiredService<RunCommands>().Next());
         Assert.NotNull(first.Dispatch.Next());
     }

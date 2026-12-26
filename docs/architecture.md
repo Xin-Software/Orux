@@ -15,6 +15,7 @@ The base and AI executables share the HTTP and RPC host, workflow runtime and a 
 | Project | Responsibility |
 | --- | --- |
 | Orux.Core | Plain .NET execution contracts, resource metadata, grants, catalog and persisted authoring types. |
+| Orux.Application | Command and query buses, transactional domain events and run admission. |
 | Orux.Tools | Workflow scheduling, module activity registration, local workspace tools, MXC execution and containment. |
 | Orux.Persistence.Sqlite | Execution records, operational state and accounting. Commands share one write transaction when multiple records must agree. |
 | Orux.Service | Base executable without AI SDK dependencies. |
@@ -120,19 +121,42 @@ Local workflow evidence, usage accounting and recovery records remain available.
 The persistence project uses Dapper over Microsoft.Data.Sqlite. Each aggregate store owns a set of table maps.
 Use the store for operations that change several tables together. For example, `MemoryStore` changes the revision,
 the document and its search entry together. `WorkflowStore` checks the draft revision before assigning a new one.
-`SqliteDatabase` owns the connection, schema checks, migration and disposal.
+`SqliteDatabase` owns the connection, schema checks and disposal.
 `ExecutionComposition` wires the execution handlers and creates `LearningComposition` and `BrainComposition` once per database.
 Only startup code uses these objects. The host injects individual handlers into routes and workflow activities.
-Construct the handlers before upgrading the database. The version 11 migration needs the evidence reader.
-Applications that previously created `RunStore` can use `SqliteDatabase.Admission` for root submissions.
+Use `SqliteDatabase.Admission` for existing run lookups and cancellation.
 Use `Dispatch` for scheduling, `SessionStore` for sessions and `ExecutionRecords` for evidence.
 Dispose the database after its handlers finish.
 
-Command handlers coordinate writes across aggregates through the same `SqliteWriteContext`.
+### Root admission
+
+Register a singleton `SqliteDatabase` and call `services.AddOruxApplication()` for embedded use.
+HTTP, WebSocket and brain callers use the same `ICommandBus`.
+Send `AdmitRun` with a validated submission. Check `result.Error` before reading `result.Value`.
+The value accessor throws the original API rejection for callers that use exception handling.
+
+Each dispatch creates a scope. The command bus resolves one handler and applies middleware in registration order.
+The unit of work owns the SQLite transaction. The event middleware runs inside it.
+The writer holds a synchronous lock, so handlers must complete synchronously and avoid external work.
+Handlers must never dispatch commands, resolve services or call other handlers.
+Use a domain event for an independent consequence of a successful change.
+The dispatcher drains each batch before processing events raised by that batch.
+A chain that requires more than 25 rounds aborts the command.
+
+Admission checks the idempotency key inside the transaction. A matching retry returns the existing run.
+Only a new root raises `RunAdmitted`. The objective handler skips brain activations.
+A failed result, exception or cancellation before commit discards pending changes and notifications.
+The writer updates run revisions and commits before it releases the lock and wakes the scheduler.
+An error during commit leaves the outcome uncertain. A failed wake cannot undo the commit.
+Queries dispatch directly to one read handler. They do not start a write transaction.
+
+### Other ledger operations
+
+Existing operations coordinate writes across aggregates through the same `SqliteWriteContext`.
 For example, `WorkflowCalls` admits children, binds forecasts and creates sessions in one transaction.
 `DecisionJournal` records the decision. `DispositionCommands` commits a disposition with its dialogue, checkpoint and outstanding obligations.
 Keep post-commit notifications outside the transaction. Preserve the distinction between rollback and uncertain execution.
-Handlers that call each other receive deferred references during construction. Constructors must not invoke these references.
+Legacy services use deferred references during construction. Constructors must not invoke these references.
 
 Each map owns SQL for a table, including joins for its read models. Use named parameters for values.
 Give computed columns explicit names. Use a projection with named properties for nullable results and SQLite expressions.
@@ -149,12 +173,10 @@ The combined `ISessionStore` supports operations that need both contracts.
 The session store validates resource grants and saves their revisions with the session.
 A label change preserves omitted fields and does not advance the workflow context revision.
 
-### Aggregate storage and upgrades
+### Aggregate storage
 
-Back up the complete state directory while the service is stopped before trying this branch.
-Opening an existing schema 11 or 12 ledger upgrades it to schema 13 in a transaction.
-Earlier builds reject schema 13. Restore the backup to return to an earlier build.
-Allow free space for the transaction. SQLite can reuse released pages without shrinking the existing file.
+During development, Orux accepts fresh databases and the current schema only.
+Select a fresh state directory when the schema changes. Orux does not upgrade older databases.
 
 Keep scalar data with its owner when both share a lifetime and a key.
 Runs own policy pins, activation counts, the terminal reason, quiet state, remote status and execution limits.

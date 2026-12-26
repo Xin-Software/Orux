@@ -4,7 +4,10 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class SqliteDatabase
 {
-    /// <summary>Gets the handler for root submissions and cancellations.</summary>
+    internal SqliteRunStore RunStore => runtime.RunStore;
+    internal SqliteUnitOfWork UnitOfWork => new(writer);
+
+    /// <summary>Gets the handler for run lookups and cancellations.</summary>
     public IRunAdmission Admission => Runs;
 
     /// <summary>Gets the scheduler and recovery contract.</summary>

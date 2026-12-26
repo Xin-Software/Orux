@@ -89,7 +89,14 @@ internal sealed class SqliteWriteContext
     // Only for database-local changes or effects already covered by a durable journal.
     internal T WriteRecoverable<T>(Func<T> operation) => Write(operation, true);
 
-    private T Write<T>(Func<T> operation, bool recoverable)
+    internal T Write<T>(Func<T> operation, Func<T, bool> accept, CancellationToken cancellation) =>
+        Write(operation, false, accept, cancellation);
+
+    private T Write<T>(
+        Func<T> operation,
+        bool recoverable,
+        Func<T, bool>? accept = null,
+        CancellationToken cancellation = default)
     {
         T value;
         Action[] notifications;
@@ -97,11 +104,18 @@ internal sealed class SqliteWriteContext
         {
             if (current != null)
                 throw new InvalidOperationException("Nested writes must share the transaction.");
+            cancellation.ThrowIfCancellationRequested();
             using SqliteTransaction transaction = db.BeginTransaction();
             current = transaction;
             try
             {
-                value = Apply(transaction, operation, recoverable);
+                (value, bool accepted) = Apply(transaction, operation, recoverable, accept);
+                if (!accepted)
+                {
+                    transaction.Rollback();
+                    return value;
+                }
+                cancellation.ThrowIfCancellationRequested();
                 notifications = [.. committed];
                 transaction.Commit();
             }
@@ -127,14 +141,20 @@ internal sealed class SqliteWriteContext
         return value;
     }
 
-    private T Apply<T>(SqliteTransaction transaction, Func<T> operation, bool recoverable)
+    private (T Value, bool Accepted) Apply<T>(
+        SqliteTransaction transaction,
+        Func<T> operation,
+        bool recoverable,
+        Func<T, bool>? accept)
     {
         try
         {
             T value = operation();
+            if (accept != null && !accept(value))
+                return (value, false);
             foreach (string run in changed)
                 Execution.Runs.UpdateRecordRevision(run);
-            return value;
+            return (value, true);
         }
         catch (SqliteException error) when (recoverable)
         {

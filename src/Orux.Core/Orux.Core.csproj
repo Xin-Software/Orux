@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="Orux.Application" />
     <!-- Ledger commands apply pinned catalog policies, protected-value redaction and cancellation. -->
     <InternalsVisibleTo Include="Orux.Persistence.Sqlite" />
     <!-- The native adapter maintains the pinned definition index and owns execution leases. -->

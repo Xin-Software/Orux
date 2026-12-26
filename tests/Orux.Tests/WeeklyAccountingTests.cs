@@ -30,7 +30,7 @@ public sealed class WeeklyAccountingTests : IDisposable
 
     private static string Admit(SqliteDatabase store, string key, string model = "test")
     {
-        string run = store.Runs.Admit(
+        string run = store.Admit(
             "owner",
             new("echo", "orux-echo-v1", "hello", key, null, key)).RunId;
         store.Runs.Next();

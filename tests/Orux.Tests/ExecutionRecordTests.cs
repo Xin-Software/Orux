@@ -17,7 +17,7 @@ public sealed class ExecutionRecordTests : IDisposable
         captureEvidence: capture);
     private static string Admit(SqliteDatabase store, string key = "key")
     {
-        Run run = store.Runs.Admit("owner", new("echo", "orux-echo-v1", "hello", key, null, key));
+        Run run = store.Admit("owner", new("echo", "orux-echo-v1", "hello", key, null, key));
         store.Runs.Next();
         return run.RunId;
     }
@@ -389,9 +389,9 @@ i++)
         Assert.Equal(value.Value.Value.GetRawText(), command.ExecuteScalar());
     }
 
-    /// <summary>Version 11 inline evidence remains readable through the upgrade.</summary>
+    /// <summary>Inline evidence remains readable after the ledger reopens.</summary>
     [Fact]
-    public void InlineEvidenceSurvivesUpgrade()
+    public void InlineEvidenceSurvivesRestart()
     {
         string run;
         using (SqliteDatabase store = Store())
@@ -400,24 +400,11 @@ i++)
             store.Records.RecordActivity(run, "activity", "legacy", "activity.started");
             store.Blocks.VisitOutput("legacy", "42");
         }
-        using (SqliteConnection db = OpenRecords())
-        {
-            using SqliteCommand command = db.CreateCommand();
-            command.CommandText = """
-                DROP TRIGGER evidence_removed;
-                DROP TRIGGER evidence_replaced;
-                DROP INDEX evidence_references;
-                ALTER TABLE occurrence_evidence DROP COLUMN payload_id;
-                DROP TABLE evidence_payloads;
-                PRAGMA user_version=11;
-                """;
-            command.ExecuteNonQuery();
-        }
-        using SqliteDatabase upgraded = Store();
+        using SqliteDatabase reopened = Store();
         ValueEvidence value =
-            upgraded.Blocks.EvidenceValue("owner", run, "legacy", "output", "result");
+            reopened.Blocks.EvidenceValue("owner", run, "legacy", "output", "result");
         Assert.Equal(42, value.Value!.Value.GetInt32());
-        upgraded.Blocks.VisitOutput("legacy", JsonSerializer.Serialize(new string('x', 2048)));
+        reopened.Blocks.VisitOutput("legacy", JsonSerializer.Serialize(new string('x', 2048)));
         using SqliteConnection check = OpenRecords();
         Assert.Equal(1, PayloadCount(check));
     }

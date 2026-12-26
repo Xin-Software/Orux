@@ -6,7 +6,7 @@ namespace Orux.Core;
 internal sealed class WriteRolledBackException(Exception cause)
     : Exception("The workflow write rolled back.", cause);
 
-/// <summary>Admits, queries, and cancels runs for an owner.</summary>
+/// <summary>Queries and cancels runs for an owner.</summary>
 public interface IRunAdmission
 {
     /// <summary>Gets the catalog used to validate submissions.</summary>
@@ -20,9 +20,6 @@ public interface IRunAdmission
 
     /// <summary>Gets the default session identifier for the owner.</summary>
     string? Default(string owner);
-
-    /// <summary>Admits a new run from a submission.</summary>
-    Run Admit(string owner, Submission input);
 
     /// <summary>Gets a run owned by the caller.</summary>
     Run Get(string owner, string id);

@@ -112,8 +112,6 @@ public sealed partial class SqliteDatabase
         Learning.ResearchQueries.InitializeReferences();
         Memory.InitializeMemoryGraph();
         Blocks.InitializeWorkflows();
-        if (schema is 0 or SupportedSchema)
-            Records.InitializeEvidencePayloads(schema);
         runtime.Accounting.InitializeUsage();
         Tools.InitializeCheckouts();
         writer.Checkpoint.Initialize();

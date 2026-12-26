@@ -33,7 +33,7 @@ public sealed class AssociativeRecallTests : IDisposable
     private BrainReceipt Start(SqliteDatabase store, string id, int limit = 10)
     {
         string run =
-            store.Runs.Admit("local", new("echo", "orux-echo-v1", "hi", id, null, id)).RunId;
+            store.Admit("local", new("echo", "orux-echo-v1", "hi", id, null, id)).RunId;
         using var db = new SqliteConnection($"Data Source={Path};Pooling=False");
         db.Open();
         using SqliteCommand command = db.CreateCommand();

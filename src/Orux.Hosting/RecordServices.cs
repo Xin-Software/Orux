@@ -22,6 +22,7 @@ internal static class RecordServices
 
     internal static void RegisterPersistence(IServiceCollection services)
     {
+        services.AddOruxApplication();
         Add(services, db => db.Access);
         Add(services, db => db.Attention);
         Add(services, db => db.Blocks);

@@ -23,96 +23,12 @@ internal sealed partial class RunCommands
         }
     }
 
-    /// <summary>Finds an existing run with the same admission key and fingerprint.</summary>
-    public Run? Prior(string owner, string key, string fingerprint)
-    {
-        lock (writer.Sync)
-        {
-            (string Run, string Fingerprint) prior =
-                writer.Execution.Runs.Prior(owner, key)
-                    .Select(r => (Run: r.Id, Fingerprint: r.Fingerprint)).SingleOrDefault();
-            if (prior.Run == null)
-                return null;
-            if (prior.Fingerprint != fingerprint)
-                throw new ApiError(409, "idempotency_conflict");
-            return Get(owner, prior.Run);
-        }
-    }
+    /// <inheritdoc />
+    public Run? Prior(string owner, string key, string fingerprint) =>
+        reader.Prior(owner, key, fingerprint);
 
-    /// <summary>Admits a run or returns its existing idempotent submission.</summary>
-    public Run Admit(string owner, Submission input) => writer.Write(
-        () =>
-    {
-        if (Prior(owner, input.Key, input.Fingerprint) is { } original)
-            return original;
-        CheckAdmission(owner, input);
-        Run admitted = InsertRun(owner, input);
-        if (input.BrainEvent == null)
-            Budget.QueueObjective(admitted);
-        return admitted;
-    });
-
-    internal Run InsertRun(string owner, Submission input)
-    {
-        Catalog.Access.Providers?.Refresh();
-        string id = Guid.NewGuid().ToString("N");
-        writer.Execution.Runs.InsertRun(
-            id,
-            owner,
-            input.Key,
-            input.Workflow,
-            input.Version,
-            input.Prompt,
-            Now(),
-            input.SessionId,
-            input.Fingerprint,
-            Catalog.RunPolicyRevision);
-        if (input.GrantId != null)
-            Access.BindGrant(input, id);
-        if (input.BrainEvent != null)
-        {
-            Effort.PinExecutionLimits(id);
-            AdmissionQueue.AttachActivation(input, id);
-        }
-        if (input.SessionId != null)
-            checkouts.Request(id, input.SessionId);
-        if (Catalog.DesignFor(input.Version) is { Data: { } data })
-        {
-            foreach (
-                WorkflowVariable? variable in data.Variables.Where(
-                    v =>
-                    input.SessionId == null
-                    && v.InitialValue.ValueKind != JsonValueKind.Undefined
-                    && v.Scope == "session"))
-                writer.Execution.BlockValues.InsertRun(
-                    id,
-                    variable.Key,
-                    variable.InitialValue.GetRawText());
-        }
-
-        if (Catalog.Access.For(owner) is { } grants)
-            Tools.SaveScope(id, "", grants);
-        Tools.SaveProviderSnapshot(id, owner);
-        writer.Changed(id);
-        writer.AfterCommit(Wake);
-        return Get(owner, id);
-    }
-
-    /// <summary>Gets the requested run owned by the caller.</summary>
-    public Run Get(string owner, string id)
-    {
-        lock (writer.Sync)
-        {
-            Run run =
-                writer.Execution.Runs.Get(id, owner)
-                    .Select(ReadRun).SingleOrDefault() ?? throw new ApiError(404, "unknown_run");
-            return run with
-            {
-                Checkout = checkouts.Status(id),
-                Reason = writer.Execution.Runs.CompletionReason(id, run.State),
-            };
-        }
-    }
+    /// <inheritdoc />
+    public Run Get(string owner, string id) => reader.Get(owner, id);
 
     /// <summary>Lists runs for the owner.</summary>
     public List<Run> List(string owner)
@@ -311,75 +227,6 @@ internal sealed partial class RunCommands
     };
 
     internal static string Now() => DateTimeOffset.UtcNow.ToString("O");
-
-    private void CheckAdmission(string owner, Submission input)
-    {
-        if (Convert.ToInt64(
-            writer.Execution.Runs.ReadCheckAdmission()) >= 256)
-            throw new ApiError(429, "capacity");
-        if (Convert.ToInt64(writer.Execution.Runs.Count()) >= 10000)
-            throw new ApiError(429, "retained_run_capacity");
-        CheckSession(owner, input);
-    }
-
-    private void CheckWithoutEnvironment(string version)
-    {
-        string? error = null;
-        foreach (WorkflowRow row in Catalog.DesignFor(version)?.Rows ?? [])
-        {
-            foreach (string? key in (row.Tools ?? []).Append(row.ToolContract?.Binding))
-            {
-                if (key == null || Catalog.ToolResource(key)?.Capabilities is not ToolDescriptor
-                    { Workspace: "environment" } tool)
-                    continue;
-                if (tool.Protocol == "command")
-                    throw new ApiError(422, "shell_requires_environment");
-                error = "tool_requires_environment";
-            }
-        }
-        if (error != null)
-            throw new ApiError(422, error);
-    }
-
-    internal void CheckEnvironmentRevision(string owner, string environment, string session)
-    {
-        string? revision =
-            writer.Session.Sessions.GetRevisionBySession(session) as string;
-        if (environment is ":host" or ":sandbox"
-            && Profiles.RequireProfile(environment[1..]).Revision == revision)
-            return;
-        if (!Catalog.Discover(owner).Any(
-            r => r.Type == "environment" && r.Id == environment && r.Revision == revision))
-            throw new ApiError(409, "environment_revision_changed");
-    }
-
-    private void CheckSession(string owner, Submission input)
-    {
-        if (input.SessionId == null)
-        {
-            CheckWithoutEnvironment(input.Version);
-            return;
-        }
-        if (
-            writer.Session.ChildSessions.HasSession(input.SessionId)
-            != null
-        )
-            throw new ApiError(409, "delegated_session_requires_parent");
-        if (input.BrainEvent == null
-            && writer.Session.Sessions.HasSession(input.SessionId) != null)
-            throw new ApiError(403, "protected_brain_session");
-        RunSession session = Sessions.Session(owner, input.SessionId);
-        if (session.EnvironmentId is { } environment)
-            CheckEnvironmentRevision(owner, environment, session.SessionId);
-        else
-            CheckWithoutEnvironment(input.Version);
-        if (
-            session.Draft
-                ? session.Workflow != input.Workflow || session.WorkflowVersion != input.Version
-                : Catalog.Version(input.Workflow) != input.Version
-        )
-            throw new ApiError(409, "session_workflow_mismatch");
-    }
 
     private static void ValidateResponse(Decision interaction, string response)
     {

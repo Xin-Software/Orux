@@ -14,6 +14,13 @@ internal sealed class LearningComposition
     internal ProcedureCommands Procedures { get; }
     internal PublicationQueries Publications { get; }
 
+    internal static Orux.Core.IWorkflowDefinitions CreateDefinitions(
+        SqliteWriteContext writer,
+        ExecutionComposition runtime) => new SqliteWorkflowDefinitions(
+            writer,
+            (item, file) => runtime.Learning.Publications.CheckPublication(item, file),
+            file => runtime.Learning.Procedures.CommitProcedure(file));
+
     internal LearningComposition(
         ExecutionComposition runtime,
         SqliteWriteContext writer,

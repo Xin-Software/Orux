@@ -53,8 +53,6 @@ public sealed partial class SqliteDatabase : IDisposable
                 new(writer, Catalog, Limits, Active, captureEvidence, clock ?? TimeProvider.System);
             ConfigureStorage(databaseMiB);
             int schema = CheckSchema(db, Catalog.Access.Owner);
-            if (schema is 11 or 12)
-                UpgradeAggregates(schema);
             Initialize(schema);
             Active.CancellationSettled += Runs.Wake;
         }
@@ -73,7 +71,7 @@ public sealed partial class SqliteDatabase : IDisposable
         int schema = connection.ExecuteScalar<int>("PRAGMA user_version");
         if (schema > SupportedSchema)
             throw new InvalidDataException("Unsupported application database version");
-        if (schema is not (0 or 11 or 12 or SupportedSchema))
+        if (schema is not (0 or SupportedSchema))
             throw new InvalidDataException(
                 "Obsolete database. Reset Orux state by selecting a fresh ORUX_STATE directory.");
         if (schema != 0 && owner != null)

@@ -50,6 +50,26 @@ internal sealed partial class BlockCommands
                 availability TEXT NOT NULL,value TEXT,result_case TEXT NOT NULL,
                 payload_id INTEGER REFERENCES evidence_payloads(id),PRIMARY
                 KEY(visit,direction,port));
+            CREATE TABLE IF NOT EXISTS evidence_payloads(
+                id INTEGER PRIMARY KEY,run TEXT NOT NULL REFERENCES runs(id),
+                digest BLOB NOT NULL,body TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS evidence_lookup ON evidence_payloads(run,digest);
+            CREATE INDEX IF NOT EXISTS evidence_references
+                ON occurrence_evidence(payload_id) WHERE payload_id IS NOT NULL;
+            CREATE TRIGGER IF NOT EXISTS evidence_replaced
+            AFTER UPDATE OF payload_id ON occurrence_evidence
+            WHEN OLD.payload_id IS NOT NULL AND OLD.payload_id IS NOT NEW.payload_id
+            BEGIN
+                DELETE FROM evidence_payloads WHERE id=OLD.payload_id AND NOT EXISTS
+                    (SELECT 1 FROM occurrence_evidence WHERE payload_id=OLD.payload_id);
+            END;
+            CREATE TRIGGER IF NOT EXISTS evidence_removed
+            AFTER DELETE ON occurrence_evidence WHEN OLD.payload_id IS NOT NULL
+            BEGIN
+                DELETE FROM evidence_payloads WHERE id=OLD.payload_id AND NOT EXISTS
+                    (SELECT 1 FROM occurrence_evidence WHERE payload_id=OLD.payload_id);
+            END;
             CREATE TABLE IF NOT EXISTS block_values(run TEXT REFERENCES runs(id),name TEXT,value
             TEXT,PRIMARY KEY(run,name));
             """);

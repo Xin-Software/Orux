@@ -3,6 +3,7 @@ using Orux.Core;
 namespace Orux.Persistence.Sqlite;
 
 internal sealed partial class WorkflowCalls(
+    Func<SqliteRunStore> runStore,
     SqliteWriteContext writer,
     GrantCommands Access,
     Func<AttentionCommands> getAttention,

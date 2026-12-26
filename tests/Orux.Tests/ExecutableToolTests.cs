@@ -239,7 +239,7 @@ public sealed class ExecutableToolTests
                 new SqliteDatabase(Path.Combine(root.FullName, "store"), catalog: catalog);
             RunSession session =
                 store.Sessions.CreateSession("owner", "echo", environmentId: "dev");
-            store.Runs.Admit(
+            store.Admit(
                 "owner",
                 new("echo", catalog.Version("echo"), "hello", "k", session.SessionId, "k"));
             string run = store.Runs.Next()!.Value.Run.RunId;

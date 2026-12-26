@@ -5,6 +5,8 @@ namespace Orux.Persistence.Sqlite;
 // Only composition code receives this graph. Runtime handlers receive their own dependencies.
 internal sealed class ExecutionComposition
 {
+    internal SqliteRunStore RunStore { get; }
+    private readonly RunReader reader;
     private readonly SessionCheckouts checkouts;
     private readonly ActiveRunRegistry Active;
     private readonly SqliteWriteContext writer;
@@ -47,8 +49,9 @@ internal sealed class ExecutionComposition
         Limits = limits;
         Active = active;
         checkouts = new(writer);
+        reader = new(writer, checkouts);
         Accounting = new(writer, limits, CurrentInvocation, catalog, captureEvidence, clock);
-        Definitions = new SqliteWorkflowDefinitions(writer, CheckPublication, CommitProcedure);
+        Definitions = LearningComposition.CreateDefinitions(writer, this);
         Conversation = new(writer, catalog);
         ExecutionRecovery = new(writer, limits, Accounting);
         // Deferred dependencies are only used after all three constructors return.
@@ -69,6 +72,18 @@ internal sealed class ExecutionComposition
         ExecutionLifecycle = CreateExecutionLifecycle();
         Learning = new(this, writer, captureEvidence);
         Brain = new(this, writer);
+        RunStore = new(
+            writer,
+            reader,
+            Catalog,
+            Access,
+            Effort,
+            Brain.AdmissionQueue,
+            checkouts,
+            Tools,
+            Sessions,
+            Brain.Profiles,
+            Runs.Wake);
     }
 
     private BudgetQueries CreateBudget() => new(
@@ -143,6 +158,7 @@ internal sealed class ExecutionComposition
         () => Runs);
 
     private WorkflowCalls CreateCalls() => new(
+        () => RunStore,
         writer,
         Access,
         () => Attention,
@@ -160,23 +176,19 @@ internal sealed class ExecutionComposition
 
     private RunCommands CreateRuns() => new(
         writer,
-        Access,
+        reader,
         Active,
         Blocks,
-        () => Brain.Profiles,
-        () => Brain.AdmissionQueue,
         Budget,
         Calls,
         Catalog,
         () => Discovery,
-        () => Effort,
         Events,
         Limits,
         Records,
         Sessions,
         Tools,
         Accounting,
-        checkouts,
         ExecutionRecovery,
         () => ExecutionLifecycle);
 
@@ -248,9 +260,4 @@ internal sealed class ExecutionComposition
         Sessions);
 
     private bool CurrentInvocation(string run) => Calls.InvocationPolicyCurrent(run);
-
-    private void CheckPublication(ManagedPublication publication, DefinitionFile file) =>
-        Learning.Publications.CheckPublication(publication, file);
-
-    private void CommitProcedure(DefinitionFile file) => Learning.Procedures.CommitProcedure(file);
 }

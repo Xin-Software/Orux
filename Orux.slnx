@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Orux.AI/Orux.AI.csproj" />
+    <Project Path="src/Orux.Application/Orux.Application.csproj" />
     <Project Path="src/Orux.Core/Orux.Core.csproj" />
     <Project Path="src/Orux.Hosting/Orux.Hosting.csproj" />
     <Project Path="src/Orux.Persistence.Sqlite/Orux.Persistence.Sqlite.csproj" />

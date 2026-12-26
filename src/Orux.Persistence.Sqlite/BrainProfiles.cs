@@ -7,7 +7,6 @@ internal sealed class BrainProfiles(
     SqliteWriteContext writer,
     WorkflowCalls Calls,
     Catalog Catalog,
-    RunCommands Runs,
     ToolCommands Tools)
 {
     internal BrainProfile[] Profiles() =>
@@ -35,6 +34,18 @@ internal sealed class BrainProfiles(
         return profile;
     }
 
+    internal void CheckEnvironmentRevision(string owner, string environment, string session)
+    {
+        string? revision =
+            writer.Session.Sessions.GetRevisionBySession(session) as string;
+        if (environment is ":host" or ":sandbox"
+            && RequireProfile(environment[1..]).Revision == revision)
+            return;
+        if (!Catalog.Discover(owner).Any(
+            r => r.Type == "environment" && r.Id == environment && r.Revision == revision))
+            throw new ApiError(409, "environment_revision_changed");
+    }
+
     internal string SessionProfile(BrainRevision brain) =>
         writer.Session.Sessions.ReadSessionProfile(brain.SessionId) as string ?? "none";
 
@@ -42,7 +53,7 @@ internal sealed class BrainProfiles(
     {
         string name = SessionProfile(brain);
         if (name != "none")
-            Runs.CheckEnvironmentRevision("local", ":" + name, brain.SessionId);
+            CheckEnvironmentRevision("local", ":" + name, brain.SessionId);
         return name;
     }
 

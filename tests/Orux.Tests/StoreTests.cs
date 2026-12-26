@@ -21,7 +21,7 @@ public sealed class StoreTests : IDisposable
     }
 
     private Run Admit(
-        string key = "test") => store.Runs.Admit(
+        string key = "test") => store.Admit(
         "owner",
         new Submission(
         "echo",
@@ -50,39 +50,6 @@ public sealed class StoreTests : IDisposable
         store.Sessions.LabelSession("owner", id, null, false);
         Assert.Equal("Example", queries.Session("owner", id).Title);
         Assert.Throws<ApiError>(() => queries.Session("other", id));
-    }
-
-    /// <summary>Checks that a refused upgrade leaves the ledger at the original version.</summary>
-    [Fact]
-    public void IncompleteLedgerRollsBackUpgrade()
-    {
-        string path = Path.Combine(dir.FullName, "partial.db");
-        using var db = new SqliteConnection($"Data Source={path};Pooling=False");
-        db.Open();
-        using SqliteCommand command = db.CreateCommand();
-        command.CommandText = """
-            CREATE TABLE sessions(id TEXT PRIMARY KEY);
-            CREATE TABLE attempts(id TEXT PRIMARY KEY);
-            CREATE TABLE section_reports(attempt TEXT);
-            CREATE TABLE prompt_changes(attempt TEXT);
-            CREATE TABLE cache_writes(attempt TEXT);
-            CREATE TABLE usage_detail(attempt TEXT);
-            CREATE TABLE brain_origins(run TEXT PRIMARY KEY,event TEXT);
-            CREATE TABLE brain_decisions(run TEXT PRIMARY KEY,decision TEXT);
-            CREATE TABLE discovery_runs(run TEXT PRIMARY KEY,item TEXT);
-            INSERT INTO brain_origins VALUES('run','event');
-            INSERT INTO brain_decisions VALUES('run','pending');
-            PRAGMA user_version=12;
-            """;
-        command.ExecuteNonQuery();
-        // The missing local_calls table causes a failure after the first two drops.
-        Assert.Throws<SqliteException>(() => new SqliteDatabase(path));
-        command.CommandText = "SELECT decision FROM brain_decisions WHERE run='run'";
-        Assert.Equal("pending", command.ExecuteScalar());
-        command.CommandText = "PRAGMA user_version";
-        Assert.Equal(12L, command.ExecuteScalar());
-        command.CommandText = "SELECT count(*) FROM pragma_table_info('brain_origins')";
-        Assert.Equal(2L, command.ExecuteScalar());
     }
 
     /// <summary>Requires a table mapping for each application table in a fresh ledger.</summary>
@@ -245,7 +212,7 @@ public sealed class StoreTests : IDisposable
         var active = new ActiveRunRegistry();
         using var ledger =
             new SqliteDatabase(Path.Combine(dir.FullName, "cancel.db"), active: active);
-        Run run = ledger.Runs.Admit("owner", new("echo", "orux-echo-v1", "hello", "k", null, "k"));
+        Run run = ledger.Admit("owner", new("echo", "orux-echo-v1", "hello", "k", null, "k"));
         ledger.Runs.Next();
         using ActiveRunRegistry.Lease first = active.RegisterOperation(run.RunId, "first", default);
         using ActiveRunRegistry.Lease other = active.RegisterOperation(run.RunId, "next", default);
@@ -474,7 +441,7 @@ index++)
             Path.Combine(dir.FullName, "concurrent.db"),
             new ExecutionLimits(CumulativeInput: 65536, ReuseSettledReservations: false));
         string id = store
-            .Runs.Admit("owner", new("echo", "orux-echo-v1", "hello", "test", null, "test"))
+            .Admit("owner", new("echo", "orux-echo-v1", "hello", "test", null, "test"))
             .RunId;
         store.Runs.Next();
         int[] calls = await Task.WhenAll(
@@ -530,7 +497,7 @@ index++)
         using var db = new SqliteDatabase(
             Path.Combine(dir.FullName, "estimate.db"),
             new ExecutionLimits(CumulativeInput: 500, ReuseSettledReservations: reuse));
-        string id = db.Runs.Admit(
+        string id = db.Admit(
             "owner",
             new("echo", "orux-echo-v1", "hello", "test", null, "test")).RunId;
         db.Runs.Next();
@@ -590,9 +557,9 @@ i++)
         using JsonDocument doc = JsonDocument.Parse(
             """{"input":{"prompt":"test"},"idempotencyKey":"abc"}""");
         Submission Parse() => Submission.Parse(doc.RootElement, null, null, store.Runs, "owner");
-        Run run = store.Runs.Admit("owner", Parse());
+        Run run = store.Admit("owner", Parse());
         store.Sessions.SetDefault("owner", "confirm");
-        Assert.Equal(run.RunId, store.Runs.Admit("owner", Parse()).RunId);
+        Assert.Equal(run.RunId, store.Admit("owner", Parse()).RunId);
         Assert.Throws<ApiError>(() => store.Runs.Get("another", run.RunId));
     }
 
@@ -670,13 +637,13 @@ i++)
         var request = new Submission("echo", "orux-echo-v1", "hello", "key", null, "fp");
         string id;
         using (var original = new SqliteDatabase(path))
-            id = original.Runs.Admit("owner", request).RunId;
+            id = original.Admit("owner", request).RunId;
         using var reopened = new SqliteDatabase(path);
-        Assert.Equal(id, reopened.Runs.Admit("owner", request).RunId);
+        Assert.Equal(id, reopened.Admit("owner", request).RunId);
         Submission changed = request with { Fingerprint = "changed" };
-        ApiError error = Assert.Throws<ApiError>(() => reopened.Runs.Admit("owner", changed));
+        ApiError error = Assert.Throws<ApiError>(() => reopened.Admit("owner", changed));
         Assert.Equal("idempotency_conflict", error.Message);
-        Assert.Equal(id, reopened.Runs.Admit("owner", request).RunId);
+        Assert.Equal(id, reopened.Admit("owner", request).RunId);
     }
 
     /// <summary>Checks earlier admissions survive a full database.</summary>
@@ -696,7 +663,7 @@ admitted++)
             var input = new Submission("echo", "orux-echo-v1", payload, key, null, key);
             try
             {
-                Run run = bounded.Runs.Admit("owner", input);
+                Run run = bounded.Admit("owner", input);
                 first ??= run;
             }
             catch (SqliteException error) when (error.SqliteErrorCode == 13)
@@ -716,7 +683,7 @@ admitted++)
     {
         string path = Path.Combine(dir.FullName, "previous.db");
         using (var prior = new SqliteDatabase(path))
-            prior.Runs.Admit("previous", new("echo", "orux-echo-v1", "hello", "key", null, "key"));
+            prior.Admit("previous", new("echo", "orux-echo-v1", "hello", "key", null, "key"));
 
         var catalog = new Catalog();
         catalog.Access.Configure("local", null);
@@ -739,9 +706,9 @@ admitted++)
             "fingerprint");
         Run initial;
         using (var first = new SqliteDatabase(path))
-            initial = first.Runs.Admit("owner", submitted);
+            initial = first.Admit("owner", submitted);
         using var recovered = new SqliteDatabase(path);
-        Assert.Equal(initial.RunId, recovered.Runs.Admit("owner", submitted).RunId);
+        Assert.Equal(initial.RunId, recovered.Admit("owner", submitted).RunId);
         Assert.Equal(initial.RunId, recovered.Runs.Next()!.Value.Run.RunId);
         Assert.Null(recovered.Runs.Next());
     }
@@ -757,7 +724,7 @@ admitted++)
         Run run;
         using (var first = new SqliteDatabase(path, catalog: firstCatalog))
             run =
-                first.Runs.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
+                first.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
 
         var nextCatalog = new Catalog();
         nextCatalog.AddResource(new("provider", "first", 1, "v1", ""));
@@ -768,7 +735,7 @@ admitted++)
         recovered.Tools.DemandResource(run.RunId, "provider", "first");
         Assert.Throws<InvalidOperationException>(
             () => recovered.Tools.DemandResource(run.RunId, "provider", "second"));
-        Run next = recovered.Runs.Admit(
+        Run next = recovered.Admit(
             "owner",
             new("echo", "orux-echo-v2", "hello", "next", null, "next"));
         recovered.Tools.DemandResource(next.RunId, "provider", "second");
@@ -785,7 +752,7 @@ admitted++)
         Run run;
         using (var first = new SqliteDatabase(path, catalog: firstCatalog))
             run =
-                first.Runs.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
+                first.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
 
         var changedCatalog = new Catalog();
         changedCatalog.AddResource(new("provider", "first", 1, "v2", ""));
@@ -807,7 +774,7 @@ admitted++)
         using var ledger =
             new SqliteDatabase(Path.Combine(dir.FullName, "grants.db"), catalog: catalog);
         Run run =
-            ledger.Runs.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
+            ledger.Admit("owner", new("echo", "orux-echo-v2", "hello", "key", null, "key"));
 
         catalog.Access.Configure("owner", new HashSet<string> { "provider/second" });
         Assert.Throws<InvalidOperationException>(
@@ -827,7 +794,7 @@ admitted++)
         Run run;
         using (var original = new SqliteDatabase(path, catalog: originalCatalog))
             run =
-                original.Runs.Admit(
+                original.Admit(
                     "owner",
                     new("echo", "orux-echo-v2", "hello", "key", null, "key"));
 
@@ -849,7 +816,7 @@ admitted++)
         Run run;
         using (var original = new SqliteDatabase(path, catalog: originalCatalog))
             run =
-                original.Runs.Admit(
+                original.Admit(
                     "owner",
                     new("echo", "orux-echo-v2", "hello", "key", null, "key"));
         using (var db = new SqliteConnection("Data Source=" + path))
@@ -880,6 +847,8 @@ admitted++)
     [InlineData(8)]
     [InlineData(9)]
     [InlineData(10)]
+    [InlineData(11)]
+    [InlineData(12)]
     public void ObsoleteDevelopmentDatabaseRequiresExplicitReset(int version)
     {
         string path = Path.Combine(dir.FullName, "old.db");
@@ -906,7 +875,7 @@ admitted++)
             new ExecutionLimits(
             Tools: 1));
         Run run =
-            db.Runs.Admit("owner", new Submission("echo", "orux-echo-v1", "x", "key", null, "fp"));
+            db.Admit("owner", new Submission("echo", "orux-echo-v1", "x", "key", null, "fp"));
         db.Runs.Next();
         string call = db.Tools.BeginLocalCall(run.RunId);
         db.Tools.EndLocalCall(run.RunId, call, true);
@@ -977,7 +946,7 @@ admitted++)
     public void TerminalRecordFaultRollsBackCheckpointAndRevision()
     {
         RunSession session = store.Sessions.CreateSession("owner", "echo");
-        Run admitted = store.Runs.Admit(
+        Run admitted = store.Admit(
             "owner",
             new(
             "echo",
@@ -1022,7 +991,7 @@ admitted++)
         store.Runs.Release(run.RunId);
         Assert.Equal(1, store.Sessions.Session("owner", session.SessionId).Revision);
         // Released snapshots are reclaimed. Verify publication through a fresh checkout.
-        store.Runs.Admit(
+        store.Admit(
             "owner",
             new("echo", session.WorkflowVersion!, "hello", "next", session.SessionId, "next"));
         Run next = store.Runs.Next()!.Value.Run;
@@ -1050,7 +1019,7 @@ admitted++)
     public void AgentCheckpointsAreIndependentAndCommitTogether()
     {
         RunSession session = store.Sessions.CreateSession("owner", "echo");
-        store.Runs.Admit(
+        store.Admit(
             "owner",
             new(
             "echo",
@@ -1072,7 +1041,7 @@ admitted++)
             "changed"));
         store.Runs.Observe(run, "completed", JsonSerializer.SerializeToElement("hello"));
         store.Runs.Release(run.RunId);
-        Run next = store.Runs.Admit(
+        Run next = store.Admit(
             "owner",
             new(
             "echo",

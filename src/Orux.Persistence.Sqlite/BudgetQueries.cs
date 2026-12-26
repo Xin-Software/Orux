@@ -6,7 +6,7 @@ internal sealed partial class BudgetQueries(
     SqliteWriteContext writer,
     Catalog Catalog,
     ExecutionLimits Limits,
-    SqliteAccounting accounting)
+    SqliteAccounting accounting) : Orux.Core.Messaging.IObjectiveQueue
 {
 
 }

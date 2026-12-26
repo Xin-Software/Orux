@@ -38,7 +38,7 @@ public sealed class CheckoutTests : IDisposable
     private Run Queue(RunSession s, string workflow = "echo")
     {
         string id = Guid.NewGuid().ToString();
-        return store.Runs.Admit(
+        return store.Admit(
             "o",
             new(workflow, catalog.Version(workflow), "hello", id, s.SessionId, id));
     }

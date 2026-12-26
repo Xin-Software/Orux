@@ -31,7 +31,6 @@ internal sealed class BrainComposition
             writer,
             runtime.Calls,
             runtime.Catalog,
-            runtime.Runs,
             runtime.Tools);
         Guidance = new(
             writer,

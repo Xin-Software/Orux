@@ -82,7 +82,8 @@ internal sealed partial class BudgetQueries
     }
 
     // Persist initial holds before the execution can age in an offline queue.
-    internal void QueueObjective(Run run)
+    /// <inheritdoc />
+    public void QueueObjective(Run run)
     {
         if (!accounting.OpenForNewWork() && NeedsInference(run.WorkflowVersion, []))
             writer.Usage.OperatingHolds.InsertQueueObjective(run.RunId);

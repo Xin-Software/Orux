@@ -13,6 +13,11 @@ def architecture(module, dependency):
         reason = "Use the Orux workflow runtime."
     elif module == "Orux.Core" and name.startswith(("orux.", "elsa", "microsoft.aspnetcore")):
         reason = "Keep Core independent of the workflow runtime, host and adapters."
+    elif module == "Orux.Application" and (
+        name.startswith(("microsoft.aspnetcore", "microsoft.mxc"))
+        or name.startswith("orux.") and name != "orux.core"
+    ):
+        reason = "Application handlers depend only on Core and the dispatch infrastructure."
     elif module == "Orux.Persistence.Sqlite" and (
         name.startswith("elsa") or name.startswith("orux.") and name != "orux.core"
     ):
@@ -25,7 +30,7 @@ def architecture(module, dependency):
         ("microsoft.agents.ai", "microsoft.extensions.ai", "openai", "orux.ai", "azure.ai.openai")
     ):
         reason = "Keep inference SDKs in the AI module and its executable."
-    if module in {"Orux.Core", "Orux.Tools"} and name.startswith(
+    if module in {"Orux.Core", "Orux.Application", "Orux.Tools"} and name.startswith(
         ("dapper", "microsoft.data.sqlite", "sqlitepclraw", "system.data.sqlite", "elsa.persistence",
          "microsoft.entityframeworkcore", "orux.persistence")
     ):

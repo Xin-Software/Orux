@@ -97,7 +97,7 @@ public sealed class StimulusTests : IDisposable
         Assess(store, "b", "test");
         Query("UPDATE brain_inbox SET state='handled'");
         string run =
-            store.Runs.Admit("local", new("echo", "orux-echo-v1", "hi", "k", null, "k")).RunId;
+            store.Admit("local", new("echo", "orux-echo-v1", "hi", "k", null, "k")).RunId;
         Query(
             """
             UPDATE discovery_items SET state='running',attempts=1,run=$value WHERE origin='b'
@@ -159,7 +159,7 @@ i++)
             });
         BrainReceipt task = Start("task");
         string run =
-            store.Runs.Admit("local", new("echo", "orux-echo-v1", "hi", "k", null, "k")).RunId;
+            store.Admit("local", new("echo", "orux-echo-v1", "hi", "k", null, "k")).RunId;
         Query(
             """
             INSERT INTO brain_origins(run,event) VALUES($value,'task');

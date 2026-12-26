@@ -16,7 +16,7 @@ public sealed class ExecutionAccountingTests : IDisposable
     private static string Admit(SqliteDatabase store)
     {
         Run run =
-            store.Runs.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "key"));
+            store.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "key"));
         store.Runs.Next();
         return run.RunId;
     }
@@ -26,7 +26,7 @@ public sealed class ExecutionAccountingTests : IDisposable
     {
         using var store = new SqliteDatabase(Path);
         string run = Admit(store);
-        string child = store.Runs.Admit(
+        string child = store.Admit(
             "owner",
             new("echo", "orux-echo-v1", "other", "next", null, "next")).RunId;
         using var db = new SqliteConnection($"Data Source={Path};Pooling=False");

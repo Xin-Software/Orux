@@ -1,3 +1,5 @@
+using Orux.Application;
+using Orux.Application.RunCommands;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Data.Sqlite;
@@ -712,17 +714,21 @@ internal static class ExecutionRoutes
 {
     internal static Run Submit(
         HttpContext context,
+        ICommandBus commands,
         IRunAdmission store,
         JsonElement request,
         string? fallback,
         string? key = null)
     {
         Submission submission = GrantAccess.SubmissionFor(context, request, key, fallback, store);
-        return store.Admit(Protocol.Owner, submission);
+        return commands.Send<AdmitRun, Run>(
+            new(Protocol.Owner, submission),
+            context.RequestAborted).Value;
     }
 
-    internal static void DispatchBrain(BrainDispatch brain, IRunAdmission runs) =>
-        brain.AdvanceBrain(input => runs.Admit(Protocol.Owner, input));
+    internal static void DispatchBrain(BrainDispatch brain, ICommandBus commands) =>
+        brain.AdvanceBrain(
+            input => _ = commands.Send<AdmitRun, Run>(new(Protocol.Owner, input)).Value);
 
     internal static void MapRecords(WebApplication app)
     {
@@ -770,13 +776,14 @@ internal static class ExecutionRoutes
             (string id, IRunAdmission db) => db.Get(Protocol.Owner, id));
         app.MapPost(
             "/v1/runs",
-            async (HttpContext ctx, IRunAdmission db) =>
+            async (HttpContext ctx, ICommandBus commands, IRunAdmission db) =>
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
                     cancellationToken: ctx.RequestAborted);
                 Run run = Submit(
                     ctx,
+                    commands,
                     db,
                     body.RootElement,
                     fallback,
@@ -816,14 +823,14 @@ internal static class ExecutionRoutes
 
 file sealed class BrainWorker(
     BrainDispatch brain,
-    IRunAdmission runs,
+    ICommandBus commands,
     ILogger<BrainWorker> log) : IExecutionMaintenance
 {
     public Task PollAsync(CancellationToken cancellationToken)
     {
         try
         {
-            ExecutionRoutes.DispatchBrain(brain, runs);
+            ExecutionRoutes.DispatchBrain(brain, commands);
         }
         catch (Exception error)
         {

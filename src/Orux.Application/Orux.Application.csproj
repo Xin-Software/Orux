@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Orux.Core/Orux.Core.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <InternalsVisibleTo Include="Orux.Hosting" />
+    <InternalsVisibleTo Include="Orux.Tests" />
+  </ItemGroup>
+</Project>

@@ -3,6 +3,7 @@
     <OutputType>Library</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Orux.Application/Orux.Application.csproj" />
     <InternalsVisibleTo Include="Orux.Tests" />
     <ProjectReference Include="../Orux.Persistence.Sqlite/Orux.Persistence.Sqlite.csproj" />
     <ProjectReference Include="../Orux.Tools/Orux.Tools.csproj" />

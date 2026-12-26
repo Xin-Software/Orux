@@ -10,6 +10,7 @@ class ArchitectureTests(unittest.TestCase):
     def test_supported_edges(self):
         for module, dependency in [
             ("Orux.Core", "System.Text.Json"),
+            ("Orux.Application", "Orux.Core"),
             ("Orux.Tools", "Orux.Core"),
             ("Orux.AI", "Orux.Hosting"),
             ("Orux.AI", "Microsoft.Extensions.AI"),
@@ -21,6 +22,8 @@ class ArchitectureTests(unittest.TestCase):
     def test_forbidden_edges(self):
         for module, dependency in [
             ("Orux.Core", "Orux.Hosting"),
+            ("Orux.Application", "Orux.Persistence.Sqlite"),
+            ("Orux.Application", "Microsoft.Data.Sqlite"),
             ("Orux.Core", "Microsoft.Mxc.Sdk"),
             ("Orux.AI", "Elsa.Workflows"),
             ("Orux.Tools", "Orux.Elsa"),

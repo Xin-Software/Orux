@@ -1,3 +1,4 @@
+using Orux.Application;
 using System.Net.WebSockets;
 using System.Text.Json;
 using Orux.Core;
@@ -273,6 +274,7 @@ public static class Protocol
 
     internal static object SubmitOrSelect(
         HttpContext ctx,
+        ICommandBus commands,
         IRunAdmission db,
         JsonElement request,
         string? fallback)
@@ -283,7 +285,7 @@ public static class Protocol
             && !request.TryGetProperty("workflow", out _);
         try
         {
-            return ExecutionRoutes.Submit(ctx, db, request, fallback);
+            return ExecutionRoutes.Submit(ctx, commands, db, request, fallback);
         }
         catch (ApiError error) when (GrantAccess.Id(ctx) == null
             && (error.Message == "workflow_required"
@@ -294,17 +296,23 @@ public static class Protocol
     }
 
     /// <summary>Processes requests and subscriptions over a native WebSocket.</summary>
-    public static Task Socket(HttpContext ctx, SqliteDatabase db, string? fallback) =>
-        new SocketEndpoint(
+    public static async Task Socket(HttpContext ctx, SqliteDatabase db, string? fallback)
+    {
+        using ServiceProvider services = new ServiceCollection().AddSingleton(db)
+            .AddOruxApplication().BuildServiceProvider();
+        await new SocketEndpoint(
+            services.GetRequiredService<ICommandBus>(),
             db.Catalog,
             db.Access,
             db.Records,
             db.Runs,
             db.Sessions,
             db.Learning.Publications).Open(ctx, fallback);
+    }
 }
 
 internal sealed class SocketEndpoint(
+    ICommandBus commands,
     Catalog catalog,
     GrantCommands access,
     ExecutionQueries records,
@@ -392,7 +400,7 @@ internal sealed class SocketEndpoint(
         switch (method)
         {
             case "run/submit":
-                return SubmitOrSelect(ctx, Runs, p, fallback);
+                return SubmitOrSelect(ctx, commands, Runs, p, fallback);
             case "run/list":
                 return Runs.List(Owner);
             case "run/get":

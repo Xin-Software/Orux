@@ -37,7 +37,7 @@ public sealed class InvocationTests : IDisposable
             Path.Combine(directory.FullName, "orux.db"),
             new ExecutionLimits(Calls: 2, CumulativeInput: 65536),
             catalog: catalog);
-        store.Runs.Admit("owner", new("echo", "orux-echo-v2", "root", "root", null, "root"));
+        store.Admit("owner", new("echo", "orux-echo-v2", "root", "root", null, "root"));
         parent = store.Runs.Next()!.Value.Run;
     }
 
@@ -62,7 +62,7 @@ public sealed class InvocationTests : IDisposable
         using var ledger = new SqliteDatabase(
             Path.Combine(directory.FullName, "providers.db"),
             catalog: catalog);
-        ledger.Runs.Admit("owner", new("echo", "orux-echo-v2", "root", "root", null, "root"));
+        ledger.Admit("owner", new("echo", "orux-echo-v2", "root", "root", null, "root"));
         Run root = ledger.Runs.Next()!.Value.Run;
         catalog.AddResource(new("provider", "second", 1, "v1", ""));
 

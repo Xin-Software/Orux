@@ -130,7 +130,7 @@ internal sealed partial class WorkflowCalls
                 if (ExistingCall(parent, visit, bookmark, call, target))
                     continue;
                 CheckCallLimits(parent, writer.BudgetRoot(parent), depth, tools);
-                Run child = Runs.InsertRun(
+                Run child = runStore().InsertRun(
                     owner,
                     new(
                         target.Workflow,
