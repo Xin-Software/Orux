@@ -143,6 +143,8 @@ Extensions built against the earlier inference provider interface must implement
 
 The scheduler stores active visits, slots, arrivals and bookmarks in `execution_checkpoints`. Each write compares the previous revision. A dispatch records execution before invoking activities, then saves suspension or completion. A process failure during execution can leave an uncertain run. Orux never holds the database transaction open across user code or external calls.
 
+Executing and suspended checkpoints retain the full continuation. Terminal writes retain the workflow pin, revision, status, output and race winners. The runtime discards intermediate values, pending visits, bookmarks, join arrivals and settlement state in the same revision-checked write. Independent execution records and receipts remain available. Existing terminal rows keep their original representation until removed by normal retention.
+
 ## Installed configuration and inference bindings
 
 The shell entry point delegates administration to the selected self-contained host. Tomlyn parses versioned server configuration. Compiled modules declare configuration fields, defaults, credential references and validation through `IConfigurableModule`. A module binds its own options from `IConfiguration`. Protected credential values enter only the trusted service configuration and redaction registry.

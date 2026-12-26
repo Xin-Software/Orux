@@ -50,6 +50,13 @@ def exercise(state):
         answer(api,restored)
         result=finish(api,rid)
         assert result["result"]==dict(items=[42,1,0],flag=False,empty=None,text="Count 1; items [42,1,0]"),result
+        with sqlite3.connect(state/"orux.db") as db:
+            revision,body=db.execute("SELECT revision,body FROM execution_checkpoints WHERE run=?",(rid,)).fetchone()
+            terminal=json.loads(body)
+            assert terminal["revision"]==revision>snapshot["revision"]
+            assert terminal["definitionVersionId"]==snapshot["definitionVersionId"]
+            assert terminal["output"]["result"]==result["result"]
+            assert not any(terminal[key] for key in ("slots","shared","bookmarks","visits","arrivals"))
         source_schema={"type":"object","properties":{"value":{"type":["string","null"]}},"additionalProperties":False}
         for mode in ("optional", "coalesce"):
             output_schema={"type":"array","items":{"type":["string","null"]}} if mode=="optional" else {"type":"string"}

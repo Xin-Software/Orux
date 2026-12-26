@@ -26,6 +26,38 @@ public sealed class NativeMemoryInvestigationTests
         Assert.DoesNotContain("Operational", descriptor.OutputSchema.Value.GetRawText());
     }
 
+    /// <summary>Only a settled workflow can discard its working memory.</summary>
+    [Fact]
+    public void TerminalCheckpointPreservesOutcomeAndRaceEvidence()
+    {
+        var state = new WorkflowState("pin") { Revision = 7 };
+        state.Slots["temporary"] = new MemoryBlock();
+        state.Shared["temporary"] = JsonSerializer.SerializeToElement(123);
+        state.Arrivals["join"] = ["left"];
+        state.Properties["Orux:Race:race"] = JsonSerializer.SerializeToElement("winner");
+        state.Properties["Orux:Settlement:wait"] = JsonSerializer.SerializeToElement("leader");
+        state.Output["operation"] = "terminal";
+        Assert.Same(state, state.Checkpoint());
+        state.SubStatus = WorkflowSubStatus.Suspended;
+        Assert.Same(state, state.Checkpoint());
+        state.SubStatus = WorkflowSubStatus.Finished;
+        string json = JsonSerializer.Serialize(state.Checkpoint(), WorkflowDesign.Json);
+        WorkflowState restored = JsonSerializer.Deserialize<WorkflowState>(
+            json,
+            WorkflowDesign.Json
+        )!;
+        Assert.Equal("pin", restored.DefinitionVersionId);
+        Assert.Equal(7, restored.Revision);
+        Assert.Equal(state.SubStatus, restored.SubStatus);
+        Assert.Equal("terminal", restored.Output["operation"].ToString());
+        Assert.Equal("winner", restored.Properties["Orux:Race:race"].GetString());
+        Assert.Single(restored.Properties);
+        Assert.Empty(restored.Slots);
+        Assert.Empty(restored.Arrivals);
+        Assert.Empty(restored.Shared);
+        Assert.Single(state.Slots);
+    }
+
     /// <summary>Checks that restoration preserves distinct operational cases.</summary>
     [Fact]
     public void RoundTripCheckpoint()

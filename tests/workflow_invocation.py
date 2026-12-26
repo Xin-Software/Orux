@@ -291,6 +291,10 @@ def exercise(directory, kind, *, crash=False, typed=False):
         finish(api, other, "cancelled")
         (descendant,) = records(api,other,"children")
         finish(api, descendant["child"], "cancelled")
+        with sqlite3.connect(state_directory(directory) / "orux.db") as db:
+            body, = db.execute("SELECT body FROM execution_checkpoints WHERE run=?", (other,)).fetchone()
+            cancelled = json.loads(body)
+            assert not any(cancelled[key] for key in ("slots","shared","visits","bookmarks","arrivals"))
         if kind == "Call workflow" or typed:
             revoked = api(
                 "run/submit",

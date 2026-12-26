@@ -16,7 +16,7 @@ public sealed partial class Execution
         WorkflowState? previous = LoadState(run);
         if (run.State == "cancelling")
         {
-            store.Observe(run, store.CancellationOutcome(run.RunId));
+            ObserveCancellation(run, previous);
             return;
         }
         if (!store.PolicyCurrent(run) || previous == null && UnsafeToStart(run))
@@ -38,6 +38,18 @@ public sealed partial class Execution
             ObserveTerminal(run, state);
             return;
         }
+    }
+
+    private void ObserveCancellation(Run run, WorkflowState? state)
+    {
+        string outcome = store.CancellationOutcome(run.RunId);
+        if (state != null && outcome is "cancelled" or "failed")
+        {
+            state.SubStatus = outcome == "cancelled"
+                ? WorkflowSubStatus.Cancelled : WorkflowSubStatus.Faulted;
+            Save(run, state);
+        }
+        store.Observe(run, outcome);
     }
 
     private void ObserveTerminal(Run run, WorkflowState state)
@@ -119,7 +131,7 @@ public sealed partial class Execution
         checkpoints.Save(
             run.RunId,
             expected,
-            JsonSerializer.Serialize(state, WorkflowDesign.Json)
+            JsonSerializer.Serialize(state.Checkpoint(), WorkflowDesign.Json)
         );
     }
 

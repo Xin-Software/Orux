@@ -18,6 +18,22 @@ internal sealed class WorkflowState(string definitionVersionId)
     public List<Bookmark> Bookmarks { get; init; } = [];
     public List<Visit> Visits { get; set; } = [];
     public Dictionary<string, HashSet<string>> Arrivals { get; init; } = [];
+
+    // Recovery needs the pinned outcome. Only a live execution can read working memory.
+    internal WorkflowState Checkpoint()
+    {
+        if (SubStatus is WorkflowSubStatus.Executing or WorkflowSubStatus.Suspended)
+            return this;
+        return new WorkflowState(DefinitionVersionId)
+        {
+            Revision = Revision,
+            SubStatus = SubStatus,
+            Output = Output,
+            Properties = Properties
+                .Where(pair => pair.Key.StartsWith("Orux:Race:", StringComparison.Ordinal))
+                .ToDictionary()
+        };
+    }
 }
 
 internal sealed class WorkflowExecutionContext
