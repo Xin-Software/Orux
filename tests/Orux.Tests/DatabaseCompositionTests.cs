@@ -28,7 +28,7 @@ public sealed class DatabaseCompositionTests
         var input = new Submission("echo", "orux-echo-v1", "hello", "key", null, "fingerprint");
         Run run = database.Admission.Admit("owner", input);
         Assert.Equal(run.RunId, database.Admission.Admit("owner", input).RunId);
-        var claim = database.Dispatch.Next();
+        (Run Run, string Prompt)? claim = database.Dispatch.Next();
         Assert.NotNull(claim);
         Assert.Equal(run.RunId, claim.Value.Run.RunId);
         Assert.Equal("running", database.Admission.Get("owner", run.RunId).State);
