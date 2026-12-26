@@ -306,7 +306,7 @@ internal sealed partial class RecordOperations
             "compare" => Encode(store.RelatedExperiences(item, request)),
             "forecast" => DecisionContracts.Evidence(store.ActivationView(item), true),
             "predict" => Encode(
-                store.Predict(item.RunId!, JsonSerializer.SerializeToElement(request))),
+                store.Predict(new(item.RunId!), new(JsonSerializer.SerializeToElement(request)))),
             _ => LearningTool(run, item, method, request),
         };
 

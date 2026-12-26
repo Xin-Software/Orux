@@ -170,12 +170,9 @@ internal sealed partial class DocumentRequests(RunStore db, DocumentEmbeddings e
         string query = Query(request.Query);
         float[]? vector = request.Semantic && owner == Protocol.Owner
             ? await embeddings.Embed(query, cancellation) : null;
-        return db.SearchDocuments(
-            new(owner, request.Personal, request.Name),
-            query,
-            embeddings.Model,
-            vector,
-            request.Follow,
+        return db.Records.Find(
+            owner,
+            new(query, request.Personal, request.Name, embeddings.Model, vector, request.Follow),
             cancellation);
     }
 }

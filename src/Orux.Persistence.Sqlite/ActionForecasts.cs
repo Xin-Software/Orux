@@ -5,10 +5,12 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-    internal object Predict(string runId, JsonElement data)
+    internal object Predict(ActivityCaller caller, PredictAction command)
     {
+        string runId = caller.Run;
+        JsonElement data = command.Proposal;
         if (data.TryGetProperty("target", out _))
-            return Forecast(runId, null, data);
+            return Forecast(runId, null, command);
         Dictionary<string, JsonElement> proposal =
             JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(data)
             ?? throw new ApiError(422, "invalid_prediction");
@@ -18,9 +20,10 @@ public sealed partial class RunStore
 
     // The bridge replies only after this transaction commits. The shell can then
     // proceed to the predicted effect, or stop when registration fails.
-    private object Forecast(string run, string? call, JsonElement data) => writer.Write(
+    private object Forecast(string run, string? call, PredictAction command) => writer.Write(
         () =>
         {
+            JsonElement data = command.Proposal;
             BrainReceipt source = Activation(run).Item;
             if (!IsOperatorEvent(source.EventId))
                 throw Denied();

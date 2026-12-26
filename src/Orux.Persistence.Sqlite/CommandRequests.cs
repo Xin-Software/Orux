@@ -20,23 +20,22 @@ public sealed partial class RunStore : ICommandRequests
                 || writer.Dispatch.LocalCalls.ReadRequest(run, call, config.Active.SessionId) == null)
                 throw Denied();
             DemandResource(run, "tool", BuiltInTools.Shell);
-            return new ShellHandlers(this, caller, config.Active.Version).Handle(request);
+            var scope = new ShellScope(this, caller, config.Active.Version);
+            return ExecutionRequests.Handle(scope, request);
         }
     }
 
-    private sealed class ShellHandlers(RunStore store, ShellCaller caller, string brain)
+    private sealed class ShellScope(RunStore store, ShellCaller caller, string brain) : IShellScope
     {
-        internal object Handle(IShellRequest request) => request switch
-        {
-            ListWork work => store.TaskStatus(work.Offset, work.Parent, work.Key),
-            ListInteractions list => store.TaskInteractions(list.Offset),
-            ListWorkflows list => store.DiscoverTasks(brain, list.Offset),
-            IShellQuery query => store.Records.Shell(query),
-            PredictAction action => store.Forecast(caller.Run, caller.Call, action.Proposal),
-            DelegateTask task => store.AttemptTask(caller, brain, task),
-            ReportEffect report => store.ObserveEffect(caller, report),
-            _ => throw Denied(),
-        };
+        public IRecordReader Reader => store;
+        public object Work(ListWork query) =>
+            store.TaskStatus(query.Offset, query.Parent, query.Key);
+        public object Interactions(ListInteractions query) => store.TaskInteractions(query.Offset);
+        public object Workflows(ListWorkflows query) => store.DiscoverTasks(brain, query.Offset);
+        public object Delegate(DelegateTask command) => store.AttemptTask(caller, brain, command);
+        public object Observe(ReportEffect command) => store.ObserveEffect(caller, command);
+        public object Predict(PredictAction command) =>
+            store.Forecast(caller.Run, caller.Call, command);
     }
 
     // Only independent work descended from an operator activation is visible.

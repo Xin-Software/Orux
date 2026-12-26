@@ -4,10 +4,6 @@ using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed record DocumentMatches(
-    IReadOnlyList<StoredDocument> Items,
-    bool SemanticComplete);
-
 internal sealed record DocumentFilter(string Owner, bool Personal, string? Name = null);
 
 public sealed partial class RunStore

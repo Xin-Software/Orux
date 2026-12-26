@@ -406,15 +406,15 @@ i++)
                 procedure = new { id = doc.Id, revision = doc.Revision },
             });
         JsonElement first = Forecast("build");
-        ApiError unseen = Assert.Throws<ApiError>(() => store.Predict(job.RunId!, first));
+        ApiError unseen = Assert.Throws<ApiError>(() => store.Predict(new(job.RunId!), new(first)));
         Assert.Equal("procedure_unavailable", unseen.Message);
         Assert.Empty(store.Promises("build"));
         Assert.Single(store.Reminders(job, "compile", 4096));
-        JsonElement receipt = JsonSerializer.SerializeToElement(store.Predict(job.RunId!, first));
+        JsonElement receipt = JsonSerializer.SerializeToElement(store.Predict(new(job.RunId!), new(first)));
         Assert.Equal("Local settings succeed", receipt.GetProperty("prediction").GetString());
         Save(store, author, Procedure("Changed") with { Id = doc.Id, ExpectedRevision = 1 });
         JsonElement stale = Forecast("retry");
-        Assert.Throws<ApiError>(() => store.Predict(job.RunId!, stale));
+        Assert.Throws<ApiError>(() => store.Predict(new(job.RunId!), new(stale)));
         Assert.Empty(store.Promises("retry"));
         object promise = Assert.Single(store.Promises("build"));
         JsonElement saved = JsonSerializer.SerializeToElement(promise);
@@ -456,12 +456,12 @@ i++)
                 """;
             command.Parameters.AddWithValue("$run", run);
             command.ExecuteNonQuery();
-            object receipt = store.Predict(run, Plan("make fast"));
+            object receipt = store.Predict(new(run), new(Plan("make fast")));
             Assert.Contains("Use the fast build", JsonSerializer.Serialize(receipt));
             Assert.Contains("Finish within a minute", JsonSerializer.Serialize(receipt));
             call = store.BeginCommand(run, actual);
-            store.Predict(run, Plan("make fast"));
-            Assert.Throws<ApiError>(() => store.Predict(run, Plan("make slow")));
+            store.Predict(new(run), new(Plan("make fast")));
+            Assert.Throws<ApiError>(() => store.Predict(new(run), new(Plan("make slow"))));
             store.BeginCommand(run, "other");
         }
         using RunStore next = new(Path);

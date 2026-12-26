@@ -25,6 +25,7 @@ internal sealed record FindMemories(string Text, string? Run, long Offset);
 
 internal interface IRecordReader
 {
+    DocumentMatches Find(string owner, FindDocuments query, CancellationToken token);
     StoredDocument Document(string owner, GetDocument query);
     object[] Promises(ListPromises query, int limit);
     MemoryPage Memories(string owner, FindMemories query, int limit);
@@ -34,6 +35,9 @@ internal interface IRecordReader
 // Shell handlers run inside the live call guard. Materialize results before releasing it.
 internal sealed class RecordQueries(IRecordReader reader)
 {
+    internal DocumentMatches Find(string owner, FindDocuments query, CancellationToken token) =>
+        reader.Find(owner, query, token);
+
     internal StoredDocument Read(OperatorCaller caller, GetDocument query) =>
         reader.Document(caller.Owner, query);
 

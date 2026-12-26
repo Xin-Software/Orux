@@ -18,6 +18,17 @@ public sealed partial class RunStore : IRecordReader
         }
     }
 
+    DocumentMatches IRecordReader.Find(
+        string owner,
+        FindDocuments query,
+        CancellationToken token) => SearchDocuments(
+            new(owner, query.Personal, query.Name),
+            query.Text,
+            query.Model,
+            query.Vector,
+            query.Follow,
+            token);
+
     StoredDocument IRecordReader.Document(string owner, GetDocument query) =>
         ReadDocument(owner, query.Id, query.Revision);
 
