@@ -1,22 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class TaskUpdatesMap(SqliteWriteContext db)
+internal sealed class SqliteTaskUpdatesMap(SqliteWriteContext db) : TaskUpdatesMap
 {
-    internal sealed class TaskSamplesRow
-    {
-        internal long Seq { get; init; }
-        internal long Created { get; init; }
-        internal string Record { get; init; } = null!;
-    }
 
-    internal sealed class TaskObjectiveTaskSamplesRow
-    {
-        internal string Task { get; init; } = null!;
-        internal string Objective { get; init; } = null!;
-        internal string State { get; init; } = null!;
-    }
-
-    internal object? ReadTrackTask(string task) =>
+    internal override object? ReadTrackTask(string task) =>
         db.Scalar(
             """
             SELECT json_extract(record,'$.objective') FROM task_updates
@@ -24,7 +11,7 @@ internal sealed class TaskUpdatesMap(SqliteWriteContext db)
             """,
             new { task });
 
-    internal List<TaskSamplesRow> TaskSamples(string tId) =>
+    internal override List<TaskSamplesRow> TaskSamples(string tId) =>
         db.Query<TaskSamplesRow>(
             """
             WITH estimates AS (
@@ -39,7 +26,7 @@ internal sealed class TaskUpdatesMap(SqliteWriteContext db)
             """,
             new { tId });
 
-    internal List<TaskObjectiveTaskSamplesRow> TaskSamplesTask(
+    internal override List<TaskObjectiveTaskSamplesRow> TaskSamplesTask(
         string? task,
         string query) =>
         db.Query<TaskObjectiveTaskSamplesRow>(
@@ -55,7 +42,11 @@ internal sealed class TaskUpdatesMap(SqliteWriteContext db)
             """,
             new { task, query });
 
-    internal int InsertTrackTask(string task, string eventArg, string? run, string record) =>
+    internal override int InsertTrackTask(
+        string task,
+        string eventArg,
+        string? run,
+        string record) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO task_updates(task,event,run,record,created)

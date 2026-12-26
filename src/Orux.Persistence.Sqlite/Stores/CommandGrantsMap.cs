@@ -1,8 +1,8 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class CommandGrantsMap(SqliteWriteContext db)
+internal sealed class SqliteCommandGrantsMap(SqliteWriteContext db) : CommandGrantsMap
 {
-    internal int InsertBindCommand(
+    internal override int InsertBindCommand(
         string grantId,
         string workflow,
         string environment,

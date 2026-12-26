@@ -1,0 +1,35 @@
+using static Orux.Application.Ledger.PersonalLearning;
+using Orux.Core;
+
+namespace Orux.Application.MemoryQueries;
+
+internal sealed record PendingDiscoveriesQuery(BrainReceipt Item)
+    : IQuery<object>;
+
+internal sealed class PendingDiscoveriesHandler(
+    ActivationReader activationReader,
+    DocumentTables documentTables,
+    LedgerStorage writer)
+    : IQueryHandler<PendingDiscoveriesQuery, object>
+{
+    /// <inheritdoc />
+    public Result<object> Handle(PendingDiscoveriesQuery message, CancellationToken cancellation)
+    {
+        BrainReceipt item = message.Item;
+        lock (writer.Sync)
+        {
+            (_, BrainSettings settings, bool external) = activationReader.Read(
+                new ActivationQuery(item.RunId!));
+            if (external)
+                throw new ApiError(403, "forbidden");
+            return Result<object>.Success(documentTables.Documents.PendingDiscoveries(
+                       FindingType,
+                       Math.Min(4, settings.RecallLimit)).Select(r => new
+                       {
+                           id = r.Id,
+                           revision = r.Revision,
+                           scope = r.Content,
+                       }).ToList());
+        }
+    }
+}

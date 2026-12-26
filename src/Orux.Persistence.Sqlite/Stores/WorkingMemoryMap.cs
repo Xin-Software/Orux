@@ -1,35 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class WorkingMemoryMap(SqliteWriteContext db)
+internal sealed class SqliteWorkingMemoryMap(SqliteWriteContext db) : WorkingMemoryMap
 {
-    internal sealed class ContextHistoryRow
-    {
-        internal string Objective { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal string Level { get; init; } = null!;
-        internal string Cue { get; init; } = null!;
-    }
 
-    internal sealed class FindSubjectsRow
-    {
-        internal string Id { get; init; } = null!;
-        internal string Objective { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal string Cue { get; init; } = null!;
-    }
-
-    internal sealed class OlderSubjectsRow
-    {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal string Level { get; init; } = null!;
-        internal long Visits { get; init; }
-        internal string LastUse { get; init; } = null!;
-        internal long Pending { get; init; }
-        internal bool HasObligations { get; init; }
-    }
-
-    internal List<ContextHistoryRow> ContextHistory(string id, bool archive) =>
+    internal override List<ContextHistoryRow> ContextHistory(string id, bool archive) =>
         db.Query<ContextHistoryRow>(
             """
             SELECT objective,revision,level,cue FROM working_memory
@@ -37,7 +11,7 @@ internal sealed class WorkingMemoryMap(SqliteWriteContext db)
             """,
             new { id, archive });
 
-    internal List<FindSubjectsRow> FindSubjects(string query, long offset) =>
+    internal override List<FindSubjectsRow> FindSubjects(string query, long offset) =>
         db.Query<FindSubjectsRow>(
             """
             SELECT id,objective,revision, substr(cue,1,128) AS Cue FROM working_memory WHERE
@@ -48,13 +22,13 @@ internal sealed class WorkingMemoryMap(SqliteWriteContext db)
             """,
             new { query, offset });
 
-    internal object? GetLevelById(string id) =>
+    internal override object? GetLevelById(string id) =>
         db.Scalar("SELECT level FROM working_memory WHERE id=@id", new { id });
 
-    internal object? GetRevisionById(string id) =>
+    internal override object? GetRevisionById(string id) =>
         db.Scalar("SELECT revision FROM working_memory WHERE id=@id", new { id });
 
-    internal List<OlderSubjectsRow> OlderSubjects(
+    internal override List<OlderSubjectsRow> OlderSubjects(
         string? previous,
         int recentSubjects) =>
         db.Query<OlderSubjectsRow>(
@@ -72,10 +46,10 @@ internal sealed class WorkingMemoryMap(SqliteWriteContext db)
             """,
             new { previous, recentSubjects });
 
-    internal object? ReadAttention(string id) =>
+    internal override object? ReadAttention(string id) =>
         db.Scalar("SELECT cue FROM working_memory WHERE id=@id AND level!='retired'", new { id });
 
-    internal object? ReadEmergencyCue(string id) =>
+    internal override object? ReadEmergencyCue(string id) =>
         db.Scalar(
             """
             SELECT cue FROM working_memory WHERE id=@id AND EXISTS(
@@ -83,7 +57,7 @@ internal sealed class WorkingMemoryMap(SqliteWriteContext db)
             """,
             new { id });
 
-    internal long? ReadOverCapacity(long contexts, long detailBytes) =>
+    internal override long? ReadOverCapacity(long contexts, long detailBytes) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM (SELECT count(*) AS n,sum(size) AS bytes FROM focus_usage
@@ -91,10 +65,10 @@ internal sealed class WorkingMemoryMap(SqliteWriteContext db)
             """,
             new { contexts, detailBytes });
 
-    internal object? ReadSubjectCount() =>
+    internal override object? ReadSubjectCount() =>
         db.Scalar("SELECT count(*) FROM working_memory WHERE level!='retired'");
 
-    internal long? ReadVerifyReplacement(string id, long expected) =>
+    internal override long? ReadVerifyReplacement(string id, long expected) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM working_memory WHERE id=@id AND revision=@expected AND
@@ -102,7 +76,7 @@ internal sealed class WorkingMemoryMap(SqliteWriteContext db)
             """,
             new { id, expected });
 
-    internal int InsertEnsureSubject(string id, string objective, string lastUse) =>
+    internal override int InsertEnsureSubject(string id, string objective, string lastUse) =>
         db.Execute(
             """
             INSERT INTO working_memory(id, objective, revision, level, visits, last_use,
@@ -112,7 +86,7 @@ internal sealed class WorkingMemoryMap(SqliteWriteContext db)
             """,
             new { id, objective, lastUse });
 
-    internal int UpdateStoreRepresentation(string id, string level, string summary) =>
+    internal override int UpdateStoreRepresentation(string id, string level, string summary) =>
         db.Execute(
             """
             UPDATE working_memory SET level=@level,cue=@summary,revision=revision+1 WHERE id=@id

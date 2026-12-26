@@ -1,18 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class MemoryTermsMap(SqliteWriteContext db)
+internal sealed class SqliteMemoryTermsMap(SqliteWriteContext db) : MemoryTermsMap
 {
-    internal sealed class AssociatedRow
-    {
-        internal string? Expectation { get; init; }
-        internal string? ReconsiderWhen { get; init; }
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal string Title { get; init; } = null!;
-        internal string Content { get; init; } = null!;
-    }
 
-    internal List<AssociatedRow> Associated(
+    internal override List<AssociatedRow> Associated(
         string terms,
         string phrase,
         string profile,
@@ -42,10 +33,10 @@ internal sealed class MemoryTermsMap(SqliteWriteContext db)
             """,
             new { terms, phrase, profile, procedureMemory, run });
 
-    internal long? ReadReminders() =>
+    internal override long? ReadReminders() =>
         db.Scalar<long?>("SELECT 1 FROM memory_terms LIMIT 1");
 
-    internal int InsertIndexAssociations(string word, string phrase, string documentId) =>
+    internal override int InsertIndexAssociations(string word, string phrase, string documentId) =>
         db.Execute(
             """
             INSERT INTO memory_terms(word, phrase, id) VALUES(@word,@phrase,@documentId)

@@ -1,8 +1,8 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class WorkspaceUsageMap(SqliteWriteContext db)
+internal sealed class SqliteWorkspaceUsageMap(SqliteWriteContext db) : WorkspaceUsageMap
 {
-    internal int InsertReserveWorkspaceWrite(string workspace) =>
+    internal override int InsertReserveWorkspaceWrite(string workspace) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO workspace_usage(workspace, files, bytes) VALUES(@workspace,0,
@@ -10,7 +10,7 @@ internal sealed class WorkspaceUsageMap(SqliteWriteContext db)
             """,
             new { workspace });
 
-    internal int UpdateReserveWorkspaceWrite(string workspace, int bytes) =>
+    internal override int UpdateReserveWorkspaceWrite(string workspace, int bytes) =>
         db.Execute(
             """
             UPDATE workspace_usage SET files=files+1,bytes=bytes+@bytes WHERE

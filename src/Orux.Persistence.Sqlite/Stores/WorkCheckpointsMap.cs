@@ -1,15 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class WorkCheckpointsMap(SqliteWriteContext db)
+internal sealed class SqliteWorkCheckpointsMap(SqliteWriteContext db) : WorkCheckpointsMap
 {
-    internal sealed class CurrentCheckpointRow
-    {
-        internal string Event { get; init; } = null!;
-        internal string Body { get; init; } = null!;
-        internal long Position { get; init; }
-    }
 
-    internal List<CurrentCheckpointRow> CurrentCheckpoint(
+    internal override List<CurrentCheckpointRow> CurrentCheckpoint(
         string conversationId,
         string? route) =>
         db.Query<CurrentCheckpointRow>(
@@ -27,7 +21,7 @@ internal sealed class WorkCheckpointsMap(SqliteWriteContext db)
             """,
             new { conversationId, route });
 
-    internal int InsertSaveCheckpoint(string eventId) =>
+    internal override int InsertSaveCheckpoint(string eventId) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO work_checkpoints(seq, thread, route, body) SELECT d.seq,

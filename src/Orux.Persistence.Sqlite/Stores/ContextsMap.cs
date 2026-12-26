@@ -1,34 +1,34 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class ContextsMap(SqliteWriteContext db)
+internal sealed class SqliteContextsMap(SqliteWriteContext db) : ContextsMap
 {
-    internal object? GetErrorById(string run) =>
+    internal override object? GetErrorById(string run) =>
         db.Scalar("SELECT error FROM contexts WHERE id=@run", new { run });
 
-    internal object? GetParentById(string source) =>
+    internal override object? GetParentById(string source) =>
         db.Scalar("SELECT parent FROM contexts WHERE id=@source", new { source });
 
-    internal long? HasId(string run) =>
+    internal override long? HasId(string run) =>
         db.Scalar<long?>("SELECT 1 FROM contexts WHERE id=@run", new { run });
 
-    internal long? ReadStageCheckpoint(string run) =>
+    internal override long? ReadStageCheckpoint(string run) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM contexts JOIN runs USING(id) WHERE id=@run AND state='running'
             """,
             new { run });
 
-    internal int InsertAcquireContext(string id) =>
+    internal override int InsertAcquireContext(string id) =>
         db.Execute("INSERT OR IGNORE INTO contexts(id) VALUES(@id)", new { id });
 
-    internal int InsertDerive(string id, string parent) =>
+    internal override int InsertDerive(string id, string parent) =>
         db.Execute(
             "INSERT OR IGNORE INTO contexts(id,parent) VALUES(@id,@parent)",
             new { id, parent });
 
-    internal int UpdateDeclare(string run, string? error) =>
+    internal override int UpdateDeclare(string run, string? error) =>
         db.Execute("UPDATE contexts SET error=@error WHERE id=@run", new { run, error });
 
-    internal int UpdateDerive(string id) =>
+    internal override int UpdateDerive(string id) =>
         db.Execute("UPDATE contexts SET period=period+1,error=NULL WHERE id=@id", new { id });
 }

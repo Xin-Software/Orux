@@ -178,7 +178,7 @@ public sealed partial class Delegation : IDisposable
 
     internal async Task StartAsync(
         EventIngressStore events,
-        SqliteToolOperations tools,
+        LedgerToolOperations tools,
         string run,
         string prompt,
         CancellationToken ct)
@@ -318,7 +318,7 @@ public sealed class StartDelegation : ModuleActivity<string, string>
     {
         await context.GetRequiredService<Delegation>().StartAsync(
             context.GetRequiredService<EventIngressStore>(),
-            context.GetRequiredService<SqliteToolOperations>(),
+            context.GetRequiredService<LedgerToolOperations>(),
             context.ExecutionRunId(),
             input,
             OperationTokens.Token(context));

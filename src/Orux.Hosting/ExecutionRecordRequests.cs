@@ -1,15 +1,14 @@
 using System.Text.Json;
 using Orux.Core;
-using Orux.Persistence.Sqlite;
 using static Orux.Hosting.Protocol;
 
 namespace Orux.Hosting;
 
 internal sealed class ExecutionRecordRequests(
     IRunAdmission runs,
-    SqliteExecutionRecords records,
-    SqliteBlockState blocks,
-    SqliteToolOperations tools,
+    LedgerExecutionRecords records,
+    LedgerBlockState blocks,
+    LedgerToolOperations tools,
     Catalog catalog)
 {
     internal object? Handle(string method, JsonElement p)

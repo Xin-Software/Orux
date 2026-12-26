@@ -1,28 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class RelationshipReviewsMap(SqliteWriteContext db)
+internal sealed class SqliteRelationshipReviewsMap(SqliteWriteContext db) : RelationshipReviewsMap
 {
-    internal sealed class ReplayLinkRow
-    {
-        internal int? Confidence { get; init; }
-        internal string Previous { get; init; } = null!;
-        internal string Kind { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal string Basis { get; init; } = null!;
-        internal string Evidence { get; init; } = null!;
-    }
 
-    internal sealed class ReviewsRow
-    {
-        internal string? Basis { get; init; }
-        internal int? Confidence { get; init; }
-        internal string? Evidence { get; init; }
-        internal long Revision { get; init; }
-        internal string Previous { get; init; } = null!;
-        internal string Kind { get; init; } = null!;
-    }
-
-    internal object? ReadLatestReview(long newer, long older) =>
+    internal override object? ReadLatestReview(long newer, long older) =>
         db.Scalar(
             """
             SELECT coalesce(max(revision),0) FROM relationship_reviews
@@ -30,7 +11,7 @@ internal sealed class RelationshipReviewsMap(SqliteWriteContext db)
             """,
             new { newer, older });
 
-    internal List<ReviewsRow> ReadReviews(
+    internal override List<ReviewsRow> ReadReviews(
         long seq,
         long olderSeq,
         long before,
@@ -44,7 +25,7 @@ internal sealed class RelationshipReviewsMap(SqliteWriteContext db)
             """,
             new { seq, olderSeq, before, limit });
 
-    internal List<ReplayLinkRow> ReplayLink(
+    internal override List<ReplayLinkRow> ReplayLink(
         string item,
         long newer,
         long older) =>
@@ -56,7 +37,7 @@ internal sealed class RelationshipReviewsMap(SqliteWriteContext db)
             """,
             new { item, newer, older });
 
-    internal int UpdateSaveAssessment(
+    internal override int UpdateSaveAssessment(
         string item,
         long a,
         long b,

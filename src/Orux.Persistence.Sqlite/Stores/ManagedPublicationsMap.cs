@@ -1,17 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class ManagedPublicationsMap(SqliteWriteContext db)
+internal sealed class SqliteManagedPublicationsMap(SqliteWriteContext db) : ManagedPublicationsMap
 {
-    internal sealed class ComparePublicationRow
-    {
-        internal string Previous { get; init; } = null!;
-        internal string Author { get; init; } = null!;
-        internal string Rationale { get; init; } = null!;
-        internal string Evidence { get; init; } = null!;
-        internal string Created { get; init; } = null!;
-    }
 
-    internal List<ComparePublicationRow> ComparePublication(
+    internal override List<ComparePublicationRow> ComparePublication(
         string? id,
         string? version) =>
         db.Query<ComparePublicationRow>(
@@ -21,7 +13,7 @@ internal sealed class ManagedPublicationsMap(SqliteWriteContext db)
             """,
             new { id, version });
 
-    internal int InsertCompletePublication(string fileId) =>
+    internal override int InsertCompletePublication(string fileId) =>
         db.Execute(
             """
             INSERT INTO managed_publications(id, version, previous, author, rationale, evidence,

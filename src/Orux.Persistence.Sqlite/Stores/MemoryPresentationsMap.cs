@@ -1,27 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class MemoryPresentationsMap(SqliteWriteContext db)
+internal sealed class SqliteMemoryPresentationsMap(SqliteWriteContext db) : MemoryPresentationsMap
 {
-    internal sealed class DiscoveryViewRow
-    {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-    }
 
-    internal sealed class PresentRow
-    {
-        internal int Count { get; init; }
-        internal int Bytes { get; init; }
-    }
-
-    internal sealed class ProcedureEffortRow
-    {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal string Event { get; init; } = null!;
-    }
-
-    internal List<DiscoveryViewRow> DiscoveryView(string run) =>
+    internal override List<DiscoveryViewRow> DiscoveryView(string run) =>
         db.Query<DiscoveryViewRow>(
             """
             SELECT id,revision FROM memory_presentations WHERE run=@run
@@ -29,7 +11,7 @@ internal sealed class MemoryPresentationsMap(SqliteWriteContext db)
             """,
             new { run });
 
-    internal List<PresentRow> Present(string run) =>
+    internal override List<PresentRow> Present(string run) =>
         db.Query<PresentRow>(
             """
             SELECT count(*) AS Count, coalesce(sum(bytes),0) AS Bytes FROM
@@ -37,7 +19,7 @@ internal sealed class MemoryPresentationsMap(SqliteWriteContext db)
             """,
             new { run });
 
-    internal List<ProcedureEffortRow> ProcedureEffort(
+    internal override List<ProcedureEffortRow> ProcedureEffort(
         string run,
         string procedureMemory,
         string profile) =>
@@ -60,7 +42,7 @@ internal sealed class MemoryPresentationsMap(SqliteWriteContext db)
             """,
             new { run, procedureMemory, profile });
 
-    internal int InsertPresent(string run, string matchId, long revision, int bytes) =>
+    internal override int InsertPresent(string run, string matchId, long revision, int bytes) =>
         db.Execute(
             """
             INSERT INTO memory_presentations(run, id, revision, bytes) VALUES(@run,@matchId,

@@ -1,8 +1,8 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class LearningReceiptsMap(SqliteWriteContext db)
+internal sealed class SqliteLearningReceiptsMap(SqliteWriteContext db) : LearningReceiptsMap
 {
-    internal object? ReadReplayLearning(string activation, string operation) =>
+    internal override object? ReadReplayLearning(string activation, string operation) =>
         db.Scalar(
             """
             SELECT digest FROM learning_receipts WHERE activation=@activation AND
@@ -10,7 +10,10 @@ internal sealed class LearningReceiptsMap(SqliteWriteContext db)
             """,
             new { activation, operation });
 
-    internal int InsertReplayLearning(string activation, string operation, string digest) =>
+    internal override int InsertReplayLearning(
+        string activation,
+        string operation,
+        string digest) =>
         db.Execute(
             """
             INSERT INTO learning_receipts(activation, operation, digest) VALUES(@activation,

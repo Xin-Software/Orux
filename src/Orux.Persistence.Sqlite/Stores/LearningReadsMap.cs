@@ -1,8 +1,8 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class LearningReadsMap(SqliteWriteContext db)
+internal sealed class SqliteLearningReadsMap(SqliteWriteContext db) : LearningReadsMap
 {
-    internal long? ReadRevision(string? runId, string documentId, long revision) =>
+    internal override long? ReadRevision(string? runId, string documentId, long revision) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM learning_reads WHERE run=@runId AND id=@documentId AND
@@ -10,7 +10,7 @@ internal sealed class LearningReadsMap(SqliteWriteContext db)
             """,
             new { runId, documentId, revision });
 
-    internal int InsertRecordLearningReads(string run, string documentId, long revision) =>
+    internal override int InsertRecordLearningReads(string run, string documentId, long revision) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO learning_reads(run, id, revision) VALUES(@run,@documentId,

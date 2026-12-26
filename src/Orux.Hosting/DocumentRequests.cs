@@ -2,7 +2,6 @@ using Orux.Application;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Orux.Core;
-using Orux.Persistence.Sqlite;
 
 namespace Orux.Hosting;
 

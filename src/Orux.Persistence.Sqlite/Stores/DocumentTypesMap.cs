@@ -1,8 +1,8 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class DocumentTypesMap(SqliteWriteContext db)
+internal sealed class SqliteDocumentTypesMap(SqliteWriteContext db) : DocumentTypesMap
 {
-    internal object? ReadAddType(string owner, string name) =>
+    internal override object? ReadAddType(string owner, string name) =>
         db.Scalar(
             """
             SELECT COALESCE(MAX(version),0)+1 FROM document_types
@@ -10,7 +10,7 @@ internal sealed class DocumentTypesMap(SqliteWriteContext db)
             """,
             new { owner, name });
 
-    internal object? ReadDocumentType(string owner, string name, long version) =>
+    internal override object? ReadDocumentType(string owner, string name, long version) =>
         db.Scalar(
             """
             SELECT definition FROM document_types WHERE owner=@owner AND name=@name AND
@@ -18,7 +18,7 @@ internal sealed class DocumentTypesMap(SqliteWriteContext db)
             """,
             new { owner, name, version });
 
-    internal object? ReadEnsurePersonalType(string name) =>
+    internal override object? ReadEnsurePersonalType(string name) =>
         db.Scalar(
             """
             SELECT definition FROM document_types WHERE owner='local' AND name=@name AND
@@ -26,7 +26,11 @@ internal sealed class DocumentTypesMap(SqliteWriteContext db)
             """,
             new { name });
 
-    internal int InsertAddType(string owner, string name, long version, string? definition) =>
+    internal override int InsertAddType(
+        string owner,
+        string name,
+        long version,
+        string? definition) =>
         db.Execute(
             """
             INSERT INTO document_types(owner, name, version, definition) VALUES(@owner,@name,

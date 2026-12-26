@@ -1,5 +1,4 @@
 using Orux.Application;
-using Orux.Application.RunCommands;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Data.Sqlite;
@@ -470,7 +469,7 @@ internal static class StateCompatibility
                     Pooling = false
                 }.ToString());
             connection.Open();
-            if (!ExecutionCheckpointsMap.Exists(connection))
+            if (!SqliteExecutionCheckpointsMap.Exists(connection))
                 throw new InvalidDataException(message);
         }
         catch (SqliteException error) when (error.SqliteErrorCode is 11 or 26)
@@ -614,7 +613,7 @@ file static class ServiceRoutes
             });
         app.MapGet(
             "/v1/runs/{id}/resources",
-            (string id, SqliteToolOperations db) => db.Resolved(Protocol.Owner, id));
+            (string id, LedgerToolOperations db) => db.Resolved(Protocol.Owner, id));
         app.MapGet(
             "/v1/capabilities",
             () => Protocol.Capabilities(catalog));
@@ -624,10 +623,10 @@ file static class ServiceRoutes
     {
         app.MapGet(
             "/v1/runs/{id}/metrics",
-            (SqliteExecutionRecords db, string id) => db.Metrics(Protocol.Owner, id));
+            (LedgerExecutionRecords db, string id) => db.Metrics(Protocol.Owner, id));
         app.MapPost(
             "/v1/runs/{id}/metrics",
-            async (HttpContext ctx, SqliteExecutionRecords db, string id) =>
+            async (HttpContext ctx, LedgerExecutionRecords db, string id) =>
             {
                 using JsonDocument document = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
@@ -648,14 +647,14 @@ file static class ServiceRoutes
             });
         app.MapGet(
             "/v1/history",
-            (SqliteExecutionRecords db, string workflow, int? limit) =>
+            (LedgerExecutionRecords db, string workflow, int? limit) =>
                 db.History(Protocol.Owner, workflow, limit ?? 16));
         app.MapGet(
             "/v1/runs/{id}/annotations",
-            (SqliteExecutionRecords db, string id) => db.Annotations(Protocol.Owner, id));
+            (LedgerExecutionRecords db, string id) => db.Annotations(Protocol.Owner, id));
         app.MapPost(
             "/v1/runs/{id}/annotations",
-            async (HttpContext ctx, SqliteExecutionRecords db, string id) =>
+            async (HttpContext ctx, LedgerExecutionRecords db, string id) =>
             {
                 using JsonDocument body = await JsonDocument.ParseAsync(
                     ctx.Request.Body,
@@ -760,7 +759,7 @@ internal static class ExecutionRoutes
                 ? count : throw new ApiError(422, "invalid_record_page");
         return Protocol.ExecutionRecord(
             db,
-            request.HttpContext.RequestServices.GetRequiredService<SqliteBlockState>(),
+            request.HttpContext.RequestServices.GetRequiredService<LedgerBlockState>(),
             "execution/" + action,
             JsonSerializer.SerializeToElement(fields));
     }

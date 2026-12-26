@@ -1,24 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class BearerGrantsMap(SqliteWriteContext db)
+internal sealed class SqliteBearerGrantsMap(SqliteWriteContext db) : BearerGrantsMap
 {
-    internal sealed class GrantRow
-    {
-        internal string? Parent { get; init; }
-        internal string? Version { get; init; }
-        internal string? Workflow { get; init; }
-        internal string Id { get; init; } = null!;
-        internal long Expires { get; init; }
-        internal bool Issue { get; init; }
-        internal string Scopes { get; init; } = null!;
-        internal int Remaining { get; init; }
-        internal bool Revoked { get; init; }
-        internal int Depth { get; init; }
-        internal bool ApproveCustomBrain { get; init; }
-        internal string Environment { get; init; } = null!;
-    }
 
-    internal List<GrantRow> ActiveGrant(string id) =>
+    internal override List<GrantRow> ActiveGrant(string id) =>
         db.Query<GrantRow>(
             """
             SELECT id,parent,expires,issue,scopes,version,remaining,revoked,depth,
@@ -28,7 +13,7 @@ internal sealed class BearerGrantsMap(SqliteWriteContext db)
             """,
             new { id });
 
-    internal List<GrantRow> CommandParent(
+    internal override List<GrantRow> CommandParent(
         string version,
         string environment,
         string revision,
@@ -43,7 +28,7 @@ internal sealed class BearerGrantsMap(SqliteWriteContext db)
             """,
             new { version, environment, revision, expires });
 
-    internal List<GrantRow> ManageGrant(string? caller, string? target) =>
+    internal override List<GrantRow> ManageGrant(string? caller, string? target) =>
         db.Query<GrantRow>(
             """
             WITH RECURSIVE tree(id) AS (
@@ -57,7 +42,7 @@ internal sealed class BearerGrantsMap(SqliteWriteContext db)
             """,
             new { caller, target });
 
-    internal List<GrantRow> ManageGrantId(string? caller) =>
+    internal override List<GrantRow> ManageGrantId(string? caller) =>
         db.Query<GrantRow>(
             """
             WITH RECURSIVE tree(id) AS (
@@ -71,21 +56,21 @@ internal sealed class BearerGrantsMap(SqliteWriteContext db)
             """,
             new { caller });
 
-    internal object? ReadAuthenticateGrant(byte[] digest, long expires) =>
+    internal override object? ReadAuthenticateGrant(byte[] digest, long expires) =>
         db.Scalar(
             """
             SELECT id FROM bearer_grants WHERE digest=@digest AND revoked=0 AND expires>@expires
             """,
             new { digest, expires });
 
-    internal long? ReadGrantCurrent(string id, long expires) =>
+    internal override long? ReadGrantCurrent(string id, long expires) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM bearer_grants WHERE id=@id AND revoked=0 AND expires>@expires
             """,
             new { id, expires });
 
-    internal int InsertStoreGrant(
+    internal override int InsertStoreGrant(
         string grantId,
         string? parent,
         byte[]? digest,
@@ -114,7 +99,7 @@ internal sealed class BearerGrantsMap(SqliteWriteContext db)
                 depth,
             });
 
-    internal int UpdateChargeGrant(string grantId) =>
+    internal override int UpdateChargeGrant(string grantId) =>
         db.Execute(
             """
             WITH RECURSIVE lineage(id) AS (
@@ -127,7 +112,7 @@ internal sealed class BearerGrantsMap(SqliteWriteContext db)
             """,
             new { grantId });
 
-    internal int UpdateManageGrant(string? target) =>
+    internal override int UpdateManageGrant(string? target) =>
         db.Execute(
             """
             WITH RECURSIVE tree(id) AS (

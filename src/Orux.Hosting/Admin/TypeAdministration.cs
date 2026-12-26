@@ -113,7 +113,7 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
                 }.ToString());
             db.Open();
             consumers.UnionWith(
-                WorkflowRevisionsMap.TypeConsumers(db, prefix + "*", "global:" + id));
+                SqliteWorkflowRevisionsMap.TypeConsumers(db, prefix + "*", "global:" + id));
         }
         return consumers.ToArray();
     }

@@ -70,7 +70,7 @@ public static class Protocol
 
     internal static object? ExecutionRecord(
         IExecutionRecords queries,
-        SqliteBlockState blocks,
+        LedgerBlockState blocks,
         string method,
         JsonElement p)
     {
@@ -316,9 +316,9 @@ internal sealed class SocketEndpoint(
     ICommandBus commands,
     Catalog catalog,
     GrantAuthority access,
-    SqliteExecutionRecords records,
-    SqliteRunLifecycle runs,
-    SqliteSessions sessions,
+    LedgerExecutionRecords records,
+    LedgerRunLifecycle runs,
+    LedgerSessions sessions,
     IQueryBus queries)
 {
     internal async Task Open(HttpContext ctx, string? fallback)
@@ -334,9 +334,9 @@ internal sealed class SocketEndpoint(
 
     internal Catalog Catalog => catalog;
     internal GrantAuthority Access => access;
-    internal SqliteExecutionRecords Records => records;
-    internal SqliteRunLifecycle Runs => runs;
-    internal SqliteSessions Sessions => sessions;
+    internal LedgerExecutionRecords Records => records;
+    internal LedgerRunLifecycle Runs => runs;
+    internal LedgerSessions Sessions => sessions;
     internal IQueryBus Queries => queries;
     internal ICommandBus Commands => commands;
 

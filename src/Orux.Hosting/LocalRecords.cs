@@ -1,8 +1,7 @@
 using Orux.Application;
-using static Orux.Persistence.Sqlite.ConversationAttention;
+using static Orux.Application.Ledger.ConversationAttention;
 using System.Text.Json;
 using Orux.Core;
-using Orux.Persistence.Sqlite;
 using System.Text.Json.Nodes;
 
 namespace Orux.Hosting;

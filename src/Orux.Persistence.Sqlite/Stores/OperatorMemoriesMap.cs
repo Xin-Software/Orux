@@ -1,20 +1,12 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class OperatorMemoriesMap(SqliteWriteContext db)
+internal sealed class SqliteOperatorMemoriesMap(SqliteWriteContext db) : OperatorMemoriesMap
 {
-    internal sealed class SearchMemoriesRow
-    {
-        internal string? Session { get; init; }
-        internal string Run { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal string Content { get; init; } = null!;
-        internal string Created { get; init; } = null!;
-    }
 
-    internal long GetIdByRun(string run) =>
+    internal override long GetIdByRun(string run) =>
         db.Scalar<long>("SELECT id FROM operator_memories WHERE run=@run", new { run });
 
-    internal long? FindVisibleId(string owner, string run, long expectedRevision) =>
+    internal override long? FindVisibleId(string owner, string run, long expectedRevision) =>
         db.Scalar<long?>(
             """
             SELECT m.id FROM operator_memories m JOIN runs r ON m.run=r.id
@@ -23,7 +15,7 @@ internal sealed class OperatorMemoriesMap(SqliteWriteContext db)
             """,
             new { owner, run, expectedRevision });
 
-    internal List<SearchMemoriesRow> SearchMemories(
+    internal override List<SearchMemoriesRow> SearchMemories(
         string owner,
         string? run,
         long offset,
@@ -47,17 +39,17 @@ internal sealed class OperatorMemoriesMap(SqliteWriteContext db)
             new { owner, run, offset, phrase, limit });
     }
 
-    internal int Insert(string run) =>
+    internal override int Insert(string run) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO operator_memories(run,revision) VALUES(@run,0)
             """,
             new { run });
 
-    internal int MarkForgotten(long id) =>
+    internal override int MarkForgotten(long id) =>
         db.Execute("UPDATE operator_memories SET revision=revision+1 WHERE id=@id", new { id });
 
-    internal int AdvanceRevision(string run, long expectedRevision) =>
+    internal override int AdvanceRevision(string run, long expectedRevision) =>
         db.Execute(
             """
             UPDATE operator_memories SET revision=revision+1 WHERE run=@run AND

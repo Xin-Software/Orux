@@ -1,89 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class BrainPromisesMap(SqliteWriteContext db)
+internal sealed class SqliteBrainPromisesMap(SqliteWriteContext db) : BrainPromisesMap
 {
-    internal sealed class CallForecastsRow
-    {
-        internal string? TaskKey { get; init; }
-        internal string? Evaluation { get; init; }
-        internal long? Reported { get; init; }
-        internal string? Intention { get; init; }
-        internal string? CommandComparison { get; init; }
-        internal string? DesiredOutcome { get; init; }
-        internal string? Procedure { get; init; }
-        internal string Id { get; init; } = null!;
-        internal string Created { get; init; } = null!;
-        internal string Prediction { get; init; } = null!;
-        internal long Confidence { get; init; }
-        internal string Criteria { get; init; } = null!;
-    }
 
-    internal sealed class PromisesRow
-    {
-        internal string? Delivery { get; init; }
-        internal string? Closed { get; init; }
-        internal string? Observation { get; init; }
-        internal string? Observed { get; init; }
-        internal string? Evaluation { get; init; }
-        internal string? Evaluated { get; init; }
-        internal string? ReviewState { get; init; }
-        internal string? ReviewRun { get; init; }
-        internal string? Event { get; init; }
-        internal string? ReconsiderState { get; init; }
-        internal string? ReconsiderRun { get; init; }
-        internal string? Call { get; init; }
-        internal string? TaskKey { get; init; }
-        internal string? Child { get; init; }
-        internal string? CommandComparison { get; init; }
-        internal string? TaskState { get; init; }
-        internal string Id { get; init; } = null!;
-        internal string Thread { get; init; } = null!;
-        internal string Source { get; init; } = null!;
-        internal string Proposal { get; init; } = null!;
-        internal string Created { get; init; } = null!;
-        internal string State { get; init; } = null!;
-    }
-
-    internal sealed class RelatedPredictionsRow
-    {
-        internal string? Evaluation { get; init; }
-        internal string? Observation { get; init; }
-        internal string? DesiredOutcome { get; init; }
-        internal string Id { get; init; } = null!;
-        internal string Prediction { get; init; } = null!;
-        internal long Confidence { get; init; }
-    }
-
-    internal sealed class OutstandingObligationsRow
-    {
-        internal string? ReviewAt { get; init; }
-        internal string? Focus { get; init; }
-        internal string Id { get; init; } = null!;
-        internal string Objective { get; init; } = null!;
-        internal string Kind { get; init; } = null!;
-        internal string Thread { get; init; } = null!;
-        internal string Event { get; init; } = null!;
-    }
-
-    internal sealed class QueueReviewsRow
-    {
-        internal string? Observation { get; init; }
-        internal string? Kind { get; init; }
-        internal string Id { get; init; } = null!;
-        internal string Thread { get; init; } = null!;
-        internal string Objective { get; init; } = null!;
-        internal bool Reconsider { get; init; }
-        internal string Version { get; init; } = null!;
-        internal string Event { get; init; } = null!;
-    }
-
-    internal sealed class ActivePredictionsRow
-    {
-        internal string Id { get; init; } = null!;
-        internal string Proposal { get; init; } = null!;
-    }
-
-    internal List<ActivePredictionsRow> ActivePredictions(
+    internal override List<ActivePredictionsRow> ActivePredictions(
         string eventId,
         string conversationId,
         string? subject) =>
@@ -100,7 +20,7 @@ internal sealed class BrainPromisesMap(SqliteWriteContext db)
             """,
             new { eventId, conversationId, subject });
 
-    internal List<CallForecastsRow> CallForecasts(string run, string call) =>
+    internal override List<CallForecastsRow> CallForecasts(string run, string call) =>
         db.Query<CallForecastsRow>(
             """
             SELECT p.id,created, json_extract(proposal,'$.prediction') AS Prediction,
@@ -114,13 +34,13 @@ internal sealed class BrainPromisesMap(SqliteWriteContext db)
             """,
             new { run, call });
 
-    internal object? GetEvaluationById(string id) =>
+    internal override object? GetEvaluationById(string id) =>
         db.Scalar("SELECT evaluation FROM brain_promises WHERE id=@id", new { id });
 
-    internal object? GetObservationById(string id) =>
+    internal override object? GetObservationById(string id) =>
         db.Scalar("SELECT observation FROM brain_promises WHERE id=@id", new { id });
 
-    internal List<OutstandingObligationsRow> OutstandingObligations(
+    internal override List<OutstandingObligationsRow> OutstandingObligations(
         string? thread,
         int limit) =>
         db.Query<OutstandingObligationsRow>(
@@ -134,7 +54,7 @@ internal sealed class BrainPromisesMap(SqliteWriteContext db)
             """,
             new { thread, limit });
 
-    internal List<PromisesRow> Promises(
+    internal override List<PromisesRow> Promises(
         string reviewPrefix,
         string? id,
         long offset,
@@ -158,7 +78,7 @@ internal sealed class BrainPromisesMap(SqliteWriteContext db)
             """,
             new { reviewPrefix, id, offset, reconsiderPrefix, limit });
 
-    internal List<QueueReviewsRow> QueueReviews(string now, string reviewPrefix) =>
+    internal override List<QueueReviewsRow> QueueReviews(string now, string reviewPrefix) =>
         db.Query<QueueReviewsRow>(
             """
             SELECT p.id,p.thread, json_extract(p.proposal,'$.objective') AS Objective, CASE
@@ -190,7 +110,7 @@ internal sealed class BrainPromisesMap(SqliteWriteContext db)
             """,
             new { now, reviewPrefix });
 
-    internal long? ReadInsertPromise(string id, string proposal, string eventId) =>
+    internal override long? ReadInsertPromise(string id, string proposal, string eventId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_promises p JOIN brain_origins o ON o.run=p.source
@@ -198,7 +118,7 @@ internal sealed class BrainPromisesMap(SqliteWriteContext db)
             """,
             new { id, proposal, eventId });
 
-    internal object? ReadOfferReview(string id) =>
+    internal override object? ReadOfferReview(string id) =>
         db.Scalar(
             """
             SELECT o.event FROM brain_promises p JOIN brain_origins o ON p.source=o.run
@@ -206,23 +126,23 @@ internal sealed class BrainPromisesMap(SqliteWriteContext db)
             """,
             new { id });
 
-    internal object? ReadResourcePressure() =>
+    internal override object? ReadResourcePressure() =>
         db.Scalar(
             """
             SELECT min(json_extract(proposal,'$.reviewAt')) FROM pending_obligations
             """);
 
-    internal long ReadResourcePressureCount() =>
+    internal override long ReadResourcePressureCount() =>
         db.Scalar<long>("SELECT count(*) FROM pending_obligations");
 
-    internal object? ReadStimulusKind(string id) =>
+    internal override object? ReadStimulusKind(string id) =>
         db.Scalar(
             """
             SELECT json_extract(proposal,'$.prediction') FROM brain_promises WHERE id=@id
             """,
             new { id });
 
-    internal List<RelatedPredictionsRow> RelatedPredictions(string eventId) =>
+    internal override List<RelatedPredictionsRow> RelatedPredictions(string eventId) =>
         db.Query<RelatedPredictionsRow>(
             """
             SELECT id, json_extract(proposal,'$.prediction') AS Prediction,
@@ -236,14 +156,14 @@ internal sealed class BrainPromisesMap(SqliteWriteContext db)
             """,
             new { eventId });
 
-    internal List<string> Responsibilities(string id) =>
+    internal override List<string> Responsibilities(string id) =>
         db.Query<string>(
             """
             SELECT id FROM pending_obligations WHERE focus=@id ORDER BY seq LIMIT 16
             """,
             new { id });
 
-    internal int InsertPromise(
+    internal override int InsertPromise(
         string id,
         string thread,
         string? source,
@@ -256,7 +176,7 @@ internal sealed class BrainPromisesMap(SqliteWriteContext db)
             """,
             new { id, thread, source, proposal, now });
 
-    internal int UpdateConfirmDelivery(
+    internal override int UpdateConfirmDelivery(
         string eventId,
         string closed,
         string id,
@@ -274,7 +194,7 @@ internal sealed class BrainPromisesMap(SqliteWriteContext db)
             """,
             new { eventId, closed, id, conversationId, state });
 
-    internal int UpdateEvaluatePrediction(string outcome, string evaluated, string id) =>
+    internal override int UpdateEvaluatePrediction(string outcome, string evaluated, string id) =>
         db.Execute(
             """
             UPDATE brain_promises SET evaluation=@outcome,evaluated=@evaluated
@@ -284,21 +204,24 @@ internal sealed class BrainPromisesMap(SqliteWriteContext db)
             """,
             new { outcome, evaluated, id });
 
-    internal int UpdateQueueReview(string itemId) =>
+    internal override int UpdateQueueReview(string itemId) =>
         db.Execute(
             """
             UPDATE brain_promises SET state='queued' WHERE id=@itemId AND state='open'
             """,
             new { itemId });
 
-    internal int UpdateQueueReviewObservation(string observation, string now, string itemId) =>
+    internal override int UpdateQueueReviewObservation(
+        string observation,
+        string now,
+        string itemId) =>
         db.Execute(
             """
             UPDATE brain_promises SET observation=@observation,observed=@now WHERE id=@itemId
             """,
             new { observation, now, itemId });
 
-    internal int UpdateReleasePromise(
+    internal override int UpdateReleasePromise(
         string now,
         string id,
         string reviewEvent,

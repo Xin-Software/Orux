@@ -1,25 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class TaskEventsMap(SqliteWriteContext db)
+internal sealed class SqliteTaskEventsMap(SqliteWriteContext db) : TaskEventsMap
 {
-    internal sealed class ExperienceEffortRow
-    {
-        internal long Commands { get; init; }
-        internal long NonzeroExits { get; init; }
-        internal long Unsettled { get; init; }
-        internal long InputTokens { get; init; }
-        internal long OutputTokens { get; init; }
-        internal long AfterFirstFailureTokens { get; init; }
-        internal long ReviewTokens { get; init; }
-        internal long DiscoveryTokens { get; init; }
-        internal double ElapsedSeconds { get; init; }
-        internal double ExecutionSpanSeconds { get; init; }
-        internal long Stimuli { get; init; }
-        internal long Requests { get; init; }
-        internal bool WorkComplete { get; init; }
-    }
 
-    internal List<ExperienceEffortRow> ExperienceEffort(
+    internal override List<ExperienceEffortRow> ExperienceEffort(
         string? origin,
         string reviewPrefix,
         string reconsiderPrefix,
@@ -77,10 +61,10 @@ internal sealed class TaskEventsMap(SqliteWriteContext db)
             """,
             new { origin, reviewPrefix, reconsiderPrefix, task });
 
-    internal object? GetTaskByEvent(string eventId) =>
+    internal override object? GetTaskByEvent(string eventId) =>
         db.Scalar("SELECT task FROM task_events WHERE event=@eventId", new { eventId });
 
-    internal int InsertTrackTask(string eventArg, string task) =>
+    internal override int InsertTrackTask(string eventArg, string task) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO task_events(event,task) VALUES(@eventArg,@task)

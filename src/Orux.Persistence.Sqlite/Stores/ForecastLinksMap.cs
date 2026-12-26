@@ -1,13 +1,17 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class ForecastLinksMap(SqliteWriteContext db)
+internal sealed class SqliteForecastLinksMap(SqliteWriteContext db) : ForecastLinksMap
 {
-    internal int InsertForecast(string id, string? call) =>
+    internal override int InsertForecast(string id, string? call) =>
         db.Execute(
             "INSERT OR IGNORE INTO forecast_links(id,call) VALUES(@id,@call)",
             new { id, call });
 
-    internal int UpdateBindForecast(string run, string? key, string? child, string? call) =>
+    internal override int UpdateBindForecast(
+        string run,
+        string? key,
+        string? child,
+        string? call) =>
         db.Execute(
             """
             UPDATE forecast_links SET child=@child,call=@call,rejected=@child IS NULL
@@ -18,7 +22,7 @@ internal sealed class ForecastLinksMap(SqliteWriteContext db)
             """,
             new { run, key, child, call });
 
-    internal int UpdateObserveEffect(string id, string call, string run, long code) =>
+    internal override int UpdateObserveEffect(string id, string call, string run, long code) =>
         db.Execute(
             """
             UPDATE forecast_links SET reported=@code WHERE id=@id AND call=@call
@@ -28,7 +32,7 @@ internal sealed class ForecastLinksMap(SqliteWriteContext db)
             """,
             new { id, call, run, code });
 
-    internal int UpdateSelectForecastCall(string run, string call) =>
+    internal override int UpdateSelectForecastCall(string run, string call) =>
         db.Execute(
             """
             UPDATE forecast_links SET call=@call WHERE call IS NULL AND id IN (

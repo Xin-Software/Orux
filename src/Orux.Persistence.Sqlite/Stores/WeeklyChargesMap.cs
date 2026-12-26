@@ -1,25 +1,12 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class WeeklyChargesMap(SqliteWriteContext db)
+internal sealed class SqliteWeeklyChargesMap(SqliteWriteContext db) : WeeklyChargesMap
 {
-    internal sealed class BalanceRow
-    {
-        internal long Used { get; init; }
-        internal long Held { get; init; }
-        internal long Cost { get; init; }
-        internal long Reserved { get; init; }
-        internal long Unknown { get; init; }
-        internal long UnknownTokens { get; init; }
-        internal long UnknownCost { get; init; }
-        internal long Unpriced { get; init; }
-        internal long Breaches { get; init; }
-        internal long Calls { get; init; }
-    }
 
-    internal long? HasAttempt(string attempt) =>
+    internal override long? HasAttempt(string attempt) =>
         db.Scalar<long?>("SELECT 1 FROM weekly_charges WHERE attempt=@attempt", new { attempt });
 
-    internal long? ReadAuthorize(
+    internal override long? ReadAuthorize(
         string? provider,
         string? model,
         string priceVersion,
@@ -33,7 +20,7 @@ internal sealed class WeeklyChargesMap(SqliteWriteContext db)
             """,
             new { provider, model, priceVersion, ri, ro });
 
-    internal List<BalanceRow> ReadBalance(long period) =>
+    internal override List<BalanceRow> ReadBalance(long period) =>
         db.Query<BalanceRow>(
             """
             WITH entries AS (
@@ -55,7 +42,7 @@ internal sealed class WeeklyChargesMap(SqliteWriteContext db)
             """,
             new { period });
 
-    internal object? ReadBudget(long period, string started) =>
+    internal override object? ReadBudget(long period, string started) =>
         db.Scalar(
             """
             SELECT count(*) FROM weekly_charges w JOIN attempts a ON a.id=w.attempt
@@ -63,10 +50,10 @@ internal sealed class WeeklyChargesMap(SqliteWriteContext db)
             """,
             new { period, started });
 
-    internal object? ReadPeriod() =>
+    internal override object? ReadPeriod() =>
         db.Scalar("SELECT max(period) FROM weekly_charges");
 
-    internal long? ReadSettleReported(string attempt, long? input, long? output) =>
+    internal override long? ReadSettleReported(string attempt, long? input, long? output) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM weekly_charges WHERE attempt=@attempt AND verified_input IS NOT NULL
@@ -74,7 +61,7 @@ internal sealed class WeeklyChargesMap(SqliteWriteContext db)
             """,
             new { attempt, input, output });
 
-    internal int InsertReserveAttempt(
+    internal override int InsertReserveAttempt(
         string attempt,
         long period,
         string? price,
@@ -87,7 +74,7 @@ internal sealed class WeeklyChargesMap(SqliteWriteContext db)
             """,
             new { attempt, period, price, ri, ro });
 
-    internal int UpdateVerifyUsage(string attempt, long input, long output) =>
+    internal override int UpdateVerifyUsage(string attempt, long input, long output) =>
         db.Execute(
             """
             UPDATE weekly_charges SET verified_input=@input,verified_output=@output

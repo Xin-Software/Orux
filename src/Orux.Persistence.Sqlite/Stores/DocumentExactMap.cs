@@ -1,11 +1,11 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class DocumentExactMap(SqliteWriteContext db)
+internal sealed class SqliteDocumentExactMap(SqliteWriteContext db) : DocumentExactMap
 {
-    internal int DeleteReviseDocument(string? editId) =>
+    internal override int DeleteReviseDocument(string? editId) =>
         db.Execute("DELETE FROM document_exact WHERE id=@editId", new { editId });
 
-    internal int InsertIndexDocument(string id, string? value) =>
+    internal override int InsertIndexDocument(string id, string? value) =>
         db.Execute(
             "INSERT OR IGNORE INTO document_exact(id, value) VALUES(@id,@value)",
             new { id, value });

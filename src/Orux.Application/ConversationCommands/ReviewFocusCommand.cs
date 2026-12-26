@@ -1,0 +1,18 @@
+using static Orux.Application.Ledger.ConversationAttention;
+
+namespace Orux.Application.ConversationCommands;
+
+internal sealed record ReviewFocusCommand(Replacement Replacement)
+    : ICommand<List<Focus>>;
+
+internal sealed class ReviewFocusHandler(ConversationAttention ledger)
+    : ICommandHandler<ReviewFocusCommand, List<Focus>>
+{
+    /// <inheritdoc />
+    public Result<List<Focus>> Handle(ReviewFocusCommand message, CancellationToken cancellation)
+    {
+        Replacement replacement = message.Replacement;
+        ledger.ReplaceFocus(replacement);
+        return Result<List<Focus>>.Success(ledger.WorkingContexts());
+    }
+}

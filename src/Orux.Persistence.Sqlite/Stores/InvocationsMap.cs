@@ -1,87 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class InvocationsMap(SqliteWriteContext db)
+internal sealed class SqliteInvocationsMap(SqliteWriteContext db) : InvocationsMap
 {
-    internal sealed class CancelVisitRow
-    {
-        internal string Child { get; init; } = null!;
-        internal string State { get; init; } = null!;
-    }
 
-    internal sealed class InvocationsPageRow
-    {
-        internal string? Result { get; init; }
-        internal string? Outcome { get; init; }
-        internal string? Operation { get; init; }
-        internal string Parent { get; init; } = null!;
-        internal string Root { get; init; } = null!;
-        internal string Child { get; init; } = null!;
-        internal string Visit { get; init; } = null!;
-        internal string CallKey { get; init; } = null!;
-        internal string Binding { get; init; } = null!;
-        internal string State { get; init; } = null!;
-        internal bool InvalidOutput { get; init; }
-    }
-
-    internal sealed class InvocationPolicyCurrentRow
-    {
-        internal string Binding { get; init; } = null!;
-        internal string Contract { get; init; } = null!;
-        internal string Owner { get; init; } = null!;
-        internal string Parent { get; init; } = null!;
-    }
-
-    internal sealed class TraceParentRow
-    {
-        internal string? TraceSpan { get; init; }
-        internal string Root { get; init; } = null!;
-        internal string Parent { get; init; } = null!;
-        internal string Visit { get; init; } = null!;
-        internal int Depth { get; init; }
-    }
-
-    internal sealed class ObjectiveProgressRow
-    {
-        internal string Id { get; init; } = null!;
-        internal string Workflow { get; init; } = null!;
-        internal string State { get; init; } = null!;
-    }
-
-    internal sealed class TaskStatusRow
-    {
-        internal string? Session { get; init; }
-        internal string? Outcome { get; init; }
-        internal string? Interaction { get; init; }
-        internal string? Focus { get; init; }
-        internal string? Input { get; init; }
-        internal string? ParentSession { get; init; }
-        internal string Id { get; init; } = null!;
-        internal string Workflow { get; init; } = null!;
-        internal string Version { get; init; } = null!;
-        internal string State { get; init; } = null!;
-        internal string Thread { get; init; } = null!;
-        internal string Event { get; init; } = null!;
-        internal string Parent { get; init; } = null!;
-        internal string CallKey { get; init; } = null!;
-    }
-
-    internal sealed class TaskInteractionsRow
-    {
-        internal string? Title { get; init; }
-        internal string? Description { get; init; }
-        internal string Id { get; init; } = null!;
-        internal string Question { get; init; } = null!;
-        internal string Kind { get; init; } = null!;
-        internal string Thread { get; init; } = null!;
-    }
-
-    internal sealed class CancelChildrenRow
-    {
-        internal string Child { get; init; } = null!;
-        internal string State { get; init; } = null!;
-    }
-
-    internal List<CancelChildrenRow> CancelChildren(string id) =>
+    internal override List<CancelChildrenRow> CancelChildren(string id) =>
         db.Query<CancelChildrenRow>(
             """
             SELECT child,state FROM invocations JOIN runs ON child=id WHERE parent=@id AND
@@ -89,7 +11,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { id });
 
-    internal List<CancelVisitRow> CancelVisit(string run, string visit) =>
+    internal override List<CancelVisitRow> CancelVisit(string run, string visit) =>
         db.Query<CancelVisitRow>(
             """
             SELECT child,state FROM invocations JOIN runs ON id=child WHERE parent=@run AND
@@ -98,7 +20,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { run, visit });
 
-    internal List<long> ChildInvocations(string parent, long cursor, int pageLimit) =>
+    internal override List<long> ChildInvocations(string parent, long cursor, int pageLimit) =>
         db.Query<long>(
             """
             SELECT coalesce(octet_length(result),0) FROM invocations JOIN runs ON id=child
@@ -107,28 +29,28 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { parent, cursor, pageLimit });
 
-    internal List<string> ChildProjectionChanged(string run) =>
+    internal override List<string> ChildProjectionChanged(string run) =>
         db.Query<string>("SELECT parent FROM invocations WHERE child=@run", new { run });
 
-    internal List<string> DescendantProjectionChanged(string run) =>
+    internal override List<string> DescendantProjectionChanged(string run) =>
         db.Query<string>("SELECT ancestor FROM run_lineage WHERE child=@run", new { run });
 
-    internal object? GetBindingByChild(string run) =>
+    internal override object? GetBindingByChild(string run) =>
         db.Scalar("SELECT binding FROM invocations WHERE child=@run", new { run });
 
-    internal object? GetDepthByChild(string parent) =>
+    internal override object? GetDepthByChild(string parent) =>
         db.Scalar("SELECT depth FROM invocations WHERE child=@parent", new { parent });
 
-    internal object? GetRootByChild(string parent) =>
+    internal override object? GetRootByChild(string parent) =>
         db.Scalar("SELECT root FROM invocations WHERE child=@parent", new { parent });
 
-    internal long? HasChild(string run) =>
+    internal override long? HasChild(string run) =>
         db.Scalar<long?>("SELECT 1 FROM invocations WHERE child=@run", new { run });
 
-    internal long? HasParent(string parent) =>
+    internal override long? HasParent(string parent) =>
         db.Scalar<long?>("SELECT 1 FROM invocations WHERE parent=@parent", new { parent });
 
-    internal List<InvocationPolicyCurrentRow> InvocationPolicyCurrent(string run) =>
+    internal override List<InvocationPolicyCurrentRow> InvocationPolicyCurrent(string run) =>
         db.Query<InvocationPolicyCurrentRow>(
             """
             SELECT binding,contract,owner,parent FROM run_lineage JOIN invocations ON
@@ -137,7 +59,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { run });
 
-    internal List<ObjectiveProgressRow> ObjectiveProgress(string run) =>
+    internal override List<ObjectiveProgressRow> ObjectiveProgress(string run) =>
         db.Query<ObjectiveProgressRow>(
             """
             SELECT r.id,r.workflow,r.state FROM invocations i
@@ -146,7 +68,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { run });
 
-    internal List<string> OutstandingDelegates(string root) =>
+    internal override List<string> OutstandingDelegates(string root) =>
         db.Query<string>(
             """
             SELECT child FROM invocations JOIN runs ON id=child WHERE root=@root AND consumed=0
@@ -155,7 +77,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { root });
 
-    internal long? ReadAmbiguousEffects(string run) =>
+    internal override long? ReadAmbiguousEffects(string run) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM run_tree JOIN runs ON id=child WHERE ancestor=@run AND child!=@run
@@ -163,7 +85,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { run });
 
-    internal long? ReadApprovedTaskSession(string run, string session) =>
+    internal override long? ReadApprovedTaskSession(string run, string session) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations i JOIN runs r ON i.child=r.id
@@ -171,7 +93,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { run, session });
 
-    internal long? ReadAwaitAllowance(string runId) =>
+    internal override long? ReadAwaitAllowance(string runId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM run_lineage l JOIN runs r ON r.id=l.child
@@ -179,7 +101,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { runId });
 
-    internal object? ReadBudgetRoot(string run) =>
+    internal override object? ReadBudgetRoot(string run) =>
         db.Scalar(
             """
             WITH RECURSIVE chain(id) AS (
@@ -189,7 +111,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { run });
 
-    internal object? ReadCapacityWait(string root) =>
+    internal override object? ReadCapacityWait(string root) =>
         db.Scalar(
             """
             SELECT r.run_reason FROM run_lineage l JOIN runs r ON r.id=l.child
@@ -199,7 +121,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { root });
 
-    internal long? ReadCheckCallLimits(string parent) =>
+    internal override long? ReadCheckCallLimits(string parent) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM run_tree JOIN runs ON id=ancestor WHERE child=@parent AND state IN
@@ -207,7 +129,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { parent });
 
-    internal object? CountActiveDescendants(string root) =>
+    internal override object? CountActiveDescendants(string root) =>
         db.Scalar(
             """
             SELECT count(*) FROM invocations JOIN runs ON child=id WHERE parent IN (SELECT
@@ -216,7 +138,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { root });
 
-    internal object? CountDescendants(string root) =>
+    internal override object? CountDescendants(string root) =>
         db.Scalar(
             """
             SELECT count(*) FROM invocations WHERE parent IN (SELECT child FROM run_lineage
@@ -224,16 +146,16 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { root });
 
-    internal object? ReadChildInvocations(string parent, string after) =>
+    internal override object? ReadChildInvocations(string parent, string after) =>
         db.Scalar(
             "SELECT rowid FROM invocations WHERE parent=@parent AND child=@after",
             new { parent, after });
 
-    internal long? ReadClaim(string runId) =>
+    internal override long? ReadClaim(string runId) =>
         db.Scalar<long?>(
             "SELECT 1 FROM invocations WHERE parent=@runId AND consumed=0", new { runId });
 
-    internal long? ReadDelegateSession(string session, string root) =>
+    internal override long? ReadDelegateSession(string session, string root) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations JOIN runs ON id=child WHERE session=@session AND
@@ -241,7 +163,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { session, root });
 
-    internal long? ReadExistingCall(
+    internal override long? ReadExistingCall(
         string prior,
         string binding,
         string input,
@@ -254,7 +176,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { prior, binding, input, revision, bookmark });
 
-    internal object? ReadExistingCallChild(string parent, string visit, string callKey) =>
+    internal override object? ReadExistingCallChild(string parent, string visit, string callKey) =>
         db.Scalar(
             """
             SELECT child FROM invocations WHERE parent=@parent AND visit=@visit AND
@@ -262,7 +184,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { parent, visit, callKey });
 
-    internal long? ReadForecast(string run, string key) =>
+    internal override long? ReadForecast(string run, string key) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations
@@ -270,7 +192,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { run, key });
 
-    internal long? ReadHasUnsettledChildren(string parent, string visit) =>
+    internal override long? ReadHasUnsettledChildren(string parent, string visit) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations origin JOIN run_tree tree ON tree.ancestor=origin.child
@@ -281,7 +203,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { parent, visit });
 
-    internal long? ReadHasUnsettledChildrenAncestor(string parent) =>
+    internal override long? ReadHasUnsettledChildrenAncestor(string parent) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM run_tree JOIN runs ON id=child WHERE ancestor=@parent AND
@@ -290,7 +212,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { parent });
 
-    internal List<InvocationsPageRow> ReadInvocationsPage(
+    internal override List<InvocationsPageRow> ReadInvocationsPage(
         string parent,
         string? visit,
         string? bookmark,
@@ -318,7 +240,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             new { parent, visit, bookmark, after, limit = limit ?? -1 });
     }
 
-    internal long? ReadMatchesBookmark(string parent, string visit, string bookmark) =>
+    internal override long? ReadMatchesBookmark(string parent, string visit, string bookmark) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations WHERE parent=@parent AND visit=@visit AND
@@ -326,7 +248,10 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { parent, visit, bookmark });
 
-    internal long? ReadMatchesBookmarkParent(string parent, string visit, string bookmark) =>
+    internal override long? ReadMatchesBookmarkParent(
+        string parent,
+        string visit,
+        string bookmark) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations WHERE parent=@parent AND visit=@visit AND
@@ -334,10 +259,10 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { parent, visit, bookmark });
 
-    internal object? ReadNotifyCaller(string id) =>
+    internal override object? ReadNotifyCaller(string id) =>
         db.Scalar("SELECT parent FROM invocations WHERE child=@id AND child<>root", new { id });
 
-    internal object? ReadSessionRun(string run) =>
+    internal override object? ReadSessionRun(string run) =>
         db.Scalar(
             """
             SELECT ancestor FROM run_tree JOIN runs ON id=ancestor
@@ -347,10 +272,10 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { run });
 
-    internal long? ReadSubscribeWorkflow(string run) =>
+    internal override long? ReadSubscribeWorkflow(string run) =>
         db.Scalar<long?>("SELECT 1 FROM invocations WHERE root=child AND child=@run", new { run });
 
-    internal object? ReadTreeToolAdmissions(string ancestor) =>
+    internal override object? ReadTreeToolAdmissions(string ancestor) =>
         db.Scalar(
             """
             WITH tree AS (SELECT child FROM run_lineage WHERE ancestor=@ancestor)
@@ -359,14 +284,14 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { ancestor });
 
-    internal long? ReadWaiting(string parent, string visit) =>
+    internal override long? ReadWaiting(string parent, string visit) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations WHERE parent=@parent AND visit=@visit AND consumed=0
             """,
             new { parent, visit });
 
-    internal long? Ready(string parent, string visit) =>
+    internal override long? Ready(string parent, string visit) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations JOIN runs ON id=child WHERE parent=@parent AND
@@ -375,10 +300,10 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { parent, visit });
 
-    internal List<string> SharedCallBudgetChanged(string root) =>
+    internal override List<string> SharedCallBudgetChanged(string root) =>
         db.Query<string>("SELECT child FROM run_lineage WHERE ancestor=@root", new { root });
 
-    internal List<TaskInteractionsRow> TaskInteractions(long offset) =>
+    internal override List<TaskInteractionsRow> TaskInteractions(long offset) =>
         db.Query<TaskInteractionsRow>(
             """
             WITH tasks AS (
@@ -397,7 +322,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { offset });
 
-    internal List<TaskStatusRow> TaskStatus(
+    internal override List<TaskStatusRow> TaskStatus(
         long offset,
         string workflowPrefix,
         string? parent,
@@ -425,7 +350,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { offset, workflowPrefix, parent, key });
 
-    internal List<TraceParentRow> TraceParent(string run) =>
+    internal override List<TraceParentRow> TraceParent(string run) =>
         db.Query<TraceParentRow>(
             """
             SELECT root,parent,visit,depth, trace_span AS TraceSpan FROM invocations WHERE
@@ -433,7 +358,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { run });
 
-    internal int InsertAdmitCalls(
+    internal override int InsertAdmitCalls(
         string child,
         string parent,
         string root,
@@ -468,24 +393,24 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
                 traceSpan,
             });
 
-    internal int UpdateArmCalls(string run, string visit) =>
+    internal override int UpdateArmCalls(string run, string visit) =>
         db.Execute(
             """
             UPDATE invocations SET armed=1 WHERE parent=@run AND visit=@visit AND consumed=0
             """,
             new { run, visit });
 
-    internal int UpdateAssignChildContext(string root) =>
+    internal override int UpdateAssignChildContext(string root) =>
         db.Execute("UPDATE invocations SET root=child,armed=1 WHERE child=@root", new { root });
 
-    internal int UpdateCancelVisit(string run, string visit) =>
+    internal override int UpdateCancelVisit(string run, string visit) =>
         db.Execute(
             """
             UPDATE invocations SET consumed=1 WHERE parent=@run AND visit=@visit
             """,
             new { run, visit });
 
-    internal int UpdateConsume(string parent, string visit) =>
+    internal override int UpdateConsume(string parent, string visit) =>
         db.Execute(
             """
             UPDATE invocations SET consumed=1 WHERE parent=@parent AND visit=@visit AND
@@ -493,7 +418,7 @@ internal sealed class InvocationsMap(SqliteWriteContext db)
             """,
             new { parent, visit });
 
-    internal int UpdateStartTask(string child) =>
+    internal override int UpdateStartTask(string child) =>
         db.Execute(
             """
             UPDATE invocations SET root=child,armed=1,consumed=1 WHERE child=@child

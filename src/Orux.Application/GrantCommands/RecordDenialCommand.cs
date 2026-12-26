@@ -1,0 +1,19 @@
+namespace Orux.Application.GrantCommands;
+
+internal sealed record RecordDenialCommand(string Id, string Method)
+    : ICommand<Unit>;
+
+internal sealed class RecordDenialHandler(
+    LedgerStorage writer,
+    GrantAuthority ledger)
+    : ICommandHandler<RecordDenialCommand, Unit>
+{
+    /// <inheritdoc />
+    public Result<Unit> Handle(RecordDenialCommand message, CancellationToken cancellation)
+    {
+        lock (writer.Sync)
+            ledger.Audit(message.Id, "denied:" + message.Method, null);
+
+        return Result<Unit>.Success(default);
+    }
+}

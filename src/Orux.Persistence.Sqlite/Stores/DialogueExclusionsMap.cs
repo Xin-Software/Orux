@@ -1,8 +1,8 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class DialogueExclusionsMap(SqliteWriteContext db)
+internal sealed class SqliteDialogueExclusionsMap(SqliteWriteContext db) : DialogueExclusionsMap
 {
-    internal int InsertAttend(string eventArg) =>
+    internal override int InsertAttend(string eventArg) =>
         db.Execute(
             "INSERT OR IGNORE INTO dialogue_exclusions(event) VALUES(@eventArg)",
             new { eventArg });

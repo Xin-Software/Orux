@@ -1,18 +1,12 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class ExternalDecisionsMap(SqliteWriteContext db)
+internal sealed class SqliteExternalDecisionsMap(SqliteWriteContext db) : ExternalDecisionsMap
 {
-    internal sealed class ExternalDecisionRow
-    {
-        internal string Checkpoint { get; init; } = null!;
-        internal string Digest { get; init; } = null!;
-        internal string Outcome { get; init; } = null!;
-    }
 
-    internal object? CountRun(string run) =>
+    internal override object? CountRun(string run) =>
         db.Scalar("SELECT count(*) FROM external_decisions WHERE run=@run", new { run });
 
-    internal List<ExternalDecisionRow> ExternalDecision(
+    internal override List<ExternalDecisionRow> ExternalDecision(
         string run,
         string key) =>
         db.Query<ExternalDecisionRow>(
@@ -21,7 +15,7 @@ internal sealed class ExternalDecisionsMap(SqliteWriteContext db)
             """,
             new { run, key });
 
-    internal int InsertExternalDecisionIntent(
+    internal override int InsertExternalDecisionIntent(
         string run,
         string key,
         string checkpoint,
@@ -35,7 +29,7 @@ internal sealed class ExternalDecisionsMap(SqliteWriteContext db)
             """,
             new { run, key, checkpoint, digest, operation });
 
-    internal int UpdateExternalDecisionOutcome(string run, string key, string outcome) =>
+    internal override int UpdateExternalDecisionOutcome(string run, string key, string outcome) =>
         db.Execute(
             """
             UPDATE external_decisions SET outcome=@outcome WHERE run=@run AND key=@key

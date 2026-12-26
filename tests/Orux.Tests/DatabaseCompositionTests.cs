@@ -49,7 +49,7 @@ public sealed class DatabaseCompositionTests
             database.Learning.Procedures,
             services.GetRequiredService<ProcedureAuthority>());
         Assert.Same(database.Learning.Personal, services.GetRequiredService<PersonalLearning>());
-        Assert.Same(database.Admission, services.GetRequiredService<SqliteRunLifecycle>());
+        Assert.Same(database.Admission, services.GetRequiredService<LedgerRunLifecycle>());
     }
 
     /// <summary>Prevents a second host from inheriting the first host's records.</summary>
@@ -60,7 +60,7 @@ public sealed class DatabaseCompositionTests
         using var second = new SqliteDatabase(":memory:");
         using ServiceProvider other = Register(second);
         first.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "one"));
-        Assert.Null(other.GetRequiredService<SqliteRunLifecycle>().Next());
+        Assert.Null(other.GetRequiredService<LedgerRunLifecycle>().Next());
         Assert.NotNull(first.Dispatch.Next());
     }
 

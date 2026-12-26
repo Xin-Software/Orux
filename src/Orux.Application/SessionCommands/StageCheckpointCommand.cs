@@ -1,0 +1,41 @@
+using static Orux.Application.Ledger.LedgerSessions;
+using System.Text.Json;
+using Orux.Core;
+
+namespace Orux.Application.SessionCommands;
+
+internal sealed record StageCheckpointCommand(
+    string Run,
+    string Activity,
+    string Binding,
+    string Value)
+    : ICommand<int>;
+
+internal sealed class StageCheckpointHandler(
+    ContextTables contextTables,
+    LedgerSessions ledger)
+    : ICommandHandler<StageCheckpointCommand, int>
+{
+    /// <inheritdoc />
+    public Result<int> Handle(StageCheckpointCommand message, CancellationToken cancellation)
+    {
+        string run = message.Run;
+        if (
+            contextTables.Contexts.ReadStageCheckpoint(run) == null
+    )
+            return Result<int>.Success(0);
+        ledger.Checkpoint(run, message.Activity, message.Binding);
+        string serialized = JsonSerializer.Serialize(
+            new AgentCheckpoint(message.Binding, message.Value));
+        Capacity.Check(
+            "checkpoint",
+            System.Text.Encoding.UTF8.GetByteCount(message.Value),
+            Capacity.Current.ContextBytes);
+        ledger.WriteContext(
+            ledger.ContextId(run),
+            ledger.CheckpointKey(run, message.Activity),
+            "checkpoint",
+            serialized);
+        return Result<int>.Success(1);
+    }
+}

@@ -1,0 +1,23 @@
+namespace Orux.Application.DiscoveryCommands;
+
+internal sealed record InstallDiscoveryCommand(
+    string Workflow,
+    string Version,
+    long Hourly,
+    string? Intake)
+    : ICommand<int>;
+
+internal sealed class InstallDiscoveryHandler(DiscoveryCycle ledger)
+    : ICommandHandler<InstallDiscoveryCommand, int>
+{
+    /// <inheritdoc />
+    public Result<int> Handle(InstallDiscoveryCommand message, CancellationToken cancellation)
+    {
+        return Result<int>.Success(ledger.SaveDiscovery(
+            message.Workflow,
+            message.Version,
+            message.Hourly,
+            message.Intake,
+            paused: true));
+    }
+}

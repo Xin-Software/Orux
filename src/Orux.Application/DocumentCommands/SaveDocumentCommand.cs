@@ -1,0 +1,23 @@
+using Orux.Core;
+
+namespace Orux.Application.DocumentCommands;
+
+internal sealed record SaveDocumentCommand(
+    string Owner,
+    DocumentEdit Edit,
+    bool Migrate,
+    string? Model)
+    : ICommand<StoredDocument>;
+
+internal sealed class SaveDocumentHandler(DocumentStore ledger)
+    : ICommandHandler<SaveDocumentCommand, StoredDocument>
+{
+    /// <inheritdoc />
+    public Result<StoredDocument> Handle(
+        SaveDocumentCommand message,
+        CancellationToken cancellation)
+    {
+        return Result<StoredDocument>.Success(
+            ledger.WriteDocument(message.Owner, message.Edit, message.Migrate, message.Model));
+    }
+}

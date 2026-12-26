@@ -1,0 +1,20 @@
+using Orux.Core;
+
+namespace Orux.Application.BrainQueries;
+
+internal sealed record LibraryDraftQuery(string Id)
+    : IQuery<WorkflowDraft?>;
+
+internal sealed class LibraryDraftHandler(
+    LedgerStorage writer,
+    IWorkflowDefinitions Definitions)
+    : IQueryHandler<LibraryDraftQuery, WorkflowDraft?>
+{
+    /// <inheritdoc />
+    public Result<WorkflowDraft?> Handle(LibraryDraftQuery message, CancellationToken cancellation)
+    {
+        string id = message.Id;
+        lock (writer.Sync)
+            return Result<WorkflowDraft?>.Success(Definitions.Draft(id));
+    }
+}

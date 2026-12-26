@@ -81,8 +81,9 @@ public sealed class StoreTests : IDisposable
         string[] mappings = typeof(SqliteWriteContext).GetProperties(flags)
             .Select(property => property.PropertyType)
             .Where(type => type.Name.EndsWith("Store", StringComparison.Ordinal))
-            .SelectMany(type => type.GetProperties(flags))
-            .Select(property => property.PropertyType.Name)
+            .SelectMany(type => type.GetProperties(
+                flags | System.Reflection.BindingFlags.DeclaredOnly))
+            .Select(property => property.PropertyType.BaseType!.Name)
             .Where(name => name.EndsWith("Map", StringComparison.Ordinal))
             .ToArray();
         Assert.Equal(expected.Count, mappings.Length);

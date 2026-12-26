@@ -1,110 +1,14 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class AttemptsMap(SqliteWriteContext db)
+internal sealed class SqliteAttemptsMap(SqliteWriteContext db) : AttemptsMap
 {
-    internal sealed class ExecutionPressureRow
-    {
-        internal string? Block { get; init; }
-        internal string Id { get; init; } = null!;
-        internal string Tools { get; init; } = null!;
-        internal int Count { get; init; }
-    }
 
-    internal sealed class ModelInvocationsRow
-    {
-        internal string? Visit { get; init; }
-        internal string? Block { get; init; }
-        internal string? Settled { get; init; }
-        internal string? Provider { get; init; }
-        internal string? Model { get; init; }
-        internal long? Input { get; init; }
-        internal long? Output { get; init; }
-        internal long? Cached { get; init; }
-        internal long? Reasoning { get; init; }
-        internal string? Finish { get; init; }
-        internal string? Availability { get; init; }
-        internal string? OutputAvailability { get; init; }
-        internal string? Source { get; init; }
-        internal string? Price { get; init; }
-        internal long? Brief { get; init; }
-        internal long? Extended { get; init; }
-        internal double? Duration { get; init; }
-        internal string? Previous { get; init; }
-        internal string? Report { get; init; }
-        internal long? Total { get; init; }
-        internal string Id { get; init; } = null!;
-        internal string Run { get; init; } = null!;
-        internal string State { get; init; } = null!;
-        internal string Started { get; init; } = null!;
-        internal long InputCap { get; init; }
-        internal long OutputCap { get; init; }
-        internal string Section { get; init; } = null!;
-        internal long Bytes { get; init; }
-    }
-
-    internal sealed class ChargesRow
-    {
-        internal string? Stimulus { get; init; }
-        internal long? Tokens { get; init; }
-        internal long? GbpNano { get; init; }
-        internal string? Provider { get; init; }
-        internal string? Model { get; init; }
-        internal string? Price { get; init; }
-        internal long? Input { get; init; }
-        internal long? Output { get; init; }
-        internal long? VerifiedInput { get; init; }
-        internal long? VerifiedOutput { get; init; }
-        internal string Id { get; init; } = null!;
-        internal string Run { get; init; } = null!;
-        internal long Period { get; init; }
-        internal long Ri { get; init; }
-        internal long Ro { get; init; }
-        internal long InputCap { get; init; }
-        internal long OutputCap { get; init; }
-        internal string BillingState { get; init; } = null!;
-    }
-
-    internal sealed class CumulativeProgressRow
-    {
-        internal long Activations { get; init; }
-        internal long Requests { get; init; }
-        internal long InputTokens { get; init; }
-        internal long OutputTokens { get; init; }
-        internal long Unsettled { get; init; }
-        internal long Commands { get; init; }
-        internal long NonzeroExits { get; init; }
-    }
-
-    internal sealed class CheckUnsettledAttemptsRow
-    {
-        internal string? Visit { get; init; }
-        internal string State { get; init; } = null!;
-    }
-
-    internal sealed class CheckReservationRow
-    {
-        internal long Used { get; init; }
-        internal long Reserved { get; init; }
-    }
-
-    internal sealed class UsageForRunRow
-    {
-        internal long Calls { get; init; }
-        internal long ReservedInput { get; init; }
-        internal long ReservedOutput { get; init; }
-        internal long ReportedInput { get; init; }
-        internal long ReportedOutput { get; init; }
-        internal long Unsettled { get; init; }
-        internal long ReportedCachedInput { get; init; }
-        internal long ReportedReasoning { get; init; }
-    }
-
-    internal List<string?> CanRecoverDecision(string runId) =>
+    internal override List<string?> CanRecoverDecision(string runId) =>
         db.Query<string?>(
             "SELECT block FROM attempts WHERE run=@runId AND state!='settled'",
             new { runId });
 
-    internal List<ChargesRow> Charges(string? cursor) =>
+    internal override List<ChargesRow> Charges(string? cursor) =>
         db.Query<ChargesRow>(
             """
             SELECT a.id,a.run,a.provider,a.model,w.period,w.price,w.ri,w.ro, a.input_cap AS
@@ -121,7 +25,7 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """,
             new { cursor });
 
-    internal List<CheckReservationRow> CheckReservation(
+    internal override List<CheckReservationRow> CheckReservation(
         string root,
         bool reuseSettledReservations) =>
         db.Query<CheckReservationRow>(
@@ -135,14 +39,14 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """,
             new { root, reuseSettledReservations });
 
-    internal List<CheckUnsettledAttemptsRow> CheckUnsettledAttempts(string run) =>
+    internal override List<CheckUnsettledAttemptsRow> CheckUnsettledAttempts(string run) =>
         db.Query<CheckUnsettledAttemptsRow>(
             """
             SELECT a.state,a.visit FROM attempts a WHERE a.run=@run AND a.state<>'settled'
             """,
             new { run });
 
-    internal List<CumulativeProgressRow> CumulativeProgress(
+    internal override List<CumulativeProgressRow> CumulativeProgress(
         bool discovery,
         string item) =>
         db.Query<CumulativeProgressRow>(
@@ -164,7 +68,7 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """,
             new { discovery, item });
 
-    internal List<ExecutionPressureRow> ExecutionPressure(string run) =>
+    internal override List<ExecutionPressureRow> ExecutionPressure(string run) =>
         db.Query<ExecutionPressureRow>(
             """
             SELECT a.id,a.block,a.proposal_tools AS Tools,a.proposal_count AS Count
@@ -173,7 +77,7 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """,
             new { run });
 
-    internal List<ModelInvocationsRow> ModelInvocations(
+    internal override List<ModelInvocationsRow> ModelInvocations(
         string run,
         long cursor,
         int pageLimit) =>
@@ -194,7 +98,7 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """,
             new { run, cursor, pageLimit });
 
-    internal long? ReadCheckUnsettledAttempts(string root) =>
+    internal override long? ReadCheckUnsettledAttempts(string root) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM attempts WHERE state='uncertain' AND (run=@root OR run IN (SELECT
@@ -202,18 +106,18 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """,
             new { root });
 
-    internal object? ReadExecutionPressure(string run) =>
+    internal override object? ReadExecutionPressure(string run) =>
         db.Scalar(
             """
             SELECT finish FROM attempts WHERE run=@run ORDER BY rowid DESC LIMIT 1
             """,
             new { run });
 
-    internal long? ReadModelEvidence(string run, string attempt) =>
+    internal override long? ReadModelEvidence(string run, string attempt) =>
         db.Scalar<long?>(
             "SELECT 1 FROM attempts WHERE run=@run AND id=@attempt", new { run, attempt });
 
-    internal long? ReadOperationUncertain(string run, string visit) =>
+    internal override long? ReadOperationUncertain(string run, string visit) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM attempts a WHERE a.run=@run AND (a.visit=@visit OR a.visit IS NULL)
@@ -221,7 +125,7 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """,
             new { run, visit });
 
-    internal object? ReadRecentDiscoveryRequests(string started) =>
+    internal override object? ReadRecentDiscoveryRequests(string started) =>
         db.Scalar(
             """
             SELECT count(*) FROM attempts a
@@ -231,17 +135,17 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """,
             new { started });
 
-    internal object? ReadRecordCursor(string run, string after) =>
+    internal override object? ReadRecordCursor(string run, string after) =>
         db.Scalar("SELECT rowid FROM attempts WHERE run=@run AND id=@after", new { run, after });
 
-    internal object? ReadRecordProposals(string attempt) =>
+    internal override object? ReadRecordProposals(string attempt) =>
         db.Scalar(
             """
             SELECT r.version FROM attempts a JOIN runs r ON r.id=a.run WHERE a.id=@attempt
             """,
             new { attempt });
 
-    internal long? ReadSettleReported(
+    internal override long? ReadSettleReported(
         string attempt,
         long? input,
         long? output,
@@ -260,12 +164,12 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """,
             new { attempt, input, output, cached, reasoning, total, brief, extended });
 
-    internal object? ReadSettleReportedState(string run, string attempt) =>
+    internal override object? ReadSettleReportedState(string run, string attempt) =>
         db.Scalar(
             "SELECT state FROM attempts WHERE run=@run AND id=@attempt",
             new { run, attempt });
 
-    internal List<UsageForRunRow> UsageForRun(string run, bool inclusive) =>
+    internal override List<UsageForRunRow> UsageForRun(string run, bool inclusive) =>
         db.Query<UsageForRunRow>(
             """
             SELECT count(*) AS Calls, COALESCE(sum(input_cap),0) AS ReservedInput,
@@ -279,7 +183,7 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """,
             new { run, inclusive });
 
-    internal int InsertReserveAttempt(
+    internal override int InsertReserveAttempt(
         string id,
         string run,
         int inputCap,
@@ -300,7 +204,7 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """,
             new { id, run, inputCap, outputCap, block, visit, started, provider, model, source });
 
-    internal int UpdateSettleReported(
+    internal override int UpdateSettleReported(
         string run,
         string attempt,
         string? settled,
@@ -313,7 +217,7 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """,
             new { run, attempt, settled, elapsedMs, finish });
 
-    internal int UpdateSettleReportedInput(
+    internal override int UpdateSettleReportedInput(
         string run,
         string attempt,
         long? input,
@@ -333,7 +237,11 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """,
             new { run, attempt, input, output, cached, reasoning, allowOverflow });
 
-    internal int UpdateSettleReportedState(string run, string attempt, long? input, long? output) =>
+    internal override int UpdateSettleReportedState(
+        string run,
+        string attempt,
+        long? input,
+        long? output) =>
         db.Execute(
             """
             UPDATE attempts SET state='uncertain',input=@input,output=@output WHERE run=@run
@@ -341,22 +249,26 @@ internal sealed class AttemptsMap(SqliteWriteContext db)
             """,
             new { run, attempt, input, output });
 
-    internal int RecordPromptChange(string attempt, string previous, string section, long bytes) =>
+    internal override int RecordPromptChange(
+        string attempt,
+        string previous,
+        string section,
+        long bytes) =>
         db.Execute(
             "UPDATE attempts SET previous=@previous,section=@section,change_bytes=@bytes " +
             "WHERE id=@attempt",
             new { attempt, previous, section, bytes });
 
-    internal int RecordWindow(string attempt, string? report) =>
+    internal override int RecordWindow(string attempt, string? report) =>
         db.Execute("UPDATE attempts SET report=@report WHERE id=@attempt", new { attempt, report });
 
-    internal int RecordProposals(string attempt, string tools, int callsLength) =>
+    internal override int RecordProposals(string attempt, string tools, int callsLength) =>
         db.Execute(
             "UPDATE attempts SET proposal_tools=@tools,proposal_count=@callsLength " +
             "WHERE id=@attempt AND proposal_tools IS NULL",
             new { attempt, tools, callsLength });
 
-    internal int Report(
+    internal override int Report(
         string attempt,
         long? cached,
         long? reasoning,

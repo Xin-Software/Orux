@@ -1,8 +1,14 @@
 namespace Orux.Persistence.Sqlite;
 
-public sealed partial class SqliteDatabase
+internal sealed partial class SchemaInitialization(
+    SqliteWriteContext writer,
+    Func<bool> indexLinks,
+    Action<string> release,
+    Func<int>? recover)
 {
-    private void Initialize(int schema)
+    internal const int SupportedSchema = 13;
+
+    internal void Initialize(int schema)
     {
         if (schema == 0)
             writer.Write(
@@ -100,22 +106,27 @@ public sealed partial class SqliteDatabase
             "CREATE TABLE IF NOT EXISTS tool_approvals(visit TEXT PRIMARY KEY REFERENCES "
                 + "block_questions(id),digest TEXT NOT NULL,call TEXT UNIQUE REFERENCES "
                 + "local_calls(id))");
-        Calls.InitializeInvocations();
-        writer.Grant.Initialize();
-        writer.Memory.Initialize();
-        Brain.Setup.InitializeBrain();
-        Attention.InitializeAttention();
-        Attention.InitializeDialogueSearch();
-        Conversation.Initialize();
-        Learning.Beliefs.InitializeLearning();
-        writer.Document.Initialize();
-        Learning.ResearchQueries.InitializeReferences();
-        Memory.InitializeMemoryGraph();
-        Blocks.InitializeWorkflows();
-        runtime.Accounting.InitializeUsage();
-        Tools.InitializeCheckouts();
-        writer.Checkpoint.Initialize();
-        if (Catalog.Access.RefreshEnvironments != null)
-            writer.Write(Access.RecoverEnvironments);
+        InitializeInvocations();
+        InitializeGrantStore();
+        InitializeMemoryStore();
+        InitializeBrain();
+        InitializeAttention();
+        InitializeDialogueSearch();
+        InitializeConversation();
+        InitializeLearning();
+        InitializeDocumentStore();
+        InitializeReferences();
+        InitializeMemoryGraph();
+        InitializeWorkflows();
+        InitializeUsage();
+        InitializeCheckouts();
+        InitializeCheckpointStore();
+        if (recover != null)
+        {
+            writer.Execute(
+                "CREATE TABLE IF NOT EXISTS execution_catalog("
+                    + "id INTEGER PRIMARY KEY CHECK(id=1), resources TEXT NOT NULL)");
+            writer.Write(recover);
+        }
     }
 }

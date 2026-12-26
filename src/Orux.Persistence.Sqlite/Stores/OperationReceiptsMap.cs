@@ -1,13 +1,13 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class OperationReceiptsMap(SqliteWriteContext db)
+internal sealed class SqliteOperationReceiptsMap(SqliteWriteContext db) : OperationReceiptsMap
 {
-    internal object? GetReceipt(string run, string visit) =>
+    internal override object? GetReceipt(string run, string visit) =>
         db.Scalar(
             "SELECT body FROM operation_receipts WHERE run=@run AND visit=@visit",
             new { run, visit });
 
-    internal int InsertReceipt(string run, string visit, string body) =>
+    internal override int InsertReceipt(string run, string visit, string body) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO operation_receipts(run, visit, body) VALUES(@run,@visit,@body)

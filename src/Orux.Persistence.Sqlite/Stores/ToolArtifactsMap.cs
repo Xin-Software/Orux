@@ -1,21 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class ToolArtifactsMap(SqliteWriteContext db)
+internal sealed class SqliteToolArtifactsMap(SqliteWriteContext db) : ToolArtifactsMap
 {
-    internal sealed class ArtifactPageRow
-    {
-        internal string Content { get; init; } = null!;
-        internal int Length { get; init; }
-    }
 
-    internal sealed class ToolArtifactsRow
-    {
-        internal string Id { get; init; } = null!;
-        internal int Size { get; init; }
-        internal long Expires { get; init; }
-    }
-
-    internal List<ArtifactPageRow> ArtifactPage(
+    internal override List<ArtifactPageRow> ArtifactPage(
         string run,
         string id,
         long expires,
@@ -28,22 +16,22 @@ internal sealed class ToolArtifactsMap(SqliteWriteContext db)
             """,
             new { run, id, expires, offset, limit });
 
-    internal List<string> ArtifactText(string run, string call, long expires) =>
+    internal override List<string> ArtifactText(string run, string call, long expires) =>
         db.Query<string>(
             """
             SELECT body FROM tool_artifacts WHERE run=@run AND id=@call AND expires>@expires
             """,
             new { run, call, expires });
 
-    internal object? ReadStoreToolArtifact() =>
+    internal override object? ReadStoreToolArtifact() =>
         db.Scalar("SELECT coalesce(sum(size),0) FROM tool_artifacts");
 
-    internal object? ReadStoreToolArtifactCoalesce(string root) =>
+    internal override object? ReadStoreToolArtifactCoalesce(string root) =>
         db.Scalar(
             "SELECT coalesce(sum(size),0) FROM tool_artifacts WHERE root=@root",
             new { root });
 
-    internal List<ToolArtifactsRow> ToolArtifacts(string run, long expires) =>
+    internal override List<ToolArtifactsRow> ToolArtifacts(string run, long expires) =>
         db.Query<ToolArtifactsRow>(
             """
             SELECT id,size,expires FROM tool_artifacts WHERE run=@run AND expires>@expires
@@ -51,10 +39,10 @@ internal sealed class ToolArtifactsMap(SqliteWriteContext db)
             """,
             new { run, expires });
 
-    internal int DeleteStoreToolArtifact(long now) =>
+    internal override int DeleteStoreToolArtifact(long now) =>
         db.Execute("DELETE FROM tool_artifacts WHERE expires<=@now", new { now });
 
-    internal int InsertStoreToolArtifact(
+    internal override int InsertStoreToolArtifact(
         string call,
         string run,
         string root,

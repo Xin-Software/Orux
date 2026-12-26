@@ -1,33 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class ToolApprovalsMap(SqliteWriteContext db)
+internal sealed class SqliteToolApprovalsMap(SqliteWriteContext db) : ToolApprovalsMap
 {
-    internal sealed class ToolInvocationRow
-    {
-        internal string? RunState { get; init; }
-        internal string? Visit { get; init; }
-        internal string? Tool { get; init; }
-        internal string? Settled { get; init; }
-        internal string? Child { get; init; }
-        internal string? CallKey { get; init; }
-        internal string? ModelAttempt { get; init; }
-        internal bool Intent { get; init; }
-        internal bool Done { get; init; }
-        internal bool Approved { get; init; }
-        internal string Id { get; init; } = null!;
-        internal string Run { get; init; } = null!;
-        internal string Status { get; init; } = null!;
-        internal string Started { get; init; } = null!;
-        internal string EvidenceAvailability { get; init; } = null!;
-        internal string Kind { get; init; } = null!;
-        internal string? Workspace { get; init; }
-        internal long? ExitCode { get; init; }
-        internal string? Error { get; init; }
-        internal string? Environment { get; init; }
-        internal string Access { get; init; } = null!;
-    }
 
-    internal object? ReadToolInvocations(string run, string after) =>
+    internal override object? ReadToolInvocations(string run, string after) =>
         db.Scalar(
             """
             WITH tools AS (
@@ -49,7 +25,7 @@ internal sealed class ToolApprovalsMap(SqliteWriteContext db)
             """,
             new { run, after });
 
-    internal List<ToolInvocationRow> ToolInvocations(
+    internal override List<ToolInvocationRow> ToolInvocations(
         string run,
         string? after,
         string? start,
@@ -83,14 +59,14 @@ internal sealed class ToolApprovalsMap(SqliteWriteContext db)
             """,
             new { run, after, start, pageLimit });
 
-    internal int InsertStageToolApproval(string visit, string digest) =>
+    internal override int InsertStageToolApproval(string visit, string digest) =>
         db.Execute(
             """
             INSERT INTO tool_approvals(visit, digest, call) VALUES(@visit,@digest,NULL)
             """,
             new { visit, digest });
 
-    internal int UpdateConsumeToolApproval(
+    internal override int UpdateConsumeToolApproval(
         string call,
         string digest,
         string id,

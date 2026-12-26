@@ -1,34 +1,12 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class ApprovedReferencesMap(SqliteWriteContext db)
+internal sealed class SqliteApprovedReferencesMap(SqliteWriteContext db) : ApprovedReferencesMap
 {
-    internal sealed class ResearchSourcesRow
-    {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal int Version { get; init; }
-        internal string Retrieved { get; init; } = null!;
-    }
 
-    internal sealed class ExploreRow
-    {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal int Version { get; init; }
-        internal string Excerpt { get; init; } = null!;
-        internal bool Truncated { get; init; }
-    }
-
-    internal sealed class ReferencesRow
-    {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-    }
-
-    internal long Count() =>
+    internal override long Count() =>
         db.Scalar<long>("SELECT count(*) FROM approved_references");
 
-    internal List<ExploreRow> Explore(
+    internal override List<ExploreRow> Explore(
         string terms,
         int offset,
         string marker) =>
@@ -45,7 +23,7 @@ internal sealed class ApprovedReferencesMap(SqliteWriteContext db)
             """,
             new { terms, offset, marker });
 
-    internal long? ReadResearch() =>
+    internal override long? ReadResearch() =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM approved_references a JOIN documents d USING(id,revision)
@@ -53,7 +31,7 @@ internal sealed class ApprovedReferencesMap(SqliteWriteContext db)
                 LIMIT 1
             """);
 
-    internal List<ReferencesRow> References() =>
+    internal override List<ReferencesRow> References() =>
         db.Query<ReferencesRow>(
             """
             SELECT d.id,d.revision FROM approved_references a JOIN documents d USING(id,
@@ -62,7 +40,7 @@ internal sealed class ApprovedReferencesMap(SqliteWriteContext db)
                 ORDER BY d.id
             """);
 
-    internal List<ResearchSourcesRow> ResearchSources(
+    internal override List<ResearchSourcesRow> ResearchSources(
         string run,
         string root) =>
         db.Query<ResearchSourcesRow>(
@@ -75,12 +53,12 @@ internal sealed class ApprovedReferencesMap(SqliteWriteContext db)
             """,
             new { run, root });
 
-    internal int DeleteApproveReference(string id, long revision) =>
+    internal override int DeleteApproveReference(string id, long revision) =>
         db.Execute(
             "DELETE FROM approved_references WHERE id=@id AND revision=@revision",
             new { id, revision });
 
-    internal int DeleteCheckCollectionSize() =>
+    internal override int DeleteCheckCollectionSize() =>
         db.Execute(
             """
             DELETE FROM approved_references WHERE NOT EXISTS (
@@ -88,7 +66,7 @@ internal sealed class ApprovedReferencesMap(SqliteWriteContext db)
                 AND d.revision=approved_references.revision)
             """);
 
-    internal int InsertApproveReference(string id, long revision) =>
+    internal override int InsertApproveReference(string id, long revision) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO approved_references(id, revision) VALUES(@id,@revision)

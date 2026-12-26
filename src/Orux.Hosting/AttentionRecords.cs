@@ -1,7 +1,6 @@
 using Orux.Application;
-using static Orux.Persistence.Sqlite.ConversationAttention;
+using static Orux.Application.Ledger.ConversationAttention;
 using Orux.Core;
-using Orux.Persistence.Sqlite;
 using System.Text.Json.Nodes;
 
 namespace Orux.Hosting;
@@ -9,7 +8,7 @@ namespace Orux.Hosting;
 internal sealed class AttentionRecords(
     ICommandBus commands,
     IQueryBus queries,
-    SqliteConversation conversation,
+    LedgerConversation conversation,
     ExperienceRecords experience)
 {
     internal string Attend(BrainReceipt item, BrainSettings settings, JsonObject request)

@@ -1,19 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class LearnedDocumentsMap(SqliteWriteContext db)
+internal sealed class SqliteLearnedDocumentsMap(SqliteWriteContext db) : LearnedDocumentsMap
 {
-    internal sealed class CitedHistoryRow
-    {
-        internal string Event { get; init; } = null!;
-    }
 
-    internal sealed class ReplayLearningRow
-    {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-    }
-
-    internal List<CitedHistoryRow> CitedHistory(
+    internal override List<CitedHistoryRow> CitedHistory(
         string cueId,
         long revision,
         string? origin,
@@ -32,7 +22,7 @@ internal sealed class LearnedDocumentsMap(SqliteWriteContext db)
             """,
             new { cueId, revision, origin, profile });
 
-    internal List<ReplayLearningRow> ReplayLearning(
+    internal override List<ReplayLearningRow> ReplayLearning(
         string activation,
         string operation) =>
         db.Query<ReplayLearningRow>(
@@ -42,7 +32,7 @@ internal sealed class LearnedDocumentsMap(SqliteWriteContext db)
             """,
             new { activation, operation });
 
-    internal int InsertLearnDocument(
+    internal override int InsertLearnDocument(
         string documentId,
         long revision,
         string activation,

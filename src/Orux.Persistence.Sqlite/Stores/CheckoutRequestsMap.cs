@@ -1,19 +1,12 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class CheckoutRequestsMap(SqliteWriteContext db)
+internal sealed class SqliteCheckoutRequestsMap(SqliteWriteContext db) : CheckoutRequestsMap
 {
-    internal sealed class StatusRow
-    {
-        internal string? Holder { get; init; }
-        internal string Resource { get; init; } = null!;
-        internal long Generation { get; init; }
-        internal bool Modified { get; init; }
-    }
 
-    internal List<string> Acquire(string root) =>
+    internal override List<string> Acquire(string root) =>
         db.Query<string>("SELECT resource FROM checkout_requests WHERE root=@root", new { root });
 
-    internal List<StatusRow> Status(string root) =>
+    internal override List<StatusRow> Status(string root) =>
         db.Query<StatusRow>(
             """
             SELECT resource,holder,generation,modified FROM checkout_requests JOIN checkouts
@@ -21,19 +14,19 @@ internal sealed class CheckoutRequestsMap(SqliteWriteContext db)
             """,
             new { root });
 
-    internal int DeleteReleaseChild(string key, string root) =>
+    internal override int DeleteReleaseChild(string key, string root) =>
         db.Execute(
             "DELETE FROM checkout_requests WHERE resource=@key AND root=@root",
             new { key, root });
 
-    internal int InsertRequest(string root, string resource) =>
+    internal override int InsertRequest(string root, string resource) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO checkout_requests(root,resource) VALUES(@root,@resource)
             """,
             new { root, resource });
 
-    internal int UpdateAcquire(string root) =>
+    internal override int UpdateAcquire(string root) =>
         db.Execute(
             """
             UPDATE checkout_requests AS q SET seen=c.generation, modified=q.modified OR

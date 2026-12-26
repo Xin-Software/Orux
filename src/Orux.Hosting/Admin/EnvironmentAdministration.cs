@@ -137,9 +137,9 @@ internal static partial class Administration
                     Mode = SqliteOpenMode.ReadOnly,
                 }.ToString());
             connection.Open();
-            if (CheckoutsMap.HasHolder(connection))
+            if (SqliteCheckoutsMap.HasHolder(connection))
                 throw new InvalidDataException("An execution still owns checkout.");
-            if (RunsMap.RequiresDrain(connection))
+            if (SqliteRunsMap.RequiresDrain(connection))
                 throw new InvalidDataException(
                     "Drain active and resolve uncertain runs before changing resource policy.");
         }

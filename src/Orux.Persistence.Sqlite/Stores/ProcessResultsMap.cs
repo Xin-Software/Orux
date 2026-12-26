@@ -1,8 +1,8 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class ProcessResultsMap(SqliteWriteContext db)
+internal sealed class SqliteProcessResultsMap(SqliteWriteContext db) : ProcessResultsMap
 {
-    internal int InsertSettleProcess(
+    internal override int InsertSettleProcess(
         string call,
         string environment,
         string? workspace,

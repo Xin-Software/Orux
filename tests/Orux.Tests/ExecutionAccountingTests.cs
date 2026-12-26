@@ -38,7 +38,7 @@ public sealed class ExecutionAccountingTests : IDisposable
             """;
         command.Parameters.AddWithValue("$root", run);
         command.Parameters.AddWithValue("$other", child);
-        command.Parameters.AddWithValue("$digest", SqliteAccounting.RecallDigest("{}"));
+        command.Parameters.AddWithValue("$digest", LedgerAccounting.RecallDigest("{}"));
         command.ExecuteNonQuery();
         JsonElement retained = JsonSerializer.SerializeToElement(
             new { InvocationRun = child, Result = new { value = "{}" } });

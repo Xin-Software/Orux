@@ -1,0 +1,33 @@
+using Orux.Core;
+
+namespace Orux.Application.WorkflowQueries;
+
+internal sealed record ProcedureGrantQuery(
+    string Run,
+    string Id,
+    bool Create)
+    : IQuery<string>;
+
+internal sealed class ProcedureGrantHandler(
+    ProcedureGrantReader reader) : IQueryHandler<ProcedureGrantQuery, string>
+{
+    /// <inheritdoc />
+    public Result<string> Handle(ProcedureGrantQuery query, CancellationToken cancellation) =>
+        Result<string>.Success(reader.Read(query));
+}
+
+internal sealed class ProcedureGrantReader(
+    LedgerStorage writer,
+    ProcedureAuthority ledger)
+{
+    internal string Read(ProcedureGrantQuery message)
+    {
+        lock (writer.Sync)
+        {
+            return ledger.ApprovedGrant(
+                message.Run,
+                message.Id,
+                message.Create) ?? throw new ApiError(403, "forbidden");
+        }
+    }
+}

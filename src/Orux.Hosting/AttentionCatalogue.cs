@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 using Orux.Core;
-using Orux.Persistence.Sqlite;
-using static Orux.Persistence.Sqlite.ConversationAttention;
+using static Orux.Application.Ledger.ConversationAttention;
 
 namespace Orux.Hosting;
 

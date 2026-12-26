@@ -14,10 +14,10 @@ The base and AI executables share the HTTP and RPC host, workflow runtime and a 
 
 | Project | Responsibility |
 | --- | --- |
-| Orux.Core | Plain .NET execution contracts, resource metadata, grants, catalog and persisted authoring types. |
-| Orux.Application | Command and query buses, transactional domain events and run admission. |
+| Orux.Core | Plain .NET execution and storage contracts, resource metadata, grants, catalog and persisted authoring types. |
+| Orux.Application | Requests, handlers, shared readers, command and query buses, and transactional domain events. |
 | Orux.Tools | Workflow scheduling, module activity registration, local workspace tools, MXC execution and containment. |
-| Orux.Persistence.Sqlite | Execution records, operational state and accounting. Commands share one write transaction when multiple records must agree. |
+| Orux.Persistence.Sqlite | SQLite connections, schema, transactions and Dapper implementations of the storage contracts. |
 | Orux.Service | Base executable without AI SDK dependencies. |
 | Orux.Hosting | Shared bootstrap, transports, authentication, telemetry and wiring for the SQLite writer. Owns the optional external delegation HTTP adapter. |
 | Orux.AI | Agent and inference activities, provider registration, model resolution and Agent Framework tool adapters. |
@@ -91,7 +91,7 @@ A single writer coordinates admission, invocations, resource use, session change
 
 ### Application commands and queries
 
-The external API, workflow activities and command channel use internal requests in Orux.Core.
+The external API, workflow activities and command channel send typed requests to Orux.Application.
 Keep protocol parsing in the adapters. Never accept caller identity from the request body.
 The operator and shell can read the same records with different visibility and page limits.
 The external API checks bearer grants before dispatch. Memory search checks the scope again under the writer lock.
@@ -118,11 +118,13 @@ Local workflow evidence, usage accounting and recovery records remain available.
 
 ### SQLite stores and mappings
 
-The persistence project uses Dapper over Microsoft.Data.Sqlite. Each aggregate store owns a set of table maps.
+Core defines storage contracts and typed projections. SQLite implements those contracts with Dapper over Microsoft.Data.Sqlite.
+Application handlers receive the table groups or aggregate stores they need. They never receive a database connection.
 Use the store for operations that change several tables together. For example, `MemoryStore` changes the revision,
 the document and its search entry together. `WorkflowStore` checks the draft revision before assigning a new one.
-`SqliteDatabase` owns the connection, schema checks and disposal.
-`ExecutionComposition` wires the execution handlers and creates `LearningComposition` and `BrainComposition` once per database.
+`SqliteLedger` owns the connection and checks the schema.
+Hosting composes the ledger and application services in `SqliteDatabase`.
+`ExecutionComposition` creates `LearningComposition` and `BrainComposition` once per database.
 Only startup code uses these objects. Routes and activities receive buses and the runtime contracts they need.
 Use `SqliteDatabase.Admission` for existing run lookups and cancellation.
 Use `Dispatch` for scheduling, `SessionStore` for sessions and `ExecutionRecords` for evidence.
@@ -131,7 +133,10 @@ Dispose the database after its handlers finish.
 ### Command and query dispatch
 
 Register a singleton `SqliteDatabase` and call `services.AddOruxApplication()` for embedded use.
-Registration discovers the application and SQLite handlers. Each request has one handler.
+Registration discovers handlers in Orux.Application. Each request has one handler.
+Group requests by feature in namespaces such as `RunCommands` and `RunQueries`.
+Implement `ICommandHandler` or `IQueryHandler` directly. Return a typed result from `Handle`.
+Use a shared reader when several handlers need the same projection.
 Use `ICommandBus` for changes and `IQueryBus` for reads. A grant check that records an audit entry is a command.
 Keep the request and handler together by feature. Add shared database operations to the relevant store.
 The runtime interfaces adapt scheduler, workflow and tool calls to the same pipeline.
@@ -157,7 +162,7 @@ Queries dispatch directly to one read handler. They do not start a write transac
 
 ### Other ledger operations
 
-Each command coordinates its writes across aggregates through one `SqliteWriteContext`.
+The SQLite adapter shares one `SqliteWriteContext` across the stores participating in a command.
 For example, `AdmitCallsHandler` admits children, binds forecasts and creates sessions in one transaction.
 `DecisionJournal` records the decision. `CommitDispositionHandler` commits a disposition with its dialogue, checkpoint and outstanding obligations.
 Keep post-commit notifications outside the transaction. Preserve the distinction between rollback and uncertain execution.

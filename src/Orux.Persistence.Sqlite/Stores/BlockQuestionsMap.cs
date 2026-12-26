@@ -1,32 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class BlockQuestionsMap(SqliteWriteContext db)
+internal sealed class SqliteBlockQuestionsMap(SqliteWriteContext db) : BlockQuestionsMap
 {
-    internal sealed class QuestionsRow
-    {
-        internal string? Answer { get; init; }
-        internal string? Session { get; init; }
-        internal string Id { get; init; } = null!;
-        internal string Run { get; init; } = null!;
-        internal string State { get; init; } = null!;
-        internal string Expires { get; init; } = null!;
-        internal string Kind { get; init; } = null!;
-        internal string Description { get; init; } = null!;
-        internal string Created { get; init; } = null!;
-        internal bool ResponseOmitted { get; init; }
-        internal string Version { get; init; } = null!;
-        internal string Block { get; init; } = null!;
-        internal string Title { get; init; } = null!;
-        internal string Options { get; init; } = null!;
-    }
 
-    internal sealed class AnsweredRow
-    {
-        internal string Description { get; init; } = null!;
-        internal string Answer { get; init; } = null!;
-    }
-
-    internal List<AnsweredRow> Answered(string run) =>
+    internal override List<AnsweredRow> Answered(string run) =>
         db.Query<AnsweredRow>(
             """
             SELECT description, CASE WHEN octet_length(answer)>32768 THEN
@@ -35,14 +12,14 @@ internal sealed class BlockQuestionsMap(SqliteWriteContext db)
             """,
             new { run });
 
-    internal List<string> ExpireExecutions(string expires) =>
+    internal override List<string> ExpireExecutions(string expires) =>
         db.Query<string>(
             """
             SELECT run FROM block_questions WHERE state='pending' AND expires<=@expires LIMIT 16
             """,
             new { expires });
 
-    internal List<QuestionsRow> Questions(string owner, string? id, string? run) =>
+    internal override List<QuestionsRow> Questions(string owner, string? id, string? run) =>
         db.Query<QuestionsRow>(
             """
             SELECT q.id,q.run,q.kind,q.title,q.description,q.options,q.state, CASE WHEN @id IS
@@ -60,7 +37,7 @@ internal sealed class BlockQuestionsMap(SqliteWriteContext db)
             """,
             new { owner, id, run });
 
-    internal object? ReadHaveQuestions(string run, string v) =>
+    internal override object? ReadHaveQuestions(string run, string v) =>
         db.Scalar(
             """
             SELECT id FROM block_questions q WHERE run=@run AND visit=@v
@@ -69,14 +46,14 @@ internal sealed class BlockQuestionsMap(SqliteWriteContext db)
             """,
             new { run, v });
 
-    internal object? ReadQuestionAnswer(string visit) =>
+    internal override object? ReadQuestionAnswer(string visit) =>
         db.Scalar(
             """
             SELECT answer FROM block_questions WHERE id=@visit AND state='resolved'
             """,
             new { visit });
 
-    internal object? ReadResolvedVisit(string v, string run) =>
+    internal override object? ReadResolvedVisit(string v, string run) =>
         db.Scalar(
             """
             SELECT id FROM block_questions q WHERE visit=@v AND run=@run AND state='resolved'
@@ -85,12 +62,12 @@ internal sealed class BlockQuestionsMap(SqliteWriteContext db)
             """,
             new { v, run });
 
-    internal object? ReadRespond(string id, string owner) =>
+    internal override object? ReadRespond(string id, string owner) =>
         db.Scalar(
             "SELECT key FROM block_questions WHERE id=@id AND actor=@owner",
             new { id, owner });
 
-    internal int InsertStageQuestion(
+    internal override int InsertStageQuestion(
         string id,
         string run,
         string block,
@@ -109,7 +86,7 @@ internal sealed class BlockQuestionsMap(SqliteWriteContext db)
             """,
             new { id, run, block, kind, title, description, options, created, expires });
 
-    internal int InsertStageToolApproval(
+    internal override int InsertStageToolApproval(
         string id,
         string run,
         string block,
@@ -128,7 +105,7 @@ internal sealed class BlockQuestionsMap(SqliteWriteContext db)
             """,
             new { id, run, block, title, description, options, created, expires, visit });
 
-    internal int UpdateCancelVisit(string run, string visit) =>
+    internal override int UpdateCancelVisit(string run, string visit) =>
         db.Execute(
             """
             UPDATE block_questions SET state='cancelled' WHERE run=@run AND visit=@visit AND
@@ -136,7 +113,7 @@ internal sealed class BlockQuestionsMap(SqliteWriteContext db)
             """,
             new { run, visit });
 
-    internal int UpdateCloseInteraction(string run, string state) =>
+    internal override int UpdateCloseInteraction(string run, string state) =>
         db.Execute(
             """
             UPDATE block_questions SET state=@state WHERE run=@run AND state IN ('staged',
@@ -144,7 +121,7 @@ internal sealed class BlockQuestionsMap(SqliteWriteContext db)
             """,
             new { run, state });
 
-    internal int UpdateRespond(string id, string response, string key, string owner) =>
+    internal override int UpdateRespond(string id, string response, string key, string owner) =>
         db.Execute(
             """
             UPDATE block_questions SET answer=@response,state='resolved',key=@key,actor=@owner
@@ -152,7 +129,7 @@ internal sealed class BlockQuestionsMap(SqliteWriteContext db)
             """,
             new { id, response, key, owner });
 
-    internal int UpdateWaitQuestions(string v, string runId) =>
+    internal override int UpdateWaitQuestions(string v, string runId) =>
         db.Execute(
             """
             UPDATE block_questions SET state='pending' WHERE visit=@v AND run=@runId AND

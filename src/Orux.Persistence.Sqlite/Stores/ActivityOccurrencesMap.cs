@@ -1,29 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
+internal sealed class SqliteActivityOccurrencesMap(SqliteWriteContext db) : ActivityOccurrencesMap
 {
-    internal sealed class OccurrenceRow
-    {
-        internal string? Title { get; init; }
-        internal string? ResultCase { get; init; }
-        internal string? Behavior { get; init; }
-        internal string? Completed { get; init; }
-        internal string? Provenance { get; init; }
-        internal string? Binding { get; init; }
-        internal string Visit { get; init; } = null!;
-        internal string Run { get; init; } = null!;
-        internal string Block { get; init; } = null!;
-        internal int Number { get; init; }
-        internal string Status { get; init; } = null!;
-        internal string Outcomes { get; init; } = null!;
-        internal string Started { get; init; } = null!;
-        internal string Updated { get; init; } = null!;
-        internal double Duration { get; init; }
-        internal int Activations { get; init; }
-        internal string Phases { get; init; } = null!;
-    }
 
-    internal List<string> ExecutionPressure(string run) =>
+    internal override List<string> ExecutionPressure(string run) =>
         db.Query<string>(
             """
             SELECT json_extract(provenance,'$.refusal') AS Value FROM activity_occurrences
@@ -32,13 +12,13 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run });
 
-    internal object? GetNumberByVisit(string visit) =>
+    internal override object? GetNumberByVisit(string visit) =>
         db.Scalar("SELECT number FROM activity_occurrences WHERE visit=@visit", new { visit });
 
-    internal object? GetRunByVisit(string visit) =>
+    internal override object? GetRunByVisit(string visit) =>
         db.Scalar("SELECT run FROM activity_occurrences WHERE visit=@visit", new { visit });
 
-    internal List<string> ObjectiveProgress(string run) =>
+    internal override List<string> ObjectiveProgress(string run) =>
         db.Query<string>(
             """
             SELECT json_extract(provenance,'$.modelWindow') AS Value FROM activity_occurrences
@@ -48,7 +28,7 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run });
 
-    internal List<OccurrenceRow> Occurrence(string run, string id) =>
+    internal override List<OccurrenceRow> Occurrence(string run, string id) =>
         db.Query<OccurrenceRow>(
             """
             SELECT visit,run,block,title,number,status, result_case AS ResultCase,behavior,
@@ -57,7 +37,7 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run, id });
 
-    internal List<OccurrenceRow> Occurrences(
+    internal override List<OccurrenceRow> Occurrences(
         string run,
         long cursor,
         int pageLimit) =>
@@ -70,7 +50,7 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run, cursor, pageLimit });
 
-    internal object? ReadExecutionPressure(string run) =>
+    internal override object? ReadExecutionPressure(string run) =>
         db.Scalar(
             """
             SELECT block FROM activity_occurrences
@@ -80,21 +60,21 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run });
 
-    internal object? ReadModelBinding(string? visit, string run) =>
+    internal override object? ReadModelBinding(string? visit, string run) =>
         db.Scalar(
             """
             SELECT binding FROM activity_occurrences WHERE visit=@visit AND run=@run
             """,
             new { visit, run });
 
-    internal object? ReadOccurrences(string run, string after) =>
+    internal override object? ReadOccurrences(string run, string after) =>
         db.Scalar(
             """
             SELECT rowid FROM activity_occurrences WHERE run=@run AND visit=@after
             """,
             new { run, after });
 
-    internal int InsertBeginVisit(
+    internal override int InsertBeginVisit(
         string run,
         string visit,
         string block,
@@ -110,7 +90,7 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run, visit, block, title, started });
 
-    internal int InsertRecordActivity(
+    internal override int InsertRecordActivity(
         string run,
         string visit,
         string block,
@@ -148,7 +128,7 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
                 title,
             });
 
-    internal int UpdateRecordActivity(
+    internal override int UpdateRecordActivity(
         string run,
         string ownerOccurrence,
         string now,
@@ -162,7 +142,7 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run, ownerOccurrence, now, path, phase });
 
-    internal int UpdateRecordCompaction(string run, string visit, string compaction) =>
+    internal override int UpdateRecordCompaction(string run, string visit, string compaction) =>
         db.Execute(
             """
             UPDATE activity_occurrences
@@ -171,7 +151,10 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run, visit, compaction });
 
-    internal int UpdateRecordOccurrenceSemantics(string run, string visit, string contributions) =>
+    internal override int UpdateRecordOccurrenceSemantics(
+        string run,
+        string visit,
+        string contributions) =>
         db.Execute(
             """
             UPDATE activity_occurrences SET provenance=json_set(COALESCE(provenance,'{}'),
@@ -179,7 +162,7 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run, visit, contributions });
 
-    internal int SetBehavior(
+    internal override int SetBehavior(
         string run,
         string visit,
         string recovery) =>
@@ -191,14 +174,14 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run, visit, recovery });
 
-    internal int SetBinding(string run, string visit, string binding) =>
+    internal override int SetBinding(string run, string visit, string binding) =>
         db.Execute(
             """
             UPDATE activity_occurrences SET binding=@binding WHERE run=@run AND visit=@visit
             """,
             new { run, visit, binding });
 
-    internal int AddOutcome(string run, string visit, string? value) =>
+    internal override int AddOutcome(string run, string visit, string? value) =>
         db.Execute(
             """
             UPDATE activity_occurrences SET outcomes=json_insert(outcomes,'$[#]',@value),
@@ -209,7 +192,7 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run, visit, value });
 
-    internal int SetContinuation(
+    internal override int SetContinuation(
         string run,
         string visit,
         string continuation) =>
@@ -220,7 +203,7 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run, visit, continuation });
 
-    internal int SetProvenanceField(
+    internal override int SetProvenanceField(
         string run,
         string visit,
         string path,
@@ -232,7 +215,7 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run, visit, path, payload });
 
-    internal int UpdateRecordOperationalResult(
+    internal override int UpdateRecordOperationalResult(
         string run,
         string visit,
         string kind,
@@ -246,7 +229,7 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run, visit, kind, behavior, payload });
 
-    internal int UpdateRecordRefusal(
+    internal override int UpdateRecordRefusal(
         string run,
         string? visit,
         int limit,
@@ -263,7 +246,7 @@ internal sealed class ActivityOccurrencesMap(SqliteWriteContext db)
             """,
             new { run, visit, limit, requested, unit, remaining });
 
-    internal int UpdateRecordWindow(
+    internal override int UpdateRecordWindow(
         string run,
         string visit,
         string attempt,

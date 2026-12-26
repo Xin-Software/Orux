@@ -1,8 +1,8 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class EvidencePayloadsMap(SqliteWriteContext db)
+internal sealed class SqliteEvidencePayloadsMap(SqliteWriteContext db) : EvidencePayloadsMap
 {
-    internal object? ReadEvidencePayload(string run, byte[] digest, string body) =>
+    internal override object? ReadEvidencePayload(string run, byte[] digest, string body) =>
         db.Scalar(
             """
             INSERT INTO evidence_payloads(run,digest,body) VALUES(@run,@digest,@body) RETURNING
@@ -10,7 +10,7 @@ internal sealed class EvidencePayloadsMap(SqliteWriteContext db)
             """,
             new { run, digest, body });
 
-    internal object? ReadEvidencePayloadId(string run, byte[] digest, string body) =>
+    internal override object? ReadEvidencePayloadId(string run, byte[] digest, string body) =>
         db.Scalar(
             """
             SELECT id FROM evidence_payloads WHERE run=@run AND digest=@digest AND body=@body

@@ -1,0 +1,11 @@
+namespace Orux.Application.LearningQueries;
+
+internal sealed record CheckCandidateQuery(string Id, string Reply) : IQuery<string>;
+
+internal sealed class CheckCandidateHandler(
+    BeliefRevision ledger) : IQueryHandler<CheckCandidateQuery, string>
+{
+    /// <inheritdoc />
+    public Result<string> Handle(CheckCandidateQuery request, CancellationToken cancellation) =>
+        Result<string>.Success(ledger.CheckCandidate(request.Id, request.Reply));
+}

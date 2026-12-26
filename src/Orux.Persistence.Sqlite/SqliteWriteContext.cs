@@ -3,11 +3,11 @@ using Microsoft.Data.Sqlite;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed partial class SqliteWriteContext
+internal sealed class SqliteWriteContext : LedgerStorage
 {
     private readonly SqliteConnection db;
 
-    internal SqliteWriteContext(SqliteConnection connection, Orux.Core.Catalog? catalog = null)
+    internal SqliteWriteContext(SqliteConnection connection)
     {
         db = connection;
         Brain = new(this);
@@ -22,67 +22,34 @@ internal sealed partial class SqliteWriteContext
         Memory = new(this);
         Promise = new(this);
         Relationship = new(this);
-        Session = new(this, catalog ?? new());
+        Session = new(this);
         Task = new(this);
         Usage = new(this);
         Workflow = new(this);
     }
 
-    internal BrainStore Brain { get; }
-    internal CheckpointStore Checkpoint { get; }
-    internal ContextStore Context { get; }
-    internal ConversationStore Conversation { get; }
-    internal DiscoveryStore Discovery { get; }
-    internal DispatchStore Dispatch { get; }
-    internal DocumentStore Document { get; }
-    internal ExecutionStore Execution { get; }
-    internal GrantStore Grant { get; }
-    internal MemoryStore Memory { get; }
-    internal PromiseStore Promise { get; }
-    internal RelationshipStore Relationship { get; }
-    internal SessionStore Session { get; }
-    internal TaskStore Task { get; }
-    internal UsageStore Usage { get; }
-    internal WorkflowStore Workflow { get; }
+    internal override SqliteBrainStore Brain { get; }
+    internal override SqliteCheckpointStore Checkpoint { get; }
+    internal override SqliteContextStore Context { get; }
+    internal override SqliteConversationStore Conversation { get; }
+    internal override SqliteDiscoveryStore Discovery { get; }
+    internal override SqliteDispatchStore Dispatch { get; }
+    internal override SqliteDocumentStore Document { get; }
+    internal override SqliteExecutionStore Execution { get; }
+    internal override SqliteGrantStore Grant { get; }
+    internal override SqliteMemoryStore Memory { get; }
+    internal override SqlitePromiseStore Promise { get; }
+    internal override SqliteRelationshipStore Relationship { get; }
+    internal override SqliteSessionStore Session { get; }
+    internal override SqliteTaskStore Task { get; }
+    internal override SqliteUsageStore Usage { get; }
+    internal override SqliteWorkflowStore Workflow { get; }
 
-    internal object Sync { get; } = new();
+    internal override object Sync { get; } = new();
     private readonly HashSet<Action> committed = [];
     private readonly HashSet<string> changed = [];
-    internal void Changed(string run) => changed.Add(run);
-    // Only direct parents project child status/result. Descendant interactions and inclusive
-    // usage are separate projections and explicitly invalidate their ancestor subscribers.
-    internal void ChildProjectionChanged(string run)
-    {
-        Changed(run);
-        foreach (string parent in Execution.Invocations.ChildProjectionChanged(run))
-            Changed(parent);
-    }
-    internal void DescendantProjectionChanged(string run)
-    {
-        Changed(run);
-        foreach (string ancestor in Execution.Invocations.DescendantProjectionChanged(run))
-            Changed(ancestor);
-    }
-    // A session page can already be watching a later queued run.
-    internal void SessionQueueChanged(string run)
-    {
-        foreach (string waiting in Execution.Runs.SessionQueueChanged(run))
-            Changed(waiting);
-    }
-
-    internal string BudgetRoot(string run) =>
-        Execution.Invocations.ReadBudgetRoot(run) as string ?? run;
-
-    internal void SharedCallBudgetChanged(string run)
-    {
-        // execution/metrics exposes root-budget remaining calls even on sibling executions.
-        string root = BudgetRoot(run);
-        Changed(root);
-        Changed(run);
-        foreach (string member in Execution.Invocations.SharedCallBudgetChanged(root))
-            Changed(member);
-    }
-    internal void AfterCommit(Action action) => committed.Add(action);
+    internal override void Changed(string run) => changed.Add(run);
+    internal override void AfterCommit(Action action) => committed.Add(action);
 
     internal T Write<T>(Func<T> operation) => Write(operation, false);
 
@@ -190,4 +157,16 @@ internal sealed partial class SqliteWriteContext
 
     internal object? Scalar(string sql, object? parameters = null) =>
         db.ExecuteScalar(sql, parameters, current);
+
+    internal override void Preview(Action action)
+    {
+        Execute("SAVEPOINT preview");
+        action();
+        Execute("ROLLBACK TO preview; RELEASE preview");
+    }
+
+    internal override object? PageCount => Scalar("PRAGMA page_count");
+    internal override object? FreePages => Scalar("PRAGMA freelist_count");
+    internal override object? PageSize => Scalar("PRAGMA page_size");
+    internal override object? MaxPages => Scalar("PRAGMA max_page_count");
 }

@@ -410,7 +410,7 @@ internal static class ServiceStatus
                         Pooling = false,
                     }.ToString());
                 db.Open();
-                RunsMap.Status counts = RunsMap.ReadStatusCounts(db);
+                RunsMap.Status counts = SqliteRunsMap.ReadStatusCounts(db);
                 report["Published workflows"] = counts.Published;
                 report["Active executions"] = counts.Active;
                 report["Pending interactions"] = counts.Pending;

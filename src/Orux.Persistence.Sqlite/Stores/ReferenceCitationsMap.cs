@@ -1,8 +1,8 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class ReferenceCitationsMap(SqliteWriteContext db)
+internal sealed class SqliteReferenceCitationsMap(SqliteWriteContext db) : ReferenceCitationsMap
 {
-    internal int InsertCite(string resultId, long revision, string citations) =>
+    internal override int InsertCite(string resultId, long revision, string citations) =>
         db.Execute(
             """
             INSERT INTO reference_citations(id, revision, citations) VALUES(@resultId,@revision,

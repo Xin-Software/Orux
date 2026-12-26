@@ -1,37 +1,13 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class DocumentsMap(SqliteWriteContext db)
+internal sealed class SqliteDocumentsMap(SqliteWriteContext db) : DocumentsMap
 {
-    internal sealed class DocumentRow
-    {
-        internal string? Evidence { get; init; }
-        internal string? Citations { get; init; }
-        internal string Run { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal string Name { get; init; } = null!;
-        internal int Version { get; init; }
-        internal string Payload { get; init; } = null!;
-        internal string Links { get; init; } = null!;
-        internal string Created { get; init; } = null!;
-        internal bool Personal { get; init; }
-    }
 
-    internal sealed class NextEmbeddingRow
-    {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal string Hash { get; init; } = null!;
-        internal string Input { get; init; } = null!;
-    }
-
-    internal sealed class PendingDiscoveriesRow
-    {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal object Content { get; init; } = null!;
-    }
-
-    internal List<string> MatchDocuments(string owner, bool personal, string? name, string terms) =>
+    internal override List<string> MatchDocuments(
+        string owner,
+        bool personal,
+        string? name,
+        string terms) =>
         db.Query<string>(
             """
             SELECT d.id FROM documents d JOIN document_search s ON s.rowid=d.rowid
@@ -40,7 +16,7 @@ internal sealed class DocumentsMap(SqliteWriteContext db)
             """,
             new { owner, personal, name, terms });
 
-    internal List<string> MatchDocumentsId(
+    internal override List<string> MatchDocumentsId(
         string owner,
         bool personal,
         string? name,
@@ -54,7 +30,7 @@ internal sealed class DocumentsMap(SqliteWriteContext db)
             """,
             new { owner, personal, name, query });
 
-    internal List<NextEmbeddingRow> NextEmbedding(string owner, string model) =>
+    internal override List<NextEmbeddingRow> NextEmbedding(string owner, string model) =>
         db.Query<NextEmbeddingRow>(
             """
             SELECT e.id,e.revision,e.hash,e.input FROM documents d JOIN document_embeddings e
@@ -64,7 +40,7 @@ internal sealed class DocumentsMap(SqliteWriteContext db)
             """,
             new { owner, model });
 
-    internal List<PendingDiscoveriesRow> PendingDiscoveries(
+    internal override List<PendingDiscoveriesRow> PendingDiscoveries(
         string findingType,
         int pageLimit) =>
         db.Query<PendingDiscoveriesRow>(
@@ -85,7 +61,7 @@ internal sealed class DocumentsMap(SqliteWriteContext db)
             """,
             new { findingType, pageLimit });
 
-    internal long? ReadCheckForecastProcedure(
+    internal override long? ReadCheckForecastProcedure(
         string procedureMemory,
         string procedureId,
         long revision,
@@ -107,7 +83,11 @@ internal sealed class DocumentsMap(SqliteWriteContext db)
             """,
             new { procedureMemory, procedureId, revision, run, profile });
 
-    internal object? ReadCurrentDocument(string owner, bool personal, string? name, string id) =>
+    internal override object? ReadCurrentDocument(
+        string owner,
+        bool personal,
+        string? name,
+        string id) =>
         db.Scalar(
             """
             SELECT d.revision FROM documents d WHERE  d.owner=@owner AND d.personal >=
@@ -115,7 +95,7 @@ internal sealed class DocumentsMap(SqliteWriteContext db)
             """,
             new { owner, personal, name, id });
 
-    internal List<DocumentRow> ReadDocument(string owner, string id, long? revision) =>
+    internal override List<DocumentRow> ReadDocument(string owner, string id, long? revision) =>
         db.Query<DocumentRow>(
             """
             SELECT d.run,d.name,d.personal,v.revision,v.version,v.payload,v.links,
@@ -127,10 +107,10 @@ internal sealed class DocumentsMap(SqliteWriteContext db)
             """,
             new { owner, id, revision });
 
-    internal int DeleteForgetDocument(string id) =>
+    internal override int DeleteForgetDocument(string id) =>
         db.Execute("DELETE FROM documents WHERE id=@id", new { id });
 
-    internal int InsertAddDocument(
+    internal override int InsertAddDocument(
         string id,
         string owner,
         string run,
@@ -144,7 +124,7 @@ internal sealed class DocumentsMap(SqliteWriteContext db)
             """,
             new { id, owner, run, name, hash, personal });
 
-    internal int UpdateReviseDocument(string? editId, string hash) =>
+    internal override int UpdateReviseDocument(string? editId, string hash) =>
         db.Execute(
             """
             UPDATE documents SET revision=revision+1, hash=@hash WHERE id=@editId

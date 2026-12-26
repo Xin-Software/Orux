@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class CheckoutsMap(SqliteWriteContext db)
+internal sealed class SqliteCheckoutsMap(SqliteWriteContext db) : CheckoutsMap
 {
     internal static bool HasHolder(SqliteConnection connection) =>
         connection.ExecuteScalar<long?>("SELECT 1 FROM sqlite_master WHERE name='checkouts'")
@@ -11,13 +11,13 @@ internal sealed class CheckoutsMap(SqliteWriteContext db)
         && connection.ExecuteScalar<long?>("SELECT 1 FROM checkouts WHERE holder IS NOT NULL")
             != null;
 
-    internal long? HasHolder(string root) =>
+    internal override long? HasHolder(string root) =>
         db.Scalar<long?>("SELECT 1 FROM checkouts WHERE holder=@root", new { root });
 
-    internal List<string> InitializeCheckouts() =>
+    internal override List<string> InitializeCheckouts() =>
         db.Query<string>("SELECT DISTINCT holder FROM checkouts WHERE holder IS NOT NULL");
 
-    internal object? ReadBlockingRun(string owner, string session) =>
+    internal override object? ReadBlockingRun(string owner, string session) =>
         db.Scalar(
             """
             SELECT r.id FROM checkouts c JOIN runs r ON r.id=c.holder
@@ -26,12 +26,12 @@ internal sealed class CheckoutsMap(SqliteWriteContext db)
             """,
             new { owner, session });
 
-    internal int InsertRequest(string resource) =>
+    internal override int InsertRequest(string resource) =>
         db.Execute(
             "INSERT OR IGNORE INTO checkouts(resource) VALUES(@resource)",
             new { resource });
 
-    internal int UpdateAcquire(string root, string request) =>
+    internal override int UpdateAcquire(string root, string request) =>
         db.Execute(
             """
             UPDATE checkouts SET holder=CASE WHEN resource LIKE 'session/%' THEN @root
@@ -40,10 +40,10 @@ internal sealed class CheckoutsMap(SqliteWriteContext db)
             """,
             new { root, request });
 
-    internal int UpdateRelease(string root) =>
+    internal override int UpdateRelease(string root) =>
         db.Execute("UPDATE checkouts SET holder=NULL WHERE holder=@root", new { root });
 
-    internal int UpdateReleaseChild(string key, string root) =>
+    internal override int UpdateReleaseChild(string key, string root) =>
         db.Execute(
             """
             UPDATE checkouts SET holder=NULL WHERE resource=@key AND holder=@root

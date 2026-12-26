@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Application;
-using Orux.Application.RunCommands;
 using Orux.Core;
 using Orux.Core.Messaging;
 using Orux.Hosting;
@@ -97,6 +96,26 @@ public sealed class CommandPipelineTests
         Assert.Equal(7, queries.Get<ReadNumber, int>(new(7)).Value);
     }
 
+    /// <summary>Application rejections reach both callers as typed failures.</summary>
+    [Fact]
+    public void LedgerHandlersReturnExpectedFailures()
+    {
+        using var db = new SqliteDatabase(":memory:");
+        using ServiceProvider services = Register(db, new Probe());
+        ICommandBus commands = services.GetRequiredService<ICommandBus>();
+        IQueryBus queries = services.GetRequiredService<IQueryBus>();
+        Run run = commands.Send<AdmitRun, Run>(Request).Value;
+        Result<Run> hidden = queries.Get<GetRunQuery, Run>(new("other", run.RunId));
+        Assert.Equal(new Error(404, "unknown_run"), hidden.Error);
+
+        var save = new SaveMemoryCommand("owner", run.RunId, "first", 0);
+        Assert.Equal(1, commands.Send<SaveMemoryCommand, MemoryRevision>(save).Value.Revision);
+        Result<MemoryRevision> stale = commands.Send<SaveMemoryCommand, MemoryRevision>(save);
+        Assert.Equal(new Error(409, "memory_conflict"), stale.Error);
+        SaveMemoryCommand update = save with { Text = "second", ExpectedRevision = 1 };
+        Assert.Equal(2, commands.Send<SaveMemoryCommand, MemoryRevision>(update).Value.Revision);
+    }
+
     /// <summary>A rejected cancellation leaves the original run available to dispatch.</summary>
     [Fact]
     public void LedgerCommandRollsBackOnMiddlewareFailure()
@@ -136,7 +155,7 @@ public sealed class CommandPipelineTests
         using var db = new SqliteDatabase(":memory:");
         using ServiceProvider services = Register(db, new Probe());
         using IServiceScope scope = services.CreateScope();
-        foreach (Type request in typeof(SqliteDatabase).Assembly.GetTypes())
+        foreach (Type request in typeof(AdmitRun).Assembly.GetTypes())
         {
             foreach (Type contract in request.GetInterfaces().Where(i => i.IsGenericType))
             {
@@ -146,7 +165,11 @@ public sealed class CommandPipelineTests
                 Type handler = definition == typeof(ICommand<>)
                     ? typeof(ICommandHandler<,>) : typeof(IQueryHandler<,>);
                 Type type = handler.MakeGenericType(request, contract.GenericTypeArguments[0]);
-                Assert.Single(scope.ServiceProvider.GetServices(type));
+                object? instance = Assert.Single(scope.ServiceProvider.GetServices(type));
+                Assert.NotNull(instance);
+                Assert.Equal(request.Assembly, instance.GetType().Assembly);
+                Assert.Equal(typeof(object), instance.GetType().BaseType);
+                Assert.Equal(request.Namespace, instance.GetType().Namespace);
             }
         }
     }
@@ -160,13 +183,14 @@ public sealed class CommandPipelineTests
             typeof(ICommandBus), typeof(IQueryBus), typeof(IServiceProvider),
             typeof(IServiceScopeFactory), typeof(IUnitOfWork), typeof(IEventHandler),
             typeof(ICommandHandler<,>), typeof(IQueryHandler<,>), typeof(IEventHandler<>),
-            typeof(ICommand<>),
+            typeof(ICommand<>), typeof(LedgerSession),
         ];
         bool Forbidden(Type type) => forbidden.Contains(type)
             || type.IsGenericType && (forbidden.Contains(type.GetGenericTypeDefinition())
                 || type.GenericTypeArguments.Any(Forbidden));
-        IEnumerable<Type> types = typeof(AdmitRun).Assembly.GetTypes()
-            .Concat(typeof(SqliteDatabase).Assembly.GetTypes());
+        Assert.DoesNotContain(typeof(SqliteWriteContext).Assembly.GetTypes(), IsHandler);
+        Assert.DoesNotContain(typeof(SqliteDatabase).Assembly.GetTypes(), IsHandler);
+        IEnumerable<Type> types = typeof(AdmitRun).Assembly.GetTypes();
         foreach (Type type in types.Where(IsHandler))
         {
             foreach (System.Reflection.ParameterInfo argument in

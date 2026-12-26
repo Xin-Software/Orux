@@ -1,19 +1,12 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class ReferenceReadsMap(SqliteWriteContext db)
+internal sealed class SqliteReferenceReadsMap(SqliteWriteContext db) : ReferenceReadsMap
 {
-    internal sealed class CitationRow
-    {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal int Version { get; init; }
-        internal string Retrieved { get; init; } = null!;
-    }
 
-    internal object? CountRun(string run) =>
+    internal override object? CountRun(string run) =>
         db.Scalar("SELECT count(*) FROM reference_reads WHERE run=@run", new { run });
 
-    internal List<CitationRow> ReadCitation(string root, string reference) =>
+    internal override List<CitationRow> ReadCitation(string root, string reference) =>
         db.Query<CitationRow>(
             """
             SELECT d.id,d.revision,v.version,rr.retrieved FROM reference_reads rr
@@ -26,7 +19,7 @@ internal sealed class ReferenceReadsMap(SqliteWriteContext db)
             """,
             new { root, reference });
 
-    internal int InsertRegisterRead(
+    internal override int InsertRegisterRead(
         string run,
         string root,
         string sourceId,
@@ -39,6 +32,6 @@ internal sealed class ReferenceReadsMap(SqliteWriteContext db)
             """,
             new { run, root, sourceId, revision, retrieved });
 
-    internal int UpdateResearch(string run) =>
+    internal override int UpdateResearch(string run) =>
         db.Execute("UPDATE reference_reads SET released=1 WHERE run=@run", new { run });
 }

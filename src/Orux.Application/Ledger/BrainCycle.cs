@@ -1,0 +1,45 @@
+using Orux.Core;
+using static Orux.Application.Ledger.BrainInbox;
+using static Orux.Application.Ledger.LedgerRunLifecycle;
+
+namespace Orux.Application.Ledger;
+
+internal sealed class BrainCycle(
+    LedgerSession writer,
+    Settlement settlement,
+    BrainAdmission brain)
+{
+    internal Submission? Next()
+    {
+        lock (writer.Sync)
+        {
+            BrainReceipt? pending =
+                writer.Brain.BrainInbox.NextBrainActivationEvent()
+                    .Select(Receipt).SingleOrDefault();
+            if (pending != null && !settlement.SettleBrain(pending))
+                return null;
+            if (writer.Brain.Config() is not { Enabled: true } config)
+                return null;
+            WakeDeferred();
+            brain.RefreshBrainQueue(config);
+            BrainReceipt? next =
+                writer.Brain.BrainInbox.NextBrainActivation().Select(Receipt).SingleOrDefault();
+            if (next == null)
+                return null;
+            if (EventGrant(next.EventId) == null && (!IsOperatorEvent(next.EventId)
+                || writer.Conversation.FocusPins.HasEvent(next.EventId) == null))
+                _ = writer.Commands.Send<PinBrainFocusCommand, bool>(
+            new PinBrainFocusCommand(next)).Value;
+            return brain.PrepareActivation(config, next);
+        }
+    }
+
+    private void WakeDeferred()
+    {
+        string now = Now();
+        if (writer.Brain.BrainInbox.ReadWakeDeferred(now) == null)
+            return;
+        _ = writer.Commands.Send<WakeDeferredCommand, int>(
+            new WakeDeferredCommand(now)).Value;
+    }
+}

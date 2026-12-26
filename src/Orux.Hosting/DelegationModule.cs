@@ -1,6 +1,5 @@
 using Orux.Core;
 using Orux.Workflows;
-using Orux.Persistence.Sqlite;
 
 namespace Orux.Hosting;
 
@@ -62,7 +61,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
         services.AddSingleton<IExecutionMaintenance>(
             sp => new ExternalPolling(
             sp.GetRequiredService<EventIngressStore>(),
-            sp.GetRequiredService<SqliteRunLifecycle>(),
+            sp.GetRequiredService<LedgerRunLifecycle>(),
             sp.GetRequiredService<Catalog>().Secrets,
             endpoint,
             sp.GetRequiredService<ILogger<DelegationModule>>()));
@@ -121,7 +120,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
 
     private sealed class ExternalPolling(
         EventIngressStore events,
-        SqliteRunLifecycle runs,
+        LedgerRunLifecycle runs,
         ProtectedValues secrets,
         Delegation? endpoint,
         ILogger logger) : IExecutionMaintenance

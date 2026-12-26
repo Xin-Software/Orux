@@ -1,0 +1,21 @@
+namespace Orux.Application.LearningCommands;
+
+internal sealed record EvaluatePromiseCommand(string Id, string Outcome)
+    : ICommand<object>;
+
+internal sealed class EvaluatePromiseHandler(
+    PromisesReader promisesReader,
+    ExperimentReviews learning,
+    PromiseLedger ledger)
+    : ICommandHandler<EvaluatePromiseCommand, object>
+{
+    /// <inheritdoc />
+    public Result<object> Handle(EvaluatePromiseCommand message, CancellationToken cancellation)
+    {
+        string id = message.Id;
+        ledger.EvaluatePrediction(id, message.Outcome);
+        learning.FinishManualExperiment(id);
+        return Result<object>.Success(
+            promisesReader.Read(new PromisesQuery(id, Offset: 0, Limit: 100)).Single());
+    }
+}

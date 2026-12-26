@@ -1,8 +1,8 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class RecallAmbiguitiesMap(SqliteWriteContext db)
+internal sealed class SqliteRecallAmbiguitiesMap(SqliteWriteContext db) : RecallAmbiguitiesMap
 {
-    internal int InsertTraceRecall(string attempt, string root, string digest) =>
+    internal override int InsertTraceRecall(string attempt, string root, string digest) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO recall_ambiguities(attempt, receipt) SELECT @attempt,id FROM

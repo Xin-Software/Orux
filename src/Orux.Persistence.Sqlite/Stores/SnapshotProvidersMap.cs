@@ -1,30 +1,25 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SnapshotProvidersMap(SqliteWriteContext db)
+internal sealed class SqliteSnapshotProvidersMap(SqliteWriteContext db) : SnapshotProvidersMap
 {
-    internal sealed class ProviderSnapshotCurrentRow
-    {
-        internal string Provider { get; init; } = null!;
-        internal string Revision { get; init; } = null!;
-    }
 
-    internal List<ProviderSnapshotCurrentRow> ProviderSnapshotCurrent(
+    internal override List<ProviderSnapshotCurrentRow> ProviderSnapshotCurrent(
         string run) =>
         db.Query<ProviderSnapshotCurrentRow>(
             "SELECT provider,revision FROM snapshot_providers WHERE run=@run",
             new { run });
 
-    internal object? ReadSnapshotPermits(string run, string provider) =>
+    internal override object? ReadSnapshotPermits(string run, string provider) =>
         db.Scalar(
             """
             SELECT revision FROM snapshot_providers WHERE run=@run AND provider=@provider
             """,
             new { run, provider });
 
-    internal int DeleteInheritProviderSnapshot(string child) =>
+    internal override int DeleteInheritProviderSnapshot(string child) =>
         db.Execute("DELETE FROM snapshot_providers WHERE run=@child", new { child });
 
-    internal int InsertInheritProviderSnapshot(string run, string parent) =>
+    internal override int InsertInheritProviderSnapshot(string run, string parent) =>
         db.Execute(
             """
             INSERT INTO snapshot_providers(run, provider, revision) SELECT @run,provider,
@@ -32,7 +27,10 @@ internal sealed class SnapshotProvidersMap(SqliteWriteContext db)
             """,
             new { run, parent });
 
-    internal int InsertSaveProviderSnapshot(string run, string provider, string revision) =>
+    internal override int InsertSaveProviderSnapshot(
+        string run,
+        string provider,
+        string revision) =>
         db.Execute(
             """
             INSERT INTO snapshot_providers(run, provider, revision) VALUES(@run,@provider,
