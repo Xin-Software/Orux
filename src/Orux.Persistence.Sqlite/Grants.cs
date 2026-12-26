@@ -100,13 +100,18 @@ public sealed partial class RunStore
             Audit(id, "denied:" + method, null);
     }
 
+    private void RequireScope(string id, string operation, string? resource)
+    {
+        Grant grant = ActiveGrant(id);
+        if (operation != "initialize" && !grant.Scopes.Contains(new(operation, resource!)))
+            throw new ApiError(403, "forbidden");
+    }
+
     internal void CheckGrant(string id, string operation, string? resource)
     {
         lock (writer.Sync)
         {
-            Grant grant = ActiveGrant(id);
-            if (operation != "initialize" && !grant.Scopes.Contains(new(operation, resource!)))
-                throw new ApiError(403, "forbidden");
+            RequireScope(id, operation, resource);
             Audit(id, operation, resource);
         }
     }

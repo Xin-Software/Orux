@@ -81,13 +81,39 @@ public sealed class AssociativeRecallTests : IDisposable
         ICommandRequests api = store;
         JsonElement request = JsonSerializer.SerializeToElement(
             new { method = "promises", @params = new { } });
-        object Read(string call) => api.Request(new(run, call), Orux.Tools.ShellRequests.Parse(request));
+        object Read(string call) =>
+            api.Request(new(run, call), Orux.Tools.ShellRequests.Parse(request));
         Assert.True(api.CanConnect(run));
         Assert.Equal("[]", JsonSerializer.Serialize(Read("live")));
         Assert.Throws<InvalidOperationException>(() => Read("other"));
+        sql.CommandText = """
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<8)
+            INSERT INTO brain_promises(id,thread,source,proposal,created)
+                SELECT 'promise-'||i,'work',$run,'{}',datetime('now') FROM n;
+            """;
+        sql.ExecuteNonQuery();
+        Assert.Equal(4, JsonSerializer.SerializeToElement(Read("live")).GetArrayLength());
+        Assert.Equal(8, store.Records.List(new("local"), new(0)).Length);
+        Assert.Throws<ApiError>(() => api.Request(new(run, "live"), new ListPromises(0, "x")));
+        Assert.Throws<ApiError>(() => api.Request(new(run, "live"), new GetDocument("x", 1)));
         sql.CommandText = "UPDATE local_calls SET done=1 WHERE id='live'";
         sql.ExecuteNonQuery();
         Assert.Throws<InvalidOperationException>(() => Read("live"));
+    }
+
+    /// <summary>Rejects operator methods and forged shell authority.</summary>
+    [Theory]
+    [InlineData("run/submit", "{}")]
+    [InlineData("brain/permit", "{}")]
+    [InlineData("search", "{\"query\":\"x\",\"runId\":\"other\"}")]
+    [InlineData("promises", "{\"id\":\"x\"}")]
+    [InlineData("document", "{\"id\":\"x\",\"revision\":1}")]
+    [InlineData("observe", "{\"id\":\"x\",\"exitCode\":0,\"callId\":\"other\"}")]
+    public void RejectShellEscalation(string method, string json)
+    {
+        JsonElement request = JsonSerializer.SerializeToElement(
+            new { method, @params = JsonSerializer.Deserialize<JsonElement>(json) });
+        Assert.Throws<ApiError>(() => Orux.Tools.ShellRequests.Parse(request));
     }
 
     private static Discovery Procedure(string cue = "Use local settings", bool dormant = false) =>
@@ -410,7 +436,8 @@ i++)
         Assert.Equal("procedure_unavailable", unseen.Message);
         Assert.Empty(store.Promises("build"));
         Assert.Single(store.Reminders(job, "compile", 4096));
-        JsonElement receipt = JsonSerializer.SerializeToElement(store.Predict(new(job.RunId!), new(first)));
+        JsonElement receipt = JsonSerializer.SerializeToElement(
+            store.Predict(new(job.RunId!), new(first)));
         Assert.Equal("Local settings succeed", receipt.GetProperty("prediction").GetString());
         Save(store, author, Procedure("Changed") with { Id = doc.Id, ExpectedRevision = 1 });
         JsonElement stale = Forecast("retry");

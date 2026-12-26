@@ -11,9 +11,8 @@ public sealed partial class RunStore : IRecordReader
         lock (writer.Sync)
         {
             // Authorization at the transport records the audit. Recheck without a second audit.
-            if (grant != null && !ActiveGrant(grant.Grant).Scopes.Contains(
-                new("memory/search", query.Run!)))
-                throw new ApiError(403, "forbidden");
+            if (grant != null)
+                RequireScope(grant.Grant, "memory/search", query.Run);
             return Records.Search(new("local"), query);
         }
     }

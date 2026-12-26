@@ -90,7 +90,7 @@ public sealed partial class RunStore
         {
             (string run, string call) = caller;
             (string id, long code) = report;
-            if (code > 255
+            if (code is < 0 or > 255
                 || writer.Promise.ForecastLinks.UpdateObserveEffect(id, call, run, code) != 1)
                 throw new ApiError(409, "invalid_effect_report");
             return new { id, callId = call, exitCode = code };

@@ -17,7 +17,8 @@ public sealed partial class RunStore : ICommandRequests
             BrainConfig config = RequireBrain();
             (string run, string call) = caller;
             if (!config.Enabled || !OperationAdmitted(run) || CommandProfile(run) == null
-                || writer.Dispatch.LocalCalls.ReadRequest(run, call, config.Active.SessionId) == null)
+                || writer.Dispatch.LocalCalls.ReadRequest(run, call, config.Active.SessionId)
+                    == null)
                 throw Denied();
             DemandResource(run, "tool", BuiltInTools.Shell);
             var scope = new ShellScope(this, caller, config.Active.Version);
