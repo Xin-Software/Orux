@@ -10,7 +10,7 @@ public sealed partial class RunStore
     private void InitializeEvidencePayloads(int schema)
     {
         if (schema == SupportedSchema && writer.Scalar(
-            "SELECT 1 FROM sqlite_schema WHERE name='evidence_payloads'"
+            "SELECT 1 FROM sqlite_schema WHERE name='evidence_candidates'"
         ) != null)
             return;
         writer.Write(
@@ -32,8 +32,14 @@ public sealed partial class RunStore
                         "ALTER TABLE occurrence_evidence ADD COLUMN payload_id INTEGER " +
                         "REFERENCES evidence_payloads(id)"
                     );
+                if (writer.Scalar(
+                    "SELECT 1 FROM pragma_table_info('occurrence_evidence') WHERE name='inline_key'"
+                ) == null)
+                    writer.Exec("ALTER TABLE occurrence_evidence ADD COLUMN inline_key TEXT");
                 return writer.Exec(
                     $"""
+                    CREATE INDEX IF NOT EXISTS evidence_candidates
+                        ON occurrence_evidence(inline_key) WHERE inline_key IS NOT NULL;
                     CREATE INDEX IF NOT EXISTS evidence_references
                         ON occurrence_evidence(payload_id) WHERE payload_id IS NOT NULL;
                     CREATE TRIGGER IF NOT EXISTS evidence_replaced
@@ -56,11 +62,16 @@ public sealed partial class RunStore
         );
     }
 
-    // Only captured, redacted bodies enter this lookup. The digest narrows the search.
-    private long? EvidencePayload(string visit, string? body)
+    // Only captured, redacted bodies enter this lookup. Verify the exact text before sharing.
+    private (long? Payload, string? InlineKey) EvidencePayload(
+        string visit,
+        string direction,
+        string port,
+        string? body
+    )
     {
         if (body == null || Encoding.UTF8.GetByteCount(body) < SharedEvidenceBytes)
-            return null;
+            return (null, null);
         string run = writer.Scalar(
             "SELECT run FROM activity_occurrences WHERE visit=$0",
             visit
@@ -72,12 +83,40 @@ public sealed partial class RunStore
             digest,
             body
         ) is long id)
-            return id;
-        return (long)writer.Scalar(
+            return (id, null);
+
+        string key = run + ":" + Convert.ToHexString(digest);
+        if (writer.Scalar(
+            """
+            SELECT e.rowid FROM occurrence_evidence e
+            JOIN activity_occurrences a ON a.visit=e.visit
+            WHERE e.inline_key=$0 AND a.run=$1 AND e.value=$2
+                AND (e.visit,e.direction,e.port)<>($3,$4,$5)
+            LIMIT 1
+            """,
+            key,
+            run,
+            body,
+            visit,
+            direction,
+            port
+        ) is not long first)
+            return (null, key);
+
+        // The first reference and the new one move together in the caller's transaction.
+        long payload = (long)writer.Scalar(
             "INSERT INTO evidence_payloads(run,digest,body) VALUES($0,$1,$2) RETURNING id",
             run,
             digest,
             body
         )!;
+        writer.Exec(
+            """
+            UPDATE occurrence_evidence SET value=NULL,inline_key=NULL,payload_id=$0 WHERE rowid=$1
+            """,
+            payload,
+            first
+        );
+        return (payload, null);
     }
 }

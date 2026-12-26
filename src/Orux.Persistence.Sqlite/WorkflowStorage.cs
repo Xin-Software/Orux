@@ -49,7 +49,7 @@ public sealed partial class RunStore
             CREATE TABLE IF NOT EXISTS occurrence_evidence(visit TEXT REFERENCES
             activity_occurrences(visit),direction TEXT,port TEXT,
                 availability TEXT NOT NULL,value TEXT,result_case TEXT NOT NULL,
-                payload_id INTEGER REFERENCES evidence_payloads(id),PRIMARY
+                payload_id INTEGER REFERENCES evidence_payloads(id),inline_key TEXT,PRIMARY
                 KEY(visit,direction,port));
             CREATE TABLE IF NOT EXISTS block_values(run TEXT REFERENCES runs(id),name TEXT,value
             TEXT,PRIMARY KEY(run,name));
@@ -146,15 +146,16 @@ public sealed partial class RunStore
         string resultCase
     )
     {
-        long? payload = EvidencePayload(visit, evidence.Body);
+        (long? payload, string? key) = EvidencePayload(visit, direction, port, evidence.Body);
         return writer.Exec(
             """
             INSERT INTO occurrence_evidence(
-                visit,direction,port,availability,value,result_case,payload_id
-            ) VALUES($0,$1,$2,$3,$4,$5,$6)
+                visit,direction,port,availability,value,result_case,payload_id,inline_key
+            ) VALUES($0,$1,$2,$3,$4,$5,$6,$7)
             ON CONFLICT(visit,direction,port) DO UPDATE SET
                 availability=excluded.availability,value=excluded.value,
-                result_case=excluded.result_case,payload_id=excluded.payload_id
+                result_case=excluded.result_case,payload_id=excluded.payload_id,
+                inline_key=excluded.inline_key
             """,
             visit,
             direction,
@@ -162,7 +163,8 @@ public sealed partial class RunStore
             evidence.Availability,
             payload == null ? evidence.Body : null,
             resultCase,
-            payload
+            payload,
+            key
         );
     }
 
@@ -266,8 +268,11 @@ public sealed partial class RunStore
         if (execution.State is not ("completed" or "failed" or "cancelled") || Ambiguous(run))
             throw new ApiError(409, "execution_evidence_protected");
         writer.Exec(
-            "UPDATE occurrence_evidence SET availability='expired',value=NULL,payload_id=NULL "
-                + "WHERE visit IN (SELECT visit FROM activity_occurrences WHERE run=$0)",
+            """
+            UPDATE occurrence_evidence
+            SET availability='expired',value=NULL,payload_id=NULL,inline_key=NULL
+            WHERE visit IN (SELECT visit FROM activity_occurrences WHERE run=$0)
+            """,
             run
         );
         writer.Exec(
