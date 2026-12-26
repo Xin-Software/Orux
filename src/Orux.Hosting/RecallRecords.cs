@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
-using Orux.Workflows;
 using System.Text.Json.Nodes;
 
 namespace Orux.Hosting;
@@ -27,7 +26,8 @@ internal sealed class RecallRecords(
         int limit,
         CancellationToken cancellation)
     {
-        string query = RecordJson.Query((string?)request["query"] ?? throw new ApiError(422, "invalid_query"));
+        string query =
+            RecordJson.Query((string?)request["query"] ?? throw new ApiError(422, "invalid_query"));
         request["query"] = query;
         DocumentMatches matches = limit == 0 ? new([], false) : await Search(request, cancellation);
         return RecordJson.Encode(memories.Candidates(query, matches, limit));

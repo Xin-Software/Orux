@@ -211,9 +211,9 @@ file static class HostCredentials
             builder.Services.AddSingleton(
                 sp => new ResumeInput(
                 "wait-event",
-                sp.GetRequiredService<SqliteDatabase>().Events.EventValue,
+                sp.GetRequiredService<EventCommands>().EventValue,
                 "Wait for event",
-                sp.GetRequiredService<SqliteDatabase>().Events.HasEventReceipt));
+                sp.GetRequiredService<EventCommands>().HasEventReceipt));
             ingress = new EventIngress(
                 source,
                 new[] { eventSecret, previous }.OfType<string>().ToArray(),
@@ -508,6 +508,7 @@ internal static class HostStorage
         RecordServices.RegisterPersistence(builder.Services);
         builder.Services.AddSingleton<DocumentRequests>();
         builder.Services.AddSingleton<ExecutionRecordRequests>();
+        builder.Services.AddSingleton<SocketEndpoint>();
         builder.Services.AddSingleton(
             sp =>
                 new DocumentEmbeddings(sp.GetRequiredService<DocumentQueries>(), catalog, config));
@@ -557,8 +558,8 @@ file static class ServiceRoutes
         if (ingress != null)
             app.MapPost(
                 "/v1/events",
-                (HttpContext ctx, SqliteDatabase db, Execution execution) =>
-                    execution.Ready ? ingress.Receive(ctx, db)
+                (HttpContext ctx, EventCommands events, Catalog catalog, Execution execution) =>
+                    execution.Ready ? ingress.ReceiveVerified(ctx, () => (events, catalog.Secrets))
                         : throw new ApiError(503, "starting"));
         app.MapPost("/v1/runs/{id}/reconcile", Recovery.Reconcile);
         app.MapGet("/health/live", () => Results.Ok());
@@ -809,7 +810,7 @@ internal static class ExecutionRoutes
             });
         app.MapGet(
             "/v1/ws",
-            (HttpContext ctx, SqliteDatabase db) => Protocol.Socket(ctx, db, fallback));
+            (HttpContext ctx, SocketEndpoint socket) => socket.Open(ctx, fallback));
     }
 }
 

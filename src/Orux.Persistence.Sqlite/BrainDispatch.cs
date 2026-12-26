@@ -6,12 +6,9 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class BrainDispatch(
     Catalog Catalog,
     DiscoveryCommands Discovery,
-    Func<Settlement> getSettlement,
-    Func<BrainCycle> getBrainCycle)
+    Settlement Settlement,
+    BrainCycle BrainCycle)
 {
-    private Settlement Settlement => getSettlement();
-    private BrainCycle BrainCycle => getBrainCycle();
-
     internal void AdvanceBrain(Action<Submission> admit)
     {
         Submission? input = null;

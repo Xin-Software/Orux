@@ -33,7 +33,8 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
                     obligation =
                         kind == "prediction" ?
                             context.GetRequiredService<Commitments>().ReviewDetails(
-                        context.GetRequiredService<ExperimentCommands>().ExperimentReference(item) ?? item.EventId) : null,
+                        context.GetRequiredService<ExperimentCommands>()
+                                .ExperimentReference(item) ?? item.EventId) : null,
                 });
             return (request, "invalid");
         }

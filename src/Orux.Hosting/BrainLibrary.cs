@@ -2,7 +2,6 @@ using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
 using Orux.Workflows;
-using System.Text.Json.Nodes;
 
 namespace Orux.Hosting;
 
@@ -103,7 +102,8 @@ internal sealed class BrainLibrary(
     internal async Task<object> InstallDiscovery(JsonElement data)
     {
         Fields.Object(data, "hourly", "intake");
-        (string workflow, string version) = await PrepareDiscovery(configuration.InstalledSettings());
+        (string workflow, string version) =
+            await PrepareDiscovery(configuration.InstalledSettings());
         return discovery.InstallDiscovery(
             workflow,
             version,

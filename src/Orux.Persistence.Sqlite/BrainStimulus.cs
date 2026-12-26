@@ -3,7 +3,6 @@ using Orux.Core;
 using static Orux.Persistence.Sqlite.AttentionCommands;
 using static Orux.Persistence.Sqlite.BeliefCommands;
 using static Orux.Persistence.Sqlite.BrainInbox;
-using static Orux.Persistence.Sqlite.DiscoveryCommands;
 using static Orux.Persistence.Sqlite.MemoryQueries;
 using static Orux.Persistence.Sqlite.RunCommands;
 

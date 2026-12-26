@@ -120,14 +120,17 @@ Local workflow evidence, usage accounting and recovery records remain available.
 The persistence project uses Dapper over Microsoft.Data.Sqlite. Each aggregate store owns a set of table maps.
 Use the store for operations that change several tables together. For example, `MemoryStore` changes the revision,
 the document and its search entry together. `WorkflowStore` checks the draft revision before assigning a new one.
-`SqliteDatabase` owns the connection and constructs the handlers once per database.
+`SqliteDatabase` owns the connection, schema checks, migration and disposal.
+`ExecutionComposition` wires the execution handlers and creates `LearningComposition` and `BrainComposition` once per database.
+Only startup code uses these objects. The host injects individual handlers into routes and workflow activities.
+Construct the handlers before upgrading the database. The version 11 migration needs the evidence reader.
 Applications that previously created `RunStore` can use `SqliteDatabase.Admission` for root submissions.
 Use `Dispatch` for scheduling, `SessionStore` for sessions and `ExecutionRecords` for evidence.
 Dispose the database after its handlers finish.
 
 Command handlers coordinate writes across aggregates through the same `SqliteWriteContext`.
 For example, `WorkflowCalls` admits children, binds forecasts and creates sessions in one transaction.
-`BrainOperations` commits a disposition with its dialogue, checkpoint and outstanding obligations.
+`DecisionJournal` records the decision. `DispositionCommands` commits a disposition with its dialogue, checkpoint and outstanding obligations.
 Keep post-commit notifications outside the transaction. Preserve the distinction between rollback and uncertain execution.
 Handlers that call each other receive deferred references during construction. Constructors must not invoke these references.
 

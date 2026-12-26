@@ -1,8 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
-using Orux.Workflows;
-using System.Text.Json.Nodes;
 
 namespace Orux.Hosting;
 
@@ -71,5 +69,6 @@ internal sealed class CoordinationRequests(
     private static string BeliefTopic(JsonElement data) =>
         Fields.Key(BrainFields.Required(data, "topic", 64)).ToLowerInvariant();
 
-    private static string PromiseId(JsonElement data) => Fields.Key(BrainFields.Required(data, "id", 128));
+    private static string PromiseId(JsonElement data) =>
+        Fields.Key(BrainFields.Required(data, "id", 128));
 }

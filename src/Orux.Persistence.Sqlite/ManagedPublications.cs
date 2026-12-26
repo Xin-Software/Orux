@@ -88,7 +88,10 @@ internal sealed class PublicationQueries(
     {
         string id = file.Id;
         bool create = publication.Create;
-        Access.CheckGrant(publication.Author, create ? ProcedureCommands.CreateOperation : ProcedureCommands.ReviseOperation, id);
+        Access.CheckGrant(
+            publication.Author,
+            create ? ProcedureCommands.CreateOperation : ProcedureCommands.ReviseOperation,
+            id);
         if (create && (publication.BrainRun == null || !Procedures.Vacant(id)))
             throw new ApiError(409, "workflow_changed");
         if (Procedures.ProtectedWorkflow(id))

@@ -10,7 +10,8 @@ internal sealed partial class WorkflowCalls
     {
         SubscribeInitiator(parent, child);
         string? id = permit.Environment == ":inherit"
-            ? ":" + Profiles.CurrentProfile(writer.Brain.RequireBrain().Active) : permit.Environment;
+            ? ":" + Profiles.CurrentProfile(writer.Brain.RequireBrain().Active)
+                : permit.Environment;
         bool special = id is ":host" or ":sandbox";
         writer.Execution.Invocations.UpdateStartTask(child);
         Sessions.DelegateSession(

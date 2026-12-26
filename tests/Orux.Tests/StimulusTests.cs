@@ -172,7 +172,7 @@ i++)
         store.Attention.CheckOperatingLease(run);
         Assert.Equal(0L, Query("SELECT count(*) FROM active_admissions"));
         Assert.Equal(1L, Query("SELECT count(*) FROM operating_admissions"));
-        object progress = store.Resources.ObjectiveProgress(task with { RunId = run });
+        object progress = store.Brain.Resources.ObjectiveProgress(task with { RunId = run });
         JsonElement view = JsonSerializer.SerializeToElement(progress);
         Assert.Equal(1, view.GetProperty("cumulative").GetProperty("activations").GetInt32());
     }

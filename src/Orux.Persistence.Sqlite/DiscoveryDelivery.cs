@@ -46,7 +46,8 @@ internal sealed partial class DiscoveryCommands
         return writer.Write(
             () =>
             {
-                BrainRevision next = Configuration.PinBrain(current.Workflow, current.Version, "none");
+                BrainRevision next =
+                    Configuration.PinBrain(current.Workflow, current.Version, "none");
                 writer.Discovery.DiscoveryConfig.UpdateAvailableSession(
                     JsonSerializer.Serialize(next));
                 return next;
@@ -91,7 +92,8 @@ internal sealed partial class DiscoveryCommands
     internal void ClaimDiscovery(Submission input, string run)
     {
         string id = DiscoveryItem(input.BrainEvent!);
-        if (!writer.Brain.RequireBrain().Enabled || DiscoveryRevision()?.SessionId != input.SessionId
+        if (!writer.Brain.RequireBrain().Enabled
+            || DiscoveryRevision()?.SessionId != input.SessionId
             || writer.Discovery.DiscoveryItems.UpdateClaimDiscovery(run, id) != 1)
             throw new ApiError(409, "brain_changed");
         writer.Brain.BrainInbox.UpdateClaimDiscovery(run, id, input.BrainEvent, Now());

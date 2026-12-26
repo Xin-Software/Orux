@@ -40,7 +40,8 @@ internal sealed partial class EffortQueries
             if (origin == null)
                 return null;
             string profile = discovery
-                ? Memory.OriginProfile(item.RunId!) : Profiles.CommandProfile(item.RunId!) ?? "none";
+                ? Memory.OriginProfile(item.RunId!)
+                    : Profiles.CommandProfile(item.RunId!) ?? "none";
             Effort[] samples = RecentWork(origin, profile)
                 .Select(w => new { w.Event, Score = Similarity(terms, w.Text, search) })
                 .Where(w => w.Score > 0)

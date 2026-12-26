@@ -9,7 +9,14 @@ namespace Orux.Hosting;
 public sealed partial class Delegation
 {
     /// <summary>Submits a response to the current external checkpoint.</summary>
-    public async Task<IResult> Respond(HttpContext ctx, SqliteDatabase db, string id)
+    public Task<IResult> Respond(HttpContext ctx, SqliteDatabase db, string id) =>
+        Respond(ctx, db.Events, db.Catalog.Secrets, id);
+
+    internal async Task<IResult> Respond(
+        HttpContext ctx,
+        EventCommands events,
+        ProtectedValues secrets,
+        string id)
     {
         if (contract.Respond == null || contract.InputState == null
             || contract.CheckpointField == null)
@@ -29,16 +36,16 @@ public sealed partial class Delegation
             2048) ?? throw new ApiError(
             422,
             "missing_response");
-        db.Catalog.Secrets.Reject(answer);
+        secrets.Reject(answer);
         string key = Fields.Key(Fields.Text(data, "idempotencyKey", 128));
         string digest = Convert.ToHexString(
             System.Security.Cryptography.SHA256.HashData(
             Encoding.UTF8.GetBytes(
             answer)));
-        string? saved = db.Events.ExternalDecision(id, key, checkpoint, digest);
+        string? saved = events.ExternalDecision(id, key, checkpoint, digest);
         if (saved != null)
             return Receipt(saved);
-        string target = db.Events.ExternalInputTarget(id, Revision);
+        string target = events.ExternalInputTarget(id, Revision);
         using var status = new HttpRequestMessage(
             HttpMethod.Get,
             contract.Status.Replace("{id}", target));
@@ -51,7 +58,7 @@ public sealed partial class Delegation
             contract.CheckpointField,
             128) != checkpoint)
             throw new ApiError(409, "stale_checkpoint");
-        (string? operation, string? existing) = db.Events.ExternalDecisionIntent(
+        (string? operation, string? existing) = events.ExternalDecisionIntent(
             id,
             key,
             checkpoint,
@@ -70,11 +77,14 @@ public sealed partial class Delegation
         };
         request.Headers.Add("If-Match", "\"" + checkpoint + "\"");
         request.Headers.Add("Idempotency-Key", operation);
-        return await SubmitDecision(db, id, key, request);
+        return await SubmitDecision(events, id, key, request);
     }
 
     /// <summary>Submits a cancellation for the external run.</summary>
-    public async Task<IResult> Cancel(HttpContext ctx, SqliteDatabase db, string id)
+    public Task<IResult> Cancel(HttpContext ctx, SqliteDatabase db, string id) =>
+        Cancel(ctx, db.Events, id);
+
+    internal async Task<IResult> Cancel(HttpContext ctx, EventCommands events, string id)
     {
         if (contract.Cancel == null)
             throw new ApiError(403, "remote_cancel_disabled");
@@ -85,11 +95,11 @@ public sealed partial class Delegation
         string key = Fields.Key(Fields.Text(doc.RootElement, "idempotencyKey", 128));
         // This reserved operation cannot collide with any validated checkpoint identifier.
         const string cancel = "!cancel";
-        string? saved = db.Events.ExternalDecision(id, key, cancel, cancel);
+        string? saved = events.ExternalDecision(id, key, cancel, cancel);
         if (saved != null)
             return Receipt(saved);
-        string target = db.Events.ExternalInputTarget(id, Revision);
-        (string? operation, string? existing) = db.Events.ExternalDecisionIntent(
+        string target = events.ExternalInputTarget(id, Revision);
+        (string? operation, string? existing) = events.ExternalDecisionIntent(
             id,
             key,
             cancel,
@@ -100,11 +110,11 @@ public sealed partial class Delegation
             HttpMethod.Post,
             contract.Cancel.Replace("{id}", target));
         request.Headers.Add("Idempotency-Key", operation);
-        return await SubmitDecision(db, id, key, request);
+        return await SubmitDecision(events, id, key, request);
     }
 
     private async Task<IResult> SubmitDecision(
-        SqliteDatabase db,
+        EventCommands events,
         string id,
         string key,
         HttpRequestMessage request)
@@ -122,12 +132,12 @@ public sealed partial class Delegation
                     => "stale",
                 _ => "uncertain"
             };
-            db.Events.ExternalDecisionOutcome(id, key, outcome);
+            events.ExternalDecisionOutcome(id, key, outcome);
             return Receipt(outcome);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            db.Events.ExternalDecisionOutcome(id, key, "uncertain");
+            events.ExternalDecisionOutcome(id, key, "uncertain");
             return Receipt("uncertain");
         }
     }

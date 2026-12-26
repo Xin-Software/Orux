@@ -163,7 +163,8 @@ internal sealed class BrainConfiguration(
             () =>
             {
                 BrainConfig config = writer.Brain.RequireBrain();
-                BrainRevision active = PinBrain(workflow, version, Profiles.CurrentProfile(config.Active));
+                BrainRevision active =
+                    PinBrain(workflow, version, Profiles.CurrentProfile(config.Active));
                 return writer.Brain.StoreBrain(
                     config with
                     {
@@ -175,7 +176,8 @@ internal sealed class BrainConfiguration(
             });
 
     internal void DisableBrain() =>
-        writer.Write(() => writer.Brain.StoreBrain(writer.Brain.RequireBrain() with { Enabled = false }));
+        writer.Write(() =>
+            writer.Brain.StoreBrain(writer.Brain.RequireBrain() with { Enabled = false }));
 
     internal void RestoreBrain(string target) =>
         writer.Write(

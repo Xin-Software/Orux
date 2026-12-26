@@ -172,7 +172,11 @@ public sealed class AssociativeRecallTests : IDisposable
 
     private static StoredDocument Save(SqliteDatabase store, BrainReceipt item, Discovery change) =>
         Assert.IsType<StoredDocument>(
-            store.Personal.PersonalChange(item, Guid.NewGuid().ToString("N"), change, null));
+            store.Learning.Personal.PersonalChange(
+                item,
+                Guid.NewGuid().ToString("N"),
+                change,
+                null));
 
     /// <summary>Restores a cue without granting edit authority.</summary>
     [Fact]
@@ -203,11 +207,11 @@ public sealed class AssociativeRecallTests : IDisposable
             null,
             false,
             default);
-        next.Stimuli.RecallStimulus(
+        next.Brain.Stimuli.RecallStimulus(
             later,
             doc.Id,
             matches,
-            next.Configuration.InstalledSettings(),
+            next.Brain.Configuration.InstalledSettings(),
             retrieve: true);
         Assert.Equal(2L, Save(next, later, update).Revision);
         BrainReceipt third = Start(next, "third");
@@ -290,9 +294,9 @@ i++)
         JsonElement payload = JsonSerializer.SerializeToElement(incomplete);
         Discovery invalid = new(MemoryQueries.ProcedureMemory, 1, payload);
         ApiError error = Assert.Throws<ApiError>(
-            () => store.Personal.PersonalChange(item, "same", invalid, null));
+            () => store.Learning.Personal.PersonalChange(item, "same", invalid, null));
         Assert.Equal("invalid_memory_payload", error.Message);
-        store.Personal.PersonalChange(item, "same", Procedure(), null);
+        store.Learning.Personal.PersonalChange(item, "same", Procedure(), null);
         Assert.Empty(store.Memory.Reminders(Start(store, "later"), "build", 4096));
     }
 
@@ -391,7 +395,7 @@ i++)
         Assert.Contains("reconsiderWhen", invalid);
         string result = await records.Execute(author, "encode", "", input, default);
         Assert.Contains("orux.procedure", result);
-        Save(store, store.Activation.Activation(author).Item, Procedure());
+        Save(store, store.Learning.Activation.Activation(author).Item, Procedure());
         string run = Start(store, "operator").RunId!;
         string view = await records.Execute(run, "orientSubject", "", "", default);
         Assert.Contains("Use profile A", view);
@@ -452,9 +456,11 @@ i++)
         Assert.Equal(JsonValueKind.Null, view.GetProperty("Message").ValueKind);
         Assert.Equal(job.RunId, view.GetProperty("observation").GetProperty("runId").GetString());
         Assert.Empty(store.Attention.WorkingContexts());
-        Assert.NotNull(store.EvidenceQueries.Investigate(review, new()));
+        Assert.NotNull(store.Learning.EvidenceQueries.Investigate(review, new()));
         Assert.Throws<ApiError>(
-            () => store.EvidenceQueries.Investigate(review, new() { ["eventId"] = "other" }));
+            () => store.Learning.EvidenceQueries.Investigate(
+                review,
+                new() { ["eventId"] = "other" }));
         StoredDocument saved = Save(store, review, Procedure());
         Assert.Equal("job", Assert.Single(saved.EvidenceEvents!));
     }
@@ -494,18 +500,19 @@ i++)
             });
         JsonElement first = Forecast("build");
         ApiError unseen =
-            Assert.Throws<ApiError>(() => store.Commitments.Predict(new(job.RunId!), new(first)));
+            Assert.Throws<ApiError>(
+                () => store.Brain.Commitments.Predict(new(job.RunId!), new(first)));
         Assert.Equal("procedure_unavailable", unseen.Message);
-        Assert.Empty(store.Commitments.Promises("build"));
+        Assert.Empty(store.Brain.Commitments.Promises("build"));
         Assert.Single(store.Memory.Reminders(job, "compile", 4096));
         JsonElement receipt = JsonSerializer.SerializeToElement(
-            store.Commitments.Predict(new(job.RunId!), new(first)));
+            store.Brain.Commitments.Predict(new(job.RunId!), new(first)));
         Assert.Equal("Local settings succeed", receipt.GetProperty("prediction").GetString());
         Save(store, author, Procedure("Changed") with { Id = doc.Id, ExpectedRevision = 1 });
         JsonElement stale = Forecast("retry");
-        Assert.Throws<ApiError>(() => store.Commitments.Predict(new(job.RunId!), new(stale)));
-        Assert.Empty(store.Commitments.Promises("retry"));
-        object promise = Assert.Single(store.Commitments.Promises("build"));
+        Assert.Throws<ApiError>(() => store.Brain.Commitments.Predict(new(job.RunId!), new(stale)));
+        Assert.Empty(store.Brain.Commitments.Promises("retry"));
+        object promise = Assert.Single(store.Brain.Commitments.Promises("build"));
         JsonElement saved = JsonSerializer.SerializeToElement(promise);
         JsonElement link = saved.GetProperty("promise").GetProperty("procedure");
         Assert.Equal(doc.Id, link.GetProperty("id").GetString());
@@ -545,17 +552,17 @@ i++)
                 """;
             command.Parameters.AddWithValue("$run", run);
             command.ExecuteNonQuery();
-            object receipt = store.Commitments.Predict(new(run), new(Plan("make fast")));
+            object receipt = store.Brain.Commitments.Predict(new(run), new(Plan("make fast")));
             Assert.Contains("Use the fast build", JsonSerializer.Serialize(receipt));
             Assert.Contains("Finish within a minute", JsonSerializer.Serialize(receipt));
             call = store.Tools.BeginCommand(run, actual);
-            store.Commitments.Predict(new(run), new(Plan("make fast")));
+            store.Brain.Commitments.Predict(new(run), new(Plan("make fast")));
             Assert.Throws<ApiError>(
-                () => store.Commitments.Predict(new(run), new(Plan("make slow"))));
+                () => store.Brain.Commitments.Predict(new(run), new(Plan("make slow"))));
             store.Tools.BeginCommand(run, "other");
         }
         using SqliteDatabase next = new(Path);
-        object row = Assert.Single(next.Commitments.Promises("plan"));
+        object row = Assert.Single(next.Brain.Commitments.Promises("plan"));
         JsonElement action = JsonSerializer.SerializeToElement(row).GetProperty("action");
         Assert.Equal(call, action.GetProperty("callId").GetString());
         Assert.Equal(comparison, action.GetProperty("commandComparison").GetString());

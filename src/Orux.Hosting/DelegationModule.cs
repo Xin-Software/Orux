@@ -55,13 +55,15 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
             services.AddSingleton(
                 sp => new ResumeInput(
                 "delegate",
-                sp.GetRequiredService<SqliteDatabase>().Events.DelegatedResult,
+                sp.GetRequiredService<EventCommands>().DelegatedResult,
                 "Wait for delegation",
-                sp.GetRequiredService<SqliteDatabase>().Events.HasDelegatedResult));
+                sp.GetRequiredService<EventCommands>().HasDelegatedResult));
         }
         services.AddSingleton<IExecutionMaintenance>(
             sp => new ExternalPolling(
-            sp.GetRequiredService<SqliteDatabase>(),
+            sp.GetRequiredService<EventCommands>(),
+            sp.GetRequiredService<RunCommands>(),
+            sp.GetRequiredService<Catalog>().Secrets,
             endpoint,
             sp.GetRequiredService<ILogger<DelegationModule>>()));
     }
@@ -91,7 +93,7 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
     {
         app.MapGet(
             "/v1/runs/{id}/external",
-            (SqliteDatabase db, string id) => db.Events.ExternalStatus(Protocol.Owner, id));
+            (EventCommands events, string id) => events.ExternalStatus(Protocol.Owner, id));
         Delegation? endpoint = app.Services.GetService<Delegation>();
         if (endpoint == null)
             return;
@@ -99,39 +101,48 @@ public sealed class DelegationModule : IOruxModule, IConfigurableModule, IHttpMo
             "/v1/runs/{id}/external/cancel",
             (
             HttpContext ctx,
-            SqliteDatabase db,
+            EventCommands events,
             string id) => endpoint.Cancel(
             ctx,
-            db,
+            events,
             id));
         app.MapPost(
             "/v1/runs/{id}/external/input",
             (
             HttpContext ctx,
-            SqliteDatabase db,
+            EventCommands events,
+            Catalog catalog,
             string id) => endpoint.Respond(
             ctx,
-            db,
+            events,
+            catalog.Secrets,
             id));
     }
 
     private sealed class ExternalPolling(
-        SqliteDatabase store,
+        EventCommands events,
+        RunCommands runs,
+        ProtectedValues secrets,
         Delegation? endpoint,
         ILogger logger) : IExecutionMaintenance
     {
         public async Task PollAsync(CancellationToken cancellationToken)
         {
-            if (store.Events.DueExternal() is not { } external)
+            if (events.DueExternal() is not { } external)
                 return;
             if (endpoint?.Revision != external.Revision)
             {
-                store.Runs.Observe(external.Run, "uncertain");
+                runs.Observe(external.Run, "uncertain");
                 return;
             }
             try
             {
-                await endpoint.Poll(store, external.Run, external.Id, cancellationToken);
+                await endpoint.Poll(
+                    events,
+                    secrets,
+                    external.Run,
+                    external.Id,
+                    cancellationToken);
             }
             catch (Exception e) when (!cancellationToken.IsCancellationRequested && PollFailure(e))
             {

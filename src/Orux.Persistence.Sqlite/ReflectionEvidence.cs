@@ -14,10 +14,8 @@ internal sealed class EvidenceQueries(
     ExecutionQueries Records,
     RunCommands Runs,
     bool captureEvidence,
-    Func<ActivationQueries> getActivation)
+    ActivationQueries Activation)
 {
-    private ActivationQueries Activation => getActivation();
-
     // Derive every run from the authorised subject page. Never accept model-supplied run IDs.
     internal object ReflectionEvidence(HistoryPage page, BrainReceipt? current)
     {

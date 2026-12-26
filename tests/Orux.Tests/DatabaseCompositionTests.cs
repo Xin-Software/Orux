@@ -1,4 +1,6 @@
+using Microsoft.Extensions.DependencyInjection;
 using Orux.Core;
+using Orux.Hosting;
 using Orux.Persistence.Sqlite;
 using Xunit;
 
@@ -33,5 +35,38 @@ public sealed class DatabaseCompositionTests
         Assert.Equal(run.RunId, claim.Value.Run.RunId);
         Assert.Equal("running", database.Admission.Get("owner", run.RunId).State);
         database.Dispatch.Release(run.RunId);
+    }
+
+    /// <summary>Uses the same handlers for embedded and hosted calls within a database.</summary>
+    [Fact]
+    public void HostResolvesTheDatabaseHandlers()
+    {
+        using var database = new SqliteDatabase(":memory:");
+        using ServiceProvider services = Register(database);
+        Assert.Same(database.Learning.Activation, services.GetRequiredService<ActivationQueries>());
+        Assert.Same(database.Brain.Journal, services.GetRequiredService<DecisionJournal>());
+        Assert.Same(database.Learning.Procedures, services.GetRequiredService<ProcedureCommands>());
+        Assert.Same(database.Learning.Personal, services.GetRequiredService<PersonalLearning>());
+        Assert.Same(database.Admission, services.GetRequiredService<RunCommands>());
+    }
+
+    /// <summary>Prevents a second host from inheriting the first host's records.</summary>
+    [Fact]
+    public void HostRegistrationsKeepSeparateLedgers()
+    {
+        using var first = new SqliteDatabase(":memory:");
+        using var second = new SqliteDatabase(":memory:");
+        using ServiceProvider other = Register(second);
+        first.Admission.Admit("owner", new("echo", "orux-echo-v1", "hello", "key", null, "one"));
+        Assert.Null(other.GetRequiredService<RunCommands>().Next());
+        Assert.NotNull(first.Dispatch.Next());
+    }
+
+    private static ServiceProvider Register(SqliteDatabase database)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(database);
+        RecordServices.RegisterPersistence(services);
+        return services.BuildServiceProvider();
     }
 }

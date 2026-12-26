@@ -27,4 +27,22 @@ public sealed partial class SqliteDatabase
 
     /// <summary>Gets the governed tool and resource contracts.</summary>
     public IToolOperations ToolOperations => Tools;
+
+    internal BudgetQueries Budget => runtime.Budget;
+    internal GrantCommands Access => runtime.Access;
+    internal DocumentQueries Documents => runtime.Documents;
+    internal SessionCommands Sessions => runtime.Sessions;
+    internal ToolCommands Tools => runtime.Tools;
+    internal BlockCommands Blocks => runtime.Blocks;
+    internal ExecutionQueries Records => runtime.Records;
+    internal EventCommands Events => runtime.Events;
+    internal WorkflowCalls Calls => runtime.Calls;
+    internal RunCommands Runs => runtime.Runs;
+    internal EffortQueries Effort => runtime.Effort;
+    internal MemoryQueries Memory => runtime.Memory;
+    internal AttentionCommands Attention => runtime.Attention;
+    internal DiscoveryCommands Discovery => runtime.Discovery;
+    internal SqliteConversation Conversation => runtime.Conversation;
+    internal BrainComposition Brain => runtime.Brain;
+    internal LearningComposition Learning => runtime.Learning;
 }

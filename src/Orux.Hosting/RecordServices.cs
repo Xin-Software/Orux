@@ -22,39 +22,45 @@ internal static class RecordServices
 
     internal static void RegisterPersistence(IServiceCollection services)
     {
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Access);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Activation);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Attention);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Beliefs);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Blocks);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Budget);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Calls);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Changes);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Commitments);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Configuration);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Conversation);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().DelegatedTasks);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Discovery);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().DispatchQueue);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Documents);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Effort);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Events);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().EvidenceQueries);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Experiments);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Inbox);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Journal);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Limits);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Memory);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Personal);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Procedures);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Profiles);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Publications);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Records);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().ResearchQueries);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Resources);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Runs);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Sessions);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Stimuli);
-        services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Tools);
+        Add(services, db => db.Access);
+        Add(services, db => db.Attention);
+        Add(services, db => db.Blocks);
+        Add(services, db => db.Budget);
+        Add(services, db => db.Calls);
+        Add(services, db => db.Conversation);
+        Add(services, db => db.Discovery);
+        Add(services, db => db.Documents);
+        Add(services, db => db.Effort);
+        Add(services, db => db.Events);
+        Add(services, db => db.Limits);
+        Add(services, db => db.Memory);
+        Add(services, db => db.Records);
+        Add(services, db => db.Runs);
+        Add(services, db => db.Sessions);
+        Add(services, db => db.Tools);
+
+        Add(services, db => db.Learning.Activation);
+        Add(services, db => db.Learning.Beliefs);
+        Add(services, db => db.Learning.Changes);
+        Add(services, db => db.Learning.EvidenceQueries);
+        Add(services, db => db.Learning.Experiments);
+        Add(services, db => db.Learning.Personal);
+        Add(services, db => db.Learning.Procedures);
+        Add(services, db => db.Learning.Publications);
+        Add(services, db => db.Learning.ResearchQueries);
+
+        Add(services, db => db.Brain.Commitments);
+        Add(services, db => db.Brain.Configuration);
+        Add(services, db => db.Brain.DelegatedTasks);
+        Add(services, db => db.Brain.DispatchQueue);
+        Add(services, db => db.Brain.Inbox);
+        Add(services, db => db.Brain.Journal);
+        Add(services, db => db.Brain.Profiles);
+        Add(services, db => db.Brain.Resources);
+        Add(services, db => db.Brain.Stimuli);
     }
+
+    private static void Add<T>(IServiceCollection services, Func<SqliteDatabase, T> select)
+        where T : class =>
+        services.AddSingleton(sp => select(sp.GetRequiredService<SqliteDatabase>()));
 }

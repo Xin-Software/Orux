@@ -173,10 +173,18 @@ public sealed partial class Delegation : IDisposable
     }
 
     /// <summary>Records and dispatches an external work request.</summary>
-    public async Task StartAsync(SqliteDatabase db, string run, string prompt, CancellationToken ct)
+    public Task StartAsync(SqliteDatabase db, string run, string prompt, CancellationToken ct) =>
+        StartAsync(db.Events, db.Tools, run, prompt, ct);
+
+    internal async Task StartAsync(
+        EventCommands events,
+        ToolCommands tools,
+        string run,
+        string prompt,
+        CancellationToken ct)
     {
-        db.Tools.DemandResource(run, "endpoint", "delegation");
-        string key = db.Events.CreateExternalIntent(run, Revision);
+        tools.DemandResource(run, "endpoint", "delegation");
+        string key = events.CreateExternalIntent(run, Revision);
         async Task<string> Create()
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, contract.Create)
@@ -205,11 +213,19 @@ public sealed partial class Delegation : IDisposable
             c => char.IsAsciiLetterOrDigit(
             c) || c is '-' or '_') || externalId.Length == 0)
             throw new InvalidDataException("Invalid external identifier");
-        db.Events.ExternalAccepted(run, externalId);
+        events.ExternalAccepted(run, externalId);
     }
 
     /// <summary>Checks external work and records its latest state.</summary>
-    public async Task Poll(SqliteDatabase db, Run run, string id, CancellationToken ct)
+    public Task Poll(SqliteDatabase db, Run run, string id, CancellationToken ct) =>
+        Poll(db.Events, db.Catalog.Secrets, run, id, ct);
+
+    internal async Task Poll(
+        EventCommands events,
+        ProtectedValues secrets,
+        Run run,
+        string id,
+        CancellationToken ct)
     {
         using var status = new HttpRequestMessage(
             HttpMethod.Get,
@@ -230,18 +246,18 @@ public sealed partial class Delegation : IDisposable
                 c => char.IsAsciiLetterOrDigit(
                 c) || c is '-' or '_'))
                 throw new InvalidDataException("Invalid checkpoint identity");
-            db.Events.ObserveCheckpoint(run.RunId, checkpoint);
+            events.ObserveCheckpoint(run.RunId, checkpoint);
             return;
         }
-        db.Events.ObserveCheckpoint(run.RunId, null);
+        events.ObserveCheckpoint(run.RunId, null);
         if (state == contract.CancelledState)
         {
-            db.Events.ExternalCancelled(run.RunId);
+            events.ExternalCancelled(run.RunId);
             return;
         }
         if (state == contract.FailedState)
         {
-            db.Events.ExternalFailed(run.RunId);
+            events.ExternalFailed(run.RunId);
             return;
         }
         if (state != contract.CompleteState)
@@ -251,9 +267,9 @@ public sealed partial class Delegation : IDisposable
             contract.Result.Replace(
             "{id}",
             id));
-        db.Events.ExternalReady(
+        events.ExternalReady(
             run.RunId,
-            db.Catalog.Secrets.Redact(
+            secrets.Redact(
             await FieldAsync(
             result,
             contract.ResultField,
@@ -301,7 +317,8 @@ public sealed class StartDelegation : ModuleActivity<string, string>
         string input)
     {
         await context.GetRequiredService<Delegation>().StartAsync(
-            context.GetRequiredService<SqliteDatabase>(),
+            context.GetRequiredService<EventCommands>(),
+            context.GetRequiredService<ToolCommands>(),
             context.ExecutionRunId(),
             input,
             OperationTokens.Token(context));

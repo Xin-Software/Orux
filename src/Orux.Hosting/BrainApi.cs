@@ -1,8 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
-using Orux.Workflows;
-using System.Text.Json.Nodes;
 
 namespace Orux.Hosting;
 
@@ -72,6 +70,7 @@ internal sealed class BrainApi(
         return configuration.BrainStatus();
     }
 
+    // A space is outside Fields.Key, so external IDs cannot forge the internal namespace.
     private IEnumerable<BrainReceipt> History(JsonElement data, string? grant)
     {
         Fields.Object(data, "conversationId", "grantId", "eventId");

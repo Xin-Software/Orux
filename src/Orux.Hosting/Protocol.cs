@@ -20,7 +20,7 @@ public static class Protocol
 
     internal static object? TypeRequest(
         HttpContext ctx,
-        SqliteDatabase db,
+        Catalog catalog,
         string method,
         JsonElement p)
     {
@@ -36,7 +36,7 @@ public static class Protocol
                     .References(typeId);
             case "type/list":
                 Fields.Object(p);
-                return db.Catalog.Types;
+                return catalog.Types;
             case "type/register" or "type/validate" or "type/retire":
                 return ctx
                     .RequestServices.GetRequiredService<TypeAdministration>()
@@ -48,12 +48,12 @@ public static class Protocol
 
     internal static async Task<object?> ManageWorkflow(
         HttpContext ctx,
-        SqliteDatabase db,
+        PublicationQueries publications,
         string method,
         JsonElement p)
     {
         if (method == "workflow/manage/compare")
-            return db.Publications.ComparePublication(p);
+            return publications.ComparePublication(p);
         return await ctx.RequestServices.GetRequiredService<WorkflowLibrary>()
             .Manage(method[16..], p, Owner, GrantAccess.Id(ctx));
     }
@@ -294,21 +294,137 @@ public static class Protocol
     }
 
     /// <summary>Processes requests and subscriptions over a native WebSocket.</summary>
-    public static async Task Socket(HttpContext ctx, SqliteDatabase db, string? fallback)
+    public static Task Socket(HttpContext ctx, SqliteDatabase db, string? fallback) =>
+        new SocketEndpoint(
+            db.Catalog,
+            db.Access,
+            db.Records,
+            db.Runs,
+            db.Sessions,
+            db.Learning.Publications).Open(ctx, fallback);
+}
+
+internal sealed class SocketEndpoint(
+    Catalog catalog,
+    GrantCommands access,
+    ExecutionQueries records,
+    RunCommands runs,
+    SessionCommands sessions,
+    PublicationQueries publications)
+{
+    internal async Task Open(HttpContext ctx, string? fallback)
     {
         if (!ctx.WebSockets.IsWebSocketRequest || ctx.Request.Headers.ContainsKey("Origin"))
             throw new ApiError(400, "native_websocket_required");
         using WebSocket socket = await ctx.WebSockets.AcceptWebSocketAsync();
         using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(
             ctx.RequestAborted);
-        var session = new RpcSession(ctx, db, fallback, socket, lifetime);
+        var session = new RpcSession(ctx, this, fallback, socket, lifetime);
         await session.Run();
+    }
+
+    internal Catalog Catalog => catalog;
+    internal GrantCommands Access => access;
+    internal ExecutionQueries Records => records;
+    internal RunCommands Runs => runs;
+    internal SessionCommands Sessions => sessions;
+    internal PublicationQueries Publications => publications;
+
+    internal async Task<object?> SessionRequest(
+        HttpContext ctx,
+        string? fallback,
+        string method,
+        JsonElement p,
+        CancellationToken ct)
+    {
+        switch (method)
+        {
+            case "session/start":
+                return CreateSession(Sessions, Owner, p, fallback);
+            case "session/attach":
+                Fields.Object(p, "sessionId", "name", "text");
+                LocalTools files =
+                    ctx.RequestServices.GetService<LocalTools>()
+                    ?? throw new ApiError(403, "workspace_unavailable");
+                return await files.AttachAsync(
+                    Sessions.Session(Owner, Id(p, "sessionId")),
+                    p,
+                    ct);
+            case "session/transcript":
+                return Sessions.Transcript(Owner, Id(p, "sessionId"));
+            case "session/children":
+                return Sessions.ChildSessions(Owner, Id(p, "sessionId"), null);
+            case "session/close-child":
+                return Sessions.ChildSessions(Owner, Id(p, "sessionId"), Id(p, "name"));
+            case "session/list":
+                return Sessions.Sessions(
+                    Owner,
+                    p.TryGetProperty("archived", out JsonElement flag) && RpcSession.Boolean(flag));
+            case "session/rename":
+                return Sessions.LabelSession(
+                    Owner,
+                    Id(p, "sessionId"),
+                    Fields.Text(p, "title", 96) ?? throw new ApiError(422, "missing_title"),
+                    null);
+            case "session/archive":
+                return Sessions.LabelSession(
+                    Owner,
+                    Id(p, "sessionId"),
+                    null,
+                    p.TryGetProperty("archived", out JsonElement archive)
+                        ? RpcSession.Boolean(archive)
+                        : throw new ApiError(422, "missing_archived"));
+            case "session/get":
+                return Sessions.SessionDetails(Owner, Id(p, "sessionId"));
+            case "session/continue":
+                return Sessions.ContinueSession(Owner, Id(p, "sessionId"), Id(p, "runId"));
+            default:
+                throw new RpcError(-32601, "method_not_found");
+        }
+    }
+
+    internal object? RunRequest(
+        HttpContext ctx,
+        string? fallback,
+        string method,
+        JsonElement p)
+    {
+        switch (method)
+        {
+            case "run/submit":
+                return SubmitOrSelect(ctx, Runs, p, fallback);
+            case "run/list":
+                return Runs.List(Owner);
+            case "run/get":
+                return Runs.Get(Owner, Id(p, "runId"));
+            case "run/cancel":
+                return Runs.Cancel(Owner, Id(p, "runId"));
+            case "run/input":
+                throw new ApiError(409, "unsupported_checkpoint");
+            default:
+                throw new RpcError(-32601, "method_not_found");
+        }
+    }
+
+    internal object? InteractionRequest(string method, JsonElement p)
+    {
+        switch (method)
+        {
+            case "interaction/list":
+                return Runs.Interactions(Owner, run: Fields.Text(p, "runId", 64));
+            case "interaction/get":
+                return Interaction(Runs, Owner, Id(p, "interactionId"));
+            case "interaction/respond":
+                return Respond(Runs, Id(p, "interactionId"), p, Owner);
+            default:
+                throw new RpcError(-32601, "method_not_found");
+        }
     }
 }
 
-file sealed class RpcSession(
+internal sealed class RpcSession(
     HttpContext ctx,
-    SqliteDatabase db,
+    SocketEndpoint endpoint,
     string? fallback,
     WebSocket socket,
     CancellationTokenSource lifetime)
@@ -371,7 +487,7 @@ file sealed class RpcSession(
     {
         foreach (string runId in subscriptions.Keys.ToArray())
         {
-            ExecutionRecordChange change = db.Records.RecordChange(Owner, runId);
+            ExecutionRecordChange change = endpoint.Records.RecordChange(Owner, runId);
             if (subscriptions[runId] != change.Revision)
             {
                 await Send(
@@ -387,7 +503,7 @@ file sealed class RpcSession(
             }
             if (
                 previews.TryGetValue(runId, out ExecutionPreviews.Preview? prior)
-                && db.Catalog.Previews.Read(runId) is { } preview
+                && endpoint.Catalog.Previews.Read(runId) is { } preview
                 && prior != preview
             )
             {
@@ -441,9 +557,9 @@ file sealed class RpcSession(
                 throw new RpcError(-32001, "initialize_required");
             if (bytes.Length > RequestLimit(method))
                 throw new RpcError(-32600, "request_too_large");
-            GrantAccess.Authorize(ctx, db.Access, method, p);
-            db.Catalog.Access.Providers?.Refresh();
-            db.Access.RefreshEnvironments();
+            GrantAccess.Authorize(ctx, endpoint.Access, method, p);
+            endpoint.Catalog.Access.Providers?.Refresh();
+            endpoint.Access.RefreshEnvironments();
             object? result = await Dispatch(method, p);
             message = new
             {
@@ -471,7 +587,7 @@ file sealed class RpcSession(
         catch (ApiError error)
         {
             if (error.Status == 403)
-                GrantAccess.Denied(ctx, db.Access, method);
+                GrantAccess.Denied(ctx, endpoint.Access, method);
             message = Error(id, error.Status == 422 ? -32602 : -32000, error.Message);
         }
         return message;
@@ -480,12 +596,12 @@ file sealed class RpcSession(
     private async Task<object?> Dispatch(string method, JsonElement p)
     {
         if (method.StartsWith("token/", StringComparison.Ordinal))
-            return GrantAccess.Manage(ctx, db.Access, method, p);
+            return GrantAccess.Manage(ctx, endpoint.Access, method, p);
         if (method.StartsWith("brain/", StringComparison.Ordinal))
             return await ctx.RequestServices.GetRequiredService<BrainApi>()
                 .Request(method, p, GrantAccess.Id(ctx));
         if (method.StartsWith("workflow/manage/", StringComparison.Ordinal))
-            return await ManageWorkflow(ctx, db, method, p);
+            return await ManageWorkflow(ctx, endpoint.Publications, method, p);
         if (AllowedFields.TryGetValue(method, out string[]? allowed))
             Fields.Object(p, allowed);
         return method.Split('/', 2)[0] switch
@@ -498,15 +614,15 @@ file sealed class RpcSession(
                 Subscribe(method, p),
             "execution" => ctx.RequestServices.GetRequiredService<ExecutionRecordRequests>()
                 .Handle(method, p),
-            "session" => await SessionRequest(method, p),
-            "run" => RunRequest(method, p),
-            "interaction" => InteractionRequest(method, p),
-            "type" => TypeRequest(ctx, db, method, p),
+            "session" => await endpoint.SessionRequest(ctx, fallback, method, p, lifetime.Token),
+            "run" => endpoint.RunRequest(ctx, fallback, method, p),
+            "interaction" => endpoint.InteractionRequest(method, p),
+            "type" => TypeRequest(ctx, endpoint.Catalog, method, p),
             _ => await CatalogRequest(method, p),
         };
     }
 
-    private static bool Boolean(JsonElement value, string error = "expected_boolean")
+    internal static bool Boolean(JsonElement value, string error = "expected_boolean")
     {
         if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             throw new ApiError(422, error);
@@ -518,7 +634,7 @@ file sealed class RpcSession(
         switch (method)
         {
             case "execution/subscribe":
-                Run run = db.Runs.Get(Owner, Id(p, "executionId"));
+                Run run = endpoint.Runs.Get(Owner, Id(p, "executionId"));
                 if (!subscriptions.ContainsKey(run.RunId) && subscriptions.Count >= 4)
                     throw new ApiError(429, "subscription_capacity");
                 if (p.TryGetProperty("previews", out JsonElement enabled))
@@ -542,88 +658,6 @@ file sealed class RpcSession(
         }
     }
 
-    private async Task<object?> SessionRequest(string method, JsonElement p)
-    {
-        switch (method)
-        {
-            case "session/start":
-                return CreateSession(db.Sessions, Owner, p, fallback);
-            case "session/attach":
-                Fields.Object(p, "sessionId", "name", "text");
-                LocalTools files =
-                    ctx.RequestServices.GetService<LocalTools>()
-                    ?? throw new ApiError(403, "workspace_unavailable");
-                return await files.AttachAsync(
-                    db.Sessions.Session(Owner, Id(p, "sessionId")),
-                    p,
-                    lifetime.Token);
-            case "session/transcript":
-                return db.Sessions.Transcript(Owner, Id(p, "sessionId"));
-            case "session/children":
-                return db.Sessions.ChildSessions(Owner, Id(p, "sessionId"), null);
-            case "session/close-child":
-                return db.Sessions.ChildSessions(Owner, Id(p, "sessionId"), Id(p, "name"));
-            case "session/list":
-                return db.Sessions.Sessions(
-                    Owner,
-                    p.TryGetProperty("archived", out JsonElement flag) && Boolean(flag));
-            case "session/rename":
-                return db.Sessions.LabelSession(
-                    Owner,
-                    Id(p, "sessionId"),
-                    Fields.Text(p, "title", 96) ?? throw new ApiError(422, "missing_title"),
-                    null);
-            case "session/archive":
-                return db.Sessions.LabelSession(
-                    Owner,
-                    Id(p, "sessionId"),
-                    null,
-                    p.TryGetProperty("archived", out JsonElement archive)
-                        ? Boolean(archive)
-                        : throw new ApiError(422, "missing_archived"));
-            case "session/get":
-                return db.Sessions.SessionDetails(Owner, Id(p, "sessionId"));
-            case "session/continue":
-                return db.Sessions.ContinueSession(Owner, Id(p, "sessionId"), Id(p, "runId"));
-            default:
-                throw new RpcError(-32601, "method_not_found");
-        }
-    }
-
-    private object? RunRequest(string method, JsonElement p)
-    {
-        switch (method)
-        {
-            case "run/submit":
-                return SubmitOrSelect(ctx, db.Runs, p, fallback);
-            case "run/list":
-                return db.Runs.List(Owner);
-            case "run/get":
-                return db.Runs.Get(Owner, Id(p, "runId"));
-            case "run/cancel":
-                return db.Runs.Cancel(Owner, Id(p, "runId"));
-            case "run/input":
-                throw new ApiError(409, "unsupported_checkpoint");
-            default:
-                throw new RpcError(-32601, "method_not_found");
-        }
-    }
-
-    private object? InteractionRequest(string method, JsonElement p)
-    {
-        switch (method)
-        {
-            case "interaction/list":
-                return db.Runs.Interactions(Owner, run: Fields.Text(p, "runId", 64));
-            case "interaction/get":
-                return Interaction(db.Runs, Owner, Id(p, "interactionId"));
-            case "interaction/respond":
-                return Respond(db.Runs, Id(p, "interactionId"), p, Owner);
-            default:
-                throw new RpcError(-32601, "method_not_found");
-        }
-    }
-
     private async Task<object?> CatalogRequest(string method, JsonElement p)
     {
         switch (method)
@@ -633,33 +667,33 @@ file sealed class RpcSession(
                     throw new ApiError(422, "unsupported_version");
                 initialized = true;
                 return GrantAccess.Id(ctx) == null
-                    ? Capabilities(db.Catalog)
+                    ? Capabilities(endpoint.Catalog)
                     : new { protocolVersion = 1, features = new[] { "scoped-grants" } };
             case "models/list":
                 Fields.Object(p, "provider");
-                return await DiscoverModels(ctx, db.Catalog, Id(p, "provider"), false);
+                return await DiscoverModels(ctx, endpoint.Catalog, Id(p, "provider"), false);
             case "environment/get":
                 Fields.Object(p, "environmentId");
                 string environment = Id(p, "environmentId");
-                return db.Catalog.Discover(Owner)
+                return endpoint.Catalog.Discover(Owner)
                     .SingleOrDefault(r => r.Type == "environment" && r.Id == environment)
                     ?? throw new ApiError(404, "unknown_environment");
             case "resource/list":
-                return db.Catalog.Discover(Owner);
+                return endpoint.Catalog.Discover(Owner);
             case "tool/list":
-                return db.Catalog.DiscoverTools(Owner);
+                return endpoint.Catalog.DiscoverTools(Owner);
             case "workflow/list":
-                return Protocol.Workflows(db.Catalog);
+                return Protocol.Workflows(endpoint.Catalog);
             case "workflow/default":
                 Fields.Object(p, "workflow");
                 return new
                 {
-                    workflow = db.Sessions.SetDefault(
+                    workflow = endpoint.Sessions.SetDefault(
                     Owner,
                     Fields.Text(p, "workflow", 128))
                 };
             case "usage/get":
-                return db.Records.GetUsage(
+                return endpoint.Records.GetUsage(
                     Owner,
                     Id(p, "runId"),
                     !p.TryGetProperty("inclusive", out JsonElement inclusive)

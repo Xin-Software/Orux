@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
-using Orux.Workflows;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -31,23 +30,40 @@ internal sealed class LocalRecords(
             "catalogue" => Catalogue(item, settings),
             "contexts" => RecordJson.Encode(focus.WorkingContexts()),
             "context-history" => ReadHistory(RecordJson.Object(input)),
-            "search" => RecordJson.Encode(await recall.Search(RecordJson.Object(input), cancellation)),
+            "search" =>
+                RecordJson.Encode(await recall.Search(RecordJson.Object(input), cancellation)),
             "save" => RecordJson.Encode(
                 documents.CommitLearning(
                     item,
                     JsonSerializer.Deserialize<JsonElement>(input),
                     null)),
-            "candidates" => await recall.Candidates(RecordJson.Object(input), settings.RecallLimit, cancellation),
-            "recall" => await recall.Recall(item, settings, RecordJson.Object(input), evidenceOrder, cancellation),
+            "candidates" => await recall.Candidates(
+                RecordJson.Object(input),
+                settings.RecallLimit,
+                cancellation),
+            "recall" => await recall.Recall(
+                item,
+                settings,
+                RecordJson.Object(input),
+                evidenceOrder,
+                cancellation),
             "obligations" => RecordJson.Encode(
                 commitments.RecordObligations(
                     item.RunId!,
                     JsonSerializer.Deserialize<JsonElement>(
                     input))),
-            "history" => await history.History(item, RecordJson.Object(input), settings, cancellation),
+            "history" =>
+                await history.History(item, RecordJson.Object(input), settings, cancellation),
             "checkpoint" or "learn" or "replace" =>
                 await learning.Learn(item, input, method == "replace", method == "checkpoint"),
-            _ => await cognition.Capability(run, item, settings, method, input, evidenceOrder, cancellation),
+            _ => await cognition.Capability(
+                run,
+                item,
+                settings,
+                method,
+                input,
+                evidenceOrder,
+                cancellation),
         };
     }
 

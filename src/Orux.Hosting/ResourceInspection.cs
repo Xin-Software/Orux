@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Orux.Core;
 using Orux.Persistence.Sqlite;
-using Orux.Workflows;
 using System.Text.Json.Nodes;
 
 namespace Orux.Hosting;
@@ -12,7 +11,8 @@ internal sealed class ResourceInspection(
 {
     internal string InspectResources(BrainReceipt item, bool includeBudget)
     {
-        JsonObject snapshot = includeBudget ? RecordJson.Object(RecordJson.Encode(budget.WeeklyUsage())) : new();
+        JsonObject snapshot =
+            includeBudget ? RecordJson.Object(RecordJson.Encode(budget.WeeklyUsage())) : new();
         DateTimeOffset observed = DateTimeOffset.UtcNow;
         snapshot["observedAt"] = observed;
         if (snapshot["resetAt"] is { } reset)
