@@ -34,9 +34,9 @@ public sealed partial class RunStore : ICommandRequests
         public object Interactions(ListInteractions query) => store.TaskInteractions(query.Offset);
         public object Workflows(ListWorkflows query) => store.DiscoverTasks(brain, query.Offset);
         public object Delegate(DelegateTask command) => store.AttemptTask(caller, brain, command);
-        public object Observe(ReportEffect command) => store.ObserveEffect(caller, command);
+        public object Observe(ReportEffect command) => store.commitments.ObserveEffect(caller, command);
         public object Predict(PredictAction command) =>
-            store.Forecast(caller.Run, caller.Call, command);
+            store.commitments.Forecast(caller.Run, caller.Call, command);
     }
 
     // Only independent work descended from an operator activation is visible.

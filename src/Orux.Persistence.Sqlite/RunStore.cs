@@ -18,6 +18,7 @@ public sealed partial class RunStore
         IToolOperations
 {
     private readonly SqliteConnection db;
+    private readonly Commitments commitments;
     private readonly SqliteWriteContext writer;
     private readonly SessionCheckouts checkouts;
     internal SqliteConversation Conversation { get; }
@@ -64,6 +65,14 @@ public sealed partial class RunStore
         db.CreateFunction<string, bool>("orux_active_operation", Active.HasOperation);
         writer = new(db, Catalog);
         checkouts = new(writer);
+        commitments = new(
+            writer,
+            Catalog,
+            run => Activation(run).Item,
+            CommandProfile,
+            CaptureSubject,
+            FinishManualExperiment,
+            Wake);
         accounting = new(
             writer,
             Limits,

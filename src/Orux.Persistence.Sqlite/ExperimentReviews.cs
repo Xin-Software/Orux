@@ -71,10 +71,10 @@ public sealed partial class RunStore
         if (review.State == "ignored")
             return;
         if (!Reconsidering(reference))
-            ConfirmDelivery(id, review, "queued");
+            commitments.ConfirmDelivery(id, review, "queued");
         if (verdict.Evaluation != null
             && writer.Promise.BrainPromises.GetEvaluationById(id) is not string)
-            EvaluatePrediction(id, verdict.Evaluation);
+            commitments.EvaluatePrediction(id, verdict.Evaluation);
         writer.Brain.BrainInbox.UpdateCloseExperiment(reference, verdict.Reply, verdict.Reason);
         OfferReview(review, verdict);
     }

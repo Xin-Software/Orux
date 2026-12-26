@@ -5,99 +5,6 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-    internal object Predict(ActivityCaller caller, PredictAction command)
-    {
-        string runId = caller.Run;
-        JsonElement data = command.Proposal;
-        if (data.TryGetProperty("target", out _))
-            return Forecast(runId, null, command);
-        Dictionary<string, JsonElement> proposal =
-            JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(data)
-            ?? throw new ApiError(422, "invalid_prediction");
-        proposal["kind"] = JsonSerializer.SerializeToElement("expectation");
-        return RecordObligations(runId, JsonSerializer.SerializeToElement(new[] { proposal }))[0];
-    }
-
-    // The bridge replies only after this transaction commits. The shell can then
-    // proceed to the predicted effect, or stop when registration fails.
-    private object Forecast(string run, string? call, PredictAction command) => writer.Write(
-        () =>
-        {
-            JsonElement data = command.Proposal;
-            BrainReceipt source = Activation(run).Item;
-            if (!IsOperatorEvent(source.EventId))
-                throw Denied();
-            string id = Fields.Key(Fields.Text(data, "id", 128));
-            string? key = Fields.Text(data, "key", 128);
-            if (key != null)
-            {
-                Catalog.Secrets.Reject(Fields.Key(key));
-                if (writer.Execution.Invocations.ReadForecast(run, key) != null)
-                    throw new ApiError(409, "already_admitted");
-            }
-            BrainPromise promise = BrainPromise.Forecast(data, call, key);
-            bool inserted = InsertPromise(source, id, promise);
-            RecordIntention(id, promise, data, inserted);
-            writer.Promise.ForecastLinks.InsertForecast(id, call);
-            if (promise.Intention != null || promise.DesiredOutcome != null)
-                return (object)new
-                {
-                    id,
-                    callId = call,
-                    key,
-                    intention = promise.Intention,
-                    prediction = promise.Prediction,
-                    desiredOutcome = promise.DesiredOutcome,
-                };
-            return new { id, callId = call, key, prediction = promise.Prediction };
-        });
-
-    private void RecordIntention(string id, BrainPromise promise, JsonElement data, bool inserted)
-    {
-        string? digest = null;
-        if (data.TryGetProperty("intendedCommand", out _))
-        {
-            string? command = Fields.Text(data, "intendedCommand", 4096);
-            if (promise.Action is not { Target: "shell", CallId: null }
-                || string.IsNullOrWhiteSpace(command) || command.Contains('\0'))
-                throw new ApiError(422, "invalid_intended_command");
-            Catalog.Secrets.Reject(command);
-            digest = CommandDigest(command);
-        }
-        if (!inserted)
-        {
-            if (writer.Promise.ForecastIntentions.GetDigestById(id) as string != digest)
-                throw new ApiError(409, "idempotency_conflict");
-        }
-        else if (digest != null)
-            writer.Promise.ForecastIntentions.InsertRecordIntention(id, digest);
-    }
-
-    // A presentation is evidence for a prediction, never permission to edit a document.
-    private void CheckForecastProcedure(string run, BrainPromise.ProcedureReference procedure)
-    {
-        if (writer.Document.Documents.ReadCheckForecastProcedure(
-                ProcedureMemory,
-                procedure.Id,
-                procedure.Revision,
-                run,
-                CommandProfile(run) ?? "none") == null)
-            throw new ApiError(409, "procedure_unavailable");
-    }
-
-    private object ObserveEffect(ShellCaller caller, ReportEffect report) => writer.Write(
-        () =>
-        {
-            (string run, string call) = caller;
-            (string id, long code) = report;
-            if (code is < 0 or > 255
-                || writer.Promise.ForecastLinks.UpdateObserveEffect(id, call, run, code) != 1)
-                throw new ApiError(409, "invalid_effect_report");
-            return new { id, callId = call, exitCode = code };
-        });
-
-    private void SelectForecastCall(string run, string call) =>
-        writer.Promise.ForecastLinks.UpdateSelectForecastCall(run, call);
 
     // Admission runs under the command channel lock. A rejected attempt closes
     // only its own forecasts before a retry can reuse the logical key.
@@ -155,4 +62,7 @@ public sealed partial class RunStore
         LEFT JOIN process_results x ON x.call=c.id
         LEFT JOIN runs r ON r.id=f.child;
         """;
+
+    internal object Predict(ActivityCaller caller, PredictAction command) =>
+        commitments.Predict(caller, command);
 }

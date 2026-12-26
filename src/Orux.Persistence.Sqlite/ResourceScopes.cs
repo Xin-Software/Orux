@@ -75,7 +75,7 @@ public sealed partial class RunStore
         writer.Dispatch.SnapshotProviders.InsertInheritProviderSnapshot(child, parent);
     }
 
-    private static InvalidOperationException Denied() =>
+    internal static InvalidOperationException Denied() =>
         new("resource_grant_denied") { Data = { ["orux.diagnostic"] = "permission" } };
 
     /// <summary>Routes a value and intersects the grants from contributing scopes.</summary>

@@ -380,7 +380,7 @@ public sealed partial class RunStore
         Outcome = r.Outcome,
     };
 
-    private static string Now() => DateTimeOffset.UtcNow.ToString("O");
+    internal static string Now() => DateTimeOffset.UtcNow.ToString("O");
 
     private void CheckAdmission(string owner, Submission input)
     {

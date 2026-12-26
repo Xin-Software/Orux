@@ -50,6 +50,6 @@ public sealed partial class RunStore
             return call;
         });
 
-    private static string CommandDigest(string command) =>
+    internal static string CommandDigest(string command) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(command)));
 }

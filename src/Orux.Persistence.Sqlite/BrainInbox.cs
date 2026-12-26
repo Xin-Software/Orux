@@ -6,7 +6,7 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-    private static BrainReceipt Receipt(BrainInboxMap.ReceiptRow row) =>
+    internal static BrainReceipt Receipt(BrainInboxMap.ReceiptRow row) =>
         new(
             row.Event,
             row.Thread,

@@ -125,7 +125,7 @@ public sealed partial class RunStore
     {
         if (disposition.State == "handled" && Remember(pending.EventId))
             writer.Memory.Save("local", pending.RunId!, pending.Text, 0);
-        SettlePromise(pending, disposition);
+        commitments.SettlePromise(pending, disposition);
     }
 
     private bool CommitDisposition(BrainReceipt pending, Run run, BrainDisposition disposition) =>
