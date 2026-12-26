@@ -122,15 +122,11 @@ public sealed partial class RunStore
                 return draft;
             });
 
-    private BrainConfig? Config() =>
-        writer.Brain.BrainConfig.ReadConfig() is string json
-            ? JsonSerializer.Deserialize<BrainConfig>(json) : null;
+    private BrainConfig? Config() => writer.Brain.Config();
 
-    private BrainConfig RequireBrain() =>
-        Config() ?? throw new ApiError(409, "brain_not_configured");
+    private BrainConfig RequireBrain() => writer.Brain.RequireBrain();
 
-    private int StoreBrain(BrainConfig config) => writer.Brain.BrainConfig.InsertStoreBrain(
-                                JsonSerializer.Serialize(config));
+    private int StoreBrain(BrainConfig config) => writer.Brain.StoreBrain(config);
 
     internal bool BrainInstalled()
     {

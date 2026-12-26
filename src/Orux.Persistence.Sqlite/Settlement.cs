@@ -13,9 +13,7 @@ internal sealed class Settlement(
     Func<BrainReceipt, Run, bool> awaitAllowance,
     Func<string, string, bool> saveCandidate,
     Func<BrainReceipt, Run, BrainDisposition, bool> commitDisposition,
-    Func<BrainConfig> requireBrain,
-    Func<BrainConfig, int> storeBrain,
-    Func<bool> operating)
+    ExecutionLimits limits)
 {
     internal bool SettleBrain(BrainReceipt pending)
     {
@@ -75,7 +73,7 @@ internal sealed class Settlement(
     {
         if (EventGrant(id) != null)
             throw new ApiError(403, "grant_deferral_forbidden");
-        if (operating() && IsOperatorEvent(id))
+        if (limits.Weekly is { Operating: true } && IsOperatorEvent(id))
             return;
         if (Convert.ToInt32(
             writer.Brain.BrainInbox.GetAttemptsByEvent(id)) >= 3)
@@ -105,11 +103,11 @@ internal sealed class Settlement(
                         reason,
                         id) == 0)
                     return 0;
-                BrainConfig config = requireBrain();
+                BrainConfig config = writer.Brain.RequireBrain();
                 if (!IsOperatorEvent(id))
                     return 0;
                 int failures = config.Failures + 1;
-                return storeBrain(
+                return writer.Brain.StoreBrain(
                     config with
                     {
                         Failures = failures,

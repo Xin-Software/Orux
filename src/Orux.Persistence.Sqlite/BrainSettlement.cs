@@ -5,7 +5,6 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-
     // Only a workflow that explicitly checkpoints a handled decision opts into fallback.
     internal void CheckpointDecision(BrainReceipt item, string decision) => writer.Write(
         () => SaveDecision(item, decision));

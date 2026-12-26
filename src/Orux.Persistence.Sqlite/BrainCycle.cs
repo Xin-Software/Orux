@@ -6,7 +6,6 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class BrainCycle(
     SqliteWriteContext writer,
     Settlement settlement,
-    Func<BrainConfig?> configuration,
     Action<BrainConfig> refresh,
     Action<string, string, string> pinFocus,
     Func<BrainConfig, BrainReceipt, Submission> prepare)
@@ -20,7 +19,7 @@ internal sealed class BrainCycle(
                     .Select(Receipt).SingleOrDefault();
             if (pending != null && !settlement.SettleBrain(pending))
                 return null;
-            if (configuration() is not { Enabled: true } config)
+            if (writer.Brain.Config() is not { Enabled: true } config)
                 return null;
             WakeDeferred();
             refresh(config);

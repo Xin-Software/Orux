@@ -5,7 +5,6 @@ namespace Orux.Persistence.Sqlite;
 /// <summary>Persists workflow runs and their execution state in SQLite.</summary>
 public sealed partial class RunStore
 {
-
     /// <summary>Returns the remaining execution time under the root run's age limit.</summary>
     public TimeSpan RemainingAge(Run run) =>
         recovery.RemainingAge(run);

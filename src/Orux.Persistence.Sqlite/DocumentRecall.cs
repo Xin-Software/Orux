@@ -8,7 +8,6 @@ internal sealed record DocumentFilter(string Owner, bool Personal, string? Name 
 
 public sealed partial class RunStore
 {
-
     internal IReadOnlyList<StoredDocument> RecallPersonal(string owner, string query, int limit)
     {
         lock (writer.Sync)

@@ -93,13 +93,10 @@ public sealed partial class RunStore
             AwaitAllowance,
             SaveCandidate,
             CommitDisposition,
-            RequireBrain,
-            StoreBrain,
-            () => Limits.Weekly is { Operating: true });
+            Limits);
         brainCycle = new(
             writer,
             settlement,
-            Config,
             RefreshBrainQueue,
             PinFocus,
             PrepareActivation);

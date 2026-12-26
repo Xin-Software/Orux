@@ -5,7 +5,6 @@ namespace Orux.Persistence.Sqlite;
 
 public sealed partial class RunStore
 {
-
     private void StartTask(string parent, string child, TaskPermit permit)
     {
         SubscribeInitiator(parent, child);
@@ -36,7 +35,8 @@ public sealed partial class RunStore
 
     private JsonElement AdmitTask(string run, WorkflowCall request, TaskPermit permit)
     {
-        Invocation receipt = AdmitCalls(run, "command", request.Key, [request], true, permit).Single();
+        Invocation receipt =
+            AdmitCalls(run, "command", request.Key, [request], true, permit).Single();
         return JsonSerializer.Deserialize<JsonElement>(AdmissionReceipt(receipt).Output!);
     }
 }

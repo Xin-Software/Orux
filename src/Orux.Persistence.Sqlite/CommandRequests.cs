@@ -32,9 +32,12 @@ public sealed partial class RunStore : ICommandRequests
         public object Work(ListWork query) =>
             store.TaskStatus(query.Offset, query.Parent, query.Key);
         public object Interactions(ListInteractions query) => store.TaskInteractions(query.Offset);
-        public object Workflows(ListWorkflows query) => store.delegatedTasks.DiscoverTasks(brain, query.Offset);
-        public object Delegate(DelegateTask command) => store.delegatedTasks.AttemptTask(caller, brain, command);
-        public object Observe(ReportEffect command) => store.commitments.ObserveEffect(caller, command);
+        public object Workflows(ListWorkflows query) =>
+            store.delegatedTasks.DiscoverTasks(brain, query.Offset);
+        public object Delegate(DelegateTask command) =>
+            store.delegatedTasks.AttemptTask(caller, brain, command);
+        public object Observe(ReportEffect command) =>
+            store.commitments.ObserveEffect(caller, command);
         public object Predict(PredictAction command) =>
             store.commitments.Forecast(caller.Run, caller.Call, command);
     }
