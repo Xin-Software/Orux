@@ -510,6 +510,7 @@ internal static class HostStorage
         builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Blocks);
         builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Tools);
         builder.Services.AddSingleton<DocumentRequests>();
+        builder.Services.AddSingleton<ExecutionRecordRequests>();
         builder.Services.AddSingleton(
             sp =>
                 new DocumentEmbeddings(sp.GetRequiredService<DocumentQueries>(), catalog, config));

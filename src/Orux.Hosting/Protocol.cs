@@ -18,6 +18,46 @@ public static class Protocol
     internal static string Id(JsonElement p, string name) =>
         Fields.Text(p, name, 64) ?? throw new ApiError(422, "missing_id");
 
+    internal static object? TypeRequest(
+        HttpContext ctx,
+        SqliteDatabase db,
+        string method,
+        JsonElement p)
+    {
+        switch (method)
+        {
+            case "type/dependencies":
+                Fields.Object(p, "id");
+                string typeId = Id(p, "id");
+                if (!WorkflowDesign.Identifier(typeId))
+                    throw new ApiError(422, "invalid_type_id");
+                return ctx
+                    .RequestServices.GetRequiredService<TypeAdministration>()
+                    .References(typeId);
+            case "type/list":
+                Fields.Object(p);
+                return db.Catalog.Types;
+            case "type/register" or "type/validate" or "type/retire":
+                return ctx
+                    .RequestServices.GetRequiredService<TypeAdministration>()
+                    .Manage(method[5..], p);
+            default:
+                throw new RpcError(-32601, "method_not_found");
+        }
+    }
+
+    internal static async Task<object?> ManageWorkflow(
+        HttpContext ctx,
+        SqliteDatabase db,
+        string method,
+        JsonElement p)
+    {
+        if (method == "workflow/manage/compare")
+            return db.Learning.ComparePublication(p);
+        return await ctx.RequestServices.GetRequiredService<WorkflowLibrary>()
+            .Manage(method[16..], p, Owner, GrantAccess.Id(ctx));
+    }
+
     private static int PageLimit(JsonElement p)
     {
         long limit = Fields.Number(p, "limit", 50);
@@ -444,26 +484,24 @@ file sealed class RpcSession(
         if (method.StartsWith("brain/", StringComparison.Ordinal))
             return await ctx.RequestServices.GetRequiredService<BrainApi>()
                 .Request(method, p, GrantAccess.Id(ctx));
-        if (method == "workflow/manage/compare")
-            return db.Learning.ComparePublication(p);
         if (method.StartsWith("workflow/manage/", StringComparison.Ordinal))
-        {
-            return await ctx
-                .RequestServices.GetRequiredService<WorkflowLibrary>()
-                .Manage(method[16..], p, Owner, GrantAccess.Id(ctx));
-        }
+            return await ManageWorkflow(ctx, db, method, p);
         if (AllowedFields.TryGetValue(method, out string[]? allowed))
             Fields.Object(p, allowed);
         return method.Split('/', 2)[0] switch
         {
             "document" => await ctx.RequestServices.GetRequiredService<DocumentRequests>()
                 .Dispatch(Owner, method, p, lifetime.Token),
-            "memory" => MemoryRequest(method, p),
-            "execution" => ExecutionRequest(method, p),
+            "memory" => ctx.RequestServices.GetRequiredService<DocumentRequests>()
+                .MemoryRequest(method, p, GrantAccess.Id(ctx)),
+            "execution" when method is "execution/subscribe" or "execution/unsubscribe" =>
+                Subscribe(method, p),
+            "execution" => ctx.RequestServices.GetRequiredService<ExecutionRecordRequests>()
+                .Handle(method, p),
             "session" => await SessionRequest(method, p),
             "run" => RunRequest(method, p),
             "interaction" => InteractionRequest(method, p),
-            "type" => TypeRequest(method, p),
+            "type" => TypeRequest(ctx, db, method, p),
             _ => await CatalogRequest(method, p),
         };
     }
@@ -473,66 +511,6 @@ file sealed class RpcSession(
         if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             throw new ApiError(422, error);
         return value.GetBoolean();
-    }
-
-    private object? ExecutionRequest(string method, JsonElement p)
-    {
-        switch (method)
-        {
-            case "execution/subscribe":
-            case "execution/unsubscribe":
-                return Subscribe(method, p);
-            case "execution/history":
-                long limit = Fields.Number(p, "limit", 16);
-                if (limit > 32)
-                    throw new ApiError(422, "history_limit");
-                return db.Records.History(Owner, Id(p, "workflow"), (int)limit);
-            case "execution/metrics":
-                Run current = db.Runs.Get(Owner, Id(p, "runId"));
-                return db.Records.Snapshot(current.RunId);
-            case "execution/annotate":
-                return db.Records.Annotate(
-                    Owner,
-                    Id(p, "runId"),
-                    Fields.Text(p, "note", 512) ?? throw new ApiError(422, "missing_note"));
-            case "execution/topology":
-                Run pinned = db.Runs.Get(Owner, Id(p, "runId"));
-                WorkflowDesign? design = db.Catalog.DesignFor(pinned.WorkflowVersion);
-                return new
-                {
-                    pinned.WorkflowVersion,
-                    design = design == null
-                        ? null
-                        : new
-                        {
-                            design.Start,
-                            rows = design.Rows.Select(
-                                row => new
-                                {
-                                    row.Id,
-                                    row.Kind,
-                                    row.Title,
-                                    routes = row.Routes.Select(
-                                        route => new
-                                        {
-                                            route.Id,
-                                            route.Label,
-                                            route.To,
-                                        }),
-                                }),
-                        },
-                };
-            case "execution/artifacts":
-                return db.Tools.ToolArtifacts(Owner, Id(p, "runId"));
-            case "execution/artifact":
-                return db.Tools.ToolArtifact(
-                    Owner,
-                    Id(p, "runId"),
-                    Id(p, "artifactId"),
-                    Fields.Number(p, "offset", 0));
-            default:
-                return ExecutionRecord(db.Records, db.Blocks, method, p);
-        }
     }
 
     private object? Subscribe(string method, JsonElement p)
@@ -563,27 +541,6 @@ file sealed class RpcSession(
                 throw new RpcError(-32601, "method_not_found");
         }
     }
-
-    private object MemoryRequest(string method, JsonElement p) =>
-        method switch
-        {
-            "memory/search" => db.Documents.FindNotes(
-                GrantAccess.Id(ctx) is { } id ? new GrantCaller(id) : null,
-                new(
-                    Fields.Text(p, "query", 256) ?? "",
-                    Fields.Text(p, "runId", 64),
-                    Fields.Number(p, "offset", 0))),
-            "memory/forget" => db.Documents.ForgetMemory(
-                Owner,
-                Id(p, "runId"),
-                Fields.Number(p, "expectedRevision", -1)),
-            "memory/save" => db.Documents.SaveMemory(
-                Owner,
-                Id(p, "runId"),
-                Fields.Text(p, "text", 2048) ?? throw new ApiError(422, "missing_text"),
-                Fields.Number(p, "expectedRevision", -1)),
-            _ => throw new RpcError(-32601, "method_not_found"),
-        };
 
     private async Task<object?> SessionRequest(string method, JsonElement p)
     {
@@ -628,30 +585,6 @@ file sealed class RpcSession(
                 return db.Sessions.SessionDetails(Owner, Id(p, "sessionId"));
             case "session/continue":
                 return db.Sessions.ContinueSession(Owner, Id(p, "sessionId"), Id(p, "runId"));
-            default:
-                throw new RpcError(-32601, "method_not_found");
-        }
-    }
-
-    private object? TypeRequest(string method, JsonElement p)
-    {
-        switch (method)
-        {
-            case "type/dependencies":
-                Fields.Object(p, "id");
-                string typeId = Id(p, "id");
-                if (!WorkflowDesign.Identifier(typeId))
-                    throw new ApiError(422, "invalid_type_id");
-                return ctx
-                    .RequestServices.GetRequiredService<TypeAdministration>()
-                    .References(typeId);
-            case "type/list":
-                Fields.Object(p);
-                return db.Catalog.Types;
-            case "type/register" or "type/validate" or "type/retire":
-                return ctx
-                    .RequestServices.GetRequiredService<TypeAdministration>()
-                    .Manage(method[5..], p);
             default:
                 throw new RpcError(-32601, "method_not_found");
         }
@@ -737,7 +670,7 @@ file sealed class RpcSession(
     }
 }
 
-file static class RpcWire
+internal static class RpcWire
 {
     internal static string ReadMethod(JsonElement request)
     {
