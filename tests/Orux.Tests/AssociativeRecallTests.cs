@@ -364,10 +364,17 @@ i++)
             store.Documents,
             store.Catalog,
             new ConfigurationBuilder().Build());
-        RecordOperations records = new(
-            store,
-            new(store.Documents, store.Changes, store.Personal, store.Catalog, embeddings),
-            new(store.Procedures, store.Admission, library));
+        var registrations = new ServiceCollection();
+        registrations.AddSingleton(store);
+        registrations.AddSingleton(store.Catalog);
+        registrations.AddSingleton(store.Admission);
+        registrations.AddSingleton(embeddings);
+        registrations.AddSingleton(library);
+        registrations.AddSingleton<DocumentRequests>();
+        RecordServices.RegisterPersistence(registrations);
+        RecordServices.Register(registrations);
+        using ServiceProvider provider = registrations.BuildServiceProvider();
+        RecordOperations records = provider.GetRequiredService<RecordOperations>();
         string author = Start(store, "author").RunId!;
         string input = """
             {"name":"orux.procedure","version":1,"payload":{"scope":"test",

@@ -26,8 +26,7 @@ internal static class DecisionActivities
             Descriptor("Validate judgement", "valid", "invalid"));
         activities.AddWorkflowActivity<ValidateSettlement>(
             Descriptor("Validate settlement", "valid", "invalid"));
-        activities.Services.AddSingleton<RecordOperations>();
-        activities.Services.AddSingleton<ProcedureChanges>();
+        RecordServices.Register(activities.Services);
     }
 
     private static BlockDescriptor Descriptor(string kind, params string[] exits)

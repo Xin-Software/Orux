@@ -1,0 +1,133 @@
+using System.Text.Json;
+using Orux.Core;
+using Orux.Persistence.Sqlite;
+using Orux.Workflows;
+using System.Text.Json.Nodes;
+
+namespace Orux.Hosting;
+
+internal sealed class RecallRecords(
+    AttentionCommands focus,
+    DiscoveryCommands discovery,
+    MemoryQueries memories,
+    BrainStimulus stimuli,
+    DocumentRequests documents,
+    ProcedureChanges procedures)
+{
+    internal Task<DocumentMatches> Search(JsonObject request, CancellationToken cancellation) =>
+        documents.RecallPersonal(
+            (string?)request["query"] ?? throw new ApiError(422, "invalid_query"),
+            cancellation,
+            (bool?)request["semantic"] ?? true,
+            (bool?)request["follow"] ?? true,
+            (string?)request["name"]);
+
+    internal async Task<string> Candidates(
+        JsonObject request,
+        int limit,
+        CancellationToken cancellation)
+    {
+        string query = RecordJson.Query((string?)request["query"] ?? throw new ApiError(422, "invalid_query"));
+        request["query"] = query;
+        DocumentMatches matches = limit == 0 ? new([], false) : await Search(request, cancellation);
+        return RecordJson.Encode(memories.Candidates(query, matches, limit));
+    }
+
+    internal async Task<string> Recall(
+        BrainReceipt item,
+        BrainSettings settings,
+        JsonObject request,
+        string evidenceOrder,
+        CancellationToken cancellation,
+        bool retrieve = false)
+    {
+        if (!retrieve && request["contextId"] is { } id)
+            focus.SelectFocus(item, id.GetValue<string>(), (string?)request["objective"]);
+        string query = RecordJson.Query((string?)request["query"] ?? item.Text);
+        request["query"] = query;
+        GraphMode mode = retrieve ? SearchMode(request) : GraphMode.Direct;
+        if (mode == GraphMode.Expand)
+            request["follow"] = false;
+        DocumentMatches matches = settings.RecallLimit == 0 ? new([], false)
+            : await Search(request, cancellation);
+        int turns = (int?)request["turns"] ?? settings.HistoryLimit;
+        string order = (string?)request["evidenceOrder"] ?? evidenceOrder;
+        (string stimulus, BrainEvidence[] sources) = stimuli.RecallStimulus(
+            item,
+            query,
+            matches,
+            settings with { HistoryLimit = Math.Clamp(turns, 0, settings.HistoryLimit) },
+            (string?)request["consult"],
+            (bool?)request["retain"] ?? true,
+            order,
+            retrieve,
+            retrieve && SearchDialogue(request, evidenceOrder, order),
+            mode);
+        JsonObject evidence = RecordJson.Object(stimulus);
+        PrepareEvidence(item, request, order, retrieve, evidence);
+        if (retrieve && settings.RecallLimit > 0)
+            evidence["assessments"] = JsonSerializer.SerializeToNode(
+                discovery.FindAssessments(query),
+                JsonSerializerOptions.Web);
+        string result = evidence.ToJsonString();
+        memories.RecordRecall(item, result, sources);
+        return result;
+    }
+
+    private void PrepareEvidence(
+        BrainReceipt item,
+        JsonObject request,
+        string order,
+        bool retrieve,
+        JsonObject evidence)
+    {
+        OrderEvidence(evidence, order);
+        evidence["suggestedReflection"] = request["reflect"]?.DeepClone();
+        if (retrieve)
+        {
+            string[] keep =
+            [
+                "memories", "beliefs", "documents", "ranking",
+                "semanticComplete", "dialogue", "relationships",
+            ];
+            foreach (string key in evidence.Select(p => p.Key).Except(keep).ToArray())
+                evidence.Remove(key);
+        }
+        else if (BrainInbox.IsOperatorEvent(item.EventId))
+            evidence["procedures"] = JsonSerializer.SerializeToNode(
+                procedures.Available(item),
+                WorkflowDesign.Json);
+    }
+
+    private static GraphMode SearchMode(JsonObject request) =>
+        request["name"] == null && ((bool?)request["follow"] ?? true)
+            ? GraphMode.Expand : GraphMode.Direct;
+
+    // A request can narrow the search scope that the workflow permits.
+
+    private static bool SearchDialogue(JsonObject request, string policy, string order)
+    {
+        static bool Includes(string value) =>
+            value.Split(',', StringSplitOptions.TrimEntries).Contains("dialogue");
+
+        return request["name"] == null && Includes(policy) && Includes(order);
+    }
+
+    private static void OrderEvidence(JsonObject evidence, string order)
+    {
+        // Keep the category arrays and expose them to the model in the requested order.
+        foreach (string category in order.Split(',', StringSplitOptions.TrimEntries))
+        {
+            string field = category switch
+            {
+                "document" => "documents",
+                "note" => "memories",
+                "belief" => "beliefs",
+                "dialogue" => "dialogue",
+                _ => "",
+            };
+            if (evidence.Remove(field, out JsonNode? records))
+                evidence.Add(field, records);
+        }
+    }
+}

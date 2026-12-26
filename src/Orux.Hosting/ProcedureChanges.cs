@@ -38,7 +38,7 @@ internal sealed class ProcedureChanges(
         internal string Settlement()
         {
             var body = (JsonObject)Decision.DeepClone();
-            RecordOperations.OperationId(body, replace: false);
+            RecordJson.OperationId(body, replace: false);
             body.Remove("learning");
             body.Remove("reflect");
             body.Remove("compare");

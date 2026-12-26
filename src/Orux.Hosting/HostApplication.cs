@@ -381,6 +381,10 @@ file static class HostPolicy
                 capacity));
         builder.Services.AddSingleton<WorkflowLibrary>();
         builder.Services.AddSingleton<BrainApi>();
+        builder.Services.AddSingleton<DiscoveryRequests>();
+        builder.Services.AddSingleton<ContextRequests>();
+        builder.Services.AddSingleton<CoordinationRequests>();
+        builder.Services.AddSingleton<BrainLibrary>();
         return config["ORUX_DEFAULT_WORKFLOW"];
     }
 }
@@ -501,19 +505,7 @@ internal static class HostStorage
             catalog,
             sp.GetRequiredService<ActiveRunRegistry>(),
             bool.Parse(config["ORUX_CAPTURE_EVIDENCE"] ?? "true")));
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Documents);
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Experiments);
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Changes);
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Personal);
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Beliefs);
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Procedures);
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Activation);
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().DispatchQueue);
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Commitments);
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Access);
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Records);
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Blocks);
-        builder.Services.AddSingleton(sp => sp.GetRequiredService<SqliteDatabase>().Tools);
+        RecordServices.RegisterPersistence(builder.Services);
         builder.Services.AddSingleton<DocumentRequests>();
         builder.Services.AddSingleton<ExecutionRecordRequests>();
         builder.Services.AddSingleton(

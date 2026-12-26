@@ -1,15 +1,110 @@
 using System.Text.Json;
 using Orux.Core;
+using Orux.Persistence.Sqlite;
+using Orux.Workflows;
+using System.Text.Json.Nodes;
 
 namespace Orux.Hosting;
 
-internal sealed partial class BrainApi
+internal sealed class BrainLibrary(
+    Catalog catalog,
+    BrainConfiguration configuration,
+    DiscoveryCommands discovery,
+    BrainProfiles profiles,
+    WorkflowLibrary library)
 {
-    private async Task<object> InstallDiscovery(JsonElement data)
+    private int installing;
+
+    internal async Task Setup(JsonElement data)
+    {
+        if (Interlocked.Exchange(ref installing, 1) != 0)
+            throw new ApiError(409, "brain_setup_in_progress");
+        try
+        {
+            await Install(data);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref installing, 0);
+        }
+    }
+
+    private async Task Install(JsonElement data)
+    {
+        Fields.Object(
+            data,
+            "identity",
+            "instructions",
+            "model",
+            "provider",
+            "historyLimit",
+            "recallLimit",
+            "profile",
+            "discovery",
+            "template");
+        string profile = Fields.Text(data, "profile", 16) ?? "none";
+        profiles.RequireProfile(profile);
+        long history = Fields.Number(data, "historyLimit", 6);
+        long recall = Fields.Number(data, "recallLimit", 3);
+        if (history > int.MaxValue || recall > 8)
+            throw new ApiError(422, "invalid_brain_limits");
+        var settings = new BrainSettings(
+            BrainFields.Required(data, "identity", 96),
+            BrainFields.Required(data, "instructions", 2048),
+            BrainFields.Required(data, "model", 256),
+            Fields.Text(data, "provider", 128),
+            (int)history,
+            (int)recall);
+        catalog.Secrets.Reject(data.GetRawText());
+        const string id = "orux-brain";
+        foreach (string? field in new[]
+        {
+            settings.Identity, settings.Instructions, settings.Model, settings.Provider,
+        })
+            if (field != null)
+                catalog.Secrets.Reject(field);
+        if (configuration.BrainInstalled())
+            throw new ApiError(409, "brain_already_configured");
+        string? template = Fields.Text(data, "template", 16);
+        bool learn = SetupDiscovery(data);
+        if (learn && template == "sequential")
+            throw new ApiError(422, "invalid_template");
+        JsonElement design = template switch
+        {
+            null or "callable" => await Template(settings, true),
+            "sequential" => JsonSerializer.SerializeToElement(
+                ReadDesign("SequentialBrain", settings),
+                WorkflowDesign.Json),
+            _ => throw new ApiError(422, "invalid_template"),
+        };
+        (string Workflow, string Version)? discovery = learn ? await PrepareDiscovery(settings)
+            : null;
+        string version = await PublishCoordinator(id, design);
+        configuration.ConfigureBrain(settings, id, version, profile, discovery);
+    }
+
+    private static bool SetupDiscovery(JsonElement data)
+    {
+        if (!data.TryGetProperty("discovery", out JsonElement enabled))
+            return false;
+        if (enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new ApiError(422, "invalid_discovery");
+        return enabled.GetBoolean();
+    }
+
+    private Task<string> PublishCoordinator(string id, JsonElement design)
+    {
+        WorkflowDraft? draft = configuration.ReserveBrainSetup(id, design);
+        return draft?.Basis is { } version
+            ? Task.FromResult(version)
+            : library.InstallTemplate(id, design, draft, discardOnFailure: true);
+    }
+
+    internal async Task<object> InstallDiscovery(JsonElement data)
     {
         Fields.Object(data, "hourly", "intake");
-        (string workflow, string version) = await PrepareDiscovery(store.Configuration.InstalledSettings());
-        return store.Discovery.InstallDiscovery(
+        (string workflow, string version) = await PrepareDiscovery(configuration.InstalledSettings());
+        return discovery.InstallDiscovery(
             workflow,
             version,
             Fields.Number(data, "hourly", -1),
@@ -20,16 +115,16 @@ internal sealed partial class BrainApi
     {
         JsonElement definition = await Template(settings, true, "Discovery");
         WorkflowDesign design = definition.Deserialize<WorkflowDesign>(WorkflowDesign.Json)!;
-        string version = store.Catalog.Active.GetValueOrDefault(design.Id)
+        string version = catalog.Active.GetValueOrDefault(design.Id)
             ?? await InstallCallable(design);
-        if (store.Catalog.DesignFor(version) is not { } current || !SameDesign(design, current))
+        if (catalog.DesignFor(version) is not { } current || !SameDesign(design, current))
             throw new ApiError(409, "review_existing_discovery_revision");
         return (design.Id, version);
     }
 
-    private async Task<JsonElement> PreviewTemplate(JsonElement data)
+    internal async Task<JsonElement> PreviewTemplate(JsonElement data)
     {
-        BrainSettings settings = store.Configuration.InstalledSettings();
+        BrainSettings settings = configuration.InstalledSettings();
         if (Fields.Text(data, "capability", 64) is not { } name)
             return await Template(settings, InstallRequested(data));
         Fields.Object(data, "capability");
@@ -76,20 +171,20 @@ internal sealed partial class BrainApi
         string template = "DefaultBrain")
     {
         WorkflowDesign graph = ReadDesign(template, settings);
-        bool fresh = !store.Configuration.BrainInstalled();
+        bool fresh = !configuration.BrainInstalled();
         var bindings = new Dictionary<string, string>();
         foreach (string name in graph.Rows.SelectMany(Dependencies).Distinct())
         {
             WorkflowDesign target = ReadDesign("Cognition." + name, settings);
             if (target.Rows.Any(r => r.IsAi))
                 target = WithInference(target, settings);
-            string? version = store.Catalog.Active.GetValueOrDefault(name);
-            if (fresh && version != null && store.Catalog.DesignFor(version) is { } existing
+            string? version = catalog.Active.GetValueOrDefault(name);
+            if (fresh && version != null && catalog.DesignFor(version) is { } existing
                 && !SameDesign(target, existing))
                 throw new ApiError(409, "brain_library_name_in_use: " + name);
             if (version == null && install)
                 version = await InstallCallable(target);
-            if (version == null || store.Catalog.DesignFor(version) is not { } published
+            if (version == null || catalog.DesignFor(version) is not { } published
                 || !Compatible(target, published))
                 throw new ApiError(422, "missing_or_incompatible_callable: " + name);
             bindings.Add(name, $"workflow:{name}@{version}");
@@ -111,7 +206,7 @@ internal sealed partial class BrainApi
     private bool SameDesign(WorkflowDesign template, WorkflowDesign existing) =>
         JsonElement.DeepEquals(
             JsonSerializer.SerializeToElement(
-                template.PinTypes(store.Catalog),
+                template.PinTypes(catalog),
                 WorkflowDesign.Json),
             JsonSerializer.SerializeToElement(existing, WorkflowDesign.Json));
 
@@ -121,7 +216,7 @@ internal sealed partial class BrainApi
             ? ["provider/" + connection]
             : [
                 "model/" + settings.Model,
-                "provider/" + (store.Catalog.Models.FirstOrDefault(
+                "provider/" + (catalog.Models.FirstOrDefault(
                     m => m.Id == settings.Model)?.Provider
                         ?? throw new ApiError(422, "unknown_brain_model")),
             ];
@@ -143,11 +238,11 @@ internal sealed partial class BrainApi
     private async Task<string> InstallCallable(WorkflowDesign graph)
     {
         string id = graph.Id;
-        string[] errors = graph.Check(store.Catalog);
+        string[] errors = graph.Check(catalog);
         if (errors.Length > 0)
             throw new ApiError(422, id + ": " + errors[0]);
         JsonElement design = JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json);
-        WorkflowDraft? draft = store.Configuration.LibraryDraft(id);
+        WorkflowDraft? draft = configuration.LibraryDraft(id);
         if (draft != null && !JsonElement.DeepEquals(design, draft.Design))
             throw new ApiError(409, "existing_brain_library_draft: " + id);
         return await library.InstallTemplate(id, design, draft, discardOnFailure: false);

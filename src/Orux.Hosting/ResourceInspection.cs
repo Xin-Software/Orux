@@ -1,21 +1,18 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Orux.Core;
+using Orux.Persistence.Sqlite;
+using Orux.Workflows;
+using System.Text.Json.Nodes;
 
 namespace Orux.Hosting;
 
-internal sealed partial class RecordOperations
+internal sealed class ResourceInspection(
+    BudgetQueries budget,
+    ResourceQueries usage)
 {
-    private static void AddPressureCues(JsonObject view)
+    internal string InspectResources(BrainReceipt item, bool includeBudget)
     {
-        if (GC.GetGCMemoryInfo() is { HighMemoryLoadThresholdBytes: > 0 } memory
-            && memory.MemoryLoadBytes >= memory.HighMemoryLoadThresholdBytes)
-            view["runtimePressure"] = "Orux runtime reported high memory load at last GC.";
-    }
-
-    private string InspectResources(BrainReceipt item, bool includeBudget)
-    {
-        JsonObject snapshot = includeBudget ? Object(Encode(store.Budget.WeeklyUsage())) : new();
+        JsonObject snapshot = includeBudget ? RecordJson.Object(RecordJson.Encode(budget.WeeklyUsage())) : new();
         DateTimeOffset observed = DateTimeOffset.UtcNow;
         snapshot["observedAt"] = observed;
         if (snapshot["resetAt"] is { } reset)
@@ -23,9 +20,9 @@ internal sealed partial class RecordOperations
                 0,
                 (long)(reset.GetValue<DateTimeOffset>() - observed).TotalSeconds);
         snapshot["progress"] = JsonSerializer.SerializeToNode(
-            store.Resources.ObjectiveProgress(item),
+            usage.ObjectiveProgress(item),
             JsonSerializerOptions.Web);
-        snapshot["pressure"] = JsonSerializer.SerializeToNode(store.Resources.ResourcePressure());
+        snapshot["pressure"] = JsonSerializer.SerializeToNode(usage.ResourcePressure());
         GCMemoryInfo memory = GC.GetGCMemoryInfo();
         snapshot["runtime"] = JsonSerializer.SerializeToNode(
             new
