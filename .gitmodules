@@ -1,0 +1,3 @@
+[submodule "libs/Xin.Libs"]
+	path = libs/Xin.Libs
+	url = https://github.com/Xin-Software/Xin.Libs.git

@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 import tempfile
 
-from scripts.quality import architecture, compilation_checks, cycles, package_checks, project_checks
+from scripts.lint import quality
 
 
 class ArchitectureTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class ArchitectureTests(unittest.TestCase):
             ("Orux.Hosting", "Microsoft.Data.Sqlite"),
             ("Orux.Persistence.Sqlite", "Microsoft.Data.Sqlite"),
         ]:
-            self.assertIsNone(architecture(module, dependency))
+            self.assertIsNone(quality.architecture(module, dependency))
 
     def test_domain_and_contracts_use_only_the_base_framework(self):
         for module in ("Orux.Domain", "Orux.Contracts"):
@@ -28,7 +28,7 @@ class ArchitectureTests(unittest.TestCase):
             for tag in ("FrameworkReference", "PackageReference", "Reference"):
                 source = f'<Project><{tag} Include="Microsoft.Extensions.DependencyInjection"/></Project>'
                 with self.subTest(module=module, tag=tag):
-                    self.assertTrue(any(project_checks(path, source)))
+                    self.assertTrue(any(quality.project_checks(path, source)))
 
     def test_forbidden_edges(self):
         for module, dependency in [
@@ -54,7 +54,7 @@ class ArchitectureTests(unittest.TestCase):
             ("Orux.Service", "Orux.AI"),
         ]:
             with self.subTest(module=module, dependency=dependency):
-                message = architecture(module, dependency)
+                message = quality.architecture(module, dependency)
                 self.assertIn(module, message)
                 self.assertIn(dependency, message)
 
@@ -62,13 +62,13 @@ class ArchitectureTests(unittest.TestCase):
         path = Path("src/Orux.Core/Orux.Core.csproj")
         def errors(friend):
             source = f'<Project><InternalsVisibleTo Include="{friend}" /></Project>'
-            return list(project_checks(path, source))
+            return list(quality.project_checks(path, source))
         self.assertFalse(errors("Orux.Tests"))
         self.assertIn("ARCH001", errors("Orux.Hosting")[0])
 
     def test_cycle(self):
-        self.assertFalse(list(cycles({"A": ["B"], "B": []})))
-        error, = cycles({"A": ["B"], "B": ["C"], "C": ["A"]})
+        self.assertFalse(list(quality.cycles({"A": ["B"], "B": []})))
+        error, = quality.cycles({"A": ["B"], "B": ["C"], "C": ["A"]})
         self.assertIn("A -> B -> C -> A", error)
 
     def test_project_bypasses(self):
@@ -80,7 +80,7 @@ class ArchitectureTests(unittest.TestCase):
             '<ProjectReference Include="../Orux.Hosting/Orux.Hosting.csproj"/>',
         ]:
             with self.subTest(tag=tag):
-                self.assertTrue(list(project_checks(
+                self.assertTrue(list(quality.project_checks(
                     Path("src/Orux.Core/Orux.Core.csproj"), f"<Project>{tag}</Project>"
                 )))
 
@@ -103,7 +103,7 @@ class ArchitectureTests(unittest.TestCase):
                          {"Direct": "[1.0.0]", "Child": "[1.0.0]"}):
                 with self.subTest(pins=pins):
                     project = self.write_packages(directory, "Example", pins)
-                    error, = package_checks([project])
+                    error, = quality.package_checks([project])
                     self.assertIn("QUALITY004: Pin", error)
 
     def test_versions_must_agree_across_projects(self):
@@ -111,9 +111,9 @@ class ArchitectureTests(unittest.TestCase):
             pins = {"Direct": "[1.0.0]"}
             first = self.write_packages(directory, "First", pins)
             second = self.write_packages(directory, "Second", pins)
-            self.assertEqual(list(package_checks([first, second])), [])
+            self.assertEqual(list(quality.package_checks([first, second])), [])
             self.write_packages(directory, "Second", pins, child="3.0.0")
-            error, = package_checks([first, second])
+            error, = quality.package_checks([first, second])
             for expected in ("First.csproj", "Second.csproj", "Child", "2.0.0", "3.0.0"):
                 self.assertIn(expected, error)
 
@@ -122,7 +122,7 @@ class ArchitectureTests(unittest.TestCase):
             folder = Path(directory)
             project = Path("src/Orux.Core/Orux.Core.csproj")
             (folder / "Orux.Core.txt").write_text("reference|Microsoft.Data.Sqlite\n")
-            errors = list(compilation_checks([project], [Path("Hidden.g.cs")], folder))
+            errors = list(quality.compilation_checks([project], [Path("Hidden.g.cs")], folder))
             for expected in ("Microsoft.Data.Sqlite", "SonarAnalyzer.CSharp", "Orux.Lint",
                              "SonarLint.xml", "Include this source", "Rename owned source"):
                 self.assertTrue(any(expected in message for message in errors), expected)
