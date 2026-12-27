@@ -2,7 +2,6 @@ using Orux.Domain;
 using Orux.Application.Administration;
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Application;
-using Orux.Core;
 using Orux.Core.Messaging;
 using Orux.Hosting;
 using Orux.Persistence.Sqlite;

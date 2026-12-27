@@ -50,7 +50,7 @@ internal sealed partial class LedgerAccounting(
             captureEvidence,
             catalog.Secrets,
             original);
-        writer.Usage.ModelEvidence.InsertCaptureModelEvidence(
+        writer.Usage.InsertCaptureModelEvidence(
             attempt,
             direction,
             evidence.Availability,
@@ -71,17 +71,9 @@ internal sealed partial class LedgerAccounting(
 
     internal Usage UsageForRun(
         string run,
-        bool inclusive = false) => writer.Usage.Attempts.UsageForRun(
+        bool inclusive = false) => writer.Usage.UsageForRun(
             run,
-            inclusive).Select(r => new Usage(
-                r.Calls,
-                r.ReservedInput,
-                r.ReservedOutput,
-                r.ReportedInput,
-                r.ReportedOutput,
-                r.Unsettled,
-                r.ReportedCachedInput,
-                r.ReportedReasoning)).Single();
+            inclusive);
 
     public string Reserve(
         string run,
@@ -108,7 +100,7 @@ internal sealed partial class LedgerAccounting(
     internal (string? Provider, string? Model) ReadModelBinding(string run, string? visit)
     {
         string? binding =
-            writer.Execution.ActivityOccurrences.ReadModelBinding(visit, run) as string;
+            writer.Execution.ReadModelBinding(visit, run) as string;
         JsonElement? configuration = binding == null
             ? (JsonElement?)null
             : JsonSerializer.Deserialize<JsonElement>(binding);
@@ -176,7 +168,7 @@ internal sealed partial class LedgerAccounting(
         Usage used = UsageForRun(root, true);
         if (!OperationScope.CanAdmit(
             run,
-            writer.Execution.Runs.GetStateById(run) as string) || inputCap < 1
+            writer.Execution.GetStateById(run) as string) || inputCap < 1
                 || output.Tokens < 1)
             throw new InvalidOperationException("provider_budget_unavailable");
         CheckUnsettledAttempts(run, root);
@@ -185,7 +177,7 @@ internal sealed partial class LedgerAccounting(
             throw new InvalidOperationException("provider_call_limit");
         if (Limits.CumulativeInput == null && Limits.CumulativeOutput == null)
             return output;
-        (long chargedInput, long chargedOutput) = writer.Usage.Attempts.CheckReservation(
+        (long chargedInput, long chargedOutput) = writer.Usage.CheckReservation(
                                 root,
                                 Limits.ReuseSettledReservations)
                                     .Select(r => (r.Used, r.Reserved)).Single();
@@ -202,12 +194,12 @@ internal sealed partial class LedgerAccounting(
     private void CheckUnsettledAttempts(string run, string root)
     {
         List<(string State, string? Visit)> unsettled =
-            writer.Usage.Attempts.CheckUnsettledAttempts(run)
+            writer.Usage.CheckUnsettledAttempts(run)
                 .Select(r => (State: r.State, Visit: r.Visit)).ToList();
         if (unsettled.Any(
             a => a.State != "reserved" || !OperationScope.Allows(run)
                 || !OperationScope.OtherActive(run, a.Visit))
-                    || writer.Usage.Attempts.ReadCheckUnsettledAttempts(root) != null)
+                    || writer.Usage.ReadCheckUnsettledAttempts(root) != null)
             throw new InvalidOperationException("usage_uncertain");
     }
 }
@@ -234,9 +226,9 @@ public sealed partial class LedgerExecutionRecords
         lock (writer.Sync)
         {
             Runs.Get(owner, run);
-            if (writer.Usage.Attempts.ReadModelEvidence(run, attempt) == null)
+            if (writer.Usage.ReadModelEvidence(run, attempt) == null)
                 throw new ApiError(404, "unknown_model_invocation");
-            return writer.Usage.ModelEvidence.ModelEvidence(attempt, direction)
+            return writer.Usage.ModelEvidence(attempt, direction)
                 .Select(r => new ModelValueEvidence(
                     attempt,
                     direction,

@@ -50,16 +50,16 @@ public sealed class BeliefRevision
 
     internal void RequireNewEvidence(string topic, string events)
     {
-        if (writer.Conversation.BrainBeliefs.ReadRequireNewEvidenceTopic(topic) != null)
+        if (writer.Conversation.ReadRequireNewEvidenceTopic(topic) != null)
             throw new ApiError(409, "belief_pending");
-        if (writer.Conversation.BrainBeliefs.ReadRequireNewEvidence(events, topic) == null)
+        if (writer.Conversation.ReadRequireNewEvidence(events, topic) == null)
             throw new ApiError(409, "no_new_evidence");
     }
 
     internal sealed record Belief(string Topic, string Run, string Text, string Id);
 
     internal Belief[] RecallBeliefs(string text, int limit) =>
-        limit <= 0 ? [] : writer.Conversation.BrainBeliefs.RecallBeliefs(text, limit)
+        limit <= 0 ? [] : writer.Conversation.RecallBeliefs(text, limit)
             .Select(row => new Belief(
                 row.Topic,
                 row.Run,
@@ -67,7 +67,7 @@ public sealed class BeliefRevision
                 row.Event[LearningPrefix.Length..])).ToList().ToArray();
 
     internal object[] Experiences(string id) =>
-        !IsLearning(id) ? [] : writer.Conversation.FocusEpisodes.Experiences(id)
+        !IsLearning(id) ? [] : writer.Conversation.Experiences(id)
         .Select(row => (object)new
         {
             @event = row.Event,
@@ -85,7 +85,7 @@ public sealed class BeliefRevision
 
     // Keep each episode distinct even when it gave rise to several predictions.
     private object RelatedPredictions(string eventId) =>
-        writer.Promise.BrainPromises.RelatedPredictions(eventId).Select(row => new
+        writer.Promise.RelatedPredictions(eventId).Select(row => new
         {
             id = row.Id,
             prediction = row.Prediction,
@@ -119,5 +119,5 @@ public sealed class BeliefRevision
     }
 
     private IEnumerable<string> ExperienceIds(string id) =>
-        writer.Conversation.BrainBeliefs.ExperienceIds(id);
+        writer.Conversation.ExperienceIds(id);
 }

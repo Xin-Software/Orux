@@ -4,13 +4,12 @@ namespace Orux.Application.Ledger;
 
 public sealed partial class LedgerToolOperations
 {
-
     // Part of Next's write transaction. No partial checkout survives a conflict.
     internal void Acquire(string run, bool dispatch = true)
     {
         string root = Calls.TraceParent(run).Root;
         if (dispatch)
-            writer.Execution.Runs.ClearQuiet(run);
+            writer.Execution.ClearQuiet(run);
         if (checkouts.Acquire(root))
         {
             Sessions.AcquireContext(root);
@@ -29,7 +28,7 @@ public sealed partial class LedgerToolOperations
     }
 
     internal List<(string Id, string State, bool Quiet, bool Busy)> CheckoutTree(string root) =>
-        writer.Execution.Runs.CheckoutTree(root).Select(r =>
+        writer.Execution.CheckoutTree(root).Select(r =>
             (
                 Id: r.Id,
                 State: r.State,
@@ -114,7 +113,7 @@ public sealed partial class LedgerToolOperations
         {
             string root = Calls.TraceParent(run).Root;
             (string Session, string Id, string Revision) row =
-                writer.Execution.Runs.ResolveEnvironment(Sessions.SessionRun(run))
+                writer.Execution.ResolveEnvironment(Sessions.SessionRun(run))
                     .Select(r => (Session: r.Session, Id: r.Environment, Revision: r.Revision))
                         .SingleOrDefault();
             if (row.Id == null || checkouts.Status(root) is not { Held: true } status)

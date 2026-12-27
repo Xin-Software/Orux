@@ -6,9 +6,9 @@ internal sealed record ExpireEvidenceCommand(string Owner, string Run)
     : ICommand<int>;
 
 internal sealed class ExpireEvidenceHandler(
-    DispatchTables dispatchTables,
-    ExecutionTables executionTables,
-    UsageTables usageTables,
+    IDispatchStore dispatchStore,
+    IExecutionStore executionStore,
+    IUsageStore usageStore,
     LedgerStorage writer,
     LedgerBlockState ledger)
     : ICommandHandler<ExpireEvidenceCommand, int>
@@ -21,9 +21,9 @@ internal sealed class ExpireEvidenceHandler(
         if (execution.State is not ("completed" or "failed" or "cancelled")
             || ledger.Runs.Ambiguous(run))
             throw new ApiError(409, "execution_evidence_protected");
-        executionTables.OccurrenceEvidence.UpdateExpireEvidence(run);
-        dispatchTables.LocalCalls.UpdateExpireEvidence(run);
-        usageTables.ModelEvidence.UpdateExpireEvidence(run);
+        executionStore.UpdateExpireEvidence(run);
+        dispatchStore.UpdateExpireEvidence(run);
+        usageStore.UpdateExpireEvidence(run);
         writer.Changed(run);
         return Result<int>.Success(0);
     }

@@ -10,8 +10,8 @@ internal sealed record DemandResourceQuery(
     : IQuery<Unit>;
 
 internal sealed class DemandResourceHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer,
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader,
     Catalog Catalog,
     LedgerToolOperations ledger)
     : IQueryHandler<DemandResourceQuery, Unit>
@@ -20,9 +20,9 @@ internal sealed class DemandResourceHandler(
     public Result<Unit> Handle(DemandResourceQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
-            string owner = executionTables.Runs.GetOwnerById(run) as string
+            string owner = executionReader.GetOwnerById(run) as string
                 ?? throw new InvalidOperationException("unknown_run");
             string key = message.Type + "/" + message.Id;
             (string Run, string Block, string Visit)? active = Catalog.CurrentBlock.Value;

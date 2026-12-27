@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Application.Ledger.BrainConfiguration;
 using static Orux.Application.Ledger.BrainInbox;
 using static Orux.Application.Ledger.DiscoveryCycle;
 
@@ -50,15 +49,15 @@ internal sealed class BrainAdmission(
         }
         BrainConfig config = writer.Brain.RequireBrain();
         if (!config.Enabled || config.Active.SessionId != input.SessionId
-            || writer.Brain.BrainInbox.UpdateAttachActivation(run, input.BrainEvent) != 1)
+            || writer.Brain.UpdateAttachActivation(run, input.BrainEvent) != 1)
             throw new ApiError(409, "brain_changed");
         if (input.GrantId is { } grant)
         {
-            string thread = (string)writer.Brain.BrainInbox.GetThreadByEvent(input.BrainEvent)!;
+            string thread = (string)writer.Brain.GetThreadByEvent(input.BrainEvent)!;
             Access.CheckBrainGrant(grant, thread, config, reserve: false);
         }
         // Deferral replaces the inbox run. Accepted work retains its original event.
-        writer.Brain.BrainOrigins.InsertAttachActivation(run, input.BrainEvent);
+        writer.Brain.InsertAttachActivation(run, input.BrainEvent);
         if (Limits.Weekly is { Operating: true } && Budget.NeedsInference(input.Version, [])
             && !accounting.AdmitOperating(run))
             throw new ApiError(409, "brain_changed");

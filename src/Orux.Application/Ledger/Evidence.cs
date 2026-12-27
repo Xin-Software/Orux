@@ -30,7 +30,7 @@ public sealed partial class LedgerExecutionRecords
         if (limit is < 1 or > 32)
             throw new ApiError(422, "history_limit");
         lock (writer.Sync)
-            return writer.Execution.Runs.History(owner, workflow, limit)
+            return writer.Execution.History(owner, workflow, limit)
                 .Select(r => new { runId = r.Id, state = r.State }).ToList();
     }
 }

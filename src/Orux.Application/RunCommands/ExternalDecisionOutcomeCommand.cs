@@ -9,7 +9,7 @@ internal sealed record ExternalDecisionOutcomeCommand(
     : ICommand<int>;
 
 internal sealed class ExternalDecisionOutcomeHandler(
-    DispatchTables dispatchTables,
+    IDispatchStore dispatchStore,
     LedgerStorage writer)
     : ICommandHandler<ExternalDecisionOutcomeCommand, int>
 {
@@ -19,11 +19,11 @@ internal sealed class ExternalDecisionOutcomeHandler(
         CancellationToken cancellation)
     {
         string run = message.Run;
-        dispatchTables.ExternalDecisions.UpdateExternalDecisionOutcome(
+        dispatchStore.RecordDecisionOutcome(
             run,
             message.Key,
             message.Outcome);
-        dispatchTables.External.UpdateExternalDecisionOutcome(run, Now());
+        dispatchStore.ScheduleDecisionPoll(run, Now());
         writer.Changed(run);
         return Result<int>.Success(0);
     }

@@ -11,8 +11,8 @@ public sealed record RelationshipHistoryQuery(
     : IQuery<object>;
 
 internal sealed class RelationshipHistoryHandler(
-    ConversationTables conversationTables,
-    LedgerStorage writer,
+    IConversationReader conversationReader,
+    ILedgerReader ledgerReader,
     MemoryRecallIndex ledger)
     : IQueryHandler<RelationshipHistoryQuery, object>
 {
@@ -21,10 +21,10 @@ internal sealed class RelationshipHistoryHandler(
     {
         string newer = message.Newer;
         string older = message.Older;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             var pair =
-                conversationTables.DialogueTurns.RelationshipHistory(newer, older).Select(r => new
+                conversationReader.RelationshipHistory(newer, older).Select(r => new
                 {
                     A = new LinkTurn(r.Seq, newer, "", null),
                     B = new LinkTurn(r.RelatedSeq, older, "", null),
@@ -33,7 +33,7 @@ internal sealed class RelationshipHistoryHandler(
                 }).SingleOrDefault();
             if (pair == null)
                 return Result<object>.Success(Array.Empty<LinkReview>());
-            bool Visible(string id) => conversationTables.DialogueTurns.ReadRelationshipHistory(
+            bool Visible(string id) => conversationReader.ReadRelationshipHistory(
                                 pair.Thread,
                                 pair.Route,
                                 id) != null;

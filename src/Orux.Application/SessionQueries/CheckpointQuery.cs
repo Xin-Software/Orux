@@ -10,14 +10,14 @@ internal sealed record CheckpointQuery(
     : IQuery<string?>;
 
 internal sealed class CheckpointHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     LedgerSessions ledger)
     : IQueryHandler<CheckpointQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(CheckpointQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             if (ledger.ReadContext(
                 ledger.ContextId(message.Run),

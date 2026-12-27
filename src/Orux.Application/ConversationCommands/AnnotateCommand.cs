@@ -10,7 +10,7 @@ internal sealed record AnnotateCommand(
 
 internal sealed class AnnotateHandler(
     Catalog Catalog,
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage writer,
     LedgerExecutionRecords ledger)
     : ICommandHandler<AnnotateCommand, Annotation>
@@ -27,8 +27,8 @@ internal sealed class AnnotateHandler(
             throw new ApiError(429, "annotation_capacity");
         writer.Changed(run);
         long sequence = Convert.ToInt64(
-            executionTables.Annotations.ReadAnnotate(run));
-        executionTables.Annotations.InsertAnnotate(run, sequence, owner, note);
+            executionStore.ReadAnnotate(run));
+        executionStore.InsertAnnotate(run, sequence, owner, note);
         return Result<Annotation>.Success(new Annotation(sequence, owner, note));
     }
 }

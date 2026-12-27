@@ -7,10 +7,9 @@ namespace Orux.Application.Ledger;
 /// <summary>Provides document library operations.</summary>
 public sealed partial class DocumentLibrary
 {
-
     private List<StoredDocument> DocumentNeighbours(StoredDocument seed)
     {
-        List<string> ids = writer.Relationship.DocumentEdges.DocumentNeighbours(
+        List<string> ids = writer.Relationship.DocumentNeighbours(
                                seed.Id,
                                seed.Revision);
         return ids.Select(id => ReadDocument("local", id)).ToList();
@@ -21,7 +20,7 @@ public sealed partial class DocumentLibrary
         if (doc.Links.Length == 0)
             return doc;
         List<DocumentLink> links =
-            writer.Relationship.DocumentEdges.ScopeLinks(doc.Id, doc.Revision)
+            writer.Relationship.ScopeLinks(doc.Id, doc.Revision)
                 .Select(r => new DocumentLink(r.Kind, r.Dst)).ToList();
         return doc with { Links = links.ToArray() };
     }

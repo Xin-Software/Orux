@@ -4,8 +4,8 @@ internal sealed record ReceiptQuery(string Run, string Visit)
     : IQuery<string?>;
 
 internal sealed class ReceiptHandler(
-    LedgerStorage db,
-    CheckpointStore ledger)
+    ILedgerReader db,
+    ICheckpointReader ledger)
     : IQueryHandler<ReceiptQuery, string?>
 {
     /// <inheritdoc />
@@ -13,6 +13,6 @@ internal sealed class ReceiptHandler(
     {
         lock (db.Sync)
             return Result<string?>.Success(
-                ledger.OperationReceipts.GetReceipt(message.Run, message.Visit) as string);
+                ledger.GetReceipt(message.Run, message.Visit));
     }
 }

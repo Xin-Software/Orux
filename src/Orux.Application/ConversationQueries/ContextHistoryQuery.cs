@@ -14,8 +14,8 @@ public sealed record ContextHistoryQuery(
     : IQuery<HistoryPage>;
 
 internal sealed class ContextHistoryHandler(
-    ConversationTables conversationTables,
-    LedgerStorage writer,
+    IConversationReader conversationReader,
+    ILedgerReader ledgerReader,
     ConversationAttention ledger)
     : IQueryHandler<ContextHistoryQuery, HistoryPage>
 {
@@ -23,10 +23,10 @@ internal sealed class ContextHistoryHandler(
     public Result<HistoryPage> Handle(ContextHistoryQuery message, CancellationToken cancellation)
     {
         string id = message.Id;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             HistoryPage page =
-                conversationTables.WorkingMemory.ContextHistory(id, message.Archive)
+                conversationReader.ContextSummaries(id, message.Archive)
                     .Select(r => new HistoryPage(
                         id,
                         r.Objective,
@@ -35,7 +35,7 @@ internal sealed class ContextHistoryHandler(
                         r.Cue,
                         [],
                         false)).SingleOrDefault() ?? ledger.NewSubject(id, message.Current);
-            List<Observation> rows = conversationTables.FocusEpisodes.ContextHistory(
+            List<Observation> rows = conversationReader.ContextHistoryFocusEpisodes(
                                 id,
                                 message.After,
                                 message.Archive,

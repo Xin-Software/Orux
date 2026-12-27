@@ -47,7 +47,7 @@ public sealed partial class EffortHistory
     internal ExperienceSummary? CitedHistory(Reminder cue, string? origin, string profile)
     {
         return SummariseExperience(
-            writer.Document.LearnedDocuments.CitedHistory(cue.Id, cue.Revision, origin, profile)
+            writer.Document.CitedHistory(cue.Id, cue.Revision, origin, profile)
                 .Select(r => r.Event).ToList()
                 .Select(id => ExperienceEffort(id))
                 .Where(HasMeasuredWork)

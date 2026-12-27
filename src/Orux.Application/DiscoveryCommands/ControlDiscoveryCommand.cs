@@ -9,7 +9,7 @@ internal sealed record ControlDiscoveryCommand(
     : ICommand<int>;
 
 internal sealed class ControlDiscoveryHandler(
-    DiscoveryTables discoveryTables,
+    IDiscoveryStore discoveryStore,
     LedgerStorage writer,
     LedgerRunLifecycle Runs,
     DiscoveryCycle ledger)
@@ -26,8 +26,8 @@ internal sealed class ControlDiscoveryHandler(
             ledger.ReleaseDiscovery(id);
         int changed = action switch
         {
-            "discard" => discoveryTables.DiscoveryItems.UpdateControlDiscoveryState(id),
-            "retry" => discoveryTables.DiscoveryItems.UpdateControlDiscovery(id),
+            "discard" => discoveryStore.UpdateControlDiscoveryState(id),
+            "retry" => discoveryStore.UpdateControlDiscovery(id),
             _ => ledger.ConfigureDiscovery(action, message.Hourly),
         };
         if (changed == 0)

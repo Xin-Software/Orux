@@ -4,8 +4,8 @@ internal sealed record ExternalReadyCommand(string Run, string Value)
     : ICommand<int>;
 
 internal sealed class ExternalReadyHandler(
-    DispatchTables dispatchTables,
-    ExecutionTables executionTables,
+    IDispatchStore dispatchStore,
+    IExecutionStore executionStore,
     EventIngressStore ledger)
     : ICommandHandler<ExternalReadyCommand, int>
 {
@@ -13,10 +13,10 @@ internal sealed class ExternalReadyHandler(
     public Result<int> Handle(ExternalReadyCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        if (executionTables.Runs.GetStateById(run) as string != "suspended")
+        if (executionStore.GetStateById(run) as string != "suspended")
             return Result<int>.Success(0);
 
-        dispatchTables.External.UpdateExternalReady(run, message.Value);
+        dispatchStore.UpdateExternalReady(run, message.Value);
         ledger.Runs.Change(run, "resuming");
         return Result<int>.Success(0);
     }

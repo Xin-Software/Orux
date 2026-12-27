@@ -1,16 +1,16 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteApprovedReferencesMap(SqliteWriteContext db) : ApprovedReferencesMap
+[LedgerTable("ApprovedReferences")]
+internal sealed partial class SqliteDocumentStore
 {
-
-    public override long Count() =>
+    public long Count() =>
         db.Scalar<long>("SELECT count(*) FROM approved_references");
 
-    public override List<ExploreRow> Explore(
+    public List<ExploreProjection> Explore(
         string terms,
         int offset,
         string marker) =>
-        db.Query<ExploreRow>(
+        db.Query<ExploreProjection>(
             """
             SELECT d.id,d.revision,v.version, CASE WHEN length(v.payload)<=768 THEN v.payload
                     ELSE substr(content,max(1,instr(highlight(document_search,0,@marker,''),
@@ -23,7 +23,7 @@ internal sealed class SqliteApprovedReferencesMap(SqliteWriteContext db) : Appro
             """,
             new { terms, offset, marker });
 
-    public override long? ReadResearch() =>
+    public long? ReadResearch() =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM approved_references a JOIN documents d USING(id,revision)
@@ -31,8 +31,8 @@ internal sealed class SqliteApprovedReferencesMap(SqliteWriteContext db) : Appro
                 LIMIT 1
             """);
 
-    public override List<ReferencesRow> References() =>
-        db.Query<ReferencesRow>(
+    public List<ReferencesProjection> References() =>
+        db.Query<ReferencesProjection>(
             """
             SELECT d.id,d.revision FROM approved_references a JOIN documents d USING(id,
                 revision)
@@ -40,10 +40,10 @@ internal sealed class SqliteApprovedReferencesMap(SqliteWriteContext db) : Appro
                 ORDER BY d.id
             """);
 
-    public override List<ResearchSourcesRow> ResearchSources(
+    public List<ResearchSourcesProjection> ResearchSources(
         string run,
         string root) =>
-        db.Query<ResearchSourcesRow>(
+        db.Query<ResearchSourcesProjection>(
             """
             SELECT d.id,d.revision,v.version,rr.retrieved FROM approved_references a JOIN
                 documents d USING(id,revision)
@@ -53,12 +53,12 @@ internal sealed class SqliteApprovedReferencesMap(SqliteWriteContext db) : Appro
             """,
             new { run, root });
 
-    public override int DeleteApproveReference(string id, long revision) =>
+    public int DeleteApproveReference(string id, long revision) =>
         db.Execute(
             "DELETE FROM approved_references WHERE id=@id AND revision=@revision",
             new { id, revision });
 
-    public override int DeleteCheckCollectionSize() =>
+    public int DeleteCheckCollectionSize() =>
         db.Execute(
             """
             DELETE FROM approved_references WHERE NOT EXISTS (
@@ -66,7 +66,7 @@ internal sealed class SqliteApprovedReferencesMap(SqliteWriteContext db) : Appro
                 AND d.revision=approved_references.revision)
             """);
 
-    public override int InsertApproveReference(string id, long revision) =>
+    public int InsertApproveReference(string id, long revision) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO approved_references(id, revision) VALUES(@id,@revision)

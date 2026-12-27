@@ -1,10 +1,10 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteFollowupSubjectsMap(SqliteWriteContext db) : FollowupSubjectsMap
+[LedgerTable("FollowupSubjects")]
+internal sealed partial class SqliteConversationStore
 {
-
-    public override List<OriginRow> Origin(string key, string thread) =>
-        db.Query<OriginRow>(
+    public List<OriginProjection> Origin(string key, string thread) =>
+        db.Query<OriginProjection>(
             """
             SELECT o.event,s.source,s.focus,s.objective,s.archived FROM followup_subjects s
             JOIN brain_origins o ON o.run=s.source JOIN brain_inbox b USING(event)
@@ -12,7 +12,7 @@ internal sealed class SqliteFollowupSubjectsMap(SqliteWriteContext db) : Followu
             """,
             new { key, thread });
 
-    public override int InsertCaptureSubject(string work, string run) =>
+    public int InsertCaptureSubject(string work, string run) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO followup_subjects(work,source,focus,objective,archived)

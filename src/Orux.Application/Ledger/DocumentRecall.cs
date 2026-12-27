@@ -35,7 +35,7 @@ public sealed partial class DocumentLibrary
     }
 
     internal long? CurrentDocument(DocumentFilter filter, string id) =>
-        (long?)writer.Document.Documents.ReadCurrentDocument(
+        (long?)writer.Document.ReadCurrentDocument(
                                 filter.Owner,
                                 filter.Personal,
                                 filter.Name,
@@ -61,7 +61,7 @@ public sealed partial class DocumentLibrary
         string query,
         out int exact)
     {
-        List<string> ids = writer.Document.Documents.MatchDocumentsId(
+        List<string> ids = writer.Document.MatchDocumentsId(
                                filter.Owner,
                                filter.Personal,
                                filter.Name,
@@ -73,7 +73,7 @@ public sealed partial class DocumentLibrary
                 .Distinct(StringComparer.OrdinalIgnoreCase).Take(32).Select(word => $"\"{word}\""));
         if (terms.Length != 0)
             ids.AddRange(
-                writer.Document.Documents.MatchDocuments(
+                writer.Document.MatchDocuments(
                     filter.Owner,
                     filter.Personal,
                     filter.Name,

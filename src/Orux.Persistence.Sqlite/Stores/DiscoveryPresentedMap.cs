@@ -1,8 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteDiscoveryPresentedMap(SqliteWriteContext db) : DiscoveryPresentedMap
+[LedgerTable("DiscoveryPresented")]
+internal sealed partial class SqliteDiscoveryStore
 {
-    public override int InsertDiscoverySignals(string? run, string item) =>
+    public int InsertDiscoverySignals(string? run, string item) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO discovery_presented(run, item) VALUES(@run,@item)

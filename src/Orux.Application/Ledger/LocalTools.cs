@@ -8,7 +8,7 @@ public sealed partial class LedgerToolOperations
     internal bool OperationAdmitted(string run) => Calls.InvocationPolicyCurrent(run) &&
         OperationScope.CanAdmit(
             run,
-            writer.Execution.Runs.GetStateById(run) as string);
+            writer.Execution.GetStateById(run) as string);
 
     /// <summary>Gets the active execution preview store.</summary>
     public ExecutionPreviews Previews => Catalog.Previews;
@@ -35,7 +35,7 @@ public sealed partial class LedgerToolOperations
             throw new InvalidOperationException("tool_limit");
         string call = Guid.NewGuid().ToString("N");
         (string Run, string Block, string Visit)? occurrence = Catalog.CurrentBlock.Value;
-        writer.Dispatch.LocalCalls.InsertAdmitLocalCall(
+        writer.Dispatch.InsertAdmitLocalCall(
             call,
             run,
             occurrence?.Run == run ? occurrence?.Visit : null,
@@ -55,7 +55,7 @@ public sealed partial class LedgerToolOperations
     internal int DispatchLocalCall(string run, string call)
     {
         if (!OperationAdmitted(run)
-            || writer.Dispatch.LocalCalls.UpdateDispatchLocalCall(run, call) != 1)
+            || writer.Dispatch.UpdateDispatchLocalCall(run, call) != 1)
             throw new InvalidOperationException("local_operation_uncertain");
         writer.Changed(run);
         return 0;

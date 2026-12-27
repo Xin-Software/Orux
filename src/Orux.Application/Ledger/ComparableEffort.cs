@@ -1,4 +1,3 @@
-using Orux.Core;
 using static Orux.Application.Ledger.MemoryRecallIndex;
 
 namespace Orux.Application.Ledger;
@@ -20,7 +19,7 @@ public sealed partial class EffortHistory
     }
 
     internal List<PriorWork> RecentWork(string current, string profile) =>
-        writer.Brain.BrainInbox.RecentWork(current, profile)
+        writer.Brain.RecentWork(current, profile)
             .Select(r => new PriorWork(r.Event, r.Message)).ToList();
 
     internal static readonly HashSet<string> EffortStopWords =

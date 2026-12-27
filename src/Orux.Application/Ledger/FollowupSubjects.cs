@@ -16,7 +16,7 @@ public sealed partial class ConversationAttention
 
     // Capture the accepted action. A deferred activation can select another subject later.
     internal void CaptureSubject(string work, string run) =>
-        writer.Conversation.FollowupSubjects.InsertCaptureSubject(work, run);
+        writer.Conversation.InsertCaptureSubject(work, run);
 
     internal static string? WorkKey(string eventId, string message)
     {
@@ -32,7 +32,7 @@ public sealed partial class ConversationAttention
     {
         if (key == null)
             return null;
-        return writer.Conversation.FollowupSubjects.Origin(key, thread).Select(row => new Subject(
+        return writer.Conversation.Origin(key, thread).Select(row => new Subject(
             row.Event,
             row.Source,
             row.Focus,
@@ -43,12 +43,12 @@ public sealed partial class ConversationAttention
     private void PinFollowup(string eventId, string thread, string key)
     {
         Subject? origin = Origin(key, thread);
-        writer.Conversation.FocusPins.InsertPinFollowup(
+        writer.Conversation.InsertPinFollowup(
             eventId,
             origin is { Archived: false } ? origin.ContextId : null,
             origin?.Objective);
     }
 
     internal bool HasSubject(string eventId) =>
-        writer.Conversation.FocusPins.GetFocusByEvent(eventId) is string;
+        writer.Conversation.GetFocusByEvent(eventId) is string;
 }

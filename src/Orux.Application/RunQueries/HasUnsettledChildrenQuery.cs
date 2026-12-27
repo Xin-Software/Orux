@@ -4,16 +4,16 @@ internal sealed record HasUnsettledChildrenQuery(string Parent)
     : IQuery<bool>;
 
 internal sealed class HasUnsettledChildrenHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer)
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<HasUnsettledChildrenQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HasUnsettledChildrenQuery message, CancellationToken cancellation)
     {
         string parent = message.Parent;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<bool>.Success(
-                executionTables.Invocations.ReadHasUnsettledChildrenAncestor(parent) != null);
+                executionReader.ReadHasUnsettledChildrenAncestor(parent) != null);
     }
 }

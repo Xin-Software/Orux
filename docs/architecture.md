@@ -14,9 +14,9 @@ The base and AI executables share the HTTP and RPC host, workflow runtime and a 
 
 | Project | Responsibility |
 | --- | --- |
-| Orux.Domain | Run identity, input, lifecycle rules, admission limits and domain events. |
-| Orux.Contracts | Run and checkout response types for callers. |
-| Orux.Core | Shared runtime and remaining storage contracts, resource metadata, grants, catalog and persisted authoring types. |
+| Orux.Domain | Aggregates, value types, validation, state transitions and domain events. |
+| Orux.Contracts | Response types and read projections, including sessions, documents, grants, usage and execution records. |
+| Orux.Core | Shared runtime interfaces, resource metadata, catalog, schemas and workflow authoring types. |
 | Orux.Application | Requests, handlers, reader and store interfaces, buses and transactional event dispatch. |
 | Orux.Tools | Workflow scheduling, module activity registration, local workspace tools, MXC execution and containment. |
 | Orux.Persistence.Sqlite | SQLite connections, schema, transactions, aggregate persistence and Dapper projections. |
@@ -121,8 +121,11 @@ Local workflow evidence, usage accounting and recovery records remain available.
 ### SQLite stores and mappings
 
 Domain and Contracts are independent projects. Neither project depends on other Orux assemblies.
-Application defines the run reader and store interfaces. SQLite references Application and implements these interfaces.
-Only SQLite interprets database rows for these operations.
+Application defines reader and store interfaces. SQLite implements both on the same connection.
+Query handlers request readers. The read scope provides a shared lock for queries that combine several projections.
+A reader can project directly into a response contract or return typed inputs for application policy.
+Commands load the state they need, apply domain rules and save the changes in the command transaction.
+Keep the SQL, row mapping and index updates in SQLite. Keep catalog and authorization decisions in Application.
 
 - `IRunReader` returns owner-scoped projections. Details include checkout state and the completion reason.
   Lists contain the latest 100 runs. They omit results larger than 64 KiB and mark the omission.
@@ -130,10 +133,16 @@ Only SQLite interprets database rows for these operations.
 - `IRunStore` loads, inserts and saves `Orux.Domain.Runs.Run`. It checks ownership and the original state before updating.
   The aggregate contains the pinned input. It excludes execution history, checkout details and response previews.
 
-Other operations still use table groups and storage contracts from Core.
+- `ISessionStateStore` loads a session for an owner. Label changes preserve workspace and environment pins.
+- `IMemoryStore` saves the note, revision history and search entry together. A forgotten note retains its revision.
+- `IDocumentStore` updates document versions and search indexes. The domain checks identity, links and revision conflicts.
+- `IWorkflowStore` assigns a global draft revision after the domain checks the editor's expected revision.
+- `IUsageStore` records each settlement and its evidence. A repeated report must match the original counts.
+
+Each SQLite store can use several partial class files. Each file identifies its table for the schema coverage test.
+Tables for indexes, receipts and history support the owning operation. They have no independent aggregate lifecycle.
 Application handlers never receive a database connection.
-Use the store for operations that change several tables together. For example, `MemoryStore` changes the revision,
-the document and its search entry together. `WorkflowStore` checks the draft revision before assigning a new one.
+
 `SqliteLedger` owns the connection and checks the schema.
 Hosting selects the modules and supplies their configuration. Each project registers its own services.
 Core registers the catalog, profiles and active runs. Tools registers workflow execution.

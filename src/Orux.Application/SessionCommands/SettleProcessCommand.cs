@@ -11,7 +11,7 @@ internal sealed record SettleProcessCommand(
     string? Error)
     : ICommand<int>;
 
-internal sealed class SettleProcessHandler(DispatchTables dispatchTables)
+internal sealed class SettleProcessHandler(IDispatchStore dispatchStore)
     : ICommandHandler<SettleProcessCommand, int>
 {
     /// <inheritdoc />
@@ -19,10 +19,10 @@ internal sealed class SettleProcessHandler(DispatchTables dispatchTables)
     {
         EnvironmentAccess access = message.Access;
         if (
-            dispatchTables.LocalCalls.ReadSettleProcess(message.Run, message.Call) == null
+            dispatchStore.ReadSettleProcess(message.Run, message.Call) == null
         )
             throw new InvalidOperationException("invalid_process_receipt");
-        return Result<int>.Success(dispatchTables.ProcessResults.InsertSettleProcess(
+        return Result<int>.Success(dispatchStore.InsertSettleProcess(
                    message.Call,
                    access.Environment,
                    access.Workspace,

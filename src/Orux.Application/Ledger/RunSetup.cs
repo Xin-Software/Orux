@@ -34,7 +34,7 @@ internal sealed class RunSetup(
         {
             foreach (WorkflowVariable variable in data.Variables.Where(
                 v => v.InitialValue.ValueKind != JsonValueKind.Undefined && v.Scope == "session"))
-                writer.Execution.BlockValues.InsertRun(
+                writer.Execution.InsertRun(
                     id,
                     variable.Key,
                     variable.InitialValue.GetRawText());

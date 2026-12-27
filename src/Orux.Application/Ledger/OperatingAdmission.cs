@@ -1,5 +1,4 @@
 using Orux.Core;
-using static Orux.Application.Ledger.BrainConfiguration;
 using static Orux.Application.Ledger.BrainPolicy;
 using static Orux.Application.Ledger.LedgerRunLifecycle;
 
@@ -12,20 +11,20 @@ internal sealed partial class LedgerAccounting
     {
         if (Limits.Weekly is not { Operating: true } policy)
             return true;
-        string root = writer.Execution.Invocations.GetRootByChild(run) as string ?? run;
-        if (writer.Usage.OperatingAdmissions.HasRoot(root) != null)
+        string root = writer.Execution.GetRootByChild(run) as string ?? run;
+        if (writer.Usage.HasRoot(root) != null)
             return true;
         string stimulus =
-            writer.Brain.BrainOrigins.ReadAdmitOperating(root) as string ?? "run:" + root;
+            writer.Brain.ReadAdmitOperating(root) as string ?? "run:" + root;
         long period = Period();
         if (!Admitted(stimulus) && !ReadBalance(period).AllowsNewWork(policy))
             return false;
-        writer.Usage.OperatingAdmissions.InsertAdmitOperating(root, stimulus, period);
+        writer.Usage.InsertAdmitOperating(root, stimulus, period);
         return true;
     }
 
     internal bool Admitted(string stimulus) =>
-        writer.Usage.OperatingAdmissions.ReadAdmitted(stimulus) != null;
+        writer.Usage.ReadAdmitted(stimulus) != null;
 
     internal bool OpenForNewWork() => Limits.Weekly is not { Operating: true } policy
         || ReadBalance(Period()).AllowsNewWork(policy);
@@ -36,9 +35,9 @@ internal sealed partial class LedgerAccounting
 
     internal object HeldWork() => new
     {
-        executions = writer.Usage.OperatingHolds.ReadHeldWork(),
-        stimuli = writer.Brain.BrainInbox.ReadHeldWorkCount(),
-        reviewsAtRisk = writer.Brain.BrainInbox.ReadHeldWork(),
+        executions = writer.Usage.ReadHeldWork(),
+        stimuli = writer.Brain.ReadHeldWorkCount(),
+        reviewsAtRisk = writer.Brain.ReadHeldWork(),
     };
 }
 
@@ -48,10 +47,10 @@ public sealed partial class BudgetPolicy
 
     internal void RefreshStimuli(BrainConfig config)
     {
-        if (writer.Brain.BrainInbox.ReadRefreshStimuliState() == null)
+        if (writer.Brain.ReadRefreshStimuliState() == null)
             return;
         bool hold = !accounting.OpenForNewWork() && NeedsInference(config.Active.Version, []);
-        if (writer.Brain.BrainInbox.ReadRefreshStimuli(hold) != null)
+        if (writer.Brain.ReadRefreshStimuli(hold) != null)
             _ = writer.Commands.Send<RefreshStimuliCommand, int>(
             new RefreshStimuliCommand(hold)).Value;
     }
@@ -59,10 +58,10 @@ public sealed partial class BudgetPolicy
     // Check active duplicates per authenticated grant before consuming its input allowance.
     internal void CheckSource(BrainMessage message, string grant)
     {
-        if (writer.Brain.BrainInbox.ReadCheckSourceThread(message.ConversationId, message.Text)
+        if (writer.Brain.ReadCheckSourceThread(message.ConversationId, message.Text)
             != null)
             throw new ApiError(429, "duplicate_pending_message");
-        if (writer.Brain.BrainInbox.ReadCheckSource(grant) != null)
+        if (writer.Brain.ReadCheckSource(grant) != null)
             throw new ApiError(429, "integration_backpressure");
     }
 
@@ -73,11 +72,11 @@ public sealed partial class BudgetPolicy
         if (Limits.Weekly is { Operating: true } && NeedsInference(run.WorkflowVersion, [])
             && !accounting.AdmitOperating(run.RunId))
         {
-            writer.Usage.OperatingHolds.InsertReleaseExecution(run.RunId);
+            writer.Usage.InsertReleaseExecution(run.RunId);
             writer.Changed(run.RunId);
             return false;
         }
-        writer.Usage.OperatingHolds.UpdateReleaseExecution(run.RunId, Now());
+        writer.Usage.UpdateReleaseExecution(run.RunId, Now());
         return true;
     }
 
@@ -86,7 +85,7 @@ public sealed partial class BudgetPolicy
     public void QueueObjective(string id, string version)
     {
         if (!accounting.OpenForNewWork() && NeedsInference(version, []))
-            writer.Usage.OperatingHolds.InsertQueueObjective(id);
+            writer.Usage.InsertQueueObjective(id);
     }
 
     internal bool NeedsInference(string revision, HashSet<string> visited)

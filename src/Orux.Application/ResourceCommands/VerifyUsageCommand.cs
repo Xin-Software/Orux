@@ -8,7 +8,7 @@ internal sealed record VerifyUsageCommand(
     long Output)
     : ICommand<object>;
 
-internal sealed class VerifyUsageHandler(UsageTables usageTables)
+internal sealed class VerifyUsageHandler(IUsageStore usageStore)
     : ICommandHandler<VerifyUsageCommand, object>
 {
     /// <inheritdoc />
@@ -17,7 +17,7 @@ internal sealed class VerifyUsageHandler(UsageTables usageTables)
         string attempt = message.Attempt;
         long input = message.Input;
         long output = message.Output;
-        if (usageTables.WeeklyCharges.UpdateVerifyUsage(attempt, input, output) != 1)
+        if (usageStore.UpdateVerifyUsage(attempt, input, output) != 1)
             throw new ApiError(409, "weekly_verification_conflict");
         return Result<object>.Success(new { attempt, input, output });
     }

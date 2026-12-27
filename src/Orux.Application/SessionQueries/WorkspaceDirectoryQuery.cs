@@ -4,8 +4,8 @@ internal sealed record WorkspaceDirectoryQuery(string Run)
     : IQuery<string?>;
 
 internal sealed class WorkspaceDirectoryHandler(
-    SessionTables sessionTables,
-    LedgerStorage writer,
+    ISessionStateReader sessionReader,
+    ILedgerReader ledgerReader,
     LedgerSessions ledger)
     : IQueryHandler<WorkspaceDirectoryQuery, string?>
 {
@@ -13,8 +13,8 @@ internal sealed class WorkspaceDirectoryHandler(
     public Result<string?> Handle(WorkspaceDirectoryQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
-            return Result<string?>.Success(sessionTables.ChildSessions.ReadWorkspaceDirectory(
+        lock (ledgerReader.Sync)
+            return Result<string?>.Success(sessionReader.ReadWorkspaceDirectory(
                 ledger.SessionRun(run)) as string);
     }
 }

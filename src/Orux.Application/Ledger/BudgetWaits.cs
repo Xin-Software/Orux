@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
@@ -11,7 +10,7 @@ public sealed partial class LedgerToolOperations
     internal bool AwaitAllowance(BrainReceipt pending, Run run)
     {
         if (Runs.Ambiguous(run.RunId)
-            || writer.Execution.Invocations.ReadAwaitAllowance(run.RunId) == null)
+            || writer.Execution.ReadAwaitAllowance(run.RunId) == null)
             return false;
         long reset = Budget.WeeklyReset();
         return writer.Commands.Send<AwaitAllowanceCommand, bool>(

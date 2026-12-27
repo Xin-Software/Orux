@@ -1,19 +1,19 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqlitePendingPublicationsMap(SqliteWriteContext db) : PendingPublicationsMap
+[LedgerTable("PendingPublications")]
+internal sealed partial class SqliteWorkflowStore
 {
-
-    public override List<CompletePublicationRow> CompletePublication(
+    public List<CompletePublicationProjection> CompletePublication(
         string fileId,
         string version) =>
-        db.Query<CompletePublicationRow>(
+        db.Query<CompletePublicationProjection>(
             """
             SELECT revision,design FROM pending_publications WHERE id=@fileId AND
                 version=@version
             """,
             new { fileId, version });
 
-    public override int DeleteClearPublication(string id) =>
+    public int DeleteClearPublication(string id) =>
         db.Execute(
             """
             DELETE FROM pending_publications WHERE id=@id;
@@ -21,7 +21,7 @@ internal sealed class SqlitePendingPublicationsMap(SqliteWriteContext db) : Pend
             """,
             new { id });
 
-    public override int DeleteDiscardUnpublished() =>
+    public int DeleteDiscardUnpublished() =>
         db.Execute(
             """
             DELETE FROM pending_publications;
@@ -31,7 +31,7 @@ internal sealed class SqlitePendingPublicationsMap(SqliteWriteContext db) : Pend
                     AND i.state='running'));
             """);
 
-    public override int InsertStagePublication(
+    public int InsertStagePublication(
         string fileId,
         string version,
         string previous,

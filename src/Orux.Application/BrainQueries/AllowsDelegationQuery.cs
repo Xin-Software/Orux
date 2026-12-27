@@ -6,7 +6,7 @@ internal sealed record AllowsDelegationQuery(string Run)
     : IQuery<bool>;
 
 internal sealed class AllowsDelegationHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     WorkflowCalls Calls)
     : IQueryHandler<AllowsDelegationQuery, bool>
 {
@@ -14,7 +14,7 @@ internal sealed class AllowsDelegationHandler(
     public Result<bool> Handle(AllowsDelegationQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<bool>.Success(
                 Calls.FindInitiator(run) is not { } source || IsOperatorEvent(source.EventId));
     }

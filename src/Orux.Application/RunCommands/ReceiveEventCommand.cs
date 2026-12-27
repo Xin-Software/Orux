@@ -10,7 +10,7 @@ internal sealed record ReceiveEventCommand(
     : ICommand<int>;
 
 internal sealed class ReceiveEventHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage writer,
     EventIngressStore ledger)
     : ICommandHandler<ReceiveEventCommand, int>
@@ -19,19 +19,19 @@ internal sealed class ReceiveEventHandler(
     public Result<int> Handle(ReceiveEventCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        if (executionTables.Inbox.ReadReceiveEvent(message.Id) is string previous)
+        if (executionStore.ReadReceiveEventInbox(message.Id) is string previous)
         {
             if (message.Digest != previous)
                 throw new ApiError(409, "event_conflict");
             return Result<int>.Success(0);
         }
-        string? state = executionTables.Runs.ReadReceiveEvent(run) as string;
+        string? state = executionStore.ReadReceiveEventRuns(run) as string;
         if (state == null)
             throw new ApiError(404, "unknown_event_target");
         if (state is not ("queued" or "running" or "suspended")
-            || executionTables.Inbox.GetEventByRun(run) != null)
+            || executionStore.GetEventByRun(run) != null)
             throw new ApiError(409, "event_target_closed");
-        executionTables.Inbox.InsertReceiveEvent(message.Id, run, message.Value, message.Digest);
+        executionStore.InsertReceiveEvent(message.Id, run, message.Value, message.Digest);
         writer.Changed(run);
         if (state == "suspended")
             ledger.Runs.Change(run, "resuming");

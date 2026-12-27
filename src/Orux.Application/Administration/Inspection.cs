@@ -13,7 +13,7 @@ public static class AdministrationServices
 /// <summary>Reads the offline service counters.</summary>
 public sealed record ReadLedgerStatus : IQuery<LedgerStatus>;
 
-internal sealed class ReadLedgerStatusHandler(IAdministrationStore store)
+internal sealed class ReadLedgerStatusHandler(IAdministrationReader store)
     : IQueryHandler<ReadLedgerStatus, LedgerStatus>
 {
     /// <inheritdoc />
@@ -24,7 +24,7 @@ internal sealed class ReadLedgerStatusHandler(IAdministrationStore store)
 /// <summary>Checks whether native execution checkpoints are available.</summary>
 public sealed record CheckNativeState : IQuery<bool>;
 
-internal sealed class CheckNativeStateHandler(IAdministrationStore store)
+internal sealed class CheckNativeStateHandler(IAdministrationReader store)
     : IQueryHandler<CheckNativeState, bool>
 {
     /// <inheritdoc />
@@ -35,7 +35,7 @@ internal sealed class CheckNativeStateHandler(IAdministrationStore store)
 /// <summary>Checks a backup or the active ledger for the supplied owner.</summary>
 public sealed record VerifyDatabase(string? Owner) : IQuery<bool>;
 
-internal sealed class VerifyDatabaseHandler(IAdministrationStore store)
+internal sealed class VerifyDatabaseHandler(IAdministrationReader store)
     : IQueryHandler<VerifyDatabase, bool>
 {
     /// <inheritdoc />
@@ -49,7 +49,7 @@ internal sealed class VerifyDatabaseHandler(IAdministrationStore store)
 /// <summary>Checks whether resource policy can be changed safely.</summary>
 public sealed record RequireIdleLedger : IQuery<bool>;
 
-internal sealed class RequireIdleLedgerHandler(IAdministrationStore store)
+internal sealed class RequireIdleLedgerHandler(IAdministrationReader store)
     : IQueryHandler<RequireIdleLedger, bool>
 {
     /// <inheritdoc />
@@ -67,7 +67,7 @@ internal sealed class RequireIdleLedgerHandler(IAdministrationStore store)
 /// <summary>Finds persisted workflows that depend on a global type.</summary>
 public sealed record FindTypeConsumers(string Id) : IQuery<List<string>>;
 
-internal sealed class FindTypeConsumersHandler(IAdministrationStore store)
+internal sealed class FindTypeConsumersHandler(IAdministrationReader store)
     : IQueryHandler<FindTypeConsumers, List<string>>
 {
     /// <inheritdoc />

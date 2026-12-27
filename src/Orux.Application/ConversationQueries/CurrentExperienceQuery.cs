@@ -10,7 +10,7 @@ public sealed record CurrentExperienceQuery(
     : IQuery<object?>;
 
 internal sealed class CurrentExperienceHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     ConversationAttention ledger)
     : IQueryHandler<CurrentExperienceQuery, object?>
 {
@@ -19,7 +19,7 @@ internal sealed class CurrentExperienceHandler(
     {
         BrainReceipt item = message.Item;
         HistoryPage page = message.Page;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             if (!ledger.SelectedSubject(item, page.Id))
                 return Result<object?>.Success(null);

@@ -16,7 +16,7 @@ public delegate void SaveProviderRemoval();
 /// <summary>Removes an unused provider after checking pinned and dynamic references.</summary>
 public sealed record RemoveProvider(string Name, bool AllowDynamic) : ICommand<bool>;
 
-internal sealed class RemoveProviderHandler(IAdministrationStore store, SaveProviderRemoval save)
+internal sealed class RemoveProviderHandler(IAdministrationReader store, SaveProviderRemoval save)
     : ICommandHandler<RemoveProvider, bool>
 {
     /// <inheritdoc />

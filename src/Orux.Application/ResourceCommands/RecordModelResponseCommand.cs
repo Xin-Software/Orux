@@ -9,7 +9,7 @@ internal sealed record RecordModelResponseCommand(
     : ICommand<int>;
 
 internal sealed class RecordModelResponseHandler(
-    UsageTables usageTables,
+    IUsageStore usageStore,
     LedgerStorage writer,
     LedgerAccounting ledger)
     : ICommandHandler<RecordModelResponseCommand, int>
@@ -18,7 +18,7 @@ internal sealed class RecordModelResponseHandler(
     public Result<int> Handle(RecordModelResponseCommand message, CancellationToken cancellation)
     {
         string attempt = message.Attempt;
-        if (usageTables.Attempts.ReadModelEvidence(message.Run, attempt) == null)
+        if (usageStore.ReadModelEvidence(message.Run, attempt) == null)
             throw new InvalidOperationException("unknown_attempt");
         ledger.CaptureModelEvidence(attempt, "response", message.Response);
         ledger.RecordProposals(attempt, message.Response);

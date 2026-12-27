@@ -4,14 +4,14 @@ internal sealed record WeeklyAvailableQuery()
     : IQuery<bool>;
 
 internal sealed class WeeklyAvailableHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     LedgerAccounting ledger)
     : IQueryHandler<WeeklyAvailableQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(WeeklyAvailableQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<bool>.Success(ledger.Limits.Weekly is not { } policy
                 || ledger.ReadBalance(ledger.Period()).Restriction(policy) == null);
     }

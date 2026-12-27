@@ -1,8 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteGrantAuditMap(SqliteWriteContext db) : GrantAuditMap
+[LedgerTable("GrantAudit")]
+internal sealed partial class SqliteGrantStore
 {
-    public override int InsertAudit(
+    public int InsertAudit(
         string created,
         string? caller,
         string operation,

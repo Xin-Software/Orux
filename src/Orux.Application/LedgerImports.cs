@@ -23,5 +23,7 @@ global using Orux.Application.ToolCommands;
 global using Orux.Application.ToolQueries;
 global using Orux.Application.WorkflowCommands;
 global using Orux.Application.WorkflowQueries;
-global using Orux.Core.Storage;
+global using Orux.Application.Persistence;
 global using Orux.Core.Messaging;
+global using Orux.Contracts.Projections;
+global using Orux.Domain;

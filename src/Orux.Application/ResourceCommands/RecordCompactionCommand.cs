@@ -12,7 +12,7 @@ internal sealed record RecordCompactionCommand(
 
 internal sealed class RecordCompactionHandler(
     Catalog catalog,
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage writer)
     : ICommandHandler<RecordCompactionCommand, int>
 {
@@ -25,7 +25,7 @@ internal sealed class RecordCompactionHandler(
         int afterBytes = message.AfterBytes;
         (string Run, string Block, string Visit)? occurrence = catalog.CurrentBlock.Value;
         if (occurrence?.Run == run)
-            executionTables.ActivityOccurrences.UpdateRecordCompaction(
+            executionStore.UpdateRecordCompaction(
                 run,
                 occurrence.Value.Visit,
                 JsonSerializer.Serialize(

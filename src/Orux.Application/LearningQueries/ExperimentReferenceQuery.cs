@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.LearningQueries;
 
 /// <summary>Requests experiment reference data.</summary>

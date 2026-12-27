@@ -13,7 +13,7 @@ public sealed record PermitTrialCommand(
 internal sealed class PermitTrialHandler(
     Catalog Catalog,
     ProcedureGrantReader procedureGrantReader,
-    WorkflowTables workflowTables)
+    IWorkflowStore workflowStore)
     : ICommandHandler<PermitTrialCommand, int>
 {
     /// <inheritdoc />
@@ -26,7 +26,7 @@ internal sealed class PermitTrialHandler(
                 message.Create)) != message.Grant
             || !ManagedPublication.Pure(Catalog.DesignFor(target.Version)))
             throw new ApiError(403, "forbidden");
-        return Result<int>.Success(workflowTables.ProcedureTrials.InsertPermitTrial(
+        return Result<int>.Success(workflowStore.InsertPermitTrial(
                    message.Parent,
                    target.Binding,
                    message.Grant,

@@ -5,7 +5,6 @@ namespace Orux.Application.Ledger;
 
 internal sealed partial class WorkflowCalls
 {
-
     /// <summary>Returns the invocation origin and root for a run.</summary>
     public InvocationOrigin TraceParent(string run) =>
         writer.Queries.Get<TraceParentQuery, InvocationOrigin>(
@@ -16,7 +15,7 @@ internal sealed partial class WorkflowCalls
         if (!Access.RunGrantCurrent(run))
             return false;
         List<(string Binding, string Revision, string Owner, string Parent)> bindings =
-            writer.Execution.Invocations.InvocationPolicyCurrent(run).Select(r => (
+            writer.Execution.InvocationPolicyCurrent(run).Select(r => (
                 Binding: r.Binding,
                 Revision: r.Contract,
                 Owner: r.Owner,
@@ -61,12 +60,12 @@ internal sealed partial class WorkflowCalls
     }
 
     internal long TreeActivityCharges(string run) => Convert.ToInt64(
-        writer.Execution.Runs.ReadTreeActivityCharges(writer.BudgetRoot(run)));
+        writer.Execution.ReadTreeActivityCharges(writer.BudgetRoot(run)));
 
     // Receipts are charged at admission, including failed/cancelled operations. Deterministic
     // child calls do not consume the model-tool budget. All callers hold writer's transaction.
     internal long TreeToolAdmissions(string run) => Convert.ToInt64(
-        writer.Execution.Invocations.ReadTreeToolAdmissions(writer.BudgetRoot(run)));
+        writer.Execution.ReadTreeToolAdmissions(writer.BudgetRoot(run)));
 
     /// <summary>Pages through the child invocations of a run.</summary>
     public RecordPage<Invocation> ChildInvocations(
@@ -96,7 +95,7 @@ internal sealed partial class WorkflowCalls
     internal Invocation AdmissionReceipt(Invocation receipt)
     {
         string output =
-            writer.Execution.Runs.AdmissionReceipt(receipt.Child, receipt.Parent)
+            writer.Execution.AdmissionReceipt(receipt.Child, receipt.Parent)
                 .Select(r => JsonSerializer.Serialize(
                     AcceptedTask(
                         receipt.Child,
@@ -117,7 +116,7 @@ internal sealed partial class WorkflowCalls
     internal void ArmCalls(string run, IEnumerable<string> visits)
     {
         foreach (string visit in visits)
-            writer.Execution.Invocations.UpdateArmCalls(run, visit);
+            writer.Execution.UpdateArmCalls(run, visit);
     }
 
     /// <summary>Checks the parent run tree for unsettled child calls.</summary>
@@ -132,14 +131,14 @@ internal sealed partial class WorkflowCalls
 
     internal bool ValidOutput(string run, string? result)
     {
-        if (writer.Execution.Invocations.GetBindingByChild(run) is not string key)
+        if (writer.Execution.GetBindingByChild(run) is not string key)
             return true;
         try
         {
             if (result == null || !Catalog.TryCallable(key, out CallableWorkflow? target))
                 return false;
             target.ValidateResult(
-                writer.Execution.BlockValues.ReadSetReplyCore(run) as string,
+                writer.Execution.ReadSetReplyCore(run) as string,
                 result);
             return true;
         }
@@ -154,14 +153,14 @@ internal sealed partial class WorkflowCalls
         if (
             depth > Catalog.CallLimits.Depth
             || Convert.ToInt32(
-                writer.Execution.Invocations.CountDescendants(root)) >= Catalog.CallLimits.Total
+                writer.Execution.CountDescendants(root)) >= Catalog.CallLimits.Total
             || Convert.ToInt32(
-                writer.Execution.Invocations.CountActiveDescendants(root))
+                writer.Execution.CountActiveDescendants(root))
                     >= Catalog.CallLimits.Outstanding
         )
             throw new InvalidOperationException("invocation_limit");
         if (
-            writer.Execution.Invocations.ReadCheckCallLimits(parent) != null
+            writer.Execution.ReadCheckCallLimits(parent) != null
         )
             throw new InvalidOperationException("ancestor_unavailable");
         if (tools && TreeToolAdmissions(parent) >= Limits.Tools)
@@ -191,18 +190,18 @@ internal sealed partial class WorkflowCalls
         CallableWorkflow target)
     {
         if (
-            writer.Execution.Invocations.ReadExistingCallChild(parent, visit, call.Key)
+            writer.Execution.ReadExistingCallChild(parent, visit, call.Key)
             is string prior
         )
         {
             if (
-                writer.Execution.Invocations.ReadExistingCall(
+                writer.Execution.ReadExistingCallInvocations(
                     prior,
                     target.Binding,
                     call.Input,
                     target.Revision,
                     bookmark) == null
-                || writer.Execution.BlockValues.ReadExistingCall(prior) as string
+                || writer.Execution.ReadExistingCallBlockValues(prior) as string
                     != call.Delegation?.GetRawText()
             )
                 throw new InvalidDataException("invocation_conflict");
@@ -241,7 +240,7 @@ internal sealed partial class WorkflowCalls
             writer.Promise.BindForecast(parent, null, child.RunId);
             SubscribeInitiator(parent, child.RunId);
             root = child.RunId;
-            writer.Execution.Invocations.UpdateAssignChildContext(root);
+            writer.Execution.SetChildContext(root);
             Budget.QueueObjective(child.RunId, child.WorkflowVersion);
             writer.AfterCommit(Runs.Wake);
         }
@@ -256,10 +255,10 @@ internal sealed partial class WorkflowCalls
         else if (independent)
         {
             string session = Sessions.NewSession(owner, "", null, null, null).SessionId;
-            writer.Execution.Runs.UpdateAssignChildContext(root, session);
+            writer.Execution.UpdateAssignChildContextRuns(root, session);
             checkouts.Request(root, session);
         }
-        else if (writer.Context.Contexts.HasId(parent) != null)
+        else if (writer.Context.HasId(parent) != null)
         {
             Sessions.Derive(child.RunId, Sessions.ContextId(parent));
             Sessions.Declare(child.RunId);
@@ -273,7 +272,7 @@ internal sealed partial class WorkflowCalls
             if (!expected)
                 throw new InvalidDataException("unexpected_delegation");
             Catalog.Secrets.Reject(metadata.GetRawText());
-            writer.Execution.BlockValues.InsertSaveSelection(child, metadata.GetRawText());
+            writer.Execution.InsertSaveSelection(child, metadata.GetRawText());
         }
     }
 
@@ -283,7 +282,7 @@ internal sealed partial class WorkflowCalls
         foreach (Invocation receipt in receipts)
         {
             if (
-                writer.Execution.Runs.GetSessionById(receipt.Child)
+                writer.Execution.GetSessionById(receipt.Child)
                 is string session
             )
             {
@@ -311,7 +310,7 @@ internal sealed partial class WorkflowCalls
         string[] successful = SettleChildSessions(receipts);
         if (
             successful.Length != 0
-            && writer.Context.Contexts.HasId(parent) != null
+            && writer.Context.HasId(parent) != null
             && Sessions.MergeContexts(successful, Sessions.ContextId(parent)) is { } conflict
         )
             return receipts

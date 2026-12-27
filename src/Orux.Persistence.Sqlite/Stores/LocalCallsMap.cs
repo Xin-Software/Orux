@@ -1,9 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteLocalCallsMap(SqliteWriteContext db) : LocalCallsMap
+[LedgerTable("LocalCalls")]
+internal sealed partial class SqliteDispatchStore
 {
-
-    public override object? ReadDirectUsage(string run) =>
+    public object? ReadDirectUsage(string run) =>
         db.Scalar(
             """
             SELECT (SELECT count(*) FROM local_calls WHERE run=@run) +
@@ -11,7 +11,7 @@ internal sealed class SqliteLocalCallsMap(SqliteWriteContext db) : LocalCallsMap
             """,
             new { run });
 
-    public override object? ReadExecutionPressure(string run) =>
+    public object? ReadExecutionPressure(string run) =>
         db.Scalar(
             """
             SELECT action FROM (
@@ -22,7 +22,7 @@ internal sealed class SqliteLocalCallsMap(SqliteWriteContext db) : LocalCallsMap
             """,
             new { run });
 
-    public override long? ReadHasCommand(string? runId, bool failedOnly) =>
+    public long? ReadHasCommand(string? runId, bool failedOnly) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM local_calls c JOIN process_results p ON p.call=c.id
@@ -31,7 +31,7 @@ internal sealed class SqliteLocalCallsMap(SqliteWriteContext db) : LocalCallsMap
             """,
             new { runId, failedOnly });
 
-    public override long? ReadOperationUncertain(string run, string visit) =>
+    public long? HasUncertainCall(string run, string visit) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM local_calls WHERE run=@run AND (visit=@visit OR visit IS NULL) AND
@@ -40,7 +40,7 @@ internal sealed class SqliteLocalCallsMap(SqliteWriteContext db) : LocalCallsMap
             """,
             new { run, visit });
 
-    public override long? ReadRequest(string run, string call, string sessionId) =>
+    public long? ReadRequest(string run, string call, string sessionId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM local_calls c JOIN runs r ON r.id=c.run
@@ -49,20 +49,20 @@ internal sealed class SqliteLocalCallsMap(SqliteWriteContext db) : LocalCallsMap
             """,
             new { run, call, sessionId });
 
-    public override long? ReadSettleProcess(string run, string call) =>
+    public long? ReadSettleProcess(string run, string call) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM local_calls WHERE run=@run AND id=@call AND intent=1 AND done=0
             """,
             new { run, call });
 
-    public override object? ReadSnapshot(string run) =>
+    public object? ReadSnapshot(string run) =>
         db.Scalar(
             "SELECT count(*) FROM local_calls WHERE run=@run AND status='failed'",
             new { run });
 
-    public override List<RecentCommandsRow> RecentCommands(string run) =>
-        db.Query<RecentCommandsRow>(
+    public List<RecentCommandsProjection> RecentCommands(string run) =>
+        db.Query<RecentCommandsProjection>(
             """
             SELECT c.id,c.status, p.exit_code AS ExitCode,c.started,c.settled
             FROM local_calls c LEFT JOIN process_results p ON p.call=c.id
@@ -70,16 +70,16 @@ internal sealed class SqliteLocalCallsMap(SqliteWriteContext db) : LocalCallsMap
             """,
             new { run });
 
-    public override List<ToolEvidenceRow> ToolEvidence(string run, string invocation) =>
-        db.Query<ToolEvidenceRow>(
+    public List<ToolEvidenceProjection> ToolEvidence(string run, string invocation) =>
+        db.Query<ToolEvidenceProjection>(
             """
             SELECT evidence_availability AS EvidenceAvailability,result FROM local_calls WHERE
                 run=@run AND id=@invocation
             """,
             new { run, invocation });
 
-    public override List<TranscriptRow> Transcript(string id, string owner, string? shell) =>
-        db.Query<TranscriptRow>(
+    public List<TranscriptProjection> Transcript(string id, string owner, string? shell) =>
+        db.Query<TranscriptProjection>(
             """
             SELECT id, CASE WHEN octet_length(prompt)>65536 THEN '[Large input omitted]'
                 ELSE prompt END AS Prompt, CASE WHEN octet_length(result)<=65536 THEN result
@@ -105,7 +105,7 @@ internal sealed class SqliteLocalCallsMap(SqliteWriteContext db) : LocalCallsMap
             """,
             new { id, owner, shell });
 
-    public override int InsertAdmitLocalCall(
+    public int InsertAdmitLocalCall(
         string id,
         string run,
         string? visit,
@@ -119,7 +119,7 @@ internal sealed class SqliteLocalCallsMap(SqliteWriteContext db) : LocalCallsMap
             """,
             new { id, run, visit, tool, started });
 
-    public override int UpdateDispatchLocalCall(string run, string call) =>
+    public int UpdateDispatchLocalCall(string run, string call) =>
         db.Execute(
             """
             UPDATE local_calls SET intent=1,status='dispatched' WHERE run=@run AND id=@call AND
@@ -127,7 +127,7 @@ internal sealed class SqliteLocalCallsMap(SqliteWriteContext db) : LocalCallsMap
             """,
             new { run, call });
 
-    public override int UpdateEndLocalCall(
+    public int UpdateEndLocalCall(
         string run,
         string call,
         bool completed,
@@ -150,21 +150,21 @@ internal sealed class SqliteLocalCallsMap(SqliteWriteContext db) : LocalCallsMap
             """,
             new { run, call, completed, now, body, availability });
 
-    public override int UpdateExpireEvidence(string run) =>
+    public int UpdateExpireEvidence(string run) =>
         db.Execute(
             """
             UPDATE local_calls SET result=NULL,evidence_availability='expired' WHERE run=@run
             """,
             new { run });
 
-    public override int UpdateInvokeServiceName(string call, string settled) =>
+    public int UpdateInvokeServiceName(string call, string settled) =>
         db.Execute(
             """
             UPDATE local_calls SET done=1,status='completed',settled=@settled WHERE id=@call
             """,
             new { call, settled });
 
-    public override void InsertBeginCommand(string call, string digest)
+    public void InsertBeginCommand(string call, string digest)
     {
         if (db.Execute(
             "UPDATE local_calls SET command_digest=@digest " +

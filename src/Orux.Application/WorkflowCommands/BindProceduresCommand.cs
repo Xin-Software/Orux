@@ -1,6 +1,5 @@
 using static Orux.Application.Ledger.ProcedureAuthority;
 using Orux.Core;
-using static Orux.Application.Ledger.BrainConfiguration;
 
 namespace Orux.Application.WorkflowCommands;
 
@@ -11,7 +10,7 @@ public sealed record BindProceduresCommand(
     : ICommand<object>;
 
 internal sealed class BindProceduresHandler(
-    BrainStore brainStore,
+    IBrainStore brainStore,
     GrantAuthority Access)
     : ICommandHandler<BindProceduresCommand, object>
 {
@@ -26,7 +25,7 @@ internal sealed class BindProceduresHandler(
         if (grantId != null && !Access.ActiveGrant(grantId).Scopes.Any(
             scope => scope.Operation is ReviseOperation or CreateOperation))
             throw new ApiError(403, "forbidden");
-        brainStore.StoreBrain(
+        brainStore.Save(
             config with
             {
                 Procedures = grantId == null ? null : new ProcedureBinding(version, grantId),

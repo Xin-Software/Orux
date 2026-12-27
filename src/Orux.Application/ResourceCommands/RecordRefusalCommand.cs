@@ -12,7 +12,7 @@ internal sealed record RecordRefusalCommand(
     : ICommand<int>;
 
 internal sealed class RecordRefusalHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage writer,
     Catalog catalog)
     : ICommandHandler<RecordRefusalCommand, int>
@@ -21,9 +21,9 @@ internal sealed class RecordRefusalHandler(
     public Result<int> Handle(RecordRefusalCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        int added = executionTables.Runs.TrySetReason(run, message.Reason);
+        int added = executionStore.TrySetReason(run, message.Reason);
         if (added != 0 && catalog.CurrentBlock.Value is { } block && block.Run == run)
-            executionTables.ActivityOccurrences.UpdateRecordRefusal(
+            executionStore.UpdateRecordRefusal(
                 run,
                 block.Visit,
                 message.Limit,

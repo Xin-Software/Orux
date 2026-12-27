@@ -5,31 +5,31 @@ public sealed record ResourcePressureQuery()
     : IQuery<object>;
 
 internal sealed class ResourcePressureHandler(
-    BrainTables brainTables,
-    DiscoveryTables discoveryTables,
-    PromiseTables promiseTables,
-    LedgerStorage writer)
+    IBrainReader brainReader,
+    IDiscoveryReader discoveryReader,
+    IPromiseReader promiseReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<ResourcePressureQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ResourcePressureQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<object>.Success(new
             {
                 scope = "installation",
-                commitments = promiseTables.BrainPromises.ReadResourcePressureCount(),
-                nextReview = promiseTables.BrainPromises.ReadResourcePressure(),
-                inbox = brainTables.BrainInbox.ReadResourcePressureCount(),
-                waitingOperators = brainTables.BrainInbox.ReadResourcePressure(),
-                discovery = discoveryTables.DiscoveryItems.ReadResourcePressure(),
+                commitments = promiseReader.ReadResourcePressureCount(),
+                nextReview = promiseReader.ReadResourcePressure(),
+                inbox = brainReader.ReadResourcePressureCount(),
+                waitingOperators = brainReader.ReadResourcePressure(),
+                discovery = discoveryReader.ReadResourcePressure(),
                 storage = new
                 {
                     source = "SQLite",
-                    allocatedPages = writer.PageCount,
-                    reusablePages = writer.FreePages,
-                    pageBytes = writer.PageSize,
-                    maximumPages = writer.MaxPages,
+                    allocatedPages = ledgerReader.PageCount,
+                    reusablePages = ledgerReader.FreePages,
+                    pageBytes = ledgerReader.PageSize,
+                    maximumPages = ledgerReader.MaxPages,
                 },
             });
     }

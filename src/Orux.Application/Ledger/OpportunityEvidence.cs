@@ -14,24 +14,24 @@ public sealed partial class DiscoveryCycle
     private void RecordOpportunity(BrainReceipt item)
     {
         if (Conversation.ClosedBlock(item.EventId))
-            writer.Discovery.OpportunityCues.InsertRecordOpportunityOrigin(item.EventId);
+            writer.Discovery.InsertRecordOpportunityOrigin(item.EventId);
         if (HasCommand(item, failedOnly: true))
-            writer.Discovery.OpportunityCues.InsertRecordOpportunity(item.EventId);
-        writer.Discovery.OpportunityCues.UpdateRecordOpportunity(item.EventId);
+            writer.Discovery.InsertRecordOpportunity(item.EventId);
+        writer.Discovery.UpdateRecordOpportunity(item.EventId);
     }
 
     private void RecordReviewCue(string origin, BrainReceipt item) =>
-        writer.Discovery.OpportunityCues.InsertRecordReviewCue(
+        writer.Discovery.InsertRecordReviewCue(
                                 origin,
                                 item.EventId);
 
     // The current event owns admission and spending. Earlier cues supply context only.
     // Never grant access to an older transcript or tool invocation through a cue.
     internal void AttachOpportunities(string id, string run) =>
-        writer.Discovery.DiscoveryCues.InsertAttachOpportunities(id, run);
+        writer.Discovery.InsertAttachOpportunities(id, run);
 
     private object PriorOpportunities(string id) =>
-        writer.Discovery.DiscoveryCues.PriorOpportunities(id)
+        writer.Discovery.PriorOpportunities(id)
             .Select(r => new OpportunityCue(r.Origin, r.Reason, r.Reply, r.Focus))
                 .ToList().Select(CueEvidence).ToArray();
 
@@ -45,7 +45,7 @@ public sealed partial class DiscoveryCycle
     };
 
     internal object InvestigationCosts() =>
-        writer.Discovery.DiscoveryItems.InvestigationCosts().Select(r => new
+        writer.Discovery.InvestigationCosts().Select(r => new
         {
             topic = r.Topic,
             tokens = r.Tokens,

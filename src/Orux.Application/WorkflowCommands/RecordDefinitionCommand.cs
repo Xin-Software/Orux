@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.WorkflowCommands;
 
 internal sealed record RecordDefinitionCommand(
@@ -8,7 +6,7 @@ internal sealed record RecordDefinitionCommand(
     : ICommand<int>;
 
 internal sealed class RecordDefinitionHandler(
-    WorkflowStore workflowStore,
+    IWorkflowStore workflowStore,
     LedgerWorkflowDefinitions ledger)
     : ICommandHandler<RecordDefinitionCommand, int>
 {

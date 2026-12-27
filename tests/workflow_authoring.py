@@ -95,7 +95,17 @@ def exercise(state):
         assert submit(api,counter["id"],"first",session=session["sessionId"])==first
         for key,number,action in [("failed",2,"fail"),("cancelled",3,"cancel"),("next",4,"keep")]:
             run=submit(api,counter["id"],key,session=session["sessionId"])
-            q=waiting(api,run);assert q["description"]==f"Count {number}",q
+            q = waiting(api, run)
+            assert q["description"] == f"Count {number}", (key, q)
+            # The question appears before checkout release publishes the session counter.
+            # This scenario tests whether published changes survive failure and cancellation.
+            for _ in range(200):
+                status = api("run/get", runId=run)
+                if status["state"] == "suspended" and not status["checkout"]["held"]:
+                    break
+                time.sleep(0.02)
+            else:
+                raise AssertionError(("session counter was not published", key, status))
             if action=="cancel":api("run/cancel",runId=run)
             else:answer(api,q,action,key+"-answer")
             final=finish(api,run,{"fail":"failed","cancel":"cancelled","keep":"completed"}[action])

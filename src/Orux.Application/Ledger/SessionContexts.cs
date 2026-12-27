@@ -13,8 +13,8 @@ public sealed partial class LedgerSessions
     // Persistent contexts and suspended trees are never descendants of a run.
     internal void RetireContexts(string root)
     {
-        writer.Context.RetiredContexts.UpdateRetireContexts(root);
-        writer.Execution.MutationReceipts.UpdateRetireContexts();
+        writer.Context.UpdateRetireContexts(root);
+        writer.Execution.UpdateRetireContexts();
     }
 
     internal string ContextId(string run, string? block = null)
@@ -35,8 +35,8 @@ public sealed partial class LedgerSessions
         string id = run + flow.ContextPaths.GetValueOrDefault(block);
         if (
             id != run
-            && writer.Context.Contexts.HasId(run) != null
-            && writer.Context.Contexts.HasId(id) == null
+            && writer.Context.HasId(run) != null
+            && writer.Context.HasId(id) == null
         )
             throw new InvalidDataException("missing_branch_context");
         return id;
@@ -44,23 +44,23 @@ public sealed partial class LedgerSessions
 
     internal void Derive(string id, string parent, bool refresh = false)
     {
-        if (writer.Context.Contexts.InsertDerive(id, parent) == 0)
+        if (writer.Context.InsertDeriveContexts(id, parent) == 0)
         {
-            if (writer.Context.Contexts.GetParentById(id) as string != parent)
+            if (writer.Context.GetParentById(id) as string != parent)
                 throw new InvalidDataException("context_parent_mismatch");
             if (!refresh)
                 return;
-            writer.Context.Contexts.UpdateDerive(id);
-            writer.Context.ContextValues.DeleteDerive(id);
+            writer.Context.UpdateDerive(id);
+            writer.Context.DeleteDerive(id);
         }
-        writer.Context.ContextValues.InsertDerive(id, parent);
+        writer.Context.InsertDeriveContextValues(id, parent);
     }
 
     internal void AcquireContext(string root)
     {
         string persistent =
-            "session/" + writer.Execution.Runs.GetSessionById(root);
-        writer.Context.Contexts.InsertAcquireContext(persistent);
+            "session/" + writer.Execution.GetSessionById(root);
+        writer.Context.InsertAcquireContext(persistent);
         Derive(root, persistent, true);
         Declare(root);
     }
@@ -73,7 +73,7 @@ public sealed partial class LedgerSessions
         {
             string schema = JsonSerializer.Serialize(v.Schema);
             string? existing =
-                writer.Context.ContextValues.ReadDeclare(run, v.Key) as string;
+                writer.Context.ReadDeclare(run, v.Key) as string;
             if (
                 existing != null
                 && !JsonElement.DeepEquals(
@@ -81,7 +81,7 @@ public sealed partial class LedgerSessions
                     v.Schema)
             )
             {
-                writer.Context.Contexts.UpdateDeclare(
+                writer.Context.UpdateDeclare(
                     run,
                     "Incompatible session schema for " + v.Key);
                 return;
@@ -93,12 +93,12 @@ public sealed partial class LedgerSessions
 
     internal void WriteContext(string context, string name, string schema, string value)
     {
-        writer.Context.Revisions.InsertWriteContext(schema, value);
-        writer.Context.ContextValues.InsertWriteContext(context, name);
+        writer.Context.WriteContextRevision(schema, value);
+        writer.Context.WriteContextValue(context, name);
     }
 
     internal string? ReadContext(string context, string name) =>
-        writer.Context.ContextValues.ReadContext(context, name) as string;
+        writer.Context.ReadContext(context, name) as string;
 
     // Called inside the same transaction as consumption, convergence or release.
     private bool IncompatibleSchema(string destination, string name, string? schema)
@@ -116,83 +116,42 @@ public sealed partial class LedgerSessions
 
     internal string? MergeContexts(string[] sources, string destination)
     {
-        Dictionary<string, (string Source, long Revision)> changes = [];
-        string? error = null;
+        var merge = new ContextMerge(destination);
         foreach (string source in sources.Order(StringComparer.Ordinal))
         {
-            if (
-                writer.Context.Contexts.GetParentById(source) as string
-                != destination
-            )
-                throw new InvalidDataException("context_parent_mismatch");
-            if (writer.Context.Contexts.GetErrorById(source) is string invalid)
-                error ??= invalid;
-            List<(string Parent, string? Error)> prior =
-                writer.Context.Reconciled.MergeContexts(source)
-                    .Select(r => (Parent: r.Destination, Error: r.Error)).ToList();
-            if (prior.Count > 0)
-            {
-                if (prior[0].Parent != destination)
-                    throw new InvalidDataException("reconciliation_mismatch");
-                error ??= prior[0].Error;
+            MergeContextsProjection? prior = writer.Context.MergeContexts(source)
+                .FirstOrDefault();
+            if (!merge.Include(
+                writer.Context.GetParentById(source) as string,
+                writer.Context.GetErrorById(source) as string,
+                prior?.Destination,
+                prior?.Error))
                 continue;
-            }
-            CollectChanges(source, destination, changes, ref error);
+            foreach (CollectChangesProjection change in writer.Context
+                .CollectChanges(source, destination))
+                merge.Apply(
+                    source,
+                    change.Name,
+                    change.Current,
+                    change.Matches,
+                    !IncompatibleSchema(destination, change.Name, change.NewSchema));
         }
-        if (error == null)
-            foreach ((string? name, (string Source, long Revision) change) in changes)
-                writer.Context.ContextValues.InsertMergeContexts(
-                    destination,
-                    name,
-                    change.Revision);
-        foreach (string source in sources)
-            writer.Context.Reconciled.InsertMergeContexts(source, error);
-        return error;
-    }
-
-    private void CollectChanges(
-        string source,
-        string destination,
-        Dictionary<string, (string Source, long Revision)> changes,
-        ref string? error)
-    {
-        foreach (
-            (string Name, long Revision, bool Matches, string? NewSchema) change in
-                writer.Context.ContextValues.CollectChanges(source, destination)
-                .Select(r =>
-                    (
-                        Name: r.Name,
-                        Revision: r.Current,
-                        Matches: r.Matches,
-                        NewSchema: r.NewSchema)).ToList()
-        )
-        {
-            // A caller can declare a variable without giving it an initial
-            // value. No baseline row exists to carry its schema in that case.
-            if (IncompatibleSchema(destination, change.Name, change.NewSchema))
-                error ??=
-                    $"Incompatible session schema for {change.Name} in {source} and "
-                        + $"{destination}";
-            if (!change.Matches || !changes.TryAdd(change.Name, (source, change.Revision)))
-            {
-                string other = change.Matches ? changes[change.Name].Source : destination;
-                error ??= $"Conflicting writes to {change.Name} in {source} and {other}";
-            }
-        }
+        writer.Context.Save(merge, sources);
+        return merge.Error;
     }
 
     internal void PublishContext(string root)
     {
-        string session = (string)writer.Execution.Runs.GetSessionById(root)!;
-        if (writer.Context.Contexts.GetErrorById(root) is string)
+        string session = (string)writer.Execution.GetSessionById(root)!;
+        if (writer.Context.GetErrorById(root) is string)
             return;
         if (
-            writer.Context.Reconciled.ReadPublishContext(root) != null
+            writer.Context.ReadPublishContext(root) != null
         )
             return;
         if (MergeContexts([root], "session/" + session) is { } error)
             throw new InvalidDataException(error);
-        writer.Session.Sessions.UpdatePublishContext(session);
+        writer.Session.UpdatePublishContext(session);
     }
 
     /// <summary>Reconciles branch state and returns any session conflict.</summary>

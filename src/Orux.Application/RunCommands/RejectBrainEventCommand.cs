@@ -1,4 +1,3 @@
-using static Orux.Application.Ledger.BrainConfiguration;
 using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.RunCommands;
@@ -10,7 +9,7 @@ internal sealed record RejectBrainEventCommand(
     : ICommand<int>;
 
 internal sealed class RejectBrainEventHandler(
-    BrainStore brainStore,
+    IBrainStore brainStore,
     Settlement ledger)
     : ICommandHandler<RejectBrainEventCommand, int>
 {
@@ -19,15 +18,15 @@ internal sealed class RejectBrainEventHandler(
     {
         string? id = message.Id;
         string reason = message.Reason;
-        id ??= brainStore.BrainInbox.ReadRejectBrainEventEvent() as string
-                ?? brainStore.BrainInbox.ReadRejectBrainEvent() as string;
+        id ??= brainStore.ReadFailedEvent() as string
+                ?? brainStore.ReadCurrentEvent() as string;
         if (id == null)
             return Result<int>.Success(0);
         bool uncertain = message.Retry && reason is "interrupted" or "uncertain";
-        bool checkpoint = brainStore.BrainOrigins.ReadRejectBrainEvent(id) != null;
+        bool checkpoint = brainStore.HasDecisionCheckpoint(id) != null;
         if (message.Retry && !uncertain && !checkpoint && ledger.RetryReview(id, reason))
             return Result<int>.Success(1);
-        if (brainStore.BrainInbox.UpdateRejectBrainEvent(
+        if (brainStore.UpdateRejectBrainEvent(
                 uncertain ? "uncertain" : "failed",
                 reason,
                 id) == 0)
@@ -35,12 +34,8 @@ internal sealed class RejectBrainEventHandler(
         BrainConfig config = brainStore.RequireBrain();
         if (!IsOperatorEvent(id))
             return Result<int>.Success(0);
-        int failures = config.Failures + 1;
-        return Result<int>.Success(brainStore.StoreBrain(
-            config with
-            {
-                Failures = failures,
-                Enabled = config.Enabled && failures < 3 && !uncertain,
-            }));
+        BrainHealth health = new BrainHealth(config.Enabled, config.Failures).Reject(uncertain);
+        return Result<int>.Success(brainStore.Save(
+            config with { Failures = health.Failures, Enabled = health.Enabled }));
     }
 }

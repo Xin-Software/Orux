@@ -9,7 +9,7 @@ internal sealed record PutBlockValueCommand(
     : ICommand<int>;
 
 internal sealed class PutBlockValueHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage writer,
     Catalog Catalog)
     : ICommandHandler<PutBlockValueCommand, int>
@@ -17,7 +17,7 @@ internal sealed class PutBlockValueHandler(
     /// <inheritdoc />
     public Result<int> Handle(PutBlockValueCommand message, CancellationToken cancellation)
     {
-        int count = executionTables.BlockValues.InsertPutBlockValue(
+        int count = executionStore.InsertPutBlockValue(
                         message.Run,
                         message.Key,
                         Catalog.Secrets.Redact(

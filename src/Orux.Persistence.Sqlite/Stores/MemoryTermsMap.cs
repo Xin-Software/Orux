@@ -1,15 +1,15 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteMemoryTermsMap(SqliteWriteContext db) : MemoryTermsMap
+[LedgerTable("MemoryTerms")]
+internal sealed partial class SqliteDocumentStore
 {
-
-    public override List<AssociatedRow> Associated(
+    public List<AssociatedProjection> Associated(
         string terms,
         string phrase,
         string profile,
         string procedureMemory,
         string run) =>
-        db.Query<AssociatedRow>(
+        db.Query<AssociatedProjection>(
             """
             WITH hits AS (
                 SELECT id,count(*) AS matches,max(length(phrase)) AS specificity
@@ -33,10 +33,10 @@ internal sealed class SqliteMemoryTermsMap(SqliteWriteContext db) : MemoryTermsM
             """,
             new { terms, phrase, profile, procedureMemory, run });
 
-    public override long? ReadReminders() =>
+    public long? ReadReminders() =>
         db.Scalar<long?>("SELECT 1 FROM memory_terms LIMIT 1");
 
-    public override int InsertIndexAssociations(string word, string phrase, string documentId) =>
+    public int IndexTerm(string word, string phrase, string documentId) =>
         db.Execute(
             """
             INSERT INTO memory_terms(word, phrase, id) VALUES(@word,@phrase,@documentId)

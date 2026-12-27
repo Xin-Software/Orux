@@ -1,20 +1,20 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteDiscoverySignalsMap(SqliteWriteContext db) : DiscoverySignalsMap
+[LedgerTable("DiscoverySignals")]
+internal sealed partial class SqliteDiscoveryStore
 {
-
-    public override List<DiscoverySignalsRow> DiscoverySignals() =>
-        db.Query<DiscoverySignalsRow>(
+    public List<DiscoverySignalsProjection> DiscoverySignals() =>
+        db.Query<DiscoverySignalsProjection>(
             """
             SELECT s.item,s.document,s.revision,s.relevance FROM discovery_signals s
             JOIN documents d ON d.id=s.document AND d.revision=s.revision
             WHERE s.seen IS NULL ORDER BY s.rowid LIMIT 3
             """);
 
-    public override long? HasItem(string item) =>
+    public long? HasItem(string item) =>
         db.Scalar<long?>("SELECT 1 FROM discovery_signals WHERE item=@item", new { item });
 
-    public override int InsertSignal(
+    public int InsertSignal(
         string item,
         string document,
         long revision,
@@ -26,7 +26,7 @@ internal sealed class SqliteDiscoverySignalsMap(SqliteWriteContext db) : Discove
             """,
             new { item, document, revision, relevance });
 
-    public override int UpdateOfferExperience(string eventId, string? runId) =>
+    public int UpdateOfferExperience(string eventId, string? runId) =>
         db.Execute(
             """
             UPDATE discovery_signals SET seen=@eventId

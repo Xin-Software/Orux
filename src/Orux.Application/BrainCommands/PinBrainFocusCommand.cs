@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.BrainCommands;
 
 internal sealed record PinBrainFocusCommand(BrainReceipt Next)

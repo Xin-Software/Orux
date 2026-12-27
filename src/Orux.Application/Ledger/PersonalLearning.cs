@@ -40,7 +40,7 @@ public sealed class PersonalLearning
         if (item.RunId == null)
             return;
         foreach (StoredDocument document in documents.Where(d => d.EvidenceEvents != null))
-            writer.Document.LearningReads.InsertRecordLearningReads(
+            writer.Document.InsertRecordLearningReads(
                 item.RunId,
                 document.Id,
                 document.Revision);
@@ -76,7 +76,7 @@ public sealed class PersonalLearning
     }
 
     internal bool ReadRevision(BrainReceipt item, StoredDocument document) =>
-        writer.Document.LearningReads.ReadRevision(
+        writer.Document.ReadRevision(
                                 item.RunId,
                                 document.Id,
                                 document.Revision) != null;
@@ -137,7 +137,7 @@ public sealed class PersonalLearning
         DocumentDefinition definition)
     {
         // An earlier installation may already own this name. Never adopt a different schema.
-        if (writer.Document.DocumentTypes.ReadEnsurePersonalType(change.Name) is not string prior)
+        if (writer.Document.ReadEnsurePersonalType(change.Name) is not string prior)
             Changes.LearnType(item.EventId, change, definition);
         else if (prior != JsonSerializer.Serialize(definition))
             throw new ApiError(403, "protected_definition");

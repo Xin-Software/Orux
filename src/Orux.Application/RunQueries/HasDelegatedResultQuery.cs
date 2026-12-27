@@ -4,15 +4,15 @@ internal sealed record HasDelegatedResultQuery(string Run)
     : IQuery<bool>;
 
 internal sealed class HasDelegatedResultHandler(
-    DispatchTables dispatchTables,
-    LedgerStorage writer)
+    IDispatchReader dispatchReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<HasDelegatedResultQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HasDelegatedResultQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
-            return Result<bool>.Success(dispatchTables.External.GetValueByRun(run) is string);
+        lock (ledgerReader.Sync)
+            return Result<bool>.Success(dispatchReader.GetValueByRun(run) is string);
     }
 }

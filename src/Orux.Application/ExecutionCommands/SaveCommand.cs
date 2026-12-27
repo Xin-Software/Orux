@@ -8,25 +8,23 @@ internal sealed record SaveCommand(
     : ICommand<int>;
 
 internal sealed class SaveHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage db,
-    CheckpointStore ledger)
+    ICheckpointStore ledger)
     : ICommandHandler<SaveCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(SaveCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        int count = message.Expected == 0
-            ? ledger.ExecutionCheckpoints.CreateCheckpoint(run, message.Body)
-            : ledger.ExecutionCheckpoints.ReplaceCheckpoint(run, message.Body, message.Expected);
-        if (count != 1)
+        var checkpoint = new WorkflowCheckpoint(run, message.Expected, message.Body);
+        if (!ledger.Save(checkpoint))
             throw new InvalidDataException("Concurrent workflow checkpoint.");
         if (message.Observed)
         {
-            executionTables.Runs.ReplaceCheckpoint(run, DateTimeOffset.UtcNow.ToString("O"));
+            executionStore.ReplaceCheckpoint(run, DateTimeOffset.UtcNow.ToString("O"));
             db.Changed(run);
         }
-        return Result<int>.Success(count);
+        return Result<int>.Success(1);
     }
 }

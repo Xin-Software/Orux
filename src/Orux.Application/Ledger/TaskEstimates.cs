@@ -22,32 +22,28 @@ public sealed partial class EffortHistory
     {
         string text = request.ToJsonString();
         Catalog.Secrets.Reject(text);
-        if (request["search"] != null || text.Length > 1536
-            || (string?)request["state"] is not ("open" or "completed" or "abandoned"))
+        if (request["search"] != null || !TrackedTask.Valid(
+            (string?)request["state"],
+            (long?)request["tokens"],
+            (long?)request["elapsedMinutes"],
+            text.Length))
             throw new ApiError(422, "invalid_task");
-        if ((long?)request["tokens"] is < 0 || (long?)request["elapsedMinutes"] is < 0)
-            throw new ApiError(422, "invalid_task");
-        string? objective = writer.Task.TaskUpdates.ReadTrackTask(task) as string;
-        string? proposed = (string?)request["objective"];
-        if (objective == null && string.IsNullOrWhiteSpace(proposed))
-            throw new ApiError(422, "objective_required");
-        if (objective != null && proposed != null && proposed != objective)
-            throw new ApiError(409, "objective_conflict");
-        writer.Task.TaskEvents.InsertTrackTask(item.EventId, task);
-        if ((string?)writer.Task.TaskEvents.GetTaskByEvent(item.EventId) != task)
+        TrackedTask current = writer.Task.Load(task);
+        if (current.CheckObjective((string?)request["objective"]) is { } error)
+            throw new ApiError(error == "objective_conflict" ? 409 : 422, error);
+        if (!writer.Task.Save(current, item.EventId, item.RunId, text))
             throw new ApiError(409, "task_conflict");
-        writer.Task.TaskUpdates.InsertTrackTask(task, item.EventId, item.RunId, text);
     }
 
     internal object[] TaskSamples(string query, string? task) =>
-        writer.Task.TaskUpdates.TaskSamplesTask(task, query)
+        writer.Task.TaskSamplesTask(task, query)
             .Select(r => (Id: r.Task, Objective: r.Objective, State: r.State)).ToList().Select(
                 t => new
                 {
                     t.Id,
                     t.Objective,
                     t.State,
-                    estimates = writer.Task.TaskUpdates.TaskSamples(t.Id).Select(r => new
+                    estimates = writer.Task.TaskSamples(t.Id).Select(r => new
                     {
                         revision = r.Seq,
                         at = r.Created,

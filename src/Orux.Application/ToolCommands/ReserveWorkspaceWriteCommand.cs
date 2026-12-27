@@ -8,7 +8,7 @@ internal sealed record ReserveWorkspaceWriteCommand(
     : ICommand<int>;
 
 internal sealed class ReserveWorkspaceWriteHandler(
-    SessionTables sessionTables,
+    ISessionStateStore sessionStore,
     LedgerToolOperations ledger)
     : ICommandHandler<ReserveWorkspaceWriteCommand, int>
 {
@@ -20,8 +20,8 @@ internal sealed class ReserveWorkspaceWriteHandler(
             message.Run,
             true) != workspace || message.Bytes is < 0 or > 8192)
             throw new InvalidOperationException("workspace_write_denied");
-        sessionTables.WorkspaceUsage.InsertReserveWorkspaceWrite(workspace);
-        if (sessionTables.WorkspaceUsage.UpdateReserveWorkspaceWrite(
+        sessionStore.InsertReserveWorkspaceWrite(workspace);
+        if (sessionStore.UpdateReserveWorkspaceWrite(
             workspace,
             message.Bytes) != 1)
             throw new InvalidOperationException("workspace_write_quota");

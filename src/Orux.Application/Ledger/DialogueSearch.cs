@@ -1,7 +1,6 @@
 using System.Text.Json.Nodes;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Orux.Core;
 using static Orux.Application.Ledger.BrainInbox;
 using static Orux.Application.Ledger.DocumentLibrary;
 using static Orux.Application.Ledger.EffortHistory;
@@ -21,7 +20,7 @@ public sealed partial class ConversationAttention
 
     // Index retained turns and keep the index in sync with new dialogue.
 
-    internal static Exchange ReadExchange(DialogueTurnsMap.ExchangeRow row) => new(
+    internal static Exchange ReadExchange(ExchangeProjection row) => new(
         row.Seq,
         row.Event,
         row.Run,
@@ -65,7 +64,7 @@ public sealed partial class ConversationAttention
         bool exact)
     {
         if (exact)
-            return writer.Conversation.DialogueTurns.DialogueSeedsSeq(thread, route, query[6..])
+            return writer.Conversation.DialogueSeedsSeq(thread, route, query[6..])
                 .Select(ReadExchange).ToList();
         string[] terms = Regex.Matches(query, @"[\p{L}\p{N}]+")
             .Select(m => m.Value.ToLowerInvariant())
@@ -73,7 +72,7 @@ public sealed partial class ConversationAttention
             .Distinct().Take(24).Select(t => $"\"{t}\"").ToArray();
         if (terms.Length == 0)
             return [];
-        return writer.Conversation.DialogueSearch.DialogueSeeds(
+        return writer.Conversation.DialogueSeeds(
                    thread,
                    route,
                    string.Join(" OR ", terms),
@@ -81,7 +80,7 @@ public sealed partial class ConversationAttention
     }
 
     private List<Exchange> FollowingTurn(string thread, string? route, long after) =>
-        writer.Conversation.DialogueTurns.FollowingTurn(thread, route, after)
+        writer.Conversation.FollowingTurn(thread, route, after)
             .Select(ReadExchange).ToList();
 
     internal string WithDialogue(string stimulus, Candidate[] selected, bool graph)

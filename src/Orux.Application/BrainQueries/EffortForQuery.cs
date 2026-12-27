@@ -1,4 +1,3 @@
-using Orux.Core;
 using static Orux.Application.Ledger.DiscoveryCycle;
 
 namespace Orux.Application.BrainQueries;
@@ -7,8 +6,8 @@ internal sealed record EffortForQuery(string Run)
     : IQuery<string?>;
 
 internal sealed class EffortForHandler(
-    BrainTables brainTables,
-    LedgerStorage writer,
+    IBrainReader brainReader,
+    ILedgerReader ledgerReader,
     LedgerAccounting accounting)
     : IQueryHandler<EffortForQuery, string?>
 {
@@ -16,9 +15,9 @@ internal sealed class EffortForHandler(
     public Result<string?> Handle(EffortForQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
-            if (brainTables.BrainInbox.ReadEffortFor(run) is not string id || !IsDiscovery(id))
+            if (brainReader.ReadEffortFor(run) is not string id || !IsDiscovery(id))
                 return Result<string?>.Success(null);
             Usage usage = accounting.UsageForRun(run, true);
             if (usage.Calls == 0)

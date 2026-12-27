@@ -1,10 +1,10 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteBrainPermitsMap(SqliteWriteContext db) : BrainPermitsMap
+[LedgerTable("BrainPermits")]
+internal sealed partial class SqliteBrainStore
 {
-
-    public override List<PermitsRow> Permits(string brain, string? version, long offset) =>
-        db.Query<PermitsRow>(
+    public List<PermitsProjection> Permits(string brain, string? version, long offset) =>
+        db.Query<PermitsProjection>(
             """
             SELECT workflow,version,environment,revision,expires FROM brain_permits
             WHERE brain=@brain AND (@version IS NULL OR version=@version)
@@ -12,7 +12,7 @@ internal sealed class SqliteBrainPermitsMap(SqliteWriteContext db) : BrainPermit
             """,
             new { brain, version, offset });
 
-    public override int DeletePermitTask(string brain, string workflow, string version) =>
+    public int DeletePermitTask(string brain, string workflow, string version) =>
         db.Execute(
             """
             DELETE FROM brain_permits WHERE brain=@brain AND workflow=@workflow AND
@@ -20,7 +20,7 @@ internal sealed class SqliteBrainPermitsMap(SqliteWriteContext db) : BrainPermit
             """,
             new { brain, workflow, version });
 
-    public override int InsertPermitTask(
+    public int InsertPermitTask(
         string brain,
         string workflow,
         string version,

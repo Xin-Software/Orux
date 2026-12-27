@@ -6,8 +6,8 @@ internal sealed record BudgetQuery()
     : IQuery<object>;
 
 internal sealed class BudgetHandler(
-    UsageTables usageTables,
-    LedgerStorage writer,
+    IUsageReader usageReader,
+    ILedgerReader ledgerReader,
     TimeProvider clock,
     LedgerAccounting ledger)
     : IQueryHandler<BudgetQuery, object>
@@ -15,7 +15,7 @@ internal sealed class BudgetHandler(
     /// <inheritdoc />
     public Result<object> Handle(BudgetQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             if (ledger.Limits.Weekly is not { } policy)
                 return Result<object>.Success(new { enabled = false });
@@ -26,7 +26,7 @@ internal sealed class BudgetHandler(
                 scope = "installation",
                 resetAt = DateTimeOffset.FromUnixTimeSeconds(b.Period + Week),
                 requests = b.Calls,
-                recentRequests = usageTables.WeeklyCharges.ReadBudget(
+                recentRequests = usageReader.ReadBudget(
                                 b.Period,
                                 clock.GetUtcNow().AddHours(-1).ToString("O")),
                 policy = policy.Operating ? "operating" : "strict",

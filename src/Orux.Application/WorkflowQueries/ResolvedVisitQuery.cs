@@ -6,17 +6,17 @@ internal sealed record ResolvedVisitQuery(
     : IQuery<string?>;
 
 internal sealed class ResolvedVisitHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer,
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader,
     LedgerBlockState ledger)
     : IQueryHandler<ResolvedVisitQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(ResolvedVisitQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<string?>.Success(message.Visits.FirstOrDefault(
                 v => ledger.Calls.Ready(message.Run, v) ||
-                executionTables.BlockQuestions.ReadResolvedVisit(v, message.Run) != null));
+                executionReader.ReadResolvedVisit(v, message.Run) != null));
     }
 }

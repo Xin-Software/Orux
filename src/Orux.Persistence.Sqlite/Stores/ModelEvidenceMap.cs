@@ -1,19 +1,19 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteModelEvidenceMap(SqliteWriteContext db) : ModelEvidenceMap
+[LedgerTable("ModelEvidence")]
+internal sealed partial class SqliteUsageStore
 {
-
-    public override List<ModelEvidenceRow> ModelEvidence(
+    public List<ModelEvidenceProjection> ModelEvidence(
         string attempt,
         string direction) =>
-        db.Query<ModelEvidenceRow>(
+        db.Query<ModelEvidenceProjection>(
             """
             SELECT availability,parts FROM model_evidence WHERE attempt=@attempt AND
                 direction=@direction
             """,
             new { attempt, direction });
 
-    public override int InsertCaptureModelEvidence(
+    public int InsertCaptureModelEvidence(
         string attempt,
         string direction,
         string availability,
@@ -25,7 +25,7 @@ internal sealed class SqliteModelEvidenceMap(SqliteWriteContext db) : ModelEvide
             """,
             new { attempt, direction, availability, body });
 
-    public override int UpdateExpireEvidence(string run) =>
+    public int UpdateExpireEvidence(string run) =>
         db.Execute(
             """
             UPDATE model_evidence SET availability='expired',parts=NULL WHERE attempt IN

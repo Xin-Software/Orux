@@ -32,17 +32,17 @@ public sealed partial class GrantAuthority
     // last catalog with current revisions so any other policy change still fails closed.
     internal int RecordEnvironments(ExecutionResources next, string revision)
     {
-        if (writer.Execution.ExecutionCatalog.ReadRecordEnvironments() is string json)
+        if (writer.Execution.ReadRecordEnvironments() is string json)
         {
             HashSet<string> prior = JsonSerializer.Deserialize<HashSet<string>>(json)!;
             if (prior.Count < next.Restricted.Count && prior.IsSubsetOf(next.Restricted))
             {
                 string previous = Catalog.RevisionWith(
                     next.Entries.Values.Where(r => prior.Contains(r.Type + "/" + r.Id)));
-                writer.Execution.Runs.UpdateRecordEnvironments(revision, previous);
+                writer.Execution.UpdateRecordEnvironments(revision, previous);
             }
         }
-        return writer.Execution.ExecutionCatalog.InsertRecordEnvironments(
+        return writer.Execution.InsertRecordEnvironments(
                    JsonSerializer.Serialize(next.Restricted));
     }
 }

@@ -9,7 +9,7 @@ public sealed record LearningConflictQuery(BrainReceipt Item, string Id)
 
 internal sealed class LearningConflictHandler(
     ActivationReader activationReader,
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     DocumentLibrary Documents,
     PersonalLearning ledger)
     : IQueryHandler<LearningConflictQuery, object>
@@ -18,7 +18,7 @@ internal sealed class LearningConflictHandler(
     public Result<object> Handle(LearningConflictQuery message, CancellationToken cancellation)
     {
         string id = message.Id;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             (_, BrainSettings settings, bool external) = activationReader.Read(
                 new ActivationQuery(message.Item.RunId!));

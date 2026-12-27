@@ -1,8 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteFocusRoutesMap(SqliteWriteContext db) : FocusRoutesMap
+[LedgerTable("FocusRoutes")]
+internal sealed partial class SqliteConversationStore
 {
-    public override int InsertFocusConversation(string thread, string focus, string objective) =>
+    public int InsertFocusConversation(string thread, string focus, string objective) =>
         db.Execute(
             """
             INSERT OR REPLACE INTO focus_routes(thread, focus, objective) VALUES(@thread,@focus,

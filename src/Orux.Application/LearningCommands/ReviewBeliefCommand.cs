@@ -12,7 +12,7 @@ public sealed record ReviewBeliefCommand(
 
 internal sealed class ReviewBeliefHandler(
     BeliefsReader beliefsReader,
-    ConversationTables conversationTables)
+    IConversationStore conversationStore)
     : ICommandHandler<ReviewBeliefCommand, object>
 {
     /// <inheritdoc />
@@ -23,8 +23,8 @@ internal sealed class ReviewBeliefHandler(
         if (decision is not ("approve" or "reject"))
             throw new ApiError(422, "invalid_decision");
         if (decision == "approve")
-            conversationTables.BrainBeliefs.UpdateReviewBeliefDecision(topic);
-        if (conversationTables.BrainBeliefs.UpdateReviewBelief(
+            conversationStore.UpdateReviewBeliefDecision(topic);
+        if (conversationStore.UpdateReviewBelief(
                 decision == "approve" ? "approved" : "rejected",
                 topic,
                 LearningPrefix + message.Id) != 1)

@@ -4,7 +4,7 @@ internal sealed record ReleaseCommand(string Run)
     : ICommand<int>;
 
 internal sealed class ReleaseHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerToolOperations Tools,
     WorkflowCalls Calls)
     : ICommandHandler<ReleaseCommand, int>
@@ -13,7 +13,7 @@ internal sealed class ReleaseHandler(
     public Result<int> Handle(ReleaseCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        executionTables.Dispatching.DeleteRelease(run);
+        executionStore.DeleteRelease(run);
         Tools.ReleaseIfIdle(Calls.TraceParent(run).Root);
         return Result<int>.Success(0);
     }

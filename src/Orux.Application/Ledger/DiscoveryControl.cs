@@ -7,8 +7,7 @@ namespace Orux.Application.Ledger;
 public sealed partial class DiscoveryCycle
 {
     internal BrainRevision? DiscoveryRevision() =>
-        writer.Discovery.DiscoveryConfig.ReadDiscoveryRevision() is string json
-            ? JsonSerializer.Deserialize<BrainRevision>(json) : null;
+        writer.Discovery.ReadDiscoveryRevision();
 
     /// <summary>Installs the discovery configuration.</summary>
     public object InstallDiscovery(
@@ -17,10 +16,6 @@ public sealed partial class DiscoveryCycle
         long hourly,
         string? intake = null)
     {
-        if (intake is not (null or "agent" or "automatic"))
-            throw new ApiError(422, "invalid_intake");
-        if (hourly is < -1 or > 1000)
-            throw new ApiError(422, "invalid_discovery_budget");
         _ = writer.Commands.Send<InstallDiscoveryCommand, int>(
             new InstallDiscoveryCommand(workflow, version, hourly, intake)).Value;
         Runs.discoveryReady.TrySetResult();
@@ -35,6 +30,8 @@ public sealed partial class DiscoveryCycle
         string? intake,
         bool paused)
     {
+        if (DiscoveryPolicy.Error(hourly, intake) is { } error)
+            throw new ApiError(422, error);
         writer.Brain.RequireBrain();
         if (Catalog.DesignFor(version) is not { } graph || graph.Id != workflow
             || !DiscoveryAllowed(graph, []))
@@ -42,12 +39,9 @@ public sealed partial class DiscoveryCycle
         BrainRevision revision = DiscoveryRevision() is { } prior
             && prior.Version == version
             ? prior : Configuration.PinBrain(workflow, version, "none");
-        return writer.Discovery.DiscoveryConfig.InsertSaveDiscovery(
-                   JsonSerializer.Serialize(revision),
-                   hourly == -1 ? writer.Discovery.DiscoveryConfig.ReadSaveDiscovery() ?? 24
-                : hourly,
-                   intake,
-                   paused ? 1 : 0);
+        var policy = new DiscoveryPolicy(hourly, intake, paused);
+        return writer.Discovery.Save(revision, policy.Resolve(
+            hourly == -1 ? writer.Discovery.ReadSaveDiscovery() : null));
     }
 
     private static readonly HashSet<string> DiscoveryMethods =
@@ -94,7 +88,7 @@ public sealed partial class DiscoveryCycle
 
     internal void ReleaseDiscovery(string id)
     {
-        if (writer.Discovery.DiscoveryItems.ReadReleaseDiscovery(id) is not string run)
+        if (writer.Discovery.ReadReleaseDiscovery(id) is not string run)
             return;
         if (Runs.Get("local", run).SessionId is string session
             && Sessions.BlockingRun("local", session) == run)
@@ -103,13 +97,13 @@ public sealed partial class DiscoveryCycle
 
     internal int ConfigureDiscovery(string action, long hourly) => action switch
     {
-        "agent" or "automatic" => writer.Discovery.DiscoveryConfig.UpdateConfigureDiscoveryIntake(
+        "agent" or "automatic" => writer.Discovery.UpdateConfigureDiscoveryIntake(
                                 action),
-        "pause" or "resume" => writer.Discovery.DiscoveryConfig.UpdateConfigureDiscoveryPaused(
+        "pause" or "resume" => writer.Discovery.UpdateConfigureDiscoveryPaused(
                                 action == "pause" ? 1 : 0),
-        "unthrottle" => writer.Discovery.DiscoveryConfig.UpdateConfigureDiscoveryHourly(),
+        "unthrottle" => writer.Discovery.UpdateConfigureDiscoveryHourly(),
         "budget" when hourly is >= 0 and <= 1000 =>
-            writer.Discovery.DiscoveryConfig.UpdateConfigureDiscovery(hourly),
+            writer.Discovery.UpdateConfigureDiscovery(hourly),
         _ => throw new ApiError(422, "invalid_discovery_action"),
     };
 

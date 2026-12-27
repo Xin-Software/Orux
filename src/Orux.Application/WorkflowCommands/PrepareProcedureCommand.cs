@@ -13,7 +13,7 @@ public sealed record PrepareProcedureCommand(
     : ICommand<bool>;
 
 internal sealed class PrepareProcedureHandler(
-    WorkflowTables workflowTables,
+    IWorkflowStore workflowStore,
     ProcedureAuthority ledger)
     : ICommandHandler<PrepareProcedureCommand, bool>
 {
@@ -21,7 +21,7 @@ internal sealed class PrepareProcedureHandler(
     public Result<bool> Handle(PrepareProcedureCommand message, CancellationToken cancellation)
     {
         ledger.ValidateProcedure(message.Run, message.Decision);
-        if (workflowTables.ProcedureDecisions.InsertPrepareProcedure(
+        if (workflowStore.InsertPrepareProcedure(
                 message.Run,
                 message.Id,
                 message.Grant,

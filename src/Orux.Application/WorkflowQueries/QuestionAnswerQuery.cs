@@ -4,17 +4,17 @@ internal sealed record QuestionAnswerQuery(string Visit)
     : IQuery<string>;
 
 internal sealed class QuestionAnswerHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer)
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<QuestionAnswerQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(QuestionAnswerQuery message, CancellationToken cancellation)
     {
         string visit = message.Visit;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<string>.Success(
-                executionTables.BlockQuestions.ReadQuestionAnswer(visit) as string
+                executionReader.ReadQuestionAnswer(visit) as string
                 ?? throw new InvalidDataException("pending_answer"));
     }
 }

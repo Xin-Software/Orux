@@ -1,8 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteLearningReadsMap(SqliteWriteContext db) : LearningReadsMap
+[LedgerTable("LearningReads")]
+internal sealed partial class SqliteDocumentStore
 {
-    public override long? ReadRevision(string? runId, string documentId, long revision) =>
+    public long? ReadRevision(string? runId, string documentId, long revision) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM learning_reads WHERE run=@runId AND id=@documentId AND
@@ -10,7 +11,7 @@ internal sealed class SqliteLearningReadsMap(SqliteWriteContext db) : LearningRe
             """,
             new { runId, documentId, revision });
 
-    public override int InsertRecordLearningReads(string run, string documentId, long revision) =>
+    public int InsertRecordLearningReads(string run, string documentId, long revision) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO learning_reads(run, id, revision) VALUES(@run,@documentId,

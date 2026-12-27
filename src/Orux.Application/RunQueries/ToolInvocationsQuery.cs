@@ -11,8 +11,8 @@ internal sealed record ToolInvocationsQuery(
     : IQuery<RecordPage<ToolInvocationRecord>>;
 
 internal sealed class ToolInvocationsHandler(
-    DispatchTables dispatchTables,
-    LedgerStorage writer,
+    IDispatchReader dispatchReader,
+    ILedgerReader ledgerReader,
     LedgerExecutionRecords ledger)
     : IQueryHandler<ToolInvocationsQuery, RecordPage<ToolInvocationRecord>>
 {
@@ -24,7 +24,7 @@ internal sealed class ToolInvocationsHandler(
         string run = message.Run;
         string? after = message.After;
         int limit = message.Limit;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             ledger.Runs.Get(message.Owner, run);
             if (limit is < 1 or > 100 || after?.Length > 128)
@@ -32,10 +32,9 @@ internal sealed class ToolInvocationsHandler(
                     422,
                     "invalid_record_page");
             string? start = after ==
-                null ? null : dispatchTables.ToolApprovals
-                    .ReadToolInvocations(run, after) as string
+                null ? null : dispatchReader.ReadToolInvocations(run, after) as string
                 ?? throw new ApiError(422, "invalid_record_cursor");
-            List<ToolInvocationRecord> rows = dispatchTables.ToolApprovals.ToolInvocations(
+            List<ToolInvocationRecord> rows = dispatchReader.ToolInvocations(
                                 run,
                                 after,
                                 start,

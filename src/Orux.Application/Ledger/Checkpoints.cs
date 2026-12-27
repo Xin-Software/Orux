@@ -9,10 +9,12 @@ public sealed partial class LedgerBlockState
             new CompleteCommand(run, visit, body)).Value;
 
     string? ICheckpoints.Receipt(string run, string visit) =>
-        writer.Checkpoint.Receipt(run, visit);
+        writer.Queries.Get<ReceiptQuery, string?>(new ReceiptQuery(run, visit)).Value;
 
-    string? ICheckpoints.Read(string run) => writer.Checkpoint.Read(run);
+    string? ICheckpoints.Read(string run) =>
+        writer.Queries.Get<ReadCheckpointQuery, string?>(new ReadCheckpointQuery(run)).Value;
 
     void ICheckpoints.Save(string run, long expected, string body, bool observed) =>
-        writer.Checkpoint.Save(run, expected, body, observed);
+        _ = writer.Commands.Send<SaveCommand, int>(
+            new SaveCommand(run, expected, body, observed)).Value;
 }

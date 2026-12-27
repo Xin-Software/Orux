@@ -12,7 +12,7 @@ public sealed record AssociateCommand(
     : ICommand<object>;
 
 internal sealed class AssociateHandler(
-    RelationshipTables relationshipTables,
+    IRelationshipStore relationshipStore,
     GrantAuthority Access)
     : ICommandHandler<AssociateCommand, object>
 {
@@ -25,7 +25,7 @@ internal sealed class AssociateHandler(
         bool active = message.Active;
         if (!RelationshipKind(kind))
             throw new ApiError(422, "invalid_relationship");
-        int count = relationshipTables.ExchangeLinks.InsertAssociate(
+        int count = relationshipStore.InsertAssociate(
                         newer,
                         older,
                         kind,

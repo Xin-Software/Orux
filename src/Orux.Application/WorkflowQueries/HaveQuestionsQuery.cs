@@ -6,17 +6,17 @@ internal sealed record HaveQuestionsQuery(
     : IQuery<bool>;
 
 internal sealed class HaveQuestionsHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer,
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader,
     LedgerBlockState ledger)
     : IQueryHandler<HaveQuestionsQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HaveQuestionsQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<bool>.Success(message.Visits.All(
                 v => ledger.Calls.Waiting(message.Run, v) ||
-                executionTables.BlockQuestions.ReadHaveQuestions(message.Run, v) != null));
+                executionReader.ReadHaveQuestions(message.Run, v) != null));
     }
 }

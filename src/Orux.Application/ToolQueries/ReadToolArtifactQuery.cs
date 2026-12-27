@@ -7,14 +7,14 @@ internal sealed record ReadToolArtifactQuery(
     : IQuery<string>;
 
 internal sealed class ReadToolArtifactHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     LedgerToolOperations ledger)
     : IQueryHandler<ReadToolArtifactQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(ReadToolArtifactQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<string>.Success(System.Text.Json.JsonSerializer.Serialize(
                 ledger.ArtifactPage(message.Run, message.Id, message.Offset, 512)));
     }

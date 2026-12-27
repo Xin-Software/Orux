@@ -16,7 +16,7 @@ public sealed partial class LedgerToolOperations
 
     internal void WriteResolution(string run, Resource resource)
     {
-        writer.Execution.Resolutions.InsertWriteResolution(
+        writer.Execution.InsertWriteResolution(
             run,
             resource.Type,
             resource.Id,

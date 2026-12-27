@@ -1,13 +1,14 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteDialogueSearchMap(SqliteWriteContext db) : DialogueSearchMap
+[LedgerTable("DialogueSearch")]
+internal sealed partial class SqliteConversationStore
 {
-    public override List<DialogueTurnsMap.ExchangeRow> DialogueSeeds(
+    public List<ExchangeProjection> DialogueSeeds(
         string thread,
         string? route,
         string phrase,
         int limit) =>
-        db.Query<DialogueTurnsMap.ExchangeRow>(
+        db.Query<ExchangeProjection>(
             """
             SELECT d.seq,d.event,b.run,b.message,b.reply, 1 AS Match FROM dialogue_search JOIN
                 dialogue_turns d ON d.seq=dialogue_search.rowid

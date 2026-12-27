@@ -6,11 +6,11 @@ namespace Orux.Application.Ledger;
 public sealed partial class LedgerToolOperations
 {
     internal string[]? Scope(string run, string block) =>
-        writer.Dispatch.ResourceScopes.ReadScope(run, block)
+        writer.Dispatch.ReadScope(run, block)
             is string json ? JsonSerializer.Deserialize<string[]>(json) : null;
 
     internal void SaveScope(string run, string block, IEnumerable<string> keys) =>
-        writer.Dispatch.ResourceScopes.InsertSaveScope(
+        writer.Dispatch.InsertSaveScope(
             run,
             block,
             JsonSerializer.Serialize(keys.Distinct().Order(StringComparer.Ordinal)));
@@ -24,13 +24,13 @@ public sealed partial class LedgerToolOperations
         Scope(run, block) is { } scope && !scope.Contains(key);
 
     internal bool HasProviderSnapshot(string run) =>
-        writer.Dispatch.ProviderSnapshots.HasRun(run) != null;
+        writer.Dispatch.HasRun(run) != null;
 
     internal void SaveProviderSnapshot(string run, string owner)
     {
-        writer.Dispatch.ProviderSnapshots.InsertSaveProviderSnapshot(run);
+        writer.Dispatch.StartProviderSnapshot(run);
         foreach (Resource resource in Catalog.Discover(owner).Where(r => r.Type == "provider"))
-            writer.Dispatch.SnapshotProviders.InsertSaveProviderSnapshot(
+            writer.Dispatch.PinSnapshotProvider(
                 run,
                 resource.Id,
                 resource.Revision);
@@ -39,12 +39,12 @@ public sealed partial class LedgerToolOperations
     internal bool SnapshotPermits(string run, string provider)
     {
         string? revision =
-            writer.Dispatch.SnapshotProviders.ReadSnapshotPermits(run, provider) as string;
+            writer.Dispatch.ReadSnapshotPermits(run, provider) as string;
         return revision != null && Catalog.Access.Find("provider", provider)?.Revision == revision;
     }
 
     internal bool ProviderSnapshotCurrent(string run) =>
-        writer.Dispatch.SnapshotProviders.ProviderSnapshotCurrent(run)
+        writer.Dispatch.ProviderSnapshotCurrent(run)
             .Select(reader => (Provider: reader.Provider, Revision: reader.Revision)).ToList().All(
                 snapshot => Catalog.Access.Find("provider", snapshot.Provider)?.Revision
                 == snapshot.Revision);
@@ -53,8 +53,8 @@ public sealed partial class LedgerToolOperations
     {
         if (!HasProviderSnapshot(parent))
             throw Denied();
-        writer.Dispatch.SnapshotProviders.DeleteInheritProviderSnapshot(child);
-        writer.Dispatch.SnapshotProviders.InsertInheritProviderSnapshot(child, parent);
+        writer.Dispatch.DeleteInheritProviderSnapshot(child);
+        writer.Dispatch.InsertInheritProviderSnapshot(child, parent);
     }
 
     internal static InvalidOperationException Denied() =>

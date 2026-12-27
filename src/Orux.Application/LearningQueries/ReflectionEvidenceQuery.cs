@@ -11,7 +11,7 @@ public sealed record ReflectionEvidenceQuery(
     : IQuery<object>;
 
 internal sealed class ReflectionEvidenceHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     ReflectionEvidence ledger)
     : IQueryHandler<ReflectionEvidenceQuery, object>
 {
@@ -19,7 +19,7 @@ internal sealed class ReflectionEvidenceHandler(
     public Result<object> Handle(ReflectionEvidenceQuery message, CancellationToken cancellation)
     {
         BrainReceipt? current = message.Current;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             IEnumerable<(string EventId, string RunId)> sources = message.Page.Turns
                 .Reverse().Select(t => (t.EventId, t.RunId));

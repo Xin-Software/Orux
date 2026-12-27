@@ -1,5 +1,4 @@
 using static Orux.Application.Ledger.MemoryRecallIndex;
-using Orux.Core;
 
 namespace Orux.Application.MemoryCommands;
 

@@ -1,29 +1,29 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteMemoryPresentationsMap(SqliteWriteContext db) : MemoryPresentationsMap
+[LedgerTable("MemoryPresentations")]
+internal sealed partial class SqliteDocumentStore
 {
-
-    public override List<DiscoveryViewRow> DiscoveryView(string run) =>
-        db.Query<DiscoveryViewRow>(
+    public List<MemoryPresentationsDiscoveryViewProjection> DiscoveryView(string run) =>
+        db.Query<MemoryPresentationsDiscoveryViewProjection>(
             """
             SELECT id,revision FROM memory_presentations WHERE run=@run
             ORDER BY id,revision LIMIT 4
             """,
             new { run });
 
-    public override List<PresentRow> Present(string run) =>
-        db.Query<PresentRow>(
+    public List<PresentProjection> Present(string run) =>
+        db.Query<PresentProjection>(
             """
             SELECT count(*) AS Count, coalesce(sum(bytes),0) AS Bytes FROM
                 memory_presentations WHERE run=@run
             """,
             new { run });
 
-    public override List<ProcedureEffortRow> ProcedureEffort(
+    public List<ProcedureEffortProjection> ProcedureEffort(
         string run,
         string procedureMemory,
         string profile) =>
-        db.Query<ProcedureEffortRow>(
+        db.Query<ProcedureEffortProjection>(
             """
             WITH visible AS (
                 SELECT id,revision FROM memory_presentations WHERE run=@run
@@ -42,7 +42,7 @@ internal sealed class SqliteMemoryPresentationsMap(SqliteWriteContext db) : Memo
             """,
             new { run, procedureMemory, profile });
 
-    public override int InsertPresent(string run, string matchId, long revision, int bytes) =>
+    public int InsertPresent(string run, string matchId, long revision, int bytes) =>
         db.Execute(
             """
             INSERT INTO memory_presentations(run, id, revision, bytes) VALUES(@run,@matchId,

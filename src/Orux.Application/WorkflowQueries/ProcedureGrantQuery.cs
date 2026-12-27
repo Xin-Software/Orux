@@ -18,12 +18,12 @@ internal sealed class ProcedureGrantHandler(
 }
 
 internal sealed class ProcedureGrantReader(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     ProcedureAuthority ledger)
 {
     internal string Read(ProcedureGrantQuery message)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             return ledger.ApprovedGrant(
                 message.Run,

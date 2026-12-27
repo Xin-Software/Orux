@@ -17,7 +17,6 @@ public abstract partial class ApplicationLedger : IDisposable
     /// <summary>Gets the checkpoint contract for workflow extensions.</summary>
     public ICheckpoints Checkpoints => Blocks;
 
-
     /// <summary>Gets the catalog of workflow resources.</summary>
     public Catalog Catalog { get; }
     private ActiveRunRegistry Active { get; }
@@ -40,7 +39,7 @@ public abstract partial class ApplicationLedger : IDisposable
             Catalog = catalog ?? new();
             Limits = limits ?? new ExecutionLimits();
             Limits.Weekly?.Validate();
-            writer = new(storage.Writer, Catalog);
+            writer = new(storage.Writer);
             runtime = new(
                 writer,
                 Catalog,

@@ -1,10 +1,11 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteProviderSnapshotsMap(SqliteWriteContext db) : ProviderSnapshotsMap
+[LedgerTable("ProviderSnapshots")]
+internal sealed partial class SqliteDispatchStore
 {
-    public override long? HasRun(string run) =>
+    public long? HasRun(string run) =>
         db.Scalar<long?>("SELECT 1 FROM provider_snapshots WHERE run=@run", new { run });
 
-    public override int InsertSaveProviderSnapshot(string run) =>
+    public int StartProviderSnapshot(string run) =>
         db.Execute("INSERT INTO provider_snapshots(run) VALUES(@run)", new { run });
 }

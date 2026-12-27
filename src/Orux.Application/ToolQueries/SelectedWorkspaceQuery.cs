@@ -6,8 +6,8 @@ internal sealed record SelectedWorkspaceQuery(string Run, bool Write)
     : IQuery<string>;
 
 internal sealed class SelectedWorkspaceHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer,
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader,
     LedgerSessions Sessions,
     Catalog Catalog,
     LedgerToolOperations ledger)
@@ -17,10 +17,10 @@ internal sealed class SelectedWorkspaceHandler(
     public Result<string> Handle(SelectedWorkspaceQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             var association =
-                executionTables.Runs.SelectedWorkspace(Sessions.SessionRun(run)).Select(row => new
+                executionReader.SelectedWorkspace(Sessions.SessionRun(run)).Select(row => new
                 {
                     Id = row.Workspace,
                     Revision = row.Revision,

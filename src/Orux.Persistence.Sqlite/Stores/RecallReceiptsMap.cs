@@ -1,10 +1,10 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteRecallReceiptsMap(SqliteWriteContext db) : RecallReceiptsMap
+[LedgerTable("RecallReceipts")]
+internal sealed partial class SqliteUsageStore
 {
-
-    public override List<DirectUsageRow> DirectUsage(string run) =>
-        db.Query<DirectUsageRow>(
+    public List<DirectUsageProjection> DirectUsage(string run) =>
+        db.Query<DirectUsageProjection>(
             """
             SELECT r.id,r.visit,r.sources, (SELECT json_group_array(attempt) FROM
                 recall_deliveries WHERE receipt=r.id) AS Requests, (SELECT
@@ -13,10 +13,10 @@ internal sealed class SqliteRecallReceiptsMap(SqliteWriteContext db) : RecallRec
             """,
             new { run });
 
-    public override long? ReadTraceRecall(string root) =>
+    public long? ReadTraceRecall(string root) =>
         db.Scalar<long?>("SELECT 1 FROM recall_receipts WHERE root=@root LIMIT 1", new { root });
 
-    public override int InsertRecordRecall(
+    public int InsertRecordRecall(
         string root,
         string? run,
         string? visit,

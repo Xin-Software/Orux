@@ -71,20 +71,19 @@ public sealed class StoreTests : IDisposable
         using SqliteDataReader reader = command.ExecuteReader();
         var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (reader.Read())
-            expected.Add(reader.GetString(0).Replace("_", "") + "Map");
+            expected.Add(reader.GetString(0).Replace("_", ""));
         // These tables exist only on the writer's connection.
-        expected.Add(nameof(DispatchingMap));
-        expected.Add(nameof(RetiredContextsMap));
+        expected.Add("Dispatching");
+        expected.Add("RetiredContexts");
 
         const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance
             | System.Reflection.BindingFlags.Public;
         string[] mappings = typeof(SqliteWriteContext).GetProperties(flags)
             .Select(property => property.PropertyType)
             .Where(type => type.Name.EndsWith("Store", StringComparison.Ordinal))
-            .SelectMany(type => type.GetProperties(
-                flags | System.Reflection.BindingFlags.DeclaredOnly))
-            .Select(property => property.PropertyType.BaseType!.Name)
-            .Where(name => name.EndsWith("Map", StringComparison.Ordinal))
+            .SelectMany(type => type.GetCustomAttributes(typeof(LedgerTableAttribute), false))
+            .Cast<LedgerTableAttribute>()
+            .Select(table => table.Name)
             .ToArray();
         Assert.Equal(expected.Count, mappings.Length);
         Assert.True(expected.SetEquals(mappings), string.Join(", ", expected.Except(

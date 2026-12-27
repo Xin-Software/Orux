@@ -1,20 +1,18 @@
-using Orux.Core;
-
 namespace Orux.Application.WorkflowQueries;
 
 internal sealed record DraftQuery(string Id)
     : IQuery<WorkflowDraft?>;
 
 internal sealed class DraftHandler(
-    WorkflowStore workflowStore,
-    LedgerStorage writer)
+    IWorkflowReader reader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<DraftQuery, WorkflowDraft?>
 {
     /// <inheritdoc />
     public Result<WorkflowDraft?> Handle(DraftQuery message, CancellationToken cancellation)
     {
         string id = message.Id;
-        lock (writer.Sync)
-            return Result<WorkflowDraft?>.Success(workflowStore.Draft(id));
+        lock (ledgerReader.Sync)
+            return Result<WorkflowDraft?>.Success(reader.Draft(id));
     }
 }

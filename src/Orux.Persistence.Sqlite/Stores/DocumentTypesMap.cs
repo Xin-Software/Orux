@@ -1,8 +1,12 @@
+using System.Text.Json;
+using Orux.Core;
+
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteDocumentTypesMap(SqliteWriteContext db) : DocumentTypesMap
+[LedgerTable("DocumentTypes")]
+internal sealed partial class SqliteDocumentStore
 {
-    public override object? ReadAddType(string owner, string name) =>
+    public object? ReadAddType(string owner, string name) =>
         db.Scalar(
             """
             SELECT COALESCE(MAX(version),0)+1 FROM document_types
@@ -10,7 +14,7 @@ internal sealed class SqliteDocumentTypesMap(SqliteWriteContext db) : DocumentTy
             """,
             new { owner, name });
 
-    public override object? ReadDocumentType(string owner, string name, long version) =>
+    private object? DefinitionJson(string owner, string name, long version) =>
         db.Scalar(
             """
             SELECT definition FROM document_types WHERE owner=@owner AND name=@name AND
@@ -18,7 +22,7 @@ internal sealed class SqliteDocumentTypesMap(SqliteWriteContext db) : DocumentTy
             """,
             new { owner, name, version });
 
-    public override object? ReadEnsurePersonalType(string name) =>
+    public object? ReadEnsurePersonalType(string name) =>
         db.Scalar(
             """
             SELECT definition FROM document_types WHERE owner='local' AND name=@name AND
@@ -26,7 +30,7 @@ internal sealed class SqliteDocumentTypesMap(SqliteWriteContext db) : DocumentTy
             """,
             new { name });
 
-    public override int InsertAddType(
+    private int InsertAddType(
         string owner,
         string name,
         long version,
@@ -37,4 +41,15 @@ internal sealed class SqliteDocumentTypesMap(SqliteWriteContext db) : DocumentTy
                 @version,@definition)
             """,
             new { owner, name, version, definition });
+
+    public DocumentDefinition? ReadDocumentType(string owner, string name, long version) =>
+        DefinitionJson(owner, name, version) is string json
+            ? JsonSerializer.Deserialize<DocumentDefinition>(json) : null;
+
+    public void SaveDefinition(string owner, DocumentDefinition definition) =>
+        InsertAddType(
+            owner,
+            definition.Name,
+            definition.Version,
+            JsonSerializer.Serialize(definition));
 }

@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.ExecutionCommands;
 
 internal sealed record DraftCheckpointCommand(
@@ -9,7 +7,7 @@ internal sealed record DraftCheckpointCommand(
     : ICommand<object>;
 
 internal sealed class DraftCheckpointHandler(
-    ConversationTables conversationTables,
+    IConversationStore conversationStore,
     LedgerConversation ledger)
     : ICommandHandler<DraftCheckpointCommand, object>
 {
@@ -19,7 +17,7 @@ internal sealed class DraftCheckpointHandler(
         BrainReceipt item = message.Item;
         if (message.Expected != (ledger.CurrentCheckpoint(item)?.Revision ?? 0))
             return Result<object>.Success((object)new { staged = false, conflict = true });
-        int changed = conversationTables.WorkDrafts.InsertDraftCheckpoint(
+        int changed = conversationStore.InsertDraftCheckpoint(
                         item.RunId,
                         message.Body.Trim(),
                         item.EventId,

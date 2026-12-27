@@ -1,13 +1,13 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteAttentionLimitsMap(SqliteWriteContext db) : AttentionLimitsMap
+[LedgerTable("AttentionLimits")]
+internal sealed partial class SqliteConversationStore
 {
-
-    public override List<LimitsForAttentionRow> LimitsForAttention() =>
-        db.Query<LimitsForAttentionRow>(
+    public List<LimitsForAttentionProjection> LimitsForAttention() =>
+        db.Query<LimitsForAttentionProjection>(
             "SELECT contexts,bytes FROM attention_limits");
 
-    public override int UpdateLimitAttention(long contexts, long bytes) =>
+    public int UpdateLimitAttention(long contexts, long bytes) =>
         db.Execute(
             "UPDATE attention_limits SET contexts=@contexts,bytes=@bytes",
             new { contexts, bytes });

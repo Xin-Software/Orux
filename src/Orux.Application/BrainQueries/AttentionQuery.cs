@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.BrainQueries;
 
 internal sealed record AttentionQuery(BrainReceipt Item, int Limit)
@@ -14,12 +12,12 @@ internal sealed class AttentionHandler(
 }
 
 internal sealed class AttentionReader(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     ConversationAttention ledger)
 {
     internal object? Read(AttentionQuery message)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return ledger.HasSubject(
                 message.Item.EventId) ? ledger.ReadAttention(message.Item, message.Limit) : null;
     }

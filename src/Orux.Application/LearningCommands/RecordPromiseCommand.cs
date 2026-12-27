@@ -1,5 +1,4 @@
 using Orux.Core;
-using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.LearningCommands;
 
@@ -12,7 +11,7 @@ public sealed record RecordPromiseCommand(
 
 internal sealed class RecordPromiseHandler(
     PromisesReader promisesReader,
-    BrainTables brainTables,
+    IBrainStore brainStore,
     LedgerStorage writer,
     LedgerRunLifecycle runs,
     PromiseLedger ledger)
@@ -23,8 +22,8 @@ internal sealed class RecordPromiseHandler(
     {
         string id = message.Id;
         BrainReceipt source =
-            brainTables.BrainInbox.RecordPromise(Fields.Key(message.SourceEventId ?? id))
-                .Select(Receipt).SingleOrDefault()
+            brainStore.RecordPromise(Fields.Key(message.SourceEventId ?? id))
+                .SingleOrDefault()
                 ?? throw new ApiError(404, "unknown_source");
         ledger.InsertPromise(source, id, message.Promise);
         writer.AfterCommit(runs.Wake);

@@ -1,19 +1,19 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteDocumentEmbeddingsMap(SqliteWriteContext db) : DocumentEmbeddingsMap
+[LedgerTable("DocumentEmbeddings")]
+internal sealed partial class SqliteDocumentStore
 {
-
-    public override object? ReadRankDocuments() =>
+    public object? ReadRankDocuments() =>
         db.Scalar("SELECT max(rowid) FROM document_embeddings");
 
-    public override List<VectorsRow> ReadVectors(
+    public List<VectorsProjection> ReadVectors(
         string owner,
         bool personal,
         string? name,
         string model,
         long cursor,
         long last) =>
-        db.Query<VectorsRow>(
+        db.Query<VectorsProjection>(
             """
             SELECT e.rowid,e.id,e.revision, CASE WHEN e.model=@model THEN e.vector END AS
                 Vector FROM document_embeddings e CROSS JOIN documents d ON d.id=e.id
@@ -23,10 +23,10 @@ internal sealed class SqliteDocumentEmbeddingsMap(SqliteWriteContext db) : Docum
             """,
             new { owner, personal, name, model, cursor, last });
 
-    public override int DeleteReviseDocument(string? editId) =>
+    private int ClearEmbeddings(string? editId) =>
         db.Execute("DELETE FROM document_embeddings WHERE id=@editId", new { editId });
 
-    public override int InsertIndexDocument(string id, string model, string input) =>
+    private int IndexEmbedding(string id, string model, string input) =>
         db.Execute(
             """
             INSERT INTO document_embeddings(id,revision,hash,model,input)
@@ -34,7 +34,7 @@ internal sealed class SqliteDocumentEmbeddingsMap(SqliteWriteContext db) : Docum
             """,
             new { id, model, input });
 
-    public override int UpdateFinishEmbedding(
+    public int UpdateFinishEmbedding(
         string jobId,
         long revision,
         string hash,

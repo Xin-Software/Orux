@@ -44,7 +44,7 @@ public sealed partial class LedgerRunLifecycle
 
     internal void ExpireExecutions()
     {
-        foreach ((string Id, string State) run in writer.Execution.Runs.ExpireExecutions(
+        foreach ((string Id, string State) run in writer.Execution.ExpireExecutionsRuns(
                                 DateTimeOffset.UtcNow.AddSeconds(
                                     -Limits.RunAgeSeconds).ToString("O"))
                                     .Select(r => (Id: r.Id, State: r.State)).ToList()
@@ -55,7 +55,7 @@ public sealed partial class LedgerRunLifecycle
             Change(run.Id, Domain.Runs.Run.ExpirationState(run.State));
             writer.AfterCommit(() => Active.Signal(run.Id));
         }
-        List<string> expired = writer.Execution.BlockQuestions.ExpireExecutions(Now());
+        List<string> expired = writer.Execution.ExpireExecutionsBlockQuestions(Now());
         foreach (string id in expired)
         {
             CloseInteraction(id, "expired");

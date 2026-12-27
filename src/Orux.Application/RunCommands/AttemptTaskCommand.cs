@@ -6,7 +6,7 @@ internal sealed record AttemptTaskCommand(
     string Key)
     : ICommand<int>;
 
-internal sealed class AttemptTaskHandler(PromiseStore promiseStore)
+internal sealed class AttemptTaskHandler(IPromiseStore promiseStore)
     : ICommandHandler<AttemptTaskCommand, int>
 {
     /// <inheritdoc />

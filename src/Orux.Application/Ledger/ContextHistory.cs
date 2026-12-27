@@ -31,14 +31,14 @@ public sealed partial class ConversationAttention
     {
         if (item == null || !SelectedSubject(item, id))
             throw new ApiError(404, "unknown_context");
-        long revision = writer.Conversation.WorkingMemory.GetRevisionById(id) as long? ?? 0;
+        long revision = writer.Conversation.GetRevisionById(id) as long? ?? 0;
         string objective = writer.Queries.Get<RouteFocusQuery, (string Id, string Objective)>(
             new RouteFocusQuery(item)).Value.Objective;
         return new(id, objective, revision, "new", "", [], false);
     }
 
     internal bool SelectedSubject(BrainReceipt item, string id) =>
-        writer.Conversation.FocusPins.ReadSelectedSubject(item.EventId, id, item.RunId) != null;
+        writer.Conversation.ReadSelectedSubject(item.EventId, id, item.RunId) != null;
 
     /// <summary>Updates the current focus.</summary>
     public object ManageFocus(BrainReceipt item, JsonObject request, bool retire)
@@ -68,14 +68,14 @@ public sealed partial class ConversationAttention
             EnsureSubject(active, id);
         VerifyReplacement(id, expected, active?.EventId);
         ValidateRepresentation(level, summary);
-        List<string> pending = writer.Conversation.FocusEpisodes.ReplaceFocus(id);
+        List<string> pending = writer.Conversation.ReplaceFocus(id);
         if (includesCurrent)
             pending.Add(active!.EventId);
         if (events.Length > 32 || !pending.Take(events.Length).SequenceEqual(events))
             throw new ApiError(409, "invalid_checkpoint");
         if (pending.Count > events.Length && (level != "reduced" || events.Length == 0))
             throw new ApiError(409, "invalid_checkpoint");
-        writer.Conversation.FocusEpisodes.UpdateReplaceFocus(
+        writer.Conversation.UpdateReplaceFocus(
             id,
             JsonSerializer.Serialize(events),
             level);
@@ -103,12 +103,12 @@ public sealed partial class ConversationAttention
             writer.Storage.Preview(() =>
             Journal.ApplyCommitments(item, BrainDisposition.Read(Journal.Decision(item)!)));
         }
-        writer.Conversation.FocusPins.UpdateCheckpointExperience(item.EventId);
+        writer.Conversation.UpdateCheckpointExperience(item.EventId);
         EnsureSubject(item, id);
     }
 
     private void EnsureSubject(BrainReceipt item, string id) =>
-        writer.Conversation.WorkingMemory.InsertEnsureSubject(
+        writer.Conversation.InsertEnsureSubject(
             id,
             writer.Queries.Get<RouteFocusQuery, (string Id, string Objective)>(
                 new RouteFocusQuery(item)).Value.Objective,
@@ -123,14 +123,14 @@ public sealed partial class ConversationAttention
     }
 
     private bool OverCapacity(AttentionLimit limits) =>
-        writer.Conversation.WorkingMemory.ReadOverCapacity(limits.Contexts, limits.DetailBytes)
+        writer.Conversation.ReadOverCapacity(limits.Contexts, limits.DetailBytes)
             != null;
 
     internal void VerifyReplacement(string id, long expected, string? activeEvent = null)
     {
-        if (writer.Conversation.WorkingMemory.ReadVerifyReplacement(id, expected) == null)
+        if (writer.Conversation.ReadSummaryVersion(id, expected) == null)
             throw new ApiError(409, "context_changed");
-        if (writer.Conversation.FocusPins.ReadVerifyReplacement(id, activeEvent) != null)
+        if (writer.Conversation.HasFocusPin(id, activeEvent) != null)
             throw new ApiError(409, "context_active");
     }
 }

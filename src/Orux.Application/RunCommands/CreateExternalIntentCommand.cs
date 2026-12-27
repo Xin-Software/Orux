@@ -8,7 +8,7 @@ internal sealed record CreateExternalIntentCommand(
     : ICommand<string>;
 
 internal sealed class CreateExternalIntentHandler(
-    DispatchTables dispatchTables,
+    IDispatchStore dispatchStore,
     LedgerStorage writer)
     : ICommandHandler<CreateExternalIntentCommand, string>
 {
@@ -18,7 +18,7 @@ internal sealed class CreateExternalIntentHandler(
         CancellationToken cancellation)
     {
         string key = Guid.NewGuid().ToString("N");
-        if (dispatchTables.External.InsertCreateExternalIntent(
+        if (dispatchStore.InsertCreateExternalIntent(
             message.Run,
             key,
             message.Revision,

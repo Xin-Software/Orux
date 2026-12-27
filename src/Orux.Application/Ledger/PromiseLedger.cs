@@ -77,7 +77,7 @@ public sealed class PromiseLedger
 
     internal void ConfirmDelivery(string id, BrainReceipt receipt, string state)
     {
-        if (writer.Promise.BrainPromises.UpdateConfirmDelivery(
+        if (writer.Promise.UpdateConfirmDelivery(
                 receipt.EventId,
                 Now(),
                 id,
@@ -95,7 +95,7 @@ public sealed class PromiseLedger
     {
         if (outcome is not ("confirmed" or "contradicted"))
             throw new ApiError(422, "invalid_evaluation");
-        if (writer.Promise.BrainPromises.UpdateEvaluatePrediction(outcome, Now(), id) == 0)
+        if (writer.Promise.UpdateEvaluatePrediction(outcome, Now(), id) == 0)
             throw new ApiError(409, "prediction_unresolved_or_closed");
     }
 
@@ -131,17 +131,17 @@ public sealed class PromiseLedger
         }
         if (!inserted)
         {
-            if (writer.Promise.ForecastIntentions.GetDigestById(id) as string != digest)
+            if (writer.Promise.GetDigestById(id) as string != digest)
                 throw new ApiError(409, "idempotency_conflict");
         }
         else if (digest != null)
-            writer.Promise.ForecastIntentions.InsertRecordIntention(id, digest);
+            writer.Promise.InsertRecordIntention(id, digest);
     }
 
     // A presentation is evidence for a prediction, never permission to edit a document.
     private void CheckForecastProcedure(string run, BrainPromise.ProcedureReference procedure)
     {
-        if (writer.Document.Documents.ReadCheckForecastProcedure(
+        if (writer.Document.ReadCheckForecastProcedure(
                 ProcedureMemory,
                 procedure.Id,
                 procedure.Revision,
@@ -151,5 +151,5 @@ public sealed class PromiseLedger
     }
 
     internal void SelectForecastCall(string run, string call) =>
-        writer.Promise.ForecastLinks.UpdateSelectForecastCall(run, call);
+        writer.Promise.UpdateSelectForecastCall(run, call);
 }

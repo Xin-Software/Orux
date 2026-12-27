@@ -1,14 +1,18 @@
+using System.Text.Json;
+
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteBrainConfigMap(SqliteWriteContext db) : BrainConfigMap
+[LedgerTable("BrainConfig")]
+internal sealed partial class SqliteBrainStore
 {
-    public override object? ReadConfig() =>
-        db.Scalar("SELECT document FROM brain_config");
+    public BrainConfig? Config() =>
+        db.Scalar("SELECT document FROM brain_config") is string json
+            ? JsonSerializer.Deserialize<BrainConfig>(json) : null;
 
-    public override int InsertStoreBrain(string document) =>
+    public int Save(BrainConfig config) =>
         db.Execute(
             """
             INSERT OR REPLACE INTO brain_config(id,document) VALUES(1,@document)
             """,
-            new { document });
+            new { document = JsonSerializer.Serialize(config) });
 }

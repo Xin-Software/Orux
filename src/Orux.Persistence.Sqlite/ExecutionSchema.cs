@@ -92,7 +92,7 @@ internal sealed partial class SchemaInitialization
                 """);
             InitializeContexts();
             foreach (
-                string root in writer.Session.Checkouts.InitializeCheckouts()
+                string root in writer.Session.InitializeCheckouts()
             )
                 release(root);
             return 0;

@@ -1,14 +1,14 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteOccurrenceEvidenceMap(SqliteWriteContext db) : OccurrenceEvidenceMap
+[LedgerTable("OccurrenceEvidence")]
+internal sealed partial class SqliteExecutionStore
 {
-
-    public override List<EvidenceValueRow> EvidenceValue(
+    public List<EvidenceValueProjection> EvidenceValue(
         string occurrence,
         string direction,
         string port,
         string run) =>
-        db.Query<EvidenceValueRow>(
+        db.Query<EvidenceValueProjection>(
             """
             SELECT e.availability, COALESCE(e.value,p.body) AS Value, e.result_case AS
                 ResultCase FROM occurrence_evidence e
@@ -17,7 +17,7 @@ internal sealed class SqliteOccurrenceEvidenceMap(SqliteWriteContext db) : Occur
             """,
             new { occurrence, direction, port, run });
 
-    public override int InsertWriteEvidence(
+    public int InsertWriteEvidence(
         string visit,
         string direction,
         string port,
@@ -36,7 +36,7 @@ internal sealed class SqliteOccurrenceEvidenceMap(SqliteWriteContext db) : Occur
             """,
             new { visit, direction, port, availability, value, resultCase, payloadId });
 
-    public override int UpdateExpireEvidence(string run) =>
+    public int UpdateExpireEvidence(string run) =>
         db.Execute(
             """
             UPDATE occurrence_evidence SET availability='expired',value=NULL,payload_id=NULL

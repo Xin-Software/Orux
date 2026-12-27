@@ -90,14 +90,14 @@ public sealed partial class MemoryRecallIndex
     {
         foreach (DocumentLink link in document.Links)
             if (link.Kind is "supersedes" or "contradicts")
-                writer.Document.MemoryChallenges.InsertIndexAssociations(link.Id, document.Id);
+                writer.Document.IndexChallenge(link.Id, document.Id);
         if (document.Name is not (ProcedureMemory or MemoryCue))
             return;
         string[] phrases = AssociationPhrases(document.Payload);
         if (document.Payload.TryGetProperty("dormant", out JsonElement flag) && flag.GetBoolean())
             return;
         foreach (string phrase in phrases)
-            writer.Document.MemoryTerms.InsertIndexAssociations(
+            writer.Document.IndexTerm(
                 phrase.Split(' ')[0],
                 phrase,
                 document.Id);

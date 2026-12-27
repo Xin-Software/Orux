@@ -10,8 +10,8 @@ internal sealed record OccurrenceQuery(
     : IQuery<ActivityOccurrence>;
 
 internal sealed class OccurrenceHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer,
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader,
     LedgerExecutionRecords ledger)
     : IQueryHandler<OccurrenceQuery, ActivityOccurrence>
 {
@@ -20,11 +20,11 @@ internal sealed class OccurrenceHandler(
         OccurrenceQuery message,
         CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             ledger.Runs.Get(message.Owner, message.Run);
             return Result<ActivityOccurrence>.Success(
-                executionTables.ActivityOccurrences.Occurrence(message.Run, message.Id)
+                executionReader.Occurrence(message.Run, message.Id)
                 .Select(ReadOccurrence).SingleOrDefault()
                     ?? throw new ApiError(404, "unknown_occurrence"));
         }

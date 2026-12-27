@@ -4,7 +4,7 @@ internal sealed record ExternalCancelledCommand(string Run)
     : ICommand<int>;
 
 internal sealed class ExternalCancelledHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage writer,
     EventIngressStore ledger)
     : ICommandHandler<ExternalCancelledCommand, int>
@@ -13,10 +13,10 @@ internal sealed class ExternalCancelledHandler(
     public Result<int> Handle(ExternalCancelledCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        if (executionTables.Runs.GetStateById(run) as string != "suspended")
+        if (executionStore.GetStateById(run) as string != "suspended")
             return Result<int>.Success(0);
 
-        executionTables.Runs.MarkRemoteCancelled(run);
+        executionStore.MarkRemoteCancelled(run);
         writer.Changed(run);
         ledger.Runs.Change(run, "cancelling");
         return Result<int>.Success(0);

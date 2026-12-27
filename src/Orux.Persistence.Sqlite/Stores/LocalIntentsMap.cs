@@ -1,8 +1,9 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteLocalIntentsMap(SqliteWriteContext db) : LocalIntentsMap
+[LedgerTable("LocalIntents")]
+internal sealed partial class SqliteDispatchStore
 {
-    public override object? ReadLocalUncertain(string run) =>
+    public object? ReadLocalUncertain(string run) =>
         db.Scalar(
             """
             SELECT run FROM local_intents WHERE run=@run AND done=0 UNION ALL SELECT run FROM
@@ -11,6 +12,6 @@ internal sealed class SqliteLocalIntentsMap(SqliteWriteContext db) : LocalIntent
             """,
             new { run });
 
-    public override long? ReadOperationUncertain(string run) =>
+    public long? HasUncertainIntent(string run) =>
         db.Scalar<long?>("SELECT 1 FROM local_intents WHERE run=@run AND done=0", new { run });
 }

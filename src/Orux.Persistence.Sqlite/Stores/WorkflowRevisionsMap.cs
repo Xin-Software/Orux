@@ -3,7 +3,8 @@ using Microsoft.Data.Sqlite;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteWorkflowRevisionsMap(SqliteWriteContext db) : WorkflowRevisionsMap
+[LedgerTable("WorkflowRevisions")]
+internal sealed partial class SqliteWorkflowStore
 {
     internal static List<string> TypeConsumers(
         SqliteConnection connection,
@@ -26,17 +27,17 @@ internal sealed class SqliteWorkflowRevisionsMap(SqliteWriteContext db) : Workfl
             """,
             new { pattern, alias }).AsList();
 
-    public override List<string> CallableRevisions() =>
+    public List<string> CallableRevisions() =>
         db.Query<string>(
             """
             SELECT version FROM workflow_revisions WHERE CASE WHEN json_valid(body) THEN
                 json_type(body,'$.design.callable') END = 'object'
             """);
 
-    public override object? GetBodyByVersion(string version) =>
+    public object? GetBodyByVersion(string version) =>
         db.Scalar("SELECT body FROM workflow_revisions WHERE version=@version", new { version });
 
-    public override int RecordDefinition(string version, string fileId, string body) =>
+    public int StoreDefinition(string version, string fileId, string body) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO workflow_revisions(version, id, body) VALUES(@version,@fileId,

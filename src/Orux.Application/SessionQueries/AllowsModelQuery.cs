@@ -6,17 +6,17 @@ internal sealed record AllowsModelQuery(string Run, string Alias)
     : IQuery<bool>;
 
 internal sealed class AllowsModelHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer,
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader,
     Catalog Catalog)
     : IQueryHandler<AllowsModelQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(AllowsModelQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<bool>.Success(
-                executionTables.Runs.GetWorkflowById(message.Run) is string workflow &&
+                executionReader.GetWorkflowById(message.Run) is string workflow &&
                 Catalog.Models.Any(p => p.Id == message.Alias && p.Workflows.Contains(workflow)));
     }
 }

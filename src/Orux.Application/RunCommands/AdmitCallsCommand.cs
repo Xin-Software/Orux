@@ -15,8 +15,8 @@ internal sealed class AdmitCallsHandler(
     Catalog Catalog,
     LedgerToolOperations Tools,
     ReadInvocationsReader readInvocationsReader,
-    ExecutionTables executionTables,
-    GrantTables grantTables,
+    IExecutionStore executionStore,
+    IGrantStore grantStore,
     LedgerStorage writer,
     RunCreation creation,
     WorkflowCalls ledger)
@@ -43,15 +43,15 @@ internal sealed class AdmitCallsHandler(
             throw new InvalidOperationException(
                 "caller_unavailable");
         string owner =
-            executionTables.Runs.GetOwnerById(parent)
+            executionStore.GetOwnerById(parent)
                 as string
             ?? throw new InvalidOperationException("caller_unavailable");
         string root =
-            executionTables.Invocations.GetRootByChild(parent) as string
+            executionStore.GetRootByChild(parent) as string
             ?? parent;
         int depth =
             Convert.ToInt32(
-                executionTables.Invocations.GetDepthByChild(parent)) + 1;
+                executionStore.GetDepthByChild(parent)) + 1;
         foreach (WorkflowCall call in calls)
         {
             CallableWorkflow target = ledger.ValidateCall(parent, call);
@@ -69,7 +69,7 @@ internal sealed class AdmitCallsHandler(
                 target.Revision);
             Run child = creation.Insert(owner, input);
             Tools.InheritProviderSnapshot(parent, child.RunId);
-            executionTables.Invocations.InsertAdmitCalls(
+            executionStore.InsertAdmitCalls(
                 child.RunId,
                 parent,
                 root,
@@ -82,7 +82,7 @@ internal sealed class AdmitCallsHandler(
                 tools,
                 System.Diagnostics.Activity.Current?.SpanId.ToString());
             (string Run, string Block, string Visit)? block = Catalog.CurrentBlock.Value;
-            grantTables.GrantRuns.InsertAdmitCalls(child.RunId, parent);
+            grantStore.InsertAdmitCalls(child.RunId, parent);
             IEnumerable<string[]> inherited = new[]
             {
                     Tools.Scope(parent, ""),

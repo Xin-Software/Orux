@@ -12,7 +12,7 @@ public sealed record ApproveReferenceCommand(
 internal sealed class ApproveReferenceHandler(
     DocumentLibrary Documents,
     ReferencesReader referencesReader,
-    DocumentTables documentTables,
+    IDocumentStore documentStore,
     ReferenceCollection ledger)
     : ICommandHandler<ApproveReferenceCommand, object>
 {
@@ -28,11 +28,11 @@ internal sealed class ApproveReferenceHandler(
             StoredDocument source = Documents.ReadDocument("local", id);
             if (source.Personal || source.Revision != revision)
                 throw new ApiError(422, "invalid_reference");
-            documentTables.ApprovedReferences.InsertApproveReference(id, revision);
+            documentStore.InsertApproveReference(id, revision);
             ledger.CheckCollectionSize();
         }
         else
-            documentTables.ApprovedReferences.DeleteApproveReference(id, revision);
+            documentStore.DeleteApproveReference(id, revision);
         return Result<object>.Success(referencesReader.Read(new ReferencesQuery()));
     }
 }

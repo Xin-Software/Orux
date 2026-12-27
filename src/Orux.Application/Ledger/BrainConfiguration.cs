@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Orux.Core;
-using static Orux.Application.Ledger.ProcedureAuthority;
 
 namespace Orux.Application.Ledger;
 
@@ -11,15 +10,6 @@ internal sealed class BrainConfiguration(
     BrainPolicy Policy,
     BrainProfiles Profiles)
 {
-    internal sealed record BrainConfig(
-        BrainSettings Settings,
-        BrainRevision Active,
-        BrainRevision Default,
-        BrainRevision? Previous = null,
-        bool Enabled = true,
-        int Failures = 0,
-        ProcedureBinding? Procedures = null);
-
     internal BrainRevision PinBrain(string workflow, string version, string profile)
     {
         if (!Catalog.IsPublished(workflow, version)
@@ -33,7 +23,7 @@ internal sealed class BrainConfiguration(
             throw new ApiError(422, "incompatible_brain");
         RunSession session = Sessions.NewSession("local", workflow, version, null, null);
         Profiles.PinProfile(session.SessionId, profile);
-        writer.Session.Sessions.MarkBrainSession(session.SessionId);
+        writer.Session.MarkBrainSession(session.SessionId);
         return new(workflow, version, session.SessionId);
     }
 
@@ -43,7 +33,7 @@ internal sealed class BrainConfiguration(
 
     internal BrainRevision LastWorking(BrainConfig config)
     {
-        if (writer.Brain.BrainInbox.ReadLastWorking(config.Active.SessionId) != null)
+        if (writer.Brain.ReadLastWorking(config.Active.SessionId) != null)
             return config.Active;
         return config.Previous ?? config.Default;
     }

@@ -5,8 +5,8 @@ public sealed record PermittedTasksQuery(long Offset)
     : IQuery<object>;
 
 internal sealed class PermittedTasksHandler(
-    BrainStore brainStore,
-    LedgerStorage writer,
+    IBrainReader brainReader,
+    ILedgerReader ledgerReader,
     DelegatedTasks ledger)
     : IQueryHandler<PermittedTasksQuery, object>
 {
@@ -14,8 +14,8 @@ internal sealed class PermittedTasksHandler(
     public Result<object> Handle(PermittedTasksQuery message, CancellationToken cancellation)
     {
         long offset = message.Offset;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<object>.Success(
-                ledger.Permits(brainStore.RequireBrain().Active.Version, offset));
+                ledger.Permits(brainReader.RequireBrain().Active.Version, offset));
     }
 }

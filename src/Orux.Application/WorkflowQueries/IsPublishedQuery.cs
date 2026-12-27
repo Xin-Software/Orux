@@ -4,15 +4,15 @@ internal sealed record IsPublishedQuery(string Id, string Version)
     : IQuery<bool>;
 
 internal sealed class IsPublishedHandler(
-    WorkflowTables workflowTables,
-    LedgerStorage writer)
+    IWorkflowReader workflowReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<IsPublishedQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(IsPublishedQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<bool>.Success(
-                workflowTables.WorkflowHistory.IsPublished(message.Id, message.Version) != null);
+                workflowReader.IsPublished(message.Id, message.Version) != null);
     }
 }

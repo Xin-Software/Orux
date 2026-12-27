@@ -5,17 +5,17 @@ public sealed record BrainStatusQuery()
     : IQuery<object>;
 
 internal sealed class BrainStatusHandler(
-    BrainStore brainStore,
-    LedgerStorage writer,
+    IBrainReader brainReader,
+    ILedgerReader ledgerReader,
     BrainProfiles Profiles)
     : IQueryHandler<BrainStatusQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(BrainStatusQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
-            if (brainStore.Config() is not { } config)
+            if (brainReader.Config() is not { } config)
                 return Result<object>.Success(new { configured = false, enabled = false });
             return Result<object>.Success(new
             {
@@ -34,7 +34,7 @@ internal sealed class BrainStatusHandler(
                 defaultVersion = config.Default.Version,
                 config.Failures,
                 conversations =
-                    brainStore.BrainInbox.BrainStatus()
+                    brainReader.BrainStatus()
                         .Select(r => new { conversationId = r.Thread, title = r.Message }).ToList(),
             });
         }

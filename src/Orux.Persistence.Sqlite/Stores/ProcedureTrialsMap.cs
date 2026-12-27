@@ -1,19 +1,19 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteProcedureTrialsMap(SqliteWriteContext db) : ProcedureTrialsMap
+[LedgerTable("ProcedureTrials")]
+internal sealed partial class SqliteWorkflowStore
 {
-
-    public override List<CallableAvailableRow> CallableAvailable(
+    public List<CallableAvailableProjection> CallableAvailable(
         string parent,
         string binding) =>
-        db.Query<CallableAvailableRow>(
+        db.Query<CallableAvailableProjection>(
             """
             SELECT grant_id AS GrantId,creation FROM procedure_trials WHERE parent=@parent AND
                 binding=@binding
             """,
             new { parent, binding });
 
-    public override int InsertPermitTrial(
+    public int InsertPermitTrial(
         string parent,
         string binding,
         string grantId,

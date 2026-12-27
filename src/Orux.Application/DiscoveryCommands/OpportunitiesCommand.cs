@@ -1,5 +1,4 @@
 using static Orux.Application.Ledger.DiscoveryCycle;
-using Orux.Core;
 using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.DiscoveryCommands;
@@ -10,7 +9,7 @@ public sealed record OpportunitiesCommand(BrainReceipt Item)
 
 internal sealed class OpportunitiesHandler(
     EffortHistory Effort,
-    DiscoveryTables discoveryTables,
+    IDiscoveryStore discoveryStore,
     DiscoveryCycle ledger)
     : ICommandHandler<OpportunitiesCommand, object?>
 {
@@ -22,17 +21,17 @@ internal sealed class OpportunitiesHandler(
             item.EventId) || !Effort.CanCompareEffort(item))
             return Result<object?>.Success(null);
         List<OpportunityCue> cues =
-            discoveryTables.OpportunityCues.Opportunities()
+            discoveryStore.OpportunitiesOpportunityCues()
                 .Select(r => new OpportunityCue(r.Origin, r.Reason, r.Reply, r.Focus)).ToList();
         foreach (OpportunityCue cue in cues)
-            discoveryTables.OpportunityCues.UpdateOpportunities(item.RunId, cue.Origin);
+            discoveryStore.UpdateOpportunities(item.RunId, cue.Origin);
         return Result<object?>.Success(new
         {
             intake = "agent",
             pending = cues.Select(ledger.CueEvidence).ToArray(),
             recentInvestigations = ledger.InvestigationCosts(),
             deferred =
-                discoveryTables.DiscoveryItems.Opportunities()
+                discoveryStore.OpportunitiesDiscoveryItems()
                     .Select(r => new { opportunity = r.Key, motivation = r.Reply }).ToList(),
         });
     }

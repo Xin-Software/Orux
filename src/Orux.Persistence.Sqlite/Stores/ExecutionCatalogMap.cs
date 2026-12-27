@@ -1,11 +1,12 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteExecutionCatalogMap(SqliteWriteContext db) : ExecutionCatalogMap
+[LedgerTable("ExecutionCatalog")]
+internal sealed partial class SqliteExecutionStore
 {
-    public override object? ReadRecordEnvironments() =>
+    public object? ReadRecordEnvironments() =>
         db.Scalar("SELECT resources FROM execution_catalog");
 
-    public override int InsertRecordEnvironments(string? resources) =>
+    public int InsertRecordEnvironments(string? resources) =>
         db.Execute(
             """
             INSERT OR REPLACE INTO execution_catalog(id, resources) VALUES(1,@resources)

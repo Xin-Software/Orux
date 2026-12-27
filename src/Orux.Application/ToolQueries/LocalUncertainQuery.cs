@@ -4,16 +4,16 @@ internal sealed record LocalUncertainQuery(string Run)
     : IQuery<bool>;
 
 internal sealed class LocalUncertainHandler(
-    DispatchTables dispatchTables,
-    LedgerStorage writer)
+    IDispatchReader dispatchReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<LocalUncertainQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(LocalUncertainQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<bool>.Success(
-                dispatchTables.LocalIntents.ReadLocalUncertain(run) != null);
+                dispatchReader.ReadLocalUncertain(run) != null);
     }
 }

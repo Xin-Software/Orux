@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Orux.Core;
 
 namespace Orux.Application.DiscoveryCommands;
 
@@ -7,7 +6,7 @@ internal sealed record AvailableSessionCommand(BrainRevision Current)
     : ICommand<BrainRevision>;
 
 internal sealed class AvailableSessionHandler(
-    DiscoveryTables discoveryTables,
+    IDiscoveryStore discoveryStore,
     DiscoveryCycle ledger)
     : ICommandHandler<AvailableSessionCommand, BrainRevision>
 {
@@ -19,7 +18,7 @@ internal sealed class AvailableSessionHandler(
         BrainRevision current = message.Current;
         BrainRevision next =
             ledger.Configuration.PinBrain(current.Workflow, current.Version, "none");
-        discoveryTables.DiscoveryConfig.UpdateAvailableSession(
+        discoveryStore.UpdateAvailableSession(
             JsonSerializer.Serialize(next));
         return Result<BrainRevision>.Success(next);
     }

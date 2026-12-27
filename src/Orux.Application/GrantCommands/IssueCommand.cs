@@ -6,7 +6,7 @@ internal sealed record IssueCommand(string Run, EnvironmentAccess Access)
     : ICommand<IssuedGrant?>;
 
 internal sealed class IssueHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     GrantAuthority Access,
     LedgerToolOperations ledger)
     : ICommandHandler<IssueCommand, IssuedGrant?>
@@ -15,7 +15,7 @@ internal sealed class IssueHandler(
     public Result<IssuedGrant?> Handle(IssueCommand message, CancellationToken cancellation)
     {
         // A delegated or scoped run must never acquire the operator's authority.
-        string? version = executionTables.Runs.ReadIssue(message.Run) as string;
+        string? version = executionStore.ReadIssue(message.Run) as string;
         if (version == null ||
             ledger.CommandParent(
                 version,

@@ -1,12 +1,12 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteDiscoveryMembersMap(SqliteWriteContext db) : DiscoveryMembersMap
+[LedgerTable("DiscoveryMembers")]
+internal sealed partial class SqliteDiscoveryStore
 {
-
-    public override List<DiscoveryViewRow> DiscoveryView(
+    public List<DiscoveryMembersDiscoveryViewProjection> DiscoveryViewDiscoveryMembers(
         string sourceId,
         string origin) =>
-        db.Query<DiscoveryViewRow>(
+        db.Query<DiscoveryMembersDiscoveryViewProjection>(
             """
             SELECT b.event,b.run, substr(message,1,256) AS Message, substr(reply,1,256) AS
                 Reply FROM discovery_members m JOIN brain_inbox b USING(event)
@@ -14,15 +14,15 @@ internal sealed class SqliteDiscoveryMembersMap(SqliteWriteContext db) : Discove
             """,
             new { sourceId, origin });
 
-    public override long? HasEvent(string origin) =>
+    public long? HasEvent(string origin) =>
         db.Scalar<long?>("SELECT 1 FROM discovery_members WHERE event=@origin", new { origin });
 
-    public override long? ReadDiscoveryMember(string item, string eventId) =>
+    public long? ReadDiscoveryMember(string item, string eventId) =>
         db.Scalar<long?>(
             "SELECT 1 FROM discovery_members WHERE item=@item AND event=@eventId",
             new { item, eventId });
 
-    public override int InsertQueueEpisode(string eventArg, string item) =>
+    public int InsertQueueEpisode(string eventArg, string item) =>
         db.Execute(
             "INSERT INTO discovery_members(event, item) VALUES(@eventArg,@item)",
             new { eventArg, item });

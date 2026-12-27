@@ -6,7 +6,7 @@ internal sealed record ObserveCheckpointCommand(
     : ICommand<int>;
 
 internal sealed class ObserveCheckpointHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage writer)
     : ICommandHandler<ObserveCheckpointCommand, int>
 {
@@ -14,11 +14,11 @@ internal sealed class ObserveCheckpointHandler(
     public Result<int> Handle(ObserveCheckpointCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        string? prior = executionTables.Runs.GetCheckpointByRun(run) as string;
+        string? prior = executionStore.GetCheckpointByRun(run) as string;
         if (prior == message.Checkpoint)
             return Result<int>.Success(0);
 
-        executionTables.Runs.SetRemoteCheckpoint(run, message.Checkpoint);
+        executionStore.SetRemoteCheckpoint(run, message.Checkpoint);
         writer.Changed(run);
         return Result<int>.Success(0);
     }

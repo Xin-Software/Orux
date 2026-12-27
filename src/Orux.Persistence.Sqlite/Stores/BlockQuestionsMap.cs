@@ -1,10 +1,10 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteBlockQuestionsMap(SqliteWriteContext db) : BlockQuestionsMap
+[LedgerTable("BlockQuestions")]
+internal sealed partial class SqliteExecutionStore
 {
-
-    public override List<AnsweredRow> Answered(string run) =>
-        db.Query<AnsweredRow>(
+    public List<AnsweredProjection> Answered(string run) =>
+        db.Query<AnsweredProjection>(
             """
             SELECT description, CASE WHEN octet_length(answer)>32768 THEN
                 '[Large response omitted]' ELSE answer END AS Answer FROM block_questions
@@ -12,15 +12,15 @@ internal sealed class SqliteBlockQuestionsMap(SqliteWriteContext db) : BlockQues
             """,
             new { run });
 
-    public override List<string> ExpireExecutions(string expires) =>
+    public List<string> ExpireExecutionsBlockQuestions(string expires) =>
         db.Query<string>(
             """
             SELECT run FROM block_questions WHERE state='pending' AND expires<=@expires LIMIT 16
             """,
             new { expires });
 
-    public override List<QuestionsRow> Questions(string owner, string? id, string? run) =>
-        db.Query<QuestionsRow>(
+    public List<QuestionsProjection> Questions(string owner, string? id, string? run) =>
+        db.Query<QuestionsProjection>(
             """
             SELECT q.id,q.run,q.kind,q.title,q.description,q.options,q.state, CASE WHEN @id IS
                 NOT NULL OR octet_length(q.answer)<=32768 THEN q.answer END AS Answer,
@@ -37,7 +37,7 @@ internal sealed class SqliteBlockQuestionsMap(SqliteWriteContext db) : BlockQues
             """,
             new { owner, id, run });
 
-    public override object? ReadHaveQuestions(string run, string v) =>
+    public object? ReadHaveQuestions(string run, string v) =>
         db.Scalar(
             """
             SELECT id FROM block_questions q WHERE run=@run AND visit=@v
@@ -46,14 +46,14 @@ internal sealed class SqliteBlockQuestionsMap(SqliteWriteContext db) : BlockQues
             """,
             new { run, v });
 
-    public override object? ReadQuestionAnswer(string visit) =>
+    public object? ReadQuestionAnswer(string visit) =>
         db.Scalar(
             """
             SELECT answer FROM block_questions WHERE id=@visit AND state='resolved'
             """,
             new { visit });
 
-    public override object? ReadResolvedVisit(string v, string run) =>
+    public object? ReadResolvedVisit(string v, string run) =>
         db.Scalar(
             """
             SELECT id FROM block_questions q WHERE visit=@v AND run=@run AND state='resolved'
@@ -62,12 +62,12 @@ internal sealed class SqliteBlockQuestionsMap(SqliteWriteContext db) : BlockQues
             """,
             new { v, run });
 
-    public override object? ReadRespond(string id, string owner) =>
+    public object? ReadRespond(string id, string owner) =>
         db.Scalar(
             "SELECT key FROM block_questions WHERE id=@id AND actor=@owner",
             new { id, owner });
 
-    public override int InsertStageQuestion(
+    public int InsertStageQuestion(
         string id,
         string run,
         string block,
@@ -86,7 +86,7 @@ internal sealed class SqliteBlockQuestionsMap(SqliteWriteContext db) : BlockQues
             """,
             new { id, run, block, kind, title, description, options, created, expires });
 
-    public override int InsertStageToolApproval(
+    public int InsertStageToolApproval(
         string id,
         string run,
         string block,
@@ -105,7 +105,7 @@ internal sealed class SqliteBlockQuestionsMap(SqliteWriteContext db) : BlockQues
             """,
             new { id, run, block, title, description, options, created, expires, visit });
 
-    public override int UpdateCancelVisit(string run, string visit) =>
+    public int UpdateCancelVisitBlockQuestions(string run, string visit) =>
         db.Execute(
             """
             UPDATE block_questions SET state='cancelled' WHERE run=@run AND visit=@visit AND
@@ -113,7 +113,7 @@ internal sealed class SqliteBlockQuestionsMap(SqliteWriteContext db) : BlockQues
             """,
             new { run, visit });
 
-    public override int UpdateCloseInteraction(string run, string state) =>
+    public int UpdateCloseInteraction(string run, string state) =>
         db.Execute(
             """
             UPDATE block_questions SET state=@state WHERE run=@run AND state IN ('staged',
@@ -121,7 +121,7 @@ internal sealed class SqliteBlockQuestionsMap(SqliteWriteContext db) : BlockQues
             """,
             new { run, state });
 
-    public override int UpdateRespond(string id, string response, string key, string owner) =>
+    public int UpdateRespond(string id, string response, string key, string owner) =>
         db.Execute(
             """
             UPDATE block_questions SET answer=@response,state='resolved',key=@key,actor=@owner
@@ -129,7 +129,7 @@ internal sealed class SqliteBlockQuestionsMap(SqliteWriteContext db) : BlockQues
             """,
             new { id, response, key, owner });
 
-    public override int UpdateWaitQuestions(string v, string runId) =>
+    public int UpdateWaitQuestions(string v, string runId) =>
         db.Execute(
             """
             UPDATE block_questions SET state='pending' WHERE visit=@v AND run=@runId AND

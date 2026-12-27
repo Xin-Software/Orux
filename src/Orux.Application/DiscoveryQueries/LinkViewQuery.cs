@@ -1,5 +1,4 @@
 using static Orux.Application.Ledger.DiscoveryCycle;
-using Orux.Core;
 using static Orux.Application.Ledger.MemoryRecallIndex;
 
 namespace Orux.Application.DiscoveryQueries;
@@ -9,7 +8,7 @@ public sealed record LinkViewQuery(BrainReceipt Item)
     : IQuery<object?>;
 
 internal sealed class LinkViewHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     MemoryRecallIndex Memory,
     LedgerConversation Conversation,
     DiscoveryCycle ledger)
@@ -19,7 +18,7 @@ internal sealed class LinkViewHandler(
     public Result<object?> Handle(LinkViewQuery message, CancellationToken cancellation)
     {
         BrainReceipt item = message.Item;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             List<LinkTurn> turns = ledger.LinkTurns(item);
             if (turns.Count < 2)

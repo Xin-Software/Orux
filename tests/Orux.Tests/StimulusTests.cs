@@ -67,10 +67,10 @@ public sealed class StimulusTests : IDisposable
                 BudgetPolicy.HeldReason);
         }
         using SqliteDatabase reopened = new(Path);
-        Assert.Equal("task", Query(SqliteBrainInboxMap.NextQueuedEvent));
+        Assert.Equal("task", Query(SqliteBrainStore.NextQueuedEvent));
         Assert.Equal(BudgetPolicy.HeldReason, Query("SELECT reason FROM brain_inbox"));
         Query("UPDATE brain_inbox SET operating_held=1,reason='continue'");
-        Assert.Null(Query(SqliteBrainInboxMap.NextQueuedEvent));
+        Assert.Null(Query(SqliteBrainStore.NextQueuedEvent));
     }
 
     /// <summary>Unsuccessful foreground work cannot launch background research.</summary>

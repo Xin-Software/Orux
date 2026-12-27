@@ -19,20 +19,20 @@ internal sealed class ActivationHandler(
             reader.Read(query));
 }
 
-internal sealed class ActivationReader(BrainStore brainStore,
-    LedgerStorage writer)
+internal sealed class ActivationReader(IBrainReader brainReader,
+    ILedgerReader ledgerReader)
 {
     internal (BrainReceipt Item, BrainSettings Settings, bool External) Read(
         ActivationQuery message)
     {
         string run = message.Run;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             BrainReceipt item =
-                brainStore.BrainInbox.Activation(run)
-                    .Select(Receipt).SingleOrDefault()
+                brainReader.Activation(run)
+                    .SingleOrDefault()
                         ?? throw new ApiError(403, "activation_required");
-            return (item, brainStore.RequireBrain().Settings, EventGrant(item.EventId) != null);
+            return (item, brainReader.RequireBrain().Settings, EventGrant(item.EventId) != null);
         }
     }
 }

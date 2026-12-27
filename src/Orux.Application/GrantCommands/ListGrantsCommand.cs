@@ -3,7 +3,7 @@ namespace Orux.Application.GrantCommands;
 /// <summary>Requests the list grants operation.</summary>
 public sealed record ListGrantsCommand(string? Caller) : ICommand<List<Grant>>;
 
-internal sealed class ListGrantsHandler(GrantTables grantTables, GrantAuthority grants)
+internal sealed class ListGrantsHandler(IGrantStore grantStore, GrantAuthority grants)
     : ICommandHandler<ListGrantsCommand, List<Grant>>
 {
     /// <inheritdoc />
@@ -12,7 +12,7 @@ internal sealed class ListGrantsHandler(GrantTables grantTables, GrantAuthority 
         if (message.Caller != null)
             grants.ActiveGrant(message.Caller);
         grants.Audit(message.Caller, "token/list", null);
-        return Result<List<Grant>>.Success(grantTables.BearerGrants.ManageGrantId(message.Caller)
-            .Select(GrantStore.ReadGrant).ToList());
+        return Result<List<Grant>>.Success(grantStore.ManageGrantId(message.Caller)
+            .ToList());
     }
 }

@@ -1,19 +1,19 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteManagedPublicationsMap(SqliteWriteContext db) : ManagedPublicationsMap
+[LedgerTable("ManagedPublications")]
+internal sealed partial class SqliteWorkflowStore
 {
-
-    public override List<ComparePublicationRow> ComparePublication(
+    public List<ComparePublicationProjection> ComparePublication(
         string? id,
         string? version) =>
-        db.Query<ComparePublicationRow>(
+        db.Query<ComparePublicationProjection>(
             """
             SELECT previous,author,rationale,evidence,created FROM managed_publications
             WHERE id=@id AND version=@version ORDER BY rowid DESC LIMIT 1
             """,
             new { id, version });
 
-    public override int InsertCompletePublication(string fileId) =>
+    public int InsertCompletePublication(string fileId) =>
         db.Execute(
             """
             INSERT INTO managed_publications(id, version, previous, author, rationale, evidence,

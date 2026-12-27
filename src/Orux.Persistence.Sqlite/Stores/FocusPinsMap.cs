@@ -1,18 +1,18 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteFocusPinsMap(SqliteWriteContext db) : FocusPinsMap
+[LedgerTable("FocusPins")]
+internal sealed partial class SqliteConversationStore
 {
-
-    public override object? GetFocusByEvent(string eventId) =>
+    public object? GetFocusByEvent(string eventId) =>
         db.Scalar("SELECT focus FROM focus_pins WHERE event=@eventId", new { eventId });
 
-    public override object? GetObjectiveByEvent(string eventId) =>
+    public object? GetObjectiveByEvent(string eventId) =>
         db.Scalar("SELECT objective FROM focus_pins WHERE event=@eventId", new { eventId });
 
-    public override long? HasEvent(string eventId) =>
+    public long? HasEventFocusPins(string eventId) =>
         db.Scalar<long?>("SELECT 1 FROM focus_pins WHERE event=@eventId", new { eventId });
 
-    public override object? ReadFitAttention(string? current) =>
+    public object? ReadFitAttention(string? current) =>
         db.Scalar(
             """
             SELECT id FROM focus_usage WHERE level!='retired' AND id IS NOT @current
@@ -23,23 +23,23 @@ internal sealed class SqliteFocusPinsMap(SqliteWriteContext db) : FocusPinsMap
             """,
             new { current });
 
-    public override long? ReadHasExplicitRoute(string eventId) =>
+    public long? ReadHasExplicitRoute(string eventId) =>
         db.Scalar<long?>(
             "SELECT 1 FROM focus_pins WHERE event=@eventId AND routed=1", new { eventId });
 
-    public override long? ReadRetainEpisode(string eventId, string runId) =>
+    public long? ReadRetainEpisode(string eventId, string runId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM focus_pins WHERE event=@eventId AND selected_run=@runId
             """,
             new { eventId, runId });
 
-    public override object? ReadRoute(string eventId) =>
+    public object? ReadRoute(string eventId) =>
         db.Scalar(
             "SELECT focus FROM focus_pins WHERE event=@eventId AND routed=1",
             new { eventId });
 
-    public override long? ReadSelectedSubject(string eventId, string id, string? runId) =>
+    public long? ReadSelectedSubject(string eventId, string id, string? runId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM focus_pins JOIN brain_inbox USING(event)
@@ -49,7 +49,7 @@ internal sealed class SqliteFocusPinsMap(SqliteWriteContext db) : FocusPinsMap
             """,
             new { eventId, id, runId });
 
-    public override long? ReadVerifyReplacement(string id, string? activeEvent) =>
+    public long? HasFocusPin(string id, string? activeEvent) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM focus_pins JOIN brain_inbox USING(event)
@@ -57,8 +57,8 @@ internal sealed class SqliteFocusPinsMap(SqliteWriteContext db) : FocusPinsMap
             """,
             new { id, activeEvent });
 
-    public override List<RouteFocusRow> RouteFocus(string eventId) =>
-        db.Query<RouteFocusRow>(
+    public List<RouteFocusProjection> RouteFocus(string eventId) =>
+        db.Query<RouteFocusProjection>(
             """
             SELECT focus, coalesce(w.objective,p.objective) AS Objective FROM focus_pins p
             LEFT JOIN working_memory w ON w.id=p.focus AND w.level!='retired'
@@ -66,7 +66,7 @@ internal sealed class SqliteFocusPinsMap(SqliteWriteContext db) : FocusPinsMap
             """,
             new { eventId });
 
-    public override int InsertPinFocus(string eventArg, string objective, string fallback) =>
+    public int InsertPinFocus(string eventArg, string objective, string fallback) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO focus_pins(event,focus,objective,routed)
@@ -76,7 +76,7 @@ internal sealed class SqliteFocusPinsMap(SqliteWriteContext db) : FocusPinsMap
             """,
             new { eventArg, objective, fallback });
 
-    public override int InsertPinFollowup(string eventArg, string? focus, string? objective) =>
+    public int InsertPinFollowup(string eventArg, string? focus, string? objective) =>
         db.Execute(
             """
             INSERT OR REPLACE INTO focus_pins(event,focus,objective) VALUES(@eventArg,@focus,
@@ -84,17 +84,17 @@ internal sealed class SqliteFocusPinsMap(SqliteWriteContext db) : FocusPinsMap
             """,
             new { eventArg, focus, objective });
 
-    public override int UpdateAttend(string? selectedRun, string eventId) =>
+    public int UpdateAttend(string? selectedRun, string eventId) =>
         db.Execute(
             """
             UPDATE focus_pins SET selected_run=@selectedRun WHERE event=@eventId AND archived=0
             """,
             new { selectedRun, eventId });
 
-    public override int UpdateCheckpointExperience(string eventId) =>
+    public int UpdateCheckpointExperience(string eventId) =>
         db.Execute("UPDATE focus_pins SET evaluated=1 WHERE event=@eventId", new { eventId });
 
-    public override int UpdatePinSelection(
+    private int UpdatePinSelection(
         string eventId,
         string id,
         string objective,
@@ -108,10 +108,13 @@ internal sealed class SqliteFocusPinsMap(SqliteWriteContext db) : FocusPinsMap
             """,
             new { eventId, id, objective, runId });
 
-    public override int UpdateRecallStimulus(string? selectedRun, string eventId) =>
+    public int UpdateRecallStimulus(string? selectedRun, string eventId) =>
         db.Execute(
             """
             UPDATE focus_pins SET selected_run=@selectedRun WHERE event=@eventId
             """,
             new { selectedRun, eventId });
+
+    public bool Save(ConversationFocus focus) =>
+        UpdatePinSelection(focus.Event, focus.Id, focus.Objective, focus.Run) == 1;
 }

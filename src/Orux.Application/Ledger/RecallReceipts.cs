@@ -28,7 +28,7 @@ internal sealed partial class LedgerAccounting
         if (prompt == null)
             return;
         string root = writer.BudgetRoot(run);
-        if (writer.Usage.RecallReceipts.ReadTraceRecall(root) == null)
+        if (writer.Usage.ReadTraceRecall(root) == null)
             return;
         foreach (PromptPart part in prompt)
         {
@@ -42,12 +42,12 @@ internal sealed partial class LedgerAccounting
                 continue;
             string? origin = InvocationRun(part);
             if (origin == null)
-                writer.Usage.RecallAmbiguities.InsertTraceRecall(
+                writer.Usage.RecordAmbiguity(
                     attempt,
                     root,
                     RecallDigest(value));
             else
-                writer.Usage.RecallDeliveries.InsertTraceRecall(
+                writer.Usage.RecordDelivery(
                     attempt,
                     root,
                     RecallDigest(value),

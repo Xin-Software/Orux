@@ -13,7 +13,7 @@ internal sealed record RecordOperationalResultCommand(
 
 internal sealed class RecordOperationalResultHandler(
     Catalog Catalog,
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     LedgerStorage writer)
     : ICommandHandler<RecordOperationalResultCommand, int>
 {
@@ -34,7 +34,7 @@ internal sealed class RecordOperationalResultHandler(
                     new OriginObservation(message.Origin),
                     JsonSerializerOptions.Web)),
             JsonSerializerOptions.Web);
-        int changed = executionTables.ActivityOccurrences.UpdateRecordOperationalResult(
+        int changed = executionStore.UpdateRecordOperationalResult(
                       message.Run,
                       message.Visit,
                       kind,

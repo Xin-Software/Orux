@@ -6,8 +6,8 @@ internal sealed record InspectQuery(string Run, string Section)
     : IQuery<object>;
 
 internal sealed class InspectHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer,
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader,
     LedgerExecutionRecords ledger)
     : IQueryHandler<InspectQuery, object>
 {
@@ -16,9 +16,9 @@ internal sealed class InspectHandler(
     {
         string run = message.Run;
         string section = message.Section;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
-            string owner = executionTables.Runs.GetOwnerById(run) as string ?? throw new ApiError(
+            string owner = executionReader.GetOwnerById(run) as string ?? throw new ApiError(
                 404,
                 "unknown_run");
             Evidence snapshot = ledger.Snapshot(run);

@@ -4,7 +4,7 @@ internal sealed record CanConnectQuery(string Run)
     : IQuery<bool>;
 
 internal sealed class CanConnectHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     LedgerToolOperations ledger)
     : IQueryHandler<CanConnectQuery, bool>
 {
@@ -12,7 +12,7 @@ internal sealed class CanConnectHandler(
     public Result<bool> Handle(CanConnectQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<bool>.Success(ledger.Profiles.CommandProfile(run) != null);
     }
 }

@@ -14,17 +14,17 @@ public sealed partial class LedgerExecutionRecords
                     JsonSerializerOptions.Web)),
             JsonSerializerOptions.Web);
         if (type == "inference.bound")
-            writer.Execution.ActivityOccurrences.SetBinding(
+            writer.Execution.SetBinding(
                 run,
                 visit,
                 payload.GetRawText());
         if (type == "block.routed" && payload.TryGetProperty("exit", out JsonElement outcome))
-            writer.Execution.ActivityOccurrences.AddOutcome(
+            writer.Execution.AddOutcome(
                 run,
                 visit,
                 outcome.GetString());
         if (type is "operation.cancellation_settled" or "cancellation.requested")
-            writer.Execution.ActivityOccurrences.SetProvenanceField(
+            writer.Execution.SetProvenanceField(
                 run,
                 visit,
                 type == "cancellation.requested"
@@ -32,17 +32,17 @@ public sealed partial class LedgerExecutionRecords
                     : "$.cancellationSettlement",
                 payload.GetRawText());
         if (type == "operation.continuation")
-            writer.Execution.ActivityOccurrences.SetContinuation(
+            writer.Execution.SetContinuation(
                 run,
                 visit,
                 payload.GetRawText());
         if (type == "operation.recovering")
-            writer.Execution.ActivityOccurrences.SetBehavior(
+            writer.Execution.SetBehavior(
                 run,
                 visit,
                 payload.GetRawText());
         if (type == "operation.unsuccessful_inputs")
-            writer.Execution.ActivityOccurrences.UpdateRecordOccurrenceSemantics(
+            writer.Execution.UpdateRecordOccurrenceSemantics(
                 run,
                 visit,
                 payload.GetRawText());
@@ -58,7 +58,7 @@ public sealed partial class LedgerExecutionRecords
             new RecordOperationalResultCommand(run, visit, resultCase, produced, origin)).Value;
 
     internal static ActivityOccurrence ReadOccurrence(
-        ActivityOccurrencesMap.OccurrenceRow r) => new(
+        OccurrenceProjection r) => new(
             r.Visit,
             r.Run,
             r.Block,
@@ -106,9 +106,9 @@ public sealed partial class LedgerExecutionRecords
         {
             Runs.Get(owner, run);
             long cursor = after == null ? 0L : Convert.ToInt64(
-                writer.Execution.ActivityOccurrences.ReadOccurrences(run, after)
+                writer.Execution.ReadOccurrences(run, after)
                 ?? throw new ApiError(422, "invalid_record_cursor"));
-            List<ActivityOccurrence> rows = writer.Execution.ActivityOccurrences.Occurrences(
+            List<ActivityOccurrence> rows = writer.Execution.Occurrences(
                                 run,
                                 cursor,
                                 limit + 1).Select(ReadOccurrence).ToList();

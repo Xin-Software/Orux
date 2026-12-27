@@ -12,7 +12,7 @@ internal sealed record RouteInputCommand(
     : ICommand<int>;
 
 internal sealed class RouteInputHandler(
-    ExecutionTables executionTables,
+    IExecutionStore executionStore,
     Catalog Catalog,
     LedgerToolOperations ledger)
     : ICommandHandler<RouteInputCommand, int>
@@ -23,7 +23,7 @@ internal sealed class RouteInputHandler(
         ledger.RouteGrants(message.Run, message.Source, message.Target, message.Grants);
         if (!message.PersistValue)
             return Result<int>.Success(0);
-        return Result<int>.Success(executionTables.BlockValues.InsertPutBlockValue(
+        return Result<int>.Success(executionStore.InsertPutBlockValue(
                    message.Run,
                    "input." + message.Target,
                    Catalog.Secrets.Redact(message.Value)));

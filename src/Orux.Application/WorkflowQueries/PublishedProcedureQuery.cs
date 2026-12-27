@@ -10,19 +10,19 @@ public sealed record PublishedProcedureQuery(
     : IQuery<bool>;
 
 internal sealed class PublishedProcedureHandler(
-    WorkflowTables workflowTables,
-    LedgerStorage writer,
+    IWorkflowReader workflowReader,
+    ILedgerReader ledgerReader,
     ProcedureAuthority ledger)
     : IQueryHandler<PublishedProcedureQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(PublishedProcedureQuery message, CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             if (!ledger.ProcedureCommitted(message.Run))
                 return Result<bool>.Success(false);
-            if (workflowTables.ProcedureDecisions.GetFingerprintByRun(message.Run) as string
+            if (workflowReader.GetFingerprintByRun(message.Run) as string
                 != Fingerprint(message.Proposal))
                 throw new ApiError(409, "decision_conflict");
             return Result<bool>.Success(true);

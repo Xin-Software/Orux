@@ -1,16 +1,17 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteForecastIntentionsMap(SqliteWriteContext db) : ForecastIntentionsMap
+[LedgerTable("ForecastIntentions")]
+internal sealed partial class SqlitePromiseStore
 {
-    public override object? GetDigestById(string id) =>
+    public object? GetDigestById(string id) =>
         db.Scalar("SELECT digest FROM forecast_intentions WHERE id=@id", new { id });
 
-    public override int InsertRecordIntention(string id, string digest) =>
+    public int InsertRecordIntention(string id, string digest) =>
         db.Execute(
             "INSERT INTO forecast_intentions(id,digest) VALUES(@id,@digest)",
             new { id, digest });
 
-    public override int UpdateBeginCommand(string call, string digest) =>
+    public int UpdateBeginCommand(string call, string digest) =>
         db.Execute(
             """
             UPDATE forecast_intentions SET matched=(digest=@digest)

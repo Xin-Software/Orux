@@ -4,7 +4,7 @@ internal sealed record AmbiguousQuery(string Run)
     : IQuery<bool>;
 
 internal sealed class AmbiguousHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     LedgerAccounting accounting,
     ExecutionRecovery ledger)
     : IQueryHandler<AmbiguousQuery, bool>
@@ -13,7 +13,7 @@ internal sealed class AmbiguousHandler(
     public Result<bool> Handle(AmbiguousQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<bool>.Success(
                 accounting.HasOpenAttempt(run) || ledger.AmbiguousEffects(run));
     }

@@ -13,8 +13,8 @@ internal sealed record AssignTypedVariableCommand(
 
 internal sealed class AssignTypedVariableHandler(
     LedgerSessions Sessions,
-    ContextTables contextTables,
-    ExecutionTables executionTables,
+    IContextStore contextStore,
+    IExecutionStore executionStore,
     Catalog Catalog,
     LedgerBlockState ledger)
     : ICommandHandler<AssignTypedVariableCommand, string>
@@ -30,7 +30,7 @@ internal sealed class AssignTypedVariableHandler(
         string context = Sessions.ContextId(run);
         bool scoped =
         variable.Scope == "session"
-        && contextTables.Contexts.HasId(context) != null;
+        && contextStore.HasId(context) != null;
         ValueSchema schema = ValueSchema.Compile(variable.Schema);
         if (message.Add)
         {
@@ -38,8 +38,7 @@ internal sealed class AssignTypedVariableHandler(
                 (
                     scoped
                         ? Sessions.ReadContext(context, variable.Key)
-                        : executionTables.BlockValues
-                            .ReadAssignTypedVariable(run, variable.Key) as string
+                        : executionStore.ReadAssignTypedVariable(run, variable.Key) as string
                 ) ?? throw new InvalidDataException("Uninitialised arithmetic operand.");
             JsonElement left = JsonSerializer.Deserialize<JsonElement>(current);
             schema.Validate(left, variable.Key);
@@ -55,8 +54,8 @@ internal sealed class AssignTypedVariableHandler(
                 JsonSerializer.Serialize(variable.Schema),
                 output);
         else
-            executionTables.BlockValues.InsertAssignTypedVariable(run, variable.Key, output);
-        executionTables.MutationReceipts.InsertAssignTypedVariable(
+            executionStore.SetBlockVariable(run, variable.Key, output);
+        executionStore.RecordVariableMutation(
             run,
             message.Visit,
             variable.Key,

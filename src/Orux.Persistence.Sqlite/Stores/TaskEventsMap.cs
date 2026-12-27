@@ -1,14 +1,14 @@
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteTaskEventsMap(SqliteWriteContext db) : TaskEventsMap
+[LedgerTable("TaskEvents")]
+internal sealed partial class SqliteTaskStore
 {
-
-    public override List<ExperienceEffortRow> ExperienceEffort(
+    public List<ExperienceEffortProjection> ExperienceEffort(
         string? origin,
         string reviewPrefix,
         string reconsiderPrefix,
         string? task) =>
-        db.Query<ExperienceEffortRow>(
+        db.Query<ExperienceEffortProjection>(
             """
             WITH RECURSIVE events(event) AS (
                 SELECT @origin WHERE @origin IS NOT NULL UNION
@@ -61,10 +61,10 @@ internal sealed class SqliteTaskEventsMap(SqliteWriteContext db) : TaskEventsMap
             """,
             new { origin, reviewPrefix, reconsiderPrefix, task });
 
-    public override object? GetTaskByEvent(string eventId) =>
+    private object? GetTaskByEvent(string eventId) =>
         db.Scalar("SELECT task FROM task_events WHERE event=@eventId", new { eventId });
 
-    public override int InsertTrackTask(string eventArg, string task) =>
+    private int BindTaskEvent(string eventArg, string task) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO task_events(event,task) VALUES(@eventArg,@task)

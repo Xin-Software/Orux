@@ -7,7 +7,7 @@ public sealed partial class LedgerSessions
     // The nearest explicit session owns resource selection. Invocation ancestry,
     // cancellation, scope and accounting always use the original execution tree.
     internal string SessionRun(string run) =>
-        writer.Execution.Invocations.ReadSessionRun(run) as string
+        writer.Execution.ReadSessionRun(run) as string
         ?? Calls.TraceParent(run).Root;
 
     /// <summary>Gets the directory that the parent delegated.</summary>
@@ -16,7 +16,7 @@ public sealed partial class LedgerSessions
             new WorkspaceDirectoryQuery(run)).Value;
 
     internal bool DelegatedReadOnly(string run) =>
-        writer.Session.ChildSessions.ReadDelegatedReadOnly(SessionRun(run)) != null;
+        writer.Session.ReadDelegatedReadOnly(SessionRun(run)) != null;
 
     internal void DelegateSession(
         string owner,
@@ -27,7 +27,7 @@ public sealed partial class LedgerSessions
         string? profile = null)
     {
         string parentSession =
-            writer.Execution.Runs.GetSessionById(SessionRun(parent)) as string
+            writer.Execution.GetSessionById(SessionRun(parent)) as string
             ?? throw new InvalidOperationException("parent_session_required");
         selection = ResolveSelection(parent, selection);
         string? directory = selection.Directory;
@@ -49,14 +49,13 @@ public sealed partial class LedgerSessions
             Tools.DemandResource(child, "environment", environment);
         }
         string? session =
-            writer.Session.ChildSessions
-                .ReadChildSessionsSession(parentSession, selection.Name) as string;
+            writer.Session.ReadChildSessionsSession(parentSession, selection.Name) as string;
         if (session != null && profile != null)
             throw new InvalidOperationException("child_environment_mismatch");
         if (session == null)
         {
             session = NewSession(owner, "", null, null, environment).SessionId;
-            writer.Session.ChildSessions.InsertDelegateSession(
+            writer.Session.InsertDelegateSession(
                 parentSession,
                 selection.Name,
                 session,
@@ -65,10 +64,10 @@ public sealed partial class LedgerSessions
         }
         ValidateChildAccess(parent, child, session, directory, environment, readOnly);
         if (
-            writer.Execution.Invocations.ReadDelegateSession(session, root) != null
+            writer.Execution.ReadDelegateSession(session, root) != null
         )
             throw new InvalidOperationException("child_session_busy");
-        writer.Execution.Runs.UpdateAssignChildContext(child, session);
+        writer.Execution.UpdateAssignChildContextRuns(child, session);
         if (profile != null)
             Profiles.PinProfile(session, profile);
         checkouts.Request(root, session);
@@ -79,7 +78,7 @@ public sealed partial class LedgerSessions
     }
 
     internal List<string> OutstandingDelegates(string root) =>
-        writer.Execution.Invocations.OutstandingDelegates(root);
+        writer.Execution.OutstandingDelegates(root);
 
     /// <summary>Lists child sessions and optionally closes an idle child.</summary>
     public object ChildSessions(string owner, string parent, string? close) =>
@@ -132,18 +131,18 @@ public sealed partial class LedgerSessions
         bool readOnly)
     {
         if (
-            writer.Session.ChildSessions.ReadValidateChildAccessSession(session)
+            writer.Session.ReadValidateChildAccessSession(session)
             != null
         )
             throw new InvalidOperationException("child_session_closed");
         if (
-            writer.Session.Sessions.GetEnvironmentBySession(session)
+            writer.Session.GetEnvironmentBySession(session)
                 as string
             != environment
         )
             throw new InvalidOperationException("child_environment_mismatch");
         if (
-            writer.Session.ChildSessions.ReadValidateChildAccess(session, directory, readOnly) ==
+            writer.Session.ReadValidateChildAccess(session, directory, readOnly) ==
                 null
         )
             throw new InvalidOperationException("child_workspace_mismatch");
@@ -153,7 +152,7 @@ public sealed partial class LedgerSessions
                 r =>
                 r.Type == "environment" && r.Id == environment);
             if (
-                writer.Session.Sessions.GetRevisionBySession(session)
+                writer.Session.GetRevisionBySession(session)
                     as string
                 != resource.Revision
             )

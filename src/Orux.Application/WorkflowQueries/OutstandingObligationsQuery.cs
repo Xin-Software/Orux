@@ -7,8 +7,8 @@ public sealed record OutstandingObligationsQuery(
     : IQuery<object>;
 
 internal sealed class OutstandingObligationsHandler(
-    PromiseTables promiseTables,
-    LedgerStorage writer)
+    IPromiseReader promiseReader,
+    ILedgerReader ledgerReader)
     : IQueryHandler<OutstandingObligationsQuery, object>
 {
     /// <inheritdoc />
@@ -16,8 +16,8 @@ internal sealed class OutstandingObligationsHandler(
         OutstandingObligationsQuery message,
         CancellationToken cancellation)
     {
-        lock (writer.Sync)
-            return Result<object>.Success(promiseTables.BrainPromises.OutstandingObligations(
+        lock (ledgerReader.Sync)
+            return Result<object>.Success(promiseReader.OutstandingObligations(
                 message.Thread,
                 message.Limit)
                 .Select(row => new

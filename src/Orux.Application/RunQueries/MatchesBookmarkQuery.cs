@@ -7,8 +7,8 @@ internal sealed record MatchesBookmarkQuery(
     : IQuery<bool>;
 
 internal sealed class MatchesBookmarkHandler(
-    ExecutionTables executionTables,
-    LedgerStorage writer,
+    IExecutionReader executionReader,
+    ILedgerReader ledgerReader,
     WorkflowCalls ledger)
     : IQueryHandler<MatchesBookmarkQuery, bool>
 {
@@ -17,14 +17,14 @@ internal sealed class MatchesBookmarkHandler(
     {
         string parent = message.Parent;
         string visit = message.Visit;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<bool>.Success(!ledger.Waiting(parent, visit)
-                ? executionTables.Invocations.ReadMatchesBookmarkParent(
+                ? executionReader.ReadMatchesBookmarkParent(
                     parent,
                     visit,
                     message.Bookmark) ==
                     null
-                : executionTables.Invocations.ReadMatchesBookmark(
+                : executionReader.ReadMatchesBookmark(
                     parent,
                     visit,
                     message.Bookmark) != null);

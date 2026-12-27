@@ -7,7 +7,7 @@ public sealed record LibraryDraftQuery(string Id)
     : IQuery<WorkflowDraft?>;
 
 internal sealed class LibraryDraftHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     IWorkflowDefinitions Definitions)
     : IQueryHandler<LibraryDraftQuery, WorkflowDraft?>
 {
@@ -15,7 +15,7 @@ internal sealed class LibraryDraftHandler(
     public Result<WorkflowDraft?> Handle(LibraryDraftQuery message, CancellationToken cancellation)
     {
         string id = message.Id;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<WorkflowDraft?>.Success(Definitions.Draft(id));
     }
 }

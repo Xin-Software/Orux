@@ -8,14 +8,14 @@ public sealed record FinishEmbeddingCommand(
     float[]? Vector)
     : ICommand<int>;
 
-internal sealed class FinishEmbeddingHandler(DocumentTables documentTables)
+internal sealed class FinishEmbeddingHandler(IDocumentStore documentStore)
     : ICommandHandler<FinishEmbeddingCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(FinishEmbeddingCommand message, CancellationToken cancellation)
     {
         EmbeddingJob job = message.Job;
-        return Result<int>.Success(documentTables.DocumentEmbeddings.UpdateFinishEmbedding(
+        return Result<int>.Success(documentStore.UpdateFinishEmbedding(
               job.Id,
               job.Revision,
               job.Hash,

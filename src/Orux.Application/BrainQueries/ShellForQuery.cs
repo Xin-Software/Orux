@@ -6,7 +6,7 @@ internal sealed record ShellForQuery(string Run)
     : IQuery<IRegisteredTool?>;
 
 internal sealed class ShellForHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     BrainProfiles Profiles,
     Catalog Catalog)
     : IQueryHandler<ShellForQuery, IRegisteredTool?>
@@ -15,7 +15,7 @@ internal sealed class ShellForHandler(
     public Result<IRegisteredTool?> Handle(ShellForQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             if (Profiles.CommandProfile(run) is not { } name)
                 return Result<IRegisteredTool?>.Success(null);

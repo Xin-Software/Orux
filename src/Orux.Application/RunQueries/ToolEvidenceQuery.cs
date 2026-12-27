@@ -10,8 +10,8 @@ internal sealed record ToolEvidenceQuery(
     : IQuery<ToolValueEvidence>;
 
 internal sealed class ToolEvidenceHandler(
-    DispatchTables dispatchTables,
-    LedgerStorage writer,
+    IDispatchReader dispatchReader,
+    ILedgerReader ledgerReader,
     LedgerExecutionRecords ledger)
     : IQueryHandler<ToolEvidenceQuery, ToolValueEvidence>
 {
@@ -20,11 +20,11 @@ internal sealed class ToolEvidenceHandler(
         ToolEvidenceQuery message,
         CancellationToken cancellation)
     {
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
         {
             ledger.Runs.Get(message.Owner, message.Run);
             return Result<ToolValueEvidence>.Success(
-                dispatchTables.LocalCalls.ToolEvidence(message.Run, message.Invocation)
+                dispatchReader.ToolEvidence(message.Run, message.Invocation)
                 .Select(r => new ToolValueEvidence(
                     message.Invocation,
                     r.EvidenceAvailability,

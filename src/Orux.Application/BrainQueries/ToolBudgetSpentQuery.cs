@@ -6,7 +6,7 @@ internal sealed record ToolBudgetSpentQuery(string Run)
     : IQuery<bool>;
 
 internal sealed class ToolBudgetSpentHandler(
-    LedgerStorage writer,
+    ILedgerReader ledgerReader,
     WorkflowCalls Calls,
     ExecutionLimits Limits)
     : IQueryHandler<ToolBudgetSpentQuery, bool>
@@ -15,7 +15,7 @@ internal sealed class ToolBudgetSpentHandler(
     public Result<bool> Handle(ToolBudgetSpentQuery message, CancellationToken cancellation)
     {
         string run = message.Run;
-        lock (writer.Sync)
+        lock (ledgerReader.Sync)
             return Result<bool>.Success(Calls.FindInitiator(
                 run) != null && Calls.TreeToolAdmissions(run) >= Limits.Tools);
     }

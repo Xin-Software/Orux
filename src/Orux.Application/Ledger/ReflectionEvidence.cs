@@ -21,13 +21,13 @@ internal sealed class ReflectionEvidence(
     internal string EvidenceRun(BrainReceipt item, string id)
     {
         if (IsDiscovery(item.EventId)
-            && writer.Discovery.DiscoveryItems.ReadEvidenceRun(item.RunId, id) is string run)
+            && writer.Discovery.ReadEvidenceRun(item.RunId, id) is string run)
             return run;
         return RetainedRun(id);
     }
 
     private string RetainedRun(string id) =>
-        writer.Conversation.FocusEpisodes.ReadRetainedRun(id) as string
+        writer.Conversation.ReadRetainedRun(id) as string
             ?? throw new ApiError(404, "unknown_experience");
 
     internal object ObservationPage(string run, string call, JsonObject request)
@@ -151,7 +151,7 @@ internal sealed class ReflectionEvidence(
     }
 
     private List<object> CallForecasts(string run, string call) =>
-        writer.Promise.BrainPromises.CallForecasts(run, call).Select(row => (object)new
+        writer.Promise.CallForecasts(run, call).Select(row => (object)new
         {
             id = row.Id,
             created = row.Created,
@@ -174,7 +174,7 @@ internal sealed class ReflectionEvidence(
             : null;
 
     private string? ArtifactText(string run, string call) =>
-        writer.Dispatch.ToolArtifacts.ArtifactText(
+        writer.Dispatch.ArtifactText(
             run,
             call,
             DateTimeOffset.UtcNow.ToUnixTimeSeconds())

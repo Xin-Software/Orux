@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <Using Include="Orux.Contracts" />
     <ProjectReference Include="../Orux.Application/Orux.Application.csproj" />
     <ProjectReference Include="../Orux.Domain/Orux.Domain.csproj" />
     <ProjectReference Include="../Orux.Contracts/Orux.Contracts.csproj" />
