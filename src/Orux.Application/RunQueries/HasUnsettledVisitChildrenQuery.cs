@@ -16,8 +16,8 @@ internal sealed class HasUnsettledVisitChildrenHandler(
         CancellationToken cancellation)
     {
         lock (ledgerReader.Sync)
-            return Result<bool>.Success(executionReader.ReadHasUnsettledChildren(
+            return Result<bool>.Success(executionReader.HasUnsettledChildren(
                 message.Parent,
-                message.Visit) != null);
+                message.Visit));
     }
 }

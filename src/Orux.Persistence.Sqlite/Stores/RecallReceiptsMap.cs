@@ -13,10 +13,12 @@ internal sealed partial class SqliteUsageStore
             """,
             new { run });
 
-    public long? ReadTraceRecall(string root) =>
-        db.Scalar<long?>("SELECT 1 FROM recall_receipts WHERE root=@root LIMIT 1", new { root });
+    public bool HasRecallReceipts(string root) =>
+        db.Scalar<long?>(
+            "SELECT 1 FROM recall_receipts WHERE root=@root LIMIT 1",
+            new { root }) != null;
 
-    public int InsertRecordRecall(
+    public void RecordRecall(
         string root,
         string? run,
         string? visit,

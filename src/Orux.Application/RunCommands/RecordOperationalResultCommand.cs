@@ -34,7 +34,7 @@ internal sealed class RecordOperationalResultHandler(
                     new OriginObservation(message.Origin),
                     JsonSerializerOptions.Web)),
             JsonSerializerOptions.Web);
-        int changed = executionStore.UpdateRecordOperationalResult(
+        int changed = executionStore.RecordOperationalResult(
                       message.Run,
                       message.Visit,
                       kind,

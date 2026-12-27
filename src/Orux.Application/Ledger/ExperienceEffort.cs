@@ -46,5 +46,5 @@ public sealed partial class EffortHistory
 
     internal bool CanCompareEffort(BrainReceipt item) =>
         (IsOperatorEvent(item.EventId) || IsDiscovery(item.EventId))
-            && writer.Brain.ReadCanCompareEffort(item.RunId, item.EventId) != null;
+            && writer.Brain.CanCompareEffort(item.RunId, item.EventId);
 }

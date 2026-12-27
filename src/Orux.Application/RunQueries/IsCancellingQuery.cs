@@ -13,7 +13,7 @@ internal sealed class IsCancellingHandler(
     {
         string run = message.Run;
         lock (ledgerReader.Sync)
-            return Result<bool>.Success(executionReader.GetStateById(run) as string ==
+            return Result<bool>.Success(executionReader.GetStateById(run) ==
                 "cancelling");
     }
 }

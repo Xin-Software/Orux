@@ -13,7 +13,7 @@ internal sealed partial class SqliteUsageStore
             """,
             new { attempt, direction });
 
-    public int InsertCaptureModelEvidence(
+    public void CaptureModelEvidence(
         string attempt,
         string direction,
         string availability,
@@ -25,7 +25,7 @@ internal sealed partial class SqliteUsageStore
             """,
             new { attempt, direction, availability, body });
 
-    public int UpdateExpireEvidence(string run) =>
+    public void ExpireEvidence(string run) =>
         db.Execute(
             """
             UPDATE model_evidence SET availability='expired',parts=NULL WHERE attempt IN

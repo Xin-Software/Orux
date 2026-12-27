@@ -3,8 +3,8 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("RelationshipReviews")]
 internal sealed partial class SqliteRelationshipStore
 {
-    public object? ReadLatestReview(long newer, long older) =>
-        db.Scalar(
+    public long ReadLatestReview(long newer, long older) =>
+        db.Scalar<long>(
             """
             SELECT coalesce(max(revision),0) FROM relationship_reviews
             WHERE newer=@newer AND older=@older
@@ -37,7 +37,7 @@ internal sealed partial class SqliteRelationshipStore
             """,
             new { item, newer, older });
 
-    public int UpdateSaveAssessment(
+    public void SaveAssessment(
         string item,
         long a,
         long b,

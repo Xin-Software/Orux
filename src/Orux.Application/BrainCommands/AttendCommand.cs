@@ -29,12 +29,12 @@ internal sealed class AttendHandler(
                 item,
                 message.ContextId ?? throw new ApiError(422, "context_required"),
                 message.Objective);
-        if (conversationStore.UpdateAttend(
+        if (!conversationStore.SelectFocus(
                 message.Retain ? item.RunId : null,
-                item.EventId) == 0)
+                item.EventId))
             throw new ApiError(409, "context_changed");
         if (!message.Retain && IsOperatorEvent(item.EventId))
-            conversationStore.InsertAttend(item.EventId);
+            conversationStore.ExcludeDialogue(item.EventId);
         return Result<object?>.Success(
             attentionReader.Read(new AttentionQuery(item, message.Limit)));
     }

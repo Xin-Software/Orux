@@ -24,7 +24,7 @@ internal sealed class OpportunitiesHandler(
             discoveryStore.OpportunitiesOpportunityCues()
                 .Select(r => new OpportunityCue(r.Origin, r.Reason, r.Reply, r.Focus)).ToList();
         foreach (OpportunityCue cue in cues)
-            discoveryStore.UpdateOpportunities(item.RunId, cue.Origin);
+            discoveryStore.MarkPresented(item.RunId, cue.Origin);
         return Result<object?>.Success(new
         {
             intake = "agent",

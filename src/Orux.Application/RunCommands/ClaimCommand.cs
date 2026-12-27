@@ -20,7 +20,7 @@ internal sealed class ClaimHandler(
     public Result<(Run, string)?> Handle(ClaimCommand message, CancellationToken cancellation)
     {
         ledger.ExpireExecutions();
-        bool allowStart = usageStore.ReadClaim() == null
+        bool allowStart = !usageStore.HasOperatingHolds()
             || accounting.OpenForNewWork();
         if (reader.Next(message.Foreground, message.Discovery, allowStart) is not { } next
             || !Budget.ReleaseExecution(next.Run))
@@ -31,12 +31,12 @@ internal sealed class ClaimHandler(
             || next.Run.State == "resuming"
             && (
                 Catalog.DesignFor(next.Run.WorkflowVersion) != null
-                || executionStore.ReadClaim(next.Run.RunId) != null))
+                || executionStore.HasUnconsumedCalls(next.Run.RunId)))
         {
             ledger.Change(next.Run.RunId, "running");
             next.Run = next.Run with { State = "running" };
         }
-        executionStore.InsertClaim(next.Run.RunId);
+        executionStore.ClaimDispatch(next.Run.RunId);
         return Result<(Run, string)?>.Success(next);
     }
 }

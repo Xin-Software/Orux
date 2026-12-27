@@ -21,9 +21,9 @@ internal sealed class ExpireEvidenceHandler(
         if (execution.State is not ("completed" or "failed" or "cancelled")
             || ledger.Runs.Ambiguous(run))
             throw new ApiError(409, "execution_evidence_protected");
-        executionStore.UpdateExpireEvidence(run);
-        dispatchStore.UpdateExpireEvidence(run);
-        usageStore.UpdateExpireEvidence(run);
+        executionStore.ExpireEvidence(run);
+        dispatchStore.ExpireEvidence(run);
+        usageStore.ExpireEvidence(run);
         writer.Changed(run);
         return Result<int>.Success(0);
     }

@@ -13,7 +13,7 @@ internal sealed class DelegatedResultHandler(
     {
         string run = message.Run;
         lock (ledgerReader.Sync)
-            return Result<string>.Success(dispatchReader.GetValueByRun(run) as string
+            return Result<string>.Success(dispatchReader.GetValueByRun(run)
                 ?? throw new InvalidOperationException("missing_external_result"));
     }
 }

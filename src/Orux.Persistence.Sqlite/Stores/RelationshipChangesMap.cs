@@ -3,8 +3,8 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("RelationshipChanges")]
 internal sealed partial class SqliteRelationshipStore
 {
-    public object? CountItem(string item) =>
-        db.Scalar("SELECT count(*) FROM relationship_changes WHERE item=@item", new { item });
+    public long CountItem(string item) =>
+        db.Scalar<long>("SELECT count(*) FROM relationship_changes WHERE item=@item", new { item });
 
     private int RecordLinkChange(
         string item,

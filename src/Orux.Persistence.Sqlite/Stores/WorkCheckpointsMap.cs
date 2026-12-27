@@ -21,7 +21,7 @@ internal sealed partial class SqliteConversationStore
             """,
             new { conversationId, route });
 
-    public int InsertSaveCheckpoint(string eventId) =>
+    public void SaveCheckpoint(string eventId) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO work_checkpoints(seq, thread, route, body) SELECT d.seq,

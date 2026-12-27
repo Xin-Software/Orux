@@ -18,13 +18,13 @@ internal sealed class ReleasePromiseHandler(
     public Result<object> Handle(ReleasePromiseCommand message, CancellationToken cancellation)
     {
         string id = message.Id;
-        if (promiseStore.UpdateReleasePromise(
+        if (!promiseStore.Release(
                 Now(),
                 id,
                 ReviewPrefix + id,
-                ReconsiderPrefix + id) == 0)
+                ReconsiderPrefix + id))
             throw new ApiError(409, "promise_conflict");
-        brainStore.UpdateReleasePromise(ReviewPrefix + id, ReconsiderPrefix + id);
+        brainStore.CancelReviews(ReviewPrefix + id, ReconsiderPrefix + id);
         return Result<object>.Success(
             promisesReader.Read(new PromisesQuery(id, Offset: 0, Limit: 100)).Single());
     }

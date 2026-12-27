@@ -3,8 +3,8 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("ReferenceReads")]
 internal sealed partial class SqliteDocumentStore
 {
-    public object? CountRun(string run) =>
-        db.Scalar("SELECT count(*) FROM reference_reads WHERE run=@run", new { run });
+    public long CountRun(string run) =>
+        db.Scalar<long>("SELECT count(*) FROM reference_reads WHERE run=@run", new { run });
 
     public List<CitationProjection> ReadCitation(string root, string reference) =>
         db.Query<CitationProjection>(
@@ -19,7 +19,7 @@ internal sealed partial class SqliteDocumentStore
             """,
             new { root, reference });
 
-    public int InsertRegisterRead(
+    public void RegisterRead(
         string run,
         string root,
         string sourceId,
@@ -32,6 +32,6 @@ internal sealed partial class SqliteDocumentStore
             """,
             new { run, root, sourceId, revision, retrieved });
 
-    public int UpdateResearch(string run) =>
+    public void ReleaseReads(string run) =>
         db.Execute("UPDATE reference_reads SET released=1 WHERE run=@run", new { run });
 }

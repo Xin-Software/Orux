@@ -21,7 +21,7 @@ internal sealed class DiscoverySignalsHandler(
             Relevance = r.Relevance,
         }).ToList();
         foreach (var s in signals)
-            discoveryStore.InsertDiscoverySignals(item.RunId, s.Item);
+            discoveryStore.RecordSignals(item.RunId, s.Item);
         return Result<object>.Success(signals.Select(
             s => new
             {

@@ -28,7 +28,7 @@ internal sealed class EndLocalCallHandler(
             evidencePolicy.Capture,
             Catalog.Secrets,
             original);
-        dispatchStore.UpdateEndLocalCall(
+        dispatchStore.EndLocalCall(
             message.Run,
             message.Call,
             message.Completed,

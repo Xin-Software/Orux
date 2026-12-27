@@ -31,8 +31,8 @@ internal sealed class ConsolidateHandler(
             throw new ApiError(422, "invalid_evidence");
         ledger.RequireNewEvidence(topic, events);
         string id = LearningPrefix + Guid.NewGuid().ToString("N");
-        brainStore.InsertConsolidate(id, topic, Now());
-        conversationStore.InsertConsolidate(id, topic, events);
+        brainStore.QueueConsolidation(id, topic, Now());
+        conversationStore.RecordBelief(id, topic, events);
         writer.AfterCommit(Runs.Wake);
         return Result<object>.Success(beliefsReader.Read(new BeliefsQuery(topic, 0))[0]);
     }

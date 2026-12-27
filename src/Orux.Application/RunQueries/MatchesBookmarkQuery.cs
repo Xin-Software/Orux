@@ -19,14 +19,13 @@ internal sealed class MatchesBookmarkHandler(
         string visit = message.Visit;
         lock (ledgerReader.Sync)
             return Result<bool>.Success(!ledger.Waiting(parent, visit)
-                ? executionReader.ReadMatchesBookmarkParent(
+                ? !executionReader.HasParentBookmark(
                     parent,
                     visit,
-                    message.Bookmark) ==
-                    null
-                : executionReader.ReadMatchesBookmark(
+                    message.Bookmark)
+                : executionReader.MatchesBookmark(
                     parent,
                     visit,
-                    message.Bookmark) != null);
+                    message.Bookmark));
     }
 }

@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("CheckoutRequests")]
 internal sealed partial class SqliteSessionStore
 {
-    public List<string> Acquire(string root) =>
+    private List<string> Acquire(string root) =>
         db.Query<string>("SELECT resource FROM checkout_requests WHERE root=@root", new { root });
 
     public CheckoutStatus? Status(string root)
@@ -37,19 +37,19 @@ internal sealed partial class SqliteSessionStore
         public bool Modified { get; init; }
     }
 
-    public int DeleteReleaseChild(string key, string root) =>
+    private void DeleteReleaseChild(string key, string root) =>
         db.Execute(
             "DELETE FROM checkout_requests WHERE resource=@key AND root=@root",
             new { key, root });
 
-    public int InsertRequestCheckoutRequests(string root, string resource) =>
+    private void InsertRequestCheckoutRequests(string root, string resource) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO checkout_requests(root,resource) VALUES(@root,@resource)
             """,
             new { root, resource });
 
-    public int UpdateAcquireCheckoutRequests(string root) =>
+    private void UpdateAcquireCheckoutRequests(string root) =>
         db.Execute(
             """
             UPDATE checkout_requests AS q SET seen=c.generation, modified=q.modified OR

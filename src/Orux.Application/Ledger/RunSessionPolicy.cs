@@ -40,10 +40,10 @@ internal sealed class RunSessionPolicy(
             CheckWithoutEnvironment(input.Version);
             return;
         }
-        if (tables.HasSessionChildSessions(input.SessionId) != null)
+        if (tables.IsChildSession(input.SessionId))
             throw new ApiError(409, "delegated_session_requires_parent");
         if (input.BrainEvent == null
-            && tables.HasSession(input.SessionId) != null)
+            && tables.HasSession(input.SessionId))
             throw new ApiError(403, "protected_brain_session");
         RunSession session = Sessions.Session(owner, input.SessionId);
         if (session.EnvironmentId is { } environment)

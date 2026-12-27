@@ -20,11 +20,10 @@ internal sealed class OperationUncertainHandler(
         {
             if (ledger.PendingDelegation(run))
                 return Result<bool>.Success(true);
-            return Result<bool>.Success(dispatchReader.HasUncertainIntent(run)
-                    != null ||
-                dispatchReader.HasUncertainCall(run, visit) != null ||
-                usageReader.ReadOperationUncertain(run, visit) != null ||
-                executionReader.ReadHasUnsettledChildren(run, visit) != null);
+            return Result<bool>.Success(dispatchReader.HasUncertainIntent(run) ||
+                dispatchReader.HasUncertainCall(run, visit) ||
+                usageReader.IsOperationUncertain(run, visit) ||
+                executionReader.HasUnsettledChildren(run, visit));
         }
     }
 }

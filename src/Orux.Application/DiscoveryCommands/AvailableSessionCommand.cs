@@ -18,7 +18,7 @@ internal sealed class AvailableSessionHandler(
         BrainRevision current = message.Current;
         BrainRevision next =
             ledger.Configuration.PinBrain(current.Workflow, current.Version, "none");
-        discoveryStore.UpdateAvailableSession(
+        discoveryStore.PinRevision(
             JsonSerializer.Serialize(next));
         return Result<BrainRevision>.Success(next);
     }

@@ -28,13 +28,13 @@ internal sealed class ConsumeToolApprovalHandler(
         string id = ToolInvocationScope.ApprovalId ?? block.Value.Visit;
         (string _, string? digest) = ledger.ToolProposal(run, id, message.Tool, message.Arguments);
         if (!ledger.OperationAdmitted(
-            run) || dispatchStore.UpdateConsumeToolApproval(
+            run) || !dispatchStore.ConsumeApproval(
                             message.Call,
                             digest,
                             id,
                             run,
                             Now(),
-                            block.Value.Visit) != 1)
+                            block.Value.Visit))
             throw new InvalidOperationException("tool_approval_required");
         writer.Changed(run);
         return Result<int>.Success(0);

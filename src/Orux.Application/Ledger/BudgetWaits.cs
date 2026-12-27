@@ -10,7 +10,7 @@ public sealed partial class LedgerToolOperations
     internal bool AwaitAllowance(BrainReceipt pending, Run run)
     {
         if (Runs.Ambiguous(run.RunId)
-            || writer.Execution.ReadAwaitAllowance(run.RunId) == null)
+            || !writer.Execution.HasExhaustedBudget(run.RunId))
             return false;
         long reset = Budget.WeeklyReset();
         return writer.Commands.Send<AwaitAllowanceCommand, bool>(

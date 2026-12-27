@@ -33,7 +33,7 @@ internal sealed class BrainConfiguration(
 
     internal BrainRevision LastWorking(BrainConfig config)
     {
-        if (writer.Brain.ReadLastWorking(config.Active.SessionId) != null)
+        if (writer.Brain.HasHandledEvent(config.Active.SessionId))
             return config.Active;
         return config.Previous ?? config.Default;
     }

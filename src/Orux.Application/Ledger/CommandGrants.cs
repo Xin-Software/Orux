@@ -13,7 +13,7 @@ public sealed partial class LedgerToolOperations
         if (CommandParent(command.WorkflowVersion, command.EnvironmentId, environment.Revision)
             != null)
             throw new ApiError(409, "command_grant_exists");
-        writer.Grant.InsertBindCommand(
+        writer.Grant.BindCommand(
             id,
             command.WorkflowVersion,
             command.EnvironmentId,
@@ -25,8 +25,7 @@ public sealed partial class LedgerToolOperations
             version,
             environment,
             revision,
-            DateTimeOffset.UtcNow.ToUnixTimeSeconds())
-            .SingleOrDefault();
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 
     CommandCredential? ICommandCredentials.Issue(string run, EnvironmentAccess access)
     {

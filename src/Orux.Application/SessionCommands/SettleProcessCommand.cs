@@ -19,10 +19,10 @@ internal sealed class SettleProcessHandler(IDispatchStore dispatchStore)
     {
         EnvironmentAccess access = message.Access;
         if (
-            dispatchStore.ReadSettleProcess(message.Run, message.Call) == null
+            !dispatchStore.HasUnsettledCall(message.Run, message.Call)
         )
             throw new InvalidOperationException("invalid_process_receipt");
-        return Result<int>.Success(dispatchStore.InsertSettleProcess(
+        return Result<int>.Success(dispatchStore.SettleProcess(
                    message.Call,
                    access.Environment,
                    access.Workspace,

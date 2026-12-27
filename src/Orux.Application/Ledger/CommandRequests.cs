@@ -17,8 +17,7 @@ public sealed partial class LedgerToolOperations
             BrainConfig config = writer.Brain.RequireBrain();
             (string run, string call) = caller;
             if (!config.Enabled || !OperationAdmitted(run) || Profiles.CommandProfile(run) == null
-                || writer.Dispatch.ReadRequest(run, call, config.Active.SessionId)
-                    == null)
+                || !writer.Dispatch.HasShellIntent(run, call, config.Active.SessionId))
                 throw Denied();
             DemandResource(run, "tool", BuiltInTools.Shell);
             // Materialize shell results under the live call guard.

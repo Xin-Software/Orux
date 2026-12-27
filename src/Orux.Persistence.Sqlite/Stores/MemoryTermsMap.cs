@@ -33,10 +33,10 @@ internal sealed partial class SqliteDocumentStore
             """,
             new { terms, phrase, profile, procedureMemory, run });
 
-    public long? ReadReminders() =>
-        db.Scalar<long?>("SELECT 1 FROM memory_terms LIMIT 1");
+    public bool HasMemoryTerms() =>
+        db.Scalar<long?>("SELECT 1 FROM memory_terms LIMIT 1") != null;
 
-    public int IndexTerm(string word, string phrase, string documentId) =>
+    public void IndexTerm(string word, string phrase, string documentId) =>
         db.Execute(
             """
             INSERT INTO memory_terms(word, phrase, id) VALUES(@word,@phrase,@documentId)

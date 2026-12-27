@@ -10,10 +10,12 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run });
 
-    public object? ReadAnnotate(string run) =>
-        db.Scalar("SELECT COALESCE(MAX(seq),0)+1 FROM annotations WHERE run=@run", new { run });
+    public long NextAnnotationSequence(string run) =>
+        db.Scalar<long>(
+            "SELECT COALESCE(MAX(seq),0)+1 FROM annotations WHERE run=@run",
+            new { run });
 
-    public int InsertAnnotate(string run, long seq, string actor, string note) =>
+    public void Annotate(string run, long seq, string actor, string note) =>
         db.Execute(
             """
             INSERT INTO annotations(run, seq, actor, note) VALUES(@run,@seq,@actor,@note)

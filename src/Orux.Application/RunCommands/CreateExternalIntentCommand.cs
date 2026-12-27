@@ -18,11 +18,11 @@ internal sealed class CreateExternalIntentHandler(
         CancellationToken cancellation)
     {
         string key = Guid.NewGuid().ToString("N");
-        if (dispatchStore.InsertCreateExternalIntent(
+        if (!dispatchStore.TryCreateIntent(
             message.Run,
             key,
             message.Revision,
-            Now()) != 1)
+            Now()))
             throw new InvalidOperationException("ambiguous_external_create");
 
         writer.Changed(message.Run);

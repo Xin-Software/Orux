@@ -14,6 +14,6 @@ internal sealed class HasUnsettledChildrenHandler(
         string parent = message.Parent;
         lock (ledgerReader.Sync)
             return Result<bool>.Success(
-                executionReader.ReadHasUnsettledChildrenAncestor(parent) != null);
+                executionReader.HasUnsettledDescendants(parent));
     }
 }

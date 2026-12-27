@@ -107,7 +107,7 @@ public sealed partial class ConversationAttention
             PinFollowup(eventId, thread, key);
             return;
         }
-        writer.Conversation.InsertPinFocus(eventId, thread, Excerpt(message, 128));
+        writer.Conversation.PinFocus(eventId, thread, Excerpt(message, 128));
     }
 
     internal bool PinSelection(BrainReceipt item, string id, string? objective)
@@ -138,7 +138,7 @@ public sealed partial class ConversationAttention
         (string id, string objective) = writer.Queries.Get<
             RouteFocusQuery,
             (string Id, string Objective)>(new RouteFocusQuery(item)).Value;
-        string cue = limit == 0 ? "" : writer.Conversation.ReadAttentionWorkingMemory(id) as string
+        string cue = limit == 0 ? "" : writer.Conversation.ReadAttentionWorkingMemory(id)
             ?? "";
         IEnumerable<Episode> history =
             writer.Conversation.ReadAttentionFocusEpisodes(id, limit)
@@ -163,7 +163,7 @@ public sealed partial class ConversationAttention
             RouteFocusQuery,
             (string Id, string Objective)>(new RouteFocusQuery(item)).Value;
         // Allocate in settlement order. Arrival order can differ after a deferral.
-        writer.Conversation.InsertRecordEpisode(
+        writer.Conversation.RecordEpisode(
             item.EventId,
             id,
             reply,
@@ -180,7 +180,7 @@ public sealed partial class ConversationAttention
         {
             if (!emergency)
                 throw new ApiError(409, "attention_capacity");
-            string? victim = writer.Conversation.ReadFitAttention(current) as string;
+            string? victim = writer.Conversation.ReadFitAttention(current);
             if (victim == null)
             {
                 if (current == null || !ReduceFocus(current, false))
@@ -193,7 +193,7 @@ public sealed partial class ConversationAttention
 
     internal bool ReduceFocus(string id, bool allowRetirement)
     {
-        string? level = writer.Conversation.GetLevelById(id) as string;
+        string? level = writer.Conversation.GetLevelById(id);
         string? next = level switch
         {
             "detailed" => "reduced",
@@ -203,18 +203,18 @@ public sealed partial class ConversationAttention
         };
         if (next == null)
             return false;
-        writer.Conversation.UpdateReduceFocus(id, next);
+        writer.Conversation.ReduceFocus(id, next);
         StoreRepresentation(id, next, EmergencyCue(id, next));
         return true;
     }
 
     private void StoreRepresentation(string id, string level, string summary)
     {
-        writer.Conversation.UpdateSummary(id, level, summary);
+        writer.Conversation.SaveSummary(id, level, summary);
         Discovery.OfferReduction(id);
         Journal.CapacityChanged();
         if (level == "retired")
-            writer.Conversation.UpdateEpisode(id);
+            writer.Conversation.ArchiveFocus(id);
     }
 
     // A bounded preview preserves navigation under hard limits without marking evidence read.

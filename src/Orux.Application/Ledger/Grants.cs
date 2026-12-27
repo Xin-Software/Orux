@@ -10,20 +10,19 @@ public sealed partial class GrantAuthority
     {
         if (caller != null)
             ActiveGrant(caller);
-        return writer.Grant.ManageGrant(caller, target)
-            .SingleOrDefault()
+        return writer.Grant.FindVisible(caller, target)
                 ?? throw new ApiError(404, "unknown_grant");
     }
 
     internal Grant ActiveGrant(string id) => writer.Grant.RequireActive(id);
 
     internal void Audit(string? caller, string operation, string? target) =>
-        writer.Grant.InsertAudit(Now(), caller, operation, target);
+        writer.Grant.Audit(Now(), caller, operation, target);
 
     internal void RequireScope(string id, string operation, string? resource)
     {
         Grant grant = ActiveGrant(id);
-        if (operation != "initialize" && !grant.Scopes.Contains(new(operation, resource!)))
+        if (operation != "initialize" && !Authority(grant).Allows(operation, resource!))
             throw new ApiError(403, "forbidden");
     }
 
@@ -68,14 +67,14 @@ public sealed partial class GrantAuthority
     }
 
     internal bool RunGrantCurrent(string run) => writer.Queries.Get<GrantCurrentQuery, bool>(
-        new GrantCurrentQuery(writer.Grant.ReadRunGrantCurrent(run) as string)).Value;
+        new GrantCurrentQuery(writer.Grant.GrantForRun(run))).Value;
 
     internal void BindGrant(Submission input, string run)
     {
         Grant grant = ActiveGrant(input.GrantId!);
         if (input.BrainEvent == null)
         {
-            if (input.SessionId != null || !grant.Scopes.Contains(new("run/submit", input.Version)))
+            if (input.SessionId != null || !Authority(grant).Allows("run/submit", input.Version))
                 throw new ApiError(403, "forbidden");
             if (Catalog.DesignFor(input.Version) is not { Callable.Grants.Length: 0 } graph
                 || graph.Id != input.Workflow
@@ -83,13 +82,13 @@ public sealed partial class GrantAuthority
                 throw new ApiError(403, "forbidden");
             ChargeGrant(grant);
         }
-        writer.Grant.InsertBindGrant(run, grant.Id);
+        writer.Grant.BindRun(run, grant.Id);
     }
 
     private void ChargeGrant(Grant grant)
     {
-        int charged = writer.Grant.UpdateChargeGrant(grant.Id);
-        if (charged != grant.Depth)
+        AccessGrant authority = Authority(grant);
+        if (!authority.CanCharge || !writer.Grant.TryChargeLineage(authority))
             throw new ApiError(429, "grant_exhausted");
     }
 
@@ -114,7 +113,7 @@ public sealed partial class GrantAuthority
         return token;
     }
 
-    private static AccessGrant Authority(Grant grant) => new(
+    internal static AccessGrant Authority(Grant grant) => new(
         grant.Id,
         grant.ExpiresAt,
         grant.CanIssue,

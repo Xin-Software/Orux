@@ -17,7 +17,7 @@ internal sealed class BeginVisitHandler(
     /// <inheritdoc />
     public Result<int> Handle(BeginVisitCommand message, CancellationToken cancellation)
     {
-        executionStore.InsertBeginVisit(
+        executionStore.BeginVisit(
             message.Run,
             message.Visit,
             message.Row.Id,

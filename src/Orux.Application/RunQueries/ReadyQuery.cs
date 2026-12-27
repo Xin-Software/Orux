@@ -14,6 +14,6 @@ internal sealed class ReadyHandler(
     {
         lock (ledgerReader.Sync)
             return Result<bool>.Success(ledger.Waiting(message.Parent, message.Visit)
-                && executionReader.Ready(message.Parent, message.Visit) == null);
+                && !executionReader.Ready(message.Parent, message.Visit));
     }
 }

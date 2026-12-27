@@ -22,7 +22,7 @@ internal sealed class PublishedProcedureHandler(
         {
             if (!ledger.ProcedureCommitted(message.Run))
                 return Result<bool>.Success(false);
-            if (workflowReader.GetFingerprintByRun(message.Run) as string
+            if (workflowReader.GetFingerprintByRun(message.Run)
                 != Fingerprint(message.Proposal))
                 throw new ApiError(409, "decision_conflict");
             return Result<bool>.Success(true);

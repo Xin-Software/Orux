@@ -3,12 +3,12 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("BrainInstall")]
 internal sealed partial class SqliteBrainStore
 {
-    public object? ReadReserveBrainSetup() =>
-        db.Scalar("SELECT id FROM brain_install");
+    public string? ReadReserveBrainSetup() =>
+        db.Scalar<string>("SELECT id FROM brain_install");
 
-    public int DeleteConfigureBrain() =>
+    public void FinishSetup() =>
         db.Execute("DELETE FROM brain_install");
 
-    public int InsertReserveBrainSetup() =>
+    public void ReserveSetup() =>
         db.Execute("INSERT OR IGNORE INTO brain_install(id) VALUES(1)");
 }

@@ -84,7 +84,7 @@ public sealed partial class DiscoveryCycle
             writer.Brain.DiscoveryProgress(item)
                 .Select(r => new { id = r.Id, revision = r.Revision }).ToList(),
         relationships = writer.Relationship.CountItem(item),
-        signal = writer.Discovery.HasItem(item) != null,
+        signal = writer.Discovery.HasItem(item),
         followup = writer.Discovery.GetIdByParent(item),
     };
 
@@ -136,7 +136,7 @@ public sealed partial class DiscoveryCycle
     // One branch per parent. A tangent cannot restart its own topic or extend its lifetime.
     internal void CheckTangent(string origin, string parent, string text)
     {
-        if (writer.Discovery.ReadCheckTangent(origin, parent, text) != null)
+        if (writer.Discovery.HasDuplicateTopic(origin, parent, text))
             throw new ApiError(409, "interest_cycle");
     }
 

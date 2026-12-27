@@ -7,7 +7,7 @@ internal static class GrantEdits
     internal static Grant RequireActive(this IGrantStore store, string id)
     {
         Grant? grant =
-            store.ActiveGrant(id).SingleOrDefault();
+            store.Load(id);
         return grant is { Active: true } ? grant : throw new ApiError(401, "unauthorized");
     }
 }

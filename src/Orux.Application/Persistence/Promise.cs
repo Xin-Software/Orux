@@ -11,9 +11,9 @@ public interface IPromiseReader
     /// <summary>Returns call forecasts for brain promises.</summary>
     List<CallForecastsProjection> CallForecasts(string run, string call);
     /// <summary>Gets evaluation by identifier.</summary>
-    object? GetEvaluationById(string id);
+    string? GetEvaluationById(string id);
     /// <summary>Gets observation by identifier.</summary>
-    object? GetObservationById(string id);
+    string? GetObservationById(string id);
     /// <summary>Returns outstanding obligations for brain promises.</summary>
     List<OutstandingObligationsProjection> OutstandingObligations(
         string? thread,
@@ -28,58 +28,50 @@ public interface IPromiseReader
     /// <summary>Returns queue reviews for brain promises.</summary>
     List<QueueReviewsProjection> QueueReviews(string now, string reviewPrefix);
     /// <summary>Reads brain promises data for offer review.</summary>
-    object? ReadOfferReview(string id);
+    string? ReadOfferReview(string id);
     /// <summary>Reads brain promises data for resource pressure.</summary>
-    object? ReadResourcePressure();
+    string? ReadResourcePressure();
     /// <summary>Reads brain promises data for resource pressure count.</summary>
     long ReadResourcePressureCount();
     /// <summary>Reads brain promises data for stimulus kind.</summary>
-    object? ReadStimulusKind(string id);
+    string? ReadStimulusKind(string id);
     /// <summary>Returns related predictions for brain promises.</summary>
     List<RelatedPredictionsProjection> RelatedPredictions(string eventId);
     /// <summary>Returns responsibilities for brain promises.</summary>
     List<string> Responsibilities(string id);
     /// <summary>Gets digest by identifier.</summary>
-    object? GetDigestById(string id);
+    string? GetDigestById(string id);
 }
 
 /// <summary>Persists promise changes in the command transaction.</summary>
 public interface IPromiseStore : IPromiseReader
 {
-    /// <summary>Updates brain promises data for confirm delivery.</summary>
-    int UpdateConfirmDelivery(
-        string eventId,
-        string closed,
-        string id,
-        string conversationId,
-        string state);
-    /// <summary>Updates brain promises data for evaluate prediction.</summary>
-    int UpdateEvaluatePrediction(string outcome, string evaluated, string id);
-    /// <summary>Updates brain promises data for queue review.</summary>
-    int UpdateQueueReview(string itemId);
-    /// <summary>Updates brain promises data for queue review observation.</summary>
-    int UpdateQueueReviewObservation(
-        string observation,
-        string now,
-        string itemId);
-    /// <summary>Updates brain promises data for release promise.</summary>
-    int UpdateReleasePromise(
+    /// <summary>Loads the current state without the full proposal or evidence.</summary>
+    CommitmentStatus? LoadStatus(string id);
+    /// <summary>Records a delivery only if the original state still matches.</summary>
+    bool Save(CommitmentDelivery delivery, string closed);
+    /// <summary>Records the prediction outcome once.</summary>
+    bool Evaluate(CommitmentStatus status, string outcome, string evaluated);
+    /// <summary>Captures any observation and reports whether the review is new.</summary>
+    bool QueueReview(string id, string? observation, string now);
+    /// <summary>Release.</summary>
+    bool Release(
         string now,
         string id,
         string reviewEvent,
         string reconsiderEvent);
-    /// <summary>Inserts forecast links data for forecast.</summary>
-    int InsertForecast(string id, string? call);
-    /// <summary>Updates forecast links data for bind forecast.</summary>
-    int UpdateBindForecast(string run, string? key, string? child, string? call);
-    /// <summary>Updates forecast links data for observe effect.</summary>
-    int UpdateObserveEffect(string id, string call, string run, long code);
-    /// <summary>Updates forecast links data for select forecast call.</summary>
-    int UpdateSelectForecastCall(string run, string call);
-    /// <summary>Inserts forecast intentions data for record intention.</summary>
-    int InsertRecordIntention(string id, string digest);
-    /// <summary>Requests the update begin operation.</summary>
-    int UpdateBeginCommand(string call, string digest);
+    /// <summary>Record forecast.</summary>
+    void RecordForecast(string id, string? call);
+    /// <summary>Attach forecast.</summary>
+    int AttachForecast(string run, string? key, string? child, string? call);
+    /// <summary>Observe effect.</summary>
+    bool ObserveEffect(string id, string call, string run, long code);
+    /// <summary>Select forecast call.</summary>
+    void SelectForecastCall(string run, string call);
+    /// <summary>Record intention.</summary>
+    void RecordIntention(string id, string digest);
+    /// <summary>Match command.</summary>
+    void MatchCommand(string call, string digest);
 
     /// <summary>Finds the original proposal and event for an existing promise.</summary>
     Commitment? Load(string id);

@@ -32,7 +32,7 @@ internal sealed class ToolInvocationsHandler(
                     422,
                     "invalid_record_page");
             string? start = after ==
-                null ? null : dispatchReader.ReadToolInvocations(run, after) as string
+                null ? null : dispatchReader.ReadToolInvocations(run, after)
                 ?? throw new ApiError(422, "invalid_record_cursor");
             List<ToolInvocationRecord> rows = dispatchReader.ToolInvocations(
                                 run,

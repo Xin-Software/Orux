@@ -6,13 +6,13 @@ public interface ILedgerReader
     /// <summary>Gets the shared lock for a projection spanning several reads.</summary>
     object Sync { get; }
     /// <summary>Gets the allocated page count.</summary>
-    object? PageCount { get; }
+    long PageCount { get; }
     /// <summary>Gets the reusable page count.</summary>
-    object? FreePages { get; }
+    long FreePages { get; }
     /// <summary>Gets the page size in bytes.</summary>
-    object? PageSize { get; }
+    long PageSize { get; }
     /// <summary>Gets the page limit.</summary>
-    object? MaxPages { get; }
+    long MaxPages { get; }
     /// <summary>Finds the root of a shared budget.</summary>
     string BudgetRoot(string run);
 }

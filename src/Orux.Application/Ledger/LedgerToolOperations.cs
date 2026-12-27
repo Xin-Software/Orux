@@ -19,7 +19,7 @@ public sealed partial class LedgerToolOperations :
     private readonly ExecutionLimits Limits;
     private readonly Func<LedgerRunLifecycle> getRuns;
     private readonly LedgerSessions Sessions;
-    private readonly SessionCheckouts checkouts;
+    private readonly ISessionStateStore checkouts;
     private readonly Func<PromiseLedger> getCommitments;
     private readonly Func<DelegatedTasks> getDelegatedTasks;
 
@@ -35,7 +35,7 @@ public sealed partial class LedgerToolOperations :
         ExecutionLimits Limits,
         Func<LedgerRunLifecycle> getRuns,
         LedgerSessions Sessions,
-        SessionCheckouts checkouts,
+        ISessionStateStore checkouts,
         Func<PromiseLedger> getCommitments,
         Func<DelegatedTasks> getDelegatedTasks)
     {

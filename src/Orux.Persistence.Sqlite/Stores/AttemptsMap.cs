@@ -98,35 +98,35 @@ internal sealed partial class SqliteUsageStore
             """,
             new { run, cursor, pageLimit });
 
-    public long? ReadCheckUnsettledAttempts(string root) =>
+    public bool HasUnsettledAttempts(string root) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM attempts WHERE state='uncertain' AND (run=@root OR run IN (SELECT
                 child FROM run_lineage WHERE ancestor=@root))
             """,
-            new { root });
+            new { root }) != null;
 
-    public object? ReadExecutionPressure(string run) =>
-        db.Scalar(
+    public string? ReadExecutionPressure(string run) =>
+        db.Scalar<string>(
             """
             SELECT finish FROM attempts WHERE run=@run ORDER BY rowid DESC LIMIT 1
             """,
             new { run });
 
-    public long? ReadModelEvidence(string run, string attempt) =>
+    public bool HasModelEvidence(string run, string attempt) =>
         db.Scalar<long?>(
-            "SELECT 1 FROM attempts WHERE run=@run AND id=@attempt", new { run, attempt });
+            "SELECT 1 FROM attempts WHERE run=@run AND id=@attempt", new { run, attempt }) != null;
 
-    public long? ReadOperationUncertain(string run, string visit) =>
+    public bool IsOperationUncertain(string run, string visit) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM attempts a WHERE a.run=@run AND (a.visit=@visit OR a.visit IS NULL)
                 AND a.state<>'settled'
             """,
-            new { run, visit });
+            new { run, visit }) != null;
 
-    public object? ReadRecentDiscoveryRequests(string started) =>
-        db.Scalar(
+    public long ReadRecentDiscoveryRequests(string started) =>
+        db.Scalar<long>(
             """
             SELECT count(*) FROM attempts a
             LEFT JOIN invocations i ON i.child=a.run
@@ -135,11 +135,13 @@ internal sealed partial class SqliteUsageStore
             """,
             new { started });
 
-    public object? ReadRecordCursor(string run, string after) =>
-        db.Scalar("SELECT rowid FROM attempts WHERE run=@run AND id=@after", new { run, after });
+    public long? FindCursor(string run, string after) =>
+        db.Scalar<long?>(
+            "SELECT rowid FROM attempts WHERE run=@run AND id=@after",
+            new { run, after });
 
-    public object? ReadRecordProposals(string attempt) =>
-        db.Scalar(
+    public string? ReadRecordProposals(string attempt) =>
+        db.Scalar<string>(
             """
             SELECT r.version FROM attempts a JOIN runs r ON r.id=a.run WHERE a.id=@attempt
             """,
@@ -191,7 +193,7 @@ internal sealed partial class SqliteUsageStore
                 r.ReportedCachedInput,
                 r.ReportedReasoning)).Single();
 
-    public int ReserveAttempt(
+    public void ReserveAttempt(
         string id,
         string run,
         int inputCap,
@@ -257,7 +259,7 @@ internal sealed partial class SqliteUsageStore
             """,
             new { run, attempt, input, output });
 
-    public int RecordPromptChange(
+    public void RecordPromptChange(
         string attempt,
         string previous,
         string section,
@@ -267,10 +269,10 @@ internal sealed partial class SqliteUsageStore
             "WHERE id=@attempt",
             new { attempt, previous, section, bytes });
 
-    public int RecordWindow(string attempt, string? report) =>
+    public void RecordWindow(string attempt, string? report) =>
         db.Execute("UPDATE attempts SET report=@report WHERE id=@attempt", new { attempt, report });
 
-    public int RecordProposals(string attempt, string tools, int callsLength) =>
+    public void RecordProposals(string attempt, string tools, int callsLength) =>
         db.Execute(
             "UPDATE attempts SET proposal_tools=@tools,proposal_count=@callsLength " +
             "WHERE id=@attempt AND proposal_tools IS NULL",

@@ -41,7 +41,7 @@ internal sealed class ReceiveBrainMessageHandler(
             Budget.CheckSource(message, grant);
             Access.CheckBrainGrant(grant, message.ConversationId, config, reserve: true);
         }
-        brainStore.InsertReceiveBrainMessage(
+        brainStore.ReceiveMessage(
             message.EventId,
             message.ConversationId,
             message.Text,

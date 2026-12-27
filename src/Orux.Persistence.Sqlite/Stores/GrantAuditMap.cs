@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("GrantAudit")]
 internal sealed partial class SqliteGrantStore
 {
-    public int InsertAudit(
+    public void Audit(
         string created,
         string? caller,
         string operation,

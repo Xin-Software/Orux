@@ -20,10 +20,7 @@ internal sealed class ReserveWorkspaceWriteHandler(
             message.Run,
             true) != workspace || message.Bytes is < 0 or > 8192)
             throw new InvalidOperationException("workspace_write_denied");
-        sessionStore.InsertReserveWorkspaceWrite(workspace);
-        if (sessionStore.UpdateReserveWorkspaceWrite(
-            workspace,
-            message.Bytes) != 1)
+        if (!sessionStore.ReserveWrite(workspace, message.Bytes))
             throw new InvalidOperationException("workspace_write_quota");
         return Result<int>.Success(ledger.DispatchLocalCall(message.Run, message.Call));
     }

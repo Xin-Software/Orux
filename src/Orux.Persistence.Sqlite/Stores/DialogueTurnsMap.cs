@@ -109,7 +109,7 @@ internal sealed partial class SqliteConversationStore
             """,
             new { thread, route, seq });
 
-    public long? ReadRelationshipHistory(string thread, string? route, string id) =>
+    public bool HasDialogueTurn(string thread, string? route, string id) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM dialogue_turns d JOIN brain_inbox b USING(event)
@@ -118,15 +118,15 @@ internal sealed partial class SqliteConversationStore
             AND NOT EXISTS(SELECT 1 FROM operator_memories m WHERE m.run=b.run AND
                 m.revision>1) AND d.event=@id
             """,
-            new { thread, route, id });
+            new { thread, route, id }) != null;
 
-    public long? ReadReviewRelationship(string origin) =>
+    public bool HasReviewedLink(string origin) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM dialogue_turns d JOIN exchange_links l ON l.newer=d.seq
             WHERE d.event=@origin AND l.origin='inferred' AND l.active
             """,
-            new { origin });
+            new { origin }) != null;
 
     public IEnumerable<RecentTurnsProjection> RecentTurns(
         string conversationId,
@@ -173,7 +173,7 @@ internal sealed partial class SqliteConversationStore
             """,
             new { thread, route, seq });
 
-    public int InsertRecordDialogue(string eventId, string thread) =>
+    public void RecordDialogue(string eventId, string thread) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO dialogue_turns(event,thread,route)
@@ -204,19 +204,19 @@ internal sealed partial class SqliteConversationStore
             """,
             new { thread, route, start, nextPosition, middle, end });
 
-    public object? ReadBlocks(string thread, string? route) =>
-        db.Scalar(
+    public long ReadBlocks(string thread, string? route) =>
+        db.Scalar<long>(
             """
             SELECT coalesce(max(position),0) FROM dialogue_turns
             WHERE thread=@thread AND route IS @route
             """,
             new { thread, route });
 
-    public long? ReadClosedBlock(string origin, int blockSize) =>
+    public bool IsBlockClosed(string origin, int blockSize) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM dialogue_turns d
             WHERE d.event=@origin AND d.position % @blockSize=0
             """,
-            new { origin, blockSize });
+            new { origin, blockSize }) != null;
 }

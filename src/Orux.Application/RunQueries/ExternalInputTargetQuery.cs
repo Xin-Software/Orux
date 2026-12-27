@@ -18,7 +18,7 @@ internal sealed class ExternalInputTargetHandler(
         lock (ledgerReader.Sync)
             return Result<string>.Success(dispatchReader.ReadExternalInputTarget(
                 message.Run,
-                message.Revision) as string
+                message.Revision)
                 ?? throw new ApiError(409, "external_input_unavailable"));
     }
 }

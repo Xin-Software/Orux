@@ -95,29 +95,29 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { cutoff });
 
-    public object? GetOwnerById(string parent) =>
-        db.Scalar("SELECT owner FROM runs WHERE id=@parent", new { parent });
+    public string? GetOwnerById(string parent) =>
+        db.Scalar<string>("SELECT owner FROM runs WHERE id=@parent", new { parent });
 
-    public object? GetPromptById(string run) =>
-        db.Scalar("SELECT prompt FROM runs WHERE id=@run", new { run });
+    public string? GetPromptById(string run) =>
+        db.Scalar<string>("SELECT prompt FROM runs WHERE id=@run", new { run });
 
-    public object? GetRecordRevisionById(string run) =>
-        db.Scalar("SELECT record_revision FROM runs WHERE id=@run", new { run });
+    public long? GetRecordRevisionById(string run) =>
+        db.Scalar<long?>("SELECT record_revision FROM runs WHERE id=@run", new { run });
 
-    public object? GetSessionById(string id) =>
-        db.Scalar("SELECT session FROM runs WHERE id=@id", new { id });
+    public string? GetSessionById(string id) =>
+        db.Scalar<string>("SELECT session FROM runs WHERE id=@id", new { id });
 
-    public object? GetStateById(string run) =>
-        db.Scalar("SELECT state FROM runs WHERE id=@run", new { run });
+    public string? GetStateById(string run) =>
+        db.Scalar<string>("SELECT state FROM runs WHERE id=@run", new { run });
 
-    public object? GetUpdatedById(string runId) =>
-        db.Scalar("SELECT updated FROM runs WHERE id=@runId", new { runId });
+    public string? GetUpdatedById(string runId) =>
+        db.Scalar<string>("SELECT updated FROM runs WHERE id=@runId", new { runId });
 
-    public object? GetVersionById(string run) =>
-        db.Scalar("SELECT version FROM runs WHERE id=@run", new { run });
+    public string? GetVersionById(string run) =>
+        db.Scalar<string>("SELECT version FROM runs WHERE id=@run", new { run });
 
-    public object? GetWorkflowById(string run) =>
-        db.Scalar("SELECT workflow FROM runs WHERE id=@run", new { run });
+    public string? GetWorkflowById(string run) =>
+        db.Scalar<string>("SELECT workflow FROM runs WHERE id=@run", new { run });
 
     public List<HistoryProjection> History(string owner, string workflow, int limit) =>
         db.Query<HistoryProjection>(
@@ -127,16 +127,18 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { owner, workflow, limit });
 
-    public object? ReadExecutions(string owner, string after) =>
-        db.Scalar(
+    public long? ReadExecutions(string owner, string after) =>
+        db.Scalar<long?>(
             "SELECT rowid FROM runs WHERE owner=@owner AND id=@after",
             new { owner, after });
 
-    public long? ReadGetUsage(string run, string owner) =>
-        db.Scalar<long?>("SELECT 1 FROM runs WHERE id=@run AND owner=@owner", new { run, owner });
+    public bool OwnsRun(string run, string owner) =>
+        db.Scalar<long?>(
+            "SELECT 1 FROM runs WHERE id=@run AND owner=@owner",
+            new { run, owner }) != null;
 
-    public object? ReadIssue(string run) =>
-        db.Scalar(
+    public string? ReadIssue(string run) =>
+        db.Scalar<string>(
             """
             SELECT version FROM runs WHERE id=@run
             AND id NOT IN (SELECT child FROM invocations)
@@ -144,22 +146,22 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run });
 
-    public object? ReadObjectiveProgress(string run) =>
-        db.Scalar(
+    public long? ReadObjectiveProgress(string run) =>
+        db.Scalar<long?>(
             """
             SELECT max(0,unixepoch()-unixepoch(created)) FROM runs WHERE id=@run
             """,
             new { run });
 
-    public object? ReadReceiveEventRuns(string run) =>
-        db.Scalar(
+    public string? ReadReceiveEventRuns(string run) =>
+        db.Scalar<string>(
             """
             SELECT state FROM runs WHERE id=@run AND version='orux-wait-event-v2'
             """,
             new { run });
 
-    public object? ReadRemainingAge(string runId) =>
-        db.Scalar(
+    public string? ReadRemainingAge(string runId) =>
+        db.Scalar<string>(
             """
             SELECT coalesce(h.released,r.created) FROM runs r
             LEFT JOIN operating_holds h ON h.root=r.id
@@ -167,8 +169,8 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { runId });
 
-    public object? ReadWorkspace(string run) =>
-        db.Scalar(
+    public string? ReadWorkspace(string run) =>
+        db.Scalar<string>(
             """
             SELECT CASE WHEN r.workflow=s.workflow THEN r.session WHEN r.session IS NOT NULL
                 THEN r.session||'-'||hex(r.workflow) ELSE r.id END FROM runs r LEFT JOIN
@@ -176,8 +178,10 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run });
 
-    public long? FindSourceRun(string owner, string run) =>
-        db.Scalar<long?>("SELECT 1 FROM runs WHERE owner=@owner AND id=@run", new { owner, run });
+    public bool FindSourceRun(string owner, string run) =>
+        db.Scalar<long?>(
+            "SELECT 1 FROM runs WHERE owner=@owner AND id=@run",
+            new { owner, run }) != null;
 
     public ExecutionRecordChange? RecordChange(string run, string owner) =>
         db.Query<RecordChangeProjection>(
@@ -215,22 +219,22 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run });
 
-    public int UpdateAssignChildContextRuns(string root, string session) =>
+    public void AssignSession(string root, string session) =>
         db.Execute("UPDATE runs SET session=@session WHERE id=@root", new { root, session });
 
-    public int UpdateChange(string id, string state, string? result, string updated) =>
+    public void ChangeState(string id, string state, string? result, string updated) =>
         db.Execute(
             """
             UPDATE runs SET state=@state,result=@result,updated=@updated WHERE id=@id
             """,
             new { id, state, result, updated });
 
-    public int ReplaceCheckpoint(string run, string checkpointAt) =>
+    public void ReplaceCheckpoint(string run, string checkpointAt) =>
         db.Execute(
             "UPDATE runs SET checkpoint_at=@checkpointAt WHERE id=@run",
             new { run, checkpointAt });
 
-    public int UpdateRecordRevision(string run) =>
+    public void AdvanceRecordRevision(string run) =>
         db.Execute(
             "UPDATE runs SET record_revision=record_revision+1 WHERE id=@run",
             new { run });
@@ -238,7 +242,7 @@ internal sealed partial class SqliteExecutionStore
     public string? GetRevisionByRun(string id) =>
         db.Scalar<string>("SELECT policy_revision FROM runs WHERE id=@id", new { id });
 
-    public int UpdateRecordEnvironments(string revision, string previous) =>
+    public void RecordEnvironmentChanges(string revision, string previous) =>
         db.Execute(
             """
             UPDATE runs SET policy_revision=@revision WHERE policy_revision=@previous
@@ -275,11 +279,15 @@ internal sealed partial class SqliteExecutionStore
             "UPDATE runs SET activation_count=coalesce(activation_count,0)+1 WHERE id=@id",
             new { id });
 
-    public long? HasExternalFailures(string id) =>
-        db.Scalar<long?>("SELECT 1 FROM runs WHERE id=@id AND external_failed=1", new { id });
+    public bool HasExternalFailures(string id) =>
+        db.Scalar<long?>(
+            "SELECT 1 FROM runs WHERE id=@id AND external_failed=1",
+            new { id }) != null;
 
-    public long? HasRemoteCancellations(string id) =>
-        db.Scalar<long?>("SELECT 1 FROM runs WHERE id=@id AND remote_cancelled=1", new { id });
+    public bool HasRemoteCancellations(string id) =>
+        db.Scalar<long?>(
+            "SELECT 1 FROM runs WHERE id=@id AND remote_cancelled=1",
+            new { id }) != null;
 
     public void MarkExternalFailure(string id) =>
         db.Execute("UPDATE runs SET external_failed=1 WHERE id=@id", new { id });

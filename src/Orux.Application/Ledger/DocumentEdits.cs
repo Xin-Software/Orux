@@ -10,7 +10,7 @@ internal static class DocumentEdits
         DocumentDefinition definition)
     {
         definition.Compile();
-        long next = (long)store.ReadAddType(owner, definition.Name)!;
+        long next = (long)store.NextTypeVersion(owner, definition.Name)!;
         if (next != definition.Version)
             throw new ApiError(409, "definition_conflict");
         store.SaveDefinition(owner, definition);
@@ -46,7 +46,7 @@ internal static class DocumentEdits
                 edit.Version,
                 edit.ExpectedRevision,
                 migrate);
-            if (next != null && execution.FindSourceRun(owner, edit.RunId) == null)
+            if (next != null && !execution.FindSourceRun(owner, edit.RunId))
                 throw new ApiError(404, "unknown_run");
         }
         else

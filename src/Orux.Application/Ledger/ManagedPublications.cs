@@ -43,33 +43,18 @@ internal sealed partial class LedgerWorkflowDefinitions
         ManagedPublication publication)
     {
         checkPublication(publication, file);
-        return writer.Workflow.InsertStagePublication(
-                   file.Id,
-                   file.Version,
-                   draft.Basis ?? "",
-                   draft.Revision,
-                   draft.Design.GetRawText(),
-                   publication.Author,
-                   publication.Rationale,
-                   publication.Evidence,
-                   DateTimeOffset.UtcNow.ToString("O"));
+        return writer.Workflow.StagePublication(file, draft, publication);
     }
 
     internal int ClearPublication(string id) =>
-        writer.Workflow.DeleteClearPublication(id);
+        writer.Workflow.ClearPublication(id);
 
     internal WorkflowDraft? CompletePublication(DefinitionFile file)
     {
-        WorkflowDraft? pending = writer.Workflow.CompletePublication(
-                                file.Id,
-                                file.Version).Select(r => new WorkflowDraft(
-                                    file.Id,
-                                    r.Revision,
-                                    file.Version,
-JsonSerializer.Deserialize<JsonElement>(r.Design))).SingleOrDefault();
+        WorkflowDraft? pending = writer.Workflow.PendingDraft(file.Id, file.Version);
         if (pending == null)
             return null;
-        writer.Workflow.InsertCompletePublication(file.Id);
+        writer.Workflow.CompleteAudit(file.Id);
         commitProcedure(file);
         ClearPublication(file.Id);
         return writer.Workflow.WriteDraft(file.Id, pending.Revision, file.Version, pending.Design);

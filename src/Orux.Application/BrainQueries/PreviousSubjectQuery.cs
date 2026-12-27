@@ -15,6 +15,6 @@ internal sealed class PreviousSubjectHandler(
         string thread = message.Thread;
         lock (ledgerReader.Sync)
             return Result<string?>.Success(
-                conversationReader.ReadPreviousSubject(thread) as string);
+                conversationReader.ReadPreviousSubject(thread));
     }
 }

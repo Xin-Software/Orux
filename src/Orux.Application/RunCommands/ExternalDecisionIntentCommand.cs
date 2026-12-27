@@ -32,12 +32,12 @@ internal sealed class ExternalDecisionIntentHandler(
         if (!ExternalDecision.HasCapacity(Convert.ToInt64(
             dispatchStore.CountRunExternalDecisions(run))))
             throw new ApiError(429, "external_input_capacity");
-        if (dispatchStore.InsertExternalDecisionIntent(
+        if (!dispatchStore.TryStartDecision(
                 run,
                 message.Key,
                 message.Checkpoint,
                 message.Digest,
-                operation) != 1)
+                operation))
             throw new ApiError(409, "checkpoint_claimed");
         writer.Changed(run);
         return Result<(string, string?)>.Success((operation, null));

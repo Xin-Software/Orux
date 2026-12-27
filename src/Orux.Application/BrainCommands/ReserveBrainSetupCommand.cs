@@ -26,7 +26,7 @@ internal sealed class ReserveBrainSetupHandler(
         string? active = Catalog.Active.GetValueOrDefault(message.Id);
         if (draft == null && active == null)
         {
-            brainStore.InsertReserveBrainSetup();
+            brainStore.ReserveSetup();
             return Result<WorkflowDraft?>.Success(null);
         }
         if (draft == null || draft.Basis != active

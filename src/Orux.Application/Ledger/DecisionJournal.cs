@@ -19,14 +19,14 @@ internal sealed class DecisionJournal(
         Catalog.Secrets.Reject(decision);
         if (Runs.Ambiguous(item.RunId!))
             throw new ApiError(409, "unsettled_action");
-        writer.Brain.InsertSaveDecision(item.EventId, item.RunId, decision);
+        writer.Brain.SaveDecision(item.EventId, item.RunId, decision);
         if (Decision(item) != decision)
             throw new ApiError(409, "decision_conflict");
         return true;
     }
 
     internal string? Decision(BrainReceipt item) =>
-        writer.Brain.GetDecisionByRun(item.RunId) as string;
+        writer.Brain.GetDecisionByRun(item.RunId);
 
     private bool CanRecoverDecision(Run run)
     {
@@ -50,7 +50,7 @@ internal sealed class DecisionJournal(
     }
 
     internal void CapacityChanged() =>
-        writer.Brain.UpdateCapacityChanged();
+        writer.Brain.MarkCapacityChanged();
 
     internal void ApplyCommitments(BrainReceipt pending, BrainDisposition disposition)
     {

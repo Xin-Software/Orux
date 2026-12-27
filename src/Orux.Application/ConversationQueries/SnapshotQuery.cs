@@ -28,7 +28,7 @@ internal sealed class SnapshotHandler(
                 executionReader.GetRecordRevisionById(run));
             long failures = Convert.ToInt64(
                 dispatchReader.ReadSnapshot(run));
-            string? state = executionReader.GetStateById(run) as string;
+            string? state = executionReader.GetStateById(run);
             return Result<Evidence>.Success(new(
                 revision,
                 state != "completed",

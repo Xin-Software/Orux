@@ -25,7 +25,7 @@ internal sealed class RecordCompactionHandler(
         int afterBytes = message.AfterBytes;
         (string Run, string Block, string Visit)? occurrence = catalog.CurrentBlock.Value;
         if (occurrence?.Run == run)
-            executionStore.UpdateRecordCompaction(
+            executionStore.RecordCompaction(
                 run,
                 occurrence.Value.Visit,
                 JsonSerializer.Serialize(

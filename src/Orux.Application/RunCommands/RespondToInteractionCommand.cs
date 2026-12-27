@@ -36,7 +36,7 @@ internal sealed class RespondToInteractionHandler(
         if (interaction.State == "resolved"
             && interaction.Response == response
             && message.Revision == 1
-            && executionStore.ReadRespond(id, owner) as string == message.Key)
+            && executionStore.ResponseKey(id, owner) == message.Key)
             return Result<Decision>.Success(interaction);
         if (interaction.State != "pending" || message.Revision != 1 || DateTimeOffset.Parse(
             interaction.ExpiresAt) <= DateTimeOffset.UtcNow)
@@ -44,7 +44,7 @@ internal sealed class RespondToInteractionHandler(
                 409,
                 "interaction_closed_or_stale");
         ValidateResponse(interaction, response);
-        executionStore.UpdateRespond(id, response, message.Key, owner);
+        executionStore.ResolveQuestion(id, response, message.Key, owner);
         writer.DescendantProjectionChanged(interaction.RunId);
         if ((string?)executionStore.GetStateById(interaction.RunId) == "suspended")
             ledger.Change(

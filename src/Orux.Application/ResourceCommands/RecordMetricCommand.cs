@@ -33,8 +33,8 @@ internal sealed class RecordMetricHandler(
 
         writer.Changed(run);
         long seq = Convert.ToInt64(
-            executionStore.ReadRecordMetric(run));
-        executionStore.InsertRecordMetric(run, name, value, seq);
+            executionStore.NextMetricSequence(run));
+        executionStore.RecordMetric(run, name, value, seq);
         return Result<Metric>.Success(new Metric(name, value, seq));
     }
 }

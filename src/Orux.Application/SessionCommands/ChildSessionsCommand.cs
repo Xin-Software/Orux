@@ -23,13 +23,13 @@ internal sealed class ChildSessionsHandler(
             string child =
                 sessionStore.ReadChildSessionsSession(
                     parent,
-                    message.Close) as string
+                    message.Close)
                 ?? throw new ApiError(404, "unknown_child_session");
             if (
-                sessionStore.ReadChildSessions(child, parent) != null
+                sessionStore.HasDependants(child, parent)
             )
                 throw new ApiError(409, "child_session_busy");
-            sessionStore.UpdateChildSessions(child);
+            sessionStore.CloseChild(child);
         }
         return Result<object>.Success(
             sessionStore.ChildSessions(parent).Select(r => new

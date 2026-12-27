@@ -49,7 +49,7 @@ internal sealed class BrainAdmission(
         }
         BrainConfig config = writer.Brain.RequireBrain();
         if (!config.Enabled || config.Active.SessionId != input.SessionId
-            || writer.Brain.UpdateAttachActivation(run, input.BrainEvent) != 1)
+            || !writer.Brain.TryActivate(run, input.BrainEvent))
             throw new ApiError(409, "brain_changed");
         if (input.GrantId is { } grant)
         {
@@ -57,7 +57,7 @@ internal sealed class BrainAdmission(
             Access.CheckBrainGrant(grant, thread, config, reserve: false);
         }
         // Deferral replaces the inbox run. Accepted work retains its original event.
-        writer.Brain.InsertAttachActivation(run, input.BrainEvent);
+        writer.Brain.LinkActivation(run, input.BrainEvent);
         if (Limits.Weekly is { Operating: true } && Budget.NeedsInference(input.Version, [])
             && !accounting.AdmitOperating(run))
             throw new ApiError(409, "brain_changed");

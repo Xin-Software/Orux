@@ -14,6 +14,6 @@ internal sealed class RevisionBodyHandler(
         string version = message.Version;
         lock (ledgerReader.Sync)
             return Result<string?>.Success(
-                workflowReader.GetBodyByVersion(version) as string);
+                workflowReader.GetBodyByVersion(version));
     }
 }

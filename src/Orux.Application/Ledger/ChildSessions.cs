@@ -7,7 +7,7 @@ public sealed partial class LedgerSessions
     // The nearest explicit session owns resource selection. Invocation ancestry,
     // cancellation, scope and accounting always use the original execution tree.
     internal string SessionRun(string run) =>
-        writer.Execution.ReadSessionRun(run) as string
+        writer.Execution.ReadSessionRun(run)
         ?? Calls.TraceParent(run).Root;
 
     /// <summary>Gets the directory that the parent delegated.</summary>
@@ -16,7 +16,7 @@ public sealed partial class LedgerSessions
             new WorkspaceDirectoryQuery(run)).Value;
 
     internal bool DelegatedReadOnly(string run) =>
-        writer.Session.ReadDelegatedReadOnly(SessionRun(run)) != null;
+        writer.Session.IsReadOnly(SessionRun(run));
 
     internal void DelegateSession(
         string owner,
@@ -27,7 +27,7 @@ public sealed partial class LedgerSessions
         string? profile = null)
     {
         string parentSession =
-            writer.Execution.GetSessionById(SessionRun(parent)) as string
+            writer.Execution.GetSessionById(SessionRun(parent))
             ?? throw new InvalidOperationException("parent_session_required");
         selection = ResolveSelection(parent, selection);
         string? directory = selection.Directory;
@@ -49,13 +49,13 @@ public sealed partial class LedgerSessions
             Tools.DemandResource(child, "environment", environment);
         }
         string? session =
-            writer.Session.ReadChildSessionsSession(parentSession, selection.Name) as string;
+            writer.Session.ReadChildSessionsSession(parentSession, selection.Name);
         if (session != null && profile != null)
             throw new InvalidOperationException("child_environment_mismatch");
         if (session == null)
         {
             session = NewSession(owner, "", null, null, environment).SessionId;
-            writer.Session.InsertDelegateSession(
+            writer.Session.Delegate(
                 parentSession,
                 selection.Name,
                 session,
@@ -64,13 +64,13 @@ public sealed partial class LedgerSessions
         }
         ValidateChildAccess(parent, child, session, directory, environment, readOnly);
         if (
-            writer.Execution.ReadDelegateSession(session, root) != null
+            writer.Execution.HasOutstandingDelegate(session, root)
         )
             throw new InvalidOperationException("child_session_busy");
-        writer.Execution.UpdateAssignChildContextRuns(child, session);
+        writer.Execution.AssignSession(child, session);
         if (profile != null)
             Profiles.PinProfile(session, profile);
-        checkouts.Request(root, session);
+        checkouts.RequestCheckout(root, session);
         if (child == root)
             return;
         Tools.Acquire(root, dispatch: false);
@@ -131,19 +131,16 @@ public sealed partial class LedgerSessions
         bool readOnly)
     {
         if (
-            writer.Session.ReadValidateChildAccessSession(session)
-            != null
+            writer.Session.IsClosedChild(session)
         )
             throw new InvalidOperationException("child_session_closed");
         if (
             writer.Session.GetEnvironmentBySession(session)
-                as string
             != environment
         )
             throw new InvalidOperationException("child_environment_mismatch");
         if (
-            writer.Session.ReadValidateChildAccess(session, directory, readOnly) ==
-                null
+            !writer.Session.MatchesWorkspace(session, directory, readOnly)
         )
             throw new InvalidOperationException("child_workspace_mismatch");
         if (environment != null)
@@ -153,7 +150,6 @@ public sealed partial class LedgerSessions
                 r.Type == "environment" && r.Id == environment);
             if (
                 writer.Session.GetRevisionBySession(session)
-                    as string
                 != resource.Revision
             )
                 throw new InvalidOperationException("child_environment_revision_changed");

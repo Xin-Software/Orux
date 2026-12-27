@@ -12,7 +12,7 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { id });
 
-    public int InsertAttachOpportunities(string item, string run) =>
+    public void AttachOpportunities(string item, string run) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO discovery_cues(item,origin,reason)

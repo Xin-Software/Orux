@@ -14,7 +14,7 @@ internal sealed class ModelEvidenceHandler(
         ModelEvidenceQuery request,
         CancellationToken cancellation) =>
         Result<ModelValueEvidence>.Success(
-            ledger.ReadModelEvidence(
+            ledger.HasModelEvidence(
                 request.Owner,
                 request.Run,
                 request.Attempt,

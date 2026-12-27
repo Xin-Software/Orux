@@ -11,7 +11,7 @@ internal sealed class RecallStimulusHandler(IConversationStore conversationStore
     /// <inheritdoc />
     public Result<int> Handle(RecallStimulusCommand message, CancellationToken cancellation)
     {
-        return Result<int>.Success(conversationStore.UpdateRecallStimulus(
+        return Result<int>.Success(conversationStore.RecallStimulus(
                           message.Retain ? message.Item.RunId : null,
                           message.Item.EventId));
     }

@@ -3,49 +3,43 @@ namespace Orux.Application.Persistence;
 /// <summary>Reads context projections.</summary>
 public interface IContextReader
 {
-    /// <summary>Gets error by identifier.</summary>
-    object? GetErrorById(string run);
-    /// <summary>Gets parent by identifier.</summary>
-    object? GetParentById(string source);
+    /// <summary>Loads the branch identity and any declaration failure.</summary>
+    SessionContext? Load(string id);
     /// <summary>Checks for matching identifier records in contexts.</summary>
-    long? HasId(string run);
-    /// <summary>Reads contexts data for stage checkpoint.</summary>
-    long? ReadStageCheckpoint(string run);
+    bool HasId(string run);
+    /// <summary>Can stage checkpoint.</summary>
+    bool CanStageCheckpoint(string run);
     /// <summary>Returns collect changes for context values.</summary>
     List<CollectChangesProjection> CollectChanges(
         string source,
         string destination);
     /// <summary>Reads context values data for context.</summary>
-    object? ReadContext(string context, string name);
-    /// <summary>Reads context values data for declare.</summary>
-    object? ReadDeclare(string run, string? vKey);
+    string? ReadContext(string context, string name);
+    /// <summary>Schema for.</summary>
+    string? SchemaFor(string run, string? vKey);
     /// <summary>Returns merge contexts for reconciled.</summary>
     List<MergeContextsProjection> MergeContexts(string source);
-    /// <summary>Reads reconciled data for publish context.</summary>
-    long? ReadPublishContext(string root);
+    /// <summary>Is published.</summary>
+    bool IsPublished(string root);
 }
 
 /// <summary>Persists context changes in the command transaction.</summary>
 public interface IContextStore : IContextReader
 {
-    /// <summary>Inserts contexts data for acquire context.</summary>
-    int InsertAcquireContext(string id);
-    /// <summary>Inserts contexts data for derive.</summary>
-    int InsertDeriveContexts(string id, string parent);
-    /// <summary>Updates contexts data for declare.</summary>
-    int UpdateDeclare(string run, string? error);
-    /// <summary>Updates contexts data for derive.</summary>
-    int UpdateDerive(string id);
-    /// <summary>Inserts revisions data for write context.</summary>
-    int WriteContextRevision(string schemaText, string value);
-    /// <summary>Deletes context values data for derive.</summary>
-    int DeleteDerive(string id);
-    /// <summary>Inserts context values data for derive.</summary>
-    int InsertDeriveContextValues(string context, string parent);
-    /// <summary>Inserts context values data for write context.</summary>
-    int WriteContextValue(string context, string name);
-    /// <summary>Updates retired contexts data for retire contexts.</summary>
-    int UpdateRetireContexts(string root);
+    /// <summary>Ensures the persistent context exists.</summary>
+    void EnsureRoot(string id);
+
+    /// <summary>Copies the parent snapshot into a new or refreshed branch.</summary>
+    void Snapshot(SessionContext branch);
+
+    /// <summary>Records an incompatible variable declaration.</summary>
+    void RejectDeclaration(string run, string name);
+
+    /// <summary>Publishes a new immutable revision and advances its reference together.</summary>
+    void SetValue(string context, string name, string schema, string value);
+
+    /// <summary>Removes the released tree and clears its transient receipts.</summary>
+    void Retire(string root);
 
     /// <summary>Records all branch outcomes and publishes only successful merges.</summary>
     void Save(ContextMerge merge, string[] sources);

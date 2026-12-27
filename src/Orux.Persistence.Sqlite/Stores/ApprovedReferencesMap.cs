@@ -23,13 +23,13 @@ internal sealed partial class SqliteDocumentStore
             """,
             new { terms, offset, marker });
 
-    public long? ReadResearch() =>
+    public bool HasApprovedReferences() =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM approved_references a JOIN documents d USING(id,revision)
             JOIN document_versions v USING(id,revision) WHERE d.owner='local' AND d.personal=0
                 LIMIT 1
-            """);
+            """) != null;
 
     public List<ReferencesProjection> References() =>
         db.Query<ReferencesProjection>(
@@ -53,12 +53,12 @@ internal sealed partial class SqliteDocumentStore
             """,
             new { run, root });
 
-    public int DeleteApproveReference(string id, long revision) =>
+    public void RevokeReference(string id, long revision) =>
         db.Execute(
             "DELETE FROM approved_references WHERE id=@id AND revision=@revision",
             new { id, revision });
 
-    public int DeleteCheckCollectionSize() =>
+    public void PurgeObsoleteApprovals() =>
         db.Execute(
             """
             DELETE FROM approved_references WHERE NOT EXISTS (
@@ -66,7 +66,7 @@ internal sealed partial class SqliteDocumentStore
                 AND d.revision=approved_references.revision)
             """);
 
-    public int InsertApproveReference(string id, long revision) =>
+    public void ApproveReference(string id, long revision) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO approved_references(id, revision) VALUES(@id,@revision)

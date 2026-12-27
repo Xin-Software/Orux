@@ -3,12 +3,12 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("ForecastLinks")]
 internal sealed partial class SqlitePromiseStore
 {
-    public int InsertForecast(string id, string? call) =>
+    public void RecordForecast(string id, string? call) =>
         db.Execute(
             "INSERT OR IGNORE INTO forecast_links(id,call) VALUES(@id,@call)",
             new { id, call });
 
-    public int UpdateBindForecast(
+    public int AttachForecast(
         string run,
         string? key,
         string? child,
@@ -23,7 +23,7 @@ internal sealed partial class SqlitePromiseStore
             """,
             new { run, key, child, call });
 
-    public int UpdateObserveEffect(string id, string call, string run, long code) =>
+    public bool ObserveEffect(string id, string call, string run, long code) =>
         db.Execute(
             """
             UPDATE forecast_links SET reported=@code WHERE id=@id AND call=@call
@@ -31,9 +31,9 @@ internal sealed partial class SqlitePromiseStore
               AND id IN (SELECT id FROM brain_promises WHERE source=@run AND state!='released'
                 AND json_extract(proposal,'$.action.target')='effect')
             """,
-            new { id, call, run, code });
+            new { id, call, run, code }) == 1;
 
-    public int UpdateSelectForecastCall(string run, string call) =>
+    public void SelectForecastCall(string run, string call) =>
         db.Execute(
             """
             UPDATE forecast_links SET call=@call WHERE call IS NULL AND id IN (

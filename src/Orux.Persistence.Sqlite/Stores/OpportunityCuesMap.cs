@@ -12,7 +12,7 @@ internal sealed partial class SqliteDiscoveryStore
             WHERE c.seen=0 ORDER BY c.rowid LIMIT 2
             """);
 
-    public int InsertRecordOpportunity(string origin) =>
+    public void RecordOpportunity(string origin) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO opportunity_cues(origin,reason)
@@ -22,7 +22,7 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { origin });
 
-    public int InsertRecordOpportunityOrigin(string origin) =>
+    public void LinkOrigin(string origin) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO opportunity_cues(origin,reason)
@@ -30,7 +30,7 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { origin });
 
-    public int InsertRecordReviewCue(string origin, string reason) =>
+    public void RecordReviewCue(string origin, string reason) =>
         db.Execute(
             """
             INSERT INTO opportunity_cues(origin,reason) VALUES(@origin,@reason)
@@ -38,12 +38,12 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { origin, reason });
 
-    public int UpdateOpportunities(string? runId, string origin) =>
+    public void MarkPresented(string? runId, string origin) =>
         db.Execute(
             "UPDATE opportunity_cues SET presented=@runId WHERE origin=@origin",
             new { runId, origin });
 
-    public int UpdateRecordOpportunity(string eventId) =>
+    public void MarkSeen(string eventId) =>
         db.Execute(
             """
             UPDATE opportunity_cues SET seen=1 WHERE presented IN (

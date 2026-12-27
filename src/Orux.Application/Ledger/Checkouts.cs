@@ -10,7 +10,7 @@ public sealed partial class LedgerToolOperations
         string root = Calls.TraceParent(run).Root;
         if (dispatch)
             writer.Execution.ClearQuiet(run);
-        if (checkouts.Acquire(root))
+        if (checkouts.AcquireCheckout(root))
         {
             Sessions.AcquireContext(root);
             foreach (string child in Sessions.OutstandingDelegates(root))
@@ -20,11 +20,8 @@ public sealed partial class LedgerToolOperations
 
     private bool HoldsCheckout((string Id, string State, bool Quiet, bool Busy) member)
     {
-        if (member.Busy || member.State is "uncertain" or "running" or "resuming")
-            return true;
-        if (member.State is "queued" or "cancelling")
-            return true;
-        return member.State == "suspended" && !member.Quiet || Runs.Ambiguous(member.Id);
+        return Checkout.RequiresOwnership(member.State, member.Quiet, member.Busy)
+            || Runs.Ambiguous(member.Id);
     }
 
     internal List<(string Id, string State, bool Quiet, bool Busy)> CheckoutTree(string root) =>
@@ -37,7 +34,7 @@ public sealed partial class LedgerToolOperations
 
     internal void ReleaseIfIdle(string root)
     {
-        if (!checkouts.Held(root))
+        if (!checkouts.HasHolder(root))
             return;
         List<(string Id, string State, bool Quiet, bool Busy)> tree = CheckoutTree(root);
         if (tree.Any(HoldsCheckout))
@@ -54,7 +51,7 @@ public sealed partial class LedgerToolOperations
 
     internal void ReleaseCheckout(string root)
     {
-        checkouts.Release(root);
+        checkouts.ReleaseCheckout(root);
         writer.Changed(root);
         writer.AfterCommit(Runs.Wake);
     }

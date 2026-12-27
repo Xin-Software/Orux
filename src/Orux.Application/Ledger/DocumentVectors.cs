@@ -25,7 +25,7 @@ public sealed partial class DocumentLibrary
     {
         long last;
         lock (writer.Sync)
-            last = (long?)writer.Document.ReadRankDocuments() ?? 0;
+            last = (long?)writer.Document.LatestDocumentPosition() ?? 0;
         long cursor = 0;
         bool complete = true;
         VectorMatch[] best = [];

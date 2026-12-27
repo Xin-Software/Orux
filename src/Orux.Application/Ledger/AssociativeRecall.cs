@@ -54,7 +54,7 @@ public sealed partial class MemoryRecallIndex
             if (!IsOperatorEvent(item.EventId) && !IsDiscovery(item.EventId))
                 return [];
             string[] words = Words(situation).Take(128).ToArray();
-            if (words.Length == 0 || writer.Document.ReadReminders() == null)
+            if (words.Length == 0 || !writer.Document.HasMemoryTerms())
                 return [];
             string profile = IsDiscovery(item.EventId)
                 ? OriginProfile(item.RunId) : Profiles.CommandProfile(item.RunId) ?? "none";
@@ -78,7 +78,7 @@ public sealed partial class MemoryRecallIndex
 
     // Discovery uses the environment of the original event, never its own command authority.
     internal string OriginProfile(string run) =>
-        writer.Discovery.ReadOriginProfile(run) as string ?? "none";
+        writer.Discovery.ReadOriginProfile(run) ?? "none";
 
     private List<Reminder> Associated(string[] words, string profile, string run) =>
         writer.Document.Associated(
@@ -117,7 +117,7 @@ public sealed partial class MemoryRecallIndex
             int bytes = Capacity.SerializedSize(match);
             if (bytes + 1 > remaining)
                 continue;
-            writer.Document.InsertPresent(
+            writer.Document.Present(
                 run,
                 match.Id,
                 match.Revision,

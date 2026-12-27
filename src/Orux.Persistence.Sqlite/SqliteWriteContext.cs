@@ -125,7 +125,7 @@ internal sealed class SqliteWriteContext : LedgerStorage
             if (accept != null && !accept(value))
                 return (value, false);
             foreach (string run in changed)
-                Execution.UpdateRecordRevision(run);
+                Execution.AdvanceRecordRevision(run);
             return (value, true);
         }
         catch (SqliteException error) when (recoverable)
@@ -166,8 +166,8 @@ internal sealed class SqliteWriteContext : LedgerStorage
         Execute("ROLLBACK TO preview; RELEASE preview");
     }
 
-    public override object? PageCount => Scalar("PRAGMA page_count");
-    public override object? FreePages => Scalar("PRAGMA freelist_count");
-    public override object? PageSize => Scalar("PRAGMA page_size");
-    public override object? MaxPages => Scalar("PRAGMA max_page_count");
+    public override long PageCount => Scalar<long>("PRAGMA page_count");
+    public override long FreePages => Scalar<long>("PRAGMA freelist_count");
+    public override long PageSize => Scalar<long>("PRAGMA page_size");
+    public override long MaxPages => Scalar<long>("PRAGMA max_page_count");
 }

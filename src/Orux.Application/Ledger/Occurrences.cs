@@ -42,7 +42,7 @@ public sealed partial class LedgerExecutionRecords
                 visit,
                 payload.GetRawText());
         if (type == "operation.unsuccessful_inputs")
-            writer.Execution.UpdateRecordOccurrenceSemantics(
+            writer.Execution.RecordSemantics(
                 run,
                 visit,
                 payload.GetRawText());

@@ -11,7 +11,7 @@ internal sealed class DiscardDraftHandler(IWorkflowStore workflowStore)
     /// <inheritdoc />
     public Result<int> Handle(DiscardDraftCommand message, CancellationToken cancellation)
     {
-        if (workflowStore.Discard(message.Id, message.Revision) != 1)
+        if (!workflowStore.Discard(message.Id, message.Revision))
             throw new ApiError(409, "draft_changed");
         return Result<int>.Success(0);
     }

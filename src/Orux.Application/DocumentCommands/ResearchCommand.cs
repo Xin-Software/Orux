@@ -28,12 +28,12 @@ internal sealed class ResearchHandler(
             return Result<object>.Success(new { status = "revoked" });
         if (sources.Length == 0)
         {
-            object? any = documentStore.ReadResearch();
+            object? any = documentStore.HasApprovedReferences();
             return Result<object>.Success(
                 new { status = any == null ? "unavailable" : "no_current_matches" });
         }
         Catalog.Secrets.Reject(interpretation);
-        documentStore.UpdateResearch(run);
+        documentStore.ReleaseReads(run);
         return Result<object>.Success(new
         {
             status = "found",

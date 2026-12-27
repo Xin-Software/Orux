@@ -24,19 +24,19 @@ internal sealed class StoreToolArtifactHandler(
         int size = Encoding.UTF8.GetByteCount(text);
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         string root = writer.BudgetRoot(run);
-        dispatchStore.DeleteStoreToolArtifact(now);
+        dispatchStore.PurgeExpiredArtifacts(now);
         if (size > 131072 || Convert.ToInt64(
-            dispatchStore.ReadStoreToolArtifactCoalesce(root)) + size > 524288 ||
+            dispatchStore.ArtifactBytesForRun(root)) + size > 524288 ||
             Convert.ToInt64(
-                dispatchStore.ReadStoreToolArtifact()) + size > 4194304)
+                dispatchStore.ArtifactBytes()) + size > 4194304)
             throw new InvalidOperationException("artifact_quota");
-        if (dispatchStore.InsertStoreToolArtifact(
+        if (!dispatchStore.TryStoreArtifact(
                 message.Call,
                 run,
                 root,
                 now + 86400,
                 text,
-                size) != 1)
+                size))
             throw new InvalidOperationException(
                     "unknown_tool_call");
         writer.Changed(run);

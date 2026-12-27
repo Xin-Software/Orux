@@ -12,7 +12,7 @@ internal sealed class ListGrantsHandler(IGrantStore grantStore, GrantAuthority g
         if (message.Caller != null)
             grants.ActiveGrant(message.Caller);
         grants.Audit(message.Caller, "token/list", null);
-        return Result<List<Grant>>.Success(grantStore.ManageGrantId(message.Caller)
+        return Result<List<Grant>>.Success(grantStore.ListVisible(message.Caller)
             .ToList());
     }
 }

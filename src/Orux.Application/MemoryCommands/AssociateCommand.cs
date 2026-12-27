@@ -25,7 +25,7 @@ internal sealed class AssociateHandler(
         bool active = message.Active;
         if (!RelationshipKind(kind))
             throw new ApiError(422, "invalid_relationship");
-        int count = relationshipStore.InsertAssociate(
+        int count = relationshipStore.Associate(
                         newer,
                         older,
                         kind,

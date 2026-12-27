@@ -13,7 +13,7 @@ internal sealed partial class SqliteWorkflowStore
             """,
             new { id, version });
 
-    public int InsertCompletePublication(string fileId) =>
+    public void CompleteAudit(string fileId) =>
         db.Execute(
             """
             INSERT INTO managed_publications(id, version, previous, author, rationale, evidence,

@@ -23,16 +23,11 @@ public sealed partial class LedgerBlockState
 
     internal int SetReplyCore(string run, string visit, string? outcome)
     {
-        int inserted = writer.Execution.InsertSetReplyCoreRun(run, visit);
-        string? priorVisit = writer.Execution.ReadSetReplyCoreValue(run) as string;
-        string? priorOutcome = writer.Execution.ReadSetReplyCore(run) as string;
-        if (priorVisit != visit)
-            throw new InvalidDataException("competing_replies");
-        if (inserted == 0 && priorOutcome != outcome)
-            throw new InvalidDataException(
-                "terminal_outcome_conflict");
-        if (outcome != null)
-            writer.Execution.InsertSetReplyCore(run, outcome);
+        var reply = new WorkflowReply(run, visit, outcome);
+        if (writer.Execution.LoadReply(run) is { } prior)
+            reply.ValidateReplay(prior);
+        else
+            writer.Execution.SaveReply(reply);
         writer.ChildProjectionChanged(run);
         return 0;
     }

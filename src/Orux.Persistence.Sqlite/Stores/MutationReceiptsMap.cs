@@ -10,7 +10,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run, visit });
 
-    public int RecordVariableMutation(
+    public void RecordVariableMutation(
         string run,
         string visit,
         string? variable,
@@ -21,14 +21,4 @@ internal sealed partial class SqliteExecutionStore
                 @variable,@value)
             """,
             new { run, visit, variable, value });
-
-    public int UpdateRetireContexts() =>
-        db.Execute(
-            """
-            UPDATE mutation_receipts SET value='' WHERE run IN retired_contexts;
-            DELETE FROM context_values WHERE context IN retired_contexts;
-            DELETE FROM reconciled WHERE source IN retired_contexts;
-            DELETE FROM contexts WHERE id IN retired_contexts;
-            DELETE FROM retired_contexts;
-            """);
 }

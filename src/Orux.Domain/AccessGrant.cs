@@ -18,4 +18,14 @@ public sealed record AccessGrant(
         return (child.BrainVersion == null || child.BrainVersion == BrainVersion)
             && !child.Scopes.Except(Scopes).Any();
     }
+
+    /// <summary>Checks a scoped operation against this grant.</summary>
+    public bool Allows(string operation, string resource) =>
+        Scopes.Contains((operation, resource));
+
+    /// <summary>Every ancestor must have one remaining input before admission.</summary>
+    public bool CanCharge => Remaining > 0 && Depth > 0;
+
+    /// <summary>A command credential cannot outlive its parent or exceed one minute.</summary>
+    public long CredentialExpiry(long now) => Math.Min(Expires, now + 60);
 }

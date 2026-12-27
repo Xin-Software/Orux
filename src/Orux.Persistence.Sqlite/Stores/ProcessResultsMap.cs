@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("ProcessResults")]
 internal sealed partial class SqliteDispatchStore
 {
-    public int InsertSettleProcess(
+    public int SettleProcess(
         string call,
         string environment,
         string? workspace,

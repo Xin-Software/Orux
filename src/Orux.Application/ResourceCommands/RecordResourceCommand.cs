@@ -22,7 +22,7 @@ internal sealed class RecordResourceHandler(
         if (resource.Type == "provider" && resource.Capabilities != null &&
             executionStore.GetSessionById(run) is string session)
         {
-            sessionStore.InsertRecordResource(
+            sessionStore.PinProvider(
                 session,
                 resource.Id,
                 resource.Revision);

@@ -3,16 +3,16 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("LocalCalls")]
 internal sealed partial class SqliteDispatchStore
 {
-    public object? ReadDirectUsage(string run) =>
-        db.Scalar(
+    public long ReadDirectUsage(string run) =>
+        db.Scalar<long>(
             """
             SELECT (SELECT count(*) FROM local_calls WHERE run=@run) +
                 (SELECT count(*) FROM invocations WHERE parent=@run AND tool=1)
             """,
             new { run });
 
-    public object? ReadExecutionPressure(string run) =>
-        db.Scalar(
+    public string? ReadExecutionPressure(string run) =>
+        db.Scalar<string>(
             """
             SELECT action FROM (
                 SELECT tool action,started FROM local_calls WHERE run=@run
@@ -22,42 +22,42 @@ internal sealed partial class SqliteDispatchStore
             """,
             new { run });
 
-    public long? ReadHasCommand(string? runId, bool failedOnly) =>
+    public bool HasCommand(string? runId, bool failedOnly) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM local_calls c JOIN process_results p ON p.call=c.id
             WHERE c.run=@runId AND c.tool='shell' AND (NOT @failedOnly OR p.exit_code!=0) LIMIT
                 1
             """,
-            new { runId, failedOnly });
+            new { runId, failedOnly }) != null;
 
-    public long? HasUncertainCall(string run, string visit) =>
+    public bool HasUncertainCall(string run, string visit) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM local_calls WHERE run=@run AND (visit=@visit OR visit IS NULL) AND
                 done=0 AND (intent=1 OR id IN (SELECT call FROM tool_approvals WHERE call IS
                 NOT NULL))
             """,
-            new { run, visit });
+            new { run, visit }) != null;
 
-    public long? ReadRequest(string run, string call, string sessionId) =>
+    public bool HasShellIntent(string run, string call, string sessionId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM local_calls c JOIN runs r ON r.id=c.run
             WHERE c.run=@run AND c.id=@call AND c.intent=1 AND c.done=0
                 AND c.tool='shell' AND r.session=@sessionId
             """,
-            new { run, call, sessionId });
+            new { run, call, sessionId }) != null;
 
-    public long? ReadSettleProcess(string run, string call) =>
+    public bool HasUnsettledCall(string run, string call) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM local_calls WHERE run=@run AND id=@call AND intent=1 AND done=0
             """,
-            new { run, call });
+            new { run, call }) != null;
 
-    public object? ReadSnapshot(string run) =>
-        db.Scalar(
+    public long ReadSnapshot(string run) =>
+        db.Scalar<long>(
             "SELECT count(*) FROM local_calls WHERE run=@run AND status='failed'",
             new { run });
 
@@ -105,7 +105,7 @@ internal sealed partial class SqliteDispatchStore
             """,
             new { id, owner, shell });
 
-    public int InsertAdmitLocalCall(
+    public void AdmitLocalCall(
         string id,
         string run,
         string? visit,
@@ -119,15 +119,15 @@ internal sealed partial class SqliteDispatchStore
             """,
             new { id, run, visit, tool, started });
 
-    public int UpdateDispatchLocalCall(string run, string call) =>
+    public bool DispatchLocalCall(string run, string call) =>
         db.Execute(
             """
             UPDATE local_calls SET intent=1,status='dispatched' WHERE run=@run AND id=@call AND
                 done=0 AND intent=0
             """,
-            new { run, call });
+            new { run, call }) == 1;
 
-    public int UpdateEndLocalCall(
+    public void EndLocalCall(
         string run,
         string call,
         bool completed,
@@ -150,21 +150,21 @@ internal sealed partial class SqliteDispatchStore
             """,
             new { run, call, completed, now, body, availability });
 
-    public int UpdateExpireEvidence(string run) =>
+    public void ExpireEvidence(string run) =>
         db.Execute(
             """
             UPDATE local_calls SET result=NULL,evidence_availability='expired' WHERE run=@run
             """,
             new { run });
 
-    public int UpdateInvokeServiceName(string call, string settled) =>
+    public void CompleteService(string call, string settled) =>
         db.Execute(
             """
             UPDATE local_calls SET done=1,status='completed',settled=@settled WHERE id=@call
             """,
             new { call, settled });
 
-    public void InsertBeginCommand(string call, string digest)
+    public void BindCommandDigest(string call, string digest)
     {
         if (db.Execute(
             "UPDATE local_calls SET command_digest=@digest " +

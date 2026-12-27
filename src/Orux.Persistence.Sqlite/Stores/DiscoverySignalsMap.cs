@@ -11,10 +11,10 @@ internal sealed partial class SqliteDiscoveryStore
             WHERE s.seen IS NULL ORDER BY s.rowid LIMIT 3
             """);
 
-    public long? HasItem(string item) =>
-        db.Scalar<long?>("SELECT 1 FROM discovery_signals WHERE item=@item", new { item });
+    public bool HasItem(string item) =>
+        db.Scalar<long?>("SELECT 1 FROM discovery_signals WHERE item=@item", new { item }) != null;
 
-    public int InsertSignal(
+    public int Signal(
         string item,
         string document,
         long revision,
@@ -26,7 +26,7 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { item, document, revision, relevance });
 
-    public int UpdateOfferExperience(string eventId, string? runId) =>
+    public void MarkSignalsSeen(string eventId, string? runId) =>
         db.Execute(
             """
             UPDATE discovery_signals SET seen=@eventId

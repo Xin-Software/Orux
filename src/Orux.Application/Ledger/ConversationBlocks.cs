@@ -18,15 +18,15 @@ public sealed partial class LedgerConversation
 
     // Only an explicit route partitions dialogue. The current subject can change mid-turn.
     internal string? Route(string eventId) =>
-        writer.Conversation.ReadRoute(eventId) as string;
+        writer.Conversation.ReadRoute(eventId);
     // Positions are immutable within a conversation and route. Never duplicate source text.
 
     internal const int BlockSize = 4;
 
     internal bool ClosedBlock(string origin) =>
-        writer.Conversation.ReadClosedBlock(
+        writer.Conversation.IsBlockClosed(
                                 origin,
-                                BlockSize) != null;
+                                BlockSize);
 
     internal sealed record Extract(string EventId, string Message, string Reply);
 

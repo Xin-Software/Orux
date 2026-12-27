@@ -15,7 +15,7 @@ internal sealed class FinishEmbeddingHandler(IDocumentStore documentStore)
     public Result<int> Handle(FinishEmbeddingCommand message, CancellationToken cancellation)
     {
         EmbeddingJob job = message.Job;
-        return Result<int>.Success(documentStore.UpdateFinishEmbedding(
+        return Result<int>.Success(documentStore.FinishEmbedding(
               job.Id,
               job.Revision,
               job.Hash,

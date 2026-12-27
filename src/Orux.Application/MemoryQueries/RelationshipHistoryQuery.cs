@@ -33,10 +33,10 @@ internal sealed class RelationshipHistoryHandler(
                 }).SingleOrDefault();
             if (pair == null)
                 return Result<object>.Success(Array.Empty<LinkReview>());
-            bool Visible(string id) => conversationReader.ReadRelationshipHistory(
+            bool Visible(string id) => conversationReader.HasDialogueTurn(
                                 pair.Thread,
                                 pair.Route,
-                                id) != null;
+                                id);
             if (!Visible(newer) || !Visible(older))
                 return Result<object>.Success(Array.Empty<LinkReview>());
             return Result<object>.Success(

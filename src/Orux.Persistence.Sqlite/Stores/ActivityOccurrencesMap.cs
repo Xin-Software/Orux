@@ -12,11 +12,13 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run });
 
-    public object? GetNumberByVisit(string visit) =>
-        db.Scalar("SELECT number FROM activity_occurrences WHERE visit=@visit", new { visit });
+    public long? GetNumberByVisit(string visit) =>
+        db.Scalar<long?>(
+            "SELECT number FROM activity_occurrences WHERE visit=@visit",
+            new { visit });
 
-    public object? GetRunByVisit(string visit) =>
-        db.Scalar("SELECT run FROM activity_occurrences WHERE visit=@visit", new { visit });
+    public string? GetRunByVisit(string visit) =>
+        db.Scalar<string>("SELECT run FROM activity_occurrences WHERE visit=@visit", new { visit });
 
     public List<string> ObjectiveProgressActivityOccurrences(string run) =>
         db.Query<string>(
@@ -50,8 +52,8 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run, cursor, pageLimit });
 
-    public object? ReadExecutionPressure(string run) =>
-        db.Scalar(
+    public string? ReadExecutionPressure(string run) =>
+        db.Scalar<string>(
             """
             SELECT block FROM activity_occurrences
             WHERE run=@run AND (status='faulted'
@@ -60,21 +62,21 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run });
 
-    public object? ReadModelBinding(string? visit, string run) =>
-        db.Scalar(
+    public string? ReadModelBinding(string? visit, string run) =>
+        db.Scalar<string>(
             """
             SELECT binding FROM activity_occurrences WHERE visit=@visit AND run=@run
             """,
             new { visit, run });
 
-    public object? ReadOccurrences(string run, string after) =>
-        db.Scalar(
+    public long? ReadOccurrences(string run, string after) =>
+        db.Scalar<long?>(
             """
             SELECT rowid FROM activity_occurrences WHERE run=@run AND visit=@after
             """,
             new { run, after });
 
-    public int InsertBeginVisit(
+    public void BeginVisit(
         string run,
         string visit,
         string block,
@@ -90,7 +92,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run, visit, block, title, started });
 
-    public int InsertRecordActivity(
+    public void StartActivity(
         string run,
         string visit,
         string block,
@@ -128,7 +130,7 @@ internal sealed partial class SqliteExecutionStore
                 title,
             });
 
-    public int UpdateRecordActivity(
+    public void FinishActivity(
         string run,
         string ownerOccurrence,
         string now,
@@ -142,7 +144,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run, ownerOccurrence, now, path, phase });
 
-    public int UpdateRecordCompaction(string run, string visit, string compaction) =>
+    public void RecordCompaction(string run, string visit, string compaction) =>
         db.Execute(
             """
             UPDATE activity_occurrences
@@ -151,7 +153,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run, visit, compaction });
 
-    public int UpdateRecordOccurrenceSemantics(
+    public void RecordSemantics(
         string run,
         string visit,
         string contributions) =>
@@ -162,7 +164,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run, visit, contributions });
 
-    public int SetBehavior(
+    public void SetBehavior(
         string run,
         string visit,
         string recovery) =>
@@ -174,14 +176,14 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run, visit, recovery });
 
-    public int SetBinding(string run, string visit, string binding) =>
+    public void SetBinding(string run, string visit, string binding) =>
         db.Execute(
             """
             UPDATE activity_occurrences SET binding=@binding WHERE run=@run AND visit=@visit
             """,
             new { run, visit, binding });
 
-    public int AddOutcome(string run, string visit, string? value) =>
+    public void AddOutcome(string run, string visit, string? value) =>
         db.Execute(
             """
             UPDATE activity_occurrences SET outcomes=json_insert(outcomes,'$[#]',@value),
@@ -192,7 +194,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run, visit, value });
 
-    public int SetContinuation(
+    public void SetContinuation(
         string run,
         string visit,
         string continuation) =>
@@ -203,7 +205,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run, visit, continuation });
 
-    public int SetProvenanceField(
+    public void SetProvenanceField(
         string run,
         string visit,
         string path,
@@ -215,7 +217,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run, visit, path, payload });
 
-    public int UpdateRecordOperationalResult(
+    public int RecordOperationalResult(
         string run,
         string visit,
         string kind,
@@ -229,7 +231,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run, visit, kind, behavior, payload });
 
-    public int UpdateRecordRefusal(
+    public void RecordRefusal(
         string run,
         string? visit,
         int limit,
@@ -246,7 +248,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run, visit, limit, requested, unit, remaining });
 
-    public int UpdateRecordWindow(
+    public void RecordWindow(
         string run,
         string visit,
         string attempt,

@@ -9,7 +9,7 @@ internal sealed class RunSetup(
     GrantAuthority Access,
     EffortHistory Effort,
     BrainAdmission AdmissionQueue,
-    SessionCheckouts checkouts,
+    ISessionStateStore checkouts,
     LedgerToolOperations Tools,
     Action wake) : IRunSetup
 {
@@ -29,12 +29,12 @@ internal sealed class RunSetup(
             AdmissionQueue.AttachActivation(input, id);
         }
         if (input.SessionId != null)
-            checkouts.Request(id, input.SessionId);
+            checkouts.RequestCheckout(id, input.SessionId);
         if (input.SessionId == null && Catalog.DesignFor(input.Version) is { Data: { } data })
         {
             foreach (WorkflowVariable variable in data.Variables.Where(
                 v => v.InitialValue.ValueKind != JsonValueKind.Undefined && v.Scope == "session"))
-                writer.Execution.InsertRun(
+                writer.Execution.InitializeVariable(
                     id,
                     variable.Key,
                     variable.InitialValue.GetRawText());

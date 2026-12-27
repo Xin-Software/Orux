@@ -3,13 +3,13 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("WorkDrafts")]
 internal sealed partial class SqliteConversationStore
 {
-    public object? GetExpectedByRun(string? runId) =>
-        db.Scalar("SELECT expected FROM work_drafts WHERE run=@runId", new { runId });
+    public long? GetExpectedByRun(string? runId) =>
+        db.Scalar<long?>("SELECT expected FROM work_drafts WHERE run=@runId", new { runId });
 
-    public int DeleteCommitCheckpoint(string? runId) =>
+    public void DiscardCheckpointDraft(string? runId) =>
         db.Execute("DELETE FROM work_drafts WHERE run=@runId", new { runId });
 
-    public int InsertDraftCheckpoint(
+    public int DraftCheckpoint(
         string? runId,
         string body,
         string eventId,

@@ -12,9 +12,9 @@ public interface ISessionStateReader
     /// <summary>Returns list for sessions.</summary>
     List<RunSession> List(Catalog catalog, string owner, bool archived);
     /// <summary>Checks for matching session records in sessions.</summary>
-    long? HasSession(string id);
-    /// <summary>Reads sessions data for protected workflow.</summary>
-    long? ReadProtectedWorkflow(string id);
+    bool HasSession(string id);
+    /// <summary>Is workflow protected.</summary>
+    bool IsWorkflowProtected(string id);
     /// <summary>Gets environment by session.</summary>
     string? GetEnvironmentBySession(string id);
     /// <summary>Gets revision by session.</summary>
@@ -23,39 +23,35 @@ public interface ISessionStateReader
     string? ReadObjectiveProgress(string run);
     /// <summary>Reads sessions data for session profile.</summary>
     string? ReadSessionProfile(string id);
-    /// <summary>Returns request for sessions.</summary>
-    List<string> Request(string session);
     /// <summary>Gets workflow by owner.</summary>
-    object? GetWorkflowByOwner(string owner);
+    string? GetWorkflowByOwner(string owner);
     /// <summary>Reads session providers data for record resource.</summary>
-    object? ReadRecordResource(string session, string resourceId);
+    string? ReadRecordResource(string session, string resourceId);
     /// <summary>Returns child sessions for child sessions.</summary>
     List<ChildSessionsProjection> ChildSessions(string parent);
-    /// <summary>Checks for matching session records in child sessions.</summary>
-    long? HasSessionChildSessions(string sessionId);
+    /// <summary>Is child session.</summary>
+    bool IsChildSession(string sessionId);
     /// <summary>Reads child sessions data for child sessions.</summary>
-    long? ReadChildSessions(string child, string parent);
+    bool HasDependants(string child, string parent);
     /// <summary>Reads child sessions data for child sessions session.</summary>
-    object? ReadChildSessionsSession(string parent, string close);
-    /// <summary>Reads child sessions data for delegated read only.</summary>
-    long? ReadDelegatedReadOnly(string id);
-    /// <summary>Reads child sessions data for validate child access.</summary>
-    long? ReadValidateChildAccess(
+    string? ReadChildSessionsSession(string parent, string close);
+    /// <summary>Is read only.</summary>
+    bool IsReadOnly(string id);
+    /// <summary>Matches workspace.</summary>
+    bool MatchesWorkspace(
         string session,
         string? directory,
         bool readOnly);
-    /// <summary>Reads child sessions data for validate child access session.</summary>
-    long? ReadValidateChildAccessSession(string session);
+    /// <summary>Checks whether the delegated session has closed.</summary>
+    bool IsClosedChild(string session);
     /// <summary>Reads child sessions data for workspace directory.</summary>
-    object? ReadWorkspaceDirectory(string id);
+    string? ReadWorkspaceDirectory(string id);
     /// <summary>Checks for matching holder records in checkouts.</summary>
-    long? HasHolder(string root);
+    bool HasHolder(string root);
     /// <summary>Returns initialize checkouts for checkouts.</summary>
     List<string> InitializeCheckouts();
     /// <summary>Reads checkouts data for blocking run.</summary>
-    object? ReadBlockingRun(string owner, string session);
-    /// <summary>Returns acquire for checkout requests.</summary>
-    List<string> Acquire(string root);
+    string? ReadBlockingRun(string owner, string session);
     /// <summary>Returns status for checkout requests.</summary>
     CheckoutStatus? Status(string root);
 }
@@ -63,10 +59,10 @@ public interface ISessionStateReader
 /// <summary>Persists session changes in the command transaction.</summary>
 public interface ISessionStateStore : ISessionStateReader
 {
-    /// <summary>Returns insert for sessions.</summary>
-    void Insert(NewSession session);
-    /// <summary>Updates sessions data for publish context.</summary>
-    int UpdatePublishContext(string session);
+    /// <summary>Creates a session with its workflow and resource pins.</summary>
+    void Add(NewSession session);
+    /// <summary>Advance revision.</summary>
+    void AdvanceRevision(string session);
     /// <summary>Sets label.</summary>
     void Save(Session session);
     /// <summary>Loads an owned session for editing.</summary>
@@ -75,35 +71,27 @@ public interface ISessionStateStore : ISessionStateReader
     void PinEnvironment(string id, string environment, string revision);
     /// <summary>Marks brain session.</summary>
     void MarkBrainSession(string id);
-    /// <summary>Inserts preferences data for set default.</summary>
-    int InsertSetDefault(string owner, string? workflow);
-    /// <summary>Inserts session providers data for record resource.</summary>
-    int InsertRecordResource(string session, string provider, string revision);
-    /// <summary>Inserts workspace usage data for reserve workspace write.</summary>
-    int InsertReserveWorkspaceWrite(string workspace);
-    /// <summary>Updates workspace usage data for reserve workspace write.</summary>
-    int UpdateReserveWorkspaceWrite(string workspace, int bytes);
-    /// <summary>Inserts child sessions data for delegate session.</summary>
-    int InsertDelegateSession(
+    /// <summary>Set default.</summary>
+    void SetDefault(string owner, string? workflow);
+    /// <summary>Pin provider.</summary>
+    void PinProvider(string session, string provider, string revision);
+    /// <summary>Reserves one file within the workspace allowance.</summary>
+    bool ReserveWrite(string workspace, int bytes);
+    /// <summary>Delegate.</summary>
+    void Delegate(
         string parent,
         string name,
         string session,
         string? directory,
         bool readonlyArg);
-    /// <summary>Updates child sessions data for child sessions.</summary>
-    int UpdateChildSessions(string child);
-    /// <summary>Inserts checkouts data for request.</summary>
-    int InsertRequestCheckouts(string resource);
-    /// <summary>Updates checkouts data for acquire.</summary>
-    int UpdateAcquireCheckouts(string root, string request);
-    /// <summary>Updates checkouts data for release.</summary>
-    int UpdateRelease(string root);
-    /// <summary>Updates checkouts data for release child.</summary>
-    int UpdateReleaseChild(string key, string root);
-    /// <summary>Deletes checkout requests data for release child.</summary>
-    int DeleteReleaseChild(string key, string root);
-    /// <summary>Inserts checkout requests data for request.</summary>
-    int InsertRequestCheckoutRequests(string root, string resource);
-    /// <summary>Updates checkout requests data for acquire.</summary>
-    int UpdateAcquireCheckoutRequests(string root);
+    /// <summary>Close child.</summary>
+    void CloseChild(string child);
+    /// <summary>Requests the session and its workspace for a run tree.</summary>
+    void RequestCheckout(string root, string session);
+    /// <summary>Claims all requests. Returns true only for the first acquisition.</summary>
+    bool AcquireCheckout(string root);
+    /// <summary>Releases all resources for a run tree.</summary>
+    void ReleaseCheckout(string root);
+    /// <summary>Releases a delegated session and its request together.</summary>
+    void ReleaseChild(string root, string session);
 }

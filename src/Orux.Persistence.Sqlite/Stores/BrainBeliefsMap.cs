@@ -23,8 +23,8 @@ internal sealed partial class SqliteConversationStore
             """,
             new { id });
 
-    public object? ReadRequireNewEvidence(string events, string topic) =>
-        db.Scalar(
+    public string? ReadRequireNewEvidence(string events, string topic) =>
+        db.Scalar<string>(
             """
             SELECT value FROM json_each(@events) EXCEPT
             SELECT value FROM brain_beliefs b,json_each(b.events)
@@ -32,14 +32,14 @@ internal sealed partial class SqliteConversationStore
             """,
             new { events, topic });
 
-    public long? ReadRequireNewEvidenceTopic(string topic) =>
+    public bool HasPriorEvidence(string topic) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_beliefs b JOIN brain_inbox i USING(event)
             WHERE topic=@topic AND decision IS NULL AND i.state IN ('queued','running',
                 'handled')
             """,
-            new { topic });
+            new { topic }) != null;
 
     public List<RecallBeliefsProjection> RecallBeliefs(string text, int limit) =>
         db.Query<RecallBeliefsProjection>(
@@ -51,23 +51,23 @@ internal sealed partial class SqliteConversationStore
             """,
             new { text, limit });
 
-    public int InsertConsolidate(string eventArg, string topic, string events) =>
+    public void RecordBelief(string eventArg, string topic, string events) =>
         db.Execute(
             """
             INSERT INTO brain_beliefs(event,topic,events) VALUES(@eventArg,@topic,@events)
             """,
             new { eventArg, topic, events });
 
-    public int UpdateReviewBelief(string decision, string topic, string eventArg) =>
+    public bool DecideBelief(string decision, string topic, string eventArg) =>
         db.Execute(
             """
             UPDATE brain_beliefs SET decision=@decision
             WHERE topic=@topic AND event=@eventArg AND decision IS NULL AND EXISTS(
                 SELECT 1 FROM brain_inbox WHERE event=@eventArg AND state='handled')
             """,
-            new { decision, topic, eventArg });
+            new { decision, topic, eventArg }) == 1;
 
-    public int UpdateReviewBeliefDecision(string topic) =>
+    public void SupersedeBelief(string topic) =>
         db.Execute(
             """
             UPDATE brain_beliefs SET decision='superseded'

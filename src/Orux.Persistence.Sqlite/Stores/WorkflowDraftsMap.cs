@@ -34,10 +34,10 @@ internal sealed partial class SqliteWorkflowStore
             SELECT id FROM workflow_drafts UNION SELECT id FROM workflow_history ORDER BY id
             """);
 
-    public int Discard(string id, long revision) =>
+    public bool Discard(string id, long revision) =>
         db.Execute(
             "DELETE FROM workflow_drafts WHERE id=@id AND revision=@revision",
-            new { id, revision });
+            new { id, revision }) == 1;
 
     private int PutDraft(string id, long revision, string? basis, string design) =>
         db.Execute(

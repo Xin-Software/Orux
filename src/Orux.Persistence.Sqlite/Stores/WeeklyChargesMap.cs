@@ -6,7 +6,7 @@ internal sealed partial class SqliteUsageStore
     private long? HasAttempt(string attempt) =>
         db.Scalar<long?>("SELECT 1 FROM weekly_charges WHERE attempt=@attempt", new { attempt });
 
-    public long? ReadAuthorize(
+    public bool HasPriceConflict(
         string? provider,
         string? model,
         string priceVersion,
@@ -18,7 +18,7 @@ internal sealed partial class SqliteUsageStore
             WHERE a.provider=@provider AND a.model=@model AND price=@priceVersion AND (ri<>@ri
                 OR ro<>@ro) LIMIT 1
             """,
-            new { provider, model, priceVersion, ri, ro });
+            new { provider, model, priceVersion, ri, ro }) != null;
 
     public Balance ReadBalance(long period) =>
         db.Query<BalanceProjection>(
@@ -53,16 +53,16 @@ internal sealed partial class SqliteUsageStore
             r.Breaches,
             r.Calls)).Single();
 
-    public object? ReadBudget(long period, string started) =>
-        db.Scalar(
+    public long ReadBudget(long period, string started) =>
+        db.Scalar<long>(
             """
             SELECT count(*) FROM weekly_charges w JOIN attempts a ON a.id=w.attempt
             WHERE period=@period AND a.started>=@started
             """,
             new { period, started });
 
-    public object? ReadPeriod() =>
-        db.Scalar("SELECT max(period) FROM weekly_charges");
+    public long? LatestPeriod() =>
+        db.Scalar<long?>("SELECT max(period) FROM weekly_charges");
 
     private long? HasReportedCharge(string attempt, long? input, long? output) =>
         db.Scalar<long?>(
@@ -72,7 +72,7 @@ internal sealed partial class SqliteUsageStore
             """,
             new { attempt, input, output });
 
-    public int ReserveWeeklyCharge(
+    public void ReserveWeeklyCharge(
         string attempt,
         long period,
         string? price,
@@ -85,7 +85,7 @@ internal sealed partial class SqliteUsageStore
             """,
             new { attempt, period, price, ri, ro });
 
-    public int UpdateVerifyUsage(string attempt, long input, long output) =>
+    public bool VerifyUsage(string attempt, long input, long output) =>
         db.Execute(
             """
             UPDATE weekly_charges SET verified_input=@input,verified_output=@output
@@ -95,7 +95,7 @@ internal sealed partial class SqliteUsageStore
                 WHERE id=@attempt AND billing_state='uncertain'
                 AND @input BETWEEN 0 AND input_cap AND @output BETWEEN 0 AND output_cap)
             """,
-            new { attempt, input, output });
+            new { attempt, input, output }) == 1;
 
     /// <summary>Projects balance data from weekly charges.</summary>
     private sealed class BalanceProjection

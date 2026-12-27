@@ -21,7 +21,7 @@ internal sealed class StageCheckpointHandler(
     {
         string run = message.Run;
         if (
-            contextStore.ReadStageCheckpoint(run) == null
+            !contextStore.CanStageCheckpoint(run)
     )
             return Result<int>.Success(0);
         ledger.Checkpoint(run, message.Activity, message.Binding);

@@ -3,15 +3,15 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("GrantRuns")]
 internal sealed partial class SqliteGrantStore
 {
-    public object? ReadRunGrantCurrent(string run) =>
-        db.Scalar(
+    public string? GrantForRun(string run) =>
+        db.Scalar<string>(
             """
             SELECT grant_id FROM grant_runs
             WHERE run=coalesce((SELECT root FROM invocations WHERE child=@run),@run)
             """,
             new { run });
 
-    public int InsertAdmitCalls(string run, string parent) =>
+    public void InheritRunGrant(string run, string parent) =>
         db.Execute(
             """
             INSERT INTO grant_runs(run, grant_id) SELECT @run,grant_id FROM grant_runs WHERE
@@ -19,7 +19,7 @@ internal sealed partial class SqliteGrantStore
             """,
             new { run, parent });
 
-    public int InsertBindGrant(string run, string grantId) =>
+    public void BindRun(string run, string grantId) =>
         db.Execute(
             "INSERT INTO grant_runs(run, grant_id) VALUES(@run,@grantId)",
             new { run, grantId });

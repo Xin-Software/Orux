@@ -16,7 +16,7 @@ public interface IWorkflowReader
     /// <summary>Returns callable revisions for workflow revisions.</summary>
     List<string> CallableRevisions();
     /// <summary>Gets body by version.</summary>
-    object? GetBodyByVersion(string version);
+    string? GetBodyByVersion(string version);
     /// <summary>Returns callable available for procedure trials.</summary>
     List<CallableAvailableProjection> CallableAvailable(
         string parent,
@@ -26,21 +26,13 @@ public interface IWorkflowReader
         string fileId,
         string version);
     /// <summary>Gets fingerprint by run.</summary>
-    object? GetFingerprintByRun(string run);
-    /// <summary>Reads procedure decisions data for procedure committed.</summary>
-    long? ReadProcedureCommitted(string run);
-    /// <summary>Reads procedure decisions data for publishing procedure.</summary>
-    long? ReadPublishingProcedure(string run);
-    /// <summary>Reads procedure decisions data for stage procedure.</summary>
-    object? ReadStageProcedure(
-        string run,
-        string fileId,
-        string grant,
-        string version);
-    /// <summary>Returns complete publication for pending publications.</summary>
-    List<CompletePublicationProjection> CompletePublication(
-        string fileId,
-        string version);
+    string? GetFingerprintByRun(string run);
+    /// <summary>Is procedure committed.</summary>
+    bool IsProcedureCommitted(string run);
+    /// <summary>Is publishing procedure.</summary>
+    bool IsPublishingProcedure(string run);
+    /// <summary>Reads the draft staged for this exact file version.</summary>
+    WorkflowDraft? PendingDraft(string fileId, string version);
     /// <summary>Returns compare publication for managed publications.</summary>
     List<ComparePublicationProjection> ComparePublication(
         string? id,
@@ -48,7 +40,7 @@ public interface IWorkflowReader
     /// <summary>Returns history versions for workflow history.</summary>
     List<string> HistoryVersions(string id);
     /// <summary>Checks whether the workflow history is published.</summary>
-    long? IsPublished(string id, string version);
+    bool IsPublished(string id, string version);
 }
 
 /// <summary>Persists workflow changes in the command transaction.</summary>
@@ -59,45 +51,39 @@ public interface IWorkflowStore : IWorkflowReader
     /// <summary>Saves the design with the next global revision.</summary>
     WorkflowDraft Save(WorkflowRevision current, string? basis, JsonElement design);
     /// <summary>Returns discard for workflow drafts.</summary>
-    int Discard(string id, long revision);
+    bool Discard(string id, long revision);
     /// <summary>Returns remove for workflow files.</summary>
     int Remove(string id);
-    /// <summary>Records definition.</summary>
-    int SetPublishedFile(string fileId, string version, string path);
-    /// <summary>Records definition.</summary>
-    int StoreDefinition(string version, string fileId, string body);
-    /// <summary>Inserts procedure trials data for permit trial.</summary>
-    int InsertPermitTrial(
+    /// <summary>Permit trial.</summary>
+    int PermitTrial(
         string parent,
         string binding,
         string grantId,
         bool creation);
-    /// <summary>Inserts procedure decisions data for prepare procedure.</summary>
-    int InsertPrepareProcedure(
+    /// <summary>Prepare procedure.</summary>
+    bool PrepareProcedure(
         string run,
         string workflow,
         string grantId,
         string fingerprint,
         string decision);
-    /// <summary>Updates procedure decisions data for commit procedure.</summary>
-    int UpdateCommitProcedure(string run);
-    /// <summary>Deletes pending publications data for clear publication.</summary>
-    int DeleteClearPublication(string id);
-    /// <summary>Deletes pending publications data for discard unpublished.</summary>
-    int DeleteDiscardUnpublished();
-    /// <summary>Inserts pending publications data for stage publication.</summary>
-    int InsertStagePublication(
-        string fileId,
-        string version,
-        string previous,
-        long revision,
-        string design,
-        string author,
-        string rationale,
-        string evidence,
-        string created);
-    /// <summary>Inserts managed publications data for complete publication.</summary>
-    int InsertCompletePublication(string fileId);
-    /// <summary>Records definition.</summary>
-    int RecordPublication(string fileId, string version, string published);
+    /// <summary>Commit decision.</summary>
+    void CommitDecision(string run);
+    /// <summary>Clear publication.</summary>
+    int ClearPublication(string id);
+    /// <summary>Discard unpublished.</summary>
+    int DiscardUnpublished();
+    /// <summary>Stages the design and its audit details before replacing the file.</summary>
+    int StagePublication(
+        DefinitionFile file,
+        WorkflowDraft draft,
+        Orux.Core.ManagedPublication publication);
+    /// <summary>Complete audit.</summary>
+    void CompleteAudit(string fileId);
+
+    /// <summary>Stages a procedure and returns its decision when the grant matches.</summary>
+    string? StageProcedure(string run, string fileId, string grant, string version);
+
+    /// <summary>Stores the definition with any publication history in one transaction.</summary>
+    void WriteDefinition(DefinitionFile file, bool published);
 }

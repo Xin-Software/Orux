@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("FocusRoutes")]
 internal sealed partial class SqliteConversationStore
 {
-    public int InsertFocusConversation(string thread, string focus, string objective) =>
+    public void FocusConversation(string thread, string focus, string objective) =>
         db.Execute(
             """
             INSERT OR REPLACE INTO focus_routes(thread, focus, objective) VALUES(@thread,@focus,

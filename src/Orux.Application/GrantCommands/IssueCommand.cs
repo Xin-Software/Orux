@@ -15,7 +15,7 @@ internal sealed class IssueHandler(
     public Result<IssuedGrant?> Handle(IssueCommand message, CancellationToken cancellation)
     {
         // A delegated or scoped run must never acquire the operator's authority.
-        string? version = executionStore.ReadIssue(message.Run) as string;
+        string? version = executionStore.ReadIssue(message.Run);
         if (version == null ||
             ledger.CommandParent(
                 version,
@@ -27,9 +27,8 @@ internal sealed class IssueHandler(
             Id = Guid.NewGuid().ToString("N"),
             ParentId = parent.Id,
             Depth = parent.Depth + 1,
-            ExpiresAt = Math.Min(
-                parent.ExpiresAt,
-                DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60),
+            ExpiresAt = GrantAuthority.Authority(parent).CredentialExpiry(
+                DateTimeOffset.UtcNow.ToUnixTimeSeconds()),
             Command = null,
         };
         string token = Access.StoreGrant(child)!;

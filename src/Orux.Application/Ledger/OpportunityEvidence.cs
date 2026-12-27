@@ -14,21 +14,21 @@ public sealed partial class DiscoveryCycle
     private void RecordOpportunity(BrainReceipt item)
     {
         if (Conversation.ClosedBlock(item.EventId))
-            writer.Discovery.InsertRecordOpportunityOrigin(item.EventId);
+            writer.Discovery.LinkOrigin(item.EventId);
         if (HasCommand(item, failedOnly: true))
-            writer.Discovery.InsertRecordOpportunity(item.EventId);
-        writer.Discovery.UpdateRecordOpportunity(item.EventId);
+            writer.Discovery.RecordOpportunity(item.EventId);
+        writer.Discovery.MarkSeen(item.EventId);
     }
 
     private void RecordReviewCue(string origin, BrainReceipt item) =>
-        writer.Discovery.InsertRecordReviewCue(
+        writer.Discovery.RecordReviewCue(
                                 origin,
                                 item.EventId);
 
     // The current event owns admission and spending. Earlier cues supply context only.
     // Never grant access to an older transcript or tool invocation through a cue.
     internal void AttachOpportunities(string id, string run) =>
-        writer.Discovery.InsertAttachOpportunities(id, run);
+        writer.Discovery.AttachOpportunities(id, run);
 
     private object PriorOpportunities(string id) =>
         writer.Discovery.PriorOpportunities(id)

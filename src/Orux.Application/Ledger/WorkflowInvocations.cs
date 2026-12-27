@@ -65,7 +65,7 @@ internal sealed partial class WorkflowCalls
     // Receipts are charged at admission, including failed/cancelled operations. Deterministic
     // child calls do not consume the model-tool budget. All callers hold writer's transaction.
     internal long TreeToolAdmissions(string run) => Convert.ToInt64(
-        writer.Execution.ReadTreeToolAdmissions(writer.BudgetRoot(run)));
+        writer.Execution.CountTreeToolAdmissions(writer.BudgetRoot(run)));
 
     /// <summary>Pages through the child invocations of a run.</summary>
     public RecordPage<Invocation> ChildInvocations(
@@ -116,7 +116,7 @@ internal sealed partial class WorkflowCalls
     internal void ArmCalls(string run, IEnumerable<string> visits)
     {
         foreach (string visit in visits)
-            writer.Execution.UpdateArmCalls(run, visit);
+            writer.Execution.ArmCalls(run, visit);
     }
 
     /// <summary>Checks the parent run tree for unsettled child calls.</summary>
@@ -138,7 +138,7 @@ internal sealed partial class WorkflowCalls
             if (result == null || !Catalog.TryCallable(key, out CallableWorkflow? target))
                 return false;
             target.ValidateResult(
-                writer.Execution.ReadSetReplyCore(run) as string,
+                writer.Execution.ReplyOutcome(run),
                 result);
             return true;
         }
@@ -160,7 +160,7 @@ internal sealed partial class WorkflowCalls
         )
             throw new InvalidOperationException("invocation_limit");
         if (
-            writer.Execution.ReadCheckCallLimits(parent) != null
+            writer.Execution.HasStoppedAncestor(parent)
         )
             throw new InvalidOperationException("ancestor_unavailable");
         if (tools && TreeToolAdmissions(parent) >= Limits.Tools)
@@ -195,13 +195,13 @@ internal sealed partial class WorkflowCalls
         )
         {
             if (
-                writer.Execution.ReadExistingCallInvocations(
+                !writer.Execution.HasInvocation(
                     prior,
                     target.Binding,
                     call.Input,
                     target.Revision,
-                    bookmark) == null
-                || writer.Execution.ReadExistingCallBlockValues(prior) as string
+                    bookmark)
+                || writer.Execution.ReadExistingCallBlockValues(prior)
                     != call.Delegation?.GetRawText()
             )
                 throw new InvalidDataException("invocation_conflict");
@@ -255,10 +255,10 @@ internal sealed partial class WorkflowCalls
         else if (independent)
         {
             string session = Sessions.NewSession(owner, "", null, null, null).SessionId;
-            writer.Execution.UpdateAssignChildContextRuns(root, session);
-            checkouts.Request(root, session);
+            writer.Execution.AssignSession(root, session);
+            checkouts.RequestCheckout(root, session);
         }
-        else if (writer.Context.HasId(parent) != null)
+        else if (writer.Context.HasId(parent))
         {
             Sessions.Derive(child.RunId, Sessions.ContextId(parent));
             Sessions.Declare(child.RunId);
@@ -272,7 +272,7 @@ internal sealed partial class WorkflowCalls
             if (!expected)
                 throw new InvalidDataException("unexpected_delegation");
             Catalog.Secrets.Reject(metadata.GetRawText());
-            writer.Execution.InsertSaveSelection(child, metadata.GetRawText());
+            writer.Execution.SaveSelection(child, metadata.GetRawText());
         }
     }
 
@@ -310,7 +310,7 @@ internal sealed partial class WorkflowCalls
         string[] successful = SettleChildSessions(receipts);
         if (
             successful.Length != 0
-            && writer.Context.HasId(parent) != null
+            && writer.Context.HasId(parent)
             && Sessions.MergeContexts(successful, Sessions.ContextId(parent)) is { } conflict
         )
             return receipts

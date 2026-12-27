@@ -13,6 +13,6 @@ internal sealed class KnownRemoteFailureHandler(
     {
         string run = message.Run;
         lock (ledgerReader.Sync)
-            return Result<bool>.Success(executionReader.HasExternalFailures(run) != null);
+            return Result<bool>.Success(executionReader.HasExternalFailures(run));
     }
 }

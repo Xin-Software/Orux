@@ -5,11 +5,15 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("DiscoveryConfig")]
 internal sealed partial class SqliteDiscoveryStore
 {
-    public object? ReadAgentIntake() =>
-        db.Scalar("SELECT intake FROM discovery_config");
+    public DiscoveryPolicy? LoadPolicy() =>
+        db.Query<PolicyRow>("SELECT hourly, intake, paused FROM discovery_config")
+            .Select(row => new DiscoveryPolicy(row.Hourly, row.Intake, row.Paused != 0))
+            .SingleOrDefault();
 
-    public object? ReadCheckDiscoveryBudget(string root) =>
-        db.Scalar(
+    private sealed record PolicyRow(long Hourly, string Intake, long Paused);
+
+    public long? DiscoveryLimit(string root) =>
+        db.Scalar<long?>(
             """
             SELECT hourly FROM discovery_config
             WHERE EXISTS(SELECT 1 FROM brain_origins WHERE run=@root AND discovery_item IS NOT NULL)
@@ -20,29 +24,23 @@ internal sealed partial class SqliteDiscoveryStore
         db.Scalar("SELECT revision FROM discovery_config") is string json
             ? JsonSerializer.Deserialize<BrainRevision>(json) : null;
 
-    public object? ReadDiscoveryStatus() =>
-        db.Scalar("SELECT overflow FROM discovery_config");
+    public long? OverflowCount() =>
+        db.Scalar<long?>("SELECT overflow FROM discovery_config");
 
-    public object? ReadDiscoveryStatusPaused() =>
-        db.Scalar("SELECT paused FROM discovery_config");
-
-    public object? ReadHourlyLimit() =>
-        db.Scalar(
+    public long? AvailableHourlyLimit() =>
+        db.Scalar<long?>(
             """
             SELECT hourly FROM discovery_config WHERE paused=0 AND NOT EXISTS(
                 SELECT 1 FROM brain_inbox WHERE state IN ('queued','running')
                 AND operating_held=0)
             """);
 
-    public long? ReadOfferReduction() =>
-        db.Scalar<long?>("SELECT 1 FROM discovery_config");
-
-    public long? ReadSaveDiscovery() =>
-        db.Scalar<long?>("SELECT hourly FROM discovery_config");
+    public bool IsConfigured() =>
+        db.Scalar<long?>("SELECT 1 FROM discovery_config") != null;
 
     private int InsertSaveDiscovery(
         string revision,
-        object hourly,
+        long hourly,
         string? intake,
         int paused) =>
         db.Execute(
@@ -55,22 +53,15 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { revision, hourly, intake, paused });
 
-    public int UpdateAvailableSession(string revision) =>
+    public void PinRevision(string revision) =>
         db.Execute("UPDATE discovery_config SET revision=@revision", new { revision });
 
-    public int UpdateConfigureDiscovery(long hourly) =>
-        db.Execute("UPDATE discovery_config SET hourly=@hourly", new { hourly });
+    public bool ChangePolicy(DiscoveryPolicy policy) =>
+        db.Execute(
+            "UPDATE discovery_config SET hourly=@Hourly,intake=@Intake,paused=@Paused",
+            policy) == 1;
 
-    public int UpdateConfigureDiscoveryHourly() =>
-        db.Execute("UPDATE discovery_config SET hourly=-1");
-
-    public int UpdateConfigureDiscoveryIntake(string action) =>
-        db.Execute("UPDATE discovery_config SET intake=@action", new { action });
-
-    public int UpdateConfigureDiscoveryPaused(int paused) =>
-        db.Execute("UPDATE discovery_config SET paused=@paused", new { paused });
-
-    public int UpdateOfferDiscovery() =>
+    public void CountOverflow() =>
         db.Execute("UPDATE discovery_config SET overflow=overflow+1");
 
     public int Save(BrainRevision revision, DiscoveryPolicy policy) =>

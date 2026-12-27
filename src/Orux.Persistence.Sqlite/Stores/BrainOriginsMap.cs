@@ -41,17 +41,17 @@ internal sealed partial class SqliteBrainStore
             """,
             new { run });
 
-    public long? ReadBeginCommand(string run, string digest) =>
+    public bool HasPriorCommand(string run, string digest) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_origins b JOIN budget_waits w USING(event)
             JOIN run_lineage l ON l.ancestor=w.run JOIN local_calls c ON c.run=l.child
             WHERE b.run=@run AND c.command_digest=@digest AND c.done=1
             """,
-            new { run, digest });
+            new { run, digest }) != null;
 
-    public object? ReadBudgetProgress(string eventId, string? runId) =>
-        db.Scalar(
+    public string? ReadBudgetProgress(string eventId, string? runId) =>
+        db.Scalar<string>(
             """
             SELECT b.run FROM brain_origins b JOIN runs r ON r.id=b.run
             WHERE b.event=@eventId AND b.run IS NOT @runId AND (
@@ -63,7 +63,7 @@ internal sealed partial class SqliteBrainStore
             """,
             new { eventId, runId });
 
-    public int InsertAttachActivation(string run, string? eventArg) =>
+    public void LinkActivation(string run, string? eventArg) =>
         db.Execute(
             "INSERT INTO brain_origins(run, event) VALUES(@run,@eventArg)",
             new { run, eventArg });
@@ -79,18 +79,18 @@ internal sealed partial class SqliteBrainStore
     public string? GetDecisionByRun(string? runId) =>
         db.Scalar<string>("SELECT decision FROM brain_origins WHERE run=@runId", new { runId });
 
-    public long? HasDecisionCheckpoint(string id) =>
+    public bool HasDecisionCheckpoint(string id) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_origins JOIN brain_inbox USING(run)
             WHERE brain_inbox.event=@id AND decision IS NOT NULL
             """,
-            new { id });
+            new { id }) != null;
 
-    public void DeleteCommitDisposition(string runId) =>
+    public void ClearDecision(string runId) =>
         db.Execute("UPDATE brain_origins SET decision=NULL WHERE run=@runId", new { runId });
 
-    public int InsertSaveDecision(string eventId, string? runId, string decision) =>
+    public void SaveDecision(string eventId, string? runId, string decision) =>
         db.Execute(
             """
             UPDATE brain_origins SET decision=@decision WHERE run=@runId AND decision IS NULL

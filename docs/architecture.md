@@ -139,6 +139,15 @@ Keep the SQL, row mapping and index updates in SQLite. Keep catalog and authoriz
 - `IWorkflowStore` assigns a global draft revision after the domain checks the editor's expected revision.
 - `IUsageStore` records each settlement and its evidence. A repeated report must match the original counts.
 
+Stores expose typed values and operations. A missing row can return null. Existence checks return booleans.
+Keep each multi-table write inside its owning store. A reader must never reserve work or stage a publication.
+Use the domain to decide whether a transition is legal. Keep conditional updates in SQLite to detect stale changes.
+
+- `DiscoveryWork` controls retry, discard, backoff and checkpoint advancement. A durable effect prevents replay.
+- `CommitmentStatus` checks the conversation, expected state and evidence before delivery or evaluation.
+- `SessionContext` protects branch ownership. The store saves each value and its revision together.
+- `Balance` prevents clock changes from reopening an earlier accounting week.
+
 Each SQLite store can use several partial class files. Each file identifies its table for the schema coverage test.
 Tables for indexes, receipts and history support the owning operation. They have no independent aggregate lifecycle.
 Application handlers never receive a database connection.

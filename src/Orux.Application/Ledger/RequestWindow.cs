@@ -13,7 +13,7 @@ internal sealed partial class LedgerAccounting
                 System.Text.Json.JsonSerializer.Serialize(report));
         if (visit == null || output.Context is not { } context)
             return;
-        writer.Execution.UpdateRecordWindow(
+        writer.Execution.RecordWindow(
             run,
             visit,
             attempt,

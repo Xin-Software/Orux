@@ -66,7 +66,7 @@ internal sealed partial class SqliteDocumentStore
             """,
             new { findingType, pageLimit });
 
-    public long? ReadCheckForecastProcedure(
+    public bool HasProcedureEvidence(
         string procedureMemory,
         string procedureId,
         long revision,
@@ -86,14 +86,14 @@ internal sealed partial class SqliteDocumentStore
                 OR EXISTS(SELECT 1 FROM learning_reads WHERE run=@run AND id=@procedureId AND
                 revision=@revision))
             """,
-            new { procedureMemory, procedureId, revision, run, profile });
+            new { procedureMemory, procedureId, revision, run, profile }) != null;
 
-    public object? ReadCurrentDocument(
+    public long? ReadCurrentDocument(
         string owner,
         bool personal,
         string? name,
         string id) =>
-        db.Scalar(
+        db.Scalar<long?>(
             """
             SELECT d.revision FROM documents d WHERE  d.owner=@owner AND d.personal >=
                 @personal AND (@name IS NULL OR d.name=@name) AND d.id=@id

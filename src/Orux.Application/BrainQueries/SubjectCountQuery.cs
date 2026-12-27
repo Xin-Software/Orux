@@ -13,6 +13,6 @@ internal sealed class SubjectCountHandler(
     public Result<long> Handle(SubjectCountQuery message, CancellationToken cancellation)
     {
         lock (ledgerReader.Sync)
-            return Result<long>.Success((long)conversationReader.ReadSubjectCount()!);
+            return Result<long>.Success((long)conversationReader.SubjectCount()!);
     }
 }

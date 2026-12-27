@@ -48,4 +48,23 @@ public sealed record Balance(
         }
         return (int)Math.Max(0, output);
     }
+
+    /// <summary>Uses Monday UTC and never reopens a previous week.</summary>
+    public static long CurrentPeriod(DateTimeOffset now, long? latest)
+    {
+        DateTime today = now.UtcDateTime.Date;
+        int days = ((int)today.DayOfWeek + 6) % 7;
+        long monday = new DateTimeOffset(today.AddDays(-days)).ToUnixTimeSeconds();
+        return Math.Max(monday, latest ?? monday);
+    }
+
+    /// <summary>Checks confirmed breaches before testing model affordability.</summary>
+    public string? Ceiling(bool priced, bool affordable)
+    {
+        if (Breaches > 0)
+            return "weekly_bound_violation";
+        if (priced && Unpriced > 0)
+            return "weekly_unpriced_history";
+        return affordable ? null : "weekly_budget_exhausted";
+    }
 }

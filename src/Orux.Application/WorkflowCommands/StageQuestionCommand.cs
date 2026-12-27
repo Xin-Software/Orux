@@ -19,7 +19,7 @@ internal sealed class StageQuestionHandler(IExecutionStore executionStore)
     /// <inheritdoc />
     public Result<int> Handle(StageQuestionCommand message, CancellationToken cancellation)
     {
-        return Result<int>.Success(executionStore.InsertStageQuestion(
+        return Result<int>.Success(executionStore.StageQuestion(
             message.Visit,
             message.Run,
             message.Block,

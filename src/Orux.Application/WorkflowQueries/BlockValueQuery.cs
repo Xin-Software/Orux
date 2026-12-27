@@ -32,11 +32,11 @@ internal sealed class BlockValueHandler(
             }
             if (
                 name.StartsWith("vars.session.", StringComparison.Ordinal)
-                && contextReader.HasId(run) != null
+                && contextReader.HasId(run)
             )
                 return Result<string?>.Success(Sessions.ReadContext(Sessions.ContextId(run), name));
             return Result<string?>.Success(
-                executionReader.ReadBlockValue(run, name) as string);
+                executionReader.ReadBlockValue(run, name));
         }
     }
 }

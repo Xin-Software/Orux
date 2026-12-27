@@ -12,7 +12,7 @@ internal sealed partial class SqliteConversationStore
             """,
             new { key, thread });
 
-    public int InsertCaptureSubject(string work, string run) =>
+    public void CaptureSubject(string work, string run) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO followup_subjects(work,source,focus,objective,archived)

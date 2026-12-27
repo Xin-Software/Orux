@@ -18,7 +18,7 @@ internal sealed class RecordRecallHandler(
     public Result<bool> Handle(RecordRecallCommand message, CancellationToken cancellation)
     {
         BrainReceipt item = message.Item;
-        usageStore.InsertRecordRecall(
+        usageStore.RecordRecall(
             item.RunId ?? throw new InvalidOperationException("missing_run"),
             message.Block.Run,
             message.Block.Visit,
@@ -28,7 +28,7 @@ internal sealed class RecordRecallHandler(
         if (brainStore.ReadRecordRecall(item.RunId) is string prior)
         {
             BrainEvidence[] seen = JsonSerializer.Deserialize<BrainEvidence[]>(prior)!;
-            brainStore.UpdateRecordRecall(
+            brainStore.RecordRecall(
                 item.RunId ?? throw new InvalidOperationException("missing_run"),
                 JsonSerializer.Serialize(seen.Union(message.Sources)));
         }

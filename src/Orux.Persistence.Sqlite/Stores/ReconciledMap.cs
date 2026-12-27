@@ -11,13 +11,13 @@ internal sealed partial class SqliteContextStore
             """,
             new { source });
 
-    public long? ReadPublishContext(string root) =>
+    public bool IsPublished(string root) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM reconciled r JOIN contexts c ON c.id=r.source AND c.period=r.period
             WHERE c.id=@root AND r.destination=c.parent AND r.error IS NULL
             """,
-            new { root });
+            new { root }) != null;
 
     private int RecordMerge(string source, string? error) =>
         db.Execute(

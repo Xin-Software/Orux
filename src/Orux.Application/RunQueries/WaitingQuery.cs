@@ -13,6 +13,6 @@ internal sealed class WaitingHandler(
     {
         lock (ledgerReader.Sync)
             return Result<bool>.Success(
-                executionReader.ReadWaiting(message.Parent, message.Visit) != null);
+                executionReader.IsWaiting(message.Parent, message.Visit));
     }
 }

@@ -9,6 +9,6 @@ internal sealed partial class BrainDispositionStore(
     {
         if (EventGrant(item.EventId) != null)
             return false;
-        return writer.Conversation.ReadRetainEpisode(item.EventId, run.RunId) != null;
+        return writer.Conversation.IsPinnedForRun(item.EventId, run.RunId);
     }
 }

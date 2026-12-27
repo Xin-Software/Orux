@@ -16,7 +16,7 @@ internal sealed class SessionBoundaryHandler(
     public Result<string?> Handle(SessionBoundaryCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        if (contextStore.HasId(run) == null)
+        if (!contextStore.HasId(run))
         {
             if (
                 executionStore.GetSessionById(ledger.Calls.TraceParent(run).Root)
@@ -25,7 +25,7 @@ internal sealed class SessionBoundaryHandler(
                 throw new InvalidDataException("missing_session_context");
             return Result<string?>.Success(null);
         }
-        if (contextStore.GetErrorById(run) is string error)
+        if (contextStore.Load(run)?.Error is string error)
             return Result<string?>.Success(error);
         return Result<string?>.Success(
             ledger.ReconcileBranches(run, message.Block, message.Winner));

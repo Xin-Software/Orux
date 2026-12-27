@@ -28,7 +28,7 @@ internal sealed partial class LedgerAccounting
         if (prompt == null)
             return;
         string root = writer.BudgetRoot(run);
-        if (writer.Usage.ReadTraceRecall(root) == null)
+        if (!writer.Usage.HasRecallReceipts(root))
             return;
         foreach (PromptPart part in prompt)
         {

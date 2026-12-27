@@ -34,11 +34,11 @@ internal sealed partial class SqlitePromiseStore
             """,
             new { run, call });
 
-    public object? GetEvaluationById(string id) =>
-        db.Scalar("SELECT evaluation FROM brain_promises WHERE id=@id", new { id });
+    public string? GetEvaluationById(string id) =>
+        db.Scalar<string>("SELECT evaluation FROM brain_promises WHERE id=@id", new { id });
 
-    public object? GetObservationById(string id) =>
-        db.Scalar("SELECT observation FROM brain_promises WHERE id=@id", new { id });
+    public string? GetObservationById(string id) =>
+        db.Scalar<string>("SELECT observation FROM brain_promises WHERE id=@id", new { id });
 
     public List<OutstandingObligationsProjection> OutstandingObligations(
         string? thread,
@@ -126,16 +126,16 @@ internal sealed partial class SqlitePromiseStore
             promise.Proposal,
             DateTimeOffset.UtcNow.ToString("O")) == 1;
 
-    public object? ReadOfferReview(string id) =>
-        db.Scalar(
+    public string? ReadOfferReview(string id) =>
+        db.Scalar<string>(
             """
             SELECT o.event FROM brain_promises p JOIN brain_origins o ON p.source=o.run
             JOIN focus_episodes e ON e.event=o.event WHERE p.id=@id
             """,
             new { id });
 
-    public object? ReadResourcePressure() =>
-        db.Scalar(
+    public string? ReadResourcePressure() =>
+        db.Scalar<string>(
             """
             SELECT min(json_extract(proposal,'$.reviewAt')) FROM pending_obligations
             """);
@@ -143,8 +143,8 @@ internal sealed partial class SqlitePromiseStore
     public long ReadResourcePressureCount() =>
         db.Scalar<long>("SELECT count(*) FROM pending_obligations");
 
-    public object? ReadStimulusKind(string id) =>
-        db.Scalar(
+    public string? ReadStimulusKind(string id) =>
+        db.Scalar<string>(
             """
             SELECT json_extract(proposal,'$.prediction') FROM brain_promises WHERE id=@id
             """,
@@ -184,42 +184,63 @@ internal sealed partial class SqlitePromiseStore
             """,
             new { id, thread, source, proposal, now });
 
-    public int UpdateConfirmDelivery(
-        string eventId,
-        string closed,
-        string id,
-        string conversationId,
-        string state) =>
+    public CommitmentStatus? LoadStatus(string id) =>
+        db.Query<StatusRow>(
+            """
+            SELECT id, thread, state, json_extract(proposal,'$.kind') IS 'expectation'
+                AS Expectation, json_extract(proposal,'$.prediction') IS NOT NULL AS Prediction,
+                observation IS NOT NULL AS Observed, evaluation IS NOT NULL AS Evaluated
+            FROM brain_promises WHERE id=@id
+            """,
+            new { id }).Select(row => new CommitmentStatus(
+                row.Id,
+                row.Thread,
+                row.State,
+                row.Expectation != 0,
+                row.Prediction != 0,
+                row.Observed != 0,
+                row.Evaluated != 0)).SingleOrDefault();
+
+    private sealed record StatusRow(
+        string Id,
+        string Thread,
+        string State,
+        long Expectation,
+        long Prediction,
+        long Observed,
+        long Evaluated);
+
+    public bool Save(CommitmentDelivery delivery, string closed) =>
         db.Execute(
             """
-            UPDATE brain_promises SET
-                state=CASE WHEN json_extract(proposal,'$.kind')='expectation'
-                    THEN 'reviewed' ELSE 'delivered' END,
-                delivery=CASE WHEN json_extract(proposal,'$.kind')='expectation'
-                    THEN NULL ELSE @eventId END,closed=@closed
-            WHERE id=@id AND thread=@conversationId AND state=@state
-                AND (@state='queued' OR json_extract(proposal,'$.kind') IS NOT 'expectation')
+            UPDATE brain_promises SET state=@State,delivery=@Event,closed=@closed
+            WHERE id=@Id AND state=@Previous
             """,
-            new { eventId, closed, id, conversationId, state });
+            new { delivery.State, delivery.Event, closed, delivery.Id, delivery.Previous }) == 1;
 
-    public int UpdateEvaluatePrediction(string outcome, string evaluated, string id) =>
+    public bool Evaluate(CommitmentStatus status, string outcome, string evaluated) =>
         db.Execute(
             """
             UPDATE brain_promises SET evaluation=@outcome,evaluated=@evaluated
-            WHERE id=@id AND state!='released' AND observation IS NOT NULL AND evaluation IS
-                NULL
-            AND json_extract(proposal,'$.prediction') IS NOT NULL
+            WHERE id=@Id AND state=@State AND evaluation IS NULL
             """,
-            new { outcome, evaluated, id });
+            new { outcome, evaluated, status.Id, status.State }) == 1;
 
-    public int UpdateQueueReview(string itemId) =>
+    public bool QueueReview(string id, string? observation, string now)
+    {
+        if (observation != null)
+            UpdateQueueReviewObservation(observation, now, id);
+        return UpdateQueueReview(id);
+    }
+
+    private bool UpdateQueueReview(string itemId) =>
         db.Execute(
             """
             UPDATE brain_promises SET state='queued' WHERE id=@itemId AND state='open'
             """,
-            new { itemId });
+            new { itemId }) == 1;
 
-    public int UpdateQueueReviewObservation(
+    private void UpdateQueueReviewObservation(
         string observation,
         string now,
         string itemId) =>
@@ -229,7 +250,7 @@ internal sealed partial class SqlitePromiseStore
             """,
             new { observation, now, itemId });
 
-    public int UpdateReleasePromise(
+    public bool Release(
         string now,
         string id,
         string reviewEvent,
@@ -247,5 +268,5 @@ internal sealed partial class SqlitePromiseStore
                 AND NOT EXISTS(SELECT 1 FROM brain_inbox WHERE event=@reconsiderEvent
                     AND state IN ('running','uncertain'))))
             """,
-            new { now, id, reviewEvent, reconsiderEvent });
+            new { now, id, reviewEvent, reconsiderEvent }) > 0;
 }

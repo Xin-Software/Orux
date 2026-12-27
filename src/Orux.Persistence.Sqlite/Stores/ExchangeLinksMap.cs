@@ -23,14 +23,14 @@ internal sealed partial class SqliteRelationshipStore
             """,
             new { seq, olderSeq });
 
-    public long? ReadChangeLink(long a, long b) =>
+    public bool IsOperatorLink(long a, long b) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM exchange_links WHERE newer=@a AND older=@b AND origin='operator'
             """,
-            new { a, b });
+            new { a, b }) != null;
 
-    public int InsertAssociate(string newer, string older, string kind, bool active) =>
+    public int Associate(string newer, string older, string kind, bool active) =>
         db.Execute(
             """
             INSERT OR REPLACE INTO exchange_links(newer, older, kind, origin, active) SELECT
@@ -48,7 +48,7 @@ internal sealed partial class SqliteRelationshipStore
             """,
             new { newer, older, kind });
 
-    public int InsertSuggestCorrection(long newer, long older) =>
+    public void SuggestCorrection(long newer, long older) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO exchange_links(newer, older, kind, origin, active)

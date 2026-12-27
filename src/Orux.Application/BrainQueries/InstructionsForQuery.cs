@@ -14,7 +14,7 @@ internal sealed class InstructionsForHandler(
         string run = message.Run;
         lock (ledgerReader.Sync)
         {
-            if (brainReader.ReadInstructionsFor(run) == null)
+            if (!brainReader.IsBrainRun(run))
                 return Result<string?>.Success(null);
             BrainSettings settings = brainReader.RequireBrain().Settings;
             return Result<string?>.Success($"You are {settings.Identity}. {settings.Instructions}\n"

@@ -17,6 +17,6 @@ internal sealed class HaveQuestionsHandler(
         lock (ledgerReader.Sync)
             return Result<bool>.Success(message.Visits.All(
                 v => ledger.Calls.Waiting(message.Run, v) ||
-                executionReader.ReadHaveQuestions(message.Run, v) != null));
+                executionReader.PendingQuestionId(message.Run, v) != null));
     }
 }

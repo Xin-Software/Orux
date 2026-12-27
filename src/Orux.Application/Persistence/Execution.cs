@@ -23,39 +23,39 @@ public interface IExecutionReader
     /// <summary>Returns expire executions for runs.</summary>
     List<ExpireExecutionsProjection> ExpireExecutionsRuns(string cutoff);
     /// <summary>Gets owner by identifier.</summary>
-    object? GetOwnerById(string parent);
+    string? GetOwnerById(string parent);
     /// <summary>Gets prompt by identifier.</summary>
-    object? GetPromptById(string run);
+    string? GetPromptById(string run);
     /// <summary>Gets record revision by identifier.</summary>
-    object? GetRecordRevisionById(string run);
+    long? GetRecordRevisionById(string run);
     /// <summary>Gets session by identifier.</summary>
-    object? GetSessionById(string id);
+    string? GetSessionById(string id);
     /// <summary>Gets state by identifier.</summary>
-    object? GetStateById(string run);
+    string? GetStateById(string run);
     /// <summary>Gets updated by identifier.</summary>
-    object? GetUpdatedById(string runId);
+    string? GetUpdatedById(string runId);
     /// <summary>Gets version by identifier.</summary>
-    object? GetVersionById(string run);
+    string? GetVersionById(string run);
     /// <summary>Gets workflow by identifier.</summary>
-    object? GetWorkflowById(string run);
+    string? GetWorkflowById(string run);
     /// <summary>Returns history for runs.</summary>
     List<HistoryProjection> History(string owner, string workflow, int limit);
     /// <summary>Reads runs data for executions.</summary>
-    object? ReadExecutions(string owner, string after);
-    /// <summary>Reads runs data for get usage.</summary>
-    long? ReadGetUsage(string run, string owner);
+    long? ReadExecutions(string owner, string after);
+    /// <summary>Owns run.</summary>
+    bool OwnsRun(string run, string owner);
     /// <summary>Reads runs data for issue.</summary>
-    object? ReadIssue(string run);
+    string? ReadIssue(string run);
     /// <summary>Reads runs data for objective progress.</summary>
-    object? ReadObjectiveProgress(string run);
+    long? ReadObjectiveProgress(string run);
     /// <summary>Reads runs data for receive event.</summary>
-    object? ReadReceiveEventRuns(string run);
+    string? ReadReceiveEventRuns(string run);
     /// <summary>Reads runs data for remaining age.</summary>
-    object? ReadRemainingAge(string runId);
+    string? ReadRemainingAge(string runId);
     /// <summary>Reads runs data for workspace.</summary>
-    object? ReadWorkspace(string run);
+    string? ReadWorkspace(string run);
     /// <summary>Finds source run.</summary>
-    long? FindSourceRun(string owner, string run);
+    bool FindSourceRun(string owner, string run);
     /// <summary>Records change.</summary>
     ExecutionRecordChange? RecordChange(string run, string owner);
     /// <summary>Resolves environment.</summary>
@@ -71,9 +71,9 @@ public interface IExecutionReader
     /// <summary>Reads runs data for tree activity charges.</summary>
     long ReadTreeActivityCharges(string ancestor);
     /// <summary>Checks for external failures in runs.</summary>
-    long? HasExternalFailures(string id);
+    bool HasExternalFailures(string id);
     /// <summary>Checks for remote cancellations in runs.</summary>
-    long? HasRemoteCancellations(string id);
+    bool HasRemoteCancellations(string id);
     /// <summary>Gets checkpoint by run.</summary>
     string? GetCheckpointByRun(string id);
     /// <summary>Returns execution pressure for runs.</summary>
@@ -83,21 +83,21 @@ public interface IExecutionReader
     /// <summary>Returns resolved for resolutions.</summary>
     List<ResolvedProjection> Resolved(string run);
     /// <summary>Gets event by run.</summary>
-    object? GetEventByRun(string run);
+    string? GetEventByRun(string run);
     /// <summary>Gets value by run.</summary>
-    object? GetValueByRun(string run);
+    string? GetValueByRun(string run);
     /// <summary>Reads inbox data for receive event.</summary>
-    object? ReadReceiveEventInbox(string id);
+    string? ReadReceiveEventInbox(string id);
     /// <summary>Returns annotations for annotations.</summary>
     List<AnnotationsProjection> Annotations(string run);
-    /// <summary>Reads annotations data for annotate.</summary>
-    object? ReadAnnotate(string run);
+    /// <summary>Next annotation sequence.</summary>
+    long NextAnnotationSequence(string run);
     /// <summary>Counts run.</summary>
-    object? CountRun(string run);
+    long CountRun(string run);
     /// <summary>Returns metrics for metrics.</summary>
     List<MetricsProjection> Metrics(string run);
-    /// <summary>Reads metrics data for record metric.</summary>
-    object? ReadRecordMetric(string run);
+    /// <summary>Next metric sequence.</summary>
+    long NextMetricSequence(string run);
     /// <summary>Cancels child invocations.</summary>
     List<CancelChildrenProjection> CancelChildren(string id);
     /// <summary>Cancels the visit.</summary>
@@ -109,58 +109,58 @@ public interface IExecutionReader
     /// <summary>Returns descendant projection changed for invocations.</summary>
     List<string> DescendantProjectionChanged(string run);
     /// <summary>Gets binding by child.</summary>
-    object? GetBindingByChild(string run);
+    string? GetBindingByChild(string run);
     /// <summary>Gets depth by child.</summary>
-    object? GetDepthByChild(string parent);
+    long? GetDepthByChild(string parent);
     /// <summary>Gets root by child.</summary>
-    object? GetRootByChild(string parent);
+    string? GetRootByChild(string parent);
     /// <summary>Checks for matching child records in invocations.</summary>
-    long? HasChild(string run);
+    bool HasChild(string run);
     /// <summary>Checks for matching parent records in invocations.</summary>
-    long? HasParent(string parent);
+    bool HasParent(string parent);
     /// <summary>Returns invocation policy current for invocations.</summary>
     List<InvocationPolicyCurrentProjection> InvocationPolicyCurrent(string run);
     /// <summary>Returns objective progress for invocations.</summary>
     List<ObjectiveProgressProjection> ObjectiveProgressInvocations(string run);
     /// <summary>Returns outstanding delegates for invocations.</summary>
     List<string> OutstandingDelegates(string root);
-    /// <summary>Reads invocations data for ambiguous effects.</summary>
-    long? ReadAmbiguousEffects(string run);
+    /// <summary>Has ambiguous effects.</summary>
+    bool HasAmbiguousEffects(string run);
     /// <summary>Reads invocations data for approved task session.</summary>
-    long? ReadApprovedTaskSession(string run, string session);
+    bool IsTaskSession(string run, string session);
     /// <summary>Reads invocations data for await allowance.</summary>
-    long? ReadAwaitAllowance(string runId);
-    /// <summary>Reads invocations data for budget root.</summary>
-    object? ReadBudgetRoot(string run);
+    bool HasExhaustedBudget(string runId);
+    /// <summary>Find budget root.</summary>
+    string? FindBudgetRoot(string run);
     /// <summary>Reads invocations data for capacity wait.</summary>
-    object? ReadCapacityWait(string root);
+    string? ReadCapacityWait(string root);
     /// <summary>Reads invocations data for check call limits.</summary>
-    long? ReadCheckCallLimits(string parent);
+    bool HasStoppedAncestor(string parent);
     /// <summary>Counts active descendants.</summary>
-    object? CountActiveDescendants(string root);
+    long CountActiveDescendants(string root);
     /// <summary>Counts descendants.</summary>
-    object? CountDescendants(string root);
+    long CountDescendants(string root);
     /// <summary>Reads invocations data for child invocations.</summary>
-    object? ReadChildInvocations(string parent, string after);
+    long? ReadChildInvocations(string parent, string after);
     /// <summary>Reads invocations data for claim.</summary>
-    long? ReadClaim(string runId);
+    bool HasUnconsumedCalls(string runId);
     /// <summary>Reads invocations data for delegate session.</summary>
-    long? ReadDelegateSession(string session, string root);
-    /// <summary>Reads invocations data for existing call.</summary>
-    long? ReadExistingCallInvocations(
+    bool HasOutstandingDelegate(string session, string root);
+    /// <summary>Has invocation.</summary>
+    bool HasInvocation(
         string prior,
         string binding,
         string input,
         string? revision,
         string bookmark);
     /// <summary>Reads invocations data for existing call child.</summary>
-    object? ReadExistingCallChild(string parent, string visit, string callKey);
+    string? ReadExistingCallChild(string parent, string visit, string callKey);
     /// <summary>Reads invocations data for forecast.</summary>
-    long? ReadForecast(string run, string key);
-    /// <summary>Reads invocations data for has unsettled children.</summary>
-    long? ReadHasUnsettledChildren(string parent, string visit);
-    /// <summary>Reads invocations data for has unsettled children ancestor.</summary>
-    long? ReadHasUnsettledChildrenAncestor(string parent);
+    bool HasForecastCall(string run, string key);
+    /// <summary>Has unsettled children.</summary>
+    bool HasUnsettledChildren(string parent, string visit);
+    /// <summary>Checks for unsettled descendants.</summary>
+    bool HasUnsettledDescendants(string parent);
     /// <summary>Reads invocations data for invocations page.</summary>
     List<InvocationsPageProjection> ReadInvocationsPage(
         string parent,
@@ -168,22 +168,22 @@ public interface IExecutionReader
         string? bookmark,
         long? after,
         int? limit);
-    /// <summary>Reads invocations data for matches bookmark.</summary>
-    long? ReadMatchesBookmark(string parent, string visit, string bookmark);
-    /// <summary>Reads invocations data for matches bookmark parent.</summary>
-    long? ReadMatchesBookmarkParent(string parent, string visit, string bookmark);
+    /// <summary>Matches bookmark.</summary>
+    bool MatchesBookmark(string parent, string visit, string bookmark);
+    /// <summary>Has parent bookmark.</summary>
+    bool HasParentBookmark(string parent, string visit, string bookmark);
     /// <summary>Reads invocations data for notify caller.</summary>
-    object? ReadNotifyCaller(string id);
+    string? ReadNotifyCaller(string id);
     /// <summary>Reads invocations data for session run.</summary>
-    object? ReadSessionRun(string run);
+    string? ReadSessionRun(string run);
     /// <summary>Reads invocations data for subscribe workflow.</summary>
-    long? ReadSubscribeWorkflow(string run);
-    /// <summary>Reads invocations data for tree tool admissions.</summary>
-    object? ReadTreeToolAdmissions(string ancestor);
-    /// <summary>Reads invocations data for waiting.</summary>
-    long? ReadWaiting(string parent, string visit);
+    bool IsIndependentInvocation(string run);
+    /// <summary>Count tree tool admissions.</summary>
+    long CountTreeToolAdmissions(string ancestor);
+    /// <summary>Is waiting.</summary>
+    bool IsWaiting(string parent, string visit);
     /// <summary>Returns ready for invocations.</summary>
-    long? Ready(string parent, string visit);
+    bool Ready(string parent, string visit);
     /// <summary>Returns shared call budget changed for invocations.</summary>
     List<string> SharedCallBudgetChanged(string root);
     /// <summary>Returns task interactions for invocations.</summary>
@@ -199,7 +199,7 @@ public interface IExecutionReader
     /// <summary>Returns outstanding work for workflow subscriptions.</summary>
     List<OutstandingWorkProjection> OutstandingWork(string thread);
     /// <summary>Reads workflow subscriptions data for notify subscribers.</summary>
-    object? ReadNotifySubscribers(string run);
+    string? ReadNotifySubscribers(string run);
     /// <summary>Returns workflow subscriptions for workflow subscriptions.</summary>
     List<WorkflowSubscriptionsProjection> WorkflowSubscriptions(
         string thread);
@@ -209,20 +209,20 @@ public interface IExecutionReader
     List<string> ExpireExecutionsBlockQuestions(string expires);
     /// <summary>Returns questions for block questions.</summary>
     List<QuestionsProjection> Questions(string owner, string? id, string? run);
-    /// <summary>Reads block questions data for have questions.</summary>
-    object? ReadHaveQuestions(string run, string v);
+    /// <summary>Pending question id.</summary>
+    string? PendingQuestionId(string run, string v);
     /// <summary>Reads block questions data for question answer.</summary>
-    object? ReadQuestionAnswer(string visit);
+    string? ReadQuestionAnswer(string visit);
     /// <summary>Reads block questions data for resolved visit.</summary>
-    object? ReadResolvedVisit(string v, string run);
-    /// <summary>Reads block questions data for respond.</summary>
-    object? ReadRespond(string id, string owner);
+    string? ReadResolvedVisit(string v, string run);
+    /// <summary>Response key.</summary>
+    string? ResponseKey(string id, string owner);
     /// <summary>Returns execution pressure for activity occurrences.</summary>
     List<string> ExecutionPressureActivityOccurrences(string run);
     /// <summary>Gets number by visit.</summary>
-    object? GetNumberByVisit(string visit);
+    long? GetNumberByVisit(string visit);
     /// <summary>Gets run by visit.</summary>
-    object? GetRunByVisit(string visit);
+    string? GetRunByVisit(string visit);
     /// <summary>Returns objective progress for activity occurrences.</summary>
     List<string> ObjectiveProgressActivityOccurrences(string run);
     /// <summary>Returns occurrence for activity occurrences.</summary>
@@ -233,11 +233,11 @@ public interface IExecutionReader
         long cursor,
         int pageLimit);
     /// <summary>Reads activity occurrences data for execution pressure.</summary>
-    object? ReadExecutionPressure(string run);
+    string? ReadExecutionPressure(string run);
     /// <summary>Reads activity occurrences data for model binding.</summary>
-    object? ReadModelBinding(string? visit, string run);
+    string? ReadModelBinding(string? visit, string run);
     /// <summary>Reads activity occurrences data for occurrences.</summary>
-    object? ReadOccurrences(string run, string after);
+    long? ReadOccurrences(string run, string after);
     /// <summary>Returns evidence value for occurrence evidence.</summary>
     List<EvidenceValueProjection> EvidenceValue(
         string occurrence,
@@ -245,36 +245,30 @@ public interface IExecutionReader
         string port,
         string run);
     /// <summary>Reads block values data for assign typed variable.</summary>
-    object? ReadAssignTypedVariable(string run, string? variableKey);
+    string? ReadAssignTypedVariable(string run, string? variableKey);
     /// <summary>Reads block values data for block value.</summary>
-    object? ReadBlockValue(string run, string name);
+    string? ReadBlockValue(string run, string name);
     /// <summary>Reads block values data for existing call.</summary>
-    object? ReadExistingCallBlockValues(string prior);
-    /// <summary>Reads block values data for set reply core.</summary>
-    object? ReadSetReplyCore(string run);
-    /// <summary>Reads block values data for set reply core value.</summary>
-    object? ReadSetReplyCoreValue(string run);
-    /// <summary>Reads evidence payloads data for evidence payload.</summary>
-    object? ReadEvidencePayload(string run, byte[] digest, string body);
-    /// <summary>Reads evidence payloads data for evidence payload identifier.</summary>
-    object? ReadEvidencePayloadId(string run, byte[] digest, string body);
+    string? ReadExistingCallBlockValues(string prior);
+    /// <summary>Reads the terminal outcome selected by the workflow.</summary>
+    string? ReplyOutcome(string run);
     /// <summary>Reads execution catalog data for record environments.</summary>
-    object? ReadRecordEnvironments();
+    string? ReadRecordEnvironments();
 }
 
 /// <summary>Persists execution changes in the command transaction.</summary>
 public interface IExecutionStore : IExecutionReader
 {
-    /// <summary>Updates runs data for assign child context.</summary>
-    int UpdateAssignChildContextRuns(string root, string session);
-    /// <summary>Updates runs data for change.</summary>
-    int UpdateChange(string id, string state, string? result, string updated);
+    /// <summary>Assign session.</summary>
+    void AssignSession(string root, string session);
+    /// <summary>Change state.</summary>
+    void ChangeState(string id, string state, string? result, string updated);
     /// <summary>Replaces checkpoint.</summary>
-    int ReplaceCheckpoint(string run, string checkpointAt);
-    /// <summary>Updates runs data for record revision.</summary>
-    int UpdateRecordRevision(string run);
-    /// <summary>Updates runs data for record environments.</summary>
-    int UpdateRecordEnvironments(string revision, string previous);
+    void ReplaceCheckpoint(string run, string checkpointAt);
+    /// <summary>Advance record revision.</summary>
+    void AdvanceRecordRevision(string run);
+    /// <summary>Record environment changes.</summary>
+    void RecordEnvironmentChanges(string revision, string previous);
     /// <summary>Replaces reason.</summary>
     void ReplaceReason(string run, string reason);
     /// <summary>Returns try set reason for runs.</summary>
@@ -294,31 +288,29 @@ public interface IExecutionStore : IExecutionReader
     /// <summary>Pins execution limits.</summary>
     void PinExecutionLimits(string id, int calls, int tools, int activities);
     /// <summary>Inserts mutation receipts data for assign typed variable.</summary>
-    int RecordVariableMutation(
+    void RecordVariableMutation(
         string run,
         string visit,
         string? variable,
         string value);
-    /// <summary>Updates mutation receipts data for retire contexts.</summary>
-    int UpdateRetireContexts();
-    /// <summary>Inserts resolutions data for write resolution.</summary>
-    int InsertWriteResolution(
+    /// <summary>Write resolution.</summary>
+    void WriteResolution(
         string run,
         string type,
         string resourceId,
         string revision);
-    /// <summary>Inserts inbox data for receive event.</summary>
-    int InsertReceiveEvent(
+    /// <summary>Receive event.</summary>
+    void ReceiveEvent(
         string eventArg,
         string run,
         string value,
         string digest);
-    /// <summary>Inserts annotations data for annotate.</summary>
-    int InsertAnnotate(string run, long seq, string actor, string note);
-    /// <summary>Inserts metrics data for record metric.</summary>
-    int InsertRecordMetric(string run, string name, double value, long seq);
-    /// <summary>Inserts invocations data for admit calls.</summary>
-    int InsertAdmitCalls(
+    /// <summary>Annotate.</summary>
+    void Annotate(string run, long seq, string actor, string note);
+    /// <summary>Record metric.</summary>
+    void RecordMetric(string run, string name, double value, long seq);
+    /// <summary>Admit child.</summary>
+    void AdmitChild(
         string child,
         string parent,
         string root,
@@ -330,22 +322,22 @@ public interface IExecutionStore : IExecutionReader
         string bookmark,
         bool tool,
         string? traceSpan);
-    /// <summary>Updates invocations data for arm calls.</summary>
-    int UpdateArmCalls(string run, string visit);
+    /// <summary>Arm calls.</summary>
+    void ArmCalls(string run, string visit);
     /// <summary>Updates invocations data for assign child context.</summary>
-    int SetChildContext(string root);
-    /// <summary>Updates invocations data for cancel visit.</summary>
-    int UpdateCancelVisitInvocations(string run, string visit);
-    /// <summary>Updates invocations data for consume.</summary>
-    int UpdateConsume(string parent, string visit);
-    /// <summary>Updates invocations data for start task.</summary>
-    int UpdateStartTask(string child);
-    /// <summary>Inserts workflow subscriptions data for subscribe initiator.</summary>
-    int InsertSubscribeInitiator(string run, string eventId);
-    /// <summary>Inserts workflow subscriptions data for subscribe workflow.</summary>
-    int InsertSubscribeWorkflow(string run, string thread);
-    /// <summary>Inserts block questions data for stage question.</summary>
-    int InsertStageQuestion(
+    void SetChildContext(string root);
+    /// <summary>Cancel invocations.</summary>
+    void CancelInvocations(string run, string visit);
+    /// <summary>Consume calls.</summary>
+    void ConsumeCalls(string parent, string visit);
+    /// <summary>Start task.</summary>
+    void StartTask(string child);
+    /// <summary>Subscribe initiator.</summary>
+    void SubscribeInitiator(string run, string eventId);
+    /// <summary>Subscribe workflow.</summary>
+    void SubscribeWorkflow(string run, string thread);
+    /// <summary>Stage question.</summary>
+    int StageQuestion(
         string id,
         string run,
         string block,
@@ -355,8 +347,8 @@ public interface IExecutionStore : IExecutionReader
         string options,
         string created,
         string expires);
-    /// <summary>Inserts block questions data for stage tool approval.</summary>
-    int InsertStageToolApproval(
+    /// <summary>Stage approval question.</summary>
+    void StageApprovalQuestion(
         string id,
         string run,
         string block,
@@ -366,23 +358,23 @@ public interface IExecutionStore : IExecutionReader
         string created,
         string expires,
         string visit);
-    /// <summary>Updates block questions data for cancel visit.</summary>
-    int UpdateCancelVisitBlockQuestions(string run, string visit);
-    /// <summary>Updates block questions data for close interaction.</summary>
-    int UpdateCloseInteraction(string run, string state);
-    /// <summary>Updates block questions data for respond.</summary>
-    int UpdateRespond(string id, string response, string key, string owner);
-    /// <summary>Updates block questions data for wait questions.</summary>
-    int UpdateWaitQuestions(string v, string runId);
-    /// <summary>Inserts activity occurrences data for begin visit.</summary>
-    int InsertBeginVisit(
+    /// <summary>Cancel questions.</summary>
+    bool CancelQuestions(string run, string visit);
+    /// <summary>Close interaction.</summary>
+    bool CloseInteraction(string run, string state);
+    /// <summary>Resolve question.</summary>
+    void ResolveQuestion(string id, string response, string key, string owner);
+    /// <summary>Publish question.</summary>
+    bool PublishQuestion(string v, string runId);
+    /// <summary>Begin visit.</summary>
+    void BeginVisit(
         string run,
         string visit,
         string block,
         string title,
         string started);
-    /// <summary>Inserts activity occurrences data for record activity.</summary>
-    int InsertRecordActivity(
+    /// <summary>Start activity.</summary>
+    void StartActivity(
         string run,
         string visit,
         string block,
@@ -392,64 +384,64 @@ public interface IExecutionStore : IExecutionReader
         double duration,
         int activations,
         string? title);
-    /// <summary>Updates activity occurrences data for record activity.</summary>
-    int UpdateRecordActivity(
+    /// <summary>Finish activity.</summary>
+    void FinishActivity(
         string run,
         string ownerOccurrence,
         string now,
         string path,
         string phase);
-    /// <summary>Updates activity occurrences data for record compaction.</summary>
-    int UpdateRecordCompaction(string run, string visit, string compaction);
-    /// <summary>Updates activity occurrences data for record occurrence semantics.</summary>
-    int UpdateRecordOccurrenceSemantics(
+    /// <summary>Record compaction.</summary>
+    void RecordCompaction(string run, string visit, string compaction);
+    /// <summary>Record semantics.</summary>
+    void RecordSemantics(
         string run,
         string visit,
         string contributions);
     /// <summary>Sets behavior.</summary>
-    int SetBehavior(
+    void SetBehavior(
         string run,
         string visit,
         string recovery);
     /// <summary>Sets binding.</summary>
-    int SetBinding(string run, string visit, string binding);
+    void SetBinding(string run, string visit, string binding);
     /// <summary>Adds outcome.</summary>
-    int AddOutcome(string run, string visit, string? value);
+    void AddOutcome(string run, string visit, string? value);
     /// <summary>Sets continuation.</summary>
-    int SetContinuation(
+    void SetContinuation(
         string run,
         string visit,
         string continuation);
     /// <summary>Sets provenance field.</summary>
-    int SetProvenanceField(
+    void SetProvenanceField(
         string run,
         string visit,
         string path,
         string payload);
-    /// <summary>Updates activity occurrences data for record operational result.</summary>
-    int UpdateRecordOperationalResult(
+    /// <summary>Record operational result.</summary>
+    int RecordOperationalResult(
         string run,
         string visit,
         string kind,
         string behavior,
         string payload);
-    /// <summary>Updates activity occurrences data for record refusal.</summary>
-    int UpdateRecordRefusal(
+    /// <summary>Record refusal.</summary>
+    void RecordRefusal(
         string run,
         string? visit,
         int limit,
         int requested,
         string unit,
         long remaining);
-    /// <summary>Updates activity occurrences data for record window.</summary>
-    int UpdateRecordWindow(
+    /// <summary>Record window.</summary>
+    void RecordWindow(
         string run,
         string visit,
         string attempt,
         int estimate,
         int? window);
-    /// <summary>Inserts occurrence evidence data for write evidence.</summary>
-    int InsertWriteEvidence(
+    /// <summary>Write evidence.</summary>
+    int WriteEvidence(
         string visit,
         string direction,
         string port,
@@ -457,24 +449,27 @@ public interface IExecutionStore : IExecutionReader
         string? value,
         string resultCase,
         long? payloadId);
-    /// <summary>Updates occurrence evidence data for expire evidence.</summary>
-    int UpdateExpireEvidence(string run);
+    /// <summary>Expire evidence.</summary>
+    void ExpireEvidence(string run);
     /// <summary>Inserts block values data for assign typed variable.</summary>
-    int SetBlockVariable(string run, string? name, string value);
-    /// <summary>Inserts block values data for put block value.</summary>
-    int InsertPutBlockValue(string run, string name, string? value);
-    /// <summary>Inserts block values data for run.</summary>
-    int InsertRun(string run, string? name, string value);
-    /// <summary>Inserts block values data for save selection.</summary>
-    int InsertSaveSelection(string run, string value);
-    /// <summary>Inserts block values data for set reply core.</summary>
-    int InsertSetReplyCore(string run, string value);
-    /// <summary>Inserts block values data for set reply core run.</summary>
-    int InsertSetReplyCoreRun(string run, string value);
-    /// <summary>Inserts execution catalog data for record environments.</summary>
-    int InsertRecordEnvironments(string? resources);
-    /// <summary>Deletes dispatching data for release.</summary>
-    int DeleteRelease(string run);
-    /// <summary>Inserts dispatching data for claim.</summary>
-    int InsertClaim(string run);
+    void SetBlockVariable(string run, string? name, string value);
+    /// <summary>Put block value.</summary>
+    int PutBlockValue(string run, string name, string? value);
+    /// <summary>Sets the initial value when a run has no assignment yet.</summary>
+    void InitializeVariable(string run, string? name, string value);
+    /// <summary>Save selection.</summary>
+    void SaveSelection(string run, string value);
+    /// <summary>Loads the accepted visit and its optional outcome.</summary>
+    WorkflowReply? LoadReply(string run);
+    /// <summary>Reserves the only reply for this run and stores its outcome.</summary>
+    void SaveReply(WorkflowReply reply);
+    /// <summary>Record environments.</summary>
+    int RecordEnvironments(string? resources);
+    /// <summary>Release dispatch.</summary>
+    void ReleaseDispatch(string run);
+    /// <summary>Claim dispatch.</summary>
+    void ClaimDispatch(string run);
+
+    /// <summary>Reuses an identical payload within one run or persists it once.</summary>
+    long StoreEvidence(string run, byte[] digest, string body);
 }

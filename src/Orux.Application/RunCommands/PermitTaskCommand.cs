@@ -32,7 +32,7 @@ internal sealed class PermitTaskHandler(
             if (expires <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                 throw new ApiError(422, "invalid_expiry");
             ledger.TaskTarget(workflow, version);
-            brainStore.InsertPermitTask(
+            brainStore.PermitTask(
                 brain,
                 workflow,
                 version,
@@ -41,7 +41,7 @@ internal sealed class PermitTaskHandler(
                 expires);
         }
         else
-            brainStore.DeletePermitTask(brain, workflow, version);
+            brainStore.RevokeTaskPermit(brain, workflow, version);
         grants.Audit(null, "brain/permit", version);
         return Result<object>.Success(new
         {

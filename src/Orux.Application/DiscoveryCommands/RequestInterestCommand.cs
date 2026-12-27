@@ -26,11 +26,11 @@ internal sealed class RequestInterestHandler(
             parent = item.Text;
             origin = discoveryStore.ReadRequestInterest(
                         parent,
-                        item.RunId) as string
+                        item.RunId)
                             ?? throw new ApiError(409, "discovery_inactive");
             ledger.CheckTangent(origin, parent, text);
         }
-        else if (brainStore.ReadRequestInterest(origin, item.RunId) == null)
+        else if (!brainStore.IsRunningEvent(origin, item.RunId))
             throw new ApiError(409, "brain_changed");
         string id = ledger.OfferDiscovery(
             new(origin, "interest", parent ?? "", Parent: parent, Interest: text))
@@ -38,7 +38,7 @@ internal sealed class RequestInterestHandler(
         if ((string?)discoveryStore.GetInterestById(id) != text)
             throw new ApiError(409, "interest_conflict");
         if (parent != null)
-            discoveryStore.UpdateRequestInterest(id, parent);
+            discoveryStore.RequestInterest(id, parent);
         else if (ledger.AgentIntake())
             ledger.AttachOpportunities(id, item.RunId!);
         return Result<object>.Success(new { itemId = id });

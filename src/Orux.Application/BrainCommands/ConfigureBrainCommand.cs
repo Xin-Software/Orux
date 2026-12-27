@@ -28,7 +28,7 @@ internal sealed class ConfigureBrainHandler(
             message.Workflow,
             message.Version,
             message.Profile);
-        brainStore.DeleteConfigureBrain();
+        brainStore.FinishSetup();
         int saved = brainStore.Save(new(message.Settings, original, original));
         if (message.Discovery is { } learning)
         {

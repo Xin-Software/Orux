@@ -21,12 +21,12 @@ internal sealed class PrepareProcedureHandler(
     public Result<bool> Handle(PrepareProcedureCommand message, CancellationToken cancellation)
     {
         ledger.ValidateProcedure(message.Run, message.Decision);
-        if (workflowStore.InsertPrepareProcedure(
+        if (!workflowStore.PrepareProcedure(
                 message.Run,
                 message.Id,
                 message.Grant,
                 Fingerprint(message.Proposal),
-                message.Decision) != 1)
+                message.Decision))
             throw new ApiError(409, "decision_conflict");
         return Result<bool>.Success(true);
     }

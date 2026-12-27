@@ -13,6 +13,6 @@ internal sealed class IsChildHandler(
     {
         string run = message.Run;
         lock (ledgerReader.Sync)
-            return Result<bool>.Success(executionReader.HasChild(run) != null);
+            return Result<bool>.Success(executionReader.HasChild(run));
     }
 }

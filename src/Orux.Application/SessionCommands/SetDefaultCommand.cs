@@ -16,7 +16,7 @@ internal sealed class SetDefaultHandler(
         string? workflow = message.Workflow;
         if (workflow != null)
             Catalog.Version(workflow);
-        sessionStore.InsertSetDefault(message.Owner, workflow);
+        sessionStore.SetDefault(message.Owner, workflow);
         return Result<string?>.Success(workflow);
     }
 }

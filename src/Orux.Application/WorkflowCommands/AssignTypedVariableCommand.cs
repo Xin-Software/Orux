@@ -30,7 +30,7 @@ internal sealed class AssignTypedVariableHandler(
         string context = Sessions.ContextId(run);
         bool scoped =
         variable.Scope == "session"
-        && contextStore.HasId(context) != null;
+        && contextStore.HasId(context);
         ValueSchema schema = ValueSchema.Compile(variable.Schema);
         if (message.Add)
         {
@@ -38,7 +38,7 @@ internal sealed class AssignTypedVariableHandler(
                 (
                     scoped
                         ? Sessions.ReadContext(context, variable.Key)
-                        : executionStore.ReadAssignTypedVariable(run, variable.Key) as string
+                        : executionStore.ReadAssignTypedVariable(run, variable.Key)
                 ) ?? throw new InvalidDataException("Uninitialised arithmetic operand.");
             JsonElement left = JsonSerializer.Deserialize<JsonElement>(current);
             schema.Validate(left, variable.Key);

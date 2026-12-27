@@ -26,7 +26,7 @@ internal sealed class CreateGrantHandler(
             ledger.CheckBrainRevision(grant, brainStore.RequireBrain());
         string? token = ledger.StoreGrant(grant);
         if (grant.ApproveCustomBrain)
-            grantStore.InsertCreateGrant(grant.Id);
+            grantStore.ApproveCustomBrain(grant.Id);
         if (grant.Command != null)
             ledger.Tools.BindCommand(grant.Id, grant.Command);
         return Result<object>.Success(new { token, grant });

@@ -14,7 +14,7 @@ internal sealed class ObserveCheckpointHandler(
     public Result<int> Handle(ObserveCheckpointCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        string? prior = executionStore.GetCheckpointByRun(run) as string;
+        string? prior = executionStore.GetCheckpointByRun(run);
         if (prior == message.Checkpoint)
             return Result<int>.Success(0);
 

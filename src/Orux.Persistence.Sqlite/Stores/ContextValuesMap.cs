@@ -17,26 +17,23 @@ internal sealed partial class SqliteContextStore
             """,
             new { source, destination });
 
-    public object? ReadContext(string context, string name) =>
-        db.Scalar(
+    public string? ReadContext(string context, string name) =>
+        db.Scalar<string>(
             """
             SELECT value FROM context_values JOIN revisions ON current=id WHERE
                 context=@context AND name=@name
             """,
             new { context, name });
 
-    public object? ReadDeclare(string run, string? vKey) =>
-        db.Scalar(
+    public string? SchemaFor(string run, string? vKey) =>
+        db.Scalar<string>(
             """
             SELECT schema_text FROM context_values JOIN revisions ON current=id WHERE
                 context=@run AND name=@vKey
             """,
             new { run, vKey });
 
-    public int DeleteDerive(string id) =>
-        db.Execute("DELETE FROM context_values WHERE context=@id", new { id });
-
-    public int InsertDeriveContextValues(string context, string parent) =>
+    private void CopyValues(string context, string parent) =>
         db.Execute(
             """
             INSERT INTO context_values(context, name, baseline, current) SELECT @context,name,
@@ -52,7 +49,7 @@ internal sealed partial class SqliteContextStore
             """,
             new { context, name, current });
 
-    public int WriteContextValue(string context, string name) =>
+    private void WriteContextValue(string context, string name) =>
         db.Execute(
             """
             INSERT INTO context_values(context,name,current) VALUES(@context,@name,

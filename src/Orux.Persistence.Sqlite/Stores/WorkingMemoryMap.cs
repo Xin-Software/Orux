@@ -22,11 +22,11 @@ internal sealed partial class SqliteConversationStore
             """,
             new { query, offset });
 
-    public object? GetLevelById(string id) =>
-        db.Scalar("SELECT level FROM working_memory WHERE id=@id", new { id });
+    public string? GetLevelById(string id) =>
+        db.Scalar<string>("SELECT level FROM working_memory WHERE id=@id", new { id });
 
-    public object? GetRevisionById(string id) =>
-        db.Scalar("SELECT revision FROM working_memory WHERE id=@id", new { id });
+    public long? GetRevisionById(string id) =>
+        db.Scalar<long?>("SELECT revision FROM working_memory WHERE id=@id", new { id });
 
     public List<OlderSubjectsProjection> OlderSubjects(
         string? previous,
@@ -46,37 +46,39 @@ internal sealed partial class SqliteConversationStore
             """,
             new { previous, recentSubjects });
 
-    public object? ReadAttentionWorkingMemory(string id) =>
-        db.Scalar("SELECT cue FROM working_memory WHERE id=@id AND level!='retired'", new { id });
+    public string? ReadAttentionWorkingMemory(string id) =>
+        db.Scalar<string>(
+            "SELECT cue FROM working_memory WHERE id=@id AND level!='retired'",
+            new { id });
 
-    public object? ReadEmergencyCue(string id) =>
-        db.Scalar(
+    public string? ReadEmergencyCue(string id) =>
+        db.Scalar<string>(
             """
             SELECT cue FROM working_memory WHERE id=@id AND EXISTS(
                 SELECT 1 FROM focus_episodes WHERE focus=@id AND processed=1 AND archived=0)
             """,
             new { id });
 
-    public long? ReadOverCapacity(long contexts, long detailBytes) =>
+    public bool ExceedsCapacity(long contexts, long detailBytes) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM (SELECT count(*) AS n,sum(size) AS bytes FROM focus_usage
             WHERE level!='retired') WHERE (@contexts>0 AND n>@contexts) OR bytes>@detailBytes
             """,
-            new { contexts, detailBytes });
+            new { contexts, detailBytes }) != null;
 
-    public object? ReadSubjectCount() =>
-        db.Scalar("SELECT count(*) FROM working_memory WHERE level!='retired'");
+    public long SubjectCount() =>
+        db.Scalar<long>("SELECT count(*) FROM working_memory WHERE level!='retired'");
 
-    public long? ReadSummaryVersion(string id, long expected) =>
+    public bool MatchesSummary(string id, long expected) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM working_memory WHERE id=@id AND revision=@expected AND
                 level!='retired'
             """,
-            new { id, expected });
+            new { id, expected }) != null;
 
-    public int InsertEnsureSubject(string id, string objective, string lastUse) =>
+    public void EnsureSubject(string id, string objective, string lastUse) =>
         db.Execute(
             """
             INSERT INTO working_memory(id, objective, revision, level, visits, last_use,
@@ -86,7 +88,7 @@ internal sealed partial class SqliteConversationStore
             """,
             new { id, objective, lastUse });
 
-    public int UpdateSummary(string id, string level, string summary) =>
+    public void SaveSummary(string id, string level, string summary) =>
         db.Execute(
             """
             UPDATE working_memory SET level=@level,cue=@summary,revision=revision+1 WHERE id=@id

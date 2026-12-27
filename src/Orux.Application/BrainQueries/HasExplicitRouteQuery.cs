@@ -19,6 +19,6 @@ internal sealed class HasExplicitRouteReader(IConversationReader conversationRea
     {
         string eventId = message.EventId;
         lock (ledgerReader.Sync)
-            return conversationReader.ReadHasExplicitRoute(eventId) != null;
+            return conversationReader.HasExplicitRoute(eventId);
     }
 }

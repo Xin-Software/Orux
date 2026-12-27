@@ -3,8 +3,8 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("DocumentEmbeddings")]
 internal sealed partial class SqliteDocumentStore
 {
-    public object? ReadRankDocuments() =>
-        db.Scalar("SELECT max(rowid) FROM document_embeddings");
+    public long? LatestDocumentPosition() =>
+        db.Scalar<long?>("SELECT max(rowid) FROM document_embeddings");
 
     public List<VectorsProjection> ReadVectors(
         string owner,
@@ -34,7 +34,7 @@ internal sealed partial class SqliteDocumentStore
             """,
             new { id, model, input });
 
-    public int UpdateFinishEmbedding(
+    public int FinishEmbedding(
         string jobId,
         long revision,
         string hash,

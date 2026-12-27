@@ -16,7 +16,7 @@ internal sealed class CompleteHandler(
     public Result<bool> Handle(CompleteCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        bool inserted = checkpointStore.InsertReceipt(run, message.Visit, message.Body) == 1;
+        bool inserted = checkpointStore.TryRecordReceipt(run, message.Visit, message.Body);
         if (inserted && executionStore.GetStateById(run) is "suspended")
             ledger.Runs.Change(run, "resuming");
         return Result<bool>.Success(inserted);

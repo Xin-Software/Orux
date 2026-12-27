@@ -13,6 +13,6 @@ internal sealed class HasCallsHandler(
     {
         string parent = message.Parent;
         lock (ledgerReader.Sync)
-            return Result<bool>.Success(executionReader.HasParent(parent) != null);
+            return Result<bool>.Success(executionReader.HasParent(parent));
     }
 }

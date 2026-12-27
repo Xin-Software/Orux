@@ -14,7 +14,7 @@ internal sealed class FocusConversationHandler(IConversationStore conversationSt
     {
         string thread = message.Thread;
         string id = message.Id;
-        conversationStore.InsertFocusConversation(thread, id, message.Objective);
+        conversationStore.FocusConversation(thread, id, message.Objective);
         return Result<object>.Success(new { conversationId = thread, contextId = id });
     }
 }

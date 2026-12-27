@@ -24,5 +24,5 @@ internal static class PromiseEdits
         string? key,
         string? child,
         string? call = null) =>
-        store.UpdateBindForecast(run, key, child, call);
+        store.AttachForecast(run, key, child, call);
 }

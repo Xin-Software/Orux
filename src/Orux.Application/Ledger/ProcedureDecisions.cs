@@ -19,10 +19,10 @@ internal sealed partial class ProcedureAuthority(
 
     // File replacement may precede the audit transaction. Let the library reconcile first.
     internal bool PublishingProcedure(string run) =>
-        writer.Workflow.ReadPublishingProcedure(run) != null;
+        writer.Workflow.IsPublishingProcedure(run);
 
     internal bool ProcedureCommitted(string run) =>
-        writer.Workflow.ReadProcedureCommitted(run) != null;
+        writer.Workflow.IsProcedureCommitted(run);
 
     // Exercise the actual settlement rules without making contingent commitments visible.
     internal void ValidateProcedure(string run, string decision)
@@ -47,7 +47,7 @@ internal sealed partial class ProcedureAuthority(
     // The publication journal and decision share the same writer lock and commit boundary.
     internal void StageProcedure(string run, string grant, DefinitionFile file)
     {
-        if (writer.Workflow.ReadStageProcedure(
+        if (writer.Workflow.StageProcedure(
                 run,
                 file.Id,
                 grant,
@@ -66,6 +66,6 @@ internal sealed partial class ProcedureAuthority(
         if (record.Run == null || record.Decision == null)
             return;
         ApplyProcedure(record.Run, record.Decision);
-        writer.Workflow.UpdateCommitProcedure(record.Run);
+        writer.Workflow.CommitDecision(record.Run);
     }
 }

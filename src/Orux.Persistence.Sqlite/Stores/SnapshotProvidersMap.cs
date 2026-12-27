@@ -9,17 +9,17 @@ internal sealed partial class SqliteDispatchStore
             "SELECT provider,revision FROM snapshot_providers WHERE run=@run",
             new { run });
 
-    public object? ReadSnapshotPermits(string run, string provider) =>
-        db.Scalar(
+    public string? ReadSnapshotPermits(string run, string provider) =>
+        db.Scalar<string>(
             """
             SELECT revision FROM snapshot_providers WHERE run=@run AND provider=@provider
             """,
             new { run, provider });
 
-    public int DeleteInheritProviderSnapshot(string child) =>
+    private void DeleteInheritProviderSnapshot(string child) =>
         db.Execute("DELETE FROM snapshot_providers WHERE run=@child", new { child });
 
-    public int InsertInheritProviderSnapshot(string run, string parent) =>
+    private void InsertInheritProviderSnapshot(string run, string parent) =>
         db.Execute(
             """
             INSERT INTO snapshot_providers(run, provider, revision) SELECT @run,provider,
@@ -27,7 +27,7 @@ internal sealed partial class SqliteDispatchStore
             """,
             new { run, parent });
 
-    public int PinSnapshotProvider(
+    public void PinSnapshotProvider(
         string run,
         string provider,
         string revision) =>
@@ -37,4 +37,10 @@ internal sealed partial class SqliteDispatchStore
                 @revision)
             """,
             new { run, provider, revision });
+
+    public void InheritProviderSnapshot(string parent, string child)
+    {
+        DeleteInheritProviderSnapshot(child);
+        InsertInheritProviderSnapshot(child, parent);
+    }
 }

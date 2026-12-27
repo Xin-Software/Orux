@@ -10,7 +10,7 @@ internal sealed class RevokeGrantHandler(IGrantStore grantStore, GrantAuthority 
     public Result<Grant> Handle(RevokeGrantCommand message, CancellationToken cancellation)
     {
         Grant visible = grants.VisibleGrant(message.Caller, message.Target);
-        grantStore.UpdateManageGrant(visible.Id);
+        grantStore.RevokeTree(visible.Id);
         grants.Audit(message.Caller, "token/revoke", visible.Id);
         return Result<Grant>.Success(visible with { Revoked = true });
     }

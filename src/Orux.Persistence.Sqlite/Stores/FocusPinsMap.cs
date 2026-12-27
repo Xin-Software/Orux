@@ -3,17 +3,17 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("FocusPins")]
 internal sealed partial class SqliteConversationStore
 {
-    public object? GetFocusByEvent(string eventId) =>
-        db.Scalar("SELECT focus FROM focus_pins WHERE event=@eventId", new { eventId });
+    public string? GetFocusByEvent(string eventId) =>
+        db.Scalar<string>("SELECT focus FROM focus_pins WHERE event=@eventId", new { eventId });
 
-    public object? GetObjectiveByEvent(string eventId) =>
-        db.Scalar("SELECT objective FROM focus_pins WHERE event=@eventId", new { eventId });
+    public string? GetObjectiveByEvent(string eventId) =>
+        db.Scalar<string>("SELECT objective FROM focus_pins WHERE event=@eventId", new { eventId });
 
-    public long? HasEventFocusPins(string eventId) =>
-        db.Scalar<long?>("SELECT 1 FROM focus_pins WHERE event=@eventId", new { eventId });
+    public bool HasEventFocusPins(string eventId) =>
+        db.Scalar<long?>("SELECT 1 FROM focus_pins WHERE event=@eventId", new { eventId }) != null;
 
-    public object? ReadFitAttention(string? current) =>
-        db.Scalar(
+    public string? ReadFitAttention(string? current) =>
+        db.Scalar<string>(
             """
             SELECT id FROM focus_usage WHERE level!='retired' AND id IS NOT @current
             AND id NOT IN (SELECT focus FROM focus_pins JOIN brain_inbox USING(event)
@@ -23,23 +23,23 @@ internal sealed partial class SqliteConversationStore
             """,
             new { current });
 
-    public long? ReadHasExplicitRoute(string eventId) =>
+    public bool HasExplicitRoute(string eventId) =>
         db.Scalar<long?>(
-            "SELECT 1 FROM focus_pins WHERE event=@eventId AND routed=1", new { eventId });
+            "SELECT 1 FROM focus_pins WHERE event=@eventId AND routed=1", new { eventId }) != null;
 
-    public long? ReadRetainEpisode(string eventId, string runId) =>
+    public bool IsPinnedForRun(string eventId, string runId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM focus_pins WHERE event=@eventId AND selected_run=@runId
             """,
-            new { eventId, runId });
+            new { eventId, runId }) != null;
 
-    public object? ReadRoute(string eventId) =>
-        db.Scalar(
+    public string? ReadRoute(string eventId) =>
+        db.Scalar<string>(
             "SELECT focus FROM focus_pins WHERE event=@eventId AND routed=1",
             new { eventId });
 
-    public long? ReadSelectedSubject(string eventId, string id, string? runId) =>
+    public bool IsSelectedSubject(string eventId, string id, string? runId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM focus_pins JOIN brain_inbox USING(event)
@@ -47,15 +47,15 @@ internal sealed partial class SqliteConversationStore
                 state='running'
                 AND archived=0 AND evaluated=0
             """,
-            new { eventId, id, runId });
+            new { eventId, id, runId }) != null;
 
-    public long? HasFocusPin(string id, string? activeEvent) =>
+    public bool HasFocusPin(string id, string? activeEvent) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM focus_pins JOIN brain_inbox USING(event)
             WHERE focus=@id AND state='running' AND event IS NOT @activeEvent
             """,
-            new { id, activeEvent });
+            new { id, activeEvent }) != null;
 
     public List<RouteFocusProjection> RouteFocus(string eventId) =>
         db.Query<RouteFocusProjection>(
@@ -66,7 +66,7 @@ internal sealed partial class SqliteConversationStore
             """,
             new { eventId });
 
-    public int InsertPinFocus(string eventArg, string objective, string fallback) =>
+    public void PinFocus(string eventArg, string objective, string fallback) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO focus_pins(event,focus,objective,routed)
@@ -76,7 +76,7 @@ internal sealed partial class SqliteConversationStore
             """,
             new { eventArg, objective, fallback });
 
-    public int InsertPinFollowup(string eventArg, string? focus, string? objective) =>
+    public void PinFollowup(string eventArg, string? focus, string? objective) =>
         db.Execute(
             """
             INSERT OR REPLACE INTO focus_pins(event,focus,objective) VALUES(@eventArg,@focus,
@@ -84,14 +84,14 @@ internal sealed partial class SqliteConversationStore
             """,
             new { eventArg, focus, objective });
 
-    public int UpdateAttend(string? selectedRun, string eventId) =>
+    public bool SelectFocus(string? selectedRun, string eventId) =>
         db.Execute(
             """
             UPDATE focus_pins SET selected_run=@selectedRun WHERE event=@eventId AND archived=0
             """,
-            new { selectedRun, eventId });
+            new { selectedRun, eventId }) > 0;
 
-    public int UpdateCheckpointExperience(string eventId) =>
+    public void MarkEvaluated(string eventId) =>
         db.Execute("UPDATE focus_pins SET evaluated=1 WHERE event=@eventId", new { eventId });
 
     private int UpdatePinSelection(
@@ -108,7 +108,7 @@ internal sealed partial class SqliteConversationStore
             """,
             new { eventId, id, objective, runId });
 
-    public int UpdateRecallStimulus(string? selectedRun, string eventId) =>
+    public int RecallStimulus(string? selectedRun, string eventId) =>
         db.Execute(
             """
             UPDATE focus_pins SET selected_run=@selectedRun WHERE event=@eventId

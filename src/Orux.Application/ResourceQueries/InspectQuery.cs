@@ -18,7 +18,7 @@ internal sealed class InspectHandler(
         string section = message.Section;
         lock (ledgerReader.Sync)
         {
-            string owner = executionReader.GetOwnerById(run) as string ?? throw new ApiError(
+            string owner = executionReader.GetOwnerById(run) ?? throw new ApiError(
                 404,
                 "unknown_run");
             Evidence snapshot = ledger.Snapshot(run);

@@ -14,15 +14,17 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { sourceId, origin });
 
-    public long? HasEvent(string origin) =>
-        db.Scalar<long?>("SELECT 1 FROM discovery_members WHERE event=@origin", new { origin });
+    public bool HasEvent(string origin) =>
+        db.Scalar<long?>(
+            "SELECT 1 FROM discovery_members WHERE event=@origin",
+            new { origin }) != null;
 
-    public long? ReadDiscoveryMember(string item, string eventId) =>
+    public bool IsMember(string item, string eventId) =>
         db.Scalar<long?>(
             "SELECT 1 FROM discovery_members WHERE item=@item AND event=@eventId",
-            new { item, eventId });
+            new { item, eventId }) != null;
 
-    public int InsertQueueEpisode(string eventArg, string item) =>
+    public void QueueEpisode(string eventArg, string item) =>
         db.Execute(
             "INSERT INTO discovery_members(event, item) VALUES(@eventArg,@item)",
             new { eventArg, item });

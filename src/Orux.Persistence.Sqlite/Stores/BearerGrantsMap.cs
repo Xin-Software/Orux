@@ -7,7 +7,7 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("BearerGrants")]
 internal sealed partial class SqliteGrantStore
 {
-    public List<Grant> ActiveGrant(string id) =>
+    public Grant? Load(string id) =>
         db.Query<GrantProjection>(
             """
             SELECT id,parent,expires,issue,scopes,version,remaining,revoked,depth,
@@ -15,9 +15,9 @@ internal sealed partial class SqliteGrantStore
                 ApproveCustomBrain FROM bearer_grants LEFT JOIN command_grants ON grant_id=id
                 WHERE id=@id
             """,
-            new { id }).ConvertAll(ReadGrant);
+            new { id }).Select(ReadGrant).SingleOrDefault();
 
-    public List<Grant> CommandParent(
+    public Grant? CommandParent(
         string version,
         string environment,
         string revision,
@@ -30,9 +30,9 @@ internal sealed partial class SqliteGrantStore
                 WHERE workflow=@version AND environment=@environment AND revision=@revision AND
                 revoked=0 AND expires>@expires
             """,
-            new { version, environment, revision, expires }).ConvertAll(ReadGrant);
+            new { version, environment, revision, expires }).Select(ReadGrant).SingleOrDefault();
 
-    public List<Grant> ManageGrant(string? caller, string? target) =>
+    public Grant? FindVisible(string? caller, string? target) =>
         db.Query<GrantProjection>(
             """
             WITH RECURSIVE tree(id) AS (
@@ -44,9 +44,9 @@ internal sealed partial class SqliteGrantStore
                 ApproveCustomBrain FROM bearer_grants LEFT JOIN command_grants ON grant_id=id
                 WHERE id=@target AND id IN tree
             """,
-            new { caller, target }).ConvertAll(ReadGrant);
+            new { caller, target }).Select(ReadGrant).SingleOrDefault();
 
-    public List<Grant> ManageGrantId(string? caller) =>
+    public List<Grant> ListVisible(string? caller) =>
         db.Query<GrantProjection>(
             """
             WITH RECURSIVE tree(id) AS (
@@ -60,19 +60,19 @@ internal sealed partial class SqliteGrantStore
             """,
             new { caller }).ConvertAll(ReadGrant);
 
-    public object? ReadAuthenticateGrant(byte[] digest, long expires) =>
-        db.Scalar(
+    public string? Authenticate(byte[] digest, long expires) =>
+        db.Scalar<string>(
             """
             SELECT id FROM bearer_grants WHERE digest=@digest AND revoked=0 AND expires>@expires
             """,
             new { digest, expires });
 
-    public long? ReadGrantCurrent(string id, long expires) =>
+    public bool IsCurrent(string id, long expires) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM bearer_grants WHERE id=@id AND revoked=0 AND expires>@expires
             """,
-            new { id, expires });
+            new { id, expires }) != null;
 
     private int InsertStoreGrant(
         string grantId,
@@ -103,7 +103,7 @@ internal sealed partial class SqliteGrantStore
                 depth,
             });
 
-    public int UpdateChargeGrant(string grantId) =>
+    public bool TryChargeLineage(AccessGrant grant) =>
         db.Execute(
             """
             WITH RECURSIVE lineage(id) AS (
@@ -114,9 +114,9 @@ internal sealed partial class SqliteGrantStore
             UPDATE bearer_grants SET remaining=remaining-1
             WHERE id IN lineage AND remaining>0
             """,
-            new { grantId });
+            new { grantId = grant.Id }) == grant.Depth;
 
-    public int UpdateManageGrant(string? target) =>
+    public void RevokeTree(string? target) =>
         db.Execute(
             """
             WITH RECURSIVE tree(id) AS (

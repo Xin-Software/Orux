@@ -11,7 +11,7 @@ internal sealed class SaveCandidateHandler(
     /// <inheritdoc />
     public Result<bool> Handle(SaveCandidateCommand message, CancellationToken cancellation)
     {
-        brainStore.UpdateSaveCandidate(
+        brainStore.SaveCandidate(
             message.Id,
             ledger.CheckCandidate(message.Id, message.Reply));
         return Result<bool>.Success(true);

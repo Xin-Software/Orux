@@ -6,7 +6,7 @@ namespace Orux.Application.Ledger;
 internal sealed class ExecutionComposition
 {
     internal IRunSetup RunSetup { get; }
-    internal readonly SessionCheckouts checkouts;
+    internal readonly ISessionStateStore checkouts;
     private readonly ActiveRunRegistry Active;
     private readonly LedgerSession writer;
     private readonly bool captureEvidence;
@@ -47,7 +47,7 @@ internal sealed class ExecutionComposition
         Catalog = catalog;
         Limits = limits;
         Active = active;
-        checkouts = new(writer);
+        checkouts = writer.Session;
         Accounting = new(writer, limits, CurrentInvocation, catalog, captureEvidence, clock);
         Definitions = LearningComposition.CreateDefinitions(writer, this);
         Conversation = new(writer, catalog);

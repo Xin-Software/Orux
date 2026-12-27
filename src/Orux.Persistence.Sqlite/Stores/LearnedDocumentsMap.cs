@@ -32,7 +32,7 @@ internal sealed partial class SqliteDocumentStore
             """,
             new { activation, operation });
 
-    public int InsertLearnDocument(
+    public void LearnDocument(
         string documentId,
         long revision,
         string activation,

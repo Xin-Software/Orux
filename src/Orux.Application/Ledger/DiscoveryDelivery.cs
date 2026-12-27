@@ -19,7 +19,7 @@ public sealed partial class DiscoveryCycle
                 ReconcileDiscovery(Runs.Get("local", run));
                 return null;
             }
-            if (writer.Discovery.ReadHourlyLimit()
+            if (writer.Discovery.AvailableHourlyLimit()
                 is not long limit || writer.Brain.Config() is not { Enabled: true })
                 return null;
             string? id = EligibleOpportunity(revision);
@@ -56,10 +56,10 @@ public sealed partial class DiscoveryCycle
     {
         string? id = writer.Discovery.ReadEligibleOpportunityId(
                          accounting.OpenForNewWork(),
-                         Experiments.CanReviewExperiments(revision)) as string;
+                         Experiments.CanReviewExperiments(revision));
         if (id == null)
             return null;
-        if (writer.Discovery.ReadEligibleOpportunity(id) == null)
+        if (!writer.Discovery.IsExpired(id))
             return id;
         _ = writer.Commands.Send<EligibleOpportunityCommand, int>(
             new EligibleOpportunityCommand(id)).Value;
@@ -89,9 +89,9 @@ public sealed partial class DiscoveryCycle
         string id = DiscoveryItem(input.BrainEvent!);
         if (!writer.Brain.RequireBrain().Enabled
             || DiscoveryRevision()?.SessionId != input.SessionId
-            || writer.Discovery.UpdateClaimDiscovery(run, id) != 1)
+            || !writer.Discovery.TryClaim(run, id))
             throw new ApiError(409, "brain_changed");
-        writer.Brain.UpdateClaimDiscovery(run, id, input.BrainEvent, Now());
+        writer.Brain.AttachDiscovery(run, id, input.BrainEvent, Now());
     }
 
     private void ReconcileDiscovery(Run run)
@@ -102,7 +102,7 @@ public sealed partial class DiscoveryCycle
         string? detail = run.Reason ?? run.State;
         long? wake = null;
         string? reference =
-            writer.Discovery.ReadReconcileDiscovery(run.RunId) as string;
+            writer.Discovery.ReadReconcileDiscovery(run.RunId);
         BrainDisposition? verdict = null;
         if (run.State == "completed" && run.Result is { ValueKind: JsonValueKind.String } text)
         {
@@ -152,19 +152,25 @@ public sealed partial class DiscoveryCycle
     }
 
     private string? CapacityWait(string root) =>
-        writer.Execution.ReadCapacityWait(root) as string;
+        writer.Execution.ReadCapacityWait(root);
 
     internal int CompleteDiscovery(string run, string state, string? detail, long? wake)
     {
         if (state == "deferred")
             Attention.CheckOperatingLease(run);
         // Only a successful disposition releases a staged interest. Earlier releases stand.
-        writer.Brain.UpdateCompleteDiscovery(run, state);
-        return writer.Discovery.UpdateCompleteDiscovery(
-                   run,
-                   state,
-                   detail,
-                   wake,
-                   detail == "weekly_budget_exhausted" ? Budget.WeeklyReset() : DiscoveryTime);
+        writer.Brain.CompleteDiscovery(run, state);
+        if (writer.Discovery.ForRun(run) is not { } item)
+            return 0;
+        long now = DiscoveryTime;
+        DiscoveryWork next = item.Complete(
+            state,
+            detail,
+            wake,
+            detail == "weekly_budget_exhausted" ? Budget.WeeklyReset() : now,
+            now);
+        if (!writer.Discovery.Save(item, next))
+            throw new ApiError(409, "discovery_conflict");
+        return 1;
     }
 }

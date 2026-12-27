@@ -5,7 +5,7 @@ internal sealed class ExecutionRecovery(
 {
     internal bool AmbiguousEffects(string run) =>
         PendingDelegation(run) || writer.Dispatch.ReadLocalUncertain(run) != null ||
-        writer.Execution.ReadAmbiguousEffects(run) != null;
+        writer.Execution.HasAmbiguousEffects(run);
 
     internal bool PendingDelegation(string run) =>
         writer.Dispatch.GetKeyByRun(run) != null &&

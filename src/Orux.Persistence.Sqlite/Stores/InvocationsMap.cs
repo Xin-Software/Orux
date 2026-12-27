@@ -35,20 +35,20 @@ internal sealed partial class SqliteExecutionStore
     public List<string> DescendantProjectionChanged(string run) =>
         db.Query<string>("SELECT ancestor FROM run_lineage WHERE child=@run", new { run });
 
-    public object? GetBindingByChild(string run) =>
-        db.Scalar("SELECT binding FROM invocations WHERE child=@run", new { run });
+    public string? GetBindingByChild(string run) =>
+        db.Scalar<string>("SELECT binding FROM invocations WHERE child=@run", new { run });
 
-    public object? GetDepthByChild(string parent) =>
-        db.Scalar("SELECT depth FROM invocations WHERE child=@parent", new { parent });
+    public long? GetDepthByChild(string parent) =>
+        db.Scalar<long?>("SELECT depth FROM invocations WHERE child=@parent", new { parent });
 
-    public object? GetRootByChild(string parent) =>
-        db.Scalar("SELECT root FROM invocations WHERE child=@parent", new { parent });
+    public string? GetRootByChild(string parent) =>
+        db.Scalar<string>("SELECT root FROM invocations WHERE child=@parent", new { parent });
 
-    public long? HasChild(string run) =>
-        db.Scalar<long?>("SELECT 1 FROM invocations WHERE child=@run", new { run });
+    public bool HasChild(string run) =>
+        db.Scalar<long?>("SELECT 1 FROM invocations WHERE child=@run", new { run }) != null;
 
-    public long? HasParent(string parent) =>
-        db.Scalar<long?>("SELECT 1 FROM invocations WHERE parent=@parent", new { parent });
+    public bool HasParent(string parent) =>
+        db.Scalar<long?>("SELECT 1 FROM invocations WHERE parent=@parent", new { parent }) != null;
 
     public List<InvocationPolicyCurrentProjection> InvocationPolicyCurrent(string run) =>
         db.Query<InvocationPolicyCurrentProjection>(
@@ -77,32 +77,32 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { root });
 
-    public long? ReadAmbiguousEffects(string run) =>
+    public bool HasAmbiguousEffects(string run) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM run_tree JOIN runs ON id=child WHERE ancestor=@run AND child!=@run
                 AND state IN ('uncertain','interrupted')
             """,
-            new { run });
+            new { run }) != null;
 
-    public long? ReadApprovedTaskSession(string run, string session) =>
+    public bool IsTaskSession(string run, string session) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations i JOIN runs r ON i.child=r.id
             WHERE i.root=i.child AND i.visit='command' AND i.child=@run AND r.session=@session
             """,
-            new { run, session });
+            new { run, session }) != null;
 
-    public long? ReadAwaitAllowance(string runId) =>
+    public bool HasExhaustedBudget(string runId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM run_lineage l JOIN runs r ON r.id=l.child
             WHERE l.ancestor=@runId AND r.run_reason='weekly_budget_exhausted'
             """,
-            new { runId });
+            new { runId }) != null;
 
-    public object? ReadBudgetRoot(string run) =>
-        db.Scalar(
+    public string? FindBudgetRoot(string run) =>
+        db.Scalar<string>(
             """
             WITH RECURSIVE chain(id) AS (
                 SELECT @run UNION ALL SELECT parent FROM invocations JOIN chain ON child=id
@@ -111,8 +111,8 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run });
 
-    public object? ReadCapacityWait(string root) =>
-        db.Scalar(
+    public string? ReadCapacityWait(string root) =>
+        db.Scalar<string>(
             """
             SELECT r.run_reason FROM run_lineage l JOIN runs r ON r.id=l.child
             WHERE l.ancestor=@root AND r.run_reason IN ('discovery_request_limit',
@@ -121,16 +121,16 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { root });
 
-    public long? ReadCheckCallLimits(string parent) =>
+    public bool HasStoppedAncestor(string parent) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM run_tree JOIN runs ON id=ancestor WHERE child=@parent AND state IN
                 ('completed','failed','cancelled','interrupted','uncertain','cancelling')
             """,
-            new { parent });
+            new { parent }) != null;
 
-    public object? CountActiveDescendants(string root) =>
-        db.Scalar(
+    public long CountActiveDescendants(string root) =>
+        db.Scalar<long>(
             """
             SELECT count(*) FROM invocations JOIN runs ON child=id WHERE parent IN (SELECT
                 child FROM run_lineage WHERE ancestor=@root) AND state NOT IN ('completed',
@@ -138,32 +138,32 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { root });
 
-    public object? CountDescendants(string root) =>
-        db.Scalar(
+    public long CountDescendants(string root) =>
+        db.Scalar<long>(
             """
             SELECT count(*) FROM invocations WHERE parent IN (SELECT child FROM run_lineage
                 WHERE ancestor=@root)
             """,
             new { root });
 
-    public object? ReadChildInvocations(string parent, string after) =>
-        db.Scalar(
+    public long? ReadChildInvocations(string parent, string after) =>
+        db.Scalar<long?>(
             "SELECT rowid FROM invocations WHERE parent=@parent AND child=@after",
             new { parent, after });
 
-    public long? ReadClaim(string runId) =>
+    public bool HasUnconsumedCalls(string runId) =>
         db.Scalar<long?>(
-            "SELECT 1 FROM invocations WHERE parent=@runId AND consumed=0", new { runId });
+            "SELECT 1 FROM invocations WHERE parent=@runId AND consumed=0", new { runId }) != null;
 
-    public long? ReadDelegateSession(string session, string root) =>
+    public bool HasOutstandingDelegate(string session, string root) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations JOIN runs ON id=child WHERE session=@session AND
                 consumed=0 AND root=@root
             """,
-            new { session, root });
+            new { session, root }) != null;
 
-    public long? ReadExistingCallInvocations(
+    public bool HasInvocation(
         string prior,
         string binding,
         string input,
@@ -174,25 +174,25 @@ internal sealed partial class SqliteExecutionStore
             SELECT 1 FROM invocations JOIN runs ON runs.id=child WHERE child=@prior AND
                 binding=@binding AND prompt=@input AND contract=@revision AND bookmark=@bookmark
             """,
-            new { prior, binding, input, revision, bookmark });
+            new { prior, binding, input, revision, bookmark }) != null;
 
-    public object? ReadExistingCallChild(string parent, string visit, string callKey) =>
-        db.Scalar(
+    public string? ReadExistingCallChild(string parent, string visit, string callKey) =>
+        db.Scalar<string>(
             """
             SELECT child FROM invocations WHERE parent=@parent AND visit=@visit AND
                 call_key=@callKey
             """,
             new { parent, visit, callKey });
 
-    public long? ReadForecast(string run, string key) =>
+    public bool HasForecastCall(string run, string key) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations
             WHERE parent=@run AND visit='command' AND call_key=@key
             """,
-            new { run, key });
+            new { run, key }) != null;
 
-    public long? ReadHasUnsettledChildren(string parent, string visit) =>
+    public bool HasUnsettledChildren(string parent, string visit) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations origin JOIN run_tree tree ON tree.ancestor=origin.child
@@ -201,16 +201,16 @@ internal sealed partial class SqliteExecutionStore
                 ('completed','failed','cancelled','interrupted','uncertain') OR runs.state IN
                 ('uncertain','interrupted'))
             """,
-            new { parent, visit });
+            new { parent, visit }) != null;
 
-    public long? ReadHasUnsettledChildrenAncestor(string parent) =>
+    public bool HasUnsettledDescendants(string parent) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM run_tree JOIN runs ON id=child WHERE ancestor=@parent AND
                 child!=@parent AND (state NOT IN ('completed','failed','cancelled',
                 'interrupted','uncertain') OR state IN ('uncertain','interrupted'))
             """,
-            new { parent });
+            new { parent }) != null;
 
     public List<InvocationsPageProjection> ReadInvocationsPage(
         string parent,
@@ -240,15 +240,15 @@ internal sealed partial class SqliteExecutionStore
             new { parent, visit, bookmark, after, limit = limit ?? -1 });
     }
 
-    public long? ReadMatchesBookmark(string parent, string visit, string bookmark) =>
+    public bool MatchesBookmark(string parent, string visit, string bookmark) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations WHERE parent=@parent AND visit=@visit AND
                 bookmark=@bookmark AND consumed=0
             """,
-            new { parent, visit, bookmark });
+            new { parent, visit, bookmark }) != null;
 
-    public long? ReadMatchesBookmarkParent(
+    public bool HasParentBookmark(
         string parent,
         string visit,
         string bookmark) =>
@@ -257,13 +257,15 @@ internal sealed partial class SqliteExecutionStore
             SELECT 1 FROM invocations WHERE parent=@parent AND visit=@visit AND
                 bookmark=@bookmark
             """,
-            new { parent, visit, bookmark });
+            new { parent, visit, bookmark }) != null;
 
-    public object? ReadNotifyCaller(string id) =>
-        db.Scalar("SELECT parent FROM invocations WHERE child=@id AND child<>root", new { id });
+    public string? ReadNotifyCaller(string id) =>
+        db.Scalar<string>(
+            "SELECT parent FROM invocations WHERE child=@id AND child<>root",
+            new { id });
 
-    public object? ReadSessionRun(string run) =>
-        db.Scalar(
+    public string? ReadSessionRun(string run) =>
+        db.Scalar<string>(
             """
             SELECT ancestor FROM run_tree JOIN runs ON id=ancestor
             LEFT JOIN invocations i ON i.child=ancestor
@@ -272,11 +274,13 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run });
 
-    public long? ReadSubscribeWorkflow(string run) =>
-        db.Scalar<long?>("SELECT 1 FROM invocations WHERE root=child AND child=@run", new { run });
+    public bool IsIndependentInvocation(string run) =>
+        db.Scalar<long?>(
+            "SELECT 1 FROM invocations WHERE root=child AND child=@run",
+            new { run }) != null;
 
-    public object? ReadTreeToolAdmissions(string ancestor) =>
-        db.Scalar(
+    public long CountTreeToolAdmissions(string ancestor) =>
+        db.Scalar<long>(
             """
             WITH tree AS (SELECT child FROM run_lineage WHERE ancestor=@ancestor)
             SELECT (SELECT count(*) FROM local_calls WHERE run IN tree) +
@@ -284,21 +288,21 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { ancestor });
 
-    public long? ReadWaiting(string parent, string visit) =>
+    public bool IsWaiting(string parent, string visit) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations WHERE parent=@parent AND visit=@visit AND consumed=0
             """,
-            new { parent, visit });
+            new { parent, visit }) != null;
 
-    public long? Ready(string parent, string visit) =>
+    public bool Ready(string parent, string visit) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM invocations JOIN runs ON id=child WHERE parent=@parent AND
                 visit=@visit AND child<>root AND consumed=0 AND state NOT IN ('completed',
                 'failed','cancelled','interrupted','uncertain')
             """,
-            new { parent, visit });
+            new { parent, visit }) != null;
 
     public List<string> SharedCallBudgetChanged(string root) =>
         db.Query<string>("SELECT child FROM run_lineage WHERE ancestor=@root", new { root });
@@ -358,7 +362,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run });
 
-    public int InsertAdmitCalls(
+    public void AdmitChild(
         string child,
         string parent,
         string root,
@@ -393,24 +397,24 @@ internal sealed partial class SqliteExecutionStore
                 traceSpan,
             });
 
-    public int UpdateArmCalls(string run, string visit) =>
+    public void ArmCalls(string run, string visit) =>
         db.Execute(
             """
             UPDATE invocations SET armed=1 WHERE parent=@run AND visit=@visit AND consumed=0
             """,
             new { run, visit });
 
-    public int SetChildContext(string root) =>
+    public void SetChildContext(string root) =>
         db.Execute("UPDATE invocations SET root=child,armed=1 WHERE child=@root", new { root });
 
-    public int UpdateCancelVisitInvocations(string run, string visit) =>
+    public void CancelInvocations(string run, string visit) =>
         db.Execute(
             """
             UPDATE invocations SET consumed=1 WHERE parent=@run AND visit=@visit
             """,
             new { run, visit });
 
-    public int UpdateConsume(string parent, string visit) =>
+    public void ConsumeCalls(string parent, string visit) =>
         db.Execute(
             """
             UPDATE invocations SET consumed=1 WHERE parent=@parent AND visit=@visit AND
@@ -418,7 +422,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { parent, visit });
 
-    public int UpdateStartTask(string child) =>
+    public void StartTask(string child) =>
         db.Execute(
             """
             UPDATE invocations SET root=child,armed=1,consumed=1 WHERE child=@child

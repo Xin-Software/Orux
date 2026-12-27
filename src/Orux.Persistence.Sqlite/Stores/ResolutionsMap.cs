@@ -10,7 +10,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run });
 
-    public int InsertWriteResolution(
+    public void WriteResolution(
         string run,
         string type,
         string resourceId,

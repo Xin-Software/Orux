@@ -15,6 +15,6 @@ internal sealed class WorkspaceDirectoryHandler(
         string run = message.Run;
         lock (ledgerReader.Sync)
             return Result<string?>.Success(sessionReader.ReadWorkspaceDirectory(
-                ledger.SessionRun(run)) as string);
+                ledger.SessionRun(run)));
     }
 }

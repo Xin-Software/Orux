@@ -12,8 +12,8 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { thread });
 
-    public object? ReadNotifySubscribers(string run) =>
-        db.Scalar(
+    public string? ReadNotifySubscribers(string run) =>
+        db.Scalar<string>(
             """
             SELECT s.run,s.thread FROM workflow_subscriptions s
             JOIN run_tree t ON t.ancestor=s.run WHERE t.child=@run
@@ -31,7 +31,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { thread });
 
-    public int InsertSubscribeInitiator(string run, string eventId) =>
+    public void SubscribeInitiator(string run, string eventId) =>
         db.Execute(
             """
             INSERT INTO workflow_subscriptions(run, thread) SELECT @run,thread FROM brain_inbox
@@ -39,7 +39,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run, eventId });
 
-    public int InsertSubscribeWorkflow(string run, string thread) =>
+    public void SubscribeWorkflow(string run, string thread) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO workflow_subscriptions(run, thread) VALUES(@run,@thread)

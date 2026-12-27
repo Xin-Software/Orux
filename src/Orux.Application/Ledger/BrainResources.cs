@@ -80,7 +80,7 @@ internal sealed partial class LedgerAccounting
 
     private void CheckDiscoveryBudget(string root)
     {
-        if (writer.Discovery.ReadCheckDiscoveryBudget(root)
+        if (writer.Discovery.DiscoveryLimit(root)
             is long limit and >= 0 && RecentDiscoveryRequests() >= limit)
             throw new InvalidOperationException("discovery_request_limit");
     }

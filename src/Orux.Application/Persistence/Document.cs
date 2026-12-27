@@ -6,12 +6,12 @@ namespace Orux.Application.Persistence;
 /// <summary>Reads document projections.</summary>
 public interface IDocumentReader
 {
-    /// <summary>Reads document types data for add type.</summary>
-    object? ReadAddType(string owner, string name);
+    /// <summary>Next type version.</summary>
+    long NextTypeVersion(string owner, string name);
     /// <summary>Reads document types data for document type.</summary>
     DocumentDefinition? ReadDocumentType(string owner, string name, long version);
     /// <summary>Reads document types data for ensure personal type.</summary>
-    object? ReadEnsurePersonalType(string name);
+    string? ReadEnsurePersonalType(string name);
     /// <summary>Returns match documents for documents.</summary>
     List<string> MatchDocuments(
         string owner,
@@ -31,14 +31,14 @@ public interface IDocumentReader
         string findingType,
         int pageLimit);
     /// <summary>Reads documents data for check forecast procedure.</summary>
-    long? ReadCheckForecastProcedure(
+    bool HasProcedureEvidence(
         string procedureMemory,
         string procedureId,
         long revision,
         string run,
         string profile);
     /// <summary>Reads documents data for current document.</summary>
-    object? ReadCurrentDocument(
+    long? ReadCurrentDocument(
         string owner,
         bool personal,
         string? name,
@@ -56,11 +56,11 @@ public interface IDocumentReader
         string activation,
         string operation);
     /// <summary>Reads learning receipts data for replay learning.</summary>
-    object? ReadReplayLearning(string activation, string operation);
+    string? ReadReplayLearning(string activation, string operation);
     /// <summary>Reads learning reads data for revision.</summary>
-    long? ReadRevision(string? runId, string documentId, long revision);
+    bool HasReadRevision(string? runId, string documentId, long revision);
     /// <summary>Checks for matching name records in learned types.</summary>
-    long? HasName(string name);
+    bool HasName(string name);
     /// <summary>Returns discovery view for memory presentations.</summary>
     List<MemoryPresentationsDiscoveryViewProjection> DiscoveryView(string run);
     /// <summary>Returns present for memory presentations.</summary>
@@ -78,9 +78,9 @@ public interface IDocumentReader
         string procedureMemory,
         string run);
     /// <summary>Reads memory terms data for reminders.</summary>
-    long? ReadReminders();
-    /// <summary>Reads document embeddings data for rank documents.</summary>
-    object? ReadRankDocuments();
+    bool HasMemoryTerms();
+    /// <summary>Latest document position.</summary>
+    long? LatestDocumentPosition();
     /// <summary>Reads document embeddings data for vectors.</summary>
     List<VectorsProjection> ReadVectors(
         string owner,
@@ -97,7 +97,7 @@ public interface IDocumentReader
         int offset,
         string marker);
     /// <summary>Reads approved references data for research.</summary>
-    long? ReadResearch();
+    bool HasApprovedReferences();
     /// <summary>Returns references for approved references.</summary>
     List<ReferencesProjection> References();
     /// <summary>Returns research sources for approved references.</summary>
@@ -105,7 +105,7 @@ public interface IDocumentReader
         string run,
         string root);
     /// <summary>Counts run.</summary>
-    object? CountRun(string run);
+    long CountRun(string run);
     /// <summary>Reads reference reads data for citation.</summary>
     List<CitationProjection> ReadCitation(string root, string reference);
 }
@@ -113,49 +113,49 @@ public interface IDocumentReader
 /// <summary>Persists document changes in the command transaction.</summary>
 public interface IDocumentStore : IDocumentReader
 {
-    /// <summary>Inserts learned documents data for learn document.</summary>
-    int InsertLearnDocument(
+    /// <summary>Learn document.</summary>
+    void LearnDocument(
         string documentId,
         long revision,
         string activation,
         string evidence,
         string batch);
-    /// <summary>Inserts learning receipts data for replay learning.</summary>
-    int InsertReplayLearning(string activation, string operation, string digest);
-    /// <summary>Inserts learning reads data for record learning reads.</summary>
-    int InsertRecordLearningReads(string run, string documentId, long revision);
-    /// <summary>Inserts learned types data for learn type.</summary>
-    int InsertLearnType(string name, string origin);
-    /// <summary>Inserts memory presentations data for present.</summary>
-    int InsertPresent(string run, string matchId, long revision, int bytes);
+    /// <summary>Remember replay.</summary>
+    void RememberReplay(string activation, string operation, string digest);
+    /// <summary>Record learning reads.</summary>
+    void RecordLearningReads(string run, string documentId, long revision);
+    /// <summary>Learn type.</summary>
+    void LearnType(string name, string origin);
+    /// <summary>Present.</summary>
+    void Present(string run, string matchId, long revision, int bytes);
     /// <summary>Inserts memory terms data for index associations.</summary>
-    int IndexTerm(string word, string phrase, string documentId);
+    void IndexTerm(string word, string phrase, string documentId);
     /// <summary>Inserts memory challenges data for index associations.</summary>
-    int IndexChallenge(string target, string source);
-    /// <summary>Updates document embeddings data for finish embedding.</summary>
-    int UpdateFinishEmbedding(
+    void IndexChallenge(string target, string source);
+    /// <summary>Finish embedding.</summary>
+    int FinishEmbedding(
         string jobId,
         long revision,
         string hash,
         string model,
         string? vector);
-    /// <summary>Deletes approved references data for approve reference.</summary>
-    int DeleteApproveReference(string id, long revision);
-    /// <summary>Deletes approved references data for check collection size.</summary>
-    int DeleteCheckCollectionSize();
-    /// <summary>Inserts approved references data for approve reference.</summary>
-    int InsertApproveReference(string id, long revision);
-    /// <summary>Inserts reference reads data for register read.</summary>
-    int InsertRegisterRead(
+    /// <summary>Revoke reference.</summary>
+    void RevokeReference(string id, long revision);
+    /// <summary>Purge obsolete approvals.</summary>
+    void PurgeObsoleteApprovals();
+    /// <summary>Approve reference.</summary>
+    void ApproveReference(string id, long revision);
+    /// <summary>Register read.</summary>
+    void RegisterRead(
         string run,
         string root,
         string sourceId,
         long revision,
         string retrieved);
-    /// <summary>Updates reference reads data for research.</summary>
-    int UpdateResearch(string run);
-    /// <summary>Inserts reference citations data for cite.</summary>
-    int InsertCite(string resultId, long revision, string citations);
+    /// <summary>Release reads.</summary>
+    void ReleaseReads(string run);
+    /// <summary>Cite.</summary>
+    void Cite(string resultId, long revision, string citations);
 
     /// <summary>Persists the validated definition.</summary>
     void SaveDefinition(string owner, DocumentDefinition definition);

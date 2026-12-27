@@ -18,21 +18,22 @@ internal sealed class DiscoveryStatusHandler(
         long offset = message.Offset;
         lock (ledgerReader.Sync)
         {
-            if (ledger.DiscoveryRevision() is not { } active)
+            if (ledger.DiscoveryRevision() is not { } active
+                || discoveryReader.LoadPolicy() is not { } policy)
                 return Result<object>.Success(new { configured = false });
-            int hourly = Convert.ToInt32(discoveryReader.ReadSaveDiscovery());
+            int hourly = checked((int)policy.Hourly);
             return Result<object>.Success(new
             {
                 configured = true,
-                intake = discoveryReader.ReadAgentIntake(),
+                intake = policy.Intake,
                 active.Workflow,
                 active.Version,
-                paused = discoveryReader.ReadDiscoveryStatusPaused() is 1L,
+                paused = policy.Paused,
                 hourly = hourly < 0 ? (int?)null : hourly,
                 budgetAvailable =
                     discoveryBudgetAvailableReader.Read(new DiscoveryBudgetAvailableQuery(
                             hourly)) && Budget.WeeklyAvailable(),
-                overflow = discoveryReader.ReadDiscoveryStatus(),
+                overflow = discoveryReader.OverflowCount(),
                 items =
                     discoveryReader.DiscoveryStatus(Math.Max(0, offset))
                         .Select(r => new

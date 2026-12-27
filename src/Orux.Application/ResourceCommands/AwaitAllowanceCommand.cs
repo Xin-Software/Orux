@@ -14,12 +14,12 @@ internal sealed class AwaitAllowanceHandler(
     /// <inheritdoc />
     public Result<bool> Handle(AwaitAllowanceCommand message, CancellationToken cancellation)
     {
-        usageStore.InsertAwaitAllowance(
+        usageStore.AwaitAllowance(
             message.Run.RunId,
             message.Pending.EventId,
             message.Reset);
-        return Result<bool>.Success(brainStore.UpdateAwaitAllowance(
+        return Result<bool>.Success(brainStore.DeferForAllowance(
                    message.Run.RunId,
-                   DateTimeOffset.FromUnixTimeSeconds(message.Reset).ToString("O")) == 1);
+                   DateTimeOffset.FromUnixTimeSeconds(message.Reset).ToString("O")));
     }
 }

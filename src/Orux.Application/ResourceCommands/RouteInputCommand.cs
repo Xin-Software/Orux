@@ -23,7 +23,7 @@ internal sealed class RouteInputHandler(
         ledger.RouteGrants(message.Run, message.Source, message.Target, message.Grants);
         if (!message.PersistValue)
             return Result<int>.Success(0);
-        return Result<int>.Success(executionStore.InsertPutBlockValue(
+        return Result<int>.Success(executionStore.PutBlockValue(
                    message.Run,
                    "input." + message.Target,
                    Catalog.Secrets.Redact(message.Value)));

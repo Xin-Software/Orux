@@ -14,8 +14,8 @@ internal sealed class GrantCurrentHandler(
     {
         string? id = message.Id;
         lock (ledgerReader.Sync)
-            return Result<bool>.Success(id == null || grantReader.ReadGrantCurrent(
+            return Result<bool>.Success(id == null || grantReader.IsCurrent(
                                 id,
-                                DateTimeOffset.UtcNow.ToUnixTimeSeconds()) != null);
+                                DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
     }
 }

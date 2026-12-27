@@ -14,4 +14,14 @@ public sealed record DiscoveryPolicy(long Hourly, string? Intake, bool Paused)
     /// <summary>Resolves an omitted hourly allowance before storage.</summary>
     public DiscoveryPolicy Resolve(long? previous) =>
         Hourly == -1 ? this with { Hourly = previous ?? 24 } : this;
+
+    /// <summary>Applies one control action without changing unrelated settings.</summary>
+    public DiscoveryPolicy? Change(string action, long hourly) => action switch
+    {
+        "agent" or "automatic" => this with { Intake = action },
+        "pause" or "resume" => this with { Paused = action == "pause" },
+        "unthrottle" => this with { Hourly = -1 },
+        "budget" when hourly is >= 0 and <= 1000 => this with { Hourly = hourly },
+        _ => null,
+    };
 }

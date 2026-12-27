@@ -32,7 +32,7 @@ internal sealed class ConsumeHandler(
                 throw new InvalidOperationException("call_authority_changed");
             writer.Changed(parent);
         }
-        executionStore.UpdateConsume(parent, visit);
+        executionStore.ConsumeCalls(parent, visit);
         List<Invocation> settled = ledger.ReconcileCalls(
             parent,
             visit,

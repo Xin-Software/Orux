@@ -27,7 +27,7 @@ internal sealed class BrainCycle(
             if (next == null)
                 return null;
             if (EventGrant(next.EventId) == null && (!IsOperatorEvent(next.EventId)
-                || writer.Conversation.HasEventFocusPins(next.EventId) == null))
+                || !writer.Conversation.HasEventFocusPins(next.EventId)))
                 _ = writer.Commands.Send<PinBrainFocusCommand, bool>(
             new PinBrainFocusCommand(next)).Value;
             return brain.PrepareActivation(config, next);
@@ -37,7 +37,7 @@ internal sealed class BrainCycle(
     private void WakeDeferred()
     {
         string now = Now();
-        if (writer.Brain.ReadWakeDeferred(now) == null)
+        if (!writer.Brain.HasDueStimuli(now))
             return;
         _ = writer.Commands.Send<WakeDeferredCommand, int>(
             new WakeDeferredCommand(now)).Value;

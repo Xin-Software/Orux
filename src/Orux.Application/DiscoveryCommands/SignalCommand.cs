@@ -24,7 +24,7 @@ internal sealed class SignalHandler(
         if (!HasSupport(doc) || !ledger.Personal.ReadRevision(message.Item, doc)
             || doc.Revision != (long?)message.Request["revision"])
             throw new ApiError(409, "evidence_conflict");
-        int added = discoveryStore.InsertSignal(
+        int added = discoveryStore.Signal(
                         message.Item.Text,
                         message.Id,
                         doc.Revision,

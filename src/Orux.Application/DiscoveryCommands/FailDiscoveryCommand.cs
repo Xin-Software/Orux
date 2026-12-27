@@ -11,7 +11,7 @@ internal sealed class FailDiscoveryHandler(IDiscoveryStore discoveryStore)
     /// <inheritdoc />
     public Result<int> Handle(FailDiscoveryCommand message, CancellationToken cancellation)
     {
-        return Result<int>.Success(discoveryStore.UpdateFailDiscovery(
+        return Result<int>.Success(discoveryStore.Fail(
             DiscoveryItem(message.EventId),
             message.Reason));
     }

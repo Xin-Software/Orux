@@ -33,7 +33,7 @@ public sealed partial class LedgerBlockState
         string resultCase)
     {
         long? payload = Records.EvidencePayload(visit, evidence.Body);
-        return writer.Execution.InsertWriteEvidence(
+        return writer.Execution.WriteEvidence(
                    visit,
                    direction,
                    port,

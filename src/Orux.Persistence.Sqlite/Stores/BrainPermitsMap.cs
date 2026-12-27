@@ -12,7 +12,7 @@ internal sealed partial class SqliteBrainStore
             """,
             new { brain, version, offset });
 
-    public int DeletePermitTask(string brain, string workflow, string version) =>
+    public void RevokeTaskPermit(string brain, string workflow, string version) =>
         db.Execute(
             """
             DELETE FROM brain_permits WHERE brain=@brain AND workflow=@workflow AND
@@ -20,7 +20,7 @@ internal sealed partial class SqliteBrainStore
             """,
             new { brain, workflow, version });
 
-    public int InsertPermitTask(
+    public void PermitTask(
         string brain,
         string workflow,
         string version,

@@ -46,7 +46,7 @@ public sealed partial class MemoryRecallIndex
         (long)writer.Relationship.ReadLatestReview(newer, older)!;
 
     internal void SaveAssessment(string item, long a, long b, LinkAssessment assessment) =>
-        writer.Relationship.UpdateSaveAssessment(
+        writer.Relationship.SaveAssessment(
             item,
             a,
             b,

@@ -3,15 +3,17 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("OperatingAdmissions")]
 internal sealed partial class SqliteUsageStore
 {
-    public long? HasRoot(string root) =>
-        db.Scalar<long?>("SELECT 1 FROM operating_admissions WHERE root=@root", new { root });
+    public bool HasRoot(string root) =>
+        db.Scalar<long?>(
+            "SELECT 1 FROM operating_admissions WHERE root=@root",
+            new { root }) != null;
 
-    public long? ReadAdmitted(string stimulus) =>
+    public bool IsAdmitted(string stimulus) =>
         db.Scalar<long?>(
             "SELECT 1 FROM active_admissions WHERE stimulus=@stimulus LIMIT 1",
-            new { stimulus });
+            new { stimulus }) != null;
 
-    public int InsertAdmitOperating(string root, string stimulus, long period) =>
+    public void AdmitOperating(string root, string stimulus, long period) =>
         db.Execute(
             """
             INSERT INTO operating_admissions(root, stimulus, period) VALUES(@root,@stimulus,
@@ -19,7 +21,7 @@ internal sealed partial class SqliteUsageStore
             """,
             new { root, stimulus, period });
 
-    public int UpdateCheckOperatingLease(string run, int runAgeSeconds) =>
+    public void CheckLease(string run, int runAgeSeconds) =>
         db.Execute(
             """
             WITH lease AS MATERIALIZED (

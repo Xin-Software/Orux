@@ -14,6 +14,6 @@ internal sealed class DefaultHandler(
         string owner = message.Owner;
         lock (ledgerReader.Sync)
             return Result<string?>.Success(
-                sessionReader.GetWorkflowByOwner(owner) as string);
+                sessionReader.GetWorkflowByOwner(owner));
     }
 }

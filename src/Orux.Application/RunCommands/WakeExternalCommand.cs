@@ -25,12 +25,12 @@ internal sealed class WakeExternalHandler(
                 throw new ApiError(409, "event_conflict");
             return Result<int>.Success(0);
         }
-        if (executionStore.GetWorkflowById(run) as string != "delegate")
+        if (executionStore.GetWorkflowById(run) != "delegate")
             throw new ApiError(404, "unknown_event_target");
         if (Convert.ToInt64(
             dispatchStore.CountRunCallbacks(run)) >= 128)
             throw new ApiError(429, "callback_capacity");
-        dispatchStore.InsertWakeExternal(message.Id, run, message.Digest);
+        dispatchStore.WakeExternal(message.Id, run, message.Digest);
         dispatchStore.ScheduleDecisionPoll(run, Now());
         writer.Changed(run);
         return Result<int>.Success(0);

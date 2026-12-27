@@ -14,7 +14,7 @@ internal sealed class QuestionAnswerHandler(
         string visit = message.Visit;
         lock (ledgerReader.Sync)
             return Result<string>.Success(
-                executionReader.ReadQuestionAnswer(visit) as string
+                executionReader.ReadQuestionAnswer(visit)
                 ?? throw new InvalidDataException("pending_answer"));
     }
 }

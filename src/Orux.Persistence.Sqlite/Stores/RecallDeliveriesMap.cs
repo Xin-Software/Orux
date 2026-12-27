@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("RecallDeliveries")]
 internal sealed partial class SqliteUsageStore
 {
-    public int RecordDelivery(
+    public void RecordDelivery(
         string attempt,
         string root,
         string digest,

@@ -56,7 +56,7 @@ public sealed partial class LedgerSessions
                 ?? throw new ApiError(403, "workspace_unavailable");
             workspaceRevision = workspace.Revision;
         }
-        writer.Session.Insert(
+        writer.Session.Add(
             new NewSession(
                 id,
                 owner,
@@ -87,7 +87,7 @@ public sealed partial class LedgerSessions
             new SessionDetailsQuery(owner, id)).Value;
 
     internal string? BlockingRun(string owner, string session) =>
-        writer.Session.ReadBlockingRun(owner, session) as string;
+        writer.Session.ReadBlockingRun(owner, session);
 
     /// <summary>Releases an uncertain execution without replaying or settling it.</summary>
     public Run ContinueSession(string owner, string session, string run) =>

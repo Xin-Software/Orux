@@ -62,14 +62,14 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { runId });
 
-    public object? GetIdByParent(string item) =>
-        db.Scalar("SELECT id FROM discovery_items WHERE parent=@item", new { item });
+    public string? GetIdByParent(string item) =>
+        db.Scalar<string>("SELECT id FROM discovery_items WHERE parent=@item", new { item });
 
-    public object? GetInterestById(string id) =>
-        db.Scalar("SELECT interest FROM discovery_items WHERE id=@id", new { id });
+    public string? GetInterestById(string id) =>
+        db.Scalar<string>("SELECT interest FROM discovery_items WHERE id=@id", new { id });
 
-    public object? GetStepById(string id) =>
-        db.Scalar("SELECT step FROM discovery_items WHERE id=@id", new { id });
+    public long GetStepById(string id) =>
+        db.Scalar<long>("SELECT step FROM discovery_items WHERE id=@id", new { id });
 
     public List<InvestigationCostsProjection> InvestigationCosts() =>
         db.Query<InvestigationCostsProjection>(
@@ -114,25 +114,25 @@ internal sealed partial class SqliteDiscoveryStore
             ORDER BY seq DESC LIMIT 2
             """);
 
-    public long? ReadCheckTangent(string origin, string parent, string text) =>
+    public bool HasDuplicateTopic(string origin, string parent, string text) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM discovery_items WHERE origin=@origin AND interest IS NOT NULL
                 AND parent IS NOT @parent AND lower(trim(json_extract(interest,'$.topic')))=
                     lower(trim(json_extract(@text,'$.topic')))
             """,
-            new { origin, parent, text });
+            new { origin, parent, text }) != null;
 
-    public object? ReadCurrentObjective(string? runId) =>
-        db.Scalar(
+    public string? ReadCurrentObjective(string? runId) =>
+        db.Scalar<string>(
             """
             SELECT coalesce(substr(json_extract(interest,'$.topic'),1,256),subject,reason)
             FROM discovery_items WHERE run=@runId
             """,
             new { runId });
 
-    public object? ReadDiscoveryOrigin(string id) =>
-        db.Scalar(
+    public string? ReadDiscoveryOrigin(string id) =>
+        db.Scalar<string>(
             """
             SELECT origin FROM discovery_items d JOIN brain_inbox b ON b.event=d.origin
             LEFT JOIN focus_episodes e ON e.event=d.origin
@@ -141,7 +141,7 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { id });
 
-    public long? ReadEligibleOpportunity(string id) =>
+    public bool IsExpired(string id) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM discovery_items d WHERE id=@id AND
@@ -149,10 +149,10 @@ internal sealed partial class SqliteDiscoveryStore
               OR (reason='finding' AND NOT EXISTS(
                 SELECT 1 FROM documents WHERE id=d.reference AND revision=d.revision)))
             """,
-            new { id });
+            new { id }) != null;
 
-    public object? ReadEligibleOpportunityId(bool allowReview, bool allowPrediction) =>
-        db.Scalar(
+    public string? ReadEligibleOpportunityId(bool allowReview, bool allowPrediction) =>
+        db.Scalar<string>(
             """
             SELECT d.id FROM discovery_items d
             JOIN brain_inbox b ON b.event=d.origin
@@ -169,8 +169,8 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { allowReview, allowPrediction });
 
-    public object? ReadEvidenceRun(string? runId, string id) =>
-        db.Scalar(
+    public string? ReadEvidenceRun(string? runId, string id) =>
+        db.Scalar<string>(
             """
             SELECT b.run FROM discovery_items d JOIN brain_inbox b ON d.origin=b.event
             WHERE d.run=@runId AND d.origin=@id AND d.state='running' AND d.reason='experience'
@@ -178,31 +178,31 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { runId, id });
 
-    public object? ReadExperimentReference(string? runId) =>
-        db.Scalar(
+    public string? ReadExperimentReference(string? runId) =>
+        db.Scalar<string>(
             """
             SELECT reference FROM discovery_items
             WHERE run=@runId AND state='running' AND reason='prediction'
             """,
             new { runId });
 
-    public object? ReadFinishManualExperiment(string first, string late) =>
-        db.Scalar(
+    public string? ReadFinishManualExperiment(string first, string late) =>
+        db.Scalar<string>(
             """
             SELECT state FROM discovery_items WHERE reason='prediction'
                 AND reference IN (@first,@late) AND state IN ('running','uncertain')
             """,
             new { first, late });
 
-    public object? NextDiscoveryItem() =>
-        db.Scalar("SELECT run FROM discovery_items WHERE state='running'");
+    public string? NextDiscoveryItem() =>
+        db.Scalar<string>("SELECT run FROM discovery_items WHERE state='running'");
 
-    public object? ReadOfferDiscovery(
+    public string? ReadOfferDiscovery(
         string origin,
         string reason,
         string reference,
         long revision) =>
-        db.Scalar(
+        db.Scalar<string>(
             """
             SELECT id FROM discovery_items
             WHERE origin=@origin AND reason=@reason AND reference=@reference AND
@@ -210,15 +210,15 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { origin, reason, reference, revision });
 
-    public long? ReadOfferDiscoveryState() =>
+    public bool HasActiveWork() =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM discovery_items WHERE state IN ('pending','running')
             AND due<=unixepoch() LIMIT 1 OFFSET 255
-            """);
+            """) != null;
 
-    public object? ReadOriginProfile(string run) =>
-        db.Scalar(
+    public string? ReadOriginProfile(string run) =>
+        db.Scalar<string>(
             """
             SELECT substr(e.environment,2) FROM discovery_items i
             JOIN brain_inbox b ON b.event=i.origin JOIN runs r ON r.id=b.run
@@ -226,16 +226,16 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { run });
 
-    public long? ReadPendingInvestigation(string origin) =>
+    public bool HasPendingInvestigation(string origin) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM discovery_items WHERE origin=@origin AND reason='interest'
                 AND parent IS NULL AND attempts=0 AND state IN ('pending','backlog')
             """,
-            new { origin });
+            new { origin }) != null;
 
-    public object? ReadQueueEpisode(string origin) =>
-        db.Scalar(
+    public string? ReadQueueEpisode(string origin) =>
+        db.Scalar<string>(
             """
             SELECT d.id FROM discovery_items d
             JOIN focus_episodes e ON e.event=d.origin AND e.archived=0
@@ -248,33 +248,33 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { origin });
 
-    public object? ReadReconcileDiscovery(string runId) =>
-        db.Scalar(
+    public string? ReadReconcileDiscovery(string runId) =>
+        db.Scalar<string>(
             """
             SELECT reference FROM discovery_items WHERE run=@runId AND reason='prediction'
             """,
             new { runId });
 
-    public object? ReadReleaseDiscovery(string id) =>
-        db.Scalar(
+    public string? ReadReleaseDiscovery(string id) =>
+        db.Scalar<string>(
             "SELECT run FROM discovery_items WHERE id=@id AND state='uncertain'",
             new { id });
 
-    public object? ReadRequestInterest(string parent, string? runId) =>
-        db.Scalar(
+    public string? ReadRequestInterest(string parent, string? runId) =>
+        db.Scalar<string>(
             """
             SELECT origin FROM discovery_items
             WHERE id=@parent AND state='running' AND run=@runId
             """,
             new { parent, runId });
 
-    public object? ReadResourcePressure() =>
-        db.Scalar(
+    public long ReadResourcePressure() =>
+        db.Scalar<long>(
             """
             SELECT count(*) FROM discovery_items WHERE state IN ('pending','backlog')
             """);
 
-    public int InsertOfferDiscovery(
+    public int Offer(
         string id,
         string origin,
         string reason,
@@ -293,7 +293,7 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { id, origin, reason, reference, revision, parent, interest, created, state });
 
-    public int UpdateClaimDiscovery(string run, string id) =>
+    public bool TryClaim(string run, string id) =>
         db.Execute(
             """
             UPDATE discovery_items SET state='running',run=@run,attempts=attempts+1
@@ -303,65 +303,77 @@ internal sealed partial class SqliteDiscoveryStore
                 AND NOT EXISTS(SELECT 1 FROM brain_inbox WHERE state IN ('running','queued')
                     AND operating_held=0)
             """,
-            new { run, id });
+            new { run, id }) == 1;
 
-    public int UpdateCompleteDiscovery(
-        string run,
-        string state,
-        string? detail,
-        long? wake,
-        long retryAt) =>
+    public DiscoveryWork? Load(string id) => Work("d.id=@key", id);
+
+    public DiscoveryWork? ForRun(string run) => Work("d.run=@key", run);
+
+    private DiscoveryWork? Work(string predicate, string key) =>
+        db.Query<WorkRow>(
+            """
+            SELECT d.id, d.run, d.state, d.failures, d.step, d.due, d.checkpoint, d.detail,
+                (EXISTS(SELECT 1 FROM discovery_signals WHERE item=d.id)
+                OR EXISTS(SELECT 1 FROM relationship_changes WHERE item=d.id)
+                OR EXISTS(SELECT 1 FROM discovery_items WHERE parent=d.id)
+                OR EXISTS(SELECT 1 FROM learning_receipts l JOIN brain_origins o
+                    ON o.event=l.activation WHERE o.run=d.run)) AS Effects
+            FROM discovery_items d WHERE
+            """ + " " + predicate,
+            new { key }).Select(row => new DiscoveryWork(
+                row.Id,
+                row.Run,
+                row.State,
+                row.Failures,
+                row.Step,
+                row.Due,
+                row.Checkpoint,
+                row.Detail,
+                row.Effects != 0)).SingleOrDefault();
+
+    private sealed record WorkRow(
+        string Id,
+        string? Run,
+        string State,
+        long Failures,
+        long Step,
+        long Due,
+        string? Checkpoint,
+        string? Detail,
+        long Effects);
+
+    public bool Save(DiscoveryWork original, DiscoveryWork next) =>
         db.Execute(
             """
-            UPDATE discovery_items SET state=CASE
-                WHEN @state IN ('deferred','capacity') THEN 'pending'
-                WHEN @state='failed' AND failures<2
-                AND NOT EXISTS(SELECT 1 FROM learning_receipts l JOIN brain_origins o
-                    ON o.event=l.activation WHERE o.run=@run)
-                AND NOT EXISTS(SELECT 1 FROM discovery_signals WHERE item=discovery_items.id)
-                AND NOT EXISTS(SELECT 1 FROM relationship_changes WHERE item=discovery_items.id)
-            AND NOT EXISTS(SELECT 1 FROM discovery_items c WHERE c.parent=discovery_items.id)
-                THEN 'pending' ELSE @state END,detail=@detail,
-                checkpoint=CASE WHEN @state='deferred' THEN @detail ELSE checkpoint END,
-                step=step+(@state IN ('deferred','capacity')),
-                failures=CASE WHEN @state='deferred' THEN 0 ELSE failures+(@state='failed') END,
-                due=CASE WHEN @state='deferred' THEN @wake
-                    WHEN @state='capacity' THEN @retryAt
-                    ELSE unixepoch()+(failures+1)*30 END
-            WHERE run=@run
+            UPDATE discovery_items SET state=@State, detail=@Detail, checkpoint=@Checkpoint,
+                step=@Step, failures=@Failures, due=@Due,
+                interest=CASE WHEN @State='discarded' THEN NULL ELSE interest END
+            WHERE id=@Id AND run IS @Run AND state=@previous AND step=@priorStep
+                AND failures=@priorFailures
             """,
-            new { run, state, detail, wake, retryAt });
+            new
+            {
+                original.Id,
+                original.Run,
+                previous = original.State,
+                priorStep = original.Step,
+                priorFailures = original.Failures,
+                next.State,
+                next.Detail,
+                next.Checkpoint,
+                next.Step,
+                next.Failures,
+                next.Due,
+            }) == 1;
 
-    public int UpdateControlDiscovery(string? id) =>
-        db.Execute(
-            """
-            UPDATE discovery_items SET state='pending',due=unixepoch(),failures=0
-            WHERE id=@id AND state='failed'
-            AND NOT EXISTS(SELECT 1 FROM discovery_signals WHERE item=@id)
-            AND NOT EXISTS(SELECT 1 FROM relationship_changes WHERE item=@id)
-            AND NOT EXISTS(SELECT 1 FROM discovery_items WHERE parent=@id)
-            AND NOT EXISTS (
-                SELECT 1 FROM learning_receipts l JOIN brain_origins o
-                ON o.event=l.activation WHERE o.run=discovery_items.run)
-            """,
-            new { id });
-
-    public int UpdateControlDiscoveryState(string? id) =>
-        db.Execute(
-            """
-            UPDATE discovery_items SET state='discarded',interest=NULL
-            WHERE id=@id AND state IN ('pending','backlog','failed','uncertain')
-            """,
-            new { id });
-
-    public int UpdateEligibleOpportunity(string id) =>
+    public int Expire(string id) =>
         db.Execute(
             """
             UPDATE discovery_items SET state='expired',interest=NULL WHERE id=@id
             """,
             new { id });
 
-    public int UpdateFailDiscovery(string id, string reason) =>
+    public int Fail(string id, string reason) =>
         db.Execute(
             """
             UPDATE discovery_items SET state='failed',detail=@reason
@@ -369,7 +381,7 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { id, reason });
 
-    public int UpdateFinishManualExperiment(
+    public void FinishExperiment(
         string first,
         string late,
         string closed,
@@ -385,7 +397,7 @@ internal sealed partial class SqliteDiscoveryStore
             """,
             new { first, late, closed, id });
 
-    public int UpdateRequestInterest(string id, string parent) =>
+    public void RequestInterest(string id, string parent) =>
         db.Execute(
             """
             UPDATE discovery_items SET created=min(created,

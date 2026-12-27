@@ -22,7 +22,7 @@ internal sealed class AssignedContractsHandler(
             if (block?.Run != run)
                 return Result<object>.Success(Array.Empty<object>());
             WorkflowDesign? design = Catalog.DesignFor(
-                executionReader.GetVersionById(run) as string);
+                executionReader.GetVersionById(run));
             var contracts = new List<object>();
             WorkflowRow? row = design?.Rows.SingleOrDefault(r => r.Id == block.Value.Block);
             if (row == null)

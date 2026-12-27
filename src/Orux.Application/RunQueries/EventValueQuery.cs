@@ -13,7 +13,7 @@ internal sealed class EventValueHandler(
     {
         string run = message.Run;
         lock (ledgerReader.Sync)
-            return Result<string>.Success(executionReader.GetValueByRun(run) as string
+            return Result<string>.Success(executionReader.GetValueByRun(run)
                 ?? throw new InvalidOperationException("Missing event receipt"));
     }
 }

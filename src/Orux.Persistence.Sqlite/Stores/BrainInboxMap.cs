@@ -61,14 +61,16 @@ internal sealed partial class SqliteBrainStore
             """,
             new { item });
 
-    public object? GetAttemptsByEvent(string id) =>
-        db.Scalar("SELECT attempts FROM brain_inbox WHERE event=@id", new { id });
+    public long? GetAttemptsByEvent(string id) =>
+        db.Scalar<long?>("SELECT attempts FROM brain_inbox WHERE event=@id", new { id });
 
-    public object? GetRememberByEvent(string id) =>
-        db.Scalar("SELECT remember FROM brain_inbox WHERE event=@id", new { id });
+    public long? GetRememberByEvent(string id) =>
+        db.Scalar<long?>("SELECT remember FROM brain_inbox WHERE event=@id", new { id });
 
-    public object? GetThreadByEvent(string? brainEvent) =>
-        db.Scalar("SELECT thread FROM brain_inbox WHERE event=@brainEvent", new { brainEvent });
+    public string? GetThreadByEvent(string? brainEvent) =>
+        db.Scalar<string>(
+            "SELECT thread FROM brain_inbox WHERE event=@brainEvent",
+            new { brainEvent });
 
     public IEnumerable<IntegrationStimulusProjection> IntegrationStimulus(
         string conversationId,
@@ -100,32 +102,32 @@ internal sealed partial class SqliteBrainStore
             ORDER BY state DESC,seq LIMIT 1
             """).ConvertAll(Receipt);
 
-    public long? ReadCanCompareEffort(string? runId, string eventId) =>
+    public bool CanCompareEffort(string? runId, string eventId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox WHERE run=@runId AND event=@eventId
             AND state IN ('running','discovering')
             """,
-            new { runId, eventId });
+            new { runId, eventId }) != null;
 
-    public long? ReadCheckSource(string grant) =>
+    public bool AtGrantCapacity(string grant) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox WHERE state IN ('queued','running','deferred')
                 AND instr(event,'@'||@grant||' ')=1 LIMIT 1 OFFSET 15
             """,
-            new { grant });
+            new { grant }) != null;
 
-    public long? ReadCheckSourceThread(string conversationId, string text) =>
+    public bool HasPendingMessage(string conversationId, string text) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox WHERE thread=@conversationId AND message=@text
                 AND state IN ('queued','running','deferred') LIMIT 1
             """,
-            new { conversationId, text });
+            new { conversationId, text }) != null;
 
-    public object? ReadCommandProfile(string run) =>
-        db.Scalar(
+    public string? ReadCommandProfile(string run) =>
+        db.Scalar<string>(
             """
             SELECT substr(e.environment,2) FROM brain_inbox b JOIN runs r ON r.id=b.run
             JOIN sessions e ON e.id=r.session AND e.environment IS NOT NULL
@@ -133,68 +135,68 @@ internal sealed partial class SqliteBrainStore
             """,
             new { run });
 
-    public object? ReadEffortFor(string run) =>
-        db.Scalar(
+    public string? ReadEffortFor(string run) =>
+        db.Scalar<string>(
             """
             SELECT event FROM brain_inbox WHERE run=@run AND state IN ('running','discovering')
             """,
             new { run });
 
-    public object? ReadHeldWork() =>
-        db.Scalar(
+    public long ReadHeldWork() =>
+        db.Scalar<long>(
             """
             SELECT count(*) FROM brain_inbox WHERE state='queued'
                 AND (event LIKE ' review %' OR event LIKE ' reconsider %')
                 AND operating_held=1
             """);
 
-    public object? ReadHeldWorkCount() =>
-        db.Scalar(
+    public long ReadHeldWorkCount() =>
+        db.Scalar<long>(
             """
             SELECT count(*) FROM brain_inbox WHERE state='queued' AND operating_held=1
             """);
 
-    public object? ReadImprovementEvidence(string reference) =>
-        db.Scalar(
+    public string? ReadImprovementEvidence(string reference) =>
+        db.Scalar<string>(
             """
             SELECT reply FROM brain_inbox
             WHERE event=@reference AND state='handled' AND reason='improvement'
             """,
             new { reference });
 
-    public long? ReadInstructionsFor(string run) =>
+    public bool IsBrainRun(string run) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox
             WHERE run=coalesce((SELECT root FROM invocations WHERE child=@run),@run)
             """,
-            new { run });
+            new { run }) != null;
 
-    public long? ReadLastWorking(string sessionId) =>
+    public bool HasHandledEvent(string sessionId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox b JOIN runs r ON r.id=b.run
             WHERE r.session=@sessionId AND b.state='handled' AND instr(b.event,' ')=0 LIMIT 1
             """,
-            new { sessionId });
+            new { sessionId }) != null;
 
-    public object? ReadProcedureAuthority(string run, string sessionId) =>
-        db.Scalar(
+    public string? ReadProcedureAuthority(string run, string sessionId) =>
+        db.Scalar<string>(
             """
             SELECT b.event FROM brain_inbox b JOIN runs r ON r.id=b.run
             WHERE b.run=@run AND r.session=@sessionId AND b.state='running'
             """,
             new { run, sessionId });
 
-    public object? ReadRecordRecall(string runId) =>
-        db.Scalar(
+    public string? ReadRecordRecall(string runId) =>
+        db.Scalar<string>(
             """
             SELECT sources FROM brain_inbox WHERE run=@runId AND state IN ('running',
                 'discovering')
             """,
             new { runId });
 
-    public long? ReadRefreshStimuli(bool hold) =>
+    public bool NeedsHoldChange(bool hold) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox WHERE state='queued' AND operating_held IS NOT (@hold AND
@@ -202,42 +204,42 @@ internal sealed partial class SqliteBrainStore
                 SELECT 1 FROM active_admissions WHERE stimulus='event:'||brain_inbox.event))
                 LIMIT 1
             """,
-            new { hold });
+            new { hold }) != null;
 
-    public long? ReadRefreshStimuliState() =>
-        db.Scalar<long?>("SELECT 1 FROM brain_inbox WHERE state='queued' LIMIT 1");
+    public bool HasQueuedStimuli() =>
+        db.Scalar<long?>("SELECT 1 FROM brain_inbox WHERE state='queued' LIMIT 1") != null;
 
-    public object? ReadCurrentEvent() =>
-        db.Scalar(NextQueuedEvent);
+    public string? ReadCurrentEvent() =>
+        db.Scalar<string>(NextQueuedEvent);
 
-    public object? ReadFailedEvent() =>
-        db.Scalar("SELECT event FROM brain_inbox WHERE state='running' LIMIT 1");
+    public string? ReadFailedEvent() =>
+        db.Scalar<string>("SELECT event FROM brain_inbox WHERE state='running' LIMIT 1");
 
-    public long? ReadRequestInterest(string origin, string? runId) =>
+    public bool IsRunningEvent(string origin, string? runId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox WHERE event=@origin AND state='running' AND run IS @runId
             """,
-            new { origin, runId });
+            new { origin, runId }) != null;
 
-    public object? ReadResourcePressure() =>
-        db.Scalar(
+    public long ReadResourcePressure() =>
+        db.Scalar<long>(
             """
             SELECT count(*) FROM brain_inbox WHERE state='queued' AND instr(event,' ')=0
             """);
 
-    public object? ReadResourcePressureCount() =>
-        db.Scalar(
+    public long ReadResourcePressureCount() =>
+        db.Scalar<long>(
             """
             SELECT count(*) FROM brain_inbox WHERE state IN ('queued','deferred')
             """);
 
-    public long? ReadWakeDeferred(string now) =>
+    public bool HasDueStimuli(string now) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox WHERE state='deferred' AND wake<=@now LIMIT 1
             """,
-            new { now });
+            new { now }) != null;
 
     public List<BrainReceipt> ReceiveBrainMessage(string eventId) =>
         db.Query<ReceiptProjection>(
@@ -270,7 +272,7 @@ internal sealed partial class SqliteBrainStore
             """,
             new { eventArg }).ConvertAll(Receipt);
 
-    public int InsertConsolidate(string eventArg, string message, string created) =>
+    public void QueueConsolidation(string eventArg, string message, string created) =>
         db.Execute(
             """
             INSERT INTO brain_inbox(event,thread,message,remember,created)
@@ -278,7 +280,7 @@ internal sealed partial class SqliteBrainStore
             """,
             new { eventArg, message, created });
 
-    public int InsertQueueReview(
+    public void QueueReview(
         string eventArg,
         string thread,
         string message,
@@ -290,7 +292,7 @@ internal sealed partial class SqliteBrainStore
             """,
             new { eventArg, thread, message, created });
 
-    public int InsertReceiveBrainMessage(
+    public void ReceiveMessage(
         string eventArg,
         string thread,
         string message,
@@ -303,30 +305,30 @@ internal sealed partial class SqliteBrainStore
             """,
             new { eventArg, thread, message, remember, created });
 
-    public int UpdateAttachActivation(string run, string? brainEvent) =>
+    public bool TryActivate(string run, string? brainEvent) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='running',run=@run,sources='[]',attempts=attempts+1
             WHERE event=@brainEvent AND state='queued'
             """,
-            new { run, brainEvent });
+            new { run, brainEvent }) == 1;
 
-    public int UpdateAwaitAllowance(string runId, string wake) =>
+    public bool DeferForAllowance(string runId, string wake) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='deferred',reason='weekly_budget_exhausted',
                 attempts=attempts-1,wake=@wake WHERE run=@runId AND state='running'
             """,
-            new { runId, wake });
+            new { runId, wake }) == 1;
 
-    public int UpdateCapacityChanged() =>
+    public void MarkCapacityChanged() =>
         db.Execute(
             """
             UPDATE brain_inbox SET reason='capacity_changed'
             WHERE state='deferred' AND reason='attention_capacity' AND wake IS NULL
             """);
 
-    public int UpdateClaimDiscovery(
+    public void AttachDiscovery(
         string run,
         string item,
         string? brainEvent,
@@ -343,7 +345,7 @@ internal sealed partial class SqliteBrainStore
             """,
             new { run, item, brainEvent, now });
 
-    public int UpdateCloseExperiment(string reference, string? reply, string? reason) =>
+    public void CloseExperiment(string reference, string? reply, string? reason) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='handled',reply=@reply,reason=@reason WHERE
@@ -351,7 +353,7 @@ internal sealed partial class SqliteBrainStore
             """,
             new { reference, reply, reason });
 
-    public int UpdateCommitDisposition(
+    public void CommitDisposition(
         string state,
         string? reply,
         string? reason,
@@ -364,7 +366,7 @@ internal sealed partial class SqliteBrainStore
             """,
             new { state, reply, reason, wake, eventId });
 
-    public int UpdateCompleteDiscovery(string run, string state) =>
+    public void CompleteDiscovery(string run, string state) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='considered' WHERE run=@run;
@@ -376,7 +378,7 @@ internal sealed partial class SqliteBrainStore
             """,
             new { run, state });
 
-    public int UpdateNotifySubscribers(string run, string now) =>
+    public int NotifySubscribers(string run, string now) =>
         db.Execute(
             """
             WITH subscribers AS (SELECT s.run,s.thread FROM workflow_subscriptions s
@@ -397,17 +399,17 @@ internal sealed partial class SqliteBrainStore
             """,
             new { run, now });
 
-    public int UpdateQueueExperiment(string reference) =>
+    public void QueueExperiment(string reference) =>
         db.Execute(
             "UPDATE brain_inbox SET state='background' WHERE event=@reference",
             new { reference });
 
-    public int UpdateRecordRecall(string runId, string sources) =>
+    public void RecordRecall(string runId, string sources) =>
         db.Execute(
             "UPDATE brain_inbox SET sources=@sources WHERE run=@runId",
             new { runId, sources });
 
-    public int UpdateRefreshStimuli(bool hold) =>
+    public int RefreshStimuli(bool hold) =>
         db.Execute(
             """
             UPDATE brain_inbox SET operating_held=1-operating_held WHERE state='queued' AND
@@ -416,16 +418,16 @@ internal sealed partial class SqliteBrainStore
             """,
             new { hold });
 
-    public int UpdateRejectBrainEvent(string state, string reason, string id) =>
+    public bool RejectEvent(string state, string reason, string id) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state=@state,reason=@reason WHERE event=@id
             AND (state IN ('running','queued') OR
                 (state='deferred' AND wake IS NULL AND reason='capacity_changed'))
             """,
-            new { state, reason, id });
+            new { state, reason, id }) > 0;
 
-    public int UpdateReleasePromise(string review, string reconsider) =>
+    public bool CancelReviews(string review, string reconsider) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='ignored',reason='released'
@@ -434,22 +436,22 @@ internal sealed partial class SqliteBrainStore
             UPDATE discovery_items SET state='discarded' WHERE reason='prediction'
             AND reference IN (@review,@reconsider) AND state IN ('pending','backlog','failed')
             """,
-            new { review, reconsider });
+            new { review, reconsider }) > 0;
 
-    public int UpdateRetryReview(string id, string reason, string wake) =>
+    public bool RetryReview(string id, string reason, string wake) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='deferred',reason=@reason,wake=@wake
             WHERE event=@id AND state='running' AND attempts<3
             """,
-            new { id, reason, wake });
+            new { id, reason, wake }) == 1;
 
-    public int UpdateSaveCandidate(string id, string reply) =>
+    public void SaveCandidate(string id, string reply) =>
         db.Execute(
             "UPDATE brain_inbox SET state='handled',reply=@reply WHERE event=@id",
             new { id, reply });
 
-    public int UpdateSettleDecision(string eventId, string runId) =>
+    public int SettleDecision(string eventId, string runId) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='deferred',reason='attention_capacity'
@@ -457,7 +459,7 @@ internal sealed partial class SqliteBrainStore
             """,
             new { eventId, runId });
 
-    public int UpdateWakeDeferred(string now) =>
+    public int WakeDeferred(string now) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='queued',run=NULL,wake=NULL WHERE state='deferred' AND

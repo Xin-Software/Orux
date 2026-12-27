@@ -10,12 +10,12 @@ internal sealed partial class SqliteWorkflowStore
             """,
             new { id });
 
-    public long? IsPublished(string id, string version) =>
+    public bool IsPublished(string id, string version) =>
         db.Scalar<long?>(
             "SELECT 1 FROM workflow_history WHERE id=@id AND version=@version",
-            new { id, version });
+            new { id, version }) != null;
 
-    public int RecordPublication(string fileId, string version, string published) =>
+    private void RecordPublication(string fileId, string version, string published) =>
         db.Execute(
             """
             INSERT OR REPLACE INTO workflow_history(id, version, published) VALUES(@fileId,

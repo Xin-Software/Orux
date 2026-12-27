@@ -67,8 +67,10 @@ internal sealed partial class SqliteConversationStore
             """,
             new { id });
 
-    public long? HasEventFocusEpisodes(string eventId) =>
-        db.Scalar<long?>("SELECT 1 FROM focus_episodes WHERE event=@eventId", new { eventId });
+    public bool HasEventFocusEpisodes(string eventId) =>
+        db.Scalar<long?>(
+            "SELECT 1 FROM focus_episodes WHERE event=@eventId",
+            new { eventId }) != null;
 
     public IEnumerable<AttentionProjection> ReadAttentionFocusEpisodes(string id, int limit) =>
         db.Stream<AttentionProjection>(
@@ -79,16 +81,16 @@ internal sealed partial class SqliteConversationStore
             """,
             new { id, limit });
 
-    public object? ReadConsolidate(string events) =>
-        db.Scalar(
+    public long? ReadConsolidate(string events) =>
+        db.Scalar<long?>(
             """
             SELECT count(*) FROM focus_episodes WHERE event IN
                 (SELECT value FROM json_each(@events))
             """,
             new { events });
 
-    public object? ReadDiscoverySources(string events) =>
-        db.Scalar(
+    public long? ReadDiscoverySources(string events) =>
+        db.Scalar<long?>(
             """
             SELECT count(*) FROM focus_episodes JOIN brain_inbox USING(event)
             WHERE state='handled' AND instr(event,' ')=0
@@ -96,16 +98,16 @@ internal sealed partial class SqliteConversationStore
             """,
             new { events });
 
-    public object? ReadOfferReduction(string id) =>
-        db.Scalar(
+    public string? ReadOfferReduction(string id) =>
+        db.Scalar<string>(
             """
             SELECT event FROM focus_episodes WHERE focus=@id AND archived=0
                 AND processed=0 AND instr(event,' ')=0 ORDER BY seq DESC LIMIT 1
             """,
             new { id });
 
-    public object? ReadPreviousSubject(string thread) =>
-        db.Scalar(
+    public string? ReadPreviousSubject(string thread) =>
+        db.Scalar<string>(
             """
             SELECT e.focus FROM focus_episodes e JOIN brain_inbox b USING(event)
             WHERE b.thread=@thread AND e.archived=0 AND b.state='handled'
@@ -114,8 +116,8 @@ internal sealed partial class SqliteConversationStore
             """,
             new { thread });
 
-    public object? ReadRetainedRun(string id) =>
-        db.Scalar(
+    public string? ReadRetainedRun(string id) =>
+        db.Scalar<string>(
             """
             SELECT b.run FROM focus_episodes JOIN brain_inbox b USING(event)
             WHERE event=@id AND instr(event,' ')=0 AND b.state='handled'
@@ -181,7 +183,7 @@ internal sealed partial class SqliteConversationStore
             """,
             new { limit, offset, previous });
 
-    public int InsertRecordEpisode(
+    public void RecordEpisode(
         string eventId,
         string focus,
         string reply,
@@ -209,7 +211,7 @@ internal sealed partial class SqliteConversationStore
             """,
             new { eventId, focus, reply, lastUse, objective });
 
-    public int UpdateReduceFocus(string id, string next) =>
+    public void ReduceFocus(string id, string next) =>
         db.Execute(
             """
             UPDATE focus_episodes SET detail=0 WHERE focus=@id
@@ -217,7 +219,7 @@ internal sealed partial class SqliteConversationStore
             """,
             new { id, next });
 
-    public int UpdateReplaceFocus(string id, string events, string level) =>
+    public void ReplaceFocus(string id, string events, string level) =>
         db.Execute(
             """
             UPDATE focus_episodes SET processed=1 WHERE focus=@id
@@ -228,7 +230,7 @@ internal sealed partial class SqliteConversationStore
             """,
             new { id, events, level });
 
-    public int UpdateEpisode(string id) =>
+    public void ArchiveFocus(string id) =>
         db.Execute(
             """
             UPDATE focus_episodes SET archived=1,detail=0 WHERE focus=@id;

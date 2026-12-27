@@ -77,12 +77,11 @@ public sealed class PromiseLedger
 
     internal void ConfirmDelivery(string id, BrainReceipt receipt, string state)
     {
-        if (writer.Promise.UpdateConfirmDelivery(
-                receipt.EventId,
-                Now(),
-                id,
-                receipt.ConversationId,
-                state) != 1)
+        CommitmentDelivery? change = writer.Promise.LoadStatus(id)?.Deliver(
+            receipt.ConversationId,
+            state,
+            receipt.EventId);
+        if (change == null || !writer.Promise.Save(change, Now()))
             throw new ApiError(409, "promise_conflict");
     }
 
@@ -93,9 +92,10 @@ public sealed class PromiseLedger
 
     internal void EvaluatePrediction(string id, string outcome)
     {
-        if (outcome is not ("confirmed" or "contradicted"))
+        if (!CommitmentStatus.ValidOutcome(outcome))
             throw new ApiError(422, "invalid_evaluation");
-        if (writer.Promise.UpdateEvaluatePrediction(outcome, Now(), id) == 0)
+        if (writer.Promise.LoadStatus(id) is not { CanEvaluate: true } status
+            || !writer.Promise.Evaluate(status, outcome, Now()))
             throw new ApiError(409, "prediction_unresolved_or_closed");
     }
 
@@ -131,25 +131,25 @@ public sealed class PromiseLedger
         }
         if (!inserted)
         {
-            if (writer.Promise.GetDigestById(id) as string != digest)
+            if (writer.Promise.GetDigestById(id) != digest)
                 throw new ApiError(409, "idempotency_conflict");
         }
         else if (digest != null)
-            writer.Promise.InsertRecordIntention(id, digest);
+            writer.Promise.RecordIntention(id, digest);
     }
 
     // A presentation is evidence for a prediction, never permission to edit a document.
     private void CheckForecastProcedure(string run, BrainPromise.ProcedureReference procedure)
     {
-        if (writer.Document.ReadCheckForecastProcedure(
+        if (!writer.Document.HasProcedureEvidence(
                 ProcedureMemory,
                 procedure.Id,
                 procedure.Revision,
                 run,
-                profiles.CommandProfile(run) ?? "none") == null)
+                profiles.CommandProfile(run) ?? "none"))
             throw new ApiError(409, "procedure_unavailable");
     }
 
     internal void SelectForecastCall(string run, string call) =>
-        writer.Promise.UpdateSelectForecastCall(run, call);
+        writer.Promise.SelectForecastCall(run, call);
 }

@@ -23,11 +23,11 @@ internal sealed class ReviewBeliefHandler(
         if (decision is not ("approve" or "reject"))
             throw new ApiError(422, "invalid_decision");
         if (decision == "approve")
-            conversationStore.UpdateReviewBeliefDecision(topic);
-        if (conversationStore.UpdateReviewBelief(
+            conversationStore.SupersedeBelief(topic);
+        if (!conversationStore.DecideBelief(
                 decision == "approve" ? "approved" : "rejected",
                 topic,
-                LearningPrefix + message.Id) != 1)
+                LearningPrefix + message.Id))
             throw new ApiError(409, "belief_changed");
         return Result<object>.Success(beliefsReader.Read(new BeliefsQuery(topic, 0))[0]);
     }

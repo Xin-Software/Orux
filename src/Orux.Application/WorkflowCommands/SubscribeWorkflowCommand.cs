@@ -21,10 +21,10 @@ internal sealed class SubscribeWorkflowHandler(
         string? thread = message.Thread;
         brainStore.RequireBrain();
         ledger.Runs.Get("local", run);
-        if (executionStore.ReadSubscribeWorkflow(run) == null)
+        if (!executionStore.IsIndependentInvocation(run))
             throw new ApiError(422, "not_delegated");
         if (thread != null)
-            executionStore.InsertSubscribeWorkflow(run, thread);
+            executionStore.SubscribeWorkflow(run, thread);
         ledger.NotifySubscribers(run);
         return Result<object>.Success(new { runId = run, conversationId = thread });
     }

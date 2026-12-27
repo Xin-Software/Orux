@@ -13,30 +13,32 @@ internal sealed partial class SqliteWorkflowStore
             """,
             new { fileId, version });
 
-    public object? GetFingerprintByRun(string run) =>
-        db.Scalar("SELECT fingerprint FROM procedure_decisions WHERE run=@run", new { run });
+    public string? GetFingerprintByRun(string run) =>
+        db.Scalar<string>(
+            "SELECT fingerprint FROM procedure_decisions WHERE run=@run",
+            new { run });
 
-    public long? ReadProcedureCommitted(string run) =>
+    public bool IsProcedureCommitted(string run) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM procedure_decisions WHERE run=@run AND decision IS NULL
             """,
-            new { run });
+            new { run }) != null;
 
-    public long? ReadPublishingProcedure(string run) =>
+    public bool IsPublishingProcedure(string run) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM procedure_decisions
             WHERE run=@run AND version IS NOT NULL AND decision IS NOT NULL
             """,
-            new { run });
+            new { run }) != null;
 
-    public object? ReadStageProcedure(
+    public string? StageProcedure(
         string run,
         string fileId,
         string grant,
         string version) =>
-        db.Scalar(
+        db.Scalar<string>(
             """
             UPDATE procedure_decisions SET version=@version
             WHERE run=@run AND workflow=@fileId AND grant_id=@grant AND version IS NULL
@@ -44,7 +46,7 @@ internal sealed partial class SqliteWorkflowStore
             """,
             new { run, fileId, grant, version });
 
-    public int InsertPrepareProcedure(
+    public bool PrepareProcedure(
         string run,
         string workflow,
         string grantId,
@@ -58,8 +60,8 @@ internal sealed partial class SqliteWorkflowStore
             WHERE version IS NULL AND fingerprint=@fingerprint AND grant_id=@grantId AND
                 workflow=@workflow
             """,
-            new { run, workflow, grantId, fingerprint, decision });
+            new { run, workflow, grantId, fingerprint, decision }) == 1;
 
-    public int UpdateCommitProcedure(string run) =>
+    public void CommitDecision(string run) =>
         db.Execute("UPDATE procedure_decisions SET decision=NULL WHERE run=@run", new { run });
 }

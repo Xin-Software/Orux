@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("CommandGrants")]
 internal sealed partial class SqliteGrantStore
 {
-    public int InsertBindCommand(
+    public void BindCommand(
         string grantId,
         string workflow,
         string environment,

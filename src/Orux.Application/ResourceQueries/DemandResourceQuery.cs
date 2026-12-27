@@ -22,7 +22,7 @@ internal sealed class DemandResourceHandler(
         string run = message.Run;
         lock (ledgerReader.Sync)
         {
-            string owner = executionReader.GetOwnerById(run) as string
+            string owner = executionReader.GetOwnerById(run)
                 ?? throw new InvalidOperationException("unknown_run");
             string key = message.Type + "/" + message.Id;
             (string Run, string Block, string Visit)? active = Catalog.CurrentBlock.Value;

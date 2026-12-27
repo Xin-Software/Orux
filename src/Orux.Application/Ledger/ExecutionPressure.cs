@@ -59,7 +59,7 @@ internal sealed partial class LedgerAccounting
             .Where(p => p.Text == "Tool call" && p.Data.HasValue).ToArray();
         if (calls.Length == 0)
             return;
-        string? version = writer.Usage.ReadRecordProposals(attempt) as string;
+        string? version = writer.Usage.ReadRecordProposals(attempt);
         string[] bindings = version == null ? [] : catalog.DesignFor(version)?.Rows
             .SelectMany(r => r.Tools ?? []).Distinct().ToArray() ?? [];
         string[] names = calls.Take(32).Select(

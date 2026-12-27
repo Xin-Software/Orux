@@ -11,20 +11,20 @@ internal sealed partial class LedgerAccounting
     {
         if (Limits.Weekly is not { Operating: true } policy)
             return true;
-        string root = writer.Execution.GetRootByChild(run) as string ?? run;
-        if (writer.Usage.HasRoot(root) != null)
+        string root = writer.Execution.GetRootByChild(run) ?? run;
+        if (writer.Usage.HasRoot(root))
             return true;
         string stimulus =
-            writer.Brain.ReadAdmitOperating(root) as string ?? "run:" + root;
+            writer.Brain.ReadAdmitOperating(root) ?? "run:" + root;
         long period = Period();
         if (!Admitted(stimulus) && !ReadBalance(period).AllowsNewWork(policy))
             return false;
-        writer.Usage.InsertAdmitOperating(root, stimulus, period);
+        writer.Usage.AdmitOperating(root, stimulus, period);
         return true;
     }
 
     internal bool Admitted(string stimulus) =>
-        writer.Usage.ReadAdmitted(stimulus) != null;
+        writer.Usage.IsAdmitted(stimulus);
 
     internal bool OpenForNewWork() => Limits.Weekly is not { Operating: true } policy
         || ReadBalance(Period()).AllowsNewWork(policy);
@@ -47,10 +47,10 @@ public sealed partial class BudgetPolicy
 
     internal void RefreshStimuli(BrainConfig config)
     {
-        if (writer.Brain.ReadRefreshStimuliState() == null)
+        if (!writer.Brain.HasQueuedStimuli())
             return;
         bool hold = !accounting.OpenForNewWork() && NeedsInference(config.Active.Version, []);
-        if (writer.Brain.ReadRefreshStimuli(hold) != null)
+        if (writer.Brain.NeedsHoldChange(hold))
             _ = writer.Commands.Send<RefreshStimuliCommand, int>(
             new RefreshStimuliCommand(hold)).Value;
     }
@@ -58,10 +58,9 @@ public sealed partial class BudgetPolicy
     // Check active duplicates per authenticated grant before consuming its input allowance.
     internal void CheckSource(BrainMessage message, string grant)
     {
-        if (writer.Brain.ReadCheckSourceThread(message.ConversationId, message.Text)
-            != null)
+        if (writer.Brain.HasPendingMessage(message.ConversationId, message.Text))
             throw new ApiError(429, "duplicate_pending_message");
-        if (writer.Brain.ReadCheckSource(grant) != null)
+        if (writer.Brain.AtGrantCapacity(grant))
             throw new ApiError(429, "integration_backpressure");
     }
 
@@ -72,11 +71,11 @@ public sealed partial class BudgetPolicy
         if (Limits.Weekly is { Operating: true } && NeedsInference(run.WorkflowVersion, [])
             && !accounting.AdmitOperating(run.RunId))
         {
-            writer.Usage.InsertReleaseExecution(run.RunId);
+            writer.Usage.HoldExecution(run.RunId);
             writer.Changed(run.RunId);
             return false;
         }
-        writer.Usage.UpdateReleaseExecution(run.RunId, Now());
+        writer.Usage.ReleaseExecution(run.RunId, Now());
         return true;
     }
 
@@ -85,7 +84,7 @@ public sealed partial class BudgetPolicy
     public void QueueObjective(string id, string version)
     {
         if (!accounting.OpenForNewWork() && NeedsInference(version, []))
-            writer.Usage.InsertQueueObjective(id);
+            writer.Usage.HoldObjective(id);
     }
 
     internal bool NeedsInference(string revision, HashSet<string> visited)

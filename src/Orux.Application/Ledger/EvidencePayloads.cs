@@ -13,11 +13,9 @@ public sealed partial class LedgerExecutionRecords
         if (body == null || Encoding.UTF8.GetByteCount(body) < SharedEvidenceBytes)
             return null;
         string run =
-            writer.Execution.GetRunByVisit(visit) as string
+            writer.Execution.GetRunByVisit(visit)
                 ?? throw new InvalidDataException("Unknown evidence visit.");
         byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(body));
-        if (writer.Execution.ReadEvidencePayloadId(run, digest, body) is long id)
-            return id;
-        return (long)writer.Execution.ReadEvidencePayload(run, digest, body)!;
+        return writer.Execution.StoreEvidence(run, digest, body);
     }
 }

@@ -12,7 +12,7 @@ public sealed partial class LedgerToolOperations
     {
         DemandResource(run, "tool", "service_name");
         string call = AdmitLocalCall(run, "service_name");
-        writer.Dispatch.UpdateInvokeServiceName(call, Now());
+        writer.Dispatch.CompleteService(call, Now());
         const string result = "orux";
         writer.Changed(run);
         return result;

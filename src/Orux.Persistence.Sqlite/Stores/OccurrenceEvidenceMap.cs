@@ -17,7 +17,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { occurrence, direction, port, run });
 
-    public int InsertWriteEvidence(
+    public int WriteEvidence(
         string visit,
         string direction,
         string port,
@@ -36,7 +36,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { visit, direction, port, availability, value, resultCase, payloadId });
 
-    public int UpdateExpireEvidence(string run) =>
+    public void ExpireEvidence(string run) =>
         db.Execute(
             """
             UPDATE occurrence_evidence SET availability='expired',value=NULL,payload_id=NULL

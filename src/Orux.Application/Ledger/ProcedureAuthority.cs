@@ -44,7 +44,7 @@ internal sealed partial class ProcedureAuthority
 
     internal bool ProtectedWorkflow(string id) =>
         id == "orux-brain" || Catalog.Builtins.ContainsKey(id)
-            || writer.Session.ReadProtectedWorkflow(id) != null;
+            || writer.Session.IsWorkflowProtected(id);
 
     internal bool Vacant(string id)
     {

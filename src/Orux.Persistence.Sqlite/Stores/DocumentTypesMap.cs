@@ -6,8 +6,8 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("DocumentTypes")]
 internal sealed partial class SqliteDocumentStore
 {
-    public object? ReadAddType(string owner, string name) =>
-        db.Scalar(
+    public long NextTypeVersion(string owner, string name) =>
+        db.Scalar<long>(
             """
             SELECT COALESCE(MAX(version),0)+1 FROM document_types
             WHERE owner=@owner AND name=@name
@@ -22,8 +22,8 @@ internal sealed partial class SqliteDocumentStore
             """,
             new { owner, name, version });
 
-    public object? ReadEnsurePersonalType(string name) =>
-        db.Scalar(
+    public string? ReadEnsurePersonalType(string name) =>
+        db.Scalar<string>(
             """
             SELECT definition FROM document_types WHERE owner='local' AND name=@name AND
                 version=1

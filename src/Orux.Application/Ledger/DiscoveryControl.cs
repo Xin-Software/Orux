@@ -41,7 +41,7 @@ public sealed partial class DiscoveryCycle
             ? prior : Configuration.PinBrain(workflow, version, "none");
         var policy = new DiscoveryPolicy(hourly, intake, paused);
         return writer.Discovery.Save(revision, policy.Resolve(
-            hourly == -1 ? writer.Discovery.ReadSaveDiscovery() : null));
+            hourly == -1 ? writer.Discovery.LoadPolicy()?.Hourly : null));
     }
 
     private static readonly HashSet<string> DiscoveryMethods =
@@ -94,18 +94,6 @@ public sealed partial class DiscoveryCycle
             && Sessions.BlockingRun("local", session) == run)
             Sessions.ReleaseBlocker("local", session, run);
     }
-
-    internal int ConfigureDiscovery(string action, long hourly) => action switch
-    {
-        "agent" or "automatic" => writer.Discovery.UpdateConfigureDiscoveryIntake(
-                                action),
-        "pause" or "resume" => writer.Discovery.UpdateConfigureDiscoveryPaused(
-                                action == "pause" ? 1 : 0),
-        "unthrottle" => writer.Discovery.UpdateConfigureDiscoveryHourly(),
-        "budget" when hourly is >= 0 and <= 1000 =>
-            writer.Discovery.UpdateConfigureDiscovery(hourly),
-        _ => throw new ApiError(422, "invalid_discovery_action"),
-    };
 
     /// <summary>Changes discovery scheduling.</summary>
     public object ControlDiscovery(string action, string? id, long hourly)

@@ -44,16 +44,11 @@ internal sealed class ReviewQueue(
 
     internal void QueueReview(DueReview item, string now)
     {
-        if (item.Observation != null)
-            writer.Promise.UpdateQueueReviewObservation(
-                item.Observation,
-                now,
-                item.Id);
-        bool initial = writer.Promise.UpdateQueueReview(item.Id) == 1;
+        bool initial = writer.Promise.QueueReview(item.Id, item.Observation, now);
         if (!initial && !item.Reconsider)
             return;
         string reference = (initial ? ReviewPrefix : ReconsiderPrefix) + item.Id;
-        writer.Brain.InsertQueueReview(reference, item.Thread, item.Objective, now);
+        writer.Brain.QueueReview(reference, item.Thread, item.Objective, now);
         if (Experiments.BackgroundExperiment(item.Version, item.Kind))
             Experiments.QueueExperiment(item.Origin, reference);
     }

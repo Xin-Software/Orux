@@ -29,14 +29,14 @@ internal sealed class ExperimentReviews(
         if (!IsDiscovery(item.EventId))
             return null;
         lock (writer.Sync)
-            return writer.Discovery.ReadExperimentReference(item.RunId) as string;
+            return writer.Discovery.ReadExperimentReference(item.RunId);
     }
 
     // The inbox row preserves the existing deadline, late evidence and promise API.
     // Only the Discovery item owns a run. A paused installation must never wake the foreground.
     internal void QueueExperiment(string origin, string reference)
     {
-        writer.Brain.UpdateQueueExperiment(reference);
+        writer.Brain.QueueExperiment(reference);
         Discovery.OfferDiscovery(new(origin, "prediction", reference));
     }
 
@@ -67,7 +67,7 @@ internal sealed class ExperimentReviews(
         string late = ReconsiderPrefix + id;
         if (writer.Discovery.ReadFinishManualExperiment(first, late) is string)
             throw new ApiError(409, "promise_conflict");
-        writer.Discovery.UpdateFinishManualExperiment(first, late, Now(), id);
+        writer.Discovery.FinishExperiment(first, late, Now(), id);
     }
 
     internal void CloseExperiment(string? reference, string state, BrainDisposition? verdict)
@@ -84,7 +84,7 @@ internal sealed class ExperimentReviews(
         if (verdict.Evaluation != null
             && writer.Promise.GetEvaluationById(id) is not string)
             PromiseLedger.EvaluatePrediction(id, verdict.Evaluation);
-        writer.Brain.UpdateCloseExperiment(reference, verdict.Reply, verdict.Reason);
+        writer.Brain.CloseExperiment(reference, verdict.Reply, verdict.Reason);
         Discovery.OfferReview(review, verdict);
     }
 

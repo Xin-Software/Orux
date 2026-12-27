@@ -35,7 +35,7 @@ internal sealed class RecordActivityHandler(
         string now = Now();
         if (message.Authored && ownerOccurrence == null)
         {
-            executionStore.InsertRecordActivity(
+            executionStore.StartActivity(
                 run,
                 message.Occurrence,
                 message.Activity,
@@ -49,7 +49,7 @@ internal sealed class RecordActivityHandler(
         else if (ownerOccurrence != null && message.OwnerActivity != null &&
             message.Phase is "dispatch" or "background" or "delivery")
         {
-            executionStore.UpdateRecordActivity(
+            executionStore.FinishActivity(
                 run,
                 ownerOccurrence,
                 now,

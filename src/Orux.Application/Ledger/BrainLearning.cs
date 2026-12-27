@@ -50,7 +50,7 @@ public sealed class BeliefRevision
 
     internal void RequireNewEvidence(string topic, string events)
     {
-        if (writer.Conversation.ReadRequireNewEvidenceTopic(topic) != null)
+        if (writer.Conversation.HasPriorEvidence(topic))
             throw new ApiError(409, "belief_pending");
         if (writer.Conversation.ReadRequireNewEvidence(events, topic) == null)
             throw new ApiError(409, "no_new_evidence");

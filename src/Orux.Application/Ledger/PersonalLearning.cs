@@ -40,7 +40,7 @@ public sealed class PersonalLearning
         if (item.RunId == null)
             return;
         foreach (StoredDocument document in documents.Where(d => d.EvidenceEvents != null))
-            writer.Document.InsertRecordLearningReads(
+            writer.Document.RecordLearningReads(
                 item.RunId,
                 document.Id,
                 document.Revision);
@@ -76,10 +76,10 @@ public sealed class PersonalLearning
     }
 
     internal bool ReadRevision(BrainReceipt item, StoredDocument document) =>
-        writer.Document.ReadRevision(
+        writer.Document.HasReadRevision(
                                 item.RunId,
                                 document.Id,
-                                document.Revision) != null;
+                                document.Revision);
 
     private string[] PersonalSources(
         BrainReceipt item,

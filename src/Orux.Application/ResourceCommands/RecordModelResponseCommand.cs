@@ -18,7 +18,7 @@ internal sealed class RecordModelResponseHandler(
     public Result<int> Handle(RecordModelResponseCommand message, CancellationToken cancellation)
     {
         string attempt = message.Attempt;
-        if (usageStore.ReadModelEvidence(message.Run, attempt) == null)
+        if (!usageStore.HasModelEvidence(message.Run, attempt))
             throw new InvalidOperationException("unknown_attempt");
         ledger.CaptureModelEvidence(attempt, "response", message.Response);
         ledger.RecordProposals(attempt, message.Response);

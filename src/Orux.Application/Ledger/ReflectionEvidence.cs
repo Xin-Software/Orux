@@ -27,7 +27,7 @@ internal sealed class ReflectionEvidence(
     }
 
     private string RetainedRun(string id) =>
-        writer.Conversation.ReadRetainedRun(id) as string
+        writer.Conversation.ReadRetainedRun(id)
             ?? throw new ApiError(404, "unknown_experience");
 
     internal object ObservationPage(string run, string call, JsonObject request)

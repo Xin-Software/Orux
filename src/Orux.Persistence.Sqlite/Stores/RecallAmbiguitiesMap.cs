@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("RecallAmbiguities")]
 internal sealed partial class SqliteUsageStore
 {
-    public int RecordAmbiguity(string attempt, string root, string digest) =>
+    public void RecordAmbiguity(string attempt, string root, string digest) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO recall_ambiguities(attempt, receipt) SELECT @attempt,id FROM

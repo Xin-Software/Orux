@@ -19,7 +19,7 @@ internal sealed class GetUsageHandler(
     {
         lock (ledgerReader.Sync)
         {
-            if (executionReader.ReadGetUsage(message.Run, message.Owner) == null)
+            if (!executionReader.OwnsRun(message.Run, message.Owner))
                 throw new ApiError(404, "unknown_run");
             return Result<Usage>.Success(ledger.UsageForRun(message.Run, message.Inclusive));
         }

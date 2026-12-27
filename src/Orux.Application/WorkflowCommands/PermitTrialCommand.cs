@@ -26,7 +26,7 @@ internal sealed class PermitTrialHandler(
                 message.Create)) != message.Grant
             || !ManagedPublication.Pure(Catalog.DesignFor(target.Version)))
             throw new ApiError(403, "forbidden");
-        return Result<int>.Success(workflowStore.InsertPermitTrial(
+        return Result<int>.Success(workflowStore.PermitTrial(
                    message.Parent,
                    target.Binding,
                    message.Grant,

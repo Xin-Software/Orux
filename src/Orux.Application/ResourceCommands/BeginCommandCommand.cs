@@ -19,14 +19,14 @@ internal sealed class BeginCommandHandler(
     public Result<string> Handle(BeginCommandCommand message, CancellationToken cancellation)
     {
         string digest = CommandDigest(message.Command);
-        if (brainStore.ReadBeginCommand(
+        if (brainStore.HasPriorCommand(
             writer.BudgetRoot(message.Run),
-            digest) != null)
+            digest))
             throw new InvalidOperationException("command_already_completed");
         string call = ledger.AdmitLocalCall(message.Run, BuiltInTools.Shell);
-        promiseStore.UpdateBeginCommand(call, digest);
+        promiseStore.MatchCommand(call, digest);
         if (Limits.Weekly != null)
-            dispatchStore.InsertBeginCommand(call, digest);
+            dispatchStore.BindCommandDigest(call, digest);
         return Result<string>.Success(call);
     }
 }

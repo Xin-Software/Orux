@@ -34,14 +34,25 @@ internal sealed partial class SqliteWorkflowStore
                 json_type(body,'$.design.callable') END = 'object'
             """);
 
-    public object? GetBodyByVersion(string version) =>
-        db.Scalar("SELECT body FROM workflow_revisions WHERE version=@version", new { version });
+    public string? GetBodyByVersion(string version) =>
+        db.Scalar<string>(
+            "SELECT body FROM workflow_revisions WHERE version=@version",
+            new { version });
 
-    public int StoreDefinition(string version, string fileId, string body) =>
+    private void StoreDefinition(string version, string fileId, string body) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO workflow_revisions(version, id, body) VALUES(@version,@fileId,
                 @body)
             """,
             new { version, fileId, body });
+
+    public void WriteDefinition(DefinitionFile file, bool published)
+    {
+        StoreDefinition(file.Version, file.Id, file.Body);
+        if (!published)
+            return;
+        SetPublishedFile(file.Id, file.Version, file.Path);
+        RecordPublication(file.Id, file.Version, DateTimeOffset.UtcNow.ToString("O"));
+    }
 }

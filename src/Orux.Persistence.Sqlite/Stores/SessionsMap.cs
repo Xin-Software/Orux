@@ -36,7 +36,7 @@ internal sealed partial class SqliteSessionStore
             """,
             new { owner, archived });
 
-    public void Insert(NewSession session) =>
+    public void Add(NewSession session) =>
         db.Execute(
             """
             INSERT INTO sessions(id,owner,workflow,draft_version,workspace,workspace_revision,
@@ -46,7 +46,7 @@ internal sealed partial class SqliteSessionStore
             """,
             session);
 
-    public int UpdatePublishContext(string session) =>
+    public void AdvanceRevision(string session) =>
         db.Execute("UPDATE sessions SET revision=revision+1 WHERE id=@session", new { session });
 
     public Session? Load(string owner, string id) =>
@@ -113,13 +113,13 @@ internal sealed partial class SqliteSessionStore
             throw new InvalidDataException("Cannot pin a missing or previously pinned session.");
     }
 
-    public long? HasSession(string id) =>
-        db.Scalar<long?>("SELECT 1 FROM sessions WHERE id=@id AND is_brain=1", new { id });
+    public bool HasSession(string id) =>
+        db.Scalar<long?>("SELECT 1 FROM sessions WHERE id=@id AND is_brain=1", new { id }) != null;
 
-    public long? ReadProtectedWorkflow(string id) =>
+    public bool IsWorkflowProtected(string id) =>
         db.Scalar<long?>(
             "SELECT 1 FROM sessions WHERE workflow=@id AND is_brain=1 LIMIT 1",
-            new { id });
+            new { id }) != null;
 
     public string? GetEnvironmentBySession(string id) =>
         db.Scalar<string>("SELECT environment FROM sessions WHERE id=@id", new { id });
@@ -136,7 +136,7 @@ internal sealed partial class SqliteSessionStore
     public string? ReadSessionProfile(string id) =>
         db.Scalar<string>("SELECT substr(environment,2) FROM sessions WHERE id=@id", new { id });
 
-    public List<string> Request(string session) =>
+    private List<string> Request(string session) =>
         db.Query<string>(
             """
             SELECT 'session/'||@session UNION ALL SELECT 'workspace/'||workspace FROM

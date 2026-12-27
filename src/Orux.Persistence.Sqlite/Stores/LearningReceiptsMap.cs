@@ -3,15 +3,15 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("LearningReceipts")]
 internal sealed partial class SqliteDocumentStore
 {
-    public object? ReadReplayLearning(string activation, string operation) =>
-        db.Scalar(
+    public string? ReadReplayLearning(string activation, string operation) =>
+        db.Scalar<string>(
             """
             SELECT digest FROM learning_receipts WHERE activation=@activation AND
                 operation=@operation
             """,
             new { activation, operation });
 
-    public int InsertReplayLearning(
+    public void RememberReplay(
         string activation,
         string operation,
         string digest) =>

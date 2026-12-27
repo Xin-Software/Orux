@@ -23,12 +23,12 @@ public sealed partial class LedgerConversation
             (CurrentCheckpoint(item)?.Revision
                 ?? 0))
             SaveCheckpoint(item);
-        writer.Conversation.DeleteCommitCheckpoint(item.RunId);
+        writer.Conversation.DiscardCheckpointDraft(item.RunId);
     }
 
     private void SaveCheckpoint(BrainReceipt item)
     {
-        writer.Conversation.InsertSaveCheckpoint(item.EventId);
+        writer.Conversation.SaveCheckpoint(item.EventId);
     }
 
     internal sealed record CheckpointNote(string EventId, string Body, long Revision);

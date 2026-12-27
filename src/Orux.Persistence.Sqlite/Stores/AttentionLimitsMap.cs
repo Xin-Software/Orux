@@ -7,7 +7,7 @@ internal sealed partial class SqliteConversationStore
         db.Query<LimitsForAttentionProjection>(
             "SELECT contexts,bytes FROM attention_limits");
 
-    public int UpdateLimitAttention(long contexts, long bytes) =>
+    public void SetAttentionLimits(long contexts, long bytes) =>
         db.Execute(
             "UPDATE attention_limits SET contexts=@contexts,bytes=@bytes",
             new { contexts, bytes });

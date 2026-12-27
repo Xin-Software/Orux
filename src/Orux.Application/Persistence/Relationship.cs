@@ -8,13 +8,13 @@ public interface IRelationshipReader
     /// <summary>Returns pair links for exchange links.</summary>
     List<PairLinksProjection> PairLinks(long seq, long olderSeq);
     /// <summary>Reads exchange links data for change link.</summary>
-    long? ReadChangeLink(long a, long b);
+    bool IsOperatorLink(long a, long b);
     /// <summary>Counts item.</summary>
-    object? CountItem(string item);
-    /// <summary>Reads graph cursor data for index dialogue links.</summary>
-    object? ReadIndexDialogueLinks();
+    long CountItem(string item);
+    /// <summary>Dialogue cursor.</summary>
+    long DialogueCursor();
     /// <summary>Reads relationship reviews data for latest review.</summary>
-    object? ReadLatestReview(long newer, long older);
+    long ReadLatestReview(long newer, long older);
     /// <summary>Reads relationship reviews data for reviews.</summary>
     List<ReviewsProjection> ReadReviews(
         long seq,
@@ -35,14 +35,14 @@ public interface IRelationshipReader
 /// <summary>Persists relationship changes in the command transaction.</summary>
 public interface IRelationshipStore : IRelationshipReader
 {
-    /// <summary>Inserts exchange links data for associate.</summary>
-    int InsertAssociate(string newer, string older, string kind, bool active);
-    /// <summary>Inserts exchange links data for suggest correction.</summary>
-    int InsertSuggestCorrection(long newer, long older);
-    /// <summary>Updates graph cursor data for index dialogue links.</summary>
-    int UpdateIndexDialogueLinks(long after);
-    /// <summary>Updates relationship reviews data for save assessment.</summary>
-    int UpdateSaveAssessment(
+    /// <summary>Associate.</summary>
+    int Associate(string newer, string older, string kind, bool active);
+    /// <summary>Suggest correction.</summary>
+    void SuggestCorrection(long newer, long older);
+    /// <summary>Advance dialogue cursor.</summary>
+    void AdvanceDialogueCursor(long after);
+    /// <summary>Save assessment.</summary>
+    void SaveAssessment(
         string item,
         long a,
         long b,

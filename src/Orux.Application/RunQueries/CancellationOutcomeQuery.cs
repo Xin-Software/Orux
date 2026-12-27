@@ -18,7 +18,7 @@ internal sealed class CancellationOutcomeHandler(
             if (ledger.KnownRemoteFailure(run))
                 return Result<string>.Success("failed");
 
-            if (executionReader.HasRemoteCancellations(run) != null)
+            if (executionReader.HasRemoteCancellations(run))
                 return Result<string>.Success("cancelled");
 
             return Result<string>.Success(ledger.Runs.Ambiguous(run) ? "uncertain" : "cancelled");

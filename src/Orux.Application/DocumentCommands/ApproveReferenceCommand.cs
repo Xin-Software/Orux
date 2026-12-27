@@ -28,11 +28,11 @@ internal sealed class ApproveReferenceHandler(
             StoredDocument source = Documents.ReadDocument("local", id);
             if (source.Personal || source.Revision != revision)
                 throw new ApiError(422, "invalid_reference");
-            documentStore.InsertApproveReference(id, revision);
+            documentStore.ApproveReference(id, revision);
             ledger.CheckCollectionSize();
         }
         else
-            documentStore.DeleteApproveReference(id, revision);
+            documentStore.RevokeReference(id, revision);
         return Result<object>.Success(referencesReader.Read(new ReferencesQuery()));
     }
 }

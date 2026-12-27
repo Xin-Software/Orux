@@ -27,8 +27,8 @@ internal sealed class AnnotateHandler(
             throw new ApiError(429, "annotation_capacity");
         writer.Changed(run);
         long sequence = Convert.ToInt64(
-            executionStore.ReadAnnotate(run));
-        executionStore.InsertAnnotate(run, sequence, owner, note);
+            executionStore.NextAnnotationSequence(run));
+        executionStore.Annotate(run, sequence, owner, note);
         return Result<Annotation>.Success(new Annotation(sequence, owner, note));
     }
 }

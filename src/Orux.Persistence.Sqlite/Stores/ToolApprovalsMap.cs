@@ -3,8 +3,8 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("ToolApprovals")]
 internal sealed partial class SqliteDispatchStore
 {
-    public object? ReadToolInvocations(string run, string after) =>
-        db.Scalar(
+    public string? ReadToolInvocations(string run, string after) =>
+        db.Scalar<string>(
             """
             WITH tools AS (
                 SELECT c.id,c.run,c.visit,c.tool,c.status,c.started,c.settled,c.intent,c.done,
@@ -59,14 +59,14 @@ internal sealed partial class SqliteDispatchStore
             """,
             new { run, after, start, pageLimit });
 
-    public int InsertStageToolApproval(string visit, string digest) =>
+    public void StageApproval(string visit, string digest) =>
         db.Execute(
             """
             INSERT INTO tool_approvals(visit, digest, call) VALUES(@visit,@digest,NULL)
             """,
             new { visit, digest });
 
-    public int UpdateConsumeToolApproval(
+    public bool ConsumeApproval(
         string call,
         string digest,
         string id,
@@ -81,5 +81,5 @@ internal sealed partial class SqliteDispatchStore
              WHERE q.id=@id AND q.run=@run AND q.visit=@visit AND q.state='resolved'
             AND q.answer='approve' AND q.expires>@expires)
             """,
-            new { call, digest, id, run, expires, visit });
+            new { call, digest, id, run, expires, visit }) == 1;
 }

@@ -27,7 +27,7 @@ internal sealed class PolicyCurrentHandler(
             if (!Tools.HasProviderSnapshot(run.RunId))
                 return Result<bool>.Success(false);
             return Result<bool>.Success(
-                executionReader.GetRevisionByRun(run.RunId) as string ==
+                executionReader.GetRevisionByRun(run.RunId) ==
                 Catalog.RunPolicyRevision
                     && Tools.ProviderSnapshotCurrent(run.RunId));
         }

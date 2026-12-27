@@ -13,6 +13,6 @@ internal sealed class IsPublishedHandler(
     {
         lock (ledgerReader.Sync)
             return Result<bool>.Success(
-                workflowReader.IsPublished(message.Id, message.Version) != null);
+                workflowReader.IsPublished(message.Id, message.Version));
     }
 }

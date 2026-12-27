@@ -3,8 +3,8 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("ExternalDecisions")]
 internal sealed partial class SqliteDispatchStore
 {
-    public object? CountRunExternalDecisions(string run) =>
-        db.Scalar("SELECT count(*) FROM external_decisions WHERE run=@run", new { run });
+    public long CountRunExternalDecisions(string run) =>
+        db.Scalar<long>("SELECT count(*) FROM external_decisions WHERE run=@run", new { run });
 
     public ExternalDecision? Decision(
         string run,
@@ -16,7 +16,7 @@ internal sealed partial class SqliteDispatchStore
             new { run, key }).Select(r =>
                 new ExternalDecision(r.Checkpoint, r.Digest, r.Outcome)).SingleOrDefault();
 
-    public int InsertExternalDecisionIntent(
+    public bool TryStartDecision(
         string run,
         string key,
         string checkpoint,
@@ -28,9 +28,9 @@ internal sealed partial class SqliteDispatchStore
                 outcome) SELECT id,@key,@checkpoint,@digest,@operation,'pending' FROM runs
                 WHERE id=@run AND state='suspended'
             """,
-            new { run, key, checkpoint, digest, operation });
+            new { run, key, checkpoint, digest, operation }) == 1;
 
-    public int RecordDecisionOutcome(string run, string key, string outcome) =>
+    public void RecordDecisionOutcome(string run, string key, string outcome) =>
         db.Execute(
             """
             UPDATE external_decisions SET outcome=@outcome WHERE run=@run AND key=@key

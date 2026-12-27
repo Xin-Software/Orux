@@ -23,7 +23,7 @@ internal sealed class RecordRefusalHandler(
         string run = message.Run;
         int added = executionStore.TrySetReason(run, message.Reason);
         if (added != 0 && catalog.CurrentBlock.Value is { } block && block.Run == run)
-            executionStore.UpdateRecordRefusal(
+            executionStore.RecordRefusal(
                 run,
                 block.Visit,
                 message.Limit,

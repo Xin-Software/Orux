@@ -20,19 +20,27 @@ internal sealed class ControlDiscoveryHandler(
     {
         string action = message.Action;
         string? id = message.Id;
-        if (ledger.DiscoveryRevision() == null)
+        if (discoveryStore.LoadPolicy() is not { } policy)
             throw new ApiError(409, "discovery_not_installed");
         if (action == "discard" && id != null)
             ledger.ReleaseDiscovery(id);
-        int changed = action switch
+        bool changed;
+        if (action is "discard" or "retry")
         {
-            "discard" => discoveryStore.UpdateControlDiscoveryState(id),
-            "retry" => discoveryStore.UpdateControlDiscovery(id),
-            _ => ledger.ConfigureDiscovery(action, message.Hourly),
-        };
-        if (changed == 0)
+            DiscoveryWork? current = id == null ? null : discoveryStore.Load(id);
+            DiscoveryWork? next = action == "discard"
+                ? current?.Discard() : current?.Retry(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            changed = current != null && next != null && discoveryStore.Save(current, next);
+        }
+        else
+        {
+            changed = discoveryStore.ChangePolicy(
+                policy.Change(action, message.Hourly)
+                    ?? throw new ApiError(422, "invalid_discovery_action"));
+        }
+        if (!changed)
             throw new ApiError(409, "discovery_conflict");
         writer.AfterCommit(Runs.Wake);
-        return Result<int>.Success(changed);
+        return Result<int>.Success(1);
     }
 }

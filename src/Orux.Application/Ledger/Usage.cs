@@ -50,7 +50,7 @@ internal sealed partial class LedgerAccounting(
             captureEvidence,
             catalog.Secrets,
             original);
-        writer.Usage.InsertCaptureModelEvidence(
+        writer.Usage.CaptureModelEvidence(
             attempt,
             direction,
             evidence.Availability,
@@ -100,7 +100,7 @@ internal sealed partial class LedgerAccounting(
     internal (string? Provider, string? Model) ReadModelBinding(string run, string? visit)
     {
         string? binding =
-            writer.Execution.ReadModelBinding(visit, run) as string;
+            writer.Execution.ReadModelBinding(visit, run);
         JsonElement? configuration = binding == null
             ? (JsonElement?)null
             : JsonSerializer.Deserialize<JsonElement>(binding);
@@ -168,7 +168,7 @@ internal sealed partial class LedgerAccounting(
         Usage used = UsageForRun(root, true);
         if (!OperationScope.CanAdmit(
             run,
-            writer.Execution.GetStateById(run) as string) || inputCap < 1
+            writer.Execution.GetStateById(run)) || inputCap < 1
                 || output.Tokens < 1)
             throw new InvalidOperationException("provider_budget_unavailable");
         CheckUnsettledAttempts(run, root);
@@ -199,7 +199,7 @@ internal sealed partial class LedgerAccounting(
         if (unsettled.Any(
             a => a.State != "reserved" || !OperationScope.Allows(run)
                 || !OperationScope.OtherActive(run, a.Visit))
-                    || writer.Usage.ReadCheckUnsettledAttempts(root) != null)
+                    || writer.Usage.HasUnsettledAttempts(root))
             throw new InvalidOperationException("usage_uncertain");
     }
 }
@@ -215,7 +215,7 @@ public sealed partial class LedgerExecutionRecords
         writer.Queries.Get<ModelEvidenceQuery, ModelValueEvidence>(
             new ModelEvidenceQuery(owner, run, attempt, direction)).Value;
 
-    internal ModelValueEvidence ReadModelEvidence(
+    internal ModelValueEvidence HasModelEvidence(
         string owner,
         string run,
         string attempt,
@@ -226,7 +226,7 @@ public sealed partial class LedgerExecutionRecords
         lock (writer.Sync)
         {
             Runs.Get(owner, run);
-            if (writer.Usage.ReadModelEvidence(run, attempt) == null)
+            if (!writer.Usage.HasModelEvidence(run, attempt))
                 throw new ApiError(404, "unknown_model_invocation");
             return writer.Usage.ModelEvidence(attempt, direction)
                 .Select(r => new ModelValueEvidence(

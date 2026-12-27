@@ -13,7 +13,7 @@ public sealed partial class LedgerSessions :
     private readonly Catalog Catalog;
     private readonly Func<LedgerRunLifecycle> getRuns;
     private readonly Func<LedgerToolOperations> getTools;
-    private readonly SessionCheckouts checkouts;
+    private readonly ISessionStateStore checkouts;
 
     internal LedgerSessions(
         LedgerSession writer,
@@ -24,7 +24,7 @@ public sealed partial class LedgerSessions :
         Catalog Catalog,
         Func<LedgerRunLifecycle> getRuns,
         Func<LedgerToolOperations> getTools,
-        SessionCheckouts checkouts)
+        ISessionStateStore checkouts)
     {
         this.writer = writer;
         this.Active = Active;

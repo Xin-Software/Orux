@@ -11,7 +11,7 @@ internal sealed class ExternalAcceptedHandler(
     /// <inheritdoc />
     public Result<int> Handle(ExternalAcceptedCommand message, CancellationToken cancellation)
     {
-        dispatchStore.UpdateExternalAccepted(message.Run, message.Id);
+        dispatchStore.AcceptExternal(message.Run, message.Id);
         writer.Changed(message.Run);
         return Result<int>.Success(0);
     }

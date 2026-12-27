@@ -13,10 +13,10 @@ internal sealed class ExternalReadyHandler(
     public Result<int> Handle(ExternalReadyCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        if (executionStore.GetStateById(run) as string != "suspended")
+        if (executionStore.GetStateById(run) != "suspended")
             return Result<int>.Success(0);
 
-        dispatchStore.UpdateExternalReady(run, message.Value);
+        dispatchStore.SetExternalValue(run, message.Value);
         ledger.Runs.Change(run, "resuming");
         return Result<int>.Success(0);
     }

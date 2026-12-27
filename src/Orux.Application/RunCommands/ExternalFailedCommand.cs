@@ -12,7 +12,7 @@ internal sealed class ExternalFailedHandler(
     public Result<int> Handle(ExternalFailedCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        if (executionStore.GetStateById(run) as string != "suspended")
+        if (executionStore.GetStateById(run) != "suspended")
             return Result<int>.Success(0);
 
         executionStore.MarkExternalFailure(run);

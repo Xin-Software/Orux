@@ -28,7 +28,7 @@ internal sealed class DueExternalHandler(
         }
 
         double delay = Math.Min(30, 1 + work.Polls) + Random.Shared.NextDouble();
-        dispatchStore.UpdateDueExternal(
+        dispatchStore.SchedulePoll(
             work.Run.RunId,
             DateTimeOffset.UtcNow.AddSeconds(delay).ToString("O"));
         return Result<(Run, string, string)?>.Success((work.Run, work.Id, work.Revision));

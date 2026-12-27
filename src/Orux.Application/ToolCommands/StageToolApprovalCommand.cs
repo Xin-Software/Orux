@@ -30,7 +30,7 @@ internal sealed class StageToolApprovalHandler(
             id,
             message.Tool,
             message.Arguments);
-        executionStore.InsertStageToolApproval(
+        executionStore.StageApprovalQuestion(
             id,
             run,
             message.Block,
@@ -42,7 +42,7 @@ internal sealed class StageToolApprovalHandler(
                 1).ToString(
                     "O"),
             message.Visit);
-        dispatchStore.InsertStageToolApproval(id, digest);
+        dispatchStore.StageApproval(id, digest);
         writer.Changed(run);
         return Result<int>.Success(0);
     }

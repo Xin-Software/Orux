@@ -10,7 +10,7 @@ public sealed partial class LedgerToolOperations
             is string json ? JsonSerializer.Deserialize<string[]>(json) : null;
 
     internal void SaveScope(string run, string block, IEnumerable<string> keys) =>
-        writer.Dispatch.InsertSaveScope(
+        writer.Dispatch.SaveScope(
             run,
             block,
             JsonSerializer.Serialize(keys.Distinct().Order(StringComparer.Ordinal)));
@@ -24,7 +24,7 @@ public sealed partial class LedgerToolOperations
         Scope(run, block) is { } scope && !scope.Contains(key);
 
     internal bool HasProviderSnapshot(string run) =>
-        writer.Dispatch.HasRun(run) != null;
+        writer.Dispatch.HasRun(run);
 
     internal void SaveProviderSnapshot(string run, string owner)
     {
@@ -39,7 +39,7 @@ public sealed partial class LedgerToolOperations
     internal bool SnapshotPermits(string run, string provider)
     {
         string? revision =
-            writer.Dispatch.ReadSnapshotPermits(run, provider) as string;
+            writer.Dispatch.ReadSnapshotPermits(run, provider);
         return revision != null && Catalog.Access.Find("provider", provider)?.Revision == revision;
     }
 
@@ -53,8 +53,7 @@ public sealed partial class LedgerToolOperations
     {
         if (!HasProviderSnapshot(parent))
             throw Denied();
-        writer.Dispatch.DeleteInheritProviderSnapshot(child);
-        writer.Dispatch.InsertInheritProviderSnapshot(child, parent);
+        writer.Dispatch.InheritProviderSnapshot(parent, child);
     }
 
     internal static InvalidOperationException Denied() =>

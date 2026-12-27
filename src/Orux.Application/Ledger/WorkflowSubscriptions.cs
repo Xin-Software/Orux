@@ -28,7 +28,7 @@ internal sealed partial class WorkflowCalls
         if (!IsOperatorEvent(source.EventId))
             throw new InvalidOperationException("operator_request_required");
         Attention.CaptureSubject(WorkflowPrefix + child, source.RunId);
-        writer.Execution.InsertSubscribeInitiator(child, source.EventId);
+        writer.Execution.SubscribeInitiator(child, source.EventId);
     }
 
     // Both local state changes and routing retries use authoritative run and interaction records.
@@ -36,7 +36,7 @@ internal sealed partial class WorkflowCalls
     {
         if (writer.Execution.ReadNotifySubscribers(run) == null)
             return;
-        int queued = writer.Brain.UpdateNotifySubscribers(run, Now());
+        int queued = writer.Brain.NotifySubscribers(run, Now());
         if (queued > 0)
             writer.AfterCommit(Runs.Wake);
     }

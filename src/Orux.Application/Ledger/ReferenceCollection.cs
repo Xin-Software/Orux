@@ -9,7 +9,7 @@ internal sealed class ReferenceCollection(
 {
     internal void CheckCollectionSize()
     {
-        writer.Document.DeleteCheckCollectionSize();
+        writer.Document.PurgeObsoleteApprovals();
         if ((long)writer.Document.Count()! > 64)
             throw new ApiError(409, "reference_capacity");
     }
@@ -25,7 +25,7 @@ internal sealed class ReferenceCollection(
 
     internal void RegisterRead(string run, string root, SourceReference source)
     {
-        writer.Document.InsertRegisterRead(
+        writer.Document.RegisterRead(
             run,
             root,
             source.Id,
@@ -73,7 +73,7 @@ internal sealed class ReferenceCollection(
         SourceReference[] references = citations.DistinctBy(c => c.Reference).ToArray();
         if (references.Length > 16)
             throw new ApiError(422, "too_many_references");
-        writer.Document.InsertCite(
+        writer.Document.Cite(
             result.Id,
             result.Revision,
             JsonSerializer.Serialize(references));

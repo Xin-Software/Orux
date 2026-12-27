@@ -32,7 +32,7 @@ internal sealed class WaitQuestionsHandler(
         ledger.Calls.ArmCalls(run.RunId, visits);
         foreach (string v in visits)
             if (
-                executionStore.UpdateWaitQuestions(v, run.RunId) > 0
+                executionStore.PublishQuestion(v, run.RunId)
             )
                 writer.DescendantProjectionChanged(run.RunId);
         ledger.Runs.Change(

@@ -13,7 +13,7 @@ internal sealed partial class SqliteWorkflowStore
     public int Remove(string id) =>
         db.Execute("DELETE FROM workflow_files WHERE id=@id", new { id });
 
-    public int SetPublishedFile(string fileId, string version, string path) =>
+    private void SetPublishedFile(string fileId, string version, string path) =>
         db.Execute(
             """
             INSERT OR REPLACE INTO workflow_files(id, version, path) VALUES(@fileId,@version,

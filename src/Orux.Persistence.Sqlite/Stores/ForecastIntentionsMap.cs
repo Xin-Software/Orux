@@ -3,15 +3,15 @@ namespace Orux.Persistence.Sqlite;
 [LedgerTable("ForecastIntentions")]
 internal sealed partial class SqlitePromiseStore
 {
-    public object? GetDigestById(string id) =>
-        db.Scalar("SELECT digest FROM forecast_intentions WHERE id=@id", new { id });
+    public string? GetDigestById(string id) =>
+        db.Scalar<string>("SELECT digest FROM forecast_intentions WHERE id=@id", new { id });
 
-    public int InsertRecordIntention(string id, string digest) =>
+    public void RecordIntention(string id, string digest) =>
         db.Execute(
             "INSERT INTO forecast_intentions(id,digest) VALUES(@id,@digest)",
             new { id, digest });
 
-    public int UpdateBeginCommand(string call, string digest) =>
+    public void MatchCommand(string call, string digest) =>
         db.Execute(
             """
             UPDATE forecast_intentions SET matched=(digest=@digest)

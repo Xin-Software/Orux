@@ -42,7 +42,7 @@ internal sealed partial class SqliteDocumentStore
             """,
             new { run, procedureMemory, profile });
 
-    public int InsertPresent(string run, string matchId, long revision, int bytes) =>
+    public void Present(string run, string matchId, long revision, int bytes) =>
         db.Execute(
             """
             INSERT INTO memory_presentations(run, id, revision, bytes) VALUES(@run,@matchId,

@@ -17,7 +17,7 @@ internal sealed class CancelVisitHandler(
     {
         string run = message.Run;
         string visit = message.Visit;
-        if (executionStore.UpdateCancelVisitBlockQuestions(run, visit) > 0)
+        if (executionStore.CancelQuestions(run, visit))
             writer.DescendantProjectionChanged(run);
         foreach ((string Id, string State) child in executionStore.CancelVisit(
             run,
@@ -30,7 +30,7 @@ internal sealed class CancelVisitHandler(
         }
         // The cancelled parent activity must not consume a late result. Descendant settlement
         // remains independently tracked by HasUnsettledChildren, including uncertain effects.
-        executionStore.UpdateCancelVisitInvocations(run, visit);
+        executionStore.CancelInvocations(run, visit);
         return Result<int>.Success(0);
     }
 }

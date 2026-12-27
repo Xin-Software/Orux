@@ -8,14 +8,7 @@ internal sealed partial class LedgerAccounting
     internal const long Scale = Balance.Scale;
     internal const int Week = 604800;
 
-    internal long Period()
-    {
-        DateTime today = clock.GetUtcNow().UtcDateTime.Date;
-        int days = ((int)today.DayOfWeek + 6) % 7;
-        long monday = new DateTimeOffset(today.AddDays(-days)).ToUnixTimeSeconds();
-        long? latest = writer.Usage.ReadPeriod() as long?;
-        return Math.Max(monday, latest ?? monday);
-    }
+    internal long Period() => Balance.CurrentPeriod(clock.GetUtcNow(), writer.Usage.LatestPeriod());
 
     internal static long Rate(decimal? value) => (long)(1000 * (value ?? 0));
 
@@ -32,12 +25,12 @@ internal sealed partial class LedgerAccounting
             m => m.Provider == provider
                 && m.Model == model)
                     ?? throw new InvalidOperationException("weekly_unsupported_model");
-        if (binding.PriceVersion != null && writer.Usage.ReadAuthorize(
+        if (binding.PriceVersion != null && writer.Usage.HasPriceConflict(
                                 provider,
                                 model,
                                 binding.PriceVersion,
                                 Rate(binding.InputPerMillion),
-                                Rate(binding.OutputPerMillion)) != null)
+                                Rate(binding.OutputPerMillion)))
             throw new InvalidOperationException("weekly_price_version_conflict");
         Balance b = ReadBalance(Period());
         if (b.Ceiling(policy) is string reason)
@@ -76,14 +69,10 @@ internal static class Allowance
     internal static bool AllowsNewWork(this Balance b, WeeklyBudget p) =>
         b.AllowsNewWork(p.OperatingTokens, p.OperatingGbp);
 
-    internal static string? Ceiling(this Balance b, WeeklyBudget p)
-    {
-        if (b.Breaches > 0)
-            return "weekly_bound_violation";
-        if ((p.Gbp != null || p.OperatingGbp != null) && b.Unpriced > 0)
-            return "weekly_unpriced_history";
-        return p.Models!.Any(m => b.Available(m, p) > 0) ? null : "weekly_budget_exhausted";
-    }
+    internal static string? Ceiling(this Balance b, WeeklyBudget p) =>
+        b.Ceiling(
+            p.Gbp != null || p.OperatingGbp != null,
+            p.Models!.Any(m => b.Available(m, p) > 0));
 
     internal static int Available(this Balance b, BudgetModel model, WeeklyBudget p) =>
         b.Available(

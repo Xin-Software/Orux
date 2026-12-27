@@ -91,8 +91,8 @@ internal sealed class Settlement(
     }
 
     internal bool RetryReview(string id, string reason) =>
-        IsReview(id) && writer.Brain.UpdateRetryReview(
+        IsReview(id) && writer.Brain.RetryReview(
                             id,
                             reason,
-                            DateTimeOffset.UtcNow.AddSeconds(2).ToString("O")) == 1;
+                            DateTimeOffset.UtcNow.AddSeconds(2).ToString("O"));
 }

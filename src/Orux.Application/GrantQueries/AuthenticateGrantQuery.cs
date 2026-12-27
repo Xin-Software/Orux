@@ -17,8 +17,8 @@ internal sealed class AuthenticateGrantHandler(
     {
         string bearer = message.Bearer;
         lock (ledgerReader.Sync)
-            return Result<string?>.Success(grantReader.ReadAuthenticateGrant(
+            return Result<string?>.Success(grantReader.Authenticate(
                        SHA256.HashData(Encoding.UTF8.GetBytes(bearer)),
-                       DateTimeOffset.UtcNow.ToUnixTimeSeconds()) as string);
+                       DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
     }
 }

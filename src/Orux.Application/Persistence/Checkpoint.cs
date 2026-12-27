@@ -12,8 +12,8 @@ public interface ICheckpointReader
 /// <summary>Persists checkpoint changes in the command transaction.</summary>
 public interface ICheckpointStore : ICheckpointReader
 {
-    /// <summary>Inserts operation receipts data for receipt.</summary>
-    int InsertReceipt(string run, string visit, string body);
+    /// <summary>Try record receipt.</summary>
+    bool TryRecordReceipt(string run, string visit, string body);
 
     /// <summary>Rejects a duplicate initial checkpoint or a stale replacement.</summary>
     bool Save(WorkflowCheckpoint checkpoint);

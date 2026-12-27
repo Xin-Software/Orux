@@ -50,7 +50,7 @@ public sealed class BrainProfiles
     internal void CheckEnvironmentRevision(string owner, string environment, string session)
     {
         string? revision =
-            writer.Session.GetRevisionBySession(session) as string;
+            writer.Session.GetRevisionBySession(session);
         if (environment is ":host" or ":sandbox"
             && RequireProfile(environment[1..]).Revision == revision)
             return;
@@ -60,7 +60,7 @@ public sealed class BrainProfiles
     }
 
     internal string SessionProfile(BrainRevision brain) =>
-        writer.Session.ReadSessionProfile(brain.SessionId) as string ?? "none";
+        writer.Session.ReadSessionProfile(brain.SessionId) ?? "none";
 
     internal string CurrentProfile(BrainRevision brain)
     {
@@ -77,7 +77,7 @@ public sealed class BrainProfiles
         return name ==
             "none" || RequireProfile(name).Revision ==
                 writer.Session.GetRevisionBySession(
-                                brain.SessionId) as string;
+                                brain.SessionId);
     }
 
     internal void PinProfile(string session, string name)
@@ -91,7 +91,7 @@ public sealed class BrainProfiles
     // Only the actual operator activation gets the command bridge. Neither a synchronous
     // descendant nor a task with its own Shell grant can inherit that authority.
     internal string? CommandProfile(string run) =>
-        writer.Brain.ReadCommandProfile(run) as string;
+        writer.Brain.ReadCommandProfile(run);
 
     internal EnvironmentAccess ProfileAccess(
         string run,

@@ -18,18 +18,18 @@ internal sealed class RejectBrainEventHandler(
     {
         string? id = message.Id;
         string reason = message.Reason;
-        id ??= brainStore.ReadFailedEvent() as string
-                ?? brainStore.ReadCurrentEvent() as string;
+        id ??= brainStore.ReadFailedEvent()
+                ?? brainStore.ReadCurrentEvent();
         if (id == null)
             return Result<int>.Success(0);
         bool uncertain = message.Retry && reason is "interrupted" or "uncertain";
-        bool checkpoint = brainStore.HasDecisionCheckpoint(id) != null;
+        bool checkpoint = brainStore.HasDecisionCheckpoint(id);
         if (message.Retry && !uncertain && !checkpoint && ledger.RetryReview(id, reason))
             return Result<int>.Success(1);
-        if (brainStore.UpdateRejectBrainEvent(
+        if (!brainStore.RejectEvent(
                 uncertain ? "uncertain" : "failed",
                 reason,
-                id) == 0)
+                id))
             return Result<int>.Success(0);
         BrainConfig config = brainStore.RequireBrain();
         if (!IsOperatorEvent(id))

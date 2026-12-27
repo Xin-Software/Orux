@@ -9,6 +9,6 @@ internal sealed class DiscardUnpublishedHandler(IWorkflowStore workflowStore)
     /// <inheritdoc />
     public Result<int> Handle(DiscardUnpublishedCommand message, CancellationToken cancellation)
     {
-        return Result<int>.Success(workflowStore.DeleteDiscardUnpublished());
+        return Result<int>.Success(workflowStore.DiscardUnpublished());
     }
 }

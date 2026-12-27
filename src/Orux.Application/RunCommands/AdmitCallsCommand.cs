@@ -44,10 +44,9 @@ internal sealed class AdmitCallsHandler(
                 "caller_unavailable");
         string owner =
             executionStore.GetOwnerById(parent)
-                as string
             ?? throw new InvalidOperationException("caller_unavailable");
         string root =
-            executionStore.GetRootByChild(parent) as string
+            executionStore.GetRootByChild(parent)
             ?? parent;
         int depth =
             Convert.ToInt32(
@@ -69,7 +68,7 @@ internal sealed class AdmitCallsHandler(
                 target.Revision);
             Run child = creation.Insert(owner, input);
             Tools.InheritProviderSnapshot(parent, child.RunId);
-            executionStore.InsertAdmitCalls(
+            executionStore.AdmitChild(
                 child.RunId,
                 parent,
                 root,
@@ -82,7 +81,7 @@ internal sealed class AdmitCallsHandler(
                 tools,
                 System.Diagnostics.Activity.Current?.SpanId.ToString());
             (string Run, string Block, string Visit)? block = Catalog.CurrentBlock.Value;
-            grantStore.InsertAdmitCalls(child.RunId, parent);
+            grantStore.InheritRunGrant(child.RunId, parent);
             IEnumerable<string[]> inherited = new[]
             {
                     Tools.Scope(parent, ""),

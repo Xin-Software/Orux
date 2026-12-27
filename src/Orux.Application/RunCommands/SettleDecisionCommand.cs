@@ -9,7 +9,7 @@ internal sealed class SettleDecisionHandler(IBrainStore brainStore)
     /// <inheritdoc />
     public Result<int> Handle(SettleDecisionCommand message, CancellationToken cancellation)
     {
-        return Result<int>.Success(brainStore.UpdateSettleDecision(
+        return Result<int>.Success(brainStore.SettleDecision(
             message.Item.EventId,
             message.Run.RunId));
     }

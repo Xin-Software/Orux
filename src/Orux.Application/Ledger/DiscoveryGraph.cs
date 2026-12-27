@@ -8,8 +8,7 @@ namespace Orux.Application.Ledger;
 public sealed partial class DiscoveryCycle
 {
     private bool ReviewRelationship(string origin) =>
-        writer.Conversation.ReadReviewRelationship(origin)
-            != null && DiscoveryRevision()
+        writer.Conversation.HasReviewedLink(origin) && DiscoveryRevision()
             is { } revision
             && Catalog.DesignFor(revision.Version)?.Rows.Any(
                 row => row.Kind == "Agent records"
@@ -64,7 +63,7 @@ public sealed partial class DiscoveryCycle
     {
         long a = newer.Seq;
         long b = older.Seq;
-        if (writer.Relationship.ReadChangeLink(a, b) != null)
+        if (writer.Relationship.IsOperatorLink(a, b))
             throw new ApiError(409, "operator_relationship");
         long? receipt = Memory.ReplayLink(item.Text, a, b, previous, kind, review);
         if (receipt != null)

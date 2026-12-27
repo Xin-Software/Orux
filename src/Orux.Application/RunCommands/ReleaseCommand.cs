@@ -13,7 +13,7 @@ internal sealed class ReleaseHandler(
     public Result<int> Handle(ReleaseCommand message, CancellationToken cancellation)
     {
         string run = message.Run;
-        executionStore.DeleteRelease(run);
+        executionStore.ReleaseDispatch(run);
         Tools.ReleaseIfIdle(Calls.TraceParent(run).Root);
         return Result<int>.Success(0);
     }

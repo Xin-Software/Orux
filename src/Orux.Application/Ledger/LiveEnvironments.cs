@@ -39,10 +39,10 @@ public sealed partial class GrantAuthority
             {
                 string previous = Catalog.RevisionWith(
                     next.Entries.Values.Where(r => prior.Contains(r.Type + "/" + r.Id)));
-                writer.Execution.UpdateRecordEnvironments(revision, previous);
+                writer.Execution.RecordEnvironmentChanges(revision, previous);
             }
         }
-        return writer.Execution.InsertRecordEnvironments(
+        return writer.Execution.RecordEnvironments(
                    JsonSerializer.Serialize(next.Restricted));
     }
 }

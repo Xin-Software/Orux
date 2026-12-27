@@ -46,6 +46,11 @@ public sealed class AggregateTests
         var parent = new AccessGrant("parent", 60, true, 1, 5, "v1", [("read", "a")]);
         AccessGrant child = parent with { Id = "child", Remaining = 1 };
         Assert.True(parent.CanDelegate(child));
+        Assert.True(parent.Allows("read", "a"));
+        Assert.False(parent.Allows("write", "a"));
+        Assert.False((parent with { Remaining = 0 }).CanCharge);
+        Assert.Equal(60, parent.CredentialExpiry(30));
+        Assert.Equal(90, (parent with { Expires = 200 }).CredentialExpiry(30));
         Assert.False(parent.CanDelegate(child with { Remaining = 6 }));
         Assert.False(parent.CanDelegate(child with { Expires = 61 }));
         Assert.False(parent.CanDelegate(child with { Scopes = [("read", "b")] }));
@@ -130,5 +135,123 @@ public sealed class AggregateTests
         Assert.Same(storage.Memory, storage.Notes);
         Assert.DoesNotContain(typeof(Catalog).Assembly.GetTypes(), type =>
             type.Namespace == "Orux.Core.Storage");
+    }
+
+    /// <summary>Limits automatic retries and rejects replay after a durable effect.</summary>
+    [Fact]
+    public void DiscoveryRetries()
+    {
+        var item = new DiscoveryWork("id", "run", "running", 0, 1, 0, "last", null, false);
+        DiscoveryWork first = item.Complete("failed", "failure", null, 0, 100);
+        Assert.Equal("pending", first.State);
+        Assert.Equal(130, first.Due);
+        Assert.Equal(1, first.Failures);
+        Assert.Null(first.Retry(101));
+        DiscoveryWork third = (item with { Failures = 2 }).Complete("failed", null, null, 0, 100);
+        Assert.Equal("failed", third.State);
+        Assert.Equal(0, third.Retry(200)?.Failures);
+        DiscoveryWork applied = (item with { HasEffects = true })
+            .Complete("failed", null, null, 0, 100);
+        Assert.Equal("failed", applied.State);
+        Assert.Null(applied.Retry(200));
+        Assert.Null(item.Discard());
+        Assert.Equal("discarded", applied.Discard()?.State);
+    }
+
+    /// <summary>Distinguishes a new checkpoint from an operating allowance wait.</summary>
+    [Fact]
+    public void DiscoveryWaits()
+    {
+        var item = new DiscoveryWork("id", "run", "running", 1, 4, 0, "last", null, false);
+        DiscoveryWork held = item.Complete("capacity", "limit", null, 300, 100);
+        Assert.Equal(300, held.Due);
+        Assert.Equal(5, held.Step);
+        Assert.Equal(1, held.Failures);
+        Assert.Equal("last", held.Checkpoint);
+        DiscoveryWork deferred = item.Complete("deferred", "next", 200, 300, 100);
+        Assert.Equal(200, deferred.Due);
+        Assert.Equal(5, deferred.Step);
+        Assert.Equal(0, deferred.Failures);
+        Assert.Equal("next", deferred.Checkpoint);
+    }
+
+    /// <summary>Preserves unrelated policy settings across changes.</summary>
+    [Fact]
+    public void DiscoveryControl()
+    {
+        var policy = new DiscoveryPolicy(24, "agent", false);
+        Assert.Equal(policy with { Paused = true }, policy.Change("pause", 0));
+        Assert.Equal(policy with { Hourly = -1 }, policy.Change("unthrottle", 0));
+        Assert.Null(policy.Change("budget", 1001));
+        Assert.Null(policy.Change("budget", -1));
+        Assert.Null(policy.Change("unknown", 0));
+    }
+
+    /// <summary>Disallows premature delivery and duplicate evaluation.</summary>
+    [Fact]
+    public void CommitmentTransitions()
+    {
+        var item = new CommitmentStatus("id", "thread", "open", true, true, false, false);
+        Assert.Null(item.Deliver("thread", "open", "event"));
+        Assert.False(item.CanEvaluate);
+        CommitmentStatus ready = item with { State = "queued", Observed = true };
+        Assert.True(ready.CanEvaluate);
+        Assert.False((ready with { Evaluated = true }).CanEvaluate);
+        Assert.False((ready with { State = "released" }).CanEvaluate);
+        Assert.Null(ready.Deliver("other", "queued", "event"));
+        Assert.Null(ready.Deliver("thread", "open", "event"));
+        Assert.Equal(
+            new CommitmentDelivery("id", "queued", "reviewed", null),
+            ready.Deliver("thread", "queued", "event"));
+        Assert.Equal("event", (ready with { Expectation = false })
+            .Deliver("thread", "queued", "event")?.Event);
+    }
+
+    /// <summary>Forbids changing a branch parent and releasing busy checkouts.</summary>
+    [Fact]
+    public void SessionOwnership()
+    {
+        var branch = new SessionContext("child", "parent", null);
+        Assert.Throws<InvalidDataException>(() => branch.NeedsSnapshot("other", true));
+        Assert.False(branch.NeedsSnapshot("parent", false));
+        Assert.True(branch.NeedsSnapshot("parent", true));
+        Assert.True(Checkout.RequiresOwnership("suspended", true, true));
+        Assert.True(Checkout.RequiresOwnership("suspended", false, false));
+        Assert.False(Checkout.RequiresOwnership("suspended", true, false));
+        Assert.True(Checkout.RequiresOwnership("uncertain", true, false));
+    }
+
+    /// <summary>Prevents clock rollback from reopening a settled accounting period.</summary>
+    [Fact]
+    public void WeeklyBoundary()
+    {
+        var monday = new DateTimeOffset(2026, 12, 21, 0, 0, 0, TimeSpan.Zero);
+        long start = monday.ToUnixTimeSeconds();
+        Assert.Equal(start, Balance.CurrentPeriod(monday.AddSeconds(-1), start));
+        Assert.Equal(start, Balance.CurrentPeriod(monday.AddDays(6), null));
+        Assert.Equal(start + 604800, Balance.CurrentPeriod(monday.AddDays(7), start));
+    }
+
+    /// <summary>Rejects untyped scalar results on application persistence ports.</summary>
+    [Fact]
+    public void StoreResultsAreTyped()
+    {
+        Type marker = typeof(IMemoryStore);
+        foreach (Type port in marker.Assembly.GetTypes()
+            .Where(type => type.IsInterface && type.Namespace == marker.Namespace))
+            foreach (MethodInfo method in port.GetMethods().Where(method => !method.IsSpecialName))
+                Assert.NotEqual(typeof(object), method.ReturnType);
+    }
+
+    /// <summary>Accepts exact replays and rejects changed or competing workflow replies.</summary>
+    [Fact]
+    public void TerminalReply()
+    {
+        var reply = new WorkflowReply("run", "visit", null);
+        reply.ValidateReplay(new WorkflowReply("run", "visit", null));
+        Assert.Throws<InvalidDataException>(() =>
+            reply.ValidateReplay(reply with { Visit = "other" }));
+        Assert.Throws<InvalidDataException>(() =>
+            reply.ValidateReplay(reply with { Outcome = "changed" }));
     }
 }

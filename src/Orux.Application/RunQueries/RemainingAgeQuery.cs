@@ -18,7 +18,7 @@ internal sealed class RemainingAgeHandler(
         lock (ledgerReader.Sync)
         {
             string created =
-                executionReader.ReadRemainingAge(run.RunId) as string ?? run.CreatedAt;
+                executionReader.ReadRemainingAge(run.RunId) ?? run.CreatedAt;
             return Result<TimeSpan>.Success(
                 DateTimeOffset.Parse(created).AddSeconds(limits.RunAgeSeconds) -
                 DateTimeOffset.UtcNow);

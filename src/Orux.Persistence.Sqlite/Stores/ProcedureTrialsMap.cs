@@ -13,7 +13,7 @@ internal sealed partial class SqliteWorkflowStore
             """,
             new { parent, binding });
 
-    public int InsertPermitTrial(
+    public int PermitTrial(
         string parent,
         string binding,
         string grantId,

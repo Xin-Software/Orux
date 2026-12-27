@@ -17,7 +17,7 @@ internal sealed class PutBlockValueHandler(
     /// <inheritdoc />
     public Result<int> Handle(PutBlockValueCommand message, CancellationToken cancellation)
     {
-        int count = executionStore.InsertPutBlockValue(
+        int count = executionStore.PutBlockValue(
                         message.Run,
                         message.Key,
                         Catalog.Secrets.Redact(

@@ -13,13 +13,13 @@ internal sealed class ExecutionLifecycle(
 {
     internal void CloseInteraction(string run, string state)
     {
-        if (writer.Execution.UpdateCloseInteraction(run, state) > 0)
+        if (writer.Execution.CloseInteraction(run, state))
             writer.DescendantProjectionChanged(run);
     }
 
     internal void Change(string id, string state, string? result = null)
     {
-        writer.Execution.UpdateChange(id, state, result, Now());
+        writer.Execution.ChangeState(id, state, result, Now());
         AfterChange(id, state);
     }
 
@@ -46,7 +46,7 @@ internal sealed class ExecutionLifecycle(
         if (writer.Execution.ReadNotifyCaller(id) is string parent)
         {
             string? parentState =
-                writer.Execution.GetStateById(parent) as string;
+                writer.Execution.GetStateById(parent);
             if (state is ("uncertain" or "interrupted") && parentState is ("failed" or "cancelled"))
                 Change(parent, "uncertain");
             else if (parentState == "suspended")

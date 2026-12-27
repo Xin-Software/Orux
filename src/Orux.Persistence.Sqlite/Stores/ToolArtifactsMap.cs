@@ -23,11 +23,11 @@ internal sealed partial class SqliteDispatchStore
             """,
             new { run, call, expires });
 
-    public object? ReadStoreToolArtifact() =>
-        db.Scalar("SELECT coalesce(sum(size),0) FROM tool_artifacts");
+    public long ArtifactBytes() =>
+        db.Scalar<long>("SELECT coalesce(sum(size),0) FROM tool_artifacts");
 
-    public object? ReadStoreToolArtifactCoalesce(string root) =>
-        db.Scalar(
+    public long ArtifactBytesForRun(string root) =>
+        db.Scalar<long>(
             "SELECT coalesce(sum(size),0) FROM tool_artifacts WHERE root=@root",
             new { root });
 
@@ -39,10 +39,10 @@ internal sealed partial class SqliteDispatchStore
             """,
             new { run, expires });
 
-    public int DeleteStoreToolArtifact(long now) =>
+    public void PurgeExpiredArtifacts(long now) =>
         db.Execute("DELETE FROM tool_artifacts WHERE expires<=@now", new { now });
 
-    public int InsertStoreToolArtifact(
+    public bool TryStoreArtifact(
         string call,
         string run,
         string root,
@@ -54,5 +54,5 @@ internal sealed partial class SqliteDispatchStore
             INSERT INTO tool_artifacts(id, run, root, expires, body, size) SELECT id,run,@root,
                 @expires,@body,@size FROM local_calls WHERE id=@call AND run=@run AND done=0
             """,
-            new { call, run, root, expires, body, size });
+            new { call, run, root, expires, body, size }) == 1;
 }

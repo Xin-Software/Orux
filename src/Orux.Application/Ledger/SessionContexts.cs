@@ -11,11 +11,7 @@ public sealed partial class LedgerSessions
 
     // No native continuation can consume a terminal, fully released tree.
     // Persistent contexts and suspended trees are never descendants of a run.
-    internal void RetireContexts(string root)
-    {
-        writer.Context.UpdateRetireContexts(root);
-        writer.Execution.UpdateRetireContexts();
-    }
+    internal void RetireContexts(string root) => writer.Context.Retire(root);
 
     internal string ContextId(string run, string? block = null)
     {
@@ -35,8 +31,8 @@ public sealed partial class LedgerSessions
         string id = run + flow.ContextPaths.GetValueOrDefault(block);
         if (
             id != run
-            && writer.Context.HasId(run) != null
-            && writer.Context.HasId(id) == null
+            && writer.Context.HasId(run)
+            && !writer.Context.HasId(id)
         )
             throw new InvalidDataException("missing_branch_context");
         return id;
@@ -44,23 +40,16 @@ public sealed partial class LedgerSessions
 
     internal void Derive(string id, string parent, bool refresh = false)
     {
-        if (writer.Context.InsertDeriveContexts(id, parent) == 0)
-        {
-            if (writer.Context.GetParentById(id) as string != parent)
-                throw new InvalidDataException("context_parent_mismatch");
-            if (!refresh)
-                return;
-            writer.Context.UpdateDerive(id);
-            writer.Context.DeleteDerive(id);
-        }
-        writer.Context.InsertDeriveContextValues(id, parent);
+        SessionContext? branch = writer.Context.Load(id);
+        if (branch == null || branch.NeedsSnapshot(parent, refresh))
+            writer.Context.Snapshot(branch ?? new SessionContext(id, parent, null));
     }
 
     internal void AcquireContext(string root)
     {
         string persistent =
             "session/" + writer.Execution.GetSessionById(root);
-        writer.Context.InsertAcquireContext(persistent);
+        writer.Context.EnsureRoot(persistent);
         Derive(root, persistent, true);
         Declare(root);
     }
@@ -72,18 +61,12 @@ public sealed partial class LedgerSessions
         foreach (WorkflowVariable? v in data.Variables.Where(v => v.Scope == "session"))
         {
             string schema = JsonSerializer.Serialize(v.Schema);
-            string? existing =
-                writer.Context.ReadDeclare(run, v.Key) as string;
-            if (
-                existing != null
-                && !JsonElement.DeepEquals(
-                    JsonSerializer.Deserialize<JsonElement>(existing),
-                    v.Schema)
-            )
+            string? existing = writer.Context.SchemaFor(run, v.Key);
+            if (existing != null && !JsonElement.DeepEquals(
+                JsonSerializer.Deserialize<JsonElement>(existing),
+                v.Schema))
             {
-                writer.Context.UpdateDeclare(
-                    run,
-                    "Incompatible session schema for " + v.Key);
+                writer.Context.RejectDeclaration(run, v.Key);
                 return;
             }
             if (existing == null && v.InitialValue.ValueKind != JsonValueKind.Undefined)
@@ -91,14 +74,11 @@ public sealed partial class LedgerSessions
         }
     }
 
-    internal void WriteContext(string context, string name, string schema, string value)
-    {
-        writer.Context.WriteContextRevision(schema, value);
-        writer.Context.WriteContextValue(context, name);
-    }
+    internal void WriteContext(string context, string name, string schema, string value) =>
+        writer.Context.SetValue(context, name, schema, value);
 
     internal string? ReadContext(string context, string name) =>
-        writer.Context.ReadContext(context, name) as string;
+        writer.Context.ReadContext(context, name);
 
     // Called inside the same transaction as consumption, convergence or release.
     private bool IncompatibleSchema(string destination, string name, string? schema)
@@ -121,9 +101,10 @@ public sealed partial class LedgerSessions
         {
             MergeContextsProjection? prior = writer.Context.MergeContexts(source)
                 .FirstOrDefault();
+            SessionContext? branch = writer.Context.Load(source);
             if (!merge.Include(
-                writer.Context.GetParentById(source) as string,
-                writer.Context.GetErrorById(source) as string,
+                branch?.Parent,
+                branch?.Error,
                 prior?.Destination,
                 prior?.Error))
                 continue;
@@ -143,15 +124,15 @@ public sealed partial class LedgerSessions
     internal void PublishContext(string root)
     {
         string session = (string)writer.Execution.GetSessionById(root)!;
-        if (writer.Context.GetErrorById(root) is string)
+        if (writer.Context.Load(root)?.Error != null)
             return;
         if (
-            writer.Context.ReadPublishContext(root) != null
+            writer.Context.IsPublished(root)
         )
             return;
         if (MergeContexts([root], "session/" + session) is { } error)
             throw new InvalidDataException(error);
-        writer.Session.UpdatePublishContext(session);
+        writer.Session.AdvanceRevision(session);
     }
 
     /// <summary>Reconciles branch state and returns any session conflict.</summary>

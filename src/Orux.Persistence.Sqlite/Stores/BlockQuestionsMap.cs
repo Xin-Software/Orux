@@ -37,8 +37,8 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { owner, id, run });
 
-    public object? ReadHaveQuestions(string run, string v) =>
-        db.Scalar(
+    public string? PendingQuestionId(string run, string v) =>
+        db.Scalar<string>(
             """
             SELECT id FROM block_questions q WHERE run=@run AND visit=@v
             AND NOT EXISTS (SELECT 1 FROM tool_approvals a
@@ -46,15 +46,15 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { run, v });
 
-    public object? ReadQuestionAnswer(string visit) =>
-        db.Scalar(
+    public string? ReadQuestionAnswer(string visit) =>
+        db.Scalar<string>(
             """
             SELECT answer FROM block_questions WHERE id=@visit AND state='resolved'
             """,
             new { visit });
 
-    public object? ReadResolvedVisit(string v, string run) =>
-        db.Scalar(
+    public string? ReadResolvedVisit(string v, string run) =>
+        db.Scalar<string>(
             """
             SELECT id FROM block_questions q WHERE visit=@v AND run=@run AND state='resolved'
                 AND NOT EXISTS (SELECT 1 FROM tool_approvals a WHERE a.visit=q.id AND a.call IS
@@ -62,12 +62,12 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { v, run });
 
-    public object? ReadRespond(string id, string owner) =>
-        db.Scalar(
+    public string? ResponseKey(string id, string owner) =>
+        db.Scalar<string>(
             "SELECT key FROM block_questions WHERE id=@id AND actor=@owner",
             new { id, owner });
 
-    public int InsertStageQuestion(
+    public int StageQuestion(
         string id,
         string run,
         string block,
@@ -86,7 +86,7 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { id, run, block, kind, title, description, options, created, expires });
 
-    public int InsertStageToolApproval(
+    public void StageApprovalQuestion(
         string id,
         string run,
         string block,
@@ -105,23 +105,23 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { id, run, block, title, description, options, created, expires, visit });
 
-    public int UpdateCancelVisitBlockQuestions(string run, string visit) =>
+    public bool CancelQuestions(string run, string visit) =>
         db.Execute(
             """
             UPDATE block_questions SET state='cancelled' WHERE run=@run AND visit=@visit AND
                 state IN ('staged','pending')
             """,
-            new { run, visit });
+            new { run, visit }) > 0;
 
-    public int UpdateCloseInteraction(string run, string state) =>
+    public bool CloseInteraction(string run, string state) =>
         db.Execute(
             """
             UPDATE block_questions SET state=@state WHERE run=@run AND state IN ('staged',
                 'pending')
             """,
-            new { run, state });
+            new { run, state }) > 0;
 
-    public int UpdateRespond(string id, string response, string key, string owner) =>
+    public void ResolveQuestion(string id, string response, string key, string owner) =>
         db.Execute(
             """
             UPDATE block_questions SET answer=@response,state='resolved',key=@key,actor=@owner
@@ -129,11 +129,11 @@ internal sealed partial class SqliteExecutionStore
             """,
             new { id, response, key, owner });
 
-    public int UpdateWaitQuestions(string v, string runId) =>
+    public bool PublishQuestion(string v, string runId) =>
         db.Execute(
             """
             UPDATE block_questions SET state='pending' WHERE visit=@v AND run=@runId AND
                 state='staged'
             """,
-            new { v, runId });
+            new { v, runId }) > 0;
 }

@@ -5,22 +5,6 @@ namespace Orux.Application.Ledger;
 
 internal static class WorkflowEdits
 {
-    internal static void WriteDefinition(
-        this IWorkflowStore store,
-        DefinitionFile file,
-        bool published)
-    {
-        store.StoreDefinition(file.Version, file.Id, file.Body);
-        if (published)
-        {
-            store.SetPublishedFile(file.Id, file.Version, file.Path);
-            store.RecordPublication(
-                file.Id,
-                file.Version,
-                DateTimeOffset.UtcNow.ToString("O"));
-        }
-    }
-
     internal static WorkflowDraft WriteDraft(
         this IWorkflowStore store,
         string id,

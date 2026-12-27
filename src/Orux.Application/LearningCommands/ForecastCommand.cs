@@ -33,13 +33,13 @@ internal sealed class ForecastHandler(
         if (key != null)
         {
             catalog.Secrets.Reject(Fields.Key(key));
-            if (executionStore.ReadForecast(message.Run, key) != null)
+            if (executionStore.HasForecastCall(message.Run, key))
                 throw new ApiError(409, "already_admitted");
         }
         BrainPromise promise = BrainPromise.Forecast(data, call, key);
         bool inserted = ledger.InsertPromise(source, id, promise);
         ledger.RecordIntention(id, promise, data, inserted);
-        promiseStore.InsertForecast(id, call);
+        promiseStore.RecordForecast(id, call);
         if (promise.Intention != null || promise.DesiredOutcome != null)
             return Result<object>.Success((object)new
             {
