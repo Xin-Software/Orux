@@ -1,4 +1,8 @@
 <Solution>
+  <Folder Name="/libs/">
+    <Project Path="libs/Xin.Libs/src/Xin.Libs.Framework/Xin.Libs.Framework.csproj" />
+    <Project Path="libs/Xin.Libs/src/Xin.Libs.Results/Xin.Libs.Results.csproj" />
+  </Folder>
   <Folder Name="/tests/qualification/">
     <Project Path="tests/qualification/AgentFramework/AgentFramework.csproj" />
     <Project Path="tests/qualification/ModuleAuthoring/ModuleAuthoring.csproj" />

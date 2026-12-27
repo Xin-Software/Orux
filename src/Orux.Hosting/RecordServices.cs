@@ -1,4 +1,3 @@
-using Orux.Application;
 using Orux.Core;
 
 namespace Orux.Hosting;
