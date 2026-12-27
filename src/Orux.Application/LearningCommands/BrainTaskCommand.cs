@@ -9,7 +9,7 @@ internal sealed record BrainTaskCommand(
     : ICommand<object>;
 
 internal sealed class BrainTaskHandler(EffortHistory ledger)
-    : ICommandHandler<BrainTaskCommand, object>
+    : ISyncCommandHandler<BrainTaskCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(BrainTaskCommand message, CancellationToken cancellation)

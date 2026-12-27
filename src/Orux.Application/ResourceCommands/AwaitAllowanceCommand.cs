@@ -9,7 +9,7 @@ internal sealed record AwaitAllowanceCommand(
 internal sealed class AwaitAllowanceHandler(
     IBrainStore brainStore,
     IUsageStore usageStore)
-    : ICommandHandler<AwaitAllowanceCommand, bool>
+    : ISyncCommandHandler<AwaitAllowanceCommand, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(AwaitAllowanceCommand message, CancellationToken cancellation)

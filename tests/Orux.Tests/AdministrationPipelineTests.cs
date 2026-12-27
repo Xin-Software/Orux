@@ -39,9 +39,9 @@ public sealed class AdministrationPipelineTests : IDisposable
             new("echo", "orux-echo-v1", "hi", "key", null, "fp"));
         using ServiceProvider reads = AdministrationScope.Open(PathName);
         IQueryBus queries = reads.GetRequiredService<IQueryBus>();
-        Assert.True(queries.Get<CheckNativeState, bool>(new()).Value);
-        Assert.True(queries.Get<VerifyDatabase, bool>(new(Protocol.Owner)).Value);
-        Assert.Equal(1, queries.Get<ReadLedgerStatus, LedgerStatus>(new()).Value.Active);
+        Assert.True(queries.Get<CheckNativeState, bool>(new()).Require());
+        Assert.True(queries.Get<VerifyDatabase, bool>(new(Protocol.Owner)).Require());
+        Assert.Equal(1, queries.Get<ReadLedgerStatus, LedgerStatus>(new()).Require().Active);
         Assert.Throws<InvalidDataException>(() => queries.Get<RequireIdleLedger, bool>(new()));
         int saves = 0;
         using ServiceProvider edits = AdministrationScope.Open(PathName, () => saves++);
@@ -52,8 +52,8 @@ public sealed class AdministrationPipelineTests : IDisposable
         Assert.Equal(3, conflict.ExitCode);
         Assert.Equal(0, saves);
         db.Admission.Cancel(Protocol.Owner, run.RunId);
-        Assert.True(queries.Get<RequireIdleLedger, bool>(new()).Value);
-        Assert.True(commands.Send<RemoveProvider, bool>(request).Value);
+        Assert.True(queries.Get<RequireIdleLedger, bool>(new()).Require());
+        Assert.True(commands.Send<RemoveProvider, bool>(request).Require());
         Assert.Equal(1, saves);
     }
 }

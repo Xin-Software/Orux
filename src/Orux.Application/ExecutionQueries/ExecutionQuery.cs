@@ -12,7 +12,7 @@ internal sealed class ExecutionHandler(
     LedgerBlockState Blocks,
     LedgerAccounting accounting,
     LedgerExecutionRecords ledger)
-    : IQueryHandler<ExecutionQuery, ExecutionRecord>
+    : ISyncQueryHandler<ExecutionQuery, ExecutionRecord>
 {
     /// <inheritdoc />
     public Result<ExecutionRecord> Handle(

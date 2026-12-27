@@ -8,7 +8,7 @@ internal sealed class EvaluatePromiseHandler(
     PromisesReader promisesReader,
     ExperimentReviews learning,
     PromiseLedger ledger)
-    : ICommandHandler<EvaluatePromiseCommand, object>
+    : ISyncCommandHandler<EvaluatePromiseCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(EvaluatePromiseCommand message, CancellationToken cancellation)

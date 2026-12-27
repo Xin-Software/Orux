@@ -20,7 +20,7 @@ internal sealed class RecordOperations(
         (BrainReceipt item, BrainSettings settings, bool external) = queries.Get<
             ActivationQuery,
             (BrainReceipt Item, BrainSettings Settings, bool External)>(
-                new ActivationQuery(run)).Value;
+                new ActivationQuery(run)).Require();
         if (external && method == "settle")
             return await Settle(item, input, "integration");
         if (external)
@@ -37,7 +37,7 @@ internal sealed class RecordOperations(
             return orientation.Orient(item, settings, input);
         if (method == "settle")
             return await Settle(item, input, queries.Get<StimulusKindQuery, string>(
-                new StimulusKindQuery(item)).Value);
+                new StimulusKindQuery(item)).Require());
         return await local.ExecuteLocal(
             run,
             item,
@@ -51,7 +51,7 @@ internal sealed class RecordOperations(
     private async Task<string?> DiscoveryRecord(BrainReceipt item, string method, string input)
     {
         if (method == "settle" && queries.Get<ExperimentReferenceQuery, string?>(
-            new ExperimentReferenceQuery(item)).Value != null)
+            new ExperimentReferenceQuery(item)).Require() != null)
             return await Settle(item, input, "prediction");
         if (method == "settle" || !DiscoveryCycle.DiscoveryMethod(method))
             throw new ApiError(403, "discovery_forbidden");
@@ -59,9 +59,9 @@ internal sealed class RecordOperations(
         {
             JsonObject view = RecordJson.Object(
                 RecordJson.Encode(queries.Get<DiscoveryViewQuery, object>(
-                    new DiscoveryViewQuery(item)).Value));
+                    new DiscoveryViewQuery(item)).Require()));
             if (method == "discoveryGraph" && queries.Get<LinkViewQuery, object?>(
-                new LinkViewQuery(item)).Value is { } graph)
+                new LinkViewQuery(item)).Require() is { } graph)
                 view["graph"] = RecordJson.Object(RecordJson.Encode(graph));
             RecordJson.AddPressureCues(view);
             string situation = $"{view["subject"]} {view["interest"]?["topic"]} "
@@ -84,7 +84,7 @@ internal sealed class RecordOperations(
             "catalogue" or "history" or "subjectInput" => "",
             "orientSubject" or "recall" =>
                 queries.Get<IntegrationStimulusQuery, string>(
-                    new IntegrationStimulusQuery(item, settings.HistoryLimit)).Value,
+                    new IntegrationStimulusQuery(item, settings.HistoryLimit)).Require(),
             "learn" or "checkpoint" => input,
             _ => throw new ApiError(403, "forbidden"),
         };

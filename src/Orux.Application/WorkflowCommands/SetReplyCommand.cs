@@ -7,7 +7,7 @@ internal sealed record SetReplyCommand(
     : ICommand<int>;
 
 internal sealed class SetReplyHandler(LedgerBlockState ledger)
-    : ICommandHandler<SetReplyCommand, int>
+    : ISyncCommandHandler<SetReplyCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(SetReplyCommand message, CancellationToken cancellation)

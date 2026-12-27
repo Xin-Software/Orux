@@ -9,7 +9,7 @@ internal sealed record CreateSessionCommand(
     : ICommand<RunSession>;
 
 internal sealed class CreateSessionHandler(LedgerSessions ledger)
-    : ICommandHandler<CreateSessionCommand, RunSession>
+    : ISyncCommandHandler<CreateSessionCommand, RunSession>
 {
     /// <inheritdoc />
     public Result<RunSession> Handle(CreateSessionCommand message, CancellationToken cancellation)

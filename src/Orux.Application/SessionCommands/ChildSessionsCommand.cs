@@ -11,7 +11,7 @@ internal sealed record ChildSessionsCommand(
 internal sealed class ChildSessionsHandler(
     ISessionStateStore sessionStore,
     LedgerSessions ledger)
-    : ICommandHandler<ChildSessionsCommand, object>
+    : ISyncCommandHandler<ChildSessionsCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ChildSessionsCommand message, CancellationToken cancellation)

@@ -8,7 +8,7 @@ public sealed record PromisesQuery(string? Id, long Offset, int Limit)
     : IQuery<object[]>;
 
 internal sealed class PromisesHandler(
-    PromisesReader reader) : IQueryHandler<PromisesQuery, object[]>
+    PromisesReader reader) : ISyncQueryHandler<PromisesQuery, object[]>
 {
     /// <inheritdoc />
     public Result<object[]> Handle(PromisesQuery query, CancellationToken cancellation) =>

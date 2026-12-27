@@ -15,7 +15,7 @@ internal sealed record RemindersCommand(
 internal sealed class RemindersHandler(
     EffortHistory Effort,
     MemoryRecallIndex ledger)
-    : ICommandHandler<RemindersCommand, List<Reminder>>
+    : ISyncCommandHandler<RemindersCommand, List<Reminder>>
 {
     /// <inheritdoc />
     public Result<List<Reminder>> Handle(RemindersCommand message, CancellationToken cancellation)

@@ -2,7 +2,7 @@ using Orux.Application;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Core;
-using Orux.Core.Messaging;
+using Xin.Libs.Results;
 
 namespace Orux.Persistence.Sqlite;
 
@@ -33,7 +33,7 @@ public static class SqliteServices
         services.AddScoped(_ => new SqliteAdministration(path, writeOwner));
         services.AddScoped<IAdministrationReader>(
             sp => sp.GetRequiredService<SqliteAdministration>());
-        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<SqliteAdministration>());
+        services.AddScoped<ILedgerTransaction>(sp => sp.GetRequiredService<SqliteAdministration>());
     }
 
     /// <summary>Identifies a capacity failure for transport error reporting.</summary>
@@ -41,7 +41,7 @@ public static class SqliteServices
         error is SqliteException { SqliteErrorCode: 13 };
 }
 
-internal sealed class SqliteAdministration : IAdministrationReader, IUnitOfWork, IDisposable
+internal sealed class SqliteAdministration : IAdministrationReader, ILedgerTransaction, IDisposable
 {
     private readonly SqliteConnection? connection;
     private readonly SqliteWriteContext? writer;
@@ -90,7 +90,7 @@ internal sealed class SqliteAdministration : IAdministrationReader, IUnitOfWork,
         // Before first start, the host holds the offline file lock instead.
         if (writer == null)
             return operation();
-        return writer.Write(operation, result => result.Error == null, cancellation, recoverable);
+        return writer.Write(operation, result => result.IsSuccess, cancellation, recoverable);
     }
 
     /// <inheritdoc />

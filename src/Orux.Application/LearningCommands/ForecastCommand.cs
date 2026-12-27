@@ -17,7 +17,7 @@ internal sealed class ForecastHandler(
     IExecutionStore executionStore,
     IPromiseStore promiseStore,
     PromiseLedger ledger)
-    : ICommandHandler<ForecastCommand, object>
+    : ISyncCommandHandler<ForecastCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ForecastCommand message, CancellationToken cancellation)

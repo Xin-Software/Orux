@@ -6,7 +6,7 @@ internal sealed record KnownRemoteFailureQuery(string Run)
 internal sealed class KnownRemoteFailureHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<KnownRemoteFailureQuery, bool>
+    : ISyncQueryHandler<KnownRemoteFailureQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(KnownRemoteFailureQuery message, CancellationToken cancellation)

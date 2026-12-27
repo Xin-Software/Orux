@@ -13,7 +13,7 @@ internal sealed class BeginCommandHandler(
     LedgerStorage writer,
     ExecutionLimits Limits,
     LedgerToolOperations ledger)
-    : ICommandHandler<BeginCommandCommand, string>
+    : ISyncCommandHandler<BeginCommandCommand, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(BeginCommandCommand message, CancellationToken cancellation)

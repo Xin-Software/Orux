@@ -12,7 +12,7 @@ internal sealed class IntegrationStimulusHandler(
     IBrainReader brainReader,
     ILedgerReader ledgerReader,
     BrainStimulus ledger)
-    : IQueryHandler<IntegrationStimulusQuery, string>
+    : ISyncQueryHandler<IntegrationStimulusQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(IntegrationStimulusQuery message, CancellationToken cancellation)

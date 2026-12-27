@@ -63,7 +63,7 @@ internal sealed class BrainLibrary(
         })
             if (field != null)
                 catalog.Secrets.Reject(field);
-        if (queries.Get<BrainInstalledQuery, bool>(new BrainInstalledQuery()).Value)
+        if (queries.Get<BrainInstalledQuery, bool>(new BrainInstalledQuery()).Require())
             throw new ApiError(409, "brain_already_configured");
         string? template = Fields.Text(data, "template", 16);
         bool learn = SetupDiscovery(data);
@@ -81,7 +81,7 @@ internal sealed class BrainLibrary(
             : null;
         string version = await PublishCoordinator(id, design);
         _ = commands.Send<ConfigureBrainCommand, int>(
-            new ConfigureBrainCommand(settings, id, version, profile, discovery)).Value;
+            new ConfigureBrainCommand(settings, id, version, profile, discovery)).Require();
     }
 
     private static bool SetupDiscovery(JsonElement data)
@@ -96,7 +96,7 @@ internal sealed class BrainLibrary(
     private Task<string> PublishCoordinator(string id, JsonElement design)
     {
         WorkflowDraft? draft = commands.Send<ReserveBrainSetupCommand, WorkflowDraft?>(
-            new ReserveBrainSetupCommand(id, design)).Value;
+            new ReserveBrainSetupCommand(id, design)).Require();
         return draft?.Basis is { } version
             ? Task.FromResult(version)
             : library.InstallTemplate(id, design, draft, discardOnFailure: true);
@@ -107,7 +107,7 @@ internal sealed class BrainLibrary(
         Fields.Object(data, "hourly", "intake");
         (string workflow, string version) =
             await PrepareDiscovery(queries.Get<InstalledSettingsQuery, BrainSettings>(
-                new InstalledSettingsQuery()).Value);
+                new InstalledSettingsQuery()).Require());
         return discovery.InstallDiscovery(
             workflow,
             version,
@@ -129,7 +129,7 @@ internal sealed class BrainLibrary(
     internal async Task<JsonElement> PreviewTemplate(JsonElement data)
     {
         BrainSettings settings = queries.Get<InstalledSettingsQuery, BrainSettings>(
-            new InstalledSettingsQuery()).Value;
+            new InstalledSettingsQuery()).Require();
         if (Fields.Text(data, "capability", 64) is not { } name)
             return await Template(settings, InstallRequested(data));
         Fields.Object(data, "capability");
@@ -176,7 +176,7 @@ internal sealed class BrainLibrary(
         string template = "DefaultBrain")
     {
         WorkflowDesign graph = ReadDesign(template, settings);
-        bool fresh = !queries.Get<BrainInstalledQuery, bool>(new BrainInstalledQuery()).Value;
+        bool fresh = !queries.Get<BrainInstalledQuery, bool>(new BrainInstalledQuery()).Require();
         var bindings = new Dictionary<string, string>();
         foreach (string name in graph.Rows.SelectMany(Dependencies).Distinct())
         {
@@ -248,7 +248,7 @@ internal sealed class BrainLibrary(
             throw new ApiError(422, id + ": " + errors[0]);
         JsonElement design = JsonSerializer.SerializeToElement(graph, WorkflowDesign.Json);
         WorkflowDraft? draft = queries.Get<LibraryDraftQuery, WorkflowDraft?>(
-            new LibraryDraftQuery(id)).Value;
+            new LibraryDraftQuery(id)).Require();
         if (draft != null && !JsonElement.DeepEquals(design, draft.Design))
             throw new ApiError(409, "existing_brain_library_draft: " + id);
         return await library.InstallTemplate(id, design, draft, discardOnFailure: false);

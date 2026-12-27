@@ -9,7 +9,7 @@ internal sealed class ListSessionsHandler(
     ILedgerReader db,
     Catalog catalog,
     ISessionStateReader reader)
-    : IQueryHandler<ListSessionsQuery, List<RunSession>>
+    : ISyncQueryHandler<ListSessionsQuery, List<RunSession>>
 {
     /// <inheritdoc />
     public Result<List<RunSession>> Handle(

@@ -7,7 +7,7 @@ public sealed record RouteFocusQuery(BrainReceipt Item)
 internal sealed class RouteFocusHandler(
     IConversationReader conversationReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<RouteFocusQuery, (string Id, string Objective)>
+    : ISyncQueryHandler<RouteFocusQuery, (string Id, string Objective)>
 {
     /// <inheritdoc />
     public Result<(string Id, string Objective)> Handle(

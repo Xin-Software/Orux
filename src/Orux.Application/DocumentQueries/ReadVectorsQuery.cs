@@ -12,7 +12,7 @@ internal sealed record ReadVectorsQuery(
 internal sealed class ReadVectorsHandler(
     IDocumentReader documentReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<ReadVectorsQuery, List<VectorPageEntry>>
+    : ISyncQueryHandler<ReadVectorsQuery, List<VectorPageEntry>>
 {
     /// <inheritdoc />
     public Result<List<VectorPageEntry>> Handle(

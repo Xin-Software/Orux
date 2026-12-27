@@ -18,7 +18,7 @@ internal sealed class StageToolApprovalHandler(
     IExecutionStore executionStore,
     LedgerStorage writer,
     LedgerToolOperations ledger)
-    : ICommandHandler<StageToolApprovalCommand, int>
+    : ISyncCommandHandler<StageToolApprovalCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(StageToolApprovalCommand message, CancellationToken cancellation)

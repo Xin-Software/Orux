@@ -6,7 +6,7 @@ internal sealed record HasDelegatedResultQuery(string Run)
 internal sealed class HasDelegatedResultHandler(
     IDispatchReader dispatchReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<HasDelegatedResultQuery, bool>
+    : ISyncQueryHandler<HasDelegatedResultQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HasDelegatedResultQuery message, CancellationToken cancellation)

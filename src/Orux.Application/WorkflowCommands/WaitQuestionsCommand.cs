@@ -10,7 +10,7 @@ internal sealed class WaitQuestionsHandler(
     IExecutionStore executionStore,
     LedgerStorage writer,
     LedgerBlockState ledger)
-    : ICommandHandler<WaitQuestionsCommand, int>
+    : ISyncCommandHandler<WaitQuestionsCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(WaitQuestionsCommand message, CancellationToken cancellation)

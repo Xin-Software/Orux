@@ -17,7 +17,7 @@ internal sealed class CaptureValueHandler(
     EvidencePolicy evidencePolicy,
     Catalog Catalog,
     LedgerBlockState ledger)
-    : ICommandHandler<CaptureValueCommand, int>
+    : ISyncCommandHandler<CaptureValueCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(CaptureValueCommand message, CancellationToken cancellation)

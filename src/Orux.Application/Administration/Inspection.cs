@@ -14,7 +14,7 @@ public static class AdministrationServices
 public sealed record ReadLedgerStatus : IQuery<LedgerStatus>;
 
 internal sealed class ReadLedgerStatusHandler(IAdministrationReader store)
-    : IQueryHandler<ReadLedgerStatus, LedgerStatus>
+    : ISyncQueryHandler<ReadLedgerStatus, LedgerStatus>
 {
     /// <inheritdoc />
     public Result<LedgerStatus> Handle(ReadLedgerStatus query, CancellationToken cancellation) =>
@@ -25,7 +25,7 @@ internal sealed class ReadLedgerStatusHandler(IAdministrationReader store)
 public sealed record CheckNativeState : IQuery<bool>;
 
 internal sealed class CheckNativeStateHandler(IAdministrationReader store)
-    : IQueryHandler<CheckNativeState, bool>
+    : ISyncQueryHandler<CheckNativeState, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(CheckNativeState query, CancellationToken cancellation) =>
@@ -36,7 +36,7 @@ internal sealed class CheckNativeStateHandler(IAdministrationReader store)
 public sealed record VerifyDatabase(string? Owner) : IQuery<bool>;
 
 internal sealed class VerifyDatabaseHandler(IAdministrationReader store)
-    : IQueryHandler<VerifyDatabase, bool>
+    : ISyncQueryHandler<VerifyDatabase, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(VerifyDatabase query, CancellationToken cancellation)
@@ -50,7 +50,7 @@ internal sealed class VerifyDatabaseHandler(IAdministrationReader store)
 public sealed record RequireIdleLedger : IQuery<bool>;
 
 internal sealed class RequireIdleLedgerHandler(IAdministrationReader store)
-    : IQueryHandler<RequireIdleLedger, bool>
+    : ISyncQueryHandler<RequireIdleLedger, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(RequireIdleLedger query, CancellationToken cancellation)
@@ -68,7 +68,7 @@ internal sealed class RequireIdleLedgerHandler(IAdministrationReader store)
 public sealed record FindTypeConsumers(string Id) : IQuery<List<string>>;
 
 internal sealed class FindTypeConsumersHandler(IAdministrationReader store)
-    : IQueryHandler<FindTypeConsumers, List<string>>
+    : ISyncQueryHandler<FindTypeConsumers, List<string>>
 {
     /// <inheritdoc />
     public Result<List<string>> Handle(FindTypeConsumers query, CancellationToken cancellation) =>

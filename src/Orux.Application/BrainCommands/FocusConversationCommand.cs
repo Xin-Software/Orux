@@ -7,7 +7,7 @@ internal sealed record FocusConversationCommand(
     : ICommand<object>;
 
 internal sealed class FocusConversationHandler(IConversationStore conversationStore)
-    : ICommandHandler<FocusConversationCommand, object>
+    : ISyncCommandHandler<FocusConversationCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(FocusConversationCommand message, CancellationToken cancellation)

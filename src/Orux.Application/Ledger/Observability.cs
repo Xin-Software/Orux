@@ -24,7 +24,7 @@ public sealed partial class LedgerExecutionRecords
                 ownerActivity,
                 phase,
                 authored,
-                title)).Value;
+                title)).Require();
 
     internal static string ActivityStatus(string type) =>
         type switch

@@ -29,7 +29,7 @@ internal sealed class AttentionRecords(
             return RecordJson.Encode(
                 queries.Get<FindSubjectsQuery, object>(new FindSubjectsQuery(
                     search.GetValue<string>(),
-                    (long?)request["offset"] ?? 0)).Value);
+                    (long?)request["offset"] ?? 0)).Require());
         if (request["consult"] is { } consult)
             return RecordJson.Encode(
                 queries.Get<ContextHistoryQuery, HistoryPage>(
@@ -38,14 +38,14 @@ internal sealed class AttentionRecords(
                         (long?)request["after"] ?? 0,
                         (bool?)request["archive"] ?? false,
                         PendingOnly: false,
-                        Current: null)).Value);
+                        Current: null)).Require());
         object? attention = commands.Send<AttendCommand, object?>(
             new AttendCommand(
                 item,
                 settings.HistoryLimit,
                 (bool?)request["retain"] ?? true,
                 (string?)request["contextId"],
-                (string?)request["objective"])).Value;
+                (string?)request["objective"])).Require();
         if (attention == null)
             return RecordJson.Encode(null);
         JsonObject view = RecordJson.Object(RecordJson.Encode(attention));

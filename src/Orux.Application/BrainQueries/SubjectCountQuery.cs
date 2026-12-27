@@ -7,7 +7,7 @@ public sealed record SubjectCountQuery()
 internal sealed class SubjectCountHandler(
     IConversationReader conversationReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<SubjectCountQuery, long>
+    : ISyncQueryHandler<SubjectCountQuery, long>
 {
     /// <inheritdoc />
     public Result<long> Handle(SubjectCountQuery message, CancellationToken cancellation)

@@ -88,7 +88,7 @@ public sealed class PromiseLedger
     /// <summary>Returns the review details.</summary>
     public object? ReviewDetails(string id) =>
         IsReview(id) ? writer.Queries.Get<PromisesQuery, object[]>(
-            new PromisesQuery(ReviewId(id), Offset: 0, Limit: 100)).Value.Single() : null;
+            new PromisesQuery(ReviewId(id), Offset: 0, Limit: 100)).Require().Single() : null;
 
     internal void EvaluatePrediction(string id, string outcome)
     {
@@ -106,7 +106,7 @@ public sealed class PromiseLedger
         JsonElement data = command.Proposal;
         if (data.TryGetProperty("target", out _))
             return writer.Commands.Send<ForecastCommand, object>(
-                new ForecastCommand(runId, null, command)).Value;
+                new ForecastCommand(runId, null, command)).Require();
         Dictionary<string, JsonElement> proposal =
             JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(data)
             ?? throw new ApiError(422, "invalid_prediction");
@@ -114,7 +114,7 @@ public sealed class PromiseLedger
         return writer.Commands.Send<RecordObligationsCommand, object[]>(
             new RecordObligationsCommand(
                 runId,
-                JsonSerializer.SerializeToElement(new[] { proposal }))).Value[0];
+                JsonSerializer.SerializeToElement(new[] { proposal }))).Require()[0];
     }
 
     internal void RecordIntention(string id, BrainPromise promise, JsonElement data, bool inserted)

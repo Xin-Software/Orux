@@ -18,7 +18,7 @@ internal sealed class PersonalChangeHandler(
     LearningChanges Changes,
     ReferenceCollection ResearchQueries,
     PersonalLearning ledger)
-    : ICommandHandler<PersonalChangeCommand, object>
+    : ISyncCommandHandler<PersonalChangeCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(PersonalChangeCommand message, CancellationToken cancellation)

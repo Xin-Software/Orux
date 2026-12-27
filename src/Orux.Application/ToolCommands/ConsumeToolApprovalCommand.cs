@@ -16,7 +16,7 @@ internal sealed class ConsumeToolApprovalHandler(
     IDispatchStore dispatchStore,
     LedgerStorage writer,
     LedgerToolOperations ledger)
-    : ICommandHandler<ConsumeToolApprovalCommand, int>
+    : ISyncCommandHandler<ConsumeToolApprovalCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ConsumeToolApprovalCommand message, CancellationToken cancellation)

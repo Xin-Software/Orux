@@ -8,7 +8,7 @@ internal sealed class PermittedTasksHandler(
     IBrainReader brainReader,
     ILedgerReader ledgerReader,
     DelegatedTasks ledger)
-    : IQueryHandler<PermittedTasksQuery, object>
+    : ISyncQueryHandler<PermittedTasksQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(PermittedTasksQuery message, CancellationToken cancellation)

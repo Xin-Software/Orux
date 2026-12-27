@@ -10,7 +10,7 @@ internal sealed record SaveDraftCommand(
     : ICommand<WorkflowDraft>;
 
 internal sealed class SaveDraftHandler(IWorkflowStore workflowStore)
-    : ICommandHandler<SaveDraftCommand, WorkflowDraft>
+    : ISyncCommandHandler<SaveDraftCommand, WorkflowDraft>
 {
     /// <inheritdoc />
     public Result<WorkflowDraft> Handle(SaveDraftCommand message, CancellationToken cancellation)

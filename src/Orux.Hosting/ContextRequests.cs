@@ -21,7 +21,7 @@ internal sealed class ContextRequests(
                     new RelationshipHistoryQuery(
                         Fields.Key(BrainFields.Required(data, "newer", 128)),
                         Fields.Key(BrainFields.Required(data, "older", 128)),
-                        Fields.Number(data, "before", long.MaxValue))).Value;
+                        Fields.Number(data, "before", long.MaxValue))).Require();
             case "brain/associate":
                 Fields.Object(data, "newer", "older", "kind", "active");
                 if (!data.TryGetProperty("active", out JsonElement active)
@@ -32,18 +32,18 @@ internal sealed class ContextRequests(
                         Fields.Key(BrainFields.Required(data, "newer", 128)),
                         Fields.Key(BrainFields.Required(data, "older", 128)),
                         BrainFields.Required(data, "kind", 32),
-                        active.GetBoolean())).Value;
+                        active.GetBoolean())).Require();
             case "brain/contexts":
                 Fields.Object(data, "offset", "limit");
                 return queries.Get<WorkingContextsQuery, List<Focus>>(new WorkingContextsQuery(
                     Fields.Number(data, "offset", 0),
-                    Fields.Number(data, "limit", 64))).Value;
+                    Fields.Number(data, "limit", 64))).Require();
             case "brain/limits":
                 Fields.Object(data, "contexts", "detailBytes");
                 return commands.Send<LimitAttentionCommand, AttentionLimit>(
                     new LimitAttentionCommand(
                         Fields.Number(data, "contexts", -1),
-                        Fields.Number(data, "detailBytes", -1))).Value;
+                        Fields.Number(data, "detailBytes", -1))).Require();
             case "brain/focus":
                 Fields.Object(data, "conversationId", "contextId", "objective");
                 return focus.FocusConversation(
@@ -58,7 +58,7 @@ internal sealed class ContextRequests(
                         Fields.Number(data, "after", 0),
                         IncludeArchive(data),
                         PendingOnly: false,
-                        Current: null)).Value;
+                        Current: null)).Require();
             case "brain/replace":
                 return ReplaceContext(data);
             case "brain/compact":
@@ -66,7 +66,7 @@ internal sealed class ContextRequests(
                 return commands.Send<CompactFocusCommand, List<Focus>>(
                     new CompactFocusCommand(
                         Fields.Key(BrainFields.Required(data, "contextId", 128)),
-                        Fields.Number(data, "expectedRevision", -1))).Value;
+                        Fields.Number(data, "expectedRevision", -1))).Require();
             default:
                 return coordination.Coordination(method, data);
         }
@@ -93,6 +93,6 @@ internal sealed class ContextRequests(
                 Fields.Number(data, "expectedRevision", -1),
                 BrainFields.Required(data, "level", 16),
                 Fields.Text(data, "summary", 4096) ?? throw new ApiError(422, "invalid_summary"),
-                events.EnumerateArray().Select(e => e.GetString()!).ToArray()))).Value;
+                events.EnumerateArray().Select(e => e.GetString()!).ToArray()))).Require();
     }
 }

@@ -9,7 +9,7 @@ internal sealed class ResolvedVisitHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader,
     LedgerBlockState ledger)
-    : IQueryHandler<ResolvedVisitQuery, string?>
+    : ISyncQueryHandler<ResolvedVisitQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(ResolvedVisitQuery message, CancellationToken cancellation)

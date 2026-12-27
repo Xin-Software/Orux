@@ -17,7 +17,7 @@ internal sealed class CommitLearningHandler(
     ActivationReader activationReader,
     ConversationAttention Attention,
     LearningChanges ledger)
-    : ICommandHandler<CommitLearningCommand, StoredDocument[]>
+    : ISyncCommandHandler<CommitLearningCommand, StoredDocument[]>
 {
     /// <inheritdoc />
     public Result<StoredDocument[]> Handle(

@@ -14,7 +14,7 @@ internal sealed class ApproveReferenceHandler(
     ReferencesReader referencesReader,
     IDocumentStore documentStore,
     ReferenceCollection ledger)
-    : ICommandHandler<ApproveReferenceCommand, object>
+    : ISyncCommandHandler<ApproveReferenceCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ApproveReferenceCommand message, CancellationToken cancellation)

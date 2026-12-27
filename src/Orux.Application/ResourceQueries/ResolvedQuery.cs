@@ -7,7 +7,7 @@ internal sealed class ResolvedHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader,
     LedgerToolOperations ledger)
-    : IQueryHandler<ResolvedQuery, List<object>>
+    : ISyncQueryHandler<ResolvedQuery, List<object>>
 {
     /// <inheritdoc />
     public Result<List<object>> Handle(ResolvedQuery message, CancellationToken cancellation)

@@ -10,7 +10,7 @@ internal sealed class AssignedContractsHandler(
     ILedgerReader ledgerReader,
     Catalog Catalog,
     LedgerToolOperations ledger)
-    : IQueryHandler<AssignedContractsQuery, object>
+    : ISyncQueryHandler<AssignedContractsQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(AssignedContractsQuery message, CancellationToken cancellation)

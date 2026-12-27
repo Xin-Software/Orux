@@ -10,7 +10,7 @@ internal sealed class HasObservationHandler(
     IPromiseReader promiseReader,
     ILedgerReader ledgerReader,
     ExperimentReviews Experiments)
-    : IQueryHandler<HasObservationQuery, bool>
+    : ISyncQueryHandler<HasObservationQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HasObservationQuery message, CancellationToken cancellation)

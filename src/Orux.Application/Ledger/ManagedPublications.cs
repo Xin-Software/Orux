@@ -7,7 +7,7 @@ internal sealed partial class LedgerWorkflowDefinitions
 {
     public void DiscardUnpublished() =>
         _ = writer.Commands.Send<DiscardUnpublishedCommand, int>(
-            new DiscardUnpublishedCommand()).Value;
+            new DiscardUnpublishedCommand()).Require();
 
     public WorkflowDraft Publish(
         DefinitionFile file,
@@ -20,7 +20,7 @@ internal sealed partial class LedgerWorkflowDefinitions
         lock (writer.Sync)
         {
             _ = writer.Commands.Send<StageWorkflowPublicationCommand, int>(
-            new StageWorkflowPublicationCommand(file, draft, publication)).Value;
+            new StageWorkflowPublicationCommand(file, draft, publication)).Require();
             try
             {
                 replace();
@@ -28,12 +28,12 @@ internal sealed partial class LedgerWorkflowDefinitions
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 _ = writer.Commands.Send<DiscardStagedPublicationCommand, int>(
-            new DiscardStagedPublicationCommand(file)).Value;
+            new DiscardStagedPublicationCommand(file)).Require();
                 throw;
             }
             // Replacement succeeded. The staged journal can finish the audit on restart.
             return writer.Commands.Send<FinishWorkflowPublicationCommand, WorkflowDraft>(
-            new FinishWorkflowPublicationCommand(file)).Value;
+            new FinishWorkflowPublicationCommand(file)).Require();
         }
     }
 
@@ -82,7 +82,7 @@ internal sealed class PublicationPolicy(
         if (publication.BrainRun is not { } run)
             return;
         if (writer.Queries.Get<ProcedureGrantQuery, string>(
-            new ProcedureGrantQuery(run, id, create)).Value != publication.Author)
+            new ProcedureGrantQuery(run, id, create)).Require() != publication.Author)
             throw new ApiError(403, "forbidden");
         Procedures.StageProcedure(run, publication.Author, file);
     }

@@ -8,7 +8,7 @@ internal sealed class BrainStatusHandler(
     IBrainReader brainReader,
     ILedgerReader ledgerReader,
     BrainProfiles Profiles)
-    : IQueryHandler<BrainStatusQuery, object>
+    : ISyncQueryHandler<BrainStatusQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(BrainStatusQuery message, CancellationToken cancellation)

@@ -12,7 +12,7 @@ internal sealed partial class DocumentRequests
                 new FindNotesQuery(grant is { } id ? new GrantCaller(id) : null, new(
                     Fields.Text(p, "query", 256) ?? "",
                     Fields.Text(p, "runId", 64),
-                    Fields.Number(p, "offset", 0)))).Value,
+                    Fields.Number(p, "offset", 0)))).Require(),
             "memory/forget" => documents.ForgetMemory(
                 Protocol.Owner,
                 Protocol.Id(p, "runId"),

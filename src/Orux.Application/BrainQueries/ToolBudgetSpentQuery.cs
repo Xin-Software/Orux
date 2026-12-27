@@ -9,7 +9,7 @@ internal sealed class ToolBudgetSpentHandler(
     ILedgerReader ledgerReader,
     WorkflowCalls Calls,
     ExecutionLimits Limits)
-    : IQueryHandler<ToolBudgetSpentQuery, bool>
+    : ISyncQueryHandler<ToolBudgetSpentQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(ToolBudgetSpentQuery message, CancellationToken cancellation)

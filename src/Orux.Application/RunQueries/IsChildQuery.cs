@@ -6,7 +6,7 @@ internal sealed record IsChildQuery(string Run)
 internal sealed class IsChildHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<IsChildQuery, bool>
+    : ISyncQueryHandler<IsChildQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(IsChildQuery message, CancellationToken cancellation)

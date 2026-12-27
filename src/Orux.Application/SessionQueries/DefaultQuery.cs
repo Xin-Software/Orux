@@ -6,7 +6,7 @@ internal sealed record DefaultQuery(string Owner)
 internal sealed class DefaultHandler(
     ISessionStateReader sessionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<DefaultQuery, string?>
+    : ISyncQueryHandler<DefaultQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(DefaultQuery message, CancellationToken cancellation)

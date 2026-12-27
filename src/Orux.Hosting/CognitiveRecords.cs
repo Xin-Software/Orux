@@ -32,7 +32,7 @@ internal sealed class CognitiveRecords(
         {
             if (method == "research")
                 return RecordJson.Encode(commands.Send<ResearchCommand, object>(
-                    new ResearchCommand(run, item, input)).Value);
+                    new ResearchCommand(run, item, input)).Require());
             if (method is "remember" or "encode" or "define")
                 return RecordJson.Encode(documents.PersonalChange(item, run, method, input));
             JsonObject request = RecordJson.Object(input);

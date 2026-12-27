@@ -8,7 +8,7 @@ internal sealed record RecordDefinitionCommand(
 internal sealed class RecordDefinitionHandler(
     IWorkflowStore workflowStore,
     LedgerWorkflowDefinitions ledger)
-    : ICommandHandler<RecordDefinitionCommand, int>
+    : ISyncCommandHandler<RecordDefinitionCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RecordDefinitionCommand message, CancellationToken cancellation)

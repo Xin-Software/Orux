@@ -7,7 +7,7 @@ public sealed record NextEmbeddingQuery(string Owner, string Model)
 internal sealed class NextEmbeddingHandler(
     IDocumentReader documentReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<NextEmbeddingQuery, EmbeddingJob?>
+    : ISyncQueryHandler<NextEmbeddingQuery, EmbeddingJob?>
 {
     /// <inheritdoc />
     public Result<EmbeddingJob?> Handle(NextEmbeddingQuery message, CancellationToken cancellation)

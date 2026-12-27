@@ -4,7 +4,7 @@ internal sealed record LocalIntentCommand(string Run, string Call)
     : ICommand<int>;
 
 internal sealed class LocalIntentHandler(LedgerToolOperations ledger)
-    : ICommandHandler<LocalIntentCommand, int>
+    : ISyncCommandHandler<LocalIntentCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(LocalIntentCommand message, CancellationToken cancellation)

@@ -6,7 +6,7 @@ internal sealed record WorkspaceQuery(string Run)
 internal sealed class WorkspaceHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<WorkspaceQuery, string>
+    : ISyncQueryHandler<WorkspaceQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(WorkspaceQuery message, CancellationToken cancellation)

@@ -3,7 +3,7 @@ namespace Orux.Application.ConversationQueries;
 internal sealed record HistoryQuery(string Owner, string Workflow, int Limit) : IQuery<object>;
 
 internal sealed class HistoryHandler(
-    LedgerExecutionRecords ledger) : IQueryHandler<HistoryQuery, object>
+    LedgerExecutionRecords ledger) : ISyncQueryHandler<HistoryQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(HistoryQuery request, CancellationToken cancellation) =>

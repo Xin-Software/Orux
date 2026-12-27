@@ -5,7 +5,7 @@ namespace Orux.Application.SessionCommands;
 internal sealed record SelectEnvironmentCommand(string Run) : ICommand<EnvironmentAccess>;
 
 internal sealed class SelectEnvironmentHandler(LedgerToolOperations tools)
-    : ICommandHandler<SelectEnvironmentCommand, EnvironmentAccess>
+    : ISyncCommandHandler<SelectEnvironmentCommand, EnvironmentAccess>
 {
     /// <inheritdoc />
     public Result<EnvironmentAccess> Handle(

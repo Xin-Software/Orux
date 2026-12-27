@@ -9,7 +9,7 @@ public sealed record OutstandingObligationsQuery(
 internal sealed class OutstandingObligationsHandler(
     IPromiseReader promiseReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<OutstandingObligationsQuery, object>
+    : ISyncQueryHandler<OutstandingObligationsQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(

@@ -7,7 +7,7 @@ internal sealed class CancellationOutcomeHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader,
     EventIngressStore ledger)
-    : IQueryHandler<CancellationOutcomeQuery, string>
+    : ISyncQueryHandler<CancellationOutcomeQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(CancellationOutcomeQuery message, CancellationToken cancellation)

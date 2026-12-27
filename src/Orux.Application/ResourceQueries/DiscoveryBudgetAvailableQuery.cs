@@ -4,7 +4,7 @@ internal sealed record DiscoveryBudgetAvailableQuery(int Limit)
     : IQuery<bool>;
 
 internal sealed class DiscoveryBudgetAvailableHandler(
-    DiscoveryBudgetAvailableReader reader) : IQueryHandler<DiscoveryBudgetAvailableQuery, bool>
+    DiscoveryBudgetAvailableReader reader) : ISyncQueryHandler<DiscoveryBudgetAvailableQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(

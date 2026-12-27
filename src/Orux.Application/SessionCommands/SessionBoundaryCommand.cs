@@ -10,7 +10,7 @@ internal sealed class SessionBoundaryHandler(
     IContextStore contextStore,
     IExecutionStore executionStore,
     LedgerSessions ledger)
-    : ICommandHandler<SessionBoundaryCommand, string?>
+    : ISyncCommandHandler<SessionBoundaryCommand, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(SessionBoundaryCommand message, CancellationToken cancellation)

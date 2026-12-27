@@ -10,7 +10,7 @@ internal sealed class BudgetHandler(
     ILedgerReader ledgerReader,
     TimeProvider clock,
     LedgerAccounting ledger)
-    : IQueryHandler<BudgetQuery, object>
+    : ISyncQueryHandler<BudgetQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(BudgetQuery message, CancellationToken cancellation)

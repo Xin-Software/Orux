@@ -15,7 +15,7 @@ internal sealed class ObserveHandler(
     LedgerToolOperations tools,
     WorkflowCalls calls,
     ExecutionLifecycle ledger)
-    : ICommandHandler<ObserveCommand, int>
+    : ISyncCommandHandler<ObserveCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ObserveCommand message, CancellationToken cancellation)

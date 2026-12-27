@@ -17,9 +17,9 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
         (BrainReceipt item, _, bool external) = queries.Get<
             ActivationQuery,
             (BrainReceipt Item, BrainSettings Settings, bool External)>(
-                new ActivationQuery(context.ExecutionRunId())).Value;
+                new ActivationQuery(context.ExecutionRunId())).Require();
         string kind = external ? "integration" : queries.Get<StimulusKindQuery, string>(
-            new StimulusKindQuery(item)).Value;
+            new StimulusKindQuery(item)).Require();
         try
         {
             return (await Check(queries, item, input, kind), "valid");
@@ -37,7 +37,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
                         kind == "prediction" ?
                             context.GetRequiredService<PromiseLedger>().ReviewDetails(
                         queries.Get<ExperimentReferenceQuery, string?>(
-                            new ExperimentReferenceQuery(item)).Value ?? item.EventId) : null,
+                            new ExperimentReferenceQuery(item)).Require() ?? item.EventId) : null,
                 });
             return (request, "invalid");
         }
@@ -54,7 +54,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
         {
             (string decision, string status) = await DecisionContracts.Judgement(
                 value,
-                queries.Get<HasObservationQuery, bool>(new HasObservationQuery(item)).Value);
+                queries.Get<HasObservationQuery, bool>(new HasObservationQuery(item)).Require());
             if (status != "valid" || JsonSerializer.Deserialize<JsonElement>(decision)
                 .TryGetProperty("reflect", out _))
                 throw new ApiError(422, "invalid_prediction_output");
@@ -63,7 +63,7 @@ public sealed class ValidateSettlement : ModuleActivity<string, string>
         if (kind == "consolidation")
         {
             _ = queries.Get<CheckCandidateQuery, string>(
-                new CheckCandidateQuery(item.EventId, value)).Value;
+                new CheckCandidateQuery(item.EventId, value)).Require();
             return value;
         }
         BrainDisposition result = BrainDisposition.Read(value);

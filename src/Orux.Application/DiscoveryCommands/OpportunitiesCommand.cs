@@ -11,7 +11,7 @@ internal sealed class OpportunitiesHandler(
     EffortHistory Effort,
     IDiscoveryStore discoveryStore,
     DiscoveryCycle ledger)
-    : ICommandHandler<OpportunitiesCommand, object?>
+    : ISyncCommandHandler<OpportunitiesCommand, object?>
 {
     /// <inheritdoc />
     public Result<object?> Handle(OpportunitiesCommand message, CancellationToken cancellation)

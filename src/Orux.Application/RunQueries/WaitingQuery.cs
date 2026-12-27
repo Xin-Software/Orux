@@ -6,7 +6,7 @@ internal sealed record WaitingQuery(string Parent, string Visit)
 internal sealed class WaitingHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<WaitingQuery, bool>
+    : ISyncQueryHandler<WaitingQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(WaitingQuery message, CancellationToken cancellation)

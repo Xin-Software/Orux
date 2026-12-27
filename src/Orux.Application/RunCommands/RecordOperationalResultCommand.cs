@@ -15,7 +15,7 @@ internal sealed class RecordOperationalResultHandler(
     Catalog Catalog,
     IExecutionStore executionStore,
     LedgerStorage writer)
-    : ICommandHandler<RecordOperationalResultCommand, int>
+    : ISyncCommandHandler<RecordOperationalResultCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(

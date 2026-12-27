@@ -10,7 +10,7 @@ internal sealed class ActivateBrainHandler(
     IBrainStore brainStore,
     BrainProfiles Profiles,
     BrainConfiguration ledger)
-    : ICommandHandler<ActivateBrainCommand, int>
+    : ISyncCommandHandler<ActivateBrainCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ActivateBrainCommand message, CancellationToken cancellation)

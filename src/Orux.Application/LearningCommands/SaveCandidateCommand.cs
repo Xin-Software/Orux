@@ -6,7 +6,7 @@ internal sealed record SaveCandidateCommand(string Id, string Reply)
 internal sealed class SaveCandidateHandler(
     IBrainStore brainStore,
     BeliefRevision ledger)
-    : ICommandHandler<SaveCandidateCommand, bool>
+    : ISyncCommandHandler<SaveCandidateCommand, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(SaveCandidateCommand message, CancellationToken cancellation)

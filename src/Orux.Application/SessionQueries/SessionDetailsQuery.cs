@@ -6,7 +6,7 @@ internal sealed record SessionDetailsQuery(string Owner, string Id)
 internal sealed class SessionDetailsHandler(
     ILedgerReader ledgerReader,
     LedgerSessions ledger)
-    : IQueryHandler<SessionDetailsQuery, RunSession>
+    : ISyncQueryHandler<SessionDetailsQuery, RunSession>
 {
     /// <inheritdoc />
     public Result<RunSession> Handle(SessionDetailsQuery message, CancellationToken cancellation)

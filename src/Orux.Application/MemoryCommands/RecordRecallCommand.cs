@@ -12,7 +12,7 @@ internal sealed record RecordRecallCommand(
 internal sealed class RecordRecallHandler(
     IBrainStore brainStore,
     IUsageStore usageStore)
-    : ICommandHandler<RecordRecallCommand, bool>
+    : ISyncCommandHandler<RecordRecallCommand, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(RecordRecallCommand message, CancellationToken cancellation)

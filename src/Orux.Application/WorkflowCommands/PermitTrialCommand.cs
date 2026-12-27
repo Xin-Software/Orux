@@ -14,7 +14,7 @@ internal sealed class PermitTrialHandler(
     Catalog Catalog,
     ProcedureGrantReader procedureGrantReader,
     IWorkflowStore workflowStore)
-    : ICommandHandler<PermitTrialCommand, int>
+    : ISyncCommandHandler<PermitTrialCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(PermitTrialCommand message, CancellationToken cancellation)

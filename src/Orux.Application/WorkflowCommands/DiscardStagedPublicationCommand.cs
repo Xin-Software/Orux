@@ -6,7 +6,7 @@ internal sealed record DiscardStagedPublicationCommand(
 
 internal sealed class DiscardStagedPublicationHandler(
     LedgerWorkflowDefinitions ledger)
-    : ICommandHandler<DiscardStagedPublicationCommand, int>
+    : ISyncCommandHandler<DiscardStagedPublicationCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(

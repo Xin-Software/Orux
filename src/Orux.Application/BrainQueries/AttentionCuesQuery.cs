@@ -11,7 +11,7 @@ internal sealed class AttentionCuesHandler(
     IConversationReader conversationReader,
     ILedgerReader ledgerReader,
     ConversationAttention ledger)
-    : IQueryHandler<AttentionCuesQuery, object>
+    : ISyncQueryHandler<AttentionCuesQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(AttentionCuesQuery message, CancellationToken cancellation)

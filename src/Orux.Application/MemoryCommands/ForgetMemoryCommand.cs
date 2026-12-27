@@ -9,7 +9,7 @@ internal sealed record ForgetMemoryCommand(
     : ICommand<MemoryRevision>;
 
 internal sealed class ForgetMemoryHandler(IMemoryStore ledger)
-    : ICommandHandler<ForgetMemoryCommand, MemoryRevision>
+    : ISyncCommandHandler<ForgetMemoryCommand, MemoryRevision>
 {
     /// <inheritdoc />
     public Result<MemoryRevision> Handle(

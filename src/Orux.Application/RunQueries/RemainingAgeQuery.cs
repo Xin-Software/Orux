@@ -9,7 +9,7 @@ internal sealed class RemainingAgeHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader,
     ExecutionLimits limits)
-    : IQueryHandler<RemainingAgeQuery, TimeSpan>
+    : ISyncQueryHandler<RemainingAgeQuery, TimeSpan>
 {
     /// <inheritdoc />
     public Result<TimeSpan> Handle(RemainingAgeQuery message, CancellationToken cancellation)

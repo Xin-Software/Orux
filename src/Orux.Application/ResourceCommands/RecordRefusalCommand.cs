@@ -15,7 +15,7 @@ internal sealed class RecordRefusalHandler(
     IExecutionStore executionStore,
     LedgerStorage writer,
     Catalog catalog)
-    : ICommandHandler<RecordRefusalCommand, int>
+    : ISyncCommandHandler<RecordRefusalCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RecordRefusalCommand message, CancellationToken cancellation)

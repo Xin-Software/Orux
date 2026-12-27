@@ -6,7 +6,7 @@ internal sealed record FilesQuery()
 internal sealed class FilesHandler(
     IWorkflowReader workflowReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<FilesQuery, List<WorkflowFileReference>>
+    : ISyncQueryHandler<FilesQuery, List<WorkflowFileReference>>
 {
     /// <inheritdoc />
     public Result<List<WorkflowFileReference>> Handle(

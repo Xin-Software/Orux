@@ -8,7 +8,7 @@ internal sealed record AvailableSessionCommand(BrainRevision Current)
 internal sealed class AvailableSessionHandler(
     IDiscoveryStore discoveryStore,
     DiscoveryCycle ledger)
-    : ICommandHandler<AvailableSessionCommand, BrainRevision>
+    : ISyncCommandHandler<AvailableSessionCommand, BrainRevision>
 {
     /// <inheritdoc />
     public Result<BrainRevision> Handle(

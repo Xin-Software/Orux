@@ -13,7 +13,7 @@ internal sealed class ProcedureChanges(
     WorkflowLibrary library)
 {
     internal object Available(BrainReceipt item) => queries.Get<AvailableProceduresQuery, object>(
-        new AvailableProceduresQuery(item.RunId!)).Value;
+        new AvailableProceduresQuery(item.RunId!)).Require();
 
     internal async Task Revise(
         BrainReceipt item,
@@ -25,12 +25,12 @@ internal sealed class ProcedureChanges(
             throw new ApiError(422, "invalid_procedure");
         string proposal = decision + request.GetRawText();
         if (queries.Get<PublishedProcedureQuery, bool>(
-            new PublishedProcedureQuery(item.RunId!, proposal)).Value)
+            new PublishedProcedureQuery(item.RunId!, proposal)).Require())
             return;
         string grant = queries.Get<ProcedureGrantQuery, string>(
-            new ProcedureGrantQuery(item.RunId!, id, Create: false)).Value;
+            new ProcedureGrantQuery(item.RunId!, id, Create: false)).Require();
         _ = commands.Send<PrepareProcedureCommand, bool>(
-            new PrepareProcedureCommand(item.RunId!, id, grant, proposal, decision)).Value;
+            new PrepareProcedureCommand(item.RunId!, id, grant, proposal, decision)).Require();
         await library.Manage("revise", request, Protocol.Owner, grant, item.RunId);
     }
 
@@ -73,14 +73,14 @@ internal sealed class ProcedureChanges(
     private string PrepareDecision(string run, string input, Proposal proposal)
     {
         string grant = queries.Get<ProcedureGrantQuery, string>(
-            new ProcedureGrantQuery(run, proposal.Id, proposal.Create)).Value;
+            new ProcedureGrantQuery(run, proposal.Id, proposal.Create)).Require();
         _ = commands.Send<PrepareProcedureCommand, bool>(
             new PrepareProcedureCommand(
                 run,
                 proposal.Id,
                 grant,
                 input,
-                proposal.Settlement())).Value;
+                proposal.Settlement())).Require();
         return grant;
     }
 
@@ -95,7 +95,7 @@ internal sealed class ProcedureChanges(
             grant,
             run);
         _ = commands.Send<PermitTrialCommand, int>(
-            new PermitTrialCommand(run, target, grant, proposal.Create)).Value;
+            new PermitTrialCommand(run, target, grant, proposal.Create)).Require();
         return proposal.Tests.Select(
             (test, index) => new WorkflowCall(
                 $"test-{index}",
@@ -110,7 +110,7 @@ internal sealed class ProcedureChanges(
     {
         Proposal proposal = Proposal.Read(input);
         if (queries.Get<PublishedProcedureQuery, bool>(
-            new PublishedProcedureQuery(run, input)).Value)
+            new PublishedProcedureQuery(run, input)).Require())
             return proposal.Decision.ToJsonString();
         IReadOnlyList<Invocation> trials = consume();
         if (trials.Count != proposal.Tests.Count)

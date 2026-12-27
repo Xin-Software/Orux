@@ -16,7 +16,7 @@ internal sealed class EndLocalCallHandler(
     Catalog Catalog,
     IDispatchStore dispatchStore,
     LedgerStorage writer)
-    : ICommandHandler<EndLocalCallCommand, int>
+    : ISyncCommandHandler<EndLocalCallCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(EndLocalCallCommand message, CancellationToken cancellation)

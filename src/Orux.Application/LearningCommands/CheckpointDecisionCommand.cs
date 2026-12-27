@@ -7,7 +7,7 @@ public sealed record CheckpointDecisionCommand(
     : ICommand<bool>;
 
 internal sealed class CheckpointDecisionHandler(DecisionJournal ledger)
-    : ICommandHandler<CheckpointDecisionCommand, bool>
+    : ISyncCommandHandler<CheckpointDecisionCommand, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(CheckpointDecisionCommand message, CancellationToken cancellation)

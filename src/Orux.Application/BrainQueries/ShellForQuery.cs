@@ -9,7 +9,7 @@ internal sealed class ShellForHandler(
     ILedgerReader ledgerReader,
     BrainProfiles Profiles,
     Catalog Catalog)
-    : IQueryHandler<ShellForQuery, IRegisteredTool?>
+    : ISyncQueryHandler<ShellForQuery, IRegisteredTool?>
 {
     /// <inheritdoc />
     public Result<IRegisteredTool?> Handle(ShellForQuery message, CancellationToken cancellation)

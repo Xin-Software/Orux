@@ -6,7 +6,7 @@ namespace Orux.Application.WorkflowQueries;
 public sealed record ComparePublicationQuery(JsonElement Data) : IQuery<object>;
 
 internal sealed class ComparePublicationHandler(
-    PublicationPolicy ledger) : IQueryHandler<ComparePublicationQuery, object>
+    PublicationPolicy ledger) : ISyncQueryHandler<ComparePublicationQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ComparePublicationQuery request, CancellationToken cancellation) =>

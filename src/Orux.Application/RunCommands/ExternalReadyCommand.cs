@@ -7,7 +7,7 @@ internal sealed class ExternalReadyHandler(
     IDispatchStore dispatchStore,
     IExecutionStore executionStore,
     EventIngressStore ledger)
-    : ICommandHandler<ExternalReadyCommand, int>
+    : ISyncCommandHandler<ExternalReadyCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ExternalReadyCommand message, CancellationToken cancellation)

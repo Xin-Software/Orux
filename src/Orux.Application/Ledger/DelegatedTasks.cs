@@ -135,7 +135,7 @@ internal sealed class DelegatedTasks(
         catch (Exception error) when (error is ApiError or InvalidOperationException)
         {
             _ = writer.Commands.Send<AttemptTaskCommand, int>(
-            new AttemptTaskCommand(call, run, key)).Value;
+            new AttemptTaskCommand(call, run, key)).Require();
             throw;
         }
     }

@@ -8,7 +8,7 @@ internal sealed record ExecutionsQuery(
     string? Status = null) : IQuery<RecordPage<ExecutionRecord>>;
 
 internal sealed class ExecutionsHandler(
-    LedgerExecutionRecords ledger) : IQueryHandler<ExecutionsQuery, RecordPage<ExecutionRecord>>
+    LedgerExecutionRecords ledger) : ISyncQueryHandler<ExecutionsQuery, RecordPage<ExecutionRecord>>
 {
     /// <inheritdoc />
     public Result<RecordPage<ExecutionRecord>> Handle(

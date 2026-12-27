@@ -10,7 +10,7 @@ public sealed record AuthenticateGrantQuery(string Bearer)
 internal sealed class AuthenticateGrantHandler(
     IGrantReader grantReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<AuthenticateGrantQuery, string?>
+    : ISyncQueryHandler<AuthenticateGrantQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(AuthenticateGrantQuery message, CancellationToken cancellation)

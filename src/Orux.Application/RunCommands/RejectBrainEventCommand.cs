@@ -11,7 +11,7 @@ internal sealed record RejectBrainEventCommand(
 internal sealed class RejectBrainEventHandler(
     IBrainStore brainStore,
     Settlement ledger)
-    : ICommandHandler<RejectBrainEventCommand, int>
+    : ISyncCommandHandler<RejectBrainEventCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RejectBrainEventCommand message, CancellationToken cancellation)

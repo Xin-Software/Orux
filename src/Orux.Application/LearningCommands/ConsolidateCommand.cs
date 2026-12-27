@@ -17,7 +17,7 @@ internal sealed class ConsolidateHandler(
     LedgerStorage writer,
     LedgerRunLifecycle Runs,
     BeliefRevision ledger)
-    : ICommandHandler<ConsolidateCommand, object>
+    : ISyncCommandHandler<ConsolidateCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ConsolidateCommand message, CancellationToken cancellation)

@@ -11,7 +11,7 @@ internal sealed class PendingDiscoveriesHandler(
     ActivationReader activationReader,
     IDocumentReader documentReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<PendingDiscoveriesQuery, object>
+    : ISyncQueryHandler<PendingDiscoveriesQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(PendingDiscoveriesQuery message, CancellationToken cancellation)

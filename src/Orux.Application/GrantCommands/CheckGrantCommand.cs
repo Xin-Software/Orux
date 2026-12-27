@@ -10,7 +10,7 @@ public sealed record CheckGrantCommand(
 internal sealed class CheckGrantHandler(
     LedgerStorage writer,
     GrantAuthority ledger)
-    : ICommandHandler<CheckGrantCommand, Unit>
+    : ISyncCommandHandler<CheckGrantCommand, Unit>
 {
     /// <inheritdoc />
     public Result<Unit> Handle(CheckGrantCommand message, CancellationToken cancellation)

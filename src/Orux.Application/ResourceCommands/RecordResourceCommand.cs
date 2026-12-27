@@ -11,7 +11,7 @@ internal sealed class RecordResourceHandler(
     IExecutionStore executionStore,
     ISessionStateStore sessionStore,
     LedgerToolOperations ledger)
-    : ICommandHandler<RecordResourceCommand, int>
+    : ISyncCommandHandler<RecordResourceCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RecordResourceCommand message, CancellationToken cancellation)

@@ -14,7 +14,7 @@ internal sealed class RelationshipHistoryHandler(
     IConversationReader conversationReader,
     ILedgerReader ledgerReader,
     MemoryRecallIndex ledger)
-    : IQueryHandler<RelationshipHistoryQuery, object>
+    : ISyncQueryHandler<RelationshipHistoryQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(RelationshipHistoryQuery message, CancellationToken cancellation)

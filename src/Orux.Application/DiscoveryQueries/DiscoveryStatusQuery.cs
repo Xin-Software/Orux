@@ -10,7 +10,7 @@ internal sealed class DiscoveryStatusHandler(
     ILedgerReader ledgerReader,
     BudgetPolicy Budget,
     DiscoveryCycle ledger)
-    : IQueryHandler<DiscoveryStatusQuery, object>
+    : ISyncQueryHandler<DiscoveryStatusQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(DiscoveryStatusQuery message, CancellationToken cancellation)

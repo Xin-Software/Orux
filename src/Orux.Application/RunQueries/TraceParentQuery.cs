@@ -8,7 +8,7 @@ internal sealed record TraceParentQuery(string Run)
 internal sealed class TraceParentHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<TraceParentQuery, InvocationOrigin>
+    : ISyncQueryHandler<TraceParentQuery, InvocationOrigin>
 {
     /// <inheritdoc />
     public Result<InvocationOrigin> Handle(TraceParentQuery message, CancellationToken cancellation)

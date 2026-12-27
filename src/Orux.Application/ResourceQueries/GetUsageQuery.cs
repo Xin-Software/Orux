@@ -12,7 +12,7 @@ internal sealed class GetUsageHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader,
     IUsageReader ledger)
-    : IQueryHandler<GetUsageQuery, Usage>
+    : ISyncQueryHandler<GetUsageQuery, Usage>
 {
     /// <inheritdoc />
     public Result<Usage> Handle(GetUsageQuery message, CancellationToken cancellation)

@@ -31,9 +31,9 @@ internal sealed class RecordTools(
             "compact" or "retire" =>
                 RecordJson.Encode(focus.ManageFocus(item, request, method == "retire")),
             "compare" => RecordJson.Encode(queries.Get<RelatedExperiencesQuery, object?>(
-                new RelatedExperiencesQuery(item, request)).Value),
+                new RelatedExperiencesQuery(item, request)).Require()),
             "forecast" => DecisionContracts.Evidence(
-                queries.Get<ActivationViewQuery, string>(new ActivationViewQuery(item)).Value,
+                queries.Get<ActivationViewQuery, string>(new ActivationViewQuery(item)).Require(),
                 true),
             "predict" => RecordJson.Encode(
                 commitments.Predict(
@@ -50,12 +50,12 @@ internal sealed class RecordTools(
         {
             "interest" => RecordJson.Encode(discovery.RequestInterest(item, request)),
             "reviewLink" => RecordJson.Encode(commands.Send<RelateCommand, object>(
-                new RelateCommand(item, request, Assessed: true)).Value),
+                new RelateCommand(item, request, Assessed: true)).Require()),
             "relate" => RecordJson.Encode(commands.Send<RelateCommand, object>(
-                new RelateCommand(item, request, Assessed: false)).Value),
+                new RelateCommand(item, request, Assessed: false)).Require()),
             "signal" => RecordJson.Encode(discovery.Signal(item, request)),
             "explore" => RecordJson.Encode(commands.Send<ExploreCommand, object>(
-                new ExploreCommand(run, item, request)).Value),
+                new ExploreCommand(run, item, request)).Require()),
             _ => throw new ApiError(422, "invalid_record_method"),
         };
 }

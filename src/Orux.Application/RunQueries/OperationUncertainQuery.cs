@@ -9,7 +9,7 @@ internal sealed class OperationUncertainHandler(
     IUsageReader usageReader,
     ILedgerReader ledgerReader,
     ExecutionRecovery ledger)
-    : IQueryHandler<OperationUncertainQuery, bool>
+    : ISyncQueryHandler<OperationUncertainQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(OperationUncertainQuery message, CancellationToken cancellation)

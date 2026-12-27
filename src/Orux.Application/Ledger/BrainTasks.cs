@@ -39,7 +39,7 @@ internal sealed partial class WorkflowCalls
                     request.Key,
                     [request],
                     true,
-                    permit)).Value.Single();
+                    permit)).Require().Single();
         return JsonSerializer.Deserialize<JsonElement>(AdmissionReceipt(receipt).Output!);
     }
 }

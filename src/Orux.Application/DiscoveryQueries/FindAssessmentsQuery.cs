@@ -7,7 +7,7 @@ public sealed record FindAssessmentsQuery(string Query)
 internal sealed class FindAssessmentsHandler(
     ILedgerReader ledgerReader,
     DiscoveryCycle ledger)
-    : IQueryHandler<FindAssessmentsQuery, object>
+    : ISyncQueryHandler<FindAssessmentsQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(FindAssessmentsQuery message, CancellationToken cancellation)

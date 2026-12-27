@@ -16,7 +16,7 @@ public sealed record ExploreCommand(
 internal sealed class ExploreHandler(
     IDocumentStore documentStore,
     ReferenceCollection ledger)
-    : ICommandHandler<ExploreCommand, object>
+    : ISyncCommandHandler<ExploreCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ExploreCommand message, CancellationToken cancellation)

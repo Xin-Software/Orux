@@ -8,7 +8,7 @@ internal sealed record HasUnsettledVisitChildrenQuery(
 internal sealed class HasUnsettledVisitChildrenHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<HasUnsettledVisitChildrenQuery, bool>
+    : ISyncQueryHandler<HasUnsettledVisitChildrenQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(

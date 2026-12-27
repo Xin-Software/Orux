@@ -7,7 +7,7 @@ public sealed record WorkingCheckpointQuery(BrainReceipt Item)
 internal sealed class WorkingCheckpointHandler(
     ILedgerReader ledgerReader,
     LedgerConversation ledger)
-    : IQueryHandler<WorkingCheckpointQuery, object?>
+    : ISyncQueryHandler<WorkingCheckpointQuery, object?>
 {
     /// <inheritdoc />
     public Result<object?> Handle(WorkingCheckpointQuery message, CancellationToken cancellation)

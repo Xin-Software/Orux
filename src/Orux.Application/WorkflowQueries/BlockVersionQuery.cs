@@ -6,7 +6,7 @@ internal sealed record BlockVersionQuery(string Run)
 internal sealed class BlockVersionHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<BlockVersionQuery, string>
+    : ISyncQueryHandler<BlockVersionQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(BlockVersionQuery message, CancellationToken cancellation)

@@ -6,7 +6,7 @@ internal sealed record ReceiptQuery(string Run, string Visit)
 internal sealed class ReceiptHandler(
     ILedgerReader db,
     ICheckpointReader ledger)
-    : IQueryHandler<ReceiptQuery, string?>
+    : ISyncQueryHandler<ReceiptQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(ReceiptQuery message, CancellationToken cancellation)

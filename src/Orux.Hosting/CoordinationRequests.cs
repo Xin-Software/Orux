@@ -22,32 +22,32 @@ internal sealed class CoordinationRequests(
                     new ReviewBeliefCommand(
                         BeliefTopic(data),
                         Fields.Key(BrainFields.Required(data, "id", 32)),
-                        BrainFields.Required(data, "decision", 16))).Value;
+                        BrainFields.Required(data, "decision", 16))).Require();
             case "brain/beliefs":
                 Fields.Object(data, "topic", "offset");
                 return queries.Get<BeliefsQuery, object[]>(
-                    new BeliefsQuery(BeliefTopic(data), Fields.Number(data, "offset", 0))).Value;
+                    new(BeliefTopic(data), Fields.Number(data, "offset", 0))).Require();
             case "brain/reconcile":
                 Fields.Object(data, "runId");
                 return commands.Send<SubscribeWorkflowCommand, object>(
                     new SubscribeWorkflowCommand(
                         Fields.Key(BrainFields.Required(data, "runId", 128)),
-                        null)).Value;
+                        null)).Require();
             case "brain/subscribe":
                 Fields.Object(data, "runId", "conversationId");
                 return commands.Send<SubscribeWorkflowCommand, object>(
                     new SubscribeWorkflowCommand(
                         Fields.Key(BrainFields.Required(data, "runId", 128)),
-                        Fields.Key(BrainFields.Required(data, "conversationId", 128)))).Value;
+                        Fields.Key(BrainFields.Required(data, "conversationId", 128)))).Require();
             case "brain/subscriptions":
                 Fields.Object(data, "conversationId");
                 return queries.Get<WorkflowSubscriptionsQuery, object>(
                     new WorkflowSubscriptionsQuery(
-                        Fields.Key(BrainFields.Required(data, "conversationId", 128)))).Value;
+                        Fields.Key(BrainFields.Required(data, "conversationId", 128)))).Require();
             case "brain/promises":
                 Fields.Object(data, "id", "offset");
                 return queries.Get<PromisesQuery, object[]>(new PromisesQuery(
-                    Fields.Text(data, "id", 128), Fields.Number(data, "offset", 0), 100)).Value;
+                    Fields.Text(data, "id", 128), Fields.Number(data, "offset", 0), 100)).Require();
             case "brain/promise":
                 Fields.Object(data, "id", "promise", "sourceEventId");
                 if (!data.TryGetProperty("promise", out JsonElement proposal))
@@ -56,17 +56,17 @@ internal sealed class CoordinationRequests(
                     new RecordPromiseCommand(
                         PromiseId(data),
                         BrainPromise.Read(proposal),
-                        Fields.Text(data, "sourceEventId", 128))).Value;
+                        Fields.Text(data, "sourceEventId", 128))).Require();
             case "brain/evaluate":
                 Fields.Object(data, "id", "outcome");
                 return commands.Send<EvaluatePromiseCommand, object>(
                     new EvaluatePromiseCommand(
                         PromiseId(data),
-                        BrainFields.Required(data, "outcome", 16))).Value;
+                        BrainFields.Required(data, "outcome", 16))).Require();
             case "brain/release":
                 Fields.Object(data, "id");
                 return commands.Send<ReleasePromiseCommand, object>(
-                    new ReleasePromiseCommand(PromiseId(data))).Value;
+                    new ReleasePromiseCommand(PromiseId(data))).Require();
             default:
                 throw new ApiError(404, "method_not_found");
         }

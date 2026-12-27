@@ -9,7 +9,7 @@ internal sealed class GetSessionHandler(
     ILedgerReader db,
     Catalog catalog,
     ISessionStateReader reader)
-    : IQueryHandler<GetSessionQuery, RunSession>
+    : ISyncQueryHandler<GetSessionQuery, RunSession>
 {
     /// <inheritdoc />
     public Result<RunSession> Handle(GetSessionQuery message, CancellationToken cancellation)

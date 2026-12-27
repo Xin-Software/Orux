@@ -7,7 +7,7 @@ internal sealed class ExternalCancelledHandler(
     IExecutionStore executionStore,
     LedgerStorage writer,
     EventIngressStore ledger)
-    : ICommandHandler<ExternalCancelledCommand, int>
+    : ISyncCommandHandler<ExternalCancelledCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ExternalCancelledCommand message, CancellationToken cancellation)

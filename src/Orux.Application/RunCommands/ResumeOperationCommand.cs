@@ -6,7 +6,7 @@ internal sealed record ResumeOperationCommand(string Run)
 internal sealed class ResumeOperationHandler(
     IExecutionStore executionStore,
     ExecutionLifecycle ledger)
-    : ICommandHandler<ResumeOperationCommand, int>
+    : ISyncCommandHandler<ResumeOperationCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ResumeOperationCommand message, CancellationToken cancellation)

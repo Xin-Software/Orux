@@ -5,7 +5,7 @@ public sealed record DisableBrainCommand()
     : ICommand<int>;
 
 internal sealed class DisableBrainHandler(IBrainStore brainStore)
-    : ICommandHandler<DisableBrainCommand, int>
+    : ISyncCommandHandler<DisableBrainCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(DisableBrainCommand message, CancellationToken cancellation)

@@ -11,7 +11,7 @@ internal sealed class TranscriptHandler(
     IDispatchReader dispatchReader,
     ILedgerReader ledgerReader,
     LedgerSessions ledger)
-    : IQueryHandler<TranscriptQuery, object>
+    : ISyncQueryHandler<TranscriptQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(TranscriptQuery message, CancellationToken cancellation)

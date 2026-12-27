@@ -6,7 +6,7 @@ public sealed partial class LedgerToolOperations
 {
     /// <summary>Returns the service name and records the call for the run.</summary>
     public string ServiceName(string run) => writer.Commands.Send<ServiceNameCommand, string>(
-            new ServiceNameCommand(run)).Value;
+            new ServiceNameCommand(run)).Require();
 
     internal string InvokeServiceName(string run)
     {

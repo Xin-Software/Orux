@@ -21,30 +21,35 @@ public sealed class RunPortTests
     public void RetryAndReadThroughPorts()
     {
         var ports = new Ports();
-        var admit = new AdmitRunHandler(new(ports, ports, ports), ports, ports, ports);
+        var events = new EventSink();
+        var admit = new AdmitRunHandler(new(ports, ports, ports), ports, ports, events);
         var request = new AdmitRun("owner", Input);
-        Run run = admit.Handle(request, default).Value;
-        Assert.IsType<RunAdmitted>(Assert.Single(ports.Events));
+        Run run = admit.Handle(request, default).Require();
+        Assert.IsType<Notification<RunAdmitted>>(Assert.Single(events.Drain()));
         ports.Full = true;
-        Assert.Equal(run, admit.Handle(request, default).Value);
+        Assert.Equal(run, admit.Handle(request, default).Require());
         AdmitRun conflict = request with { Input = Input with { Fingerprint = "different" } };
-        Assert.Equal(409, admit.Handle(conflict, default).Error?.Status);
+        Assert.Equal(
+            409,
+            Assert.IsType<RequestError>(admit.Handle(conflict, default).Error).Status);
         AdmitRun other = request with { Input = Input with { Key = "other" } };
-        Assert.Equal(429, admit.Handle(other, default).Error?.Status);
-        Assert.Single(ports.Events);
+        Assert.Equal(429, Assert.IsType<RequestError>(admit.Handle(other, default).Error).Status);
+        Assert.Empty(events.Drain());
         Assert.Equal(1, ports.Adds);
 
         var get = new GetRunHandler(ports);
-        Assert.Equal(run, get.Handle(new("owner", run.RunId), default).Value);
-        Assert.Equal(404, get.Handle(new("other", run.RunId), default).Error?.Status);
+        Assert.Equal(run, get.Handle(new("owner", run.RunId), default).Require());
+        Assert.Equal(
+            404,
+            Assert.IsType<RequestError>(get.Handle(new("other", run.RunId), default).Error).Status);
         Assert.Equal(run, Assert.Single(new ListRunsHandler(ports).Handle(new("owner"), default)
-            .Value));
-        var cancel = new CancelRunHandler(ports, ports, ports);
+            .Require()));
+        var cancel = new CancelRunHandler(ports, ports, events);
         var command = new CancelRunCommand("owner", run.RunId);
-        Assert.Equal("cancelled", cancel.Handle(command, default).Value.State);
-        Assert.Equal("cancelled", cancel.Handle(command, default).Value.State);
+        Assert.Equal("cancelled", cancel.Handle(command, default).Require().State);
+        Assert.Equal("cancelled", cancel.Handle(command, default).Require().State);
         Assert.Equal(1, ports.Saves);
-        Assert.IsType<RunCancellation>(ports.Events.Last());
+        Assert.IsType<Notification<RunCancellation>>(Assert.Single(events.Drain()));
     }
 
     /// <summary>SQLite restores the input and refuses stale saves and cross-owner reads.</summary>
@@ -73,15 +78,12 @@ public sealed class RunPortTests
         Assert.Equal("cancelled", reader.Prior("owner", Input.Key)?.Run.State);
     }
 
-    private sealed class Ports : IRunStore, IRunReader, IRunSetup, IRunSessionPolicy, IEventSink
+    private sealed class Ports : IRunStore, IRunReader, IRunSetup, IRunSessionPolicy
     {
         private Aggregate? current;
         internal bool Full { get; set; }
         internal int Adds { get; private set; }
         internal int Saves { get; private set; }
-        internal List<DomainEvent> Events { get; } = [];
-
-        public void Add(DomainEvent item) => Events.Add(item);
         public RunCapacity Capacity() => Full ? new(256, 256) : default;
         public void CheckSession(string owner, Submission input) => Assert.Null(input.SessionId);
         public void Initialize(string owner, Submission input, string id) =>

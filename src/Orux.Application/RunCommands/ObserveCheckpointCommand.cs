@@ -8,7 +8,7 @@ internal sealed record ObserveCheckpointCommand(
 internal sealed class ObserveCheckpointHandler(
     IExecutionStore executionStore,
     LedgerStorage writer)
-    : ICommandHandler<ObserveCheckpointCommand, int>
+    : ISyncCommandHandler<ObserveCheckpointCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ObserveCheckpointCommand message, CancellationToken cancellation)

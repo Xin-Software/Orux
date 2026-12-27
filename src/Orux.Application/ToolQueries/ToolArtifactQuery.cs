@@ -10,7 +10,7 @@ internal sealed record ToolArtifactQuery(
 internal sealed class ToolArtifactHandler(
     ILedgerReader ledgerReader,
     LedgerToolOperations ledger)
-    : IQueryHandler<ToolArtifactQuery, object>
+    : ISyncQueryHandler<ToolArtifactQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ToolArtifactQuery message, CancellationToken cancellation)

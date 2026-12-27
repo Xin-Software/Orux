@@ -7,7 +7,7 @@ public sealed record ChargesQuery(string? Cursor)
 internal sealed class ChargesHandler(
     IUsageReader usageReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<ChargesQuery, object>
+    : ISyncQueryHandler<ChargesQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ChargesQuery message, CancellationToken cancellation)

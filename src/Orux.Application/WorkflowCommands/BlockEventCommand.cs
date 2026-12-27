@@ -10,7 +10,7 @@ internal sealed record BlockEventCommand(
 internal sealed class BlockEventHandler(
     LedgerStorage writer,
     LedgerBlockState ledger)
-    : ICommandHandler<BlockEventCommand, int>
+    : ISyncCommandHandler<BlockEventCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(BlockEventCommand message, CancellationToken cancellation)

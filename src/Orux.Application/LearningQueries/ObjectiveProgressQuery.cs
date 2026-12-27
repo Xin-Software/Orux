@@ -16,7 +16,7 @@ internal sealed class ObjectiveProgressHandler(
     EffortHistory Effort,
     DiscoveryCycle Discovery,
     ResourceAccounting ledger)
-    : IQueryHandler<ObjectiveProgressQuery, object>
+    : ISyncQueryHandler<ObjectiveProgressQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ObjectiveProgressQuery message, CancellationToken cancellation)

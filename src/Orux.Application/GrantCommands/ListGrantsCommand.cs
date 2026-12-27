@@ -4,7 +4,7 @@ namespace Orux.Application.GrantCommands;
 public sealed record ListGrantsCommand(string? Caller) : ICommand<List<Grant>>;
 
 internal sealed class ListGrantsHandler(IGrantStore grantStore, GrantAuthority grants)
-    : ICommandHandler<ListGrantsCommand, List<Grant>>
+    : ISyncCommandHandler<ListGrantsCommand, List<Grant>>
 {
     /// <inheritdoc />
     public Result<List<Grant>> Handle(ListGrantsCommand message, CancellationToken cancellation)

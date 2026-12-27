@@ -13,7 +13,7 @@ public sealed partial class MemoryRecallIndex
         if (Catalog.CurrentBlock.Value is not { } block || item.RunId == null)
             throw new InvalidOperationException("missing_recall_activity");
         _ = writer.Commands.Send<RecordRecallCommand, bool>(
-            new RecordRecallCommand(item, result, sources, block)).Value;
+            new RecordRecallCommand(item, result, sources, block)).Require();
     }
 }
 

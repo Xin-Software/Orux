@@ -13,7 +13,7 @@ internal sealed class ToolEvidenceHandler(
     IDispatchReader dispatchReader,
     ILedgerReader ledgerReader,
     LedgerExecutionRecords ledger)
-    : IQueryHandler<ToolEvidenceQuery, ToolValueEvidence>
+    : ISyncQueryHandler<ToolEvidenceQuery, ToolValueEvidence>
 {
     /// <inheritdoc />
     public Result<ToolValueEvidence> Handle(

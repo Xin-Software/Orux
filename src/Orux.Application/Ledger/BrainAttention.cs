@@ -97,7 +97,7 @@ public sealed partial class ConversationAttention
     {
         Catalog.Secrets.Reject(objective);
         return writer.Commands.Send<FocusConversationCommand, object>(
-            new FocusConversationCommand(thread, id, objective)).Value;
+            new FocusConversationCommand(thread, id, objective)).Require();
     }
 
     internal void PinFocus(string eventId, string thread, string message)
@@ -137,7 +137,7 @@ public sealed partial class ConversationAttention
     {
         (string id, string objective) = writer.Queries.Get<
             RouteFocusQuery,
-            (string Id, string Objective)>(new RouteFocusQuery(item)).Value;
+            (string Id, string Objective)>(new RouteFocusQuery(item)).Require();
         string cue = limit == 0 ? "" : writer.Conversation.ReadAttentionWorkingMemory(id)
             ?? "";
         IEnumerable<Episode> history =
@@ -161,7 +161,7 @@ public sealed partial class ConversationAttention
             return;
         (string id, string objective) = writer.Queries.Get<
             RouteFocusQuery,
-            (string Id, string Objective)>(new RouteFocusQuery(item)).Value;
+            (string Id, string Objective)>(new RouteFocusQuery(item)).Require();
         // Allocate in settlement order. Arrival order can differ after a deferral.
         writer.Conversation.RecordEpisode(
             item.EventId,
@@ -175,7 +175,7 @@ public sealed partial class ConversationAttention
     internal void FitAttention(string? current, bool emergency = true)
     {
         AttentionLimit limits = writer.Queries.Get<LimitsForAttentionQuery, AttentionLimit>(
-            new LimitsForAttentionQuery()).Value;
+            new LimitsForAttentionQuery()).Require();
         while (OverCapacity(limits))
         {
             if (!emergency)

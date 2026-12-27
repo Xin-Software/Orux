@@ -12,7 +12,7 @@ internal sealed class RequestInterestHandler(
     IBrainStore brainStore,
     IDiscoveryStore discoveryStore,
     DiscoveryCycle ledger)
-    : ICommandHandler<RequestInterestCommand, object>
+    : ISyncCommandHandler<RequestInterestCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(RequestInterestCommand message, CancellationToken cancellation)

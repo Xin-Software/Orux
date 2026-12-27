@@ -12,7 +12,7 @@ public sealed record DocumentTypeQuery(
 internal sealed class DocumentTypeHandler(
     ILedgerReader ledgerReader,
     IDocumentReader ledger)
-    : IQueryHandler<DocumentTypeQuery, DocumentDefinition>
+    : ISyncQueryHandler<DocumentTypeQuery, DocumentDefinition>
 {
     /// <inheritdoc />
     public Result<DocumentDefinition> Handle(

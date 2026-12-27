@@ -7,7 +7,7 @@ internal sealed record AttemptTaskCommand(
     : ICommand<int>;
 
 internal sealed class AttemptTaskHandler(IPromiseStore promiseStore)
-    : ICommandHandler<AttemptTaskCommand, int>
+    : ISyncCommandHandler<AttemptTaskCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(AttemptTaskCommand message, CancellationToken cancellation)

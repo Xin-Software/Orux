@@ -8,7 +8,7 @@ public sealed record SelectFocusCommand(
     : ICommand<bool>;
 
 internal sealed class SelectFocusHandler(ConversationAttention ledger)
-    : ICommandHandler<SelectFocusCommand, bool>
+    : ISyncCommandHandler<SelectFocusCommand, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(SelectFocusCommand message, CancellationToken cancellation)

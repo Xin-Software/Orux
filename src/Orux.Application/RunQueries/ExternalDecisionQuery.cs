@@ -12,7 +12,7 @@ internal sealed record ExternalDecisionQuery(
 internal sealed class ExternalDecisionHandler(
     IDispatchReader dispatchReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<ExternalDecisionQuery, string?>
+    : ISyncQueryHandler<ExternalDecisionQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(ExternalDecisionQuery message, CancellationToken cancellation)

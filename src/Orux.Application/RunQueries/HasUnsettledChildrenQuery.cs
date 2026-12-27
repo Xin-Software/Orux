@@ -6,7 +6,7 @@ internal sealed record HasUnsettledChildrenQuery(string Parent)
 internal sealed class HasUnsettledChildrenHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<HasUnsettledChildrenQuery, bool>
+    : ISyncQueryHandler<HasUnsettledChildrenQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HasUnsettledChildrenQuery message, CancellationToken cancellation)

@@ -42,13 +42,13 @@ public sealed class BrainDispatch
         {
             if (input?.BrainEvent is string id && IsDiscovery(id))
                 _ = writer.Commands.Send<FailDiscoveryCommand, int>(
-                    new FailDiscoveryCommand(id, error.Message)).Value;
+                    new FailDiscoveryCommand(id, error.Message)).Require();
             else
                 _ = writer.Commands.Send<RejectBrainEventCommand, int>(
                     new RejectBrainEventCommand(
                         input?.BrainEvent,
                         error.Message,
-                        Retry: true)).Value;
+                        Retry: true)).Require();
         }
     }
 }

@@ -11,7 +11,7 @@ public sealed partial class LedgerExecutionRecords
         string? after = null,
         int limit = 50) =>
         writer.Queries.Get<ModelInvocationsQuery, RecordPage<ModelInvocationRecord>>(
-            new ModelInvocationsQuery(owner, run, after, limit)).Value;
+            new ModelInvocationsQuery(owner, run, after, limit)).Require();
 
     /// <summary>Pages through registered tool calls and child workflow calls.</summary>
     public RecordPage<ToolInvocationRecord> ToolInvocations(
@@ -20,12 +20,12 @@ public sealed partial class LedgerExecutionRecords
         string? after = null,
         int limit = 50) =>
         writer.Queries.Get<ToolInvocationsQuery, RecordPage<ToolInvocationRecord>>(
-            new ToolInvocationsQuery(owner, run, after, limit)).Value;
+            new ToolInvocationsQuery(owner, run, after, limit)).Require();
 
     /// <summary>Returns the available evidence for one tool invocation.</summary>
     public ToolValueEvidence ToolEvidence(string owner, string run, string invocation) =>
         writer.Queries.Get<ToolEvidenceQuery, ToolValueEvidence>(
-            new ToolEvidenceQuery(owner, run, invocation)).Value;
+            new ToolEvidenceQuery(owner, run, invocation)).Require();
 
     // Table and key are compile-time call-site constants, never request values.
     internal long RecordCursor(

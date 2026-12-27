@@ -24,9 +24,9 @@ internal sealed class HistoryRecords(
                 PendingOnly: true,
                 Current: item,
                 After: 0,
-                Archive: false)).Value;
+                Archive: false)).Require();
         object? current = queries.Get<CurrentExperienceQuery, object?>(
-            new CurrentExperienceQuery(item, page)).Value;
+            new CurrentExperienceQuery(item, page)).Require();
         DocumentMatches memories = settings.RecallLimit == 0 ? new([], false)
             : await documents.RecallPersonal(RecordJson.Query(page.Objective), cancellation);
         return RecordJson.Encode(
@@ -39,15 +39,15 @@ internal sealed class HistoryRecords(
                 current,
                 observations =
                     queries.Get<ReflectionEvidenceQuery, object>(
-                        new ReflectionEvidenceQuery(page, current == null ? null : item)).Value,
+                        new ReflectionEvidenceQuery(page, current == null ? null : item)).Require(),
                 comparison = queries.Get<RelatedExperiencesQuery, object?>(
-                    new RelatedExperiencesQuery(item, request)).Value,
+                    new RelatedExperiencesQuery(item, request)).Require(),
                 review = current == null ? null : commitments.ReviewDetails(item.EventId),
                 evaluation = current == null ? null : (string?)request["evaluation"],
                 explanation = current == null ? null : (string?)request["reply"],
                 memories = memories.Items.Take(settings.RecallLimit),
                 obligations = queries.Get<OutstandingObligationsQuery, object>(
-                    new OutstandingObligationsQuery(Thread: null, Limit: 32)).Value,
+                    new OutstandingObligationsQuery(Thread: null, Limit: 32)).Require(),
             });
     }
 }

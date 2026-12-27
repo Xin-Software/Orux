@@ -14,7 +14,7 @@ internal sealed class DemandResourceHandler(
     ILedgerReader ledgerReader,
     Catalog Catalog,
     LedgerToolOperations ledger)
-    : IQueryHandler<DemandResourceQuery, Unit>
+    : ISyncQueryHandler<DemandResourceQuery, Unit>
 {
     /// <inheritdoc />
     public Result<Unit> Handle(DemandResourceQuery message, CancellationToken cancellation)

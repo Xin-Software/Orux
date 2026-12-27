@@ -9,7 +9,7 @@ internal sealed class ResourcePressureHandler(
     IDiscoveryReader discoveryReader,
     IPromiseReader promiseReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<ResourcePressureQuery, object>
+    : ISyncQueryHandler<ResourcePressureQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ResourcePressureQuery message, CancellationToken cancellation)

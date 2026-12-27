@@ -8,3 +8,5 @@ global using Orux.Application.ResourceQueries;
 global using Orux.Application.RunCommands;
 global using Orux.Application.RunQueries;
 global using Orux.Application.Persistence;
+global using Xin.Libs.Framework;
+global using static Orux.Application.LedgerRequests;

@@ -1,13 +1,14 @@
-using Orux.Core.Messaging;
+using Orux.Application;
+using Xin.Libs.Results;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteUnitOfWork(SqliteWriteContext writer) : IUnitOfWork
+internal sealed class SqliteUnitOfWork(SqliteWriteContext writer) : ILedgerTransaction
 {
     /// <inheritdoc />
     public Result<T> Execute<T>(
         Func<Result<T>> operation,
         CancellationToken cancellation,
         bool recoverable) =>
-        writer.Write(operation, result => result.Error == null, cancellation, recoverable);
+        writer.Write(operation, result => result.IsSuccess, cancellation, recoverable);
 }

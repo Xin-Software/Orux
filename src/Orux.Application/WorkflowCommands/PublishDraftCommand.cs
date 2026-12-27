@@ -6,7 +6,7 @@ internal sealed record PublishDraftCommand(
     : ICommand<WorkflowDraft>;
 
 internal sealed class PublishDraftHandler(IWorkflowStore workflowStore)
-    : ICommandHandler<PublishDraftCommand, WorkflowDraft>
+    : ISyncCommandHandler<PublishDraftCommand, WorkflowDraft>
 {
     /// <inheritdoc />
     public Result<WorkflowDraft> Handle(PublishDraftCommand message, CancellationToken cancellation)

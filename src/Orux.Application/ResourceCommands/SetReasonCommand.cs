@@ -6,7 +6,7 @@ internal sealed record SetReasonCommand(string Run, string Reason)
 internal sealed class SetReasonHandler(
     IExecutionStore executionStore,
     LedgerStorage writer)
-    : ICommandHandler<SetReasonCommand, int>
+    : ISyncCommandHandler<SetReasonCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(SetReasonCommand message, CancellationToken cancellation)

@@ -12,7 +12,7 @@ internal sealed class SubscribeWorkflowHandler(
     IBrainStore brainStore,
     IExecutionStore executionStore,
     WorkflowCalls ledger)
-    : ICommandHandler<SubscribeWorkflowCommand, object>
+    : ISyncCommandHandler<SubscribeWorkflowCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(SubscribeWorkflowCommand message, CancellationToken cancellation)

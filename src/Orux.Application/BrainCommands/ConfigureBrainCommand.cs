@@ -17,7 +17,7 @@ internal sealed class ConfigureBrainHandler(
     DiscoveryCycle Discovery,
     LedgerRunLifecycle Runs,
     BrainConfiguration ledger)
-    : ICommandHandler<ConfigureBrainCommand, int>
+    : ISyncCommandHandler<ConfigureBrainCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ConfigureBrainCommand message, CancellationToken cancellation)

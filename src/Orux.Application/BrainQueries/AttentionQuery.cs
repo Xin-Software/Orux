@@ -4,7 +4,7 @@ internal sealed record AttentionQuery(BrainReceipt Item, int Limit)
     : IQuery<object?>;
 
 internal sealed class AttentionHandler(
-    AttentionReader reader) : IQueryHandler<AttentionQuery, object?>
+    AttentionReader reader) : ISyncQueryHandler<AttentionQuery, object?>
 {
     /// <inheritdoc />
     public Result<object?> Handle(AttentionQuery query, CancellationToken cancellation) =>

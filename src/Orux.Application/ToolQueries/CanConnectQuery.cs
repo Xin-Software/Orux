@@ -6,7 +6,7 @@ internal sealed record CanConnectQuery(string Run)
 internal sealed class CanConnectHandler(
     ILedgerReader ledgerReader,
     LedgerToolOperations ledger)
-    : IQueryHandler<CanConnectQuery, bool>
+    : ISyncQueryHandler<CanConnectQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(CanConnectQuery message, CancellationToken cancellation)

@@ -45,7 +45,7 @@ public sealed class BeliefRevision
             throw new ApiError(422, "invalid_evidence");
         string events = JsonSerializer.Serialize(ids);
         return writer.Commands.Send<ConsolidateCommand, object>(
-            new ConsolidateCommand(topic, events, ids)).Value;
+            new ConsolidateCommand(topic, events, ids)).Require();
     }
 
     internal void RequireNewEvidence(string topic, string events)

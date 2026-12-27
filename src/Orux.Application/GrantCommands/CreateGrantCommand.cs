@@ -11,7 +11,7 @@ internal sealed class CreateGrantHandler(
     IBrainStore brainStore,
     IGrantStore grantStore,
     GrantAuthority ledger)
-    : ICommandHandler<CreateGrantCommand, object>
+    : ISyncCommandHandler<CreateGrantCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(CreateGrantCommand message, CancellationToken cancellation)

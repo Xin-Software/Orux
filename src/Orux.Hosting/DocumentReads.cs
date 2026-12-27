@@ -6,15 +6,15 @@ internal sealed partial class DocumentRequests
 {
     private DocumentDefinition Type(string owner, TypeRequest request) =>
         queries.Get<DocumentTypeQuery, DocumentDefinition>(
-            new DocumentTypeQuery(owner, request.Name, request.Version)).Value;
+            new DocumentTypeQuery(owner, request.Name, request.Version)).Require();
 
     private StoredDocument Read(string owner, ReadRequest request) =>
         queries.Get<ReadDocumentQuery, StoredDocument>(
-            new ReadDocumentQuery(owner, request.Id, request.Revision)).Value;
+            new ReadDocumentQuery(owner, request.Id, request.Revision)).Require();
 
     private bool Forget(string owner, ForgetRequest request) =>
         commands.Send<ForgetDocumentCommand, bool>(
-            new ForgetDocumentCommand(owner, request.Id, request.ExpectedRevision)).Value;
+            new ForgetDocumentCommand(owner, request.Id, request.ExpectedRevision)).Require();
 
     internal static string Query(string text)
     {
@@ -40,6 +40,6 @@ internal sealed partial class DocumentRequests
             request.Follow);
         return queries.Get<SearchDocumentsQuery, DocumentMatches>(
             new SearchDocumentsQuery(owner, options),
-            cancellation).Value;
+            cancellation).Require();
     }
 }

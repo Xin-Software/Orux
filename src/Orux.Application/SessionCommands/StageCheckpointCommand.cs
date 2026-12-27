@@ -14,7 +14,7 @@ internal sealed record StageCheckpointCommand(
 internal sealed class StageCheckpointHandler(
     IContextStore contextStore,
     LedgerSessions ledger)
-    : ICommandHandler<StageCheckpointCommand, int>
+    : ISyncCommandHandler<StageCheckpointCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(StageCheckpointCommand message, CancellationToken cancellation)

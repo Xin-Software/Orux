@@ -25,15 +25,15 @@ internal sealed class BrainApi(
             case "brain/profile":
                 Fields.Object(data, "profile");
                 _ = commands.Send<ChangeProfileCommand, int>(
-                    new ChangeProfileCommand(BrainFields.Required(data, "profile", 16))).Value;
+                    new ChangeProfileCommand(BrainFields.Required(data, "profile", 16))).Require();
                 break;
             case "brain/permit":
                 Fields.Object(data, "workflow", "version", "environment", "enabled", "expiresAt");
-                return commands.Send<PermitTaskCommand, object>(new PermitTaskCommand(data)).Value;
+                return commands.Send<PermitTaskCommand, object>(new(data)).Require();
             case "brain/permits":
                 Fields.Object(data, "offset");
                 return queries.Get<PermittedTasksQuery, object>(
-                    new PermittedTasksQuery(Fields.Number(data, "offset", 0))).Value;
+                    new PermittedTasksQuery(Fields.Number(data, "offset", 0))).Require();
             case "brain/status":
                 Fields.Object(data);
                 break;
@@ -47,22 +47,22 @@ internal sealed class BrainApi(
                 return commands.Send<BindProceduresCommand, object>(
                     new BindProceduresCommand(
                         BrainFields.Required(data, "version", 100),
-                        Fields.Text(data, "grantId", 128))).Value;
+                        Fields.Text(data, "grantId", 128))).Require();
             case "brain/activate":
                 Fields.Object(data, "workflow", "version");
                 _ = commands.Send<ActivateBrainCommand, int>(
                     new ActivateBrainCommand(
                         BrainFields.Required(data, "workflow", 64),
-                        BrainFields.Required(data, "version", 100))).Value;
+                        BrainFields.Required(data, "version", 100))).Require();
                 break;
             case "brain/disable":
                 Fields.Object(data);
-                _ = commands.Send<DisableBrainCommand, int>(new DisableBrainCommand()).Value;
+                _ = commands.Send<DisableBrainCommand, int>(new DisableBrainCommand()).Require();
                 break;
             case "brain/restore":
                 Fields.Object(data, "target");
                 _ = commands.Send<RestoreBrainCommand, int>(
-                    new RestoreBrainCommand(BrainFields.Required(data, "target", 16))).Value;
+                    new RestoreBrainCommand(BrainFields.Required(data, "target", 16))).Require();
                 break;
             case "brain/send":
                 return Present(Send(data, grant), grant);
@@ -71,7 +71,7 @@ internal sealed class BrainApi(
             default:
                 return await discoveryRequests.DiscoveryManagement(method, data);
         }
-        return queries.Get<BrainStatusQuery, object>(new BrainStatusQuery()).Value;
+        return queries.Get<BrainStatusQuery, object>(new BrainStatusQuery()).Require();
     }
 
     // A space is outside Fields.Key, so external IDs cannot forge the internal namespace.
@@ -88,7 +88,7 @@ internal sealed class BrainApi(
         string? id = Fields.Text(data, "eventId", 128);
         string? key = id == null ? null : Prefix(grant) + Fields.Key(id);
         return queries.Get<BrainHistoryQuery, BrainReceipt[]>(
-            new BrainHistoryQuery(Prefix(grant) + thread, key)).Value.Select(
+            new BrainHistoryQuery(Prefix(grant) + thread, key)).Require().Select(
                 r => Present(r, grant));
     }
 

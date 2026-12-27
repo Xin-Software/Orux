@@ -6,7 +6,7 @@ internal sealed record HasAttemptsQuery(string Run)
 internal sealed class HasAttemptsHandler(
     ILedgerReader ledgerReader,
     IUsageReader ledger)
-    : IQueryHandler<HasAttemptsQuery, bool>
+    : ISyncQueryHandler<HasAttemptsQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HasAttemptsQuery message, CancellationToken cancellation)

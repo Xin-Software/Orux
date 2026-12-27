@@ -49,9 +49,9 @@ public sealed class AgentStimulus : ModuleActivity<string, string>
         (BrainReceipt item, _, bool external) = queries.Get<
             ActivationQuery,
             (BrainReceipt Item, BrainSettings Settings, bool External)>(
-                new ActivationQuery(context.ExecutionRunId())).Value;
+                new ActivationQuery(context.ExecutionRunId())).Require();
         string kind = external ? "integration" : queries.Get<StimulusKindQuery, string>(
-            new StimulusKindQuery(item)).Value;
+            new StimulusKindQuery(item)).Require();
         string evidence = kind switch
         {
             "operator" => DecisionContracts.Conversation(input),
@@ -85,9 +85,9 @@ public sealed class ValidateJudgement : ModuleActivity<string, string>
             queries.Get<
                 ActivationQuery,
                 (BrainReceipt Item, BrainSettings Settings, bool External)>(
-                    new ActivationQuery(context.ExecutionRunId())).Value.Item;
+                    new ActivationQuery(context.ExecutionRunId())).Require().Item;
         return DecisionContracts.Judgement(input, queries.Get<HasObservationQuery, bool>(
-            new HasObservationQuery(item)).Value);
+            new HasObservationQuery(item)).Require());
     }
 }
 
@@ -104,8 +104,8 @@ public sealed class RouteExperiment : ModuleActivity<string, string>
             queries.Get<
                 ActivationQuery,
                 (BrainReceipt Item, BrainSettings Settings, bool External)>(
-                    new ActivationQuery(context.ExecutionRunId())).Value.Item;
-        if (queries.Get<ExperimentReferenceQuery, string?>(new ExperimentReferenceQuery(item)).Value
+                    new ActivationQuery(context.ExecutionRunId())).Require().Item;
+        if (queries.Get<ExperimentReferenceQuery, string?>(new(item)).Require()
             is not string reference)
             return ValueTask.FromResult((input, "ordinary"));
         string evidence = JsonSerializer.Serialize(

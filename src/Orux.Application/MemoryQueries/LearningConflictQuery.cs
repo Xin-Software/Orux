@@ -12,7 +12,7 @@ internal sealed class LearningConflictHandler(
     ILedgerReader ledgerReader,
     DocumentLibrary Documents,
     PersonalLearning ledger)
-    : IQueryHandler<LearningConflictQuery, object>
+    : ISyncQueryHandler<LearningConflictQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(LearningConflictQuery message, CancellationToken cancellation)

@@ -16,7 +16,7 @@ internal sealed class InvestigateHandler(
     ILedgerReader ledgerReader,
     DiscoveryCycle Discovery,
     ReflectionEvidence ledger)
-    : IQueryHandler<InvestigateQuery, object>
+    : ISyncQueryHandler<InvestigateQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(InvestigateQuery message, CancellationToken cancellation)

@@ -5,7 +5,7 @@ public sealed record ReferencesQuery()
     : IQuery<object>;
 
 internal sealed class ReferencesHandler(
-    ReferencesReader reader) : IQueryHandler<ReferencesQuery, object>
+    ReferencesReader reader) : ISyncQueryHandler<ReferencesQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ReferencesQuery query, CancellationToken cancellation) =>

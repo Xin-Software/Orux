@@ -12,7 +12,7 @@ internal sealed class PermitTaskHandler(
     IBrainStore brainStore,
     GrantAuthority grants,
     DelegatedTasks ledger)
-    : ICommandHandler<PermitTaskCommand, object>
+    : ISyncCommandHandler<PermitTaskCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(PermitTaskCommand message, CancellationToken cancellation)

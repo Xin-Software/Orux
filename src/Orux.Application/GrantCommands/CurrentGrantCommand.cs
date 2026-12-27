@@ -4,7 +4,7 @@ namespace Orux.Application.GrantCommands;
 public sealed record CurrentGrantCommand(string? Caller) : ICommand<object>;
 
 internal sealed class CurrentGrantHandler(GrantAuthority grants)
-    : ICommandHandler<CurrentGrantCommand, object>
+    : ISyncCommandHandler<CurrentGrantCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(CurrentGrantCommand message, CancellationToken cancellation)

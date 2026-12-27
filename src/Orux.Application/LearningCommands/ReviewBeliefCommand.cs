@@ -13,7 +13,7 @@ public sealed record ReviewBeliefCommand(
 internal sealed class ReviewBeliefHandler(
     BeliefsReader beliefsReader,
     IConversationStore conversationStore)
-    : ICommandHandler<ReviewBeliefCommand, object>
+    : ISyncCommandHandler<ReviewBeliefCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ReviewBeliefCommand message, CancellationToken cancellation)

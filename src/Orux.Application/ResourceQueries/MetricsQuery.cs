@@ -9,7 +9,7 @@ internal sealed class MetricsHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader,
     LedgerExecutionRecords ledger)
-    : IQueryHandler<MetricsQuery, List<Metric>>
+    : ISyncQueryHandler<MetricsQuery, List<Metric>>
 {
     /// <inheritdoc />
     public Result<List<Metric>> Handle(MetricsQuery message, CancellationToken cancellation)

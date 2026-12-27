@@ -8,7 +8,7 @@ internal sealed record QueueReviewsCommand(
     : ICommand<int>;
 
 internal sealed class QueueReviewsHandler(ReviewQueue ledger)
-    : ICommandHandler<QueueReviewsCommand, int>
+    : ISyncCommandHandler<QueueReviewsCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(QueueReviewsCommand message, CancellationToken cancellation)

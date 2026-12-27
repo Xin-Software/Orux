@@ -178,23 +178,27 @@ exists, the offline lock protects the configuration change. SQLite cannot roll b
 Register a singleton `SqliteDatabase` and call `services.AddOruxApplication()` for embedded use.
 Registration discovers handlers in Orux.Application. Each request has one handler.
 Group requests by feature in namespaces such as `RunCommands` and `RunQueries`.
-Implement `ICommandHandler` or `IQueryHandler` directly. Return a typed result from `Handle`.
+Use the request and handler contracts from `Xin.Libs.Framework`.
+For ledger work, implement `ISyncCommandHandler` or `ISyncQueryHandler`.
+These adapters return the result of `Handle` as a completed task.
 Use a shared reader when several handlers need the same projection.
 Use `ICommandBus` for changes and `IQueryBus` for reads. A grant check that records an audit entry is a command.
 Keep the request and handler together by feature. Add shared database operations to the relevant store.
 The runtime interfaces adapt scheduler, workflow and tool calls to the same pipeline.
 The database owns a service provider for standalone calls through those interfaces.
 Hosted requests use the host provider. Both providers share the database writer.
-Send `AdmitRun` with a validated submission. Check `result.Error` before reading `result.Value`.
-The value accessor throws the original API rejection for callers that use exception handling.
+Send `AdmitRun` with a validated submission. Check `result.IsSuccess` before reading `result.Value`.
+`Xin.Libs.Results` returns a default value for a failed result.
+Call `Require()` at API boundaries to throw the original rejection with its status and code.
 
-Each dispatch creates a scope. The command bus resolves one handler and applies middleware in registration order.
+Each dispatch creates a scope. The shared command bus applies middleware in ascending order.
+Orux wraps domain events in framework notifications. The domain has no framework dependency.
 The unit of work owns the SQLite transaction. The event middleware runs inside it.
 The writer holds a synchronous lock, so handlers must complete synchronously and avoid external work.
 Handlers must never dispatch commands, resolve services or call other handlers.
 Use a domain event for an independent consequence of a successful change.
 The dispatcher drains each batch before processing events raised by that batch.
-A chain that requires more than 25 rounds aborts the command.
+The framework must find an empty queue within 25 rounds or it aborts the command.
 
 Admission checks the idempotency key inside the transaction. A matching retry returns the existing run.
 Only a new root raises `RunAdmitted`. The objective handler skips brain activations.

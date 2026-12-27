@@ -10,7 +10,7 @@ public sealed record ReadDocumentQuery(
     : IQuery<StoredDocument>;
 
 internal sealed class ReadDocumentHandler(ILedgerReader ledgerReader, IDocumentReader reader)
-    : IQueryHandler<ReadDocumentQuery, StoredDocument>
+    : ISyncQueryHandler<ReadDocumentQuery, StoredDocument>
 {
     /// <inheritdoc />
     public Result<StoredDocument> Handle(ReadDocumentQuery message, CancellationToken cancellation)

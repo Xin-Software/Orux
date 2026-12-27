@@ -28,7 +28,7 @@ public sealed partial class BrainInbox
     {
         Catalog.Secrets.Reject(message.Text);
         return writer.Commands.Send<ReceiveBrainMessageCommand, BrainReceipt>(
-            new ReceiveBrainMessageCommand(message, grant)).Value;
+            new ReceiveBrainMessageCommand(message, grant)).Require();
     }
 
     internal BrainReceipt CheckRetry(BrainMessage message, BrainReceipt prior)

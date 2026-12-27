@@ -9,7 +9,7 @@ public sealed record FinishEmbeddingCommand(
     : ICommand<int>;
 
 internal sealed class FinishEmbeddingHandler(IDocumentStore documentStore)
-    : ICommandHandler<FinishEmbeddingCommand, int>
+    : ISyncCommandHandler<FinishEmbeddingCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(FinishEmbeddingCommand message, CancellationToken cancellation)

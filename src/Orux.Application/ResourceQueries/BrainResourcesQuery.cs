@@ -6,7 +6,7 @@ namespace Orux.Application.ResourceQueries;
 public sealed record BrainResourcesQuery(JsonElement Request) : IQuery<object>;
 
 internal sealed class BrainResourcesHandler(
-    ResourceAccounting ledger) : IQueryHandler<BrainResourcesQuery, object>
+    ResourceAccounting ledger) : ISyncQueryHandler<BrainResourcesQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(BrainResourcesQuery request, CancellationToken cancellation) =>

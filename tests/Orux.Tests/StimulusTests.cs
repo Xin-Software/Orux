@@ -142,7 +142,7 @@ i++)
         }
         JsonElement groups =
             JsonSerializer.SerializeToElement(resumed.Queries.Get<FindAssessmentsQuery, object>(
-                new FindAssessmentsQuery("Build")).Value);
+                new FindAssessmentsQuery("Build")).Require());
         JsonElement group = Assert.Single(groups.EnumerateArray());
         Assert.Equal(2, group.GetProperty("origins").GetInt32());
         Assert.Equal("dormant", group.GetProperty("priority").GetString());
@@ -174,7 +174,7 @@ i++)
         Assert.Equal(0L, Query("SELECT count(*) FROM active_admissions"));
         Assert.Equal(1L, Query("SELECT count(*) FROM operating_admissions"));
         object progress = store.Queries.Get<ObjectiveProgressQuery, object>(
-            new ObjectiveProgressQuery(task with { RunId = run })).Value;
+            new ObjectiveProgressQuery(task with { RunId = run })).Require();
         JsonElement view = JsonSerializer.SerializeToElement(progress);
         Assert.Equal(1, view.GetProperty("cumulative").GetProperty("activations").GetInt32());
     }
@@ -191,11 +191,11 @@ i++)
             SELECT 's'||n,'project',1,'detailed',2,datetime('now'),n,'' FROM turns;
             """);
         JsonElement view = JsonSerializer.SerializeToElement(
-            store.Queries.Get<AttentionCuesQuery, object>(new AttentionCuesQuery("s1")).Value);
+            store.Queries.Get<AttentionCuesQuery, object>(new AttentionCuesQuery("s1")).Require());
         Assert.Equal("s1", view.GetProperty("contexts")[0].GetProperty("id").GetString());
         Assert.Equal("s2", view.GetProperty("older")[0].GetProperty("id").GetString());
         Assert.Equal(15L, store.Queries.Get<SubjectCountQuery, long>(
-            new SubjectCountQuery()).Value);
+            new SubjectCountQuery()).Require());
     }
 
     /// <summary>Removes older turns before current tool batches.</summary>

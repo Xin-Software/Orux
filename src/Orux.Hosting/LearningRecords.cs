@@ -46,7 +46,7 @@ internal sealed class LearningRecords(
                 JsonSerializer.SerializeToElement(procedure));
         if (checkpoint && (learning != null || reflect))
             _ = commands.Send<CheckpointDecisionCommand, bool>(
-                new CheckpointDecisionCommand(item, result)).Value;
+                new CheckpointDecisionCommand(item, result)).Require();
         if (learning != null)
             documents.CommitLearning(
                 item,

@@ -96,7 +96,7 @@ public sealed class AggregateTests
     [Fact]
     public void QueriesCannotRequestWriters()
     {
-        Type[] handlers = typeof(IQueryBus).Assembly.GetTypes().Where(type =>
+        Type[] handlers = typeof(AdmitRun).Assembly.GetTypes().Where(type =>
             type.GetInterfaces().Any(i => i.IsGenericType
                 && i.GetGenericTypeDefinition() == typeof(IQueryHandler<,>))).ToArray();
         Assert.NotEmpty(handlers);

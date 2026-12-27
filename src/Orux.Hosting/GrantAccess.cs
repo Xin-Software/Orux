@@ -1,3 +1,4 @@
+using Xin.Libs.Results;
 using Orux.Application;
 using System.Text.Json;
 using Orux.Core;
@@ -19,7 +20,7 @@ internal static class GrantAccess
 
         IQueryBus queries = ctx.RequestServices.GetRequiredService<IQueryBus>();
         if (queries.Get<AuthenticateGrantQuery, string?>(
-                new AuthenticateGrantQuery(header[7..])).Value is not { } id)
+                new AuthenticateGrantQuery(header[7..])).Require() is not { } id)
             return false;
         ctx.Items[Key] = id;
         string? route = (ctx.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText;
@@ -35,7 +36,7 @@ internal static class GrantAccess
         };
         if (operation != null)
             _ = ctx.RequestServices.GetRequiredService<ICommandBus>().Send<CheckGrantCommand, Unit>(
-                new CheckGrantCommand(id, operation, resource)).Value;
+                new CheckGrantCommand(id, operation, resource)).Require();
         return true;
     }
 
@@ -46,7 +47,7 @@ internal static class GrantAccess
             _ = commands.Send<RecordDenialCommand, Unit>(
                     new RecordDenialCommand(
                         id,
-                        Targets.ContainsKey(method) ? method : "restricted")).Value;
+                        Targets.ContainsKey(method) ? method : "restricted")).Require();
     }
 
     internal static void Authorize(
@@ -59,7 +60,7 @@ internal static class GrantAccess
         if (Id(ctx) is not { } id)
             return;
         if (!queries.Get<GrantCurrentQuery, bool>(
-            new GrantCurrentQuery(id)).Value)
+            new GrantCurrentQuery(id)).Require())
             throw new ApiError(401, "unauthorized");
         if (method.StartsWith("token/", StringComparison.Ordinal))
             return;
@@ -74,7 +75,7 @@ internal static class GrantAccess
             && remember.ValueKind != JsonValueKind.False)
             throw new ApiError(403, "forbidden");
         _ = commands.Send<CheckGrantCommand, Unit>(
-            new CheckGrantCommand(id, method, resource)).Value;
+            new CheckGrantCommand(id, method, resource)).Require();
     }
 
     internal static Submission SubmissionFor(
@@ -92,7 +93,7 @@ internal static class GrantAccess
             ?? throw new ApiError(403, "forbidden");
         if (!ctx.WebSockets.IsWebSocketRequest)
             _ = ctx.RequestServices.GetRequiredService<ICommandBus>().Send<CheckGrantCommand, Unit>(
-                new CheckGrantCommand(id, "run/submit", version)).Value;
+                new CheckGrantCommand(id, "run/submit", version)).Require();
         return Submission.ParseForGrant(data, key, db, Protocol.Owner, id);
     }
 
@@ -108,22 +109,22 @@ internal static class GrantAccess
             case "token/current":
                 Fields.Object(p);
                 return commands.Send<CurrentGrantCommand, object>(
-                    new CurrentGrantCommand(caller)).Value;
+                    new CurrentGrantCommand(caller)).Require();
             case "token/list":
                 Fields.Object(p);
                 return commands.Send<ListGrantsCommand, List<Grant>>(
-                    new ListGrantsCommand(caller)).Value;
+                    new ListGrantsCommand(caller)).Require();
             case "token/inspect":
                 Fields.Object(p, "id");
                 return commands.Send<InspectGrantCommand, Grant>(
-                    new InspectGrantCommand(caller, Fields.Text(p, "id", 64))).Value;
+                    new InspectGrantCommand(caller, Fields.Text(p, "id", 64))).Require();
             case "token/revoke":
                 Fields.Object(p, "id");
                 return commands.Send<RevokeGrantCommand, Grant>(
-                    new RevokeGrantCommand(caller, Fields.Text(p, "id", 64))).Value;
+                    new RevokeGrantCommand(caller, Fields.Text(p, "id", 64))).Require();
             case "token/create":
                 return commands.Send<CreateGrantCommand, object>(
-                    new CreateGrantCommand(caller, Parse(p, caller))).Value;
+                    new CreateGrantCommand(caller, Parse(p, caller))).Require();
             default:
                 throw new ApiError(404, "unknown_token_method");
         }

@@ -19,7 +19,7 @@ internal sealed class SettleReportedHandler(
     IUsageStore usageStore,
     LedgerStorage writer,
     Catalog catalog)
-    : ICommandHandler<SettleReportedCommand, bool>
+    : ISyncCommandHandler<SettleReportedCommand, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(SettleReportedCommand message, CancellationToken cancellation)

@@ -4,7 +4,7 @@ internal sealed record ServiceNameCommand(string Run)
     : ICommand<string>;
 
 internal sealed class ServiceNameHandler(LedgerToolOperations ledger)
-    : ICommandHandler<ServiceNameCommand, string>
+    : ISyncCommandHandler<ServiceNameCommand, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(ServiceNameCommand message, CancellationToken cancellation)

@@ -32,7 +32,7 @@ internal sealed partial class DocumentRequests
             DocumentDefinition definition = Definition(request);
             CheckType(definition.Name);
             return commands.Send<PersonalDefinitionCommand, DocumentDefinition>(
-                new PersonalDefinitionCommand(item, receipt, definition)).Value;
+                new PersonalDefinitionCommand(item, receipt, definition)).Require();
         }
         Discovery change;
         try
@@ -47,12 +47,12 @@ internal sealed partial class DocumentRequests
         try
         {
             return commands.Send<PersonalChangeCommand, object>(
-                new PersonalChangeCommand(item, receipt, change, embeddings.Model)).Value;
+                new PersonalChangeCommand(item, receipt, change, embeddings.Model)).Require();
         }
         catch (ApiError e) when (e.Message == "document_conflict" && change.Id != null)
         {
             return queries.Get<LearningConflictQuery, object>(
-                new LearningConflictQuery(item, change.Id)).Value;
+                new LearningConflictQuery(item, change.Id)).Require();
         }
     }
 

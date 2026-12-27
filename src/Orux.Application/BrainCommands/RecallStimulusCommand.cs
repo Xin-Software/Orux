@@ -6,7 +6,7 @@ internal sealed record RecallStimulusCommand(
     : ICommand<int>;
 
 internal sealed class RecallStimulusHandler(IConversationStore conversationStore)
-    : ICommandHandler<RecallStimulusCommand, int>
+    : ISyncCommandHandler<RecallStimulusCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RecallStimulusCommand message, CancellationToken cancellation)

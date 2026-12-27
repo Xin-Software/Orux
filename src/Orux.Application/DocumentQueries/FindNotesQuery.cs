@@ -12,7 +12,7 @@ internal sealed class FindNotesHandler(
     IMemoryReader memoryReader,
     ILedgerReader ledgerReader,
     GrantAuthority Access)
-    : IQueryHandler<FindNotesQuery, MemoryPage>
+    : ISyncQueryHandler<FindNotesQuery, MemoryPage>
 {
     /// <inheritdoc />
     public Result<MemoryPage> Handle(FindNotesQuery message, CancellationToken cancellation)

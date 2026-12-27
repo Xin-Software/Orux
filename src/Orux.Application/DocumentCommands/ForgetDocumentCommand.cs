@@ -11,7 +11,7 @@ public sealed record ForgetDocumentCommand(
 
 internal sealed class ForgetDocumentHandler(
     IDocumentStore store)
-    : ICommandHandler<ForgetDocumentCommand, bool>
+    : ISyncCommandHandler<ForgetDocumentCommand, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(ForgetDocumentCommand message, CancellationToken cancellation)

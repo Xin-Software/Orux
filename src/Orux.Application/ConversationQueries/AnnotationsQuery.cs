@@ -9,7 +9,7 @@ internal sealed class AnnotationsHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader,
     LedgerExecutionRecords ledger)
-    : IQueryHandler<AnnotationsQuery, List<Annotation>>
+    : ISyncQueryHandler<AnnotationsQuery, List<Annotation>>
 {
     /// <inheritdoc />
     public Result<List<Annotation>> Handle(AnnotationsQuery message, CancellationToken cancellation)

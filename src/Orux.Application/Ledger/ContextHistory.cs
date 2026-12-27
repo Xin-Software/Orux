@@ -33,7 +33,7 @@ public sealed partial class ConversationAttention
             throw new ApiError(404, "unknown_context");
         long revision = writer.Conversation.GetRevisionById(id) ?? 0;
         string objective = writer.Queries.Get<RouteFocusQuery, (string Id, string Objective)>(
-            new RouteFocusQuery(item)).Value.Objective;
+            new RouteFocusQuery(item)).Require().Objective;
         return new(id, objective, revision, "new", "", [], false);
     }
 
@@ -53,7 +53,7 @@ public sealed partial class ConversationAttention
         string summary = (string?)request["summary"] ?? "";
         var replacement = new Replacement(id, expected, level, summary, events);
         _ = writer.Commands.Send<CommitLearningCommand, StoredDocument[]>(
-            new CommitLearningCommand(item, [], replacement, null, null)).Value;
+            new CommitLearningCommand(item, [], replacement, null, null)).Require();
         return new { contextId = id, revision = expected + 1, level };
     }
 
@@ -111,13 +111,13 @@ public sealed partial class ConversationAttention
         writer.Conversation.EnsureSubject(
             id,
             writer.Queries.Get<RouteFocusQuery, (string Id, string Objective)>(
-                new RouteFocusQuery(item)).Value.Objective,
+                new RouteFocusQuery(item)).Require().Objective,
             Now());
 
     internal void VerifyDetailLimit()
     {
         AttentionLimit limits = writer.Queries.Get<LimitsForAttentionQuery, AttentionLimit>(
-            new LimitsForAttentionQuery()).Value;
+            new LimitsForAttentionQuery()).Require();
         if (OverCapacity(limits))
             throw new ApiError(409, "attention_capacity");
     }

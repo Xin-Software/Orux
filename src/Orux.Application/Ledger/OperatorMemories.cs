@@ -9,12 +9,12 @@ public sealed partial class DocumentLibrary
         string text,
         long expectedRevision) =>
         writer.Commands.Send<SaveMemoryCommand, MemoryRevision>(
-            new SaveMemoryCommand(owner, run, text, expectedRevision)).Value;
+            new SaveMemoryCommand(owner, run, text, expectedRevision)).Require();
 
     /// <summary>Removes the saved text and revisions without changing the source run.</summary>
     public MemoryRevision ForgetMemory(string owner, string run, long expectedRevision) =>
         writer.Commands.Send<ForgetMemoryCommand, MemoryRevision>(
-            new ForgetMemoryCommand(owner, run, expectedRevision)).Value;
+            new ForgetMemoryCommand(owner, run, expectedRevision)).Require();
 
     /// <summary>Finds current operator memories by literal phrase or recent activity.</summary>
     public MemoryPage SearchMemories(string owner, string query, string? run, long offset) =>

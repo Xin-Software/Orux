@@ -17,7 +17,7 @@ internal sealed class CommitDispositionHandler(
     DecisionJournal Journal,
     DiscoveryCycle Discovery,
     BrainDispositionStore ledger)
-    : ICommandHandler<CommitDispositionCommand, bool>
+    : ISyncCommandHandler<CommitDispositionCommand, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(CommitDispositionCommand message, CancellationToken cancellation)

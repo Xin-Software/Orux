@@ -4,7 +4,7 @@ namespace Orux.Application.RunQueries;
 public sealed record StimulusKindQuery(BrainReceipt Item) : IQuery<string>;
 
 internal sealed class StimulusKindHandler(
-    ActivationContext ledger) : IQueryHandler<StimulusKindQuery, string>
+    ActivationContext ledger) : ISyncQueryHandler<StimulusKindQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(StimulusKindQuery request, CancellationToken cancellation) =>

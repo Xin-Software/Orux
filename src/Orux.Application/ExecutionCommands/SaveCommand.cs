@@ -11,7 +11,7 @@ internal sealed class SaveHandler(
     IExecutionStore executionStore,
     LedgerStorage db,
     ICheckpointStore ledger)
-    : ICommandHandler<SaveCommand, int>
+    : ISyncCommandHandler<SaveCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(SaveCommand message, CancellationToken cancellation)

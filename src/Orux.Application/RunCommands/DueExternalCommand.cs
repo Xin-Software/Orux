@@ -9,7 +9,7 @@ internal sealed class DueExternalHandler(
     IDispatchStore dispatchStore,
     IRunDispatchReader reader,
     EventIngressStore ledger)
-    : ICommandHandler<DueExternalCommand, (Run, string, string)?>
+    : ISyncCommandHandler<DueExternalCommand, (Run, string, string)?>
 {
     /// <inheritdoc />
     public Result<(Run, string, string)?> Handle(

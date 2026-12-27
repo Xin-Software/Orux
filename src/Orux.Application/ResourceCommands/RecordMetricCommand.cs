@@ -13,7 +13,7 @@ internal sealed class RecordMetricHandler(
     IExecutionStore executionStore,
     LedgerStorage writer,
     LedgerExecutionRecords ledger)
-    : ICommandHandler<RecordMetricCommand, Metric>
+    : ISyncCommandHandler<RecordMetricCommand, Metric>
 {
     /// <inheritdoc />
     public Result<Metric> Handle(RecordMetricCommand message, CancellationToken cancellation)

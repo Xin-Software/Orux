@@ -404,7 +404,7 @@ internal static class ServiceStatus
                 Skills.CheckPath(ledger);
                 using ServiceProvider services = AdministrationScope.Open(ledger);
                 LedgerStatus counts = services.GetRequiredService<IQueryBus>()
-                    .Get<ReadLedgerStatus, LedgerStatus>(new()).Value;
+                    .Get<ReadLedgerStatus, LedgerStatus>(new()).Require();
                 report["Published workflows"] = counts.Published;
                 report["Active executions"] = counts.Active;
                 report["Pending interactions"] = counts.Pending;
@@ -467,7 +467,8 @@ internal static class ServiceDiagnostics
         Skills.CheckPath(file);
         using ServiceProvider services = AdministrationScope.Open(file);
         string? owner = Path.GetFileName(file) == "orux.db" ? Protocol.Owner : null;
-        _ = services.GetRequiredService<IQueryBus>().Get<VerifyDatabase, bool>(new(owner)).Value;
+        _ = services.GetRequiredService<IQueryBus>().Get<VerifyDatabase, bool>(new(owner))
+            .Require();
     }
 }
 

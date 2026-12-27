@@ -12,7 +12,7 @@ internal sealed class LinkViewHandler(
     MemoryRecallIndex Memory,
     LedgerConversation Conversation,
     DiscoveryCycle ledger)
-    : IQueryHandler<LinkViewQuery, object?>
+    : ISyncQueryHandler<LinkViewQuery, object?>
 {
     /// <inheritdoc />
     public Result<object?> Handle(LinkViewQuery message, CancellationToken cancellation)

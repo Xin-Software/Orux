@@ -160,17 +160,17 @@ public sealed class BrainStimulus
                         After: 0,
                         Archive: false,
                         PendingOnly: false,
-                        Current: null)).Value;
+                        Current: null)).Require();
             string stimulus = Stimulus(
                 item,
                 retrieve ? null : writer.Queries.Get<AttentionQuery, object?>(
-                    new AttentionQuery(item, settings.HistoryLimit)).Value,
+                    new AttentionQuery(item, settings.HistoryLimit)).Require(),
                 selected,
                 other,
                 matches.SemanticComplete);
             if (item.RunId != null && !retrieve)
                 _ = writer.Commands.Send<RecallStimulusCommand, int>(
-            new RecallStimulusCommand(item, retain)).Value;
+            new RecallStimulusCommand(item, retain)).Require();
             Personal.RecordLearningReads(
                 item,
                 selected.Select(c => c.Content).OfType<StoredDocument>());

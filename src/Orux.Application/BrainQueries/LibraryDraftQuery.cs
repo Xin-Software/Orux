@@ -9,7 +9,7 @@ public sealed record LibraryDraftQuery(string Id)
 internal sealed class LibraryDraftHandler(
     ILedgerReader ledgerReader,
     IWorkflowDefinitions Definitions)
-    : IQueryHandler<LibraryDraftQuery, WorkflowDraft?>
+    : ISyncQueryHandler<LibraryDraftQuery, WorkflowDraft?>
 {
     /// <inheritdoc />
     public Result<WorkflowDraft?> Handle(LibraryDraftQuery message, CancellationToken cancellation)

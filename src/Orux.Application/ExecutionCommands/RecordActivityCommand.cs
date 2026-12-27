@@ -20,7 +20,7 @@ internal sealed class RecordActivityHandler(
     IExecutionStore executionStore,
     LedgerStorage writer,
     LedgerExecutionRecords ledger)
-    : ICommandHandler<RecordActivityCommand, int>
+    : ISyncCommandHandler<RecordActivityCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RecordActivityCommand message, CancellationToken cancellation)

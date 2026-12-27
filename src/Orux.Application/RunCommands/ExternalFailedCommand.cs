@@ -6,7 +6,7 @@ internal sealed record ExternalFailedCommand(string Run)
 internal sealed class ExternalFailedHandler(
     IExecutionStore executionStore,
     EventIngressStore ledger)
-    : ICommandHandler<ExternalFailedCommand, int>
+    : ISyncCommandHandler<ExternalFailedCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ExternalFailedCommand message, CancellationToken cancellation)

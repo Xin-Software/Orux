@@ -11,7 +11,7 @@ internal sealed class LimitAttentionHandler(
     LimitsForAttentionReader limitsForAttentionReader,
     IConversationStore conversationStore,
     ConversationAttention ledger)
-    : ICommandHandler<LimitAttentionCommand, AttentionLimit>
+    : ISyncCommandHandler<LimitAttentionCommand, AttentionLimit>
 {
     /// <inheritdoc />
     public Result<AttentionLimit> Handle(

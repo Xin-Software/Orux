@@ -13,7 +13,7 @@ internal sealed class ModelInvocationsHandler(
     IUsageReader usageReader,
     ILedgerReader ledgerReader,
     LedgerExecutionRecords ledger)
-    : IQueryHandler<ModelInvocationsQuery, RecordPage<ModelInvocationRecord>>
+    : ISyncQueryHandler<ModelInvocationsQuery, RecordPage<ModelInvocationRecord>>
 {
     /// <inheritdoc />
     public Result<RecordPage<ModelInvocationRecord>> Handle(

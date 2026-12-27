@@ -67,7 +67,7 @@ public sealed partial class GrantAuthority
     }
 
     internal bool RunGrantCurrent(string run) => writer.Queries.Get<GrantCurrentQuery, bool>(
-        new GrantCurrentQuery(writer.Grant.GrantForRun(run))).Value;
+        new GrantCurrentQuery(writer.Grant.GrantForRun(run))).Require();
 
     internal void BindGrant(Submission input, string run)
     {

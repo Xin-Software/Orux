@@ -6,7 +6,7 @@ internal sealed record HasEventReceiptQuery(string Run)
 internal sealed class HasEventReceiptHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<HasEventReceiptQuery, bool>
+    : ISyncQueryHandler<HasEventReceiptQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HasEventReceiptQuery message, CancellationToken cancellation)

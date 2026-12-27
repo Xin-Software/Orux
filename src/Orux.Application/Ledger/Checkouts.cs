@@ -64,17 +64,17 @@ public sealed partial class LedgerToolOperations
         int? exitCode,
         string? error) =>
         _ = writer.Commands.Send<SettleProcessCommand, int>(
-            new SettleProcessCommand(run, call, access, exitCode, error)).Value;
+            new SettleProcessCommand(run, call, access, exitCode, error)).Require();
 
     /// <summary>Lists the tool contracts available to the run.</summary>
     public object AssignedContracts(string run) =>
         writer.Queries.Get<AssignedContractsQuery, object>(
-            new AssignedContractsQuery(run)).Value;
+            new AssignedContractsQuery(run)).Require();
 
     /// <summary>Resolves the environment and access for a run.</summary>
     public EnvironmentAccess SelectedEnvironment(string run) =>
         writer.Commands.Send<SelectEnvironmentCommand, EnvironmentAccess>(
-            new SelectEnvironmentCommand(run)).Value;
+            new SelectEnvironmentCommand(run)).Require();
 
     private bool CanWriteProject(string run, EnvironmentPolicy policy)
     {

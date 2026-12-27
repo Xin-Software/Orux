@@ -446,7 +446,7 @@ internal static class StateCompatibility
         if (!File.Exists(path))
             return;
         using ServiceProvider services = AdministrationScope.Open(path);
-        if (!services.GetRequiredService<IQueryBus>().Get<CheckNativeState, bool>(new()).Value)
+        if (!services.GetRequiredService<IQueryBus>().Get<CheckNativeState, bool>(new()).Require())
             throw new InvalidDataException(message);
     }
 }
@@ -661,12 +661,12 @@ internal static class ExecutionRoutes
         Submission submission = GrantAccess.SubmissionFor(context, request, key, fallback, store);
         return commands.Send<AdmitRun, Run>(
             new(Protocol.Owner, submission),
-            context.RequestAborted).Value;
+            context.RequestAborted).Require();
     }
 
     internal static void DispatchBrain(BrainDispatch brain, ICommandBus commands) =>
         brain.AdvanceBrain(
-            input => _ = commands.Send<AdmitRun, Run>(new(Protocol.Owner, input)).Value);
+            input => _ = commands.Send<AdmitRun, Run>(new(Protocol.Owner, input)).Require());
 
     internal static void MapRecords(WebApplication app)
     {

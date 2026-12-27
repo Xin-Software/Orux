@@ -7,12 +7,12 @@ public sealed partial class LedgerExecutionRecords
     /// <summary>Gets the current record revision and state for a run owned by the caller.</summary>
     public ExecutionRecordChange RecordChange(string owner, string run) =>
         writer.Queries.Get<RecordChangeQuery, ExecutionRecordChange>(
-            new RecordChangeQuery(owner, run)).Value;
+            new RecordChangeQuery(owner, run)).Require();
 
     /// <summary>Gets the execution record for a run owned by the caller.</summary>
     public ExecutionRecord Execution(string owner, string id) =>
         writer.Queries.Get<ExecutionQuery, ExecutionRecord>(
-            new ExecutionQuery(owner, id)).Value;
+            new ExecutionQuery(owner, id)).Require();
 
     // Size the page before reading the results. One historical result must
     // remain retrievable even after the administrator reduces the admission policy.
@@ -38,7 +38,7 @@ public sealed partial class LedgerExecutionRecords
         string? workflow = null,
         string? status = null) =>
         writer.Queries.Get<ExecutionsQuery, RecordPage<ExecutionRecord>>(
-            new ExecutionsQuery(owner, after, limit, workflow, status)).Value;
+            new ExecutionsQuery(owner, after, limit, workflow, status)).Require();
 
     internal RecordPage<ExecutionRecord> ReadExecutions(
         string owner,

@@ -50,7 +50,7 @@ internal sealed class DocumentEmbeddings : BackgroundService
         while (!stoppingToken.IsCancellationRequested)
         {
             EmbeddingJob? job = queries.Get<NextEmbeddingQuery, EmbeddingJob?>(
-                new NextEmbeddingQuery(Protocol.Owner, Model)).Value;
+                new NextEmbeddingQuery(Protocol.Owner, Model)).Require();
             if (job != null)
             {
                 float[]? vector = await Embed(job.Input, stoppingToken);
@@ -58,7 +58,7 @@ internal sealed class DocumentEmbeddings : BackgroundService
                 try
                 {
                     _ = commands.Send<FinishEmbeddingCommand, int>(
-                        new FinishEmbeddingCommand(job, vector)).Value;
+                        new FinishEmbeddingCommand(job, vector)).Require();
                 }
                 catch (Exception e) when (SqliteServices.IsFull(e))
                 {

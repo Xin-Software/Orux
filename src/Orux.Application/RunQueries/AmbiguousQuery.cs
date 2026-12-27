@@ -7,7 +7,7 @@ internal sealed class AmbiguousHandler(
     ILedgerReader ledgerReader,
     LedgerAccounting accounting,
     ExecutionRecovery ledger)
-    : IQueryHandler<AmbiguousQuery, bool>
+    : ISyncQueryHandler<AmbiguousQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(AmbiguousQuery message, CancellationToken cancellation)

@@ -87,6 +87,6 @@ internal static class ProviderRemoval
             throw new InvalidDataException("Server state changed. Retry removal.");
         using ServiceProvider services = AdministrationScope.Open(existing ? ledger : null, save);
         _ = services.GetRequiredService<ICommandBus>()
-            .Send<RemoveProvider, bool>(new(name, confirmed)).Value;
+            .Send<RemoveProvider, bool>(new(name, confirmed)).Require();
     }
 }

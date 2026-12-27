@@ -14,7 +14,7 @@ internal sealed partial class LedgerAccounting(
     public ExecutionLimits Limits { get; } = limits;
     public void SetReason(string run, string reason) =>
         _ = writer.Commands.Send<SetReasonCommand, int>(
-            new SetReasonCommand(run, reason)).Value;
+            new SetReasonCommand(run, reason)).Require();
 
     public void RecordRefusal(
         string run,
@@ -22,21 +22,21 @@ internal sealed partial class LedgerAccounting(
         int limit,
         int requested,
         string unit) => _ = writer.Commands.Send<RecordRefusalCommand, int>(
-            new RecordRefusalCommand(run, reason, limit, requested, unit, 0)).Value;
+            new RecordRefusalCommand(run, reason, limit, requested, unit, 0)).Require();
 
     public void RecordCompaction(
         string run,
         int omittedMessages,
         int beforeBytes,
         int afterBytes) => _ = writer.Commands.Send<RecordCompactionCommand, int>(
-            new RecordCompactionCommand(run, omittedMessages, beforeBytes, afterBytes)).Value;
+            new RecordCompactionCommand(run, omittedMessages, beforeBytes, afterBytes)).Require();
 
     public void RecordModelResponse(
         string run,
         string attempt,
         IReadOnlyList<PromptPart> response) =>
             _ = writer.Commands.Send<RecordModelResponseCommand, int>(
-            new RecordModelResponseCommand(run, attempt, response)).Value;
+            new RecordModelResponseCommand(run, attempt, response)).Require();
 
     internal void CaptureModelEvidence(
         string attempt,
@@ -59,15 +59,15 @@ internal sealed partial class LedgerAccounting(
 
     public Usage GetUsage(string owner, string run, bool inclusive = true) =>
         writer.Queries.Get<GetUsageQuery, Usage>(
-            new GetUsageQuery(owner, run, inclusive)).Value;
+            new GetUsageQuery(owner, run, inclusive)).Require();
 
     public bool HasAttempts(string run) =>
         writer.Queries.Get<HasAttemptsQuery, bool>(
-            new HasAttemptsQuery(run)).Value;
+            new HasAttemptsQuery(run)).Require();
 
     public bool HasOpenAttempt(string run) =>
         writer.Queries.Get<HasOpenAttemptQuery, bool>(
-            new HasOpenAttemptQuery(run)).Value;
+            new HasOpenAttemptQuery(run)).Require();
 
     internal Usage UsageForRun(
         string run,
@@ -87,7 +87,7 @@ internal sealed partial class LedgerAccounting(
                      inputCap,
                      new(outputCap, "fixed"),
                      prompt,
-                     false)).Value.Attempt;
+                     false)).Require().Attempt;
 
     public ModelReservation ReserveModel(
         string run,
@@ -95,7 +95,7 @@ internal sealed partial class LedgerAccounting(
         OutputLimit output,
         IReadOnlyList<PromptPart>? prompt = null) =>
              writer.Commands.Send<ReserveAttemptCommand, ModelReservation>(
-                 new ReserveAttemptCommand(run, inputCap, output, prompt, true)).Value;
+                 new ReserveAttemptCommand(run, inputCap, output, prompt, true)).Require();
 
     internal (string? Provider, string? Model) ReadModelBinding(string run, string? visit)
     {
@@ -154,7 +154,7 @@ internal sealed partial class LedgerAccounting(
                 elapsedMs,
                 finish,
                 estimatedInput,
-                writes)).Value;
+                writes)).Require();
 
     internal OutputLimit CheckReservation(
         string run,
@@ -213,7 +213,7 @@ public sealed partial class LedgerExecutionRecords
         string attempt,
         string direction) =>
         writer.Queries.Get<ModelEvidenceQuery, ModelValueEvidence>(
-            new ModelEvidenceQuery(owner, run, attempt, direction)).Value;
+            new ModelEvidenceQuery(owner, run, attempt, direction)).Require();
 
     internal ModelValueEvidence HasModelEvidence(
         string owner,

@@ -12,7 +12,7 @@ internal sealed class RecordModelResponseHandler(
     IUsageStore usageStore,
     LedgerStorage writer,
     LedgerAccounting ledger)
-    : ICommandHandler<RecordModelResponseCommand, int>
+    : ISyncCommandHandler<RecordModelResponseCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RecordModelResponseCommand message, CancellationToken cancellation)

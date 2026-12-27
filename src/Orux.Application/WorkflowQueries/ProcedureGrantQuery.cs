@@ -10,7 +10,7 @@ public sealed record ProcedureGrantQuery(
     : IQuery<string>;
 
 internal sealed class ProcedureGrantHandler(
-    ProcedureGrantReader reader) : IQueryHandler<ProcedureGrantQuery, string>
+    ProcedureGrantReader reader) : ISyncQueryHandler<ProcedureGrantQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(ProcedureGrantQuery query, CancellationToken cancellation) =>

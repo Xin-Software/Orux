@@ -9,7 +9,7 @@ public sealed record WorkingContextsQuery(
     string? Previous = null) : IQuery<List<Focus>>;
 
 internal sealed class WorkingContextsHandler(
-    ConversationAttention ledger) : IQueryHandler<WorkingContextsQuery, List<Focus>>
+    ConversationAttention ledger) : ISyncQueryHandler<WorkingContextsQuery, List<Focus>>
 {
     /// <inheritdoc />
     public Result<List<Focus>> Handle(

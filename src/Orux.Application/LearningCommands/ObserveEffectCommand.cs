@@ -8,7 +8,7 @@ internal sealed record ObserveEffectCommand(
     : ICommand<object>;
 
 internal sealed class ObserveEffectHandler(IPromiseStore promiseStore)
-    : ICommandHandler<ObserveEffectCommand, object>
+    : ISyncCommandHandler<ObserveEffectCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ObserveEffectCommand message, CancellationToken cancellation)

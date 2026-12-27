@@ -10,7 +10,7 @@ internal sealed record StageWorkflowPublicationCommand(
 
 internal sealed class StageWorkflowPublicationHandler(
     LedgerWorkflowDefinitions ledger)
-    : ICommandHandler<StageWorkflowPublicationCommand, int>
+    : ISyncCommandHandler<StageWorkflowPublicationCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(

@@ -6,7 +6,7 @@ internal sealed record IsPublishedQuery(string Id, string Version)
 internal sealed class IsPublishedHandler(
     IWorkflowReader workflowReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<IsPublishedQuery, bool>
+    : ISyncQueryHandler<IsPublishedQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(IsPublishedQuery message, CancellationToken cancellation)

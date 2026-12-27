@@ -1,65 +1,70 @@
+using Orux.Core;
+
 namespace Orux.Application;
 
-/// <summary>Identifies a state transition and its result type.</summary>
-public interface ICommand<T>;
+/// <summary>Preserves the HTTP status and public error code of a rejected request.</summary>
+public sealed record RequestError(int Status, string Code) : Error(Code);
 
-/// <summary>Identifies a read operation and its result type.</summary>
-public interface IQuery<T>;
-
-/// <summary>Executes each command in an independent scope.</summary>
-public interface ICommandBus
+/// <summary>Commits accepted results and rolls back failures and exceptions.</summary>
+public interface ILedgerTransaction
 {
-    /// <summary>Returns after all transactional handlers finish.</summary>
-    Result<T> Send<TCommand, T>(TCommand command, CancellationToken cancellation = default)
-        where TCommand : ICommand<T>;
+    /// <summary>Runs a synchronous operation under the ledger writer lock.</summary>
+    Result<T> Execute<T>(
+        Func<Result<T>> operation,
+        CancellationToken cancellation,
+        bool recoverable);
 }
 
-/// <summary>Dispatches reads without starting a write transaction.</summary>
-public interface IQueryBus
-{
-    /// <summary>Executes one query.</summary>
-    Result<T> Get<TQuery, T>(TQuery query, CancellationToken cancellation = default)
-        where TQuery : IQuery<T>;
-}
-
-internal interface ICommandHandler<TCommand, T>
+// Ledger handlers must finish on the thread that owns the SQLite writer lock.
+internal interface ISyncCommandHandler<TCommand, T> : ICommandHandler<TCommand, T>
     where TCommand : ICommand<T>
 {
     Result<T> Handle(TCommand command, CancellationToken cancellation);
+
+    Task<Result<T>> ICommandHandler<TCommand, T>.HandleAsync(
+        TCommand command, CancellationToken cancellationToken) =>
+        HandlerResult.Invoke(() => Handle(command, cancellationToken), cancellationToken);
 }
 
-internal interface IQueryHandler<TQuery, T>
+internal interface ISyncQueryHandler<TQuery, T> : IQueryHandler<TQuery, T>
     where TQuery : IQuery<T>
 {
     Result<T> Handle(TQuery query, CancellationToken cancellation);
+
+    Task<Result<T>> IQueryHandler<TQuery, T>.HandleAsync(
+        TQuery query, CancellationToken cancellationToken) =>
+        HandlerResult.Invoke(() => Handle(query, cancellationToken), cancellationToken);
 }
 
-internal interface ICommandMiddleware<TCommand, T>
-    where TCommand : ICommand<T>
-{
-    Result<T> Handle(TCommand command, Func<Result<T>> next, CancellationToken cancellation);
-}
+internal sealed record Notification<T>(T Payload) : Event where T : DomainEvent;
 
-/// <summary>Represents a successful operation with no return payload.</summary>
-public readonly record struct Unit;
-
-internal interface IEventHandler
-{
-    Result<Unit> Handle(DomainEvent item, CancellationToken cancellation);
-}
-
-internal interface IEventHandler<T> : IEventHandler
-    where T : DomainEvent
+internal interface ISyncEventHandler<T> : IEventHandler<Notification<T>> where T : DomainEvent
 {
     Result<Unit> Handle(T item, CancellationToken cancellation);
 
-    Result<Unit> IEventHandler.Handle(DomainEvent item, CancellationToken cancellation) =>
-        Handle((T)item, cancellation);
+    Task<Result<Unit>> IEventHandler<Notification<T>>.HandleAsync(
+        Notification<T> item, CancellationToken cancellationToken) =>
+        HandlerResult.Invoke(() => Handle(item.Payload, cancellationToken), cancellationToken);
 }
 
-internal interface IEventSink
+internal static class HandlerResult
 {
-    void Add(DomainEvent item);
+    internal static void Raise<T>(this IEventSink sink, T item) where T : DomainEvent =>
+        sink.Add(new Notification<T>(item));
+
+    internal static Task<Result<T>> Invoke<T>(Func<Result<T>> handle, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            return Task.FromResult(handle());
+        }
+        catch (ApiError error) when (error.GetType() == typeof(ApiError))
+        {
+            return Task.FromResult(
+                Result<T>.Failure(new RequestError(error.Status, error.Message)));
+        }
+    }
 }
 
 internal interface IRecoverableCommand;

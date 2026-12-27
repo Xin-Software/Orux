@@ -13,7 +13,7 @@ internal sealed class PublishedProcedureHandler(
     IWorkflowReader workflowReader,
     ILedgerReader ledgerReader,
     ProcedureAuthority ledger)
-    : IQueryHandler<PublishedProcedureQuery, bool>
+    : ISyncQueryHandler<PublishedProcedureQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(PublishedProcedureQuery message, CancellationToken cancellation)

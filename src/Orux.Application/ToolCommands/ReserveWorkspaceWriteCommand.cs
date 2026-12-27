@@ -10,7 +10,7 @@ internal sealed record ReserveWorkspaceWriteCommand(
 internal sealed class ReserveWorkspaceWriteHandler(
     ISessionStateStore sessionStore,
     LedgerToolOperations ledger)
-    : ICommandHandler<ReserveWorkspaceWriteCommand, int>
+    : ISyncCommandHandler<ReserveWorkspaceWriteCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ReserveWorkspaceWriteCommand message, CancellationToken cancellation)

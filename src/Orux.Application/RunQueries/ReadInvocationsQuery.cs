@@ -12,7 +12,7 @@ internal sealed record ReadInvocationsQuery(
     : IQuery<List<Invocation>>;
 
 internal sealed class ReadInvocationsHandler(
-    ReadInvocationsReader reader) : IQueryHandler<ReadInvocationsQuery, List<Invocation>>
+    ReadInvocationsReader reader) : ISyncQueryHandler<ReadInvocationsQuery, List<Invocation>>
 {
     /// <inheritdoc />
     public Result<List<Invocation>> Handle(

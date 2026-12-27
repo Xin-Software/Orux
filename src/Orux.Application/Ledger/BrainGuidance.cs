@@ -9,7 +9,7 @@ internal sealed class BrainGuidance(
 {
     bool IBrainGuidance.ToolBudgetSpent(string run) =>
         writer.Queries.Get<ToolBudgetSpentQuery, bool>(
-            new ToolBudgetSpentQuery(run)).Value;
+            new ToolBudgetSpentQuery(run)).Require();
 
     // Custom Agent dispatches calls serially. Reject an oversized proposal before
     // executing its first effect. Admission still checks every individual call.
@@ -27,29 +27,29 @@ internal sealed class BrainGuidance(
                     Limits.Tools,
                     count,
                     "tools",
-                    remaining)).Value;
+                    remaining)).Require();
             throw new InvalidOperationException("tool_limit");
         }
     }
 
     bool IBrainGuidance.RestrictedIntegration(string run) =>
         writer.Queries.Get<RestrictedIntegrationQuery, bool>(
-            new RestrictedIntegrationQuery(run)).Value;
+            new RestrictedIntegrationQuery(run)).Require();
 
     bool IBrainGuidance.AllowsDelegation(string run) =>
         writer.Queries.Get<AllowsDelegationQuery, bool>(
-            new AllowsDelegationQuery(run)).Value;
+            new AllowsDelegationQuery(run)).Require();
 
     string? IBrainGuidance.InstructionsFor(string run) =>
         writer.Queries.Get<InstructionsForQuery, string?>(
-            new InstructionsForQuery(run)).Value;
+            new InstructionsForQuery(run)).Require();
 
     IRegisteredTool? IBrainGuidance.ShellFor(string run) =>
         writer.Queries.Get<ShellForQuery, IRegisteredTool?>(
-            new ShellForQuery(run)).Value;
+            new ShellForQuery(run)).Require();
 
     // Only Discovery receives routine updates. Foreground work can request Progress.
     string? IBrainGuidance.EffortFor(string run) =>
         writer.Queries.Get<EffortForQuery, string?>(
-            new EffortForQuery(run)).Value;
+            new EffortForQuery(run)).Require();
 }

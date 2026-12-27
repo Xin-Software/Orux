@@ -7,7 +7,7 @@ internal sealed class ReadyHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader,
     WorkflowCalls ledger)
-    : IQueryHandler<ReadyQuery, bool>
+    : ISyncQueryHandler<ReadyQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(ReadyQuery message, CancellationToken cancellation)

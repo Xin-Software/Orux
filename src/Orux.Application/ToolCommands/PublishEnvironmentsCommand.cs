@@ -8,7 +8,7 @@ internal sealed record PublishEnvironmentsCommand(
     : ICommand<int>;
 
 internal sealed class PublishEnvironmentsHandler(GrantAuthority ledger)
-    : ICommandHandler<PublishEnvironmentsCommand, int>
+    : ISyncCommandHandler<PublishEnvironmentsCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(PublishEnvironmentsCommand message, CancellationToken cancellation)

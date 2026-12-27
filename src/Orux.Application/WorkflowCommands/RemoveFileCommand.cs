@@ -4,7 +4,7 @@ internal sealed record RemoveFileCommand(string Id)
     : ICommand<int>;
 
 internal sealed class RemoveFileHandler(IWorkflowStore workflowStore)
-    : ICommandHandler<RemoveFileCommand, int>
+    : ISyncCommandHandler<RemoveFileCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RemoveFileCommand message, CancellationToken cancellation)

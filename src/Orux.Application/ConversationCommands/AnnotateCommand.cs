@@ -13,7 +13,7 @@ internal sealed class AnnotateHandler(
     IExecutionStore executionStore,
     LedgerStorage writer,
     LedgerExecutionRecords ledger)
-    : ICommandHandler<AnnotateCommand, Annotation>
+    : ISyncCommandHandler<AnnotateCommand, Annotation>
 {
     /// <inheritdoc />
     public Result<Annotation> Handle(AnnotateCommand message, CancellationToken cancellation)

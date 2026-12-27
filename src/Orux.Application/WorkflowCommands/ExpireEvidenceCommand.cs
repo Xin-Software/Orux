@@ -11,7 +11,7 @@ internal sealed class ExpireEvidenceHandler(
     IUsageStore usageStore,
     LedgerStorage writer,
     LedgerBlockState ledger)
-    : ICommandHandler<ExpireEvidenceCommand, int>
+    : ISyncCommandHandler<ExpireEvidenceCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ExpireEvidenceCommand message, CancellationToken cancellation)

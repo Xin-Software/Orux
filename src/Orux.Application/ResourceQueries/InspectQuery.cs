@@ -9,7 +9,7 @@ internal sealed class InspectHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader,
     LedgerExecutionRecords ledger)
-    : IQueryHandler<InspectQuery, object>
+    : ISyncQueryHandler<InspectQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(InspectQuery message, CancellationToken cancellation)

@@ -17,7 +17,7 @@ internal sealed class RespondToInteractionHandler(
     LedgerStorage writer,
     LedgerBlockState Blocks,
     LedgerRunLifecycle ledger)
-    : ICommandHandler<RespondToInteractionCommand, Decision>
+    : ISyncCommandHandler<RespondToInteractionCommand, Decision>
 {
     /// <inheritdoc />
     public Result<Decision> Handle(

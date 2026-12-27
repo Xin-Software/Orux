@@ -4,7 +4,7 @@ internal sealed record DiscardUnpublishedCommand()
     : ICommand<int>;
 
 internal sealed class DiscardUnpublishedHandler(IWorkflowStore workflowStore)
-    : ICommandHandler<DiscardUnpublishedCommand, int>
+    : ISyncCommandHandler<DiscardUnpublishedCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(DiscardUnpublishedCommand message, CancellationToken cancellation)

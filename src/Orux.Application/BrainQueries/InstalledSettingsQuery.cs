@@ -7,7 +7,7 @@ public sealed record InstalledSettingsQuery()
 internal sealed class InstalledSettingsHandler(
     IBrainReader brainReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<InstalledSettingsQuery, BrainSettings>
+    : ISyncQueryHandler<InstalledSettingsQuery, BrainSettings>
 {
     /// <inheritdoc />
     public Result<BrainSettings> Handle(

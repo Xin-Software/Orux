@@ -16,7 +16,7 @@ internal sealed class ReceiveBrainMessageHandler(
     ConversationAttention Attention,
     LedgerRunLifecycle Runs,
     BrainInbox ledger)
-    : ICommandHandler<ReceiveBrainMessageCommand, BrainReceipt>
+    : ISyncCommandHandler<ReceiveBrainMessageCommand, BrainReceipt>
 {
     /// <inheritdoc />
     public Result<BrainReceipt> Handle(

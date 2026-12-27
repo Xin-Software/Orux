@@ -1,7 +1,8 @@
+using Xin.Libs.Results;
+using Orux.Application;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Orux.Core;
-using Orux.Core.Messaging;
 using Orux.Persistence.Sqlite;
 using Xunit;
 
@@ -384,11 +385,11 @@ update++)
             EnvironmentAccess selection = store.Tools.ResolveEnvironment(run, record: true);
             Assert.Equal("a", selection.Environment);
             Assert.True(store.Tools.Resolved("o", run).Count > before);
-            return Result<bool>.Failure(new(409, "rejected"));
+            return Result<bool>.Failure(new RequestError(409, "rejected"));
         }
 
         Result<bool> result = store.UnitOfWork.Execute(RejectChild, default, false);
-        Assert.Equal("rejected", result.Error?.Code);
+        Assert.Equal("rejected", result.Error?.Message);
         Assert.Equal(before, store.Tools.Resolved("o", run).Count);
     }
 

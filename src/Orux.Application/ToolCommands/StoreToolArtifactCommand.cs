@@ -13,7 +13,7 @@ internal sealed class StoreToolArtifactHandler(
     Catalog Catalog,
     IDispatchStore dispatchStore,
     LedgerStorage writer)
-    : ICommandHandler<StoreToolArtifactCommand, string>
+    : ISyncCommandHandler<StoreToolArtifactCommand, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(StoreToolArtifactCommand message, CancellationToken cancellation)

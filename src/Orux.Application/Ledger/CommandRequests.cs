@@ -8,7 +8,7 @@ public sealed partial class LedgerToolOperations
 {
     bool ICommandRequests.CanConnect(string run) =>
         writer.Queries.Get<CanConnectQuery, bool>(
-            new CanConnectQuery(run)).Value;
+            new CanConnectQuery(run)).Require();
 
     object ICommandRequests.Request(ShellCaller caller, IShellRequest request)
     {
@@ -30,13 +30,13 @@ public sealed partial class LedgerToolOperations
                     list.Offset),
                 GetDocument { Revision: null } read => Documents.Personal(read.Id),
                 ListPromises { Id: null } list => writer.Queries.Get<PromisesQuery, object[]>(
-                    new PromisesQuery(null, list.Offset, 4)).Value,
+                    new PromisesQuery(null, list.Offset, 4)).Require(),
                 SearchEvidence search => writer.Queries.Get<ShellEvidenceQuery, object>(
-                    new ShellEvidenceQuery(search.Text, search.Offset)).Value,
+                    new ShellEvidenceQuery(search.Text, search.Offset)).Require(),
                 PredictAction action => writer.Commands.Send<ForecastCommand, object>(
-                    new ForecastCommand(run, call, action)).Value,
+                    new ForecastCommand(run, call, action)).Require(),
                 ReportEffect report => writer.Commands.Send<ObserveEffectCommand, object>(
-                    new ObserveEffectCommand(caller, report)).Value,
+                    new ObserveEffectCommand(caller, report)).Require(),
                 DelegateTask task => DelegatedTasks.AttemptTask(
                     caller,
                     config.Active.Version,

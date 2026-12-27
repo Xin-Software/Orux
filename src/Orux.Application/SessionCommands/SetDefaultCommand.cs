@@ -8,7 +8,7 @@ internal sealed record SetDefaultCommand(string Owner, string? Workflow)
 internal sealed class SetDefaultHandler(
     Catalog Catalog,
     ISessionStateStore sessionStore)
-    : ICommandHandler<SetDefaultCommand, string?>
+    : ISyncCommandHandler<SetDefaultCommand, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(SetDefaultCommand message, CancellationToken cancellation)

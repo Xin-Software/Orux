@@ -7,7 +7,7 @@ internal sealed class ToolArtifactsHandler(
     IDispatchReader dispatchReader,
     ILedgerReader ledgerReader,
     LedgerToolOperations ledger)
-    : IQueryHandler<ToolArtifactsQuery, object>
+    : ISyncQueryHandler<ToolArtifactsQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ToolArtifactsQuery message, CancellationToken cancellation)

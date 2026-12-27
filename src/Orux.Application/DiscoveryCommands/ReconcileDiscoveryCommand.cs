@@ -12,7 +12,7 @@ internal sealed record ReconcileDiscoveryCommand(
     : ICommand<int>;
 
 internal sealed class ReconcileDiscoveryHandler(DiscoveryCycle ledger)
-    : ICommandHandler<ReconcileDiscoveryCommand, int>
+    : ISyncCommandHandler<ReconcileDiscoveryCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ReconcileDiscoveryCommand message, CancellationToken cancellation)

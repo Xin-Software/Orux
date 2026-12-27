@@ -32,7 +32,7 @@ internal sealed partial class DocumentRequests
                 changes,
                 replacement?.Deserialize<Replacement>(Options),
                 embeddings.Model,
-                operation)).Value;
+                operation)).Require();
     }
 
     private static DocumentDefinition Definition(JsonElement p) =>

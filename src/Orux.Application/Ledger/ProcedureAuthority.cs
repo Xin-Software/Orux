@@ -15,7 +15,7 @@ internal sealed partial class ProcedureAuthority
         if (!config.Enabled || config.Procedures is not { } binding
             || binding.Version
                 != config.Active.Version || !writer.Queries.Get<GrantCurrentQuery, bool>(
-                    new GrantCurrentQuery(binding.GrantId)).Value)
+                    new GrantCurrentQuery(binding.GrantId)).Require())
             return null;
         if (writer.Brain.ReadProcedureAuthority(run, config.Active.SessionId)
             is not string source || !IsOperatorEvent(source))

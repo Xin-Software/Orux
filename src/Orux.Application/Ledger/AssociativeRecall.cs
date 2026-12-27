@@ -48,7 +48,7 @@ public sealed partial class MemoryRecallIndex
             (BrainReceipt current, BrainSettings settings, bool external) = writer.Queries.Get<
                 ActivationQuery,
                 (BrainReceipt Item, BrainSettings Settings, bool External)>(
-                    new ActivationQuery(item.RunId)).Value;
+                    new ActivationQuery(item.RunId)).Require();
             if (external || current.EventId != item.EventId || settings.RecallLimit <= 0)
                 return [];
             if (!IsOperatorEvent(item.EventId) && !IsDiscovery(item.EventId))
@@ -72,7 +72,7 @@ public sealed partial class MemoryRecallIndex
                 settings,
                 allowance,
                 origin,
-                profile)).Value;
+                profile)).Require();
         }
     }
 

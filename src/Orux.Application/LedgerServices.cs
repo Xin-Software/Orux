@@ -36,7 +36,7 @@ public abstract partial class ApplicationLedger
             services.TryAddSingleton<IRunSessionPolicy, RunSessionPolicy>();
             services.AddSingleton<IObjectiveQueue>(
                 sp => sp.GetRequiredService<TLedger>().Budget);
-            services.AddSingleton<IUnitOfWork>(
+            services.AddSingleton<ILedgerTransaction>(
                 sp => sp.GetRequiredService<TLedger>().UnitOfWork);
             services.TryAddSingleton<IWorkflowInvocations>(
                 sp => sp.GetRequiredService<TLedger>().Invocations);

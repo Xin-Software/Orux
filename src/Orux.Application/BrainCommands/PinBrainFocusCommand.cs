@@ -4,7 +4,7 @@ internal sealed record PinBrainFocusCommand(BrainReceipt Next)
     : ICommand<bool>;
 
 internal sealed class PinBrainFocusHandler(ConversationAttention attention)
-    : ICommandHandler<PinBrainFocusCommand, bool>
+    : ISyncCommandHandler<PinBrainFocusCommand, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(PinBrainFocusCommand message, CancellationToken cancellation)

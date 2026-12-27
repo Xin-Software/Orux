@@ -8,7 +8,7 @@ public sealed record RelatedExperiencesQuery(
     JsonObject Request) : IQuery<object?>;
 
 internal sealed class RelatedExperiencesHandler(
-    EffortHistory ledger) : IQueryHandler<RelatedExperiencesQuery, object?>
+    EffortHistory ledger) : ISyncQueryHandler<RelatedExperiencesQuery, object?>
 {
     /// <inheritdoc />
     public Result<object?> Handle(

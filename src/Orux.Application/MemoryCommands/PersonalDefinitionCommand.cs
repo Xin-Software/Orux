@@ -14,7 +14,7 @@ public sealed record PersonalDefinitionCommand(
 internal sealed class PersonalDefinitionHandler(
     ActivationReader activationReader,
     LearningChanges Changes)
-    : ICommandHandler<PersonalDefinitionCommand, DocumentDefinition>
+    : ISyncCommandHandler<PersonalDefinitionCommand, DocumentDefinition>
 {
     /// <inheritdoc />
     public Result<DocumentDefinition> Handle(

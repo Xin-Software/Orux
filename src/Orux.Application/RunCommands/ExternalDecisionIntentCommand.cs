@@ -13,7 +13,7 @@ internal sealed class ExternalDecisionIntentHandler(
     IDispatchStore dispatchStore,
     LedgerStorage writer,
     EventIngressStore ledger)
-    : ICommandHandler<ExternalDecisionIntentCommand, (string, string?)>
+    : ISyncCommandHandler<ExternalDecisionIntentCommand, (string, string?)>
 {
     /// <inheritdoc />
     public Result<(string, string?)> Handle(

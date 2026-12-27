@@ -15,7 +15,7 @@ public sealed record RelateCommand(
 internal sealed class RelateHandler(
     MemoryRecallIndex Memory,
     DiscoveryCycle ledger)
-    : ICommandHandler<RelateCommand, object>
+    : ISyncCommandHandler<RelateCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(RelateCommand message, CancellationToken cancellation)

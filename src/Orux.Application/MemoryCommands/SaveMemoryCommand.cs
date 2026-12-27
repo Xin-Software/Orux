@@ -10,7 +10,7 @@ internal sealed record SaveMemoryCommand(
     : ICommand<MemoryRevision>;
 
 internal sealed class SaveMemoryHandler(IMemoryStore ledger, Catalog catalog)
-    : ICommandHandler<SaveMemoryCommand, MemoryRevision>
+    : ISyncCommandHandler<SaveMemoryCommand, MemoryRevision>
 {
     /// <inheritdoc />
     public Result<MemoryRevision> Handle(SaveMemoryCommand message, CancellationToken cancellation)

@@ -9,7 +9,7 @@ internal sealed record ReadToolArtifactQuery(
 internal sealed class ReadToolArtifactHandler(
     ILedgerReader ledgerReader,
     LedgerToolOperations ledger)
-    : IQueryHandler<ReadToolArtifactQuery, string>
+    : ISyncQueryHandler<ReadToolArtifactQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(ReadToolArtifactQuery message, CancellationToken cancellation)

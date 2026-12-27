@@ -13,7 +13,7 @@ public sealed record ReflectionEvidenceQuery(
 internal sealed class ReflectionEvidenceHandler(
     ILedgerReader ledgerReader,
     ReflectionEvidence ledger)
-    : IQueryHandler<ReflectionEvidenceQuery, object>
+    : ISyncQueryHandler<ReflectionEvidenceQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ReflectionEvidenceQuery message, CancellationToken cancellation)

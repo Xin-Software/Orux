@@ -30,10 +30,10 @@ public sealed partial class LedgerToolOperations
     CommandCredential? ICommandCredentials.Issue(string run, EnvironmentAccess access)
     {
         IssuedGrant? grant = writer.Commands.Send<IssueCommand, IssuedGrant?>(
-            new IssueCommand(run, access)).Value;
+            new IssueCommand(run, access)).Require();
         return grant == null ? null : new(grant.Token, () =>
             _ = writer.Commands.Send<RevokeGrantCommand, Grant>(
-                new RevokeGrantCommand(null, grant.Id)).Value);
+                new RevokeGrantCommand(null, grant.Id)).Require());
     }
 }
 

@@ -7,7 +7,7 @@ internal sealed record FinishWorkflowPublicationCommand(
 internal sealed class FinishWorkflowPublicationHandler(
     IWorkflowStore workflowStore,
     LedgerWorkflowDefinitions ledger)
-    : ICommandHandler<FinishWorkflowPublicationCommand, WorkflowDraft>
+    : ISyncCommandHandler<FinishWorkflowPublicationCommand, WorkflowDraft>
 {
     /// <inheritdoc />
     public Result<WorkflowDraft> Handle(

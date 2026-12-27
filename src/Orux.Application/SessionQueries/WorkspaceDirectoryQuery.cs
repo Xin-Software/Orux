@@ -7,7 +7,7 @@ internal sealed class WorkspaceDirectoryHandler(
     ISessionStateReader sessionReader,
     ILedgerReader ledgerReader,
     LedgerSessions ledger)
-    : IQueryHandler<WorkspaceDirectoryQuery, string?>
+    : ISyncQueryHandler<WorkspaceDirectoryQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(WorkspaceDirectoryQuery message, CancellationToken cancellation)

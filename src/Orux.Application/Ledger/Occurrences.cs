@@ -55,7 +55,7 @@ public sealed partial class LedgerExecutionRecords
         UnsuccessfulCase resultCase,
         bool produced,
         OperationalOrigin origin) => _ = writer.Commands.Send<RecordOperationalResultCommand, int>(
-            new RecordOperationalResultCommand(run, visit, resultCase, produced, origin)).Value;
+            new RecordOperationalResultCommand(run, visit, resultCase, produced, origin)).Require();
 
     internal static ActivityOccurrence ReadOccurrence(
         OccurrenceProjection r) => new(
@@ -90,7 +90,7 @@ public sealed partial class LedgerExecutionRecords
         string? after = null,
         int limit = 50) =>
         writer.Queries.Get<OccurrencesQuery, RecordPage<ActivityOccurrence>>(
-            new OccurrencesQuery(owner, run, after, limit)).Value;
+            new OccurrencesQuery(owner, run, after, limit)).Require();
 
     internal RecordPage<ActivityOccurrence> ReadOccurrences(
         string owner,
@@ -119,5 +119,5 @@ public sealed partial class LedgerExecutionRecords
     /// <summary>Gets a single activity occurrence visible to the run owner.</summary>
     public ActivityOccurrence Occurrence(string owner, string run, string id) =>
         writer.Queries.Get<OccurrenceQuery, ActivityOccurrence>(
-            new OccurrenceQuery(owner, run, id)).Value;
+            new OccurrenceQuery(owner, run, id)).Require();
 }

@@ -12,7 +12,7 @@ internal sealed class ReleasePromiseHandler(
     PromisesReader promisesReader,
     IBrainStore brainStore,
     IPromiseStore promiseStore)
-    : ICommandHandler<ReleasePromiseCommand, object>
+    : ISyncCommandHandler<ReleasePromiseCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ReleasePromiseCommand message, CancellationToken cancellation)

@@ -6,7 +6,7 @@ internal sealed record LocalUncertainQuery(string Run)
 internal sealed class LocalUncertainHandler(
     IDispatchReader dispatchReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<LocalUncertainQuery, bool>
+    : ISyncQueryHandler<LocalUncertainQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(LocalUncertainQuery message, CancellationToken cancellation)

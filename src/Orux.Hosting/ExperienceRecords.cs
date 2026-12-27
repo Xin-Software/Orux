@@ -17,7 +17,7 @@ internal sealed class ExperienceRecords(
         BrainSettings settings)
     {
         if (commands.Send<OpportunitiesCommand, object?>(
-            new OpportunitiesCommand(item)).Value is { } evidence)
+            new OpportunitiesCommand(item)).Require() is { } evidence)
             view["opportunities"] = JsonSerializer.SerializeToNode(
                 evidence,
                 JsonSerializerOptions.Web);
@@ -31,7 +31,7 @@ internal sealed class ExperienceRecords(
     internal void AddPredictions(JsonObject view, BrainReceipt item, string? subject)
     {
         object[] pending = queries.Get<ActivePredictionsQuery, object[]>(
-            new ActivePredictionsQuery(item, subject)).Value;
+            new ActivePredictionsQuery(item, subject)).Require();
         int available = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes)
             - Capacity.SerializedSize(view) - 32;
         var predictions = new JsonArray();
@@ -48,7 +48,7 @@ internal sealed class ExperienceRecords(
     internal string Investigate(BrainReceipt item, JsonObject request)
     {
         JsonObject page = RecordJson.Object(RecordJson.Encode(queries.Get<InvestigateQuery, object>(
-            new InvestigateQuery(item, request)).Value));
+            new InvestigateQuery(item, request)).Require()));
         string? excerpt = (string?)page["excerpt"];
         if (page["tools"] is JsonArray tools)
             excerpt = string.Join(' ', tools.Reverse().Select(tool => (string?)tool?["excerpt"]));
@@ -64,7 +64,7 @@ internal sealed class ExperienceRecords(
         bool compact = false)
     {
         object? sample = queries.Get<ComparableEffortQuery, object?>(
-            new ComparableEffortQuery(item, situation, Compact: compact, Search: false)).Value;
+            new ComparableEffortQuery(item, situation, Compact: compact, Search: false)).Require();
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
         if (sample != null && Capacity.SerializedSize(view)
             + Capacity.SerializedSize(sample) + 32 <= limit)
@@ -78,7 +78,7 @@ internal sealed class ExperienceRecords(
         if (view["reminders"] == null)
             return;
         object[] samples = queries.Get<ProcedureEffortQuery, object[]>(
-            new ProcedureEffortQuery(item)).Value;
+            new ProcedureEffortQuery(item)).Require();
         int limit = Math.Min(Capacity.Current.RequestBytes, Capacity.Current.ValueBytes);
         if (samples.Length > 0 && Capacity.SerializedSize(view)
             + Capacity.SerializedSize(samples) + 32 <= limit)

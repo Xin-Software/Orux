@@ -6,7 +6,7 @@ internal sealed record RevisionBodyQuery(string Version)
 internal sealed class RevisionBodyHandler(
     IWorkflowReader workflowReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<RevisionBodyQuery, string?>
+    : ISyncQueryHandler<RevisionBodyQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(RevisionBodyQuery message, CancellationToken cancellation)

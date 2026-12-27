@@ -20,7 +20,7 @@ internal sealed class AdmitCallsHandler(
     LedgerStorage writer,
     RunCreation creation,
     WorkflowCalls ledger)
-    : ICommandHandler<AdmitCallsCommand, List<Invocation>>
+    : ISyncCommandHandler<AdmitCallsCommand, List<Invocation>>
 {
     /// <inheritdoc />
     public Result<List<Invocation>> Handle(

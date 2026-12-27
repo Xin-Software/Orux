@@ -13,7 +13,7 @@ internal sealed class ReceiveEventHandler(
     IExecutionStore executionStore,
     LedgerStorage writer,
     EventIngressStore ledger)
-    : ICommandHandler<ReceiveEventCommand, int>
+    : ISyncCommandHandler<ReceiveEventCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ReceiveEventCommand message, CancellationToken cancellation)

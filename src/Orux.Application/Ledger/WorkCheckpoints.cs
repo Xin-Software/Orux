@@ -13,7 +13,7 @@ public sealed partial class LedgerConversation
             throw new ApiError(422, "checkpoint_too_long");
         catalog.Secrets.Reject(body);
         return writer.Commands.Send<DraftCheckpointCommand, object>(
-            new DraftCheckpointCommand(item, body, expected)).Value;
+            new DraftCheckpointCommand(item, body, expected)).Require();
     }
 
     internal void CommitCheckpoint(BrainReceipt item)

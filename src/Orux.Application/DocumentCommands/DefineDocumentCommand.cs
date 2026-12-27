@@ -9,7 +9,7 @@ public sealed record DefineDocumentCommand(
     : ICommand<DocumentDefinition>;
 
 internal sealed class DefineDocumentHandler(IDocumentStore ledger)
-    : ICommandHandler<DefineDocumentCommand, DocumentDefinition>
+    : ISyncCommandHandler<DefineDocumentCommand, DocumentDefinition>
 {
     /// <inheritdoc />
     public Result<DocumentDefinition> Handle(

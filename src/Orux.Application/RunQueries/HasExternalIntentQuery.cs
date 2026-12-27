@@ -6,7 +6,7 @@ internal sealed record HasExternalIntentQuery(string Run)
 internal sealed class HasExternalIntentHandler(
     IDispatchReader dispatchReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<HasExternalIntentQuery, bool>
+    : ISyncQueryHandler<HasExternalIntentQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HasExternalIntentQuery message, CancellationToken cancellation)

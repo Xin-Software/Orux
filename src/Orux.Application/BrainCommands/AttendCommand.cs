@@ -17,7 +17,7 @@ internal sealed class AttendHandler(
     HasExplicitRouteReader hasExplicitRouteReader,
     AttentionReader attentionReader,
     IConversationStore conversationStore)
-    : ICommandHandler<AttendCommand, object?>
+    : ISyncCommandHandler<AttendCommand, object?>
 {
     /// <inheritdoc />
     public Result<object?> Handle(AttendCommand message, CancellationToken cancellation)

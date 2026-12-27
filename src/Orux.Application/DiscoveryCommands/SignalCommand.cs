@@ -15,7 +15,7 @@ internal sealed class SignalHandler(
     DocumentLibrary Documents,
     IDiscoveryStore discoveryStore,
     DiscoveryCycle ledger)
-    : ICommandHandler<SignalCommand, object>
+    : ISyncCommandHandler<SignalCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(SignalCommand message, CancellationToken cancellation)

@@ -12,7 +12,7 @@ internal sealed record SettleProcessCommand(
     : ICommand<int>;
 
 internal sealed class SettleProcessHandler(IDispatchStore dispatchStore)
-    : ICommandHandler<SettleProcessCommand, int>
+    : ISyncCommandHandler<SettleProcessCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(SettleProcessCommand message, CancellationToken cancellation)

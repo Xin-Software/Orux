@@ -10,7 +10,7 @@ internal sealed record LabelCommand(
     : ICommand<RunSession>;
 
 internal sealed class LabelHandler(Catalog catalog, ISessionStateStore store)
-    : ICommandHandler<LabelCommand, RunSession>
+    : ISyncCommandHandler<LabelCommand, RunSession>
 {
     /// <inheritdoc />
     public Result<RunSession> Handle(LabelCommand message, CancellationToken cancellation)

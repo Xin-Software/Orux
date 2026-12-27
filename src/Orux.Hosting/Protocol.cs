@@ -55,7 +55,7 @@ public static class Protocol
     {
         if (method == "workflow/manage/compare")
             return queries.Get<ComparePublicationQuery, object>(
-                new ComparePublicationQuery(p)).Value;
+                new ComparePublicationQuery(p)).Require();
         return await ctx.RequestServices.GetRequiredService<WorkflowLibrary>()
             .Manage(method[16..], p, Owner, GrantAccess.Id(ctx));
     }

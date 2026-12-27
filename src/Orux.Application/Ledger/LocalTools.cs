@@ -16,17 +16,17 @@ public sealed partial class LedgerToolOperations
     /// <summary>Returns the workspace key for a run.</summary>
     public string Workspace(string run) =>
         writer.Queries.Get<WorkspaceQuery, string>(
-            new WorkspaceQuery(run)).Value;
+            new WorkspaceQuery(run)).Require();
 
     /// <summary>Returns the selected workspace after checking access and revision.</summary>
     public string SelectedWorkspace(string run, bool write) =>
         writer.Queries.Get<SelectedWorkspaceQuery, string>(
-            new SelectedWorkspaceQuery(run, write)).Value;
+            new SelectedWorkspaceQuery(run, write)).Require();
 
     /// <summary>Admits a local tool call for a run.</summary>
     public string BeginLocalCall(string run, string? toolName = null) =>
         writer.Commands.Send<BeginLocalCallCommand, string>(
-            new BeginLocalCallCommand(run, toolName)).Value;
+            new BeginLocalCallCommand(run, toolName)).Require();
 
     internal string AdmitLocalCall(string run, string? toolName)
     {
@@ -50,7 +50,7 @@ public sealed partial class LedgerToolOperations
     /// <summary>Records that a local tool call is being dispatched.</summary>
     public void LocalIntent(string run, string call) =>
         _ = writer.Commands.Send<LocalIntentCommand, int>(
-            new LocalIntentCommand(run, call)).Value;
+            new LocalIntentCommand(run, call)).Require();
 
     internal int DispatchLocalCall(string run, string call)
     {
@@ -67,7 +67,7 @@ public sealed partial class LedgerToolOperations
         string call,
         bool completed,
         object? evidence = null) => _ = writer.Commands.Send<EndLocalCallCommand, int>(
-            new EndLocalCallCommand(run, call, completed, evidence)).Value;
+            new EndLocalCallCommand(run, call, completed, evidence)).Require();
 
     /// <summary>Reserves workspace write capacity and dispatches the local operation.</summary>
     public void ReserveWorkspaceWrite(
@@ -75,12 +75,12 @@ public sealed partial class LedgerToolOperations
         string call,
         string workspace,
         int bytes) => _ = writer.Commands.Send<ReserveWorkspaceWriteCommand, int>(
-            new ReserveWorkspaceWriteCommand(run, call, workspace, bytes)).Value;
+            new ReserveWorkspaceWriteCommand(run, call, workspace, bytes)).Require();
 
     /// <summary>Checks whether an unfinished local operation has uncertain effects.</summary>
     public bool LocalUncertain(string run) =>
         writer.Queries.Get<LocalUncertainQuery, bool>(
-            new LocalUncertainQuery(run)).Value;
+            new LocalUncertainQuery(run)).Require();
 
     string? IToolOperations.WorkspaceDirectory(string run) => Sessions.WorkspaceDirectory(run);
 

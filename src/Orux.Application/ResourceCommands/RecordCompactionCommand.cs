@@ -14,7 +14,7 @@ internal sealed class RecordCompactionHandler(
     Catalog catalog,
     IExecutionStore executionStore,
     LedgerStorage writer)
-    : ICommandHandler<RecordCompactionCommand, int>
+    : ISyncCommandHandler<RecordCompactionCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RecordCompactionCommand message, CancellationToken cancellation)

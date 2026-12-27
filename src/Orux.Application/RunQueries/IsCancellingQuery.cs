@@ -6,7 +6,7 @@ internal sealed record IsCancellingQuery(string Run)
 internal sealed class IsCancellingHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<IsCancellingQuery, bool>
+    : ISyncQueryHandler<IsCancellingQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(IsCancellingQuery message, CancellationToken cancellation)

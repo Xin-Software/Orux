@@ -13,7 +13,7 @@ internal sealed class BlockValueHandler(
     Catalog Catalog,
     LedgerSessions Sessions,
     LedgerBlockState ledger)
-    : IQueryHandler<BlockValueQuery, string?>
+    : ISyncQueryHandler<BlockValueQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(BlockValueQuery message, CancellationToken cancellation)

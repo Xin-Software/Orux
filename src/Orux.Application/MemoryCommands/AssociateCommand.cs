@@ -14,7 +14,7 @@ public sealed record AssociateCommand(
 internal sealed class AssociateHandler(
     IRelationshipStore relationshipStore,
     GrantAuthority Access)
-    : ICommandHandler<AssociateCommand, object>
+    : ISyncCommandHandler<AssociateCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(AssociateCommand message, CancellationToken cancellation)

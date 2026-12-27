@@ -11,7 +11,7 @@ internal sealed class PolicyCurrentHandler(
     WorkflowCalls Calls,
     Catalog Catalog,
     LedgerToolOperations Tools)
-    : IQueryHandler<PolicyCurrentQuery, bool>
+    : ISyncQueryHandler<PolicyCurrentQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(PolicyCurrentQuery message, CancellationToken cancellation)

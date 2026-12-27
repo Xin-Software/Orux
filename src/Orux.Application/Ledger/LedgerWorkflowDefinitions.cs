@@ -10,50 +10,50 @@ internal sealed partial class LedgerWorkflowDefinitions(
 {
     public List<WorkflowFileReference> Files() =>
         writer.Queries.Get<FilesQuery, List<WorkflowFileReference>>(
-            new FilesQuery()).Value;
+            new FilesQuery()).Require();
 
     public List<string> CallableRevisions() =>
         writer.Queries.Get<CallableRevisionsQuery, List<string>>(
-            new CallableRevisionsQuery()).Value;
+            new CallableRevisionsQuery()).Require();
 
     public string? RevisionBody(string version) =>
         writer.Queries.Get<RevisionBodyQuery, string?>(
-            new RevisionBodyQuery(version)).Value;
+            new RevisionBodyQuery(version)).Require();
 
     public bool IsPublished(string id, string version) =>
         writer.Queries.Get<IsPublishedQuery, bool>(
-            new IsPublishedQuery(id, version)).Value;
+            new IsPublishedQuery(id, version)).Require();
 
     public void RecordDefinition(DefinitionFile file, bool published) =>
         _ = writer.Commands.Send<RecordDefinitionCommand, int>(
-            new RecordDefinitionCommand(file, published)).Value;
+            new RecordDefinitionCommand(file, published)).Require();
 
     public List<string> HistoryVersions(string id) =>
         writer.Queries.Get<HistoryVersionsQuery, List<string>>(
-            new HistoryVersionsQuery(id)).Value;
+            new HistoryVersionsQuery(id)).Require();
 
     public void RemoveFile(string id) =>
         _ = writer.Commands.Send<RemoveFileCommand, int>(
-            new RemoveFileCommand(id)).Value;
+            new RemoveFileCommand(id)).Require();
 
     public List<string> DraftIds() =>
         writer.Queries.Get<DraftIdsQuery, List<string>>(
-            new DraftIdsQuery()).Value;
+            new DraftIdsQuery()).Require();
 
     public WorkflowDraft? Draft(string id) =>
         writer.Queries.Get<DraftQuery, WorkflowDraft?>(
-            new DraftQuery(id)).Value;
+            new DraftQuery(id)).Require();
 
     public void DiscardDraft(string id, long revision) =>
         _ = writer.Commands.Send<DiscardDraftCommand, int>(
-            new DiscardDraftCommand(id, revision)).Value;
+            new DiscardDraftCommand(id, revision)).Require();
 
     public WorkflowDraft SaveDraft(string id, long expected, string? basis, JsonElement design) =>
         writer.Commands.Send<SaveDraftCommand, WorkflowDraft>(
-            new SaveDraftCommand(id, expected, basis, design)).Value;
+            new SaveDraftCommand(id, expected, basis, design)).Require();
 
     public WorkflowDraft PublishDraft(
         DefinitionFile file,
         WorkflowDraft draft) => writer.Commands.Send<PublishDraftCommand, WorkflowDraft>(
-            new PublishDraftCommand(file, draft)).Value;
+            new PublishDraftCommand(file, draft)).Require();
 }

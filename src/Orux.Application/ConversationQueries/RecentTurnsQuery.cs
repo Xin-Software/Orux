@@ -13,7 +13,7 @@ internal sealed class RecentTurnsHandler(
     IConversationReader conversationReader,
     ILedgerReader ledgerReader,
     LedgerConversation ledger)
-    : IQueryHandler<RecentTurnsQuery, object[]>
+    : ISyncQueryHandler<RecentTurnsQuery, object[]>
 {
     /// <inheritdoc />
     public Result<object[]> Handle(RecentTurnsQuery message, CancellationToken cancellation)

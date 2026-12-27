@@ -16,7 +16,7 @@ internal sealed class ComparableEffortHandler(
     IBrainReader brainReader,
     ILedgerReader ledgerReader,
     EffortHistory ledger)
-    : IQueryHandler<ComparableEffortQuery, object?>
+    : ISyncQueryHandler<ComparableEffortQuery, object?>
 {
     /// <inheritdoc />
     public Result<object?> Handle(ComparableEffortQuery message, CancellationToken cancellation)

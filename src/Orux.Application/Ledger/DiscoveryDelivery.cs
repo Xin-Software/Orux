@@ -24,7 +24,7 @@ public sealed partial class DiscoveryCycle
                 return null;
             string? id = EligibleOpportunity(revision);
             if (id == null || !writer.Queries.Get<DiscoveryBudgetAvailableQuery, bool>(
-                new DiscoveryBudgetAvailableQuery((int)limit)).Value
+                new DiscoveryBudgetAvailableQuery((int)limit)).Require()
                 || !accounting.CanDiscover(id))
                 return null;
             try
@@ -34,7 +34,7 @@ public sealed partial class DiscoveryCycle
             catch (ApiError error)
             {
                 _ = writer.Commands.Send<FailDiscoveryCommand, int>(
-                    new FailDiscoveryCommand(DiscoveryPrefix + id, error.Message)).Value;
+                    new FailDiscoveryCommand(DiscoveryPrefix + id, error.Message)).Require();
                 return null;
             }
         }
@@ -46,7 +46,7 @@ public sealed partial class DiscoveryCycle
         if (Sessions.BlockingRun("local", current.SessionId) == null)
             return current;
         return writer.Commands.Send<AvailableSessionCommand, BrainRevision>(
-            new AvailableSessionCommand(current)).Value;
+            new AvailableSessionCommand(current)).Require();
     }
 
     internal static string DiscoveryItem(string activation) =>
@@ -62,7 +62,7 @@ public sealed partial class DiscoveryCycle
         if (!writer.Discovery.IsExpired(id))
             return id;
         _ = writer.Commands.Send<EligibleOpportunityCommand, int>(
-            new EligibleOpportunityCommand(id)).Value;
+            new EligibleOpportunityCommand(id)).Require();
         return null;
     }
 
@@ -138,7 +138,7 @@ public sealed partial class DiscoveryCycle
         if (run.State is "uncertain" or "interrupted")
             state = "uncertain";
         _ = writer.Commands.Send<ReconcileDiscoveryCommand, int>(
-            new ReconcileDiscoveryCommand(run, state, detail, wake, reference, verdict)).Value;
+            new ReconcileDiscoveryCommand(run, state, detail, wake, reference, verdict)).Require();
     }
 
     // Queue times use whole seconds. Never run a deferred continuation before its deadline.

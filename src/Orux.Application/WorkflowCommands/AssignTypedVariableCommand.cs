@@ -17,7 +17,7 @@ internal sealed class AssignTypedVariableHandler(
     IExecutionStore executionStore,
     Catalog Catalog,
     LedgerBlockState ledger)
-    : ICommandHandler<AssignTypedVariableCommand, string>
+    : ISyncCommandHandler<AssignTypedVariableCommand, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(AssignTypedVariableCommand message, CancellationToken cancellation)

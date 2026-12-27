@@ -7,7 +7,7 @@ internal sealed record ContinueSessionCommand(
     : ICommand<Run>;
 
 internal sealed class ContinueSessionHandler(LedgerSessions ledger)
-    : ICommandHandler<ContinueSessionCommand, Run>
+    : ISyncCommandHandler<ContinueSessionCommand, Run>
 {
     /// <inheritdoc />
     public Result<Run> Handle(ContinueSessionCommand message, CancellationToken cancellation)

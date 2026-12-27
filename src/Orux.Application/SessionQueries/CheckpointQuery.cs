@@ -12,7 +12,7 @@ internal sealed record CheckpointQuery(
 internal sealed class CheckpointHandler(
     ILedgerReader ledgerReader,
     LedgerSessions ledger)
-    : IQueryHandler<CheckpointQuery, string?>
+    : ISyncQueryHandler<CheckpointQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(CheckpointQuery message, CancellationToken cancellation)

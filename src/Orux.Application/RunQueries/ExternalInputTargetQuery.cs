@@ -10,7 +10,7 @@ internal sealed record ExternalInputTargetQuery(
 internal sealed class ExternalInputTargetHandler(
     IDispatchReader dispatchReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<ExternalInputTargetQuery, string>
+    : ISyncQueryHandler<ExternalInputTargetQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(ExternalInputTargetQuery message, CancellationToken cancellation)

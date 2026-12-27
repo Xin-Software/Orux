@@ -13,7 +13,7 @@ public sealed record CandidatesQuery(
 internal sealed class CandidatesHandler(
     ILedgerReader ledgerReader,
     MemoryRecallIndex ledger)
-    : IQueryHandler<CandidatesQuery, object>
+    : ISyncQueryHandler<CandidatesQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(CandidatesQuery message, CancellationToken cancellation)

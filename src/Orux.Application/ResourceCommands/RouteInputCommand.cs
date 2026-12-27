@@ -15,7 +15,7 @@ internal sealed class RouteInputHandler(
     IExecutionStore executionStore,
     Catalog Catalog,
     LedgerToolOperations ledger)
-    : ICommandHandler<RouteInputCommand, int>
+    : ISyncCommandHandler<RouteInputCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RouteInputCommand message, CancellationToken cancellation)

@@ -7,7 +7,7 @@ public sealed record RecordDenialCommand(string Id, string Method)
 internal sealed class RecordDenialHandler(
     LedgerStorage writer,
     GrantAuthority ledger)
-    : ICommandHandler<RecordDenialCommand, Unit>
+    : ISyncCommandHandler<RecordDenialCommand, Unit>
 {
     /// <inheritdoc />
     public Result<Unit> Handle(RecordDenialCommand message, CancellationToken cancellation)

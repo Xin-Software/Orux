@@ -7,9 +7,11 @@ See [Contributing](../CONTRIBUTING.md) for repository conventions and [engineeri
 ## Run Orux from source
 
 On Linux, install the .NET SDK from [global.json](../global.json), curl, Go and [Air](#web-ui-development-with-air).
-Run this command from the repository root.
+Orux builds the shared results and messaging projects from the pinned Xin.Libs submodule.
+Run these commands from the repository root.
 
 ```sh
+git submodule update --init libs/Xin.Libs
 ./scripts/run-local.sh
 ```
 

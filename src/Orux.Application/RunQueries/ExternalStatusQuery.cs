@@ -9,7 +9,7 @@ internal sealed class ExternalStatusHandler(
     IDispatchReader dispatchReader,
     ILedgerReader ledgerReader,
     EventIngressStore ledger)
-    : IQueryHandler<ExternalStatusQuery, object>
+    : ISyncQueryHandler<ExternalStatusQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ExternalStatusQuery message, CancellationToken cancellation)

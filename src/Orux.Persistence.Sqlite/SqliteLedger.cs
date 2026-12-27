@@ -1,5 +1,4 @@
 using Orux.Application;
-using Orux.Core.Messaging;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Orux.Core;
@@ -40,7 +39,7 @@ internal sealed class SqliteLedger : ILedgerConnection
     public IRunStore RunStore { get; }
 
     LedgerStorage ILedgerConnection.Writer => Writer;
-    IUnitOfWork ILedgerConnection.Transactions => new SqliteUnitOfWork(Writer);
+    ILedgerTransaction ILedgerConnection.Transactions => new SqliteUnitOfWork(Writer);
 
     void ILedgerConnection.Initialize(
         string? owner,

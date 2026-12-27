@@ -6,7 +6,7 @@ internal sealed record HistoryVersionsQuery(string Id)
 internal sealed class HistoryVersionsHandler(
     IWorkflowReader workflowReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<HistoryVersionsQuery, List<string>>
+    : ISyncQueryHandler<HistoryVersionsQuery, List<string>>
 {
     /// <inheritdoc />
     public Result<List<string>> Handle(HistoryVersionsQuery message, CancellationToken cancellation)

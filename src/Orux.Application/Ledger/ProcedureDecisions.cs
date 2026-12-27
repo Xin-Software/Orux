@@ -37,7 +37,7 @@ internal sealed partial class ProcedureAuthority(
             writer.Queries.Get<
                 ActivationQuery,
                 (BrainReceipt Item, BrainSettings Settings, bool External)>(
-                    new ActivationQuery(run)).Value.Item;
+                    new ActivationQuery(run)).Require().Item;
         if (pending.RunId != run || !IsOperatorEvent(pending.EventId))
             throw new ApiError(403, "forbidden");
         Journal.SaveDecision(pending, decision);

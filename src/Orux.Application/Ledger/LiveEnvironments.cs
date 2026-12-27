@@ -18,7 +18,7 @@ public sealed partial class GrantAuthority
                 throw new InvalidDataException("Execution resource changed.");
             string revision = Catalog.RevisionWith(next.Entries.Values);
             _ = writer.Commands.Send<PublishEnvironmentsCommand, int>(
-            new PublishEnvironmentsCommand(next, revision)).Value;
+            new PublishEnvironmentsCommand(next, revision)).Require();
             Catalog.PublishEnvironments(next, revision);
         }
     }

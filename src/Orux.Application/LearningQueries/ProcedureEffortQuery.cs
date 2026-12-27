@@ -8,7 +8,7 @@ public sealed record ProcedureEffortQuery(BrainReceipt Item)
     : IQuery<object[]>;
 
 internal sealed class ProcedureEffortHandler(
-    ProcedureEffortReader reader) : IQueryHandler<ProcedureEffortQuery, object[]>
+    ProcedureEffortReader reader) : ISyncQueryHandler<ProcedureEffortQuery, object[]>
 {
     /// <inheritdoc />
     public Result<object[]> Handle(ProcedureEffortQuery query, CancellationToken cancellation) =>

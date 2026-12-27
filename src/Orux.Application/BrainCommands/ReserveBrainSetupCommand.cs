@@ -13,7 +13,7 @@ internal sealed class ReserveBrainSetupHandler(
     IBrainStore brainStore,
     IWorkflowDefinitions Definitions,
     Catalog Catalog)
-    : ICommandHandler<ReserveBrainSetupCommand, WorkflowDraft?>
+    : ISyncCommandHandler<ReserveBrainSetupCommand, WorkflowDraft?>
 {
     /// <inheritdoc />
     public Result<WorkflowDraft?> Handle(

@@ -18,7 +18,7 @@ public sealed partial class LedgerToolOperations
     /// <summary>Checks that the run's active scopes permit access to the resource.</summary>
     public void DemandResource(string run, string type, string id) =>
         _ = writer.Queries.Get<DemandResourceQuery, Unit>(
-            new DemandResourceQuery(run, type, id)).Value;
+            new DemandResourceQuery(run, type, id)).Require();
 
     internal bool ScopeDenies(string run, string block, string key) =>
         Scope(run, block) is { } scope && !scope.Contains(key);
@@ -67,7 +67,7 @@ public sealed partial class LedgerToolOperations
         string value,
         string[]? grants,
         bool persistValue = true) => _ = writer.Commands.Send<RouteInputCommand, int>(
-            new RouteInputCommand(run, source, target, value, grants, persistValue)).Value;
+            new RouteInputCommand(run, source, target, value, grants, persistValue)).Require();
 
     internal void RouteGrants(string run, string source, string target, string[]? grants)
     {

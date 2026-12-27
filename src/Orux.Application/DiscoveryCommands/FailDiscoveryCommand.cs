@@ -6,7 +6,7 @@ internal sealed record FailDiscoveryCommand(string EventId, string Reason)
     : ICommand<int>;
 
 internal sealed class FailDiscoveryHandler(IDiscoveryStore discoveryStore)
-    : ICommandHandler<FailDiscoveryCommand, int>
+    : ISyncCommandHandler<FailDiscoveryCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(FailDiscoveryCommand message, CancellationToken cancellation)

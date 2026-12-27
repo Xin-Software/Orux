@@ -9,7 +9,7 @@ internal sealed class IssueHandler(
     IExecutionStore executionStore,
     GrantAuthority Access,
     LedgerToolOperations ledger)
-    : ICommandHandler<IssueCommand, IssuedGrant?>
+    : ISyncCommandHandler<IssueCommand, IssuedGrant?>
 {
     /// <inheritdoc />
     public Result<IssuedGrant?> Handle(IssueCommand message, CancellationToken cancellation)

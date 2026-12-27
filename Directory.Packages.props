@@ -1,5 +1,6 @@
 <Project>
-  <PropertyGroup>
+  <!-- The Xin.Libs submodule specifies its own package versions for each target. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'Xin.Libs.Results' And '$(MSBuildProjectName)' != 'Xin.Libs.Framework'">
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
     <CentralPackageVersionOverrideEnabled>false</CentralPackageVersionOverrideEnabled>

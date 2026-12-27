@@ -8,7 +8,7 @@ internal sealed record RestrictedIntegrationQuery(string Run)
 internal sealed class RestrictedIntegrationHandler(
     ILedgerReader ledgerReader,
     WorkflowCalls Calls)
-    : IQueryHandler<RestrictedIntegrationQuery, bool>
+    : ISyncQueryHandler<RestrictedIntegrationQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(RestrictedIntegrationQuery message, CancellationToken cancellation)

@@ -14,7 +14,7 @@ internal sealed class RouteVisitHandler(
     LedgerToolOperations Tools,
     LedgerStorage writer,
     LedgerBlockState ledger)
-    : ICommandHandler<RouteVisitCommand, int>
+    : ISyncCommandHandler<RouteVisitCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RouteVisitCommand message, CancellationToken cancellation)

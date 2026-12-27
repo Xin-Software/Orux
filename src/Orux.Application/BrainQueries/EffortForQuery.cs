@@ -9,7 +9,7 @@ internal sealed class EffortForHandler(
     IBrainReader brainReader,
     ILedgerReader ledgerReader,
     LedgerAccounting accounting)
-    : IQueryHandler<EffortForQuery, string?>
+    : ISyncQueryHandler<EffortForQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(EffortForQuery message, CancellationToken cancellation)

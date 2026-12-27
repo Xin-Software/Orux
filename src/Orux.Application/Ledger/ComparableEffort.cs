@@ -12,7 +12,7 @@ public sealed partial class EffortHistory
         if (string.IsNullOrWhiteSpace(query))
             return tasks;
         object? comparison = writer.Queries.Get<ComparableEffortQuery, object?>(
-            new ComparableEffortQuery(item, query, true, Compact: false)).Value;
+            new ComparableEffortQuery(item, query, true, Compact: false)).Require();
         if (comparison == null)
             return tasks;
         return [.. tasks, new { comparableEffort = comparison }];

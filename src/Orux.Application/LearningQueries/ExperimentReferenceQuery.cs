@@ -4,7 +4,7 @@ namespace Orux.Application.LearningQueries;
 public sealed record ExperimentReferenceQuery(BrainReceipt Item) : IQuery<string?>;
 
 internal sealed class ExperimentReferenceHandler(
-    ExperimentReviews ledger) : IQueryHandler<ExperimentReferenceQuery, string?>
+    ExperimentReviews ledger) : ISyncQueryHandler<ExperimentReferenceQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(

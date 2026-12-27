@@ -15,7 +15,7 @@ internal sealed class ChildInvocationsHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader,
     WorkflowCalls ledger)
-    : IQueryHandler<ChildInvocationsQuery, RecordPage<Invocation>>
+    : ISyncQueryHandler<ChildInvocationsQuery, RecordPage<Invocation>>
 {
     /// <inheritdoc />
     public Result<RecordPage<Invocation>> Handle(

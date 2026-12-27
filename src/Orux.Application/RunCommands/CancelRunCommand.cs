@@ -3,22 +3,22 @@ namespace Orux.Application.RunCommands;
 internal sealed record CancelRunCommand(string Owner, string Id) : ICommand<Run>;
 
 internal sealed class CancelRunHandler(IRunStore store, IRunReader reader, IEventSink events)
-    : ICommandHandler<CancelRunCommand, Run>
+    : ISyncCommandHandler<CancelRunCommand, Run>
 {
     /// <inheritdoc />
     public Result<Run> Handle(CancelRunCommand message, CancellationToken cancellation)
     {
         Domain.Runs.Run? run = store.Load(message.Owner, message.Id);
         if (run == null)
-            return Result<Run>.Failure(new(404, "unknown_run"));
+            return Result<Run>.Failure(new RequestError(404, "unknown_run"));
 
         if (run.Cancel() is { } changed)
         {
             store.Save(run);
-            events.Add(changed);
+            events.Raise(changed);
         }
         if (run.State == "cancelling")
-            events.Add(new SignalCancellation(run.Id));
+            events.Raise(new SignalCancellation(run.Id));
         return Result<Run>.Success(reader.Get(run.Owner, run.Id)
             ?? throw new InvalidOperationException("Missing run after cancellation."));
     }
@@ -27,7 +27,7 @@ internal sealed class CancelRunHandler(IRunStore store, IRunReader reader, IEven
 internal sealed record SignalCancellation(string Id) : DomainEvent;
 
 internal sealed class CancelInteractionsHandler(ExecutionLifecycle lifecycle)
-    : IEventHandler<RunCancellation>
+    : ISyncEventHandler<RunCancellation>
 {
     /// <inheritdoc />
     public Result<Unit> Handle(RunCancellation item, CancellationToken cancellation)
@@ -39,7 +39,7 @@ internal sealed class CancelInteractionsHandler(ExecutionLifecycle lifecycle)
 }
 
 internal sealed class SignalCancellationHandler(ExecutionLifecycle lifecycle)
-    : IEventHandler<SignalCancellation>
+    : ISyncEventHandler<SignalCancellation>
 {
     /// <inheritdoc />
     public Result<Unit> Handle(SignalCancellation item, CancellationToken cancellation)

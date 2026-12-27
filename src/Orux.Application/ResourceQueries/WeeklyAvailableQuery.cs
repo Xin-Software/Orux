@@ -6,7 +6,7 @@ internal sealed record WeeklyAvailableQuery()
 internal sealed class WeeklyAvailableHandler(
     ILedgerReader ledgerReader,
     LedgerAccounting ledger)
-    : IQueryHandler<WeeklyAvailableQuery, bool>
+    : ISyncQueryHandler<WeeklyAvailableQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(WeeklyAvailableQuery message, CancellationToken cancellation)

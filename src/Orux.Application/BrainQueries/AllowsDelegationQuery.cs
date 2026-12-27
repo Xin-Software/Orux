@@ -8,7 +8,7 @@ internal sealed record AllowsDelegationQuery(string Run)
 internal sealed class AllowsDelegationHandler(
     ILedgerReader ledgerReader,
     WorkflowCalls Calls)
-    : IQueryHandler<AllowsDelegationQuery, bool>
+    : ISyncQueryHandler<AllowsDelegationQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(AllowsDelegationQuery message, CancellationToken cancellation)

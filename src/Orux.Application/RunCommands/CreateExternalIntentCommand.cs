@@ -10,7 +10,7 @@ internal sealed record CreateExternalIntentCommand(
 internal sealed class CreateExternalIntentHandler(
     IDispatchStore dispatchStore,
     LedgerStorage writer)
-    : ICommandHandler<CreateExternalIntentCommand, string>
+    : ISyncCommandHandler<CreateExternalIntentCommand, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(

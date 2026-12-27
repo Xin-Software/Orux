@@ -14,13 +14,13 @@ public sealed partial class LedgerToolOperations
             return false;
         long reset = Budget.WeeklyReset();
         return writer.Commands.Send<AwaitAllowanceCommand, bool>(
-            new AwaitAllowanceCommand(pending, run, reset)).Value;
+            new AwaitAllowanceCommand(pending, run, reset)).Require();
     }
 
     /// <summary>Prevents replay of the same completed command after a weekly wait.</summary>
     public string BeginCommand(string run, string command) =>
         writer.Commands.Send<BeginCommandCommand, string>(
-            new BeginCommandCommand(run, command)).Value;
+            new BeginCommandCommand(run, command)).Require();
 
     internal static string CommandDigest(string command) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(command)));

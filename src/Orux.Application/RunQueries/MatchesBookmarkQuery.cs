@@ -10,7 +10,7 @@ internal sealed class MatchesBookmarkHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader,
     WorkflowCalls ledger)
-    : IQueryHandler<MatchesBookmarkQuery, bool>
+    : ISyncQueryHandler<MatchesBookmarkQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(MatchesBookmarkQuery message, CancellationToken cancellation)

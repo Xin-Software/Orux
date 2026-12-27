@@ -6,7 +6,7 @@ public sealed record DialogueAttentionQuery(
     BrainSettings Settings) : IQuery<object?>;
 
 internal sealed class DialogueAttentionHandler(
-    ConversationAttention ledger) : IQueryHandler<DialogueAttentionQuery, object?>
+    ConversationAttention ledger) : ISyncQueryHandler<DialogueAttentionQuery, object?>
 {
     /// <inheritdoc />
     public Result<object?> Handle(DialogueAttentionQuery request, CancellationToken cancellation) =>

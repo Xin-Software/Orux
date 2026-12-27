@@ -5,7 +5,7 @@ internal sealed record RecordSelectionFallbackCommand(string Run)
 
 internal sealed class RecordSelectionFallbackHandler(
     LedgerStorage writer)
-    : ICommandHandler<RecordSelectionFallbackCommand, int>
+    : ISyncCommandHandler<RecordSelectionFallbackCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(

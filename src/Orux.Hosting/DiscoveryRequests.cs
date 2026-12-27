@@ -18,7 +18,7 @@ internal sealed class DiscoveryRequests(
         {
             case "brain/sources":
                 Fields.Object(data);
-                return queries.Get<ReferencesQuery, object>(new ReferencesQuery()).Value;
+                return queries.Get<ReferencesQuery, object>(new ReferencesQuery()).Require();
             case "brain/source":
                 Fields.Object(data, "id", "revision", "enabled");
                 if (!data.TryGetProperty("enabled", out JsonElement enabled)
@@ -28,11 +28,11 @@ internal sealed class DiscoveryRequests(
                     new ApproveReferenceCommand(
                         Fields.Key(BrainFields.Required(data, "id", 128)),
                         Fields.Number(data, "revision", 0),
-                        enabled.GetBoolean())).Value;
+                        enabled.GetBoolean())).Require();
             case "brain/discovery":
                 Fields.Object(data, "offset");
                 return queries.Get<DiscoveryStatusQuery, object>(
-                    new DiscoveryStatusQuery(Fields.Number(data, "offset", 0))).Value;
+                    new DiscoveryStatusQuery(Fields.Number(data, "offset", 0))).Require();
             case "brain/discovery-install":
                 return await templates.InstallDiscovery(data);
             case "brain/discovery-activate":
@@ -53,7 +53,7 @@ internal sealed class DiscoveryRequests(
             case "brain/charges":
                 Fields.Object(data, "cursor");
                 return queries.Get<ChargesQuery, object>(
-                    new ChargesQuery(Fields.Text(data, "cursor", 64))).Value;
+                    new ChargesQuery(Fields.Text(data, "cursor", 64))).Require();
             case "brain/verify-usage":
                 Fields.Object(data, "attempt", "input", "output");
                 return budget.VerifyUsage(
@@ -62,7 +62,7 @@ internal sealed class DiscoveryRequests(
                     Fields.Number(data, "output", -1));
             case "brain/resources":
                 return queries.Get<BrainResourcesQuery, object>(
-                    new BrainResourcesQuery(data)).Value;
+                    new BrainResourcesQuery(data)).Require();
             default:
                 return contextRequests.Contexts(method, data);
         }

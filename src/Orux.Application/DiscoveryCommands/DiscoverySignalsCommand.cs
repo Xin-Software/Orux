@@ -7,7 +7,7 @@ public sealed record DiscoverySignalsCommand(BrainReceipt Item)
 internal sealed class DiscoverySignalsHandler(
     IDiscoveryStore discoveryStore,
     DiscoveryCycle ledger)
-    : ICommandHandler<DiscoverySignalsCommand, object>
+    : ISyncCommandHandler<DiscoverySignalsCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(DiscoverySignalsCommand message, CancellationToken cancellation)

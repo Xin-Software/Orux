@@ -13,7 +13,7 @@ internal sealed class WakeExternalHandler(
     IDispatchStore dispatchStore,
     IExecutionStore executionStore,
     LedgerStorage writer)
-    : ICommandHandler<WakeExternalCommand, int>
+    : ISyncCommandHandler<WakeExternalCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(WakeExternalCommand message, CancellationToken cancellation)

@@ -11,7 +11,7 @@ internal sealed class RestoreBrainHandler(
     Catalog Catalog,
     BrainProfiles Profiles,
     BrainConfiguration ledger)
-    : ICommandHandler<RestoreBrainCommand, int>
+    : ISyncCommandHandler<RestoreBrainCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RestoreBrainCommand message, CancellationToken cancellation)

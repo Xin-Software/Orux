@@ -7,7 +7,7 @@ public sealed record BrainInstalledQuery()
 internal sealed class BrainInstalledHandler(
     IBrainReader brainReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<BrainInstalledQuery, bool>
+    : ISyncQueryHandler<BrainInstalledQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(BrainInstalledQuery message, CancellationToken cancellation)

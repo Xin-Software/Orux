@@ -9,7 +9,7 @@ internal sealed class AdmitRunHandler(
     RunCreation creation,
     IRunReader reader,
     IRunSessionPolicy sessions,
-    IEventSink events) : ICommandHandler<AdmitRun, Run>
+    IEventSink events) : ISyncCommandHandler<AdmitRun, Run>
 {
     /// <inheritdoc />
     public Result<Run> Handle(AdmitRun command, CancellationToken cancellation)
@@ -18,19 +18,19 @@ internal sealed class AdmitRunHandler(
         if (reader.Prior(owner, input.Key) is { } prior)
             return prior.Fingerprint == input.Fingerprint
                 ? Result<Run>.Success(prior.Run)
-                : Result<Run>.Failure(new(409, "idempotency_conflict"));
+                : Result<Run>.Failure(new RequestError(409, "idempotency_conflict"));
         if (creation.Capacity.Rejection is { } rejection)
-            return Result<Run>.Failure(new(429, rejection));
+            return Result<Run>.Failure(new RequestError(429, rejection));
 
         sessions.CheckSession(owner, input);
         Run run = creation.Insert(owner, input);
-        events.Add(new RunAdmitted(run.RunId, run.WorkflowVersion, input.BrainEvent != null));
+        events.Raise(new RunAdmitted(run.RunId, run.WorkflowVersion, input.BrainEvent != null));
         return Result<Run>.Success(run);
     }
 }
 
 internal sealed class QueueObjectiveHandler(IObjectiveQueue objectives)
-    : IEventHandler<RunAdmitted>
+    : ISyncEventHandler<RunAdmitted>
 {
     /// <inheritdoc />
     public Result<Unit> Handle(RunAdmitted item, CancellationToken cancellation)

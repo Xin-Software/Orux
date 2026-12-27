@@ -7,7 +7,7 @@ public sealed record PreviousSubjectQuery(string Thread)
 internal sealed class PreviousSubjectHandler(
     IConversationReader conversationReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<PreviousSubjectQuery, string?>
+    : ISyncQueryHandler<PreviousSubjectQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(PreviousSubjectQuery message, CancellationToken cancellation)

@@ -8,7 +8,7 @@ public sealed partial class LedgerRunLifecycle
     /// <summary>Lists decisions that match the supplied filters.</summary>
     public List<Decision> Interactions(string owner, string? id = null, string? run = null) =>
         writer.Queries.Get<InteractionsQuery, List<Decision>>(
-            new InteractionsQuery(owner, id, run)).Value;
+            new InteractionsQuery(owner, id, run)).Require();
 
     /// <summary>Records a response to a pending decision.</summary>
     public Decision Respond(
@@ -17,15 +17,15 @@ public sealed partial class LedgerRunLifecycle
         string response,
         long revision,
         string key) => writer.Commands.Send<RespondToInteractionCommand, Decision>(
-            new RespondToInteractionCommand(owner, id, response, revision, key)).Value;
+            new RespondToInteractionCommand(owner, id, response, revision, key)).Require();
 
     /// <summary>Claims the next dispatchable run and returns its prompt.</summary>
     public (Run Run, string Prompt)? Next() => writer.Commands.Send<ClaimCommand, (Run, string)?>(
-        new ClaimCommand(false, Discovery: null)).Value;
+        new ClaimCommand(false, Discovery: null)).Require();
 
     /// <inheritdoc/>
     public (Run Run, string Prompt)? NextForeground() =>
-        writer.Commands.Send<ClaimCommand, (Run, string)?>(new ClaimCommand(true, false)).Value;
+        writer.Commands.Send<ClaimCommand, (Run, string)?>(new ClaimCommand(true, false)).Require();
 
     internal readonly TaskCompletionSource discoveryReady = new(
         TaskCreationOptions.RunContinuationsAsynchronously);
@@ -40,7 +40,7 @@ public sealed partial class LedgerRunLifecycle
 
     (Run Run, string Prompt)? IDiscoveryDispatch.NextDiscoveryRun(bool discovery) =>
         writer.Commands.Send<ClaimCommand, (Run, string)?>(
-            new ClaimCommand(false, discovery)).Value;
+            new ClaimCommand(false, discovery)).Require();
 
     internal void ExpireExecutions()
     {
@@ -94,7 +94,7 @@ public sealed partial class LedgerRunLifecycle
     public void Release(string run)
     {
         _ = writer.Commands.Send<ReleaseCommand, int>(
-            new ReleaseCommand(run)).Value;
+            new ReleaseCommand(run)).Require();
     }
 
     internal static JsonElement? ReadResult(string? result) =>
@@ -128,20 +128,20 @@ public sealed partial class LedgerRunLifecycle
 
     /// <summary>Lists runs marked as running when recovery begins.</summary>
     public List<Run> RunningRecoveries() =>
-        writer.Queries.Get<RunningRecoveriesQuery, List<Run>>(new RunningRecoveriesQuery()).Value;
+        writer.Queries.Get<RunningRecoveriesQuery, List<Run>>(new()).Require();
 
     /// <summary>Lists runs in the suspended state.</summary>
     public List<Run> Suspended() =>
-        writer.Queries.Get<SuspendedQuery, List<Run>>(new SuspendedQuery()).Value;
+        writer.Queries.Get<SuspendedQuery, List<Run>>(new SuspendedQuery()).Require();
 
     /// <summary>Records a state observed by the dispatcher.</summary>
     public void Observe(Run run, string state, JsonElement? result = null) =>
-        _ = writer.Commands.Send<ObserveCommand, int>(new ObserveCommand(run, state, result)).Value;
+        _ = writer.Commands.Send<ObserveCommand, int>(new(run, state, result)).Require();
 
     /// <summary>Marks a run for resumption after a native operation.</summary>
     public void ResumeOperation(string run) =>
         _ = writer.Commands.Send<ResumeOperationCommand, int>(
-            new ResumeOperationCommand(run)).Value;
+            new ResumeOperationCommand(run)).Require();
 
     internal void Change(string id, string state, string? result = null) =>
         ExecutionLifecycle.Change(id, state, result);

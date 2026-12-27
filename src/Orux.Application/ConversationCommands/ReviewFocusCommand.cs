@@ -7,7 +7,7 @@ public sealed record ReviewFocusCommand(Replacement Replacement)
     : ICommand<List<Focus>>;
 
 internal sealed class ReviewFocusHandler(ConversationAttention ledger)
-    : ICommandHandler<ReviewFocusCommand, List<Focus>>
+    : ISyncCommandHandler<ReviewFocusCommand, List<Focus>>
 {
     /// <inheritdoc />
     public Result<List<Focus>> Handle(ReviewFocusCommand message, CancellationToken cancellation)

@@ -17,7 +17,7 @@ internal sealed class ContextHistoryHandler(
     IConversationReader conversationReader,
     ILedgerReader ledgerReader,
     ConversationAttention ledger)
-    : IQueryHandler<ContextHistoryQuery, HistoryPage>
+    : ISyncQueryHandler<ContextHistoryQuery, HistoryPage>
 {
     /// <inheritdoc />
     public Result<HistoryPage> Handle(ContextHistoryQuery message, CancellationToken cancellation)

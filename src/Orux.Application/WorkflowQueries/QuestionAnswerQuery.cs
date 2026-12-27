@@ -6,7 +6,7 @@ internal sealed record QuestionAnswerQuery(string Visit)
 internal sealed class QuestionAnswerHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<QuestionAnswerQuery, string>
+    : ISyncQueryHandler<QuestionAnswerQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(QuestionAnswerQuery message, CancellationToken cancellation)

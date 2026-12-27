@@ -9,13 +9,13 @@ internal sealed partial class LocalRecords
     {
         if (!BrainInbox.IsOperatorEvent(item.EventId) || settings.HistoryLimit == 0)
             return "";
-        if (queries.Get<HasExplicitRouteQuery, bool>(new HasExplicitRouteQuery(item.EventId)).Value)
+        if (queries.Get<HasExplicitRouteQuery, bool>(new(item.EventId)).Require())
             return "";
         string? previous = queries.Get<PreviousSubjectQuery, string?>(
-            new PreviousSubjectQuery(item.ConversationId)).Value;
+            new PreviousSubjectQuery(item.ConversationId)).Require();
         List<ConversationAttention.Focus> contexts =
             queries.Get<WorkingContextsQuery, List<Focus>>(
-                new WorkingContextsQuery(Previous: previous)).Value;
+                new WorkingContextsQuery(Previous: previous)).Require();
         if (contexts.Count == 0)
             return "";
         string[] terms = Regex.Matches(item.Text, @"[\p{L}\p{N}]{3,64}")
@@ -48,11 +48,11 @@ internal sealed partial class LocalRecords
                 item.ConversationId,
                 previous,
                 limits = queries.Get<LimitsForAttentionQuery, AttentionLimit>(
-                    new LimitsForAttentionQuery()).Value,
+                    new LimitsForAttentionQuery()).Require(),
                 obligations = queries.Get<OutstandingObligationsQuery, object>(
-                    new OutstandingObligationsQuery(Thread: null, Limit: 32)).Value,
+                    new OutstandingObligationsQuery(Thread: null, Limit: 32)).Require(),
                 contexts = candidates.Take(32),
-                count = queries.Get<SubjectCountQuery, long>(new SubjectCountQuery()).Value,
+                count = queries.Get<SubjectCountQuery, long>(new SubjectCountQuery()).Require(),
             });
     }
 

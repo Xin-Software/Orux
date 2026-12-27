@@ -31,7 +31,7 @@ internal sealed class RecallRecords(
         request["query"] = query;
         DocumentMatches matches = limit == 0 ? new([], false) : await Search(request, cancellation);
         return RecordJson.Encode(queries.Get<CandidatesQuery, object>(
-            new CandidatesQuery(query, matches, limit)).Value);
+            new CandidatesQuery(query, matches, limit)).Require());
     }
 
     internal async Task<string> Recall(
@@ -47,7 +47,7 @@ internal sealed class RecallRecords(
                 new SelectFocusCommand(
                     item,
                     id.GetValue<string>(),
-                    (string?)request["objective"])).Value;
+                    (string?)request["objective"])).Require();
         string query = RecordJson.Query((string?)request["query"] ?? item.Text);
         request["query"] = query;
         GraphMode mode = retrieve ? SearchMode(request) : GraphMode.Direct;
@@ -72,7 +72,7 @@ internal sealed class RecallRecords(
         PrepareEvidence(item, request, order, retrieve, evidence);
         if (retrieve && settings.RecallLimit > 0)
             evidence["assessments"] = JsonSerializer.SerializeToNode(
-                queries.Get<FindAssessmentsQuery, object>(new FindAssessmentsQuery(query)).Value,
+                queries.Get<FindAssessmentsQuery, object>(new(query)).Require(),
                 JsonSerializerOptions.Web);
         string result = evidence.ToJsonString();
         memories.RecordRecall(item, result, sources);

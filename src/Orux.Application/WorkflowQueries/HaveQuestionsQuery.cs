@@ -9,7 +9,7 @@ internal sealed class HaveQuestionsHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader,
     LedgerBlockState ledger)
-    : IQueryHandler<HaveQuestionsQuery, bool>
+    : ISyncQueryHandler<HaveQuestionsQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HaveQuestionsQuery message, CancellationToken cancellation)

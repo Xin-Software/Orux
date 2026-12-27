@@ -4,12 +4,12 @@ namespace Orux.Application;
 
 public abstract partial class ApplicationLedger
 {
-    internal Orux.Application.ICommandBus Commands => writer.Commands;
+    internal ICommandBus Commands => writer.Commands;
 
     /// <summary>Gets the read bus for this application instance.</summary>
-    public Orux.Application.IQueryBus Queries => writer.Queries;
+    public IQueryBus Queries => writer.Queries;
 
-    internal IUnitOfWork UnitOfWork => storage.Transactions;
+    internal ILedgerTransaction UnitOfWork => storage.Transactions;
 
     /// <summary>Gets the handler for run lookups and cancellations.</summary>
     public IRunAdmission Admission => Runs;

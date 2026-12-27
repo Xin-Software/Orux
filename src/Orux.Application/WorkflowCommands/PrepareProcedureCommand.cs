@@ -15,7 +15,7 @@ public sealed record PrepareProcedureCommand(
 internal sealed class PrepareProcedureHandler(
     IWorkflowStore workflowStore,
     ProcedureAuthority ledger)
-    : ICommandHandler<PrepareProcedureCommand, bool>
+    : ISyncCommandHandler<PrepareProcedureCommand, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(PrepareProcedureCommand message, CancellationToken cancellation)

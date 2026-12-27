@@ -7,7 +7,7 @@ public sealed record ActivationViewQuery(BrainReceipt Item)
 internal sealed class ActivationViewHandler(
     ILedgerReader ledgerReader,
     BrainStimulus ledger)
-    : IQueryHandler<ActivationViewQuery, string>
+    : ISyncQueryHandler<ActivationViewQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(ActivationViewQuery message, CancellationToken cancellation)

@@ -1,8 +1,8 @@
+using Xin.Libs.Results;
 using Orux.Domain;
 using Orux.Application.Administration;
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Application;
-using Orux.Core.Messaging;
 using Orux.Hosting;
 using Orux.Persistence.Sqlite;
 using Xunit;
@@ -16,6 +16,26 @@ public sealed class CommandPipelineTests
         "owner",
         new("echo", "orux-echo-v1", "hello", "key", null, "fingerprint"));
 
+    /// <summary>The shared buses preserve API errors and successful null results.</summary>
+    [Fact]
+    public async Task SharedBusesPreserveResults()
+    {
+        using var db = new SqliteDatabase(":memory:");
+        using ServiceProvider services = Register(db, new Probe());
+        ICommandBus commands = services.GetRequiredService<ICommandBus>();
+        IQueryBus queries = services.GetRequiredService<IQueryBus>();
+        Run run = (await commands.SendAsync<AdmitRun, Run>(Request)).Require();
+        Result<Run> hidden = await queries.GetAsync<GetRunQuery, Run>(new("other", run.RunId));
+        Assert.True(hidden.IsFailure);
+        Orux.Core.ApiError error = Assert.Throws<Orux.Core.ApiError>(() => hidden.Require());
+        Assert.Equal(404, error.Status);
+        Assert.Equal("unknown_run", error.Message);
+        Result<Run?> missing = await queries.GetAsync<FindPriorRunQuery, Run?>(
+            new("owner", "missing", "fingerprint"));
+        Assert.True(missing.IsSuccess);
+        Assert.Null(missing.Require());
+    }
+
     /// <summary>Only the initial insert produces an event, even with concurrent retries.</summary>
     [Fact]
     public void ConcurrentRetriesProduceOneEvent()
@@ -25,7 +45,7 @@ public sealed class CommandPipelineTests
         using ServiceProvider services = Register(db, probe);
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         string[] ids = Enumerable.Range(0, 8).AsParallel().Select(
-            _ => commands.Send<AdmitRun, Run>(Request).Value.RunId).ToArray();
+            _ => commands.Send<AdmitRun, Run>(Request).Require().RunId).ToArray();
         Run run = Assert.Single(db.Admission.List("owner"));
         Assert.Equal(run.RunId, Assert.Single(ids.Distinct()));
         Assert.Equal(1, probe.Count);
@@ -42,7 +62,7 @@ public sealed class CommandPipelineTests
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         AdmitRun denied = Request with { Input = Request.Input with { GrantId = "missing" } };
         Result<Run> result = commands.Send<AdmitRun, Run>(denied);
-        Assert.Equal(new Error(401, "unauthorized"), result.Error);
+        Assert.Equal(new RequestError(401, "unauthorized"), result.Error);
         Assert.Empty(db.Admission.List("owner"));
         Assert.Equal(0, probe.Count);
         Assert.Null(commands.Send<AdmitRun, Run>(Request).Error);
@@ -68,7 +88,9 @@ public sealed class CommandPipelineTests
         else if (mode == "cancel")
             Assert.Throws<OperationCanceledException>(() => Send());
         else
-            Assert.Equal(mode == "reject" ? "rejected" : "domain_event_cycle", Send().Error?.Code);
+            Assert.Equal(
+                mode == "reject" ? "rejected" : "domain_event_cycle",
+                Send().Error?.Message);
         Assert.Empty(db.Admission.List("owner"));
         Assert.Equal(0, probe.Followups);
         using var waiting = new CancellationTokenSource();
@@ -77,7 +99,7 @@ public sealed class CommandPipelineTests
         waiting.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => wake);
         probe.Mode = "";
-        Run run = commands.Send<AdmitRun, Run>(Request).Value;
+        Run run = commands.Send<AdmitRun, Run>(Request).Require();
         Task committed = db.Dispatch.WaitForWork(CancellationToken.None);
         Assert.True(committed.IsCompletedSuccessfully);
         await committed;
@@ -94,7 +116,7 @@ public sealed class CommandPipelineTests
         registrations.AddScoped<IQueryHandler<ReadNumber, int>, ReadNumberHandler>();
         using ServiceProvider services = registrations.BuildServiceProvider();
         IQueryBus queries = services.GetRequiredService<IQueryBus>();
-        Assert.Equal(7, queries.Get<ReadNumber, int>(new(7)).Value);
+        Assert.Equal(7, queries.Get<ReadNumber, int>(new(7)).Require());
     }
 
     /// <summary>Application rejections reach both callers as typed failures.</summary>
@@ -105,16 +127,17 @@ public sealed class CommandPipelineTests
         using ServiceProvider services = Register(db, new Probe());
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         IQueryBus queries = services.GetRequiredService<IQueryBus>();
-        Run run = commands.Send<AdmitRun, Run>(Request).Value;
+        Run run = commands.Send<AdmitRun, Run>(Request).Require();
         Result<Run> hidden = queries.Get<GetRunQuery, Run>(new("other", run.RunId));
-        Assert.Equal(new Error(404, "unknown_run"), hidden.Error);
+        Assert.Equal(new RequestError(404, "unknown_run"), hidden.Error);
 
         var save = new SaveMemoryCommand("owner", run.RunId, "first", 0);
-        Assert.Equal(1, commands.Send<SaveMemoryCommand, MemoryRevision>(save).Value.Revision);
+        Assert.Equal(1, commands.Send<SaveMemoryCommand, MemoryRevision>(save).Require().Revision);
         Result<MemoryRevision> stale = commands.Send<SaveMemoryCommand, MemoryRevision>(save);
-        Assert.Equal(new Error(409, "memory_conflict"), stale.Error);
+        Assert.Equal(new RequestError(409, "memory_conflict"), stale.Error);
         SaveMemoryCommand update = save with { Text = "second", ExpectedRevision = 1 };
-        Assert.Equal(2, commands.Send<SaveMemoryCommand, MemoryRevision>(update).Value.Revision);
+        Assert.Equal(2, commands.Send<SaveMemoryCommand, MemoryRevision>(update)
+            .Require().Revision);
     }
 
     /// <summary>A rejected cancellation leaves the original run available to dispatch.</summary>
@@ -129,23 +152,27 @@ public sealed class CommandPipelineTests
         using ServiceProvider services = registrations.BuildServiceProvider(true);
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
         IQueryBus queries = services.GetRequiredService<IQueryBus>();
-        Run run = commands.Send<AdmitRun, Run>(Request).Value;
+        Run run = commands.Send<AdmitRun, Run>(Request).Require();
         Result<Run> result = commands.Send<CancelRunCommand, Run>(new("owner", run.RunId));
-        Assert.Equal(new Error(409, "rejected"), result.Error);
-        Assert.Equal("queued", queries.Get<GetRunQuery, Run>(new("owner", run.RunId)).Value.State);
+        Assert.Equal(new RequestError(409, "rejected"), result.Error);
+        Assert.Equal("queued", queries.Get<GetRunQuery, Run>(new("owner", run.RunId))
+            .Require().State);
         Assert.Equal("cancelled", db.Admission.Cancel("owner", run.RunId).State);
     }
 
     private sealed class RejectCancellation : ICommandMiddleware<CancelRunCommand, Run>
     {
         /// <inheritdoc />
-        public Result<Run> Handle(
+        public int Order => 200;
+
+        /// <inheritdoc />
+        public async Task<Result<Run>> HandleAsync(
             CancelRunCommand command,
-            Func<Result<Run>> next,
+            Func<CancelRunCommand, CancellationToken, Task<Result<Run>>> next,
             CancellationToken cancellation)
         {
-            Assert.Equal("cancelled", next().Value.State);
-            return Result<Run>.Failure(new(409, "rejected"));
+            Assert.Equal("cancelled", (await next(command, cancellation)).Require().State);
+            return Result<Run>.Failure(new RequestError(409, "rejected"));
         }
     }
 
@@ -188,7 +215,8 @@ public sealed class CommandPipelineTests
         Type[] forbidden =
         [
             typeof(ICommandBus), typeof(IQueryBus), typeof(IServiceProvider),
-            typeof(IServiceScopeFactory), typeof(IUnitOfWork), typeof(IEventHandler),
+            typeof(IServiceScopeFactory), typeof(IUnitOfWork),
+        typeof(ILedgerTransaction), typeof(IEventHandler),
             typeof(ICommandHandler<,>), typeof(IQueryHandler<,>), typeof(IEventHandler<>),
             typeof(ICommand<>), typeof(LedgerSession),
         ];
@@ -220,14 +248,14 @@ public sealed class CommandPipelineTests
         registrations.AddSingleton(db);
         registrations.AddOruxApplication();
         registrations.AddSingleton(probe);
-        registrations.AddKeyedScoped<IEventHandler, Observe>(typeof(RunAdmitted));
-        registrations.AddKeyedScoped<IEventHandler, Follow>(typeof(Followup));
+        registrations.AddKeyedScoped<IEventHandler, Observe>(typeof(Notification<RunAdmitted>));
+        registrations.AddKeyedScoped<IEventHandler, Follow>(typeof(Notification<Followup>));
         return registrations.BuildServiceProvider(true);
     }
 
     private sealed record ReadNumber(int Number) : IQuery<int>;
 
-    private sealed class ReadNumberHandler : IQueryHandler<ReadNumber, int>
+    private sealed class ReadNumberHandler : ISyncQueryHandler<ReadNumber, int>
     {
         /// <inheritdoc />
         public Result<int> Handle(ReadNumber query, CancellationToken cancellation) =>
@@ -244,27 +272,27 @@ public sealed class CommandPipelineTests
 
     private sealed record Followup : DomainEvent;
 
-    private sealed class Observe(Probe probe, IEventSink events) : IEventHandler<RunAdmitted>
+    private sealed class Observe(Probe probe, IEventSink events) : ISyncEventHandler<RunAdmitted>
     {
         /// <inheritdoc />
         public Result<Unit> Handle(RunAdmitted item, CancellationToken cancellation)
         {
             probe.Count++;
             if (probe.Mode == "cycle")
-                events.Add(item);
+                events.Raise(item);
             else
-                events.Add(new Followup());
+                events.Raise(new Followup());
             if (probe.Mode == "throw")
                 throw new InvalidOperationException();
             if (probe.Mode == "cancel")
                 probe.Cancel!();
             return probe.Mode == "reject"
-                ? Result<Unit>.Failure(new(409, "rejected"))
+                ? Result<Unit>.Failure(new RequestError(409, "rejected"))
                 : Result<Unit>.Success(default);
         }
     }
 
-    private sealed class Follow(Probe probe) : IEventHandler<Followup>
+    private sealed class Follow(Probe probe) : ISyncEventHandler<Followup>
     {
         /// <inheritdoc />
         public Result<Unit> Handle(Followup item, CancellationToken cancellation)

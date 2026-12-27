@@ -5,7 +5,7 @@ internal sealed record EligibleOpportunityCommand(string Id)
 
 internal sealed class EligibleOpportunityHandler(
     IDiscoveryStore discoveryStore)
-    : ICommandHandler<EligibleOpportunityCommand, int>
+    : ISyncCommandHandler<EligibleOpportunityCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(EligibleOpportunityCommand message, CancellationToken cancellation)

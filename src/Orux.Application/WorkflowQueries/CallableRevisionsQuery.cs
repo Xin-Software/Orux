@@ -6,7 +6,7 @@ internal sealed record CallableRevisionsQuery()
 internal sealed class CallableRevisionsHandler(
     IWorkflowReader workflowReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<CallableRevisionsQuery, List<string>>
+    : ISyncQueryHandler<CallableRevisionsQuery, List<string>>
 {
     /// <inheritdoc />
     public Result<List<string>> Handle(

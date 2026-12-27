@@ -6,7 +6,7 @@ internal sealed record DiscardDraftCommand(string Id, long Revision)
     : ICommand<int>;
 
 internal sealed class DiscardDraftHandler(IWorkflowStore workflowStore)
-    : ICommandHandler<DiscardDraftCommand, int>
+    : ISyncCommandHandler<DiscardDraftCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(DiscardDraftCommand message, CancellationToken cancellation)

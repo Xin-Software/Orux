@@ -7,7 +7,7 @@ internal sealed class ReleaseHandler(
     IExecutionStore executionStore,
     LedgerToolOperations Tools,
     WorkflowCalls Calls)
-    : ICommandHandler<ReleaseCommand, int>
+    : ISyncCommandHandler<ReleaseCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ReleaseCommand message, CancellationToken cancellation)

@@ -6,7 +6,7 @@ internal sealed record ExternalAcceptedCommand(string Run, string Id)
 internal sealed class ExternalAcceptedHandler(
     IDispatchStore dispatchStore,
     LedgerStorage writer)
-    : ICommandHandler<ExternalAcceptedCommand, int>
+    : ISyncCommandHandler<ExternalAcceptedCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ExternalAcceptedCommand message, CancellationToken cancellation)

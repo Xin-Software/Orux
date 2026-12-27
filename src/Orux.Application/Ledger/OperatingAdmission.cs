@@ -52,7 +52,7 @@ public sealed partial class BudgetPolicy
         bool hold = !accounting.OpenForNewWork() && NeedsInference(config.Active.Version, []);
         if (writer.Brain.NeedsHoldChange(hold))
             _ = writer.Commands.Send<RefreshStimuliCommand, int>(
-            new RefreshStimuliCommand(hold)).Value;
+            new RefreshStimuliCommand(hold)).Require();
     }
 
     // Check active duplicates per authenticated grant before consuming its input allowance.

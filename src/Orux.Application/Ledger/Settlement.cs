@@ -20,10 +20,10 @@ internal sealed class Settlement(
         if (!IsTerminal(run.State) || learning.PublishingProcedure(run.RunId))
             return false;
         if (!writer.Queries.Get<GrantCurrentQuery, bool>(
-            new GrantCurrentQuery(EventGrant(pending.EventId))).Value)
+            new GrantCurrentQuery(EventGrant(pending.EventId))).Require())
         {
             _ = writer.Commands.Send<RejectBrainEventCommand, int>(
-                new RejectBrainEventCommand(pending.EventId, "unauthorized", Retry: true)).Value;
+                new(pending.EventId, "unauthorized", Retry: true)).Require();
             return true;
         }
         string? reply = run.Result is { ValueKind: JsonValueKind.String } text
@@ -35,12 +35,12 @@ internal sealed class Settlement(
         if (run.State != "completed" || string.IsNullOrWhiteSpace(reply))
         {
             _ = writer.Commands.Send<RejectBrainEventCommand, int>(
-                new RejectBrainEventCommand(pending.EventId, run.State, Retry: true)).Value;
+                new RejectBrainEventCommand(pending.EventId, run.State, Retry: true)).Require();
             return true;
         }
         if (IsLearning(pending.EventId))
             return writer.Commands.Send<SaveCandidateCommand, bool>(
-                new SaveCandidateCommand(pending.EventId, reply)).Value;
+                new SaveCandidateCommand(pending.EventId, reply)).Require();
         BrainDisposition disposition = BrainDisposition.Read(reply);
         if (disposition.State == "failed")
         {
@@ -48,13 +48,13 @@ internal sealed class Settlement(
                 new RejectBrainEventCommand(
                     pending.EventId,
                     disposition.Reason!,
-                    Retry: false)).Value;
+                    Retry: false)).Require();
             return true;
         }
         if (disposition.State == "deferred")
             CheckDeferral(pending.EventId);
         return writer.Commands.Send<CommitDispositionCommand, bool>(
-            new CommitDispositionCommand(pending, run, disposition)).Value;
+            new CommitDispositionCommand(pending, run, disposition)).Require();
     }
 
     private bool SettleDecision(BrainReceipt item, Run run, string saved)
@@ -62,19 +62,19 @@ internal sealed class Settlement(
         try
         {
             return writer.Commands.Send<CommitDispositionCommand, bool>(
-                new CommitDispositionCommand(item, run, BrainDisposition.Read(saved))).Value;
+                new CommitDispositionCommand(item, run, BrainDisposition.Read(saved))).Require();
         }
         catch (ApiError error)
         {
             if (error.Message != "attention_capacity")
             {
                 _ = writer.Commands.Send<RejectBrainEventCommand, int>(
-                    new RejectBrainEventCommand(item.EventId, error.Message, Retry: true)).Value;
+                    new(item.EventId, error.Message, Retry: true)).Require();
                 return true;
             }
             // Leave the decision intact. A change in capacity retries settlement only.
             _ = writer.Commands.Send<SettleDecisionCommand, int>(
-            new SettleDecisionCommand(item, run)).Value;
+            new SettleDecisionCommand(item, run)).Require();
             return true;
         }
     }

@@ -12,7 +12,7 @@ internal sealed class PutBlockValueHandler(
     IExecutionStore executionStore,
     LedgerStorage writer,
     Catalog Catalog)
-    : ICommandHandler<PutBlockValueCommand, int>
+    : ISyncCommandHandler<PutBlockValueCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(PutBlockValueCommand message, CancellationToken cancellation)

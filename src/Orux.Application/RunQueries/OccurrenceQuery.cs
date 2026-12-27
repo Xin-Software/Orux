@@ -13,7 +13,7 @@ internal sealed class OccurrenceHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader,
     LedgerExecutionRecords ledger)
-    : IQueryHandler<OccurrenceQuery, ActivityOccurrence>
+    : ISyncQueryHandler<OccurrenceQuery, ActivityOccurrence>
 {
     /// <inheritdoc />
     public Result<ActivityOccurrence> Handle(

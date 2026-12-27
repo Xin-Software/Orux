@@ -7,7 +7,8 @@ namespace Orux.Application.LearningQueries;
 public sealed record BeliefsQuery(string Topic, long Offset)
     : IQuery<object[]>;
 
-internal sealed class BeliefsHandler(BeliefsReader reader) : IQueryHandler<BeliefsQuery, object[]>
+internal sealed class BeliefsHandler(BeliefsReader reader)
+    : ISyncQueryHandler<BeliefsQuery, object[]>
 {
     /// <inheritdoc />
     public Result<object[]> Handle(BeliefsQuery query, CancellationToken cancellation) =>

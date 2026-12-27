@@ -8,7 +8,7 @@ internal sealed record RecordChangeQuery(string Owner, string Run)
 internal sealed class RecordChangeHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<RecordChangeQuery, ExecutionRecordChange>
+    : ISyncQueryHandler<RecordChangeQuery, ExecutionRecordChange>
 {
     /// <inheritdoc />
     public Result<ExecutionRecordChange> Handle(

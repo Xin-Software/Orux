@@ -55,7 +55,7 @@ internal sealed partial class DocumentRequests(
             return method switch
             {
                 "document/define" => commands.Send<DefineDocumentCommand, DocumentDefinition>(
-                    new DefineDocumentCommand(owner, Definition(p))).Value,
+                    new DefineDocumentCommand(owner, Definition(p))).Require(),
                 "document/type" => Type(owner, p.Deserialize<TypeRequest>(Options)!),
                 "document/save" or "document/migrate" => commands.Send<
                     SaveDocumentCommand,
@@ -63,7 +63,7 @@ internal sealed partial class DocumentRequests(
                     owner,
                     p.Deserialize<DocumentEdit>(Options)!,
                     method == "document/migrate",
-                    embeddings.Model)).Value,
+                    embeddings.Model)).Require(),
                 "document/read" => Read(owner, p.Deserialize<ReadRequest>(Options)!),
                 "document/forget" => Forget(owner, p.Deserialize<ForgetRequest>(Options)!),
                 "document/recall" => queries.Get<
@@ -72,7 +72,7 @@ internal sealed partial class DocumentRequests(
                         new RecallPersonalQuery(
                             owner,
                             Query(p.Deserialize<RecallRequest>(Options)!.Query),
-                            10)).Value,
+                            10)).Require(),
                 "document/search" => await Search(
                     owner,
                     p.Deserialize<SearchRequest>(Options)!,

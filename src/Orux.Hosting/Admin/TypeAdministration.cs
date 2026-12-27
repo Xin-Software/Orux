@@ -106,7 +106,7 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
         {
             using ServiceProvider services = AdministrationScope.Open(ledger);
             consumers.UnionWith(services.GetRequiredService<IQueryBus>()
-                .Get<FindTypeConsumers, List<string>>(new(id)).Value);
+                .Get<FindTypeConsumers, List<string>>(new(id)).Require());
         }
         return consumers.ToArray();
     }

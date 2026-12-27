@@ -10,7 +10,7 @@ public sealed record RecallPersonalQuery(
 internal sealed class RecallPersonalHandler(
     ILedgerReader ledgerReader,
     DocumentLibrary ledger)
-    : IQueryHandler<RecallPersonalQuery, IReadOnlyList<StoredDocument>>
+    : ISyncQueryHandler<RecallPersonalQuery, IReadOnlyList<StoredDocument>>
 {
     /// <inheritdoc />
     public Result<IReadOnlyList<StoredDocument>> Handle(

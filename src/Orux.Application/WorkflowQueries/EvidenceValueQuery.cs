@@ -8,7 +8,7 @@ internal sealed record EvidenceValueQuery(
     string Port) : IQuery<ValueEvidence>;
 
 internal sealed class EvidenceValueHandler(
-    LedgerBlockState ledger) : IQueryHandler<EvidenceValueQuery, ValueEvidence>
+    LedgerBlockState ledger) : ISyncQueryHandler<EvidenceValueQuery, ValueEvidence>
 {
     /// <inheritdoc />
     public Result<ValueEvidence> Handle(

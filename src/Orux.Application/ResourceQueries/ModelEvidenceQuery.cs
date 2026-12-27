@@ -7,7 +7,7 @@ internal sealed record ModelEvidenceQuery(
     string Direction) : IQuery<ModelValueEvidence>;
 
 internal sealed class ModelEvidenceHandler(
-    LedgerExecutionRecords ledger) : IQueryHandler<ModelEvidenceQuery, ModelValueEvidence>
+    LedgerExecutionRecords ledger) : ISyncQueryHandler<ModelEvidenceQuery, ModelValueEvidence>
 {
     /// <inheritdoc />
     public Result<ModelValueEvidence> Handle(

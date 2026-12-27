@@ -66,7 +66,7 @@ public sealed partial class LedgerToolOperations
         Resource tool,
         JsonElement arguments,
         string? operationId = null) => _ = writer.Commands.Send<StageToolApprovalCommand, int>(
-            new StageToolApprovalCommand(run, visit, block, tool, arguments, operationId)).Value;
+            new(run, visit, block, tool, arguments, operationId)).Require();
 
     /// <summary>Consumes a matching approval before running a tool call.</summary>
     public void ConsumeToolApproval(
@@ -74,5 +74,5 @@ public sealed partial class LedgerToolOperations
         string call,
         Resource tool,
         JsonElement arguments) => _ = writer.Commands.Send<ConsumeToolApprovalCommand, int>(
-            new ConsumeToolApprovalCommand(run, call, tool, arguments)).Value;
+            new ConsumeToolApprovalCommand(run, call, tool, arguments)).Require();
 }

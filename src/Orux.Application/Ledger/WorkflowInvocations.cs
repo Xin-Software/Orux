@@ -8,7 +8,7 @@ internal sealed partial class WorkflowCalls
     /// <summary>Returns the invocation origin and root for a run.</summary>
     public InvocationOrigin TraceParent(string run) =>
         writer.Queries.Get<TraceParentQuery, InvocationOrigin>(
-            new TraceParentQuery(run)).Value;
+            new TraceParentQuery(run)).Require();
 
     internal bool InvocationPolicyCurrent(string run)
     {
@@ -31,12 +31,12 @@ internal sealed partial class WorkflowCalls
     /// <summary>Checks whether the parent run has any child invocations.</summary>
     public bool HasCalls(string parent) =>
         writer.Queries.Get<HasCallsQuery, bool>(
-            new HasCallsQuery(parent)).Value;
+            new HasCallsQuery(parent)).Require();
 
     /// <summary>Checks whether the run was created by a child invocation.</summary>
     public bool IsChild(string run) =>
         writer.Queries.Get<IsChildQuery, bool>(
-            new IsChildQuery(run)).Value;
+            new IsChildQuery(run)).Require();
 
     /// <summary>Records and admits a batch of child workflow calls.</summary>
     public IReadOnlyList<Invocation> BeginCalls(
@@ -49,7 +49,7 @@ internal sealed partial class WorkflowCalls
         try
         {
             return writer.Commands.Send<AdmitCallsCommand, List<Invocation>>(
-                new AdmitCallsCommand(parent, visit, bookmark, calls, tools, null)).Value;
+                new AdmitCallsCommand(parent, visit, bookmark, calls, tools, null)).Require();
         }
         catch (InvalidOperationException ex) when (ex.Message is "tool_limit" or "invocation_limit")
         {
@@ -74,7 +74,7 @@ internal sealed partial class WorkflowCalls
         string? after = null,
         int limit = 50) =>
         writer.Queries.Get<ChildInvocationsQuery, RecordPage<Invocation>>(
-            new ChildInvocationsQuery(owner, parent, after, limit)).Value;
+            new ChildInvocationsQuery(owner, parent, after, limit)).Require();
 
     internal static object AcceptedTask(
         string runId,
@@ -122,12 +122,12 @@ internal sealed partial class WorkflowCalls
     /// <summary>Checks the parent run tree for unsettled child calls.</summary>
     public bool HasUnsettledChildren(string parent) =>
         writer.Queries.Get<HasUnsettledChildrenQuery, bool>(
-            new HasUnsettledChildrenQuery(parent)).Value;
+            new HasUnsettledChildrenQuery(parent)).Require();
 
     /// <summary>Checks the parent visit and its descendants for unsettled child calls.</summary>
     public bool HasUnsettledChildren(string parent, string visit) =>
         writer.Queries.Get<HasUnsettledVisitChildrenQuery, bool>(
-            new HasUnsettledVisitChildrenQuery(parent, visit)).Value;
+            new HasUnsettledVisitChildrenQuery(parent, visit)).Require();
 
     internal bool ValidOutput(string run, string? result)
     {

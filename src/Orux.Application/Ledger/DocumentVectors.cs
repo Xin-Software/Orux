@@ -34,7 +34,7 @@ public sealed partial class DocumentLibrary
             cancellation.ThrowIfCancellationRequested();
             List<VectorPageEntry> page =
                 writer.Queries.Get<ReadVectorsQuery, List<VectorPageEntry>>(
-                    new ReadVectorsQuery(filter, model, cursor, last)).Value;
+                    new ReadVectorsQuery(filter, model, cursor, last)).Require();
             if (page.Count == 0)
                 break;
             cursor = page[^1].Row;

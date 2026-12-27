@@ -8,7 +8,7 @@ public sealed record CompactFocusCommand(string Id, long Expected)
     : ICommand<List<Focus>>;
 
 internal sealed class CompactFocusHandler(ConversationAttention ledger)
-    : ICommandHandler<CompactFocusCommand, List<Focus>>
+    : ISyncCommandHandler<CompactFocusCommand, List<Focus>>
 {
     /// <inheritdoc />
     public Result<List<Focus>> Handle(CompactFocusCommand message, CancellationToken cancellation)

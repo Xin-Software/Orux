@@ -12,7 +12,7 @@ public sealed record BindProceduresCommand(
 internal sealed class BindProceduresHandler(
     IBrainStore brainStore,
     GrantAuthority Access)
-    : ICommandHandler<BindProceduresCommand, object>
+    : ISyncCommandHandler<BindProceduresCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(BindProceduresCommand message, CancellationToken cancellation)

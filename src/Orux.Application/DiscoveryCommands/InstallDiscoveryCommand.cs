@@ -8,7 +8,7 @@ internal sealed record InstallDiscoveryCommand(
     : ICommand<int>;
 
 internal sealed class InstallDiscoveryHandler(DiscoveryCycle ledger)
-    : ICommandHandler<InstallDiscoveryCommand, int>
+    : ISyncCommandHandler<InstallDiscoveryCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(InstallDiscoveryCommand message, CancellationToken cancellation)

@@ -13,7 +13,7 @@ internal sealed class ControlDiscoveryHandler(
     LedgerStorage writer,
     LedgerRunLifecycle Runs,
     DiscoveryCycle ledger)
-    : ICommandHandler<ControlDiscoveryCommand, int>
+    : ISyncCommandHandler<ControlDiscoveryCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ControlDiscoveryCommand message, CancellationToken cancellation)

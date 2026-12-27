@@ -6,7 +6,7 @@ internal sealed record HasCallsQuery(string Parent)
 internal sealed class HasCallsHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<HasCallsQuery, bool>
+    : ISyncQueryHandler<HasCallsQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HasCallsQuery message, CancellationToken cancellation)

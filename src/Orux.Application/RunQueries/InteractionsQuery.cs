@@ -1,5 +1,3 @@
-using Orux.Core;
-
 namespace Orux.Application.RunQueries;
 
 internal sealed record InteractionsQuery(
@@ -11,7 +9,7 @@ internal sealed record InteractionsQuery(
 internal sealed class InteractionsHandler(
     ILedgerReader ledgerReader,
     LedgerBlockState Blocks)
-    : IQueryHandler<InteractionsQuery, List<Decision>>
+    : ISyncQueryHandler<InteractionsQuery, List<Decision>>
 {
     /// <inheritdoc />
     public Result<List<Decision>> Handle(InteractionsQuery message, CancellationToken cancellation)

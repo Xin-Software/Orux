@@ -7,7 +7,7 @@ public sealed record BrainHistoryQuery(string Thread, string? EventId)
 internal sealed class BrainHistoryHandler(
     IBrainReader brainReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<BrainHistoryQuery, BrainReceipt[]>
+    : ISyncQueryHandler<BrainHistoryQuery, BrainReceipt[]>
 {
     /// <inheritdoc />
     public Result<BrainReceipt[]> Handle(BrainHistoryQuery message, CancellationToken cancellation)

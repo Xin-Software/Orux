@@ -16,7 +16,7 @@ public interface ILedgerConnection : IDisposable
     LedgerStorage Writer { get; }
 
     /// <summary>Gets the transaction boundary shared by all writers.</summary>
-    IUnitOfWork Transactions { get; }
+    ILedgerTransaction Transactions { get; }
 
     /// <summary>Checks ownership and prepares the ledger before dispatch starts.</summary>
     void Initialize(

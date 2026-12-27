@@ -19,10 +19,10 @@ internal sealed class ResourceInspection(
                 0,
                 (long)(reset.GetValue<DateTimeOffset>() - observed).TotalSeconds);
         snapshot["progress"] = JsonSerializer.SerializeToNode(
-            queries.Get<ObjectiveProgressQuery, object>(new ObjectiveProgressQuery(item)).Value,
+            queries.Get<ObjectiveProgressQuery, object>(new ObjectiveProgressQuery(item)).Require(),
             JsonSerializerOptions.Web);
         snapshot["pressure"] = JsonSerializer.SerializeToNode(
-            queries.Get<ResourcePressureQuery, object>(new ResourcePressureQuery()).Value);
+            queries.Get<ResourcePressureQuery, object>(new ResourcePressureQuery()).Require());
         GCMemoryInfo memory = GC.GetGCMemoryInfo();
         snapshot["runtime"] = JsonSerializer.SerializeToNode(
             new

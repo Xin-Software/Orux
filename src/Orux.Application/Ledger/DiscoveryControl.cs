@@ -17,10 +17,10 @@ public sealed partial class DiscoveryCycle
         string? intake = null)
     {
         _ = writer.Commands.Send<InstallDiscoveryCommand, int>(
-            new InstallDiscoveryCommand(workflow, version, hourly, intake)).Value;
+            new InstallDiscoveryCommand(workflow, version, hourly, intake)).Require();
         Runs.discoveryReady.TrySetResult();
         return writer.Queries.Get<DiscoveryStatusQuery, object>(
-            new DiscoveryStatusQuery(Offset: 0)).Value;
+            new DiscoveryStatusQuery(Offset: 0)).Require();
     }
 
     internal int SaveDiscovery(
@@ -99,8 +99,8 @@ public sealed partial class DiscoveryCycle
     public object ControlDiscovery(string action, string? id, long hourly)
     {
         _ = writer.Commands.Send<ControlDiscoveryCommand, int>(
-            new ControlDiscoveryCommand(action, id, hourly)).Value;
+            new ControlDiscoveryCommand(action, id, hourly)).Require();
         return writer.Queries.Get<DiscoveryStatusQuery, object>(
-            new DiscoveryStatusQuery(Offset: 0)).Value;
+            new DiscoveryStatusQuery(Offset: 0)).Require();
     }
 }

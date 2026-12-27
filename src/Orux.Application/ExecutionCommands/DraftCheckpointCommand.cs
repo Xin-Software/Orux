@@ -9,7 +9,7 @@ internal sealed record DraftCheckpointCommand(
 internal sealed class DraftCheckpointHandler(
     IConversationStore conversationStore,
     LedgerConversation ledger)
-    : ICommandHandler<DraftCheckpointCommand, object>
+    : ISyncCommandHandler<DraftCheckpointCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(DraftCheckpointCommand message, CancellationToken cancellation)

@@ -15,7 +15,7 @@ internal sealed class RecordObligationsHandler(
     PromisesReader promisesReader,
 
     PromiseLedger ledger)
-    : ICommandHandler<RecordObligationsCommand, object[]>
+    : ISyncCommandHandler<RecordObligationsCommand, object[]>
 {
     /// <inheritdoc />
     public Result<object[]> Handle(RecordObligationsCommand message, CancellationToken cancellation)

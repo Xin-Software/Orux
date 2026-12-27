@@ -5,7 +5,7 @@ internal sealed record ShellEvidenceQuery(string Text, long Offset) : IQuery<obj
 internal sealed class ShellEvidenceHandler(
     IMemoryReader memoryReader,
     ILedgerReader ledgerReader, DocumentLibrary documents)
-    : IQueryHandler<ShellEvidenceQuery, object>
+    : ISyncQueryHandler<ShellEvidenceQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ShellEvidenceQuery request, CancellationToken cancellation)

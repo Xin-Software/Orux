@@ -26,7 +26,7 @@ public sealed partial class EffortHistory
                 writer.Queries.Get<
                     ActivationQuery,
                     (BrainReceipt Item, BrainSettings Settings, bool External)>(
-                        new ActivationQuery(item.RunId!)).Value.Settings.RecallLimit);
+                        new ActivationQuery(item.RunId!)).Require().Settings.RecallLimit);
             if (limit == 0)
                 return null;
             List<string> matches = Documents.MatchDocuments(new("local", true), topic, out _);

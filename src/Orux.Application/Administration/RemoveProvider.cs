@@ -17,7 +17,7 @@ public delegate void SaveProviderRemoval();
 public sealed record RemoveProvider(string Name, bool AllowDynamic) : ICommand<bool>;
 
 internal sealed class RemoveProviderHandler(IAdministrationReader store, SaveProviderRemoval save)
-    : ICommandHandler<RemoveProvider, bool>
+    : ISyncCommandHandler<RemoveProvider, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(RemoveProvider command, CancellationToken cancellation)

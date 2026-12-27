@@ -7,14 +7,14 @@ public sealed record SearchDocumentsQuery(string Owner, FindDocuments Options)
     : IQuery<DocumentMatches>;
 
 internal sealed class SearchDocumentsHandler(DocumentLibrary documents)
-    : IQueryHandler<SearchDocumentsQuery, DocumentMatches>
+    : ISyncQueryHandler<SearchDocumentsQuery, DocumentMatches>
 {
     /// <inheritdoc />
-    public Orux.Core.Messaging.Result<DocumentMatches> Handle(
+    public Xin.Libs.Results.Result<DocumentMatches> Handle(
         SearchDocumentsQuery request, CancellationToken cancellation)
     {
         FindDocuments query = request.Options;
-        return Orux.Core.Messaging.Result<DocumentMatches>.Success(documents.SearchDocuments(
+        return Xin.Libs.Results.Result<DocumentMatches>.Success(documents.SearchDocuments(
             new(request.Owner, query.Personal, query.Name),
             query.Text,
             query.Model,

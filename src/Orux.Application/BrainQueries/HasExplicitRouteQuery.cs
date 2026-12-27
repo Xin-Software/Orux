@@ -5,7 +5,7 @@ public sealed record HasExplicitRouteQuery(string EventId)
     : IQuery<bool>;
 
 internal sealed class HasExplicitRouteHandler(
-    HasExplicitRouteReader reader) : IQueryHandler<HasExplicitRouteQuery, bool>
+    HasExplicitRouteReader reader) : ISyncQueryHandler<HasExplicitRouteQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(HasExplicitRouteQuery query, CancellationToken cancellation) =>

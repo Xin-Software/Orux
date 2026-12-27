@@ -7,7 +7,8 @@ internal sealed record OccurrencesQuery(
     int Limit = 50) : IQuery<RecordPage<ActivityOccurrence>>;
 
 internal sealed class OccurrencesHandler(
-    LedgerExecutionRecords ledger) : IQueryHandler<OccurrencesQuery, RecordPage<ActivityOccurrence>>
+    LedgerExecutionRecords ledger)
+        : ISyncQueryHandler<OccurrencesQuery, RecordPage<ActivityOccurrence>>
 {
     /// <inheritdoc />
     public Result<RecordPage<ActivityOccurrence>> Handle(

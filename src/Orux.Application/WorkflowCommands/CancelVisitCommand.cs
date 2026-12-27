@@ -10,7 +10,7 @@ internal sealed class CancelVisitHandler(
     LedgerStorage writer,
     ActiveRunRegistry Active,
     LedgerBlockState ledger)
-    : ICommandHandler<CancelVisitCommand, int>
+    : ISyncCommandHandler<CancelVisitCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(CancelVisitCommand message, CancellationToken cancellation)

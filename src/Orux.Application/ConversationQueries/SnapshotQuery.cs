@@ -12,7 +12,7 @@ internal sealed class SnapshotHandler(
     LedgerAccounting accounting,
     ExecutionLimits Limits,
     LedgerExecutionRecords ledger)
-    : IQueryHandler<SnapshotQuery, Evidence>
+    : ISyncQueryHandler<SnapshotQuery, Evidence>
 {
     /// <inheritdoc />
     public Result<Evidence> Handle(SnapshotQuery message, CancellationToken cancellation)

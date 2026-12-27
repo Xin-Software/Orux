@@ -13,6 +13,6 @@ internal static class TestAdmission
         using ServiceProvider services = new ServiceCollection().AddSingleton(db)
             .AddOruxApplication().BuildServiceProvider();
         ICommandBus commands = services.GetRequiredService<ICommandBus>();
-        return commands.Send<AdmitRun, Run>(new(owner, input)).Value;
+        return commands.Send<AdmitRun, Run>(new(owner, input)).Require();
     }
 }

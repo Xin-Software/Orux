@@ -8,7 +8,7 @@ internal sealed class ChangeProfileHandler(
     IBrainStore brainStore,
     BrainProfiles Profiles,
     BrainConfiguration ledger)
-    : ICommandHandler<ChangeProfileCommand, int>
+    : ISyncCommandHandler<ChangeProfileCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(ChangeProfileCommand message, CancellationToken cancellation)

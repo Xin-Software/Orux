@@ -10,7 +10,7 @@ public sealed record AvailableProceduresQuery(string Run)
 internal sealed class AvailableProceduresHandler(
     ILedgerReader ledgerReader,
     ProcedureAuthority ledger)
-    : IQueryHandler<AvailableProceduresQuery, object>
+    : ISyncQueryHandler<AvailableProceduresQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(AvailableProceduresQuery message, CancellationToken cancellation)

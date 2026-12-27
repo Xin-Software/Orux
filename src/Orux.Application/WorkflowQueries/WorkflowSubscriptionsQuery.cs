@@ -7,7 +7,7 @@ public sealed record WorkflowSubscriptionsQuery(string Thread)
 internal sealed class WorkflowSubscriptionsHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<WorkflowSubscriptionsQuery, object>
+    : ISyncQueryHandler<WorkflowSubscriptionsQuery, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(WorkflowSubscriptionsQuery message, CancellationToken cancellation)

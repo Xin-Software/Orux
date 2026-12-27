@@ -4,7 +4,7 @@ internal sealed record SettleDecisionCommand(BrainReceipt Item, Run Run)
     : ICommand<int>;
 
 internal sealed class SettleDecisionHandler(IBrainStore brainStore)
-    : ICommandHandler<SettleDecisionCommand, int>
+    : ISyncCommandHandler<SettleDecisionCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(SettleDecisionCommand message, CancellationToken cancellation)

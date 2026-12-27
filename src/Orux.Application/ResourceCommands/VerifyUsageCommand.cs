@@ -9,7 +9,7 @@ internal sealed record VerifyUsageCommand(
     : ICommand<object>;
 
 internal sealed class VerifyUsageHandler(IUsageStore usageStore)
-    : ICommandHandler<VerifyUsageCommand, object>
+    : ISyncCommandHandler<VerifyUsageCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(VerifyUsageCommand message, CancellationToken cancellation)

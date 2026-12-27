@@ -7,7 +7,7 @@ public sealed record LimitsForAttentionQuery()
     : IQuery<AttentionLimit>;
 
 internal sealed class LimitsForAttentionHandler(
-    LimitsForAttentionReader reader) : IQueryHandler<LimitsForAttentionQuery, AttentionLimit>
+    LimitsForAttentionReader reader) : ISyncQueryHandler<LimitsForAttentionQuery, AttentionLimit>
 {
     /// <inheritdoc />
     public Result<AttentionLimit> Handle(

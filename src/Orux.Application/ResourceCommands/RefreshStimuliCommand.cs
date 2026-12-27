@@ -4,7 +4,7 @@ internal sealed record RefreshStimuliCommand(bool Hold)
     : ICommand<int>;
 
 internal sealed class RefreshStimuliHandler(IBrainStore brainStore)
-    : ICommandHandler<RefreshStimuliCommand, int>
+    : ISyncCommandHandler<RefreshStimuliCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(RefreshStimuliCommand message, CancellationToken cancellation)

@@ -131,7 +131,8 @@ internal static partial class Administration
         if (File.Exists(db))
         {
             using ServiceProvider services = AdministrationScope.Open(db);
-            _ = services.GetRequiredService<IQueryBus>().Get<RequireIdleLedger, bool>(new()).Value;
+            _ = services.GetRequiredService<IQueryBus>().Get<RequireIdleLedger, bool>(new())
+                .Require();
         }
     }
 

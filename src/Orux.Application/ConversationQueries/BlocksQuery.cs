@@ -10,7 +10,7 @@ internal sealed class BlocksHandler(
     IConversationReader conversationReader,
     ILedgerReader ledgerReader,
     LedgerConversation ledger)
-    : IQueryHandler<BlocksQuery, object[]>
+    : ISyncQueryHandler<BlocksQuery, object[]>
 {
     /// <inheritdoc />
     public Result<object[]> Handle(BlocksQuery message, CancellationToken cancellation)

@@ -8,14 +8,14 @@ public sealed partial class LedgerBlockState
     /// <summary>Starts an activity visit and returns its occurrence number.</summary>
     public int BeginVisit(string run, string visit, WorkflowRow row) =>
         writer.Commands.Send<BeginVisitCommand, int>(
-            new BeginVisitCommand(run, visit, row)).Value;
+            new BeginVisitCommand(run, visit, row)).Require();
 
     /// <summary>Records the input supplied to an activity visit.</summary>
     public void VisitInput(
         string visit,
         string field,
         string value) => _ = writer.Commands.Send<CaptureValueCommand, int>(
-            new CaptureValueCommand(visit, "input", field, value, ResultCase: "success")).Value;
+            new CaptureValueCommand(visit, "input", field, value, ResultCase: "success")).Require();
 
     /// <summary>Records an activity output for the selected port and result case.</summary>
     public void VisitOutput(
@@ -23,7 +23,7 @@ public sealed partial class LedgerBlockState
         string output,
         string port = "result",
         string resultCase = "success") => _ = writer.Commands.Send<CaptureValueCommand, int>(
-            new CaptureValueCommand(visit, "output", port, output, resultCase)).Value;
+            new CaptureValueCommand(visit, "output", port, output, resultCase)).Require();
 
     internal int WriteEvidence(
         string visit,
@@ -56,7 +56,7 @@ public sealed partial class LedgerBlockState
             Catalog.Secrets,
             output);
         _ = writer.Commands.Send<RouteVisitCommand, int>(
-            new RouteVisitCommand(run, visit, row, routes, evidence)).Value;
+            new RouteVisitCommand(run, visit, row, routes, evidence)).Require();
     }
 
     /// <summary>Gets captured input or output evidence for an activity visit.</summary>
@@ -67,7 +67,7 @@ public sealed partial class LedgerBlockState
         string direction,
         string port) =>
         writer.Queries.Get<EvidenceValueQuery, ValueEvidence>(
-            new EvidenceValueQuery(owner, run, occurrence, direction, port)).Value;
+            new EvidenceValueQuery(owner, run, occurrence, direction, port)).Require();
 
     internal ValueEvidence ReadEvidenceValue(
         string owner,
@@ -110,7 +110,7 @@ public sealed partial class LedgerBlockState
     /// <summary>Expires captured evidence for a run owned by the caller.</summary>
     public void ExpireEvidence(string owner, string run) =>
         _ = writer.Commands.Send<ExpireEvidenceCommand, int>(
-            new ExpireEvidenceCommand(owner, run)).Value;
+            new ExpireEvidenceCommand(owner, run)).Require();
 
     private JsonElement? EvidenceContract(
         string run,

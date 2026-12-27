@@ -13,7 +13,7 @@ public sealed partial class LedgerSessions
     /// <summary>Gets the directory that the parent delegated.</summary>
     public string? WorkspaceDirectory(string run) =>
         writer.Queries.Get<WorkspaceDirectoryQuery, string?>(
-            new WorkspaceDirectoryQuery(run)).Value;
+            new WorkspaceDirectoryQuery(run)).Require();
 
     internal bool DelegatedReadOnly(string run) =>
         writer.Session.IsReadOnly(SessionRun(run));
@@ -83,7 +83,7 @@ public sealed partial class LedgerSessions
     /// <summary>Lists child sessions and optionally closes an idle child.</summary>
     public object ChildSessions(string owner, string parent, string? close) =>
         writer.Commands.Send<ChildSessionsCommand, object>(
-            new ChildSessionsCommand(owner, parent, close)).Value;
+            new ChildSessionsCommand(owner, parent, close)).Require();
 
     private ChildSession ResolveSelection(string parent, ChildSession selection)
     {

@@ -11,7 +11,7 @@ internal sealed record ExternalDecisionOutcomeCommand(
 internal sealed class ExternalDecisionOutcomeHandler(
     IDispatchStore dispatchStore,
     LedgerStorage writer)
-    : ICommandHandler<ExternalDecisionOutcomeCommand, int>
+    : ISyncCommandHandler<ExternalDecisionOutcomeCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(

@@ -39,7 +39,7 @@ internal sealed class ReviewQueue(
         if (due.Count == 0)
             return;
         _ = writer.Commands.Send<QueueReviewsCommand, int>(
-            new QueueReviewsCommand(due, now)).Value;
+            new QueueReviewsCommand(due, now)).Require();
     }
 
     internal void QueueReview(DueReview item, string now)

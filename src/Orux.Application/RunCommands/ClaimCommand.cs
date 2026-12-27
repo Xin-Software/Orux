@@ -14,7 +14,7 @@ internal sealed class ClaimHandler(
     LedgerToolOperations Tools,
     Catalog Catalog,
     LedgerRunLifecycle ledger)
-    : ICommandHandler<ClaimCommand, (Run, string)?>
+    : ISyncCommandHandler<ClaimCommand, (Run, string)?>
 {
     /// <inheritdoc />
     public Result<(Run, string)?> Handle(ClaimCommand message, CancellationToken cancellation)

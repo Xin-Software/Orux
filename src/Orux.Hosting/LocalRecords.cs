@@ -28,7 +28,7 @@ internal sealed partial class LocalRecords(
         {
             "catalogue" => Catalogue(item, settings),
             "contexts" => RecordJson.Encode(queries.Get<WorkingContextsQuery, List<Focus>>(
-                new WorkingContextsQuery()).Value),
+                new WorkingContextsQuery()).Require()),
             "context-history" => ReadHistory(RecordJson.Object(input)),
             "search" =>
                 RecordJson.Encode(await recall.Search(RecordJson.Object(input), cancellation)),
@@ -52,7 +52,7 @@ internal sealed partial class LocalRecords(
                     new RecordObligationsCommand(
                         item.RunId!,
                         JsonSerializer.Deserialize<JsonElement>(
-                    input))).Value),
+                    input))).Require()),
             "history" =>
                 await history.History(item, RecordJson.Object(input), settings, cancellation),
             "checkpoint" or "learn" or "replace" =>
@@ -75,5 +75,5 @@ internal sealed partial class LocalRecords(
                 (long?)request["after"] ?? 0,
                 (bool?)request["archive"] ?? false,
                 PendingOnly: false,
-                Current: null)).Value);
+                Current: null)).Require());
 }

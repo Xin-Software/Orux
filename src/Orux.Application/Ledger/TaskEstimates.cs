@@ -15,7 +15,7 @@ public sealed partial class EffortHistory
         if (!IsOperatorEvent(item.EventId))
             throw new ApiError(403, "operator_required");
         return writer.Commands.Send<BrainTaskCommand, object>(
-            new BrainTaskCommand(item, request)).Value;
+            new BrainTaskCommand(item, request)).Require();
     }
 
     internal void TrackTask(BrainReceipt item, string task, JsonObject request)

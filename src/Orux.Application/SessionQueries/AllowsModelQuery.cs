@@ -9,7 +9,7 @@ internal sealed class AllowsModelHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader,
     Catalog Catalog)
-    : IQueryHandler<AllowsModelQuery, bool>
+    : ISyncQueryHandler<AllowsModelQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(AllowsModelQuery message, CancellationToken cancellation)

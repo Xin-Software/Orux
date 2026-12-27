@@ -15,7 +15,7 @@ internal sealed class ResearchHandler(
     IDocumentStore documentStore,
     Catalog Catalog,
     ReferenceCollection ledger)
-    : ICommandHandler<ResearchCommand, object>
+    : ISyncCommandHandler<ResearchCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(ResearchCommand message, CancellationToken cancellation)

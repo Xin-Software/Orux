@@ -11,7 +11,7 @@ internal sealed class SelectedWorkspaceHandler(
     LedgerSessions Sessions,
     Catalog Catalog,
     LedgerToolOperations ledger)
-    : IQueryHandler<SelectedWorkspaceQuery, string>
+    : ISyncQueryHandler<SelectedWorkspaceQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(SelectedWorkspaceQuery message, CancellationToken cancellation)

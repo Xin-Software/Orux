@@ -12,7 +12,7 @@ public sealed record CurrentExperienceQuery(
 internal sealed class CurrentExperienceHandler(
     ILedgerReader ledgerReader,
     ConversationAttention ledger)
-    : IQueryHandler<CurrentExperienceQuery, object?>
+    : ISyncQueryHandler<CurrentExperienceQuery, object?>
 {
     /// <inheritdoc />
     public Result<object?> Handle(CurrentExperienceQuery message, CancellationToken cancellation)

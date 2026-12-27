@@ -14,7 +14,7 @@ internal sealed class ToolInvocationsHandler(
     IDispatchReader dispatchReader,
     ILedgerReader ledgerReader,
     LedgerExecutionRecords ledger)
-    : IQueryHandler<ToolInvocationsQuery, RecordPage<ToolInvocationRecord>>
+    : ISyncQueryHandler<ToolInvocationsQuery, RecordPage<ToolInvocationRecord>>
 {
     /// <inheritdoc />
     public Result<RecordPage<ToolInvocationRecord>> Handle(

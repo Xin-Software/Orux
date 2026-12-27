@@ -62,10 +62,10 @@ internal sealed class ExecutionLifecycle(
             return ("failed", null);
         }
         if (writer.Queries.Get<RemainingAgeQuery, TimeSpan>(
-            new RemainingAgeQuery(run)).Value <= TimeSpan.Zero)
+            new RemainingAgeQuery(run)).Require() <= TimeSpan.Zero)
         {
             string state = writer.Queries.Get<AmbiguousQuery, bool>(
-                new AmbiguousQuery(run.RunId)).Value ? "uncertain" : "failed";
+                new AmbiguousQuery(run.RunId)).Require() ? "uncertain" : "failed";
             writer.Execution.RecordTimeout(run.RunId);
             return (state, null);
         }

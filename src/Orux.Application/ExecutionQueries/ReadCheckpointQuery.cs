@@ -6,7 +6,7 @@ internal sealed record ReadCheckpointQuery(string Run)
 internal sealed class ReadCheckpointHandler(
     ILedgerReader db,
     ICheckpointReader ledger)
-    : IQueryHandler<ReadCheckpointQuery, string?>
+    : ISyncQueryHandler<ReadCheckpointQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(ReadCheckpointQuery message, CancellationToken cancellation)

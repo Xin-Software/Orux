@@ -6,7 +6,7 @@ internal sealed record EventValueQuery(string Run)
 internal sealed class EventValueHandler(
     IExecutionReader executionReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<EventValueQuery, string>
+    : ISyncQueryHandler<EventValueQuery, string>
 {
     /// <inheritdoc />
     public Result<string> Handle(EventValueQuery message, CancellationToken cancellation)

@@ -15,7 +15,7 @@ internal sealed class RecordPromiseHandler(
     LedgerStorage writer,
     LedgerRunLifecycle runs,
     PromiseLedger ledger)
-    : ICommandHandler<RecordPromiseCommand, object>
+    : ISyncCommandHandler<RecordPromiseCommand, object>
 {
     /// <inheritdoc />
     public Result<object> Handle(RecordPromiseCommand message, CancellationToken cancellation)

@@ -4,7 +4,7 @@ namespace Orux.Application.GrantCommands;
 public sealed record RevokeGrantCommand(string? Caller, string? Target) : ICommand<Grant>;
 
 internal sealed class RevokeGrantHandler(IGrantStore grantStore, GrantAuthority grants)
-    : ICommandHandler<RevokeGrantCommand, Grant>
+    : ISyncCommandHandler<RevokeGrantCommand, Grant>
 {
     /// <inheritdoc />
     public Result<Grant> Handle(RevokeGrantCommand message, CancellationToken cancellation)

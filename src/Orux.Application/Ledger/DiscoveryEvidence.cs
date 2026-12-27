@@ -130,7 +130,7 @@ public sealed partial class DiscoveryCycle
         AssessInterest(request);
         string text = ValidateInterest(request);
         return writer.Commands.Send<RequestInterestCommand, object>(
-            new RequestInterestCommand(item, text)).Value;
+            new RequestInterestCommand(item, text)).Require();
     }
 
     // One branch per parent. A tangent cannot restart its own topic or extend its lifetime.
@@ -166,6 +166,6 @@ public sealed partial class DiscoveryCycle
             throw new ApiError(422, "invalid_signal");
         Catalog.Secrets.Reject(relevance);
         return writer.Commands.Send<SignalCommand, object>(
-            new SignalCommand(item, request, id, relevance)).Value;
+            new SignalCommand(item, request, id, relevance)).Require();
     }
 }

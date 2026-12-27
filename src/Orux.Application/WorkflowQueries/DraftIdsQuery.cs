@@ -6,7 +6,7 @@ internal sealed record DraftIdsQuery()
 internal sealed class DraftIdsHandler(
     IWorkflowReader workflowReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<DraftIdsQuery, List<string>>
+    : ISyncQueryHandler<DraftIdsQuery, List<string>>
 {
     /// <inheritdoc />
     public Result<List<string>> Handle(DraftIdsQuery message, CancellationToken cancellation)

@@ -12,7 +12,7 @@ internal sealed record BeginVisitCommand(
 internal sealed class BeginVisitHandler(
     IExecutionStore executionStore,
     LedgerStorage writer)
-    : ICommandHandler<BeginVisitCommand, int>
+    : ISyncCommandHandler<BeginVisitCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(BeginVisitCommand message, CancellationToken cancellation)

@@ -1,3 +1,4 @@
+using Xin.Libs.Framework.Middleware;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Orux.Application;
@@ -9,10 +10,14 @@ internal static class MessagingRegistration
         System.Reflection.Assembly assembly,
         bool administration = false)
     {
-        services.AddSingleton<ICommandBus, CommandBus>();
-        services.AddSingleton<IQueryBus, QueryBus>();
-        services.AddScoped<EventSink>();
-        services.AddScoped<IEventSink>(sp => sp.GetRequiredService<EventSink>());
+        services.AddSingleton<ICommandBus, ScopedCommandBus>();
+        services.AddSingleton<IQueryBus, ScopedQueryBus>();
+        services.AddScoped<CommandBus>();
+        services.AddScoped<QueryBus>();
+        services.AddScoped<LedgerUnitOfWork>();
+        services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<LedgerUnitOfWork>());
+        services.AddScoped<IUnitOfWorkExecutionContext, UnitOfWorkExecutionContext>();
+        services.AddScoped<IEventSink, EventSink>();
         services.AddScoped(typeof(ICommandMiddleware<,>), typeof(UnitOfWorkMiddleware<,>));
         services.AddScoped(typeof(ICommandMiddleware<,>), typeof(DispatchEventsMiddleware<,>));
         services.AddHandlers(assembly, administration);

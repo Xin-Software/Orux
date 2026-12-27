@@ -9,7 +9,7 @@ public sealed record SaveDocumentCommand(
     : ICommand<StoredDocument>;
 
 internal sealed class SaveDocumentHandler(IDocumentStore ledger, IExecutionReader execution)
-    : ICommandHandler<SaveDocumentCommand, StoredDocument>
+    : ISyncCommandHandler<SaveDocumentCommand, StoredDocument>
 {
     /// <inheritdoc />
     public Result<StoredDocument> Handle(

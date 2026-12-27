@@ -7,7 +7,7 @@ public sealed record GrantCurrentQuery(string? Id)
 internal sealed class GrantCurrentHandler(
     IGrantReader grantReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<GrantCurrentQuery, bool>
+    : ISyncQueryHandler<GrantCurrentQuery, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(GrantCurrentQuery message, CancellationToken cancellation)

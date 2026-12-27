@@ -6,7 +6,7 @@ internal sealed record InstructionsForQuery(string Run)
 internal sealed class InstructionsForHandler(
     IBrainReader brainReader,
     ILedgerReader ledgerReader)
-    : IQueryHandler<InstructionsForQuery, string?>
+    : ISyncQueryHandler<InstructionsForQuery, string?>
 {
     /// <inheritdoc />
     public Result<string?> Handle(InstructionsForQuery message, CancellationToken cancellation)

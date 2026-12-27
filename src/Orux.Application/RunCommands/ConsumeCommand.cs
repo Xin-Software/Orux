@@ -10,7 +10,7 @@ internal sealed class ConsumeHandler(
     IExecutionStore executionStore,
     LedgerStorage writer,
     WorkflowCalls ledger)
-    : ICommandHandler<ConsumeCommand, List<Invocation>>
+    : ISyncCommandHandler<ConsumeCommand, List<Invocation>>
 {
     /// <inheritdoc />
     public Result<List<Invocation>> Handle(ConsumeCommand message, CancellationToken cancellation)

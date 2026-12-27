@@ -11,7 +11,7 @@ internal sealed class BudgetProgressHandler(
     IBrainReader brainReader,
     ILedgerReader ledgerReader,
     LedgerToolOperations ledger)
-    : IQueryHandler<BudgetProgressQuery, object?>
+    : ISyncQueryHandler<BudgetProgressQuery, object?>
 {
     /// <inheritdoc />
     public Result<object?> Handle(BudgetProgressQuery message, CancellationToken cancellation)

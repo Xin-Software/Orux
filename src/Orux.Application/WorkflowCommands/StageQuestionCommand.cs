@@ -14,7 +14,7 @@ internal sealed record StageQuestionCommand(
     : ICommand<int>;
 
 internal sealed class StageQuestionHandler(IExecutionStore executionStore)
-    : ICommandHandler<StageQuestionCommand, int>
+    : ISyncCommandHandler<StageQuestionCommand, int>
 {
     /// <inheritdoc />
     public Result<int> Handle(StageQuestionCommand message, CancellationToken cancellation)

@@ -10,7 +10,7 @@ internal sealed class CompleteHandler(
     ICheckpointStore checkpointStore,
     IExecutionStore executionStore,
     LedgerBlockState ledger)
-    : ICommandHandler<CompleteCommand, bool>
+    : ISyncCommandHandler<CompleteCommand, bool>
 {
     /// <inheritdoc />
     public Result<bool> Handle(CompleteCommand message, CancellationToken cancellation)

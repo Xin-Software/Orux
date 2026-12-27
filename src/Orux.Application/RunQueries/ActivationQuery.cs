@@ -9,7 +9,8 @@ public sealed record ActivationQuery(string Run)
 
 internal sealed class ActivationHandler(
     ActivationReader reader)
-        : IQueryHandler<ActivationQuery, (BrainReceipt Item, BrainSettings Settings, bool External)>
+    : ISyncQueryHandler<ActivationQuery,
+        (BrainReceipt Item, BrainSettings Settings, bool External)>
 {
     /// <inheritdoc />
     public Result<(BrainReceipt Item, BrainSettings Settings, bool External)> Handle(

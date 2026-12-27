@@ -16,7 +16,7 @@ internal sealed class ReserveAttemptHandler(
     IUsageStore usageStore,
     LedgerStorage writer,
     LedgerAccounting ledger)
-    : ICommandHandler<ReserveAttemptCommand, ModelReservation>
+    : ISyncCommandHandler<ReserveAttemptCommand, ModelReservation>
 {
     /// <inheritdoc />
     public Result<ModelReservation> Handle(
