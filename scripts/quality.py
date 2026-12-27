@@ -1,54 +1,15 @@
 """Check module direction and the actual inputs to each lint compilation."""
 import json
-import re
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
 
-def architecture(module, dependency):
-    """Apply the layer constraints in docs/architecture.md, including transitive references."""
-    name = dependency.casefold()
-    reason = None
-    if name.startswith(("elsa", "orux.elsa")):
-        reason = "Use the Orux workflow runtime."
-    elif module in {"Orux.Domain", "Orux.Contracts"} and (
-        name.startswith(("orux.", "microsoft.aspnetcore", "microsoft.mxc"))
-    ):
-        reason = "Keep domain rules and public contracts independent."
-    elif module == "Orux.Core" and name != "orux.contracts" and name.startswith(
-        ("orux.", "elsa", "microsoft.aspnetcore")
-    ):
-        reason = "Keep Core independent of the workflow runtime, host and adapters."
-    elif module == "Orux.Application" and (
-        name.startswith(("microsoft.aspnetcore", "microsoft.mxc"))
-        or name.startswith("orux.") and name not in {"orux.core", "orux.domain", "orux.contracts"}
-    ):
-        reason = "Keep application handlers independent of adapters."
-    elif module == "Orux.Persistence.Sqlite" and (
-        name.startswith("orux.") and name not in {
-            "orux.core", "orux.domain", "orux.contracts", "orux.application"
-        }
-    ):
-        reason = "SQLite implements application ports independently of hosting."
-    elif module == "Orux.Tools" and name.startswith("orux."):
-        allowed = {"orux.core", "orux.contracts"}
-        if name not in allowed:
-            reason = "Use Core contracts and keep workflow modules independent of other adapters."
-    if module != "Orux.AI" and name.startswith(
-        ("microsoft.agents.ai", "microsoft.extensions.ai", "openai", "orux.ai", "azure.ai.openai")
-    ):
-        reason = "Keep inference SDKs in the AI module and its executable."
-    if module in {
-        "Orux.Domain", "Orux.Contracts", "Orux.Core", "Orux.Application", "Orux.Tools"
-    } and name.startswith(
-        ("dapper", "microsoft.data.sqlite", "sqlitepclraw", "system.data.sqlite", "elsa.persistence",
-         "microsoft.entityframeworkcore", "orux.persistence")
-    ):
-        reason = "Use Core persistence contracts. The ledger and host own database access."
-    if module in {"Orux.Core", "Orux.Persistence.Sqlite"} and name.startswith("microsoft.mxc"):
-        reason = "Keep process containment in the tools module."
-    if reason:
-        return f"{module} references {dependency}. {reason}"
+if __package__:
+    from .lint_policy import PRODUCT, architecture, reference_issue
+    from .width import line_width as check_width
+else:
+    from lint_policy import PRODUCT, architecture, reference_issue
+    from width import line_width as check_width
 
 
 def cycles(graph, locations=None):
@@ -77,19 +38,17 @@ def project_checks(path, source):
     project = ET.fromstring(source)
     for element in project.iter():
         tag = element.tag
-        name = element.get("Include", "").replace("\\", "/")
+        include = element.get("Include", "")
         line = next((i for i, text in enumerate(source.splitlines(), 1)
-                     if f"<{tag}" in text and (not name or name in text)), 1)
+                     if f"<{tag}" in text and (not include or include in text)), 1)
         location = f"{path}:{line}:1: error"
-        if path.stem in {"Orux.Domain", "Orux.Contracts"} and tag in {
-            "PackageReference", "FrameworkReference", "Reference"
-        }:
-            yield f"{location} ARCH001: Use only the base framework in {path.stem}."
-        if tag == "InternalsVisibleTo" and name != "Orux.Tests" and path.parts[0] == "src":
-            yield f"{location} ARCH001: Share production contracts through public APIs."
+        name = include.replace("\\", "/")
+        if issue := reference_issue(path, tag, name):
+            yield f"{location} ARCH001: {issue}"
+            continue
         if tag in {"NoWarn", "WarningsNotAsErrors", "RunAnalyzers", "RunAnalyzersDuringBuild",
                    "EnableNETAnalyzers", "TreatWarningsAsErrors", "EnforceCodeStyleInBuild",
-                   "GenerateDocumentationFile", "OruxLint", "CodeAnalysisRuleSet", "PackageVersion",
+                   "GenerateDocumentationFile", f"{PRODUCT}Lint", "CodeAnalysisRuleSet", "PackageVersion",
                    "ManagePackageVersionsCentrally", "CentralPackageTransitivePinningEnabled",
                    "CentralPackageVersionOverrideEnabled", "RestorePackagesWithLockFile",
                    "DefaultItemExcludes", "EnableDefaultCompileItems", "GeneratedCode"} or (
@@ -150,11 +109,7 @@ def package_checks(projects):
 
 
 def line_width(path):
-    # Python normalizes CR and CRLF. Only these other separators end a C# line.
-    text = path.read_text(encoding="utf-8-sig")
-    for number, line in enumerate(re.split(r"[\n\x85\u2028\u2029]", text), 1):
-        if len(line.expandtabs(4)) > 100:
-            yield f"{path}:{number}:1: error ORUX001: Keep lines within 100 columns."
+    return check_width(path, PRODUCT)
 
 
 def compilation_checks(projects, files, reports):
@@ -171,12 +126,15 @@ def compilation_checks(projects, files, reports):
         expected = {"analyzer|StyleCop.Analyzers", "analyzer|SonarAnalyzer.CSharp",
                     "config|SonarLint.xml", "config|stylecop.json",
                     "config|roslyn.globalconfig", "config|advisory.globalconfig"}
-        if project.stem != "Orux.Lint":
-            expected.add("analyzer|Orux.Lint")
+        if project.stem != f"{PRODUCT}.Lint":
+            expected.add(f"analyzer|{PRODUCT}.Lint")
         for item in sorted(expected - inputs):
             yield f"{project}:1:1: error QUALITY002: Restore missing {item.replace('|', ' ')}."
         for row in sorted(inputs):
-            kind, value = row.split("|", 1)
+            kind, separator, value = row.partition("|")
+            if not kind or not separator or not value:
+                yield f"{project}:1:1: error QUALITY002: Invalid compilation input. Check lint targets."
+                continue
             if kind == "source":
                 missing.discard(Path(value).resolve())
             elif kind == "reference" and project.parts[0] == "src":

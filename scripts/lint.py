@@ -8,6 +8,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+from lint_policy import PRODUCT
 from quality import compilation_checks, line_width, package_checks, preflight
 
 
@@ -30,7 +31,7 @@ def build(projects, reports):
         ET.SubElement(root, "Project", Path=os.path.relpath(project, reports))
     ET.ElementTree(root).write(solution)
     subprocess.run(
-        ["dotnet", "restore", solution, "-p:OruxLint=true"], check=True
+        ["dotnet", "restore", solution, f"-p:{PRODUCT}Lint=true"], check=True
     )
     subprocess.run(
         ["dotnet", "format", "whitespace", solution, "--no-restore", "--verify-no-changes"],
@@ -39,7 +40,7 @@ def build(projects, reports):
     # Recompile once so analyzer configuration changes and advisories are always visible.
     subprocess.run(
         ["dotnet", "msbuild", solution, "-t:Rebuild", "-m", "-v:minimal", "-tl:off",
-         "-clp:NoSummary", "-p:OruxLint=true", f"-p:OruxLintReports={reports}"],
+         "-clp:NoSummary", f"-p:{PRODUCT}Lint=true", f"-p:{PRODUCT}LintReports={reports}"],
         check=True,
     )
 
@@ -73,7 +74,7 @@ def main():
         failed |= report(package_checks(projects))
     subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests/quality"], check=True)
     subprocess.run(
-        ["dotnet", "test", "Orux.slnx", "--no-build", "-p:OruxLint=true",
+        ["dotnet", "test", f"{PRODUCT}.slnx", "--no-build", f"-p:{PRODUCT}Lint=true",
          "--", "RunConfiguration.TreatNoTestsAsError=true"],
         check=True,
     )
