@@ -1,10 +1,11 @@
+using Orux.Core.Messaging;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Orux.Core;
 
 namespace Orux.Persistence.Sqlite;
 
-internal sealed class SqliteLedger : IDisposable
+internal sealed class SqliteLedger : ILedgerConnection
 {
     private readonly SqliteConnection db;
     internal SqliteWriteContext Writer { get; }
@@ -30,7 +31,16 @@ internal sealed class SqliteLedger : IDisposable
         }
     }
 
-    internal int Schema(string? owner) => CheckSchema(db, owner);
+    LedgerStorage ILedgerConnection.Writer => Writer;
+    IUnitOfWork ILedgerConnection.Transactions => new SqliteUnitOfWork(Writer);
+
+    void ILedgerConnection.Initialize(
+        string? owner,
+        Func<bool> indexLinks,
+        Action<string> release,
+        Func<int>? recover) =>
+        new SchemaInitialization(Writer, indexLinks, release, recover)
+            .Initialize(CheckSchema(db, owner));
 
     /// <inheritdoc />
     public void Dispose() => db.Dispose();

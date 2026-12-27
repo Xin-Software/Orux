@@ -3,7 +3,8 @@ using static Orux.Application.Ledger.ConversationAttention;
 
 namespace Orux.Application.BrainQueries;
 
-internal sealed record IntegrationStimulusQuery(
+/// <summary>Requests integration stimulus data.</summary>
+public sealed record IntegrationStimulusQuery(
     BrainReceipt Item,
     int Limit)
     : IQuery<string>;

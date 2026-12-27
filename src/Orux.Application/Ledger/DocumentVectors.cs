@@ -2,14 +2,15 @@ using System.Text.Json;
 
 namespace Orux.Application.Ledger;
 
-internal sealed record EmbeddingJob(
+/// <summary>Carries embedding job data.</summary>
+public sealed record EmbeddingJob(
     string Id,
     long Revision,
     string Hash,
     string Model,
     string Input);
 
-internal sealed partial class DocumentLibrary
+public sealed partial class DocumentLibrary
 {
     private sealed record VectorMatch(string Id, long Revision, double Score);
     private sealed record VectorRanking(VectorMatch[] Matches, bool Complete);

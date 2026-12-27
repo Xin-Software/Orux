@@ -5,7 +5,8 @@ using Orux.Core;
 
 namespace Orux.Application.MemoryCommands;
 
-internal sealed record PersonalChangeCommand(
+/// <summary>Requests the personal change operation.</summary>
+public sealed record PersonalChangeCommand(
     BrainReceipt Item,
     string Operation,
     Discovery Change,

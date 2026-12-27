@@ -1,6 +1,7 @@
 namespace Orux.Application.GrantCommands;
 
-internal sealed record CheckGrantCommand(
+/// <summary>Requests the check grant operation.</summary>
+public sealed record CheckGrantCommand(
     string Id,
     string Operation,
     string? Resource)

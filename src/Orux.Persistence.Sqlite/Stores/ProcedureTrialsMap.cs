@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteProcedureTrialsMap(SqliteWriteContext db) : ProcedureTrialsMap
 {
 
-    internal override List<CallableAvailableRow> CallableAvailable(
+    public override List<CallableAvailableRow> CallableAvailable(
         string parent,
         string binding) =>
         db.Query<CallableAvailableRow>(
@@ -13,7 +13,7 @@ internal sealed class SqliteProcedureTrialsMap(SqliteWriteContext db) : Procedur
             """,
             new { parent, binding });
 
-    internal override int InsertPermitTrial(
+    public override int InsertPermitTrial(
         string parent,
         string binding,
         string grantId,

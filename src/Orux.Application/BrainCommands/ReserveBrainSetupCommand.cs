@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.BrainCommands;
 
-internal sealed record ReserveBrainSetupCommand(
+/// <summary>Requests the reserve brain setup operation.</summary>
+public sealed record ReserveBrainSetupCommand(
     string Id,
     JsonElement Design)
     : ICommand<WorkflowDraft?>;

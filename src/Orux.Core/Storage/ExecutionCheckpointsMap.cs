@@ -1,8 +1,12 @@
 namespace Orux.Core.Storage;
 
-internal abstract class ExecutionCheckpointsMap
+/// <summary>Defines storage operations for execution checkpoints.</summary>
+public abstract class ExecutionCheckpointsMap
 {
-    internal abstract object? GetBodyByRun(string run);
-    internal abstract int CreateCheckpoint(string run, string body);
-    internal abstract int ReplaceCheckpoint(string run, string body, long expected);
+    /// <summary>Gets body by run.</summary>
+    public abstract object? GetBodyByRun(string run);
+    /// <summary>Creates checkpoint.</summary>
+    public abstract int CreateCheckpoint(string run, string body);
+    /// <summary>Replaces checkpoint.</summary>
+    public abstract int ReplaceCheckpoint(string run, string body, long expected);
 }

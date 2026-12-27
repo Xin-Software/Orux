@@ -1,20 +1,27 @@
 namespace Orux.Core.Storage;
 
-internal abstract class ModelEvidenceMap
+/// <summary>Defines storage operations for model evidence.</summary>
+public abstract class ModelEvidenceMap
 {
-    internal sealed class ModelEvidenceRow
+    /// <summary>Projects model evidence data from model evidence.</summary>
+    public sealed class ModelEvidenceRow
     {
-        internal string? Parts { get; init; }
-        internal string Availability { get; init; } = null!;
+        /// <summary>Gets the parts.</summary>
+        public string? Parts { get; init; }
+        /// <summary>Gets the availability.</summary>
+        public string Availability { get; init; } = null!;
     }
 
-    internal abstract List<ModelEvidenceRow> ModelEvidence(
+    /// <summary>Returns model evidence for model evidence.</summary>
+    public abstract List<ModelEvidenceRow> ModelEvidence(
         string attempt,
         string direction);
-    internal abstract int InsertCaptureModelEvidence(
+    /// <summary>Inserts model evidence data for capture model evidence.</summary>
+    public abstract int InsertCaptureModelEvidence(
         string attempt,
         string direction,
         string availability,
         string? body);
-    internal abstract int UpdateExpireEvidence(string run);
+    /// <summary>Updates model evidence data for expire evidence.</summary>
+    public abstract int UpdateExpireEvidence(string run);
 }

@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.BrainQueries;
 
-internal sealed record LibraryDraftQuery(string Id)
+/// <summary>Requests library draft data.</summary>
+public sealed record LibraryDraftQuery(string Id)
     : IQuery<WorkflowDraft?>;
 
 internal sealed class LibraryDraftHandler(

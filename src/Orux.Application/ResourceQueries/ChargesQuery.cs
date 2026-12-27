@@ -1,6 +1,7 @@
 namespace Orux.Application.ResourceQueries;
 
-internal sealed record ChargesQuery(string? Cursor)
+/// <summary>Requests charges data.</summary>
+public sealed record ChargesQuery(string? Cursor)
     : IQuery<object>;
 
 internal sealed class ChargesHandler(

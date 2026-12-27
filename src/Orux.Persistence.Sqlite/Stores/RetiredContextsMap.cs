@@ -2,7 +2,7 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed class SqliteRetiredContextsMap(SqliteWriteContext db) : RetiredContextsMap
 {
-    internal override int UpdateRetireContexts(string root) =>
+    public override int UpdateRetireContexts(string root) =>
         db.Execute(
             """
             WITH RECURSIVE retired(id) AS (

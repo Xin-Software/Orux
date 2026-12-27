@@ -1,6 +1,7 @@
 namespace Orux.Application.RunQueries;
 
-internal sealed record PermittedTasksQuery(long Offset)
+/// <summary>Requests permitted tasks data.</summary>
+public sealed record PermittedTasksQuery(long Offset)
     : IQuery<object>;
 
 internal sealed class PermittedTasksHandler(

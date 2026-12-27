@@ -1,19 +1,29 @@
 namespace Orux.Core.Storage;
 
-internal abstract class DiscoveryMembersMap
+/// <summary>Defines storage operations for discovery members.</summary>
+public abstract class DiscoveryMembersMap
 {
-    internal sealed class DiscoveryViewRow
+    /// <summary>Projects discovery view data from discovery members.</summary>
+    public sealed class DiscoveryViewRow
     {
-        internal string? Reply { get; init; }
-        internal string Event { get; init; } = null!;
-        internal string Run { get; init; } = null!;
-        internal string Message { get; init; } = null!;
+        /// <summary>Gets the reply.</summary>
+        public string? Reply { get; init; }
+        /// <summary>Gets the event.</summary>
+        public string Event { get; init; } = null!;
+        /// <summary>Gets the run.</summary>
+        public string Run { get; init; } = null!;
+        /// <summary>Gets the message.</summary>
+        public string Message { get; init; } = null!;
     }
 
-    internal abstract List<DiscoveryViewRow> DiscoveryView(
+    /// <summary>Returns discovery view for discovery members.</summary>
+    public abstract List<DiscoveryViewRow> DiscoveryView(
         string sourceId,
         string origin);
-    internal abstract long? HasEvent(string origin);
-    internal abstract long? ReadDiscoveryMember(string item, string eventId);
-    internal abstract int InsertQueueEpisode(string eventArg, string item);
+    /// <summary>Checks for matching event records in discovery members.</summary>
+    public abstract long? HasEvent(string origin);
+    /// <summary>Reads discovery members data for discovery member.</summary>
+    public abstract long? ReadDiscoveryMember(string item, string eventId);
+    /// <summary>Inserts discovery members data for queue episode.</summary>
+    public abstract int InsertQueueEpisode(string eventArg, string item);
 }

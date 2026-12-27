@@ -1,6 +1,7 @@
 namespace Orux.Application.GrantCommands;
 
-internal sealed record RecordDenialCommand(string Id, string Method)
+/// <summary>Requests the record denial operation.</summary>
+public sealed record RecordDenialCommand(string Id, string Method)
     : ICommand<Unit>;
 
 internal sealed class RecordDenialHandler(

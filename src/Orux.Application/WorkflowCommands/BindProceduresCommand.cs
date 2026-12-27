@@ -4,7 +4,8 @@ using static Orux.Application.Ledger.BrainConfiguration;
 
 namespace Orux.Application.WorkflowCommands;
 
-internal sealed record BindProceduresCommand(
+/// <summary>Requests the bind procedures operation.</summary>
+public sealed record BindProceduresCommand(
     string Version,
     string? GrantId)
     : ICommand<object>;

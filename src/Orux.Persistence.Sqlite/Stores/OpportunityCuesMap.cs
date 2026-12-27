@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteOpportunityCuesMap(SqliteWriteContext db) : OpportunityCuesMap
 {
 
-    internal override List<OpportunitiesRow> Opportunities() =>
+    public override List<OpportunitiesRow> Opportunities() =>
         db.Query<OpportunitiesRow>(
             """
             SELECT c.origin,c.reason, substr(b.reply,1,160) AS Reply,e.focus
@@ -12,7 +12,7 @@ internal sealed class SqliteOpportunityCuesMap(SqliteWriteContext db) : Opportun
             WHERE c.seen=0 ORDER BY c.rowid LIMIT 2
             """);
 
-    internal override int InsertRecordOpportunity(string origin) =>
+    public override int InsertRecordOpportunity(string origin) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO opportunity_cues(origin,reason)
@@ -22,7 +22,7 @@ internal sealed class SqliteOpportunityCuesMap(SqliteWriteContext db) : Opportun
             """,
             new { origin });
 
-    internal override int InsertRecordOpportunityOrigin(string origin) =>
+    public override int InsertRecordOpportunityOrigin(string origin) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO opportunity_cues(origin,reason)
@@ -30,7 +30,7 @@ internal sealed class SqliteOpportunityCuesMap(SqliteWriteContext db) : Opportun
             """,
             new { origin });
 
-    internal override int InsertRecordReviewCue(string origin, string reason) =>
+    public override int InsertRecordReviewCue(string origin, string reason) =>
         db.Execute(
             """
             INSERT INTO opportunity_cues(origin,reason) VALUES(@origin,@reason)
@@ -38,12 +38,12 @@ internal sealed class SqliteOpportunityCuesMap(SqliteWriteContext db) : Opportun
             """,
             new { origin, reason });
 
-    internal override int UpdateOpportunities(string? runId, string origin) =>
+    public override int UpdateOpportunities(string? runId, string origin) =>
         db.Execute(
             "UPDATE opportunity_cues SET presented=@runId WHERE origin=@origin",
             new { runId, origin });
 
-    internal override int UpdateRecordOpportunity(string eventId) =>
+    public override int UpdateRecordOpportunity(string eventId) =>
         db.Execute(
             """
             UPDATE opportunity_cues SET seen=1 WHERE presented IN (

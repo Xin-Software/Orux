@@ -34,7 +34,8 @@ public sealed record Capacity(
     /// <summary>Adds protocol overhead to the envelope limit.</summary>
     public int TransportBytes => EnvelopeBytes + 128 * 1024;
 
-    internal static void Configure(Func<string, string?> read) => Current = Load(read);
+    /// <summary>Applies the supplied configuration.</summary>
+    public static void Configure(Func<string, string?> read) => Current = Load(read);
 
     /// <summary>Reads and validates the configured byte limits.</summary>
     public static Capacity Load(Func<string, string?> read)

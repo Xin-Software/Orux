@@ -3,7 +3,8 @@ using System.Text.Json;
 
 namespace Orux.Application.LearningQueries;
 
-internal sealed record BeliefsQuery(string Topic, long Offset)
+/// <summary>Requests beliefs data.</summary>
+public sealed record BeliefsQuery(string Topic, long Offset)
     : IQuery<object[]>;
 
 internal sealed class BeliefsHandler(BeliefsReader reader) : IQueryHandler<BeliefsQuery, object[]>

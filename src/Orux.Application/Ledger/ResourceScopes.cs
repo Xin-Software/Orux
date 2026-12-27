@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerToolOperations
+public sealed partial class LedgerToolOperations
 {
     internal string[]? Scope(string run, string block) =>
         writer.Dispatch.ResourceScopes.ReadScope(run, block)

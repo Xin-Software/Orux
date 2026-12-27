@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.BrainQueries;
 
-internal sealed record BrainHistoryQuery(string Thread, string? EventId)
+/// <summary>Requests brain history data.</summary>
+public sealed record BrainHistoryQuery(string Thread, string? EventId)
     : IQuery<BrainReceipt[]>;
 
 internal sealed class BrainHistoryHandler(

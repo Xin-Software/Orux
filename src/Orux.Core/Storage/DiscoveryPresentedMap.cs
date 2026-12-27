@@ -1,6 +1,8 @@
 namespace Orux.Core.Storage;
 
-internal abstract class DiscoveryPresentedMap
+/// <summary>Defines storage operations for discovery presented.</summary>
+public abstract class DiscoveryPresentedMap
 {
-    internal abstract int InsertDiscoverySignals(string? run, string item);
+    /// <summary>Inserts discovery presented data for discovery signals.</summary>
+    public abstract int InsertDiscoverySignals(string? run, string item);
 }

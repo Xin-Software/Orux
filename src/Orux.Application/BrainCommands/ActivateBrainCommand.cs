@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.BrainCommands;
 
-internal sealed record ActivateBrainCommand(
+/// <summary>Requests the activate brain operation.</summary>
+public sealed record ActivateBrainCommand(
     string Workflow,
     string Version)
     : ICommand<int>;

@@ -3,7 +3,8 @@ using System.Text.Json;
 namespace Orux.Core;
 
 // Only the failed transaction rolled back. The dispatcher must still check other effects.
-internal sealed class WriteRolledBackException(Exception cause)
+/// <summary>Identifies a write known to have rolled back before commit.</summary>
+public sealed class WriteRolledBackException(Exception cause)
     : Exception("The workflow write rolled back.", cause);
 
 /// <summary>Queries and cancels runs for an owner.</summary>
@@ -447,8 +448,11 @@ public interface IToolOperations : IResourceUse
 
 // A single ordinary worker still owns maintenance and foreground dispatch.
 // Only the independent Discovery tree may use the additional read-only worker.
-internal interface IDiscoveryDispatch
+/// <summary>Defines the contract for discovery dispatch.</summary>
+public interface IDiscoveryDispatch
 {
+    /// <summary>Waits for discovery work.</summary>
     Task WaitForDiscovery(CancellationToken token);
+    /// <summary>Finds the next discovery run.</summary>
     (Run Run, string Prompt)? NextDiscoveryRun(bool discovery);
 }

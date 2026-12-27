@@ -1,23 +1,34 @@
 namespace Orux.Core.Storage;
 
-internal abstract class MemoryTermsMap
+/// <summary>Defines storage operations for memory terms.</summary>
+public abstract class MemoryTermsMap
 {
-    internal sealed class AssociatedRow
+    /// <summary>Projects associated data from memory terms.</summary>
+    public sealed class AssociatedRow
     {
-        internal string? Expectation { get; init; }
-        internal string? ReconsiderWhen { get; init; }
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal string Title { get; init; } = null!;
-        internal string Content { get; init; } = null!;
+        /// <summary>Gets the expectation.</summary>
+        public string? Expectation { get; init; }
+        /// <summary>Gets the reconsider when.</summary>
+        public string? ReconsiderWhen { get; init; }
+        /// <summary>Gets the record identifier.</summary>
+        public string Id { get; init; } = null!;
+        /// <summary>Gets the revision.</summary>
+        public long Revision { get; init; }
+        /// <summary>Gets the title.</summary>
+        public string Title { get; init; } = null!;
+        /// <summary>Gets the content.</summary>
+        public string Content { get; init; } = null!;
     }
 
-    internal abstract List<AssociatedRow> Associated(
+    /// <summary>Returns associated for memory terms.</summary>
+    public abstract List<AssociatedRow> Associated(
         string terms,
         string phrase,
         string profile,
         string procedureMemory,
         string run);
-    internal abstract long? ReadReminders();
-    internal abstract int InsertIndexAssociations(string word, string phrase, string documentId);
+    /// <summary>Reads memory terms data for reminders.</summary>
+    public abstract long? ReadReminders();
+    /// <summary>Inserts memory terms data for index associations.</summary>
+    public abstract int InsertIndexAssociations(string word, string phrase, string documentId);
 }

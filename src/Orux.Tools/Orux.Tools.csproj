@@ -5,7 +5,6 @@
     <None Include="../../orux/src/orux/*.py" Link="runtime/orux/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Orux.Tests" />
     <PackageReference Include="Microsoft.Mxc.Sdk" />
-    <InternalsVisibleTo Include="Orux.AI" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Orux.Core/Orux.Core.csproj" />
   </ItemGroup>

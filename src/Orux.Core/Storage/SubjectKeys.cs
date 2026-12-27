@@ -1,6 +1,8 @@
 namespace Orux.Core.Storage;
 
-internal static class SubjectKeys
+/// <summary>Defines shared identifiers for persisted attention subjects.</summary>
+public static class SubjectKeys
 {
-    internal const string ReviewPrefix = " review ";
+    /// <summary>Identifies review prefix.</summary>
+    public const string ReviewPrefix = " review ";
 }

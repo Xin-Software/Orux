@@ -3,10 +3,10 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteDocumentEmbeddingsMap(SqliteWriteContext db) : DocumentEmbeddingsMap
 {
 
-    internal override object? ReadRankDocuments() =>
+    public override object? ReadRankDocuments() =>
         db.Scalar("SELECT max(rowid) FROM document_embeddings");
 
-    internal override List<VectorsRow> ReadVectors(
+    public override List<VectorsRow> ReadVectors(
         string owner,
         bool personal,
         string? name,
@@ -23,10 +23,10 @@ internal sealed class SqliteDocumentEmbeddingsMap(SqliteWriteContext db) : Docum
             """,
             new { owner, personal, name, model, cursor, last });
 
-    internal override int DeleteReviseDocument(string? editId) =>
+    public override int DeleteReviseDocument(string? editId) =>
         db.Execute("DELETE FROM document_embeddings WHERE id=@editId", new { editId });
 
-    internal override int InsertIndexDocument(string id, string model, string input) =>
+    public override int InsertIndexDocument(string id, string model, string input) =>
         db.Execute(
             """
             INSERT INTO document_embeddings(id,revision,hash,model,input)
@@ -34,7 +34,7 @@ internal sealed class SqliteDocumentEmbeddingsMap(SqliteWriteContext db) : Docum
             """,
             new { id, model, input });
 
-    internal override int UpdateFinishEmbedding(
+    public override int UpdateFinishEmbedding(
         string jobId,
         long revision,
         string hash,

@@ -4,7 +4,8 @@ using static Orux.Application.Ledger.DiscoveryCycle;
 
 namespace Orux.Application.LearningQueries;
 
-internal sealed record ObjectiveProgressQuery(BrainReceipt Item)
+/// <summary>Requests objective progress data.</summary>
+public sealed record ObjectiveProgressQuery(BrainReceipt Item)
     : IQuery<object>;
 
 internal sealed class ObjectiveProgressHandler(

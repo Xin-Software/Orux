@@ -25,8 +25,12 @@ public sealed record Usage(
 public sealed record OutputLimit(int? Tokens, string Source)
 {
     // Preserve the request estimate separately from any guaranteed billing bound.
-    internal SectionReport? Sections { get; init; }
-    internal (int Estimate, int? Window)? Context { get; init; }
+    /// <summary>Gets the sections.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public SectionReport? Sections { get; init; }
+    /// <summary>Gets the context.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public (int Estimate, int? Window)? Context { get; init; }
 
     /// <summary>Applies a stricter ceiling when available.</summary>
     public OutputLimit Narrow(int? ceiling, string source) =>

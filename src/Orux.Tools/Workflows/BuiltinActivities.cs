@@ -1,10 +1,14 @@
+using System.Text.Json;
+
 namespace Orux.Workflows;
 
 /// <summary>Registers the built-in workflow activities.</summary>
 public static class WorkflowActivities
 {
     /// <summary>Registers the activity descriptors and expression support in the module.</summary>
-    public static void AddWorkflowActivities(this ActivityRegistry module)
+    public static void AddWorkflowActivities(
+        this ActivityRegistry module,
+        bool eventIngress = false)
     {
         module.AddIsolatedActivity<WorkflowInputBlock>(
             new(
@@ -139,6 +143,17 @@ public static class WorkflowActivities
                 [],
                 false,
                 true));
+        module.AddAuthorableActivity<ReadSkill>();
+        if (eventIngress)
+            module.AddWorkflowActivity<WaitForEvent>(
+                new(
+                    "Wait for event",
+                    [],
+                    ["done"],
+                    [],
+                    ["result"],
+                    InputSchema: JsonSerializer.SerializeToElement(new { type = "null" }),
+                    OutputSchema: JsonSerializer.SerializeToElement(new { type = "string" })));
     }
 }
 

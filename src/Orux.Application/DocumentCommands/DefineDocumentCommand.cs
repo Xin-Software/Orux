@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.DocumentCommands;
 
-internal sealed record DefineDocumentCommand(
+/// <summary>Requests the define document operation.</summary>
+public sealed record DefineDocumentCommand(
     string Owner,
     DocumentDefinition Definition)
     : ICommand<DocumentDefinition>;

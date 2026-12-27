@@ -1,7 +1,6 @@
 using Orux.Application;
 using Microsoft.Extensions.Primitives;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Data.Sqlite;
+using Orux.Application.Administration;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -109,9 +108,9 @@ file static class HostConfiguration
         int slots = int.Parse(config["ORUX_EXECUTION_SLOTS"] ?? "1");
         if (slots is < 1 or > 8)
             throw new InvalidDataException("Execution slots must be between one and eight");
-        builder.Services.AddSingleton(new ExecutionConcurrency(slots));
+        builder.Services.AddWorkflowConcurrency(slots);
         Catalog catalog = capabilities ?? new Catalog();
-        builder.Services.AddSingleton(catalog);
+        builder.Services.AddOruxCore(catalog);
         catalog.Access.Configure(Protocol.Owner, resourceGrants);
         builder.Logging.SetMinimumLevel(
             Enum.Parse<LogLevel>(config["ORUX_LOG_LEVEL"] ?? "Warning", true));
@@ -144,8 +143,7 @@ file static class HostConfiguration
     {
         foreach (string gate in new[] { "choice", "text", "structured" })
             catalog.Register(gate, $"orux-{gate}-v2");
-        builder.Services.AddSingleton<IWorkflowInvocations>(
-            sp => sp.GetRequiredService<SqliteDatabase>().Invocations);
+
         foreach (IOruxModule module in modules)
             module.Configure(builder.Services, catalog, directory, config);
     }
@@ -221,10 +219,10 @@ file static class HostCredentials
                 tokenHash);
             catalog.Register("wait-event", "orux-wait-event-v2");
         }
-        var skills = new Skills(config["ORUX_SKILLS"]);
-        builder.Services.AddSingleton(skills);
-        catalog.RegisterResources(skills);
-        builder.Services.AddSingleton(new Profiles(config["ORUX_PROFILES"], skills, catalog));
+        Skills skills = builder.Services.AddProfiles(
+            catalog,
+            config["ORUX_SKILLS"],
+            config["ORUX_PROFILES"]);
         if (ingress != null)
             catalog.AddResource(
                 new Resource(
@@ -289,8 +287,8 @@ source,
                     ctx.Response.StatusCode = error.Status;
                     await ctx.Response.WriteAsJsonAsync(new { error = error.Message });
                 }
-                catch (SqliteException error)
-                    when (error.SqliteErrorCode == 13 && !ctx.Response.HasStarted)
+                catch (Exception error)
+                    when (SqliteServices.IsFull(error) && !ctx.Response.HasStarted)
                 {
                     ctx.Response.StatusCode = 507;
                     await ctx.Response.WriteAsJsonAsync(new { error = "storage_full" });
@@ -376,11 +374,10 @@ file static class HostPolicy
             || capacity is < 1 or > 256
         )
             throw new InvalidDataException("Workflow cache capacity must be between 1 and 256");
-        builder.Services.AddSingleton(
-            new WorkflowDirectory(
-                Path.GetFullPath(workflows ?? Path.Combine(directory, "workflows")),
-                capacity));
-        builder.Services.AddSingleton<WorkflowLibrary>();
+        builder.Services.AddWorkflowLibrary(
+            Path.GetFullPath(workflows ?? Path.Combine(directory, "workflows")),
+            capacity);
+
         builder.Services.AddSingleton<BrainApi>();
         builder.Services.AddSingleton<DiscoveryRequests>();
         builder.Services.AddSingleton<ContextRequests>();
@@ -430,22 +427,11 @@ file static class WorkflowEngine
         EventIngress? ingress)
     {
         var activities = new ActivityRegistry(builder.Services);
-        builder.Services.AddSingleton<OperationTokens>();
-        activities.AddWorkflowActivities();
+
+        activities.AddWorkflowActivities(ingress != null);
         DecisionActivities.Register(activities);
-        if (ingress != null)
-            activities.AddWorkflowActivity<WaitForEvent>(
-                new(
-                    "Wait for event",
-                    [],
-                    ["done"],
-                    [],
-                    ["result"],
-                    InputSchema: JsonSerializer.SerializeToElement(new { type = "null" }),
-                    OutputSchema: JsonSerializer.SerializeToElement(new { type = "string" })));
         foreach (IOruxModule module in modules)
             module.RegisterActivities(activities);
-        activities.AddAuthorableActivity<ReadSkill>();
     }
 }
 
@@ -459,25 +445,10 @@ internal static class StateCompatibility
         string path = Path.Combine(directory, "orux.db");
         if (!File.Exists(path))
             return;
-        try
-        {
-            using var connection = new SqliteConnection(
-                new SqliteConnectionStringBuilder
-                {
-                    DataSource = path,
-                    Mode = SqliteOpenMode.ReadOnly,
-                    Pooling = false
-                }.ToString());
-            connection.Open();
-            if (!SqliteExecutionCheckpointsMap.Exists(connection))
-                throw new InvalidDataException(message);
-        }
-        catch (SqliteException error) when (error.SqliteErrorCode is 11 or 26)
-        {
-            throw new InvalidDataException(message, error);
-        }
+        using ServiceProvider services = AdministrationScope.Open(path);
+        if (!services.GetRequiredService<IQueryBus>().Get<CheckNativeState, bool>(new()).Value)
+            throw new InvalidDataException(message);
     }
-
 }
 
 internal static class HostStorage
@@ -497,49 +468,20 @@ internal static class HostStorage
         ExecutionLimits limits)
     {
         int databaseMiB = int.Parse(config["ORUX_DATABASE_MIB"] ?? "512");
-        builder.Services.AddSingleton<ActiveRunRegistry>();
+        builder.Services.AddOruxSqlite(Path.Combine(directory, "orux.db"), databaseMiB);
         builder.Services.AddSingleton(
             sp => new SqliteDatabase(
-            Path.Combine(directory, "orux.db"),
-            limits,
-            databaseMiB,
-            catalog,
-            sp.GetRequiredService<ActiveRunRegistry>(),
-            bool.Parse(config["ORUX_CAPTURE_EVIDENCE"] ?? "true")));
-        RecordServices.RegisterPersistence(builder.Services);
+                sp.GetRequiredService<SqliteStorage>(),
+                limits,
+                catalog,
+                sp.GetRequiredService<ActiveRunRegistry>(),
+                bool.Parse(config["ORUX_CAPTURE_EVIDENCE"] ?? "true")));
+        builder.Services.AddOruxApplication();
         builder.Services.AddSingleton<DocumentRequests>();
         builder.Services.AddSingleton<ExecutionRecordRequests>();
         builder.Services.AddSingleton<SocketEndpoint>();
         RecordServices.AddEmbeddings(builder.Services, catalog, config);
-        builder.Services.AddSingleton<IRunAdmission>(
-            sp => sp.GetRequiredService<SqliteDatabase>().Admission);
-        builder.Services.AddSingleton<ISessionQueries>(
-            sp => sp.GetRequiredService<SqliteDatabase>().SessionStore);
-        builder.Services.AddSingleton<ISessionStore>(
-            sp => sp.GetRequiredService<SqliteDatabase>().SessionStore);
-        builder.Services.AddSingleton<IResourceAccounting>(
-            sp =>
-                sp.GetRequiredService<SqliteDatabase>().Accounting);
-        builder.Services.AddSingleton<IExecutionRecords>(
-            sp => sp.GetRequiredService<SqliteDatabase>().ExecutionRecords);
-        builder.Services.AddSingleton<IWorkflowDefinitions>(
-            sp =>
-                sp.GetRequiredService<SqliteDatabase>().Definitions);
-        builder.Services.AddSingleton<IHumanInteractions>(
-            sp => sp.GetRequiredService<SqliteDatabase>().Interactions);
-        builder.Services.AddSingleton<IRunDispatch>(
-            sp => sp.GetRequiredService<SqliteDatabase>().Dispatch);
-        builder.Services.AddSingleton<IBlockState>(
-            sp => sp.GetRequiredService<SqliteDatabase>().BlockState);
-        builder.Services.AddSingleton<IResourceUse>(
-            sp => sp.GetRequiredService<SqliteDatabase>().ToolOperations);
-        builder.Services.AddSingleton<IToolOperations>(
-            sp => sp.GetRequiredService<SqliteDatabase>().ToolOperations);
-        builder.Services.TryAddSingleton<ICheckpoints>(
-            sp => sp.GetRequiredService<SqliteDatabase>().Checkpoints);
-        builder.Services.AddSingleton<Execution>();
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<Execution>());
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<WorkflowLibrary>());
+        builder.Services.AddWorkflowExecution();
         builder.Services.AddSingleton<IExecutionMaintenance, BrainWorker>();
     }
 }

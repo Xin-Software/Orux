@@ -7,12 +7,26 @@ using static Orux.Application.Ledger.LedgerToolOperations;
 
 namespace Orux.Application.Ledger;
 
-internal sealed class PromiseLedger(
-    LedgerSession writer,
-    Catalog catalog,
-    BrainProfiles profiles,
-    ConversationAttention attention)
+/// <summary>Provides promise ledger operations.</summary>
+public sealed class PromiseLedger
 {
+    private readonly LedgerSession writer;
+    private readonly Catalog catalog;
+    private readonly BrainProfiles profiles;
+    private readonly ConversationAttention attention;
+
+    internal PromiseLedger(
+        LedgerSession writer,
+        Catalog catalog,
+        BrainProfiles profiles,
+        ConversationAttention attention)
+    {
+        this.writer = writer;
+        this.catalog = catalog;
+        this.profiles = profiles;
+        this.attention = attention;
+    }
+
     internal bool InsertPromise(BrainReceipt source, string id, BrainPromise promise)
     {
         string proposal = JsonSerializer.Serialize(promise, JsonSerializerOptions.Web);
@@ -72,7 +86,8 @@ internal sealed class PromiseLedger(
             throw new ApiError(409, "promise_conflict");
     }
 
-    internal object? ReviewDetails(string id) =>
+    /// <summary>Returns the review details.</summary>
+    public object? ReviewDetails(string id) =>
         IsReview(id) ? writer.Queries.Get<PromisesQuery, object[]>(
             new PromisesQuery(ReviewId(id), Offset: 0, Limit: 100)).Value.Single() : null;
 
@@ -84,7 +99,8 @@ internal sealed class PromiseLedger(
             throw new ApiError(409, "prediction_unresolved_or_closed");
     }
 
-    internal object Predict(ActivityCaller caller, PredictAction command)
+    /// <summary>Records a prediction.</summary>
+    public object Predict(ActivityCaller caller, PredictAction command)
     {
         string runId = caller.Run;
         JsonElement data = command.Proposal;

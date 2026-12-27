@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class DiscoveryCycle
+public sealed partial class DiscoveryCycle
 {
     internal sealed record OpportunityCue(
         string Origin,

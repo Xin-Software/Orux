@@ -1,8 +1,12 @@
 namespace Orux.Core.Storage;
 
-internal abstract class WorkflowRevisionsMap
+/// <summary>Defines storage operations for workflow revisions.</summary>
+public abstract class WorkflowRevisionsMap
 {
-    internal abstract List<string> CallableRevisions();
-    internal abstract object? GetBodyByVersion(string version);
-    internal abstract int RecordDefinition(string version, string fileId, string body);
+    /// <summary>Returns callable revisions for workflow revisions.</summary>
+    public abstract List<string> CallableRevisions();
+    /// <summary>Gets body by version.</summary>
+    public abstract object? GetBodyByVersion(string version);
+    /// <summary>Records definition.</summary>
+    public abstract int RecordDefinition(string version, string fileId, string body);
 }

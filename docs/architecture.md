@@ -123,12 +123,25 @@ Application handlers receive the table groups or aggregate stores they need. The
 Use the store for operations that change several tables together. For example, `MemoryStore` changes the revision,
 the document and its search entry together. `WorkflowStore` checks the draft revision before assigning a new one.
 `SqliteLedger` owns the connection and checks the schema.
-Hosting composes the ledger and application services in `SqliteDatabase`.
+Hosting selects the modules and supplies their configuration. Each project registers its own services.
+Core registers the catalog, profiles and active runs. Tools registers workflow execution.
+SQLite registers a ledger factory. Application registers handlers, stores and buses for the selected ledger.
+Hosting connects these registrations in `SqliteDatabase`. Production assemblies use public contracts.
+Only the test assembly can access internals.
 `ExecutionComposition` creates `LearningComposition` and `BrainComposition` once per database.
 Only startup code uses these objects. Routes and activities receive buses and the runtime contracts they need.
 Use `SqliteDatabase.Admission` for existing run lookups and cancellation.
 Use `Dispatch` for scheduling, `SessionStore` for sessions and `ExecutionRecords` for evidence.
 Dispose the database after its handlers finish.
+
+### Offline administration
+
+The CLI opens a dedicated service provider without starting workers or creating a database.
+`AddAdministration` selects the administrative handlers and `AddSqliteAdministration` supplies their store.
+Status, checkpoint detection, integrity, checkout safety and type references go through the query bus.
+Queries open existing databases read-only. Provider removal uses the command bus and checks references
+under the SQLite write transaction before Hosting saves the configuration. Before the first database
+exists, the offline lock protects the configuration change. SQLite cannot roll back a file replacement.
 
 ### Command and query dispatch
 

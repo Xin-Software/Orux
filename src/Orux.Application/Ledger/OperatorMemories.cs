@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class DocumentLibrary
+public sealed partial class DocumentLibrary
 {
     /// <summary>Saves an operator memory against its source execution.</summary>
     public MemoryRevision SaveMemory(

@@ -1,15 +1,17 @@
 using Orux.Core;
 
-namespace Orux.Persistence.Sqlite;
+namespace Orux.Application;
 
-public sealed partial class SqliteDatabase
+public abstract partial class ApplicationLedger
 {
     internal Orux.Application.ICommandBus Commands => writer.Commands;
 
-    internal Orux.Application.IQueryBus Queries => writer.Queries;
+    /// <summary>Gets the read bus for this application instance.</summary>
+    public Orux.Application.IQueryBus Queries => writer.Queries;
 
     internal LedgerRunStore RunStore => runtime.RunStore;
-    internal SqliteUnitOfWork UnitOfWork => new(storage.Writer);
+    internal IUnitOfWork UnitOfWork => storage.Transactions;
+
 
     /// <summary>Gets the handler for run lookups and cancellations.</summary>
     public IRunAdmission Admission => Runs;
@@ -36,15 +38,21 @@ public sealed partial class SqliteDatabase
     public IToolOperations ToolOperations => Tools;
 
     internal BudgetPolicy Budget => runtime.Budget;
-    internal GrantAuthority Access => runtime.Access;
+    /// <summary>Gets the access.</summary>
+    public GrantAuthority Access => runtime.Access;
     internal DocumentLibrary Documents => runtime.Documents;
-    internal LedgerSessions Sessions => runtime.Sessions;
-    internal LedgerToolOperations Tools => runtime.Tools;
+    /// <summary>Gets the sessions.</summary>
+    public LedgerSessions Sessions => runtime.Sessions;
+    /// <summary>Gets the tools.</summary>
+    public LedgerToolOperations Tools => runtime.Tools;
     internal LedgerBlockState Blocks => runtime.Blocks;
-    internal LedgerExecutionRecords Records => runtime.Records;
-    internal EventIngressStore Events => runtime.Events;
+    /// <summary>Gets the records.</summary>
+    public LedgerExecutionRecords Records => runtime.Records;
+    /// <summary>Gets the events.</summary>
+    public EventIngressStore Events => runtime.Events;
     internal WorkflowCalls Calls => runtime.Calls;
-    internal LedgerRunLifecycle Runs => runtime.Runs;
+    /// <summary>Gets the runs.</summary>
+    public LedgerRunLifecycle Runs => runtime.Runs;
     internal EffortHistory Effort => runtime.Effort;
     internal MemoryRecallIndex Memory => runtime.Memory;
     internal ConversationAttention Attention => runtime.Attention;

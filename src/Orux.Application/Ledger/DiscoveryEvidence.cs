@@ -6,7 +6,7 @@ using static Orux.Application.Ledger.ReflectionEvidence;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class DiscoveryCycle
+public sealed partial class DiscoveryCycle
 {
     internal object DiscoveryView(BrainReceipt item)
     {
@@ -122,7 +122,8 @@ internal sealed partial class DiscoveryCycle
         return text;
     }
 
-    internal object RequestInterest(BrainReceipt item, JsonObject request)
+    /// <summary>Records a request for attention.</summary>
+    public object RequestInterest(BrainReceipt item, JsonObject request)
     {
         if (!IsOperatorEvent(item.EventId) && !IsDiscovery(item.EventId))
             throw new ApiError(403, "forbidden");
@@ -154,7 +155,8 @@ internal sealed partial class DiscoveryCycle
     internal static bool HasSupport(StoredDocument doc) =>
         doc.EvidenceEvents is { Length: > 0 } || doc.References is { Length: > 0 };
 
-    internal object Signal(BrainReceipt item, JsonObject request)
+    /// <summary>Records a signal.</summary>
+    public object Signal(BrainReceipt item, JsonObject request)
     {
         if (!IsDiscovery(item.EventId))
             throw new ApiError(403, "discovery_required");

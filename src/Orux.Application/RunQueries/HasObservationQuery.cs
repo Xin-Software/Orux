@@ -3,7 +3,8 @@ using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.RunQueries;
 
-internal sealed record HasObservationQuery(BrainReceipt Item)
+/// <summary>Requests has observation data.</summary>
+public sealed record HasObservationQuery(BrainReceipt Item)
     : IQuery<bool>;
 
 internal sealed class HasObservationHandler(

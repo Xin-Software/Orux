@@ -1,6 +1,7 @@
 namespace Orux.Application.GrantCommands;
 
-internal sealed record InspectGrantCommand(string? Caller, string? Target) : ICommand<Grant>;
+/// <summary>Requests the inspect grant operation.</summary>
+public sealed record InspectGrantCommand(string? Caller, string? Target) : ICommand<Grant>;
 
 internal sealed class InspectGrantHandler(GrantAuthority grants)
     : ICommandHandler<InspectGrantCommand, Grant>

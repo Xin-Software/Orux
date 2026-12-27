@@ -1,16 +1,25 @@
 namespace Orux.Core.Storage;
 
-internal abstract class WorkflowDraftsMap
+/// <summary>Defines storage operations for workflow drafts.</summary>
+public abstract class WorkflowDraftsMap
 {
-    internal sealed class DraftRow
+    /// <summary>Projects draft data from workflow drafts.</summary>
+    public sealed class DraftRow
     {
-        internal string? Basis { get; init; }
-        internal long Revision { get; init; }
-        internal string Design { get; init; } = null!;
+        /// <summary>Gets the basis.</summary>
+        public string? Basis { get; init; }
+        /// <summary>Gets the revision.</summary>
+        public long Revision { get; init; }
+        /// <summary>Gets the design.</summary>
+        public string Design { get; init; } = null!;
     }
 
-    internal abstract List<DraftRow> Draft(string id);
-    internal abstract List<string> DraftIds();
-    internal abstract int Discard(string id, long revision);
-    internal abstract int InsertDraft(string id, long revision, string? basis, string design);
+    /// <summary>Returns draft for workflow drafts.</summary>
+    public abstract List<DraftRow> Draft(string id);
+    /// <summary>Returns draft identifiers for workflow drafts.</summary>
+    public abstract List<string> DraftIds();
+    /// <summary>Returns discard for workflow drafts.</summary>
+    public abstract int Discard(string id, long revision);
+    /// <summary>Inserts workflow drafts data for draft.</summary>
+    public abstract int InsertDraft(string id, long revision, string? basis, string design);
 }

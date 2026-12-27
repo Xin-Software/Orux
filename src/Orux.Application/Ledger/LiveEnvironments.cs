@@ -3,9 +3,10 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class GrantAuthority
+public sealed partial class GrantAuthority
 {
-    internal void RefreshEnvironments() =>
+    /// <summary>Reloads execution environments.</summary>
+    public void RefreshEnvironments() =>
         Catalog.Access.RefreshEnvironments?.Invoke(PublishEnvironments);
 
     private void PublishEnvironments(ExecutionResources next)

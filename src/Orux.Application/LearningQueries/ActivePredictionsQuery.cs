@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.LearningQueries;
 
-internal sealed record ActivePredictionsQuery(
+/// <summary>Requests active predictions data.</summary>
+public sealed record ActivePredictionsQuery(
     BrainReceipt Item,
     string? Subject) : IQuery<object[]>;
 

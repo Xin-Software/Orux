@@ -3,7 +3,8 @@ using static Orux.Application.Ledger.DiscoveryCycle;
 
 namespace Orux.Application.MemoryQueries;
 
-internal sealed record RelationshipHistoryQuery(
+/// <summary>Requests relationship history data.</summary>
+public sealed record RelationshipHistoryQuery(
     string Newer,
     string Older,
     long Before)

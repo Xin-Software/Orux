@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.ConversationQueries;
 
-internal sealed record BlocksQuery(BrainReceipt Item, int Recent)
+/// <summary>Requests blocks data.</summary>
+public sealed record BlocksQuery(BrainReceipt Item, int Recent)
     : IQuery<object[]>;
 
 internal sealed class BlocksHandler(

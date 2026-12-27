@@ -28,28 +28,28 @@ internal sealed class SqliteWriteContext : LedgerStorage
         Workflow = new(this);
     }
 
-    internal override SqliteBrainStore Brain { get; }
-    internal override SqliteCheckpointStore Checkpoint { get; }
-    internal override SqliteContextStore Context { get; }
-    internal override SqliteConversationStore Conversation { get; }
-    internal override SqliteDiscoveryStore Discovery { get; }
-    internal override SqliteDispatchStore Dispatch { get; }
-    internal override SqliteDocumentStore Document { get; }
-    internal override SqliteExecutionStore Execution { get; }
-    internal override SqliteGrantStore Grant { get; }
-    internal override SqliteMemoryStore Memory { get; }
-    internal override SqlitePromiseStore Promise { get; }
-    internal override SqliteRelationshipStore Relationship { get; }
-    internal override SqliteSessionStore Session { get; }
-    internal override SqliteTaskStore Task { get; }
-    internal override SqliteUsageStore Usage { get; }
-    internal override SqliteWorkflowStore Workflow { get; }
+    public override SqliteBrainStore Brain { get; }
+    public override SqliteCheckpointStore Checkpoint { get; }
+    public override SqliteContextStore Context { get; }
+    public override SqliteConversationStore Conversation { get; }
+    public override SqliteDiscoveryStore Discovery { get; }
+    public override SqliteDispatchStore Dispatch { get; }
+    public override SqliteDocumentStore Document { get; }
+    public override SqliteExecutionStore Execution { get; }
+    public override SqliteGrantStore Grant { get; }
+    public override SqliteMemoryStore Memory { get; }
+    public override SqlitePromiseStore Promise { get; }
+    public override SqliteRelationshipStore Relationship { get; }
+    public override SqliteSessionStore Session { get; }
+    public override SqliteTaskStore Task { get; }
+    public override SqliteUsageStore Usage { get; }
+    public override SqliteWorkflowStore Workflow { get; }
 
-    internal override object Sync { get; } = new();
+    public override object Sync { get; } = new();
     private readonly HashSet<Action> committed = [];
     private readonly HashSet<string> changed = [];
-    internal override void Changed(string run) => changed.Add(run);
-    internal override void AfterCommit(Action action) => committed.Add(action);
+    public override void Changed(string run) => changed.Add(run);
+    public override void AfterCommit(Action action) => committed.Add(action);
 
     internal T Write<T>(Func<T> operation) => Write(operation, false);
 
@@ -158,15 +158,15 @@ internal sealed class SqliteWriteContext : LedgerStorage
     internal object? Scalar(string sql, object? parameters = null) =>
         db.ExecuteScalar(sql, parameters, current);
 
-    internal override void Preview(Action action)
+    public override void Preview(Action action)
     {
         Execute("SAVEPOINT preview");
         action();
         Execute("ROLLBACK TO preview; RELEASE preview");
     }
 
-    internal override object? PageCount => Scalar("PRAGMA page_count");
-    internal override object? FreePages => Scalar("PRAGMA freelist_count");
-    internal override object? PageSize => Scalar("PRAGMA page_size");
-    internal override object? MaxPages => Scalar("PRAGMA max_page_count");
+    public override object? PageCount => Scalar("PRAGMA page_count");
+    public override object? FreePages => Scalar("PRAGMA freelist_count");
+    public override object? PageSize => Scalar("PRAGMA page_size");
+    public override object? MaxPages => Scalar("PRAGMA max_page_count");
 }

@@ -5,7 +5,8 @@ using static Orux.Application.Ledger.DiscoveryCycle;
 
 namespace Orux.Application.LearningQueries;
 
-internal sealed record InvestigateQuery(
+/// <summary>Requests investigate data.</summary>
+public sealed record InvestigateQuery(
     BrainReceipt Item,
     JsonObject Request)
     : IQuery<object>;

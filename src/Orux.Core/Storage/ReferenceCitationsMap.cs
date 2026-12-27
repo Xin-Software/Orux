@@ -1,6 +1,8 @@
 namespace Orux.Core.Storage;
 
-internal abstract class ReferenceCitationsMap
+/// <summary>Defines storage operations for reference citations.</summary>
+public abstract class ReferenceCitationsMap
 {
-    internal abstract int InsertCite(string resultId, long revision, string citations);
+    /// <summary>Inserts reference citations data for cite.</summary>
+    public abstract int InsertCite(string resultId, long revision, string citations);
 }

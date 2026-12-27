@@ -1,7 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class ExecutionCatalogMap
+/// <summary>Defines storage operations for execution catalog.</summary>
+public abstract class ExecutionCatalogMap
 {
-    internal abstract object? ReadRecordEnvironments();
-    internal abstract int InsertRecordEnvironments(string? resources);
+    /// <summary>Reads execution catalog data for record environments.</summary>
+    public abstract object? ReadRecordEnvironments();
+    /// <summary>Inserts execution catalog data for record environments.</summary>
+    public abstract int InsertRecordEnvironments(string? resources);
 }

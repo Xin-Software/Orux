@@ -1,7 +1,7 @@
-using Orux.Persistence.Sqlite;
+using Orux.Application;
+using Orux.Application.Administration;
 using System.Text.Json;
 using Orux.Core;
-using Microsoft.Data.Sqlite;
 
 namespace Orux.Hosting;
 
@@ -104,16 +104,9 @@ internal sealed class TypeAdministration(string state, Catalog catalog)
         string ledger = Path.Combine(state, "orux.db");
         if (File.Exists(ledger))
         {
-            using var db = new SqliteConnection(
-                new SqliteConnectionStringBuilder
-                {
-                    DataSource = ledger,
-                    Mode = SqliteOpenMode.ReadOnly,
-                    Pooling = false
-                }.ToString());
-            db.Open();
-            consumers.UnionWith(
-                SqliteWorkflowRevisionsMap.TypeConsumers(db, prefix + "*", "global:" + id));
+            using ServiceProvider services = AdministrationScope.Open(ledger);
+            consumers.UnionWith(services.GetRequiredService<IQueryBus>()
+                .Get<FindTypeConsumers, List<string>>(new(id)).Value);
         }
         return consumers.ToArray();
     }

@@ -3,8 +3,7 @@
     <ProjectReference Include="../Orux.Core/Orux.Core.csproj" />
     <PackageReference Include="Dapper" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
-    <!-- Upgrade preflight uses the same ledger compatibility checks as startup. -->
-    <InternalsVisibleTo Include="Orux.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <InternalsVisibleTo Include="Orux.Tests" />
   </ItemGroup>
 </Project>

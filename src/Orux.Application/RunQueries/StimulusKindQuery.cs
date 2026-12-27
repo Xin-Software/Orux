@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.RunQueries;
 
-internal sealed record StimulusKindQuery(BrainReceipt Item) : IQuery<string>;
+/// <summary>Requests stimulus kind data.</summary>
+public sealed record StimulusKindQuery(BrainReceipt Item) : IQuery<string>;
 
 internal sealed class StimulusKindHandler(
     ActivationContext ledger) : IQueryHandler<StimulusKindQuery, string>

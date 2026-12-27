@@ -4,7 +4,8 @@ using Orux.Core;
 
 namespace Orux.Application.RunCommands;
 
-internal sealed record PermitTaskCommand(JsonElement Data)
+/// <summary>Requests the permit task operation.</summary>
+public sealed record PermitTaskCommand(JsonElement Data)
     : ICommand<object>;
 
 internal sealed class PermitTaskHandler(

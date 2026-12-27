@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.LearningCommands;
 
-internal sealed record CheckpointDecisionCommand(
+/// <summary>Requests the checkpoint decision operation.</summary>
+public sealed record CheckpointDecisionCommand(
     BrainReceipt Item,
     string Decision)
     : ICommand<bool>;

@@ -5,7 +5,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerToolOperations
+public sealed partial class LedgerToolOperations
 {
     internal (string Proposal, string Digest) ToolProposal(
         string run,

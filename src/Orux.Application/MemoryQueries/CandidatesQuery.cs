@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.MemoryQueries;
 
-internal sealed record CandidatesQuery(
+/// <summary>Requests candidates data.</summary>
+public sealed record CandidatesQuery(
     string Query,
     DocumentMatches Matches,
     int Limit)

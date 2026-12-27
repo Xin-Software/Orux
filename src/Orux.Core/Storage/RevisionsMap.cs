@@ -1,6 +1,8 @@
 namespace Orux.Core.Storage;
 
-internal abstract class RevisionsMap
+/// <summary>Defines storage operations for revisions.</summary>
+public abstract class RevisionsMap
 {
-    internal abstract int InsertWriteContext(string schemaText, string value);
+    /// <summary>Inserts revisions data for write context.</summary>
+    public abstract int InsertWriteContext(string schemaText, string value);
 }

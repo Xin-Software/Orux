@@ -1,6 +1,7 @@
 namespace Orux.Application.LearningQueries;
 
-internal sealed record CheckCandidateQuery(string Id, string Reply) : IQuery<string>;
+/// <summary>Requests check candidate data.</summary>
+public sealed record CheckCandidateQuery(string Id, string Reply) : IQuery<string>;
 
 internal sealed class CheckCandidateHandler(
     BeliefRevision ledger) : IQueryHandler<CheckCandidateQuery, string>

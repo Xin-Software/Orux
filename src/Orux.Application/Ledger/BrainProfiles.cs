@@ -3,12 +3,25 @@ using static Orux.Application.Ledger.LedgerToolOperations;
 
 namespace Orux.Application.Ledger;
 
-internal sealed class BrainProfiles(
-    LedgerSession writer,
-    WorkflowCalls Calls,
-    Catalog Catalog)
+/// <summary>Provides brain profiles operations.</summary>
+public sealed class BrainProfiles
 {
-    internal BrainProfile[] Profiles() =>
+    private readonly LedgerSession writer;
+    private readonly WorkflowCalls Calls;
+    private readonly Catalog Catalog;
+
+    internal BrainProfiles(
+        LedgerSession writer,
+        WorkflowCalls Calls,
+        Catalog Catalog)
+    {
+        this.writer = writer;
+        this.Calls = Calls;
+        this.Catalog = Catalog;
+    }
+
+    /// <summary>Lists the configured profiles.</summary>
+    public BrainProfile[] Profiles() =>
         [Describe("host"), Describe("sandbox"), Describe("none")];
 
     private BrainProfile Describe(string name)
@@ -25,7 +38,8 @@ internal sealed class BrainProfiles(
         return profile;
     }
 
-    internal BrainProfile RequireProfile(string name)
+    /// <summary>Requires profile.</summary>
+    public BrainProfile RequireProfile(string name)
     {
         BrainProfile profile = Describe(name);
         if (!profile.Available)

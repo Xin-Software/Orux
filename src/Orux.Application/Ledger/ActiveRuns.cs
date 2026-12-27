@@ -3,7 +3,7 @@ using Orux.Core;
 namespace Orux.Application.Ledger;
 
 /// <summary>Tracks workflow runs and their execution state.</summary>
-internal sealed partial class LedgerRunLifecycle
+public sealed partial class LedgerRunLifecycle
 {
     /// <summary>Returns the remaining execution time under the root run's age limit.</summary>
     public TimeSpan RemainingAge(Run run) =>

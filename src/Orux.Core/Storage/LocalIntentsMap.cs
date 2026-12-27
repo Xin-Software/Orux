@@ -1,7 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class LocalIntentsMap
+/// <summary>Defines storage operations for local intents.</summary>
+public abstract class LocalIntentsMap
 {
-    internal abstract object? ReadLocalUncertain(string run);
-    internal abstract long? ReadOperationUncertain(string run);
+    /// <summary>Reads local intents data for local uncertain.</summary>
+    public abstract object? ReadLocalUncertain(string run);
+    /// <summary>Reads local intents data for operation uncertain.</summary>
+    public abstract long? ReadOperationUncertain(string run);
 }

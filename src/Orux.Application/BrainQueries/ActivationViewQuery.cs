@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.BrainQueries;
 
-internal sealed record ActivationViewQuery(BrainReceipt Item)
+/// <summary>Requests activation view data.</summary>
+public sealed record ActivationViewQuery(BrainReceipt Item)
     : IQuery<string>;
 
 internal sealed class ActivationViewHandler(

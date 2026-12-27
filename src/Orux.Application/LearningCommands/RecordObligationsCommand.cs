@@ -4,7 +4,8 @@ using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.LearningCommands;
 
-internal sealed record RecordObligationsCommand(
+/// <summary>Requests the record obligations operation.</summary>
+public sealed record RecordObligationsCommand(
     string RunId,
     JsonElement Obligations)
     : ICommand<object[]>;

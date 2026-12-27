@@ -1,22 +1,32 @@
 namespace Orux.Core.Storage;
 
-internal abstract class ReferenceReadsMap
+/// <summary>Defines storage operations for reference reads.</summary>
+public abstract class ReferenceReadsMap
 {
-    internal sealed class CitationRow
+    /// <summary>Projects citation data from reference reads.</summary>
+    public sealed class CitationRow
     {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal int Version { get; init; }
-        internal string Retrieved { get; init; } = null!;
+        /// <summary>Gets the record identifier.</summary>
+        public string Id { get; init; } = null!;
+        /// <summary>Gets the revision.</summary>
+        public long Revision { get; init; }
+        /// <summary>Gets the version.</summary>
+        public int Version { get; init; }
+        /// <summary>Gets the retrieved.</summary>
+        public string Retrieved { get; init; } = null!;
     }
 
-    internal abstract object? CountRun(string run);
-    internal abstract List<CitationRow> ReadCitation(string root, string reference);
-    internal abstract int InsertRegisterRead(
+    /// <summary>Counts run.</summary>
+    public abstract object? CountRun(string run);
+    /// <summary>Reads reference reads data for citation.</summary>
+    public abstract List<CitationRow> ReadCitation(string root, string reference);
+    /// <summary>Inserts reference reads data for register read.</summary>
+    public abstract int InsertRegisterRead(
         string run,
         string root,
         string sourceId,
         long revision,
         string retrieved);
-    internal abstract int UpdateResearch(string run);
+    /// <summary>Updates reference reads data for research.</summary>
+    public abstract int UpdateResearch(string run);
 }

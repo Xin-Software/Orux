@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.MemoryCommands;
 
-internal sealed record AssociateCommand(
+/// <summary>Requests the associate operation.</summary>
+public sealed record AssociateCommand(
     string Newer,
     string Older,
     string Kind,

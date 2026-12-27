@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.DocumentQueries;
 
-internal sealed record RecallPersonalQuery(
+/// <summary>Requests recall personal data.</summary>
+public sealed record RecallPersonalQuery(
     string Owner,
     string Query,
     int Limit)

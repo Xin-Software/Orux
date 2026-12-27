@@ -1,5 +1,6 @@
 namespace Orux.Application.Ledger;
 
-internal sealed partial class BudgetPolicy
+/// <summary>Provides budget policy operations.</summary>
+public sealed partial class BudgetPolicy
 {
 }

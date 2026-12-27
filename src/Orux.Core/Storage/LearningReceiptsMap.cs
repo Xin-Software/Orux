@@ -1,7 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class LearningReceiptsMap
+/// <summary>Defines storage operations for learning receipts.</summary>
+public abstract class LearningReceiptsMap
 {
-    internal abstract object? ReadReplayLearning(string activation, string operation);
-    internal abstract int InsertReplayLearning(string activation, string operation, string digest);
+    /// <summary>Reads learning receipts data for replay learning.</summary>
+    public abstract object? ReadReplayLearning(string activation, string operation);
+    /// <summary>Inserts learning receipts data for replay learning.</summary>
+    public abstract int InsertReplayLearning(string activation, string operation, string digest);
 }

@@ -4,12 +4,15 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class ConversationAttention
+public sealed partial class ConversationAttention
 {
-    internal sealed record AttentionLimit(long Contexts, long DetailBytes);
+    /// <summary>Carries attention limit data.</summary>
+    public sealed record AttentionLimit(long Contexts, long DetailBytes);
     private sealed record Episode(string EventId, string Message, string Reply);
-    internal sealed record AccessPoint(long Seq, string EventId, string? At);
-    internal sealed record Focus(
+    /// <summary>Carries access point data.</summary>
+    public sealed record AccessPoint(long Seq, string EventId, string? At);
+    /// <summary>Carries focus data.</summary>
+    public sealed record Focus(
         string Id,
         string Objective,
         long Revision,
@@ -89,7 +92,8 @@ internal sealed partial class ConversationAttention
     private List<string> Responsibilities(string id) =>
         writer.Promise.BrainPromises.Responsibilities(id);
 
-    internal object FocusConversation(string thread, string id, string objective)
+    /// <summary>Selects the conversation in focus.</summary>
+    public object FocusConversation(string thread, string id, string objective)
     {
         Catalog.Secrets.Reject(objective);
         return writer.Commands.Send<FocusConversationCommand, object>(

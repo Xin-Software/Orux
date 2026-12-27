@@ -1,8 +1,12 @@
 namespace Orux.Core.Storage;
 
-internal abstract class WorkflowClockMap
+/// <summary>Defines storage operations for workflow clock.</summary>
+public abstract class WorkflowClockMap
 {
-    internal abstract object? LastRevision();
-    internal abstract int TrimClock(long revision);
-    internal abstract int InsertDraft();
+    /// <summary>Returns last revision for workflow clock.</summary>
+    public abstract object? LastRevision();
+    /// <summary>Returns trim clock for workflow clock.</summary>
+    public abstract int TrimClock(long revision);
+    /// <summary>Inserts workflow clock data for draft.</summary>
+    public abstract int InsertDraft();
 }

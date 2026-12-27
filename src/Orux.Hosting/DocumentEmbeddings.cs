@@ -1,6 +1,6 @@
 using Orux.Application;
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
+using Orux.Persistence.Sqlite;
 using Orux.Core;
 
 namespace Orux.Hosting;
@@ -60,7 +60,7 @@ internal sealed class DocumentEmbeddings : BackgroundService
                     _ = commands.Send<FinishEmbeddingCommand, int>(
                         new FinishEmbeddingCommand(job, vector)).Value;
                 }
-                catch (SqliteException e) when (e.SqliteErrorCode == 13)
+                catch (Exception e) when (SqliteServices.IsFull(e))
                 {
                     // Stop dispatching when we cannot persist the attempt.
                     return;

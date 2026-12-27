@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Reflection;
 using Microsoft.Data.Sqlite;
 using Orux.Core;
+using Orux.Core.Storage;
 using Orux.Persistence.Sqlite;
 using Orux.Workflows;
 
@@ -33,19 +34,15 @@ internal sealed class SessionCrash(string point) : IOruxModule
         public Task StartAsync(CancellationToken cancellationToken)
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-            object ledger = typeof(SqliteDatabase).GetField("storage", flags)!.GetValue(store)!;
-            object writer = ledger.GetType().GetProperty("Writer", flags)!.GetValue(ledger)!;
+            var ledger = (ILedgerConnection)typeof(Orux.Application.ApplicationLedger)
+                .GetField("storage", flags)!.GetValue(store)!;
             var db = (SqliteConnection)ledger.GetType().GetField("db", flags)!.GetValue(ledger)!;
-            Action<Action> after = writer
-                .GetType()
-                .GetMethod("AfterCommit", flags)!
-                .CreateDelegate<Action<Action>>(writer);
             db.CreateFunction(
                 "session_crash",
                 () =>
                 {
                     if (point.StartsWith("after-", StringComparison.Ordinal))
-                        after(Crash);
+                        ledger.Writer.AfterCommit(Crash);
                     else
                         Crash();
                     return 0;

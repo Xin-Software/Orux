@@ -1,6 +1,8 @@
 namespace Orux.Core.Storage;
 
-internal abstract class OperatingPeriodsMap
+/// <summary>Defines storage operations for operating periods.</summary>
+public abstract class OperatingPeriodsMap
 {
-    internal abstract int InsertReserveAttempt(long period, long? tokens, long? gbpNano);
+    /// <summary>Inserts operating periods data for reserve attempt.</summary>
+    public abstract int InsertReserveAttempt(long period, long? tokens, long? gbpNano);
 }

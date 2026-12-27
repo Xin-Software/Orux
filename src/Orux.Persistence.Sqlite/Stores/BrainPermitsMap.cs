@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteBrainPermitsMap(SqliteWriteContext db) : BrainPermitsMap
 {
 
-    internal override List<PermitsRow> Permits(string brain, string? version, long offset) =>
+    public override List<PermitsRow> Permits(string brain, string? version, long offset) =>
         db.Query<PermitsRow>(
             """
             SELECT workflow,version,environment,revision,expires FROM brain_permits
@@ -12,7 +12,7 @@ internal sealed class SqliteBrainPermitsMap(SqliteWriteContext db) : BrainPermit
             """,
             new { brain, version, offset });
 
-    internal override int DeletePermitTask(string brain, string workflow, string version) =>
+    public override int DeletePermitTask(string brain, string workflow, string version) =>
         db.Execute(
             """
             DELETE FROM brain_permits WHERE brain=@brain AND workflow=@workflow AND
@@ -20,7 +20,7 @@ internal sealed class SqliteBrainPermitsMap(SqliteWriteContext db) : BrainPermit
             """,
             new { brain, workflow, version });
 
-    internal override int InsertPermitTask(
+    public override int InsertPermitTask(
         string brain,
         string workflow,
         string version,

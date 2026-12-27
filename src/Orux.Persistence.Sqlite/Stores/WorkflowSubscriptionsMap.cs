@@ -4,7 +4,7 @@ internal sealed class SqliteWorkflowSubscriptionsMap(
     SqliteWriteContext db) : WorkflowSubscriptionsMap
 {
 
-    internal override List<OutstandingWorkRow> OutstandingWork(string thread) =>
+    public override List<OutstandingWorkRow> OutstandingWork(string thread) =>
         db.Query<OutstandingWorkRow>(
             """
             SELECT r.id,r.state FROM workflow_subscriptions s JOIN runs r ON s.run=r.id
@@ -13,7 +13,7 @@ internal sealed class SqliteWorkflowSubscriptionsMap(
             """,
             new { thread });
 
-    internal override object? ReadNotifySubscribers(string run) =>
+    public override object? ReadNotifySubscribers(string run) =>
         db.Scalar(
             """
             SELECT s.run,s.thread FROM workflow_subscriptions s
@@ -21,7 +21,7 @@ internal sealed class SqliteWorkflowSubscriptionsMap(
             """,
             new { run });
 
-    internal override List<WorkflowSubscriptionsRow> WorkflowSubscriptions(
+    public override List<WorkflowSubscriptionsRow> WorkflowSubscriptions(
         string thread) =>
         db.Query<WorkflowSubscriptionsRow>(
             """
@@ -32,7 +32,7 @@ internal sealed class SqliteWorkflowSubscriptionsMap(
             """,
             new { thread });
 
-    internal override int InsertSubscribeInitiator(string run, string eventId) =>
+    public override int InsertSubscribeInitiator(string run, string eventId) =>
         db.Execute(
             """
             INSERT INTO workflow_subscriptions(run, thread) SELECT @run,thread FROM brain_inbox
@@ -40,7 +40,7 @@ internal sealed class SqliteWorkflowSubscriptionsMap(
             """,
             new { run, eventId });
 
-    internal override int InsertSubscribeWorkflow(string run, string thread) =>
+    public override int InsertSubscribeWorkflow(string run, string thread) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO workflow_subscriptions(run, thread) VALUES(@run,@thread)

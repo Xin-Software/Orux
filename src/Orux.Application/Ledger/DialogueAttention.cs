@@ -4,7 +4,8 @@ using static Orux.Application.Ledger.MemoryRecallIndex;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class ConversationAttention
+/// <summary>Provides conversation attention operations.</summary>
+public sealed partial class ConversationAttention
 {
     internal sealed record DialogueMatch(long Seq, string EventId, string Message, int Strength);
 

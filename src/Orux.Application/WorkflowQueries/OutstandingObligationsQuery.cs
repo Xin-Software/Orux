@@ -1,6 +1,7 @@
 namespace Orux.Application.WorkflowQueries;
 
-internal sealed record OutstandingObligationsQuery(
+/// <summary>Requests outstanding obligations data.</summary>
+public sealed record OutstandingObligationsQuery(
     string? Thread,
     int Limit)
     : IQuery<object>;

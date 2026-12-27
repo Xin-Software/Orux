@@ -10,10 +10,10 @@ internal sealed class SqliteExecutionCheckpointsMap(SqliteWriteContext db) : Exe
             "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='execution_checkpoints'")
         != null;
 
-    internal override object? GetBodyByRun(string run) =>
+    public override object? GetBodyByRun(string run) =>
         db.Scalar("SELECT body FROM execution_checkpoints WHERE run=@run", new { run });
 
-    internal override int CreateCheckpoint(string run, string body) =>
+    public override int CreateCheckpoint(string run, string body) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO execution_checkpoints(run, revision, body) VALUES (@run,1,
@@ -21,7 +21,7 @@ internal sealed class SqliteExecutionCheckpointsMap(SqliteWriteContext db) : Exe
             """,
             new { run, body });
 
-    internal override int ReplaceCheckpoint(string run, string body, long expected) =>
+    public override int ReplaceCheckpoint(string run, string body, long expected) =>
         db.Execute(
             """
             UPDATE execution_checkpoints SET revision=revision+1,body=@body

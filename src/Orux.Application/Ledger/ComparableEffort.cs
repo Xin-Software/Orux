@@ -3,7 +3,7 @@ using static Orux.Application.Ledger.MemoryRecallIndex;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class EffortHistory
+public sealed partial class EffortHistory
 {
     internal sealed record PriorWork(string Event, string Text);
 

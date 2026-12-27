@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerExecutionRecords
+/// <summary>Provides ledger execution records operations.</summary>
+public sealed partial class LedgerExecutionRecords
 {
     /// <summary>Returns execution evidence and the remaining call budget for a run.</summary>
     public Evidence Snapshot(string run) =>

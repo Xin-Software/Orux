@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.MemoryQueries;
 
-internal sealed record PendingDiscoveriesQuery(BrainReceipt Item)
+/// <summary>Requests pending discoveries data.</summary>
+public sealed record PendingDiscoveriesQuery(BrainReceipt Item)
     : IQuery<object>;
 
 internal sealed class PendingDiscoveriesHandler(

@@ -4,13 +4,14 @@ using static Orux.Application.Ledger.BrainPolicy;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class DiscoveryCycle
+public sealed partial class DiscoveryCycle
 {
     internal BrainRevision? DiscoveryRevision() =>
         writer.Discovery.DiscoveryConfig.ReadDiscoveryRevision() is string json
             ? JsonSerializer.Deserialize<BrainRevision>(json) : null;
 
-    internal object InstallDiscovery(
+    /// <summary>Installs the discovery configuration.</summary>
+    public object InstallDiscovery(
         string workflow,
         string version,
         long hourly,
@@ -66,7 +67,8 @@ internal sealed partial class DiscoveryCycle
         "Branch", "Transform",
     ];
 
-    internal static bool DiscoveryMethod(string method) => DiscoveryMethods.Contains(method);
+    /// <summary>Returns the discovery method.</summary>
+    public static bool DiscoveryMethod(string method) => DiscoveryMethods.Contains(method);
 
     private bool DiscoveryAllowed(WorkflowDesign graph, HashSet<string> seen) =>
         graph.Rows.All(
@@ -111,7 +113,8 @@ internal sealed partial class DiscoveryCycle
         _ => throw new ApiError(422, "invalid_discovery_action"),
     };
 
-    internal object ControlDiscovery(string action, string? id, long hourly)
+    /// <summary>Changes discovery scheduling.</summary>
+    public object ControlDiscovery(string action, string? id, long hourly)
     {
         _ = writer.Commands.Send<ControlDiscoveryCommand, int>(
             new ControlDiscoveryCommand(action, id, hourly)).Value;

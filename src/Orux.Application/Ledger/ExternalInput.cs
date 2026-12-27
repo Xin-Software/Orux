@@ -1,6 +1,6 @@
 namespace Orux.Application.Ledger;
 
-internal sealed partial class EventIngressStore
+public sealed partial class EventIngressStore
 {
     /// <summary>Resolves the remote identifier of an eligible suspended run.</summary>
     public string ExternalInputTarget(string run, string revision) =>

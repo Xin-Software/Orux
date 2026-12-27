@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteWorkingMemoryMap(SqliteWriteContext db) : WorkingMemoryMap
 {
 
-    internal override List<ContextHistoryRow> ContextHistory(string id, bool archive) =>
+    public override List<ContextHistoryRow> ContextHistory(string id, bool archive) =>
         db.Query<ContextHistoryRow>(
             """
             SELECT objective,revision,level,cue FROM working_memory
@@ -11,7 +11,7 @@ internal sealed class SqliteWorkingMemoryMap(SqliteWriteContext db) : WorkingMem
             """,
             new { id, archive });
 
-    internal override List<FindSubjectsRow> FindSubjects(string query, long offset) =>
+    public override List<FindSubjectsRow> FindSubjects(string query, long offset) =>
         db.Query<FindSubjectsRow>(
             """
             SELECT id,objective,revision, substr(cue,1,128) AS Cue FROM working_memory WHERE
@@ -22,13 +22,13 @@ internal sealed class SqliteWorkingMemoryMap(SqliteWriteContext db) : WorkingMem
             """,
             new { query, offset });
 
-    internal override object? GetLevelById(string id) =>
+    public override object? GetLevelById(string id) =>
         db.Scalar("SELECT level FROM working_memory WHERE id=@id", new { id });
 
-    internal override object? GetRevisionById(string id) =>
+    public override object? GetRevisionById(string id) =>
         db.Scalar("SELECT revision FROM working_memory WHERE id=@id", new { id });
 
-    internal override List<OlderSubjectsRow> OlderSubjects(
+    public override List<OlderSubjectsRow> OlderSubjects(
         string? previous,
         int recentSubjects) =>
         db.Query<OlderSubjectsRow>(
@@ -46,10 +46,10 @@ internal sealed class SqliteWorkingMemoryMap(SqliteWriteContext db) : WorkingMem
             """,
             new { previous, recentSubjects });
 
-    internal override object? ReadAttention(string id) =>
+    public override object? ReadAttention(string id) =>
         db.Scalar("SELECT cue FROM working_memory WHERE id=@id AND level!='retired'", new { id });
 
-    internal override object? ReadEmergencyCue(string id) =>
+    public override object? ReadEmergencyCue(string id) =>
         db.Scalar(
             """
             SELECT cue FROM working_memory WHERE id=@id AND EXISTS(
@@ -57,7 +57,7 @@ internal sealed class SqliteWorkingMemoryMap(SqliteWriteContext db) : WorkingMem
             """,
             new { id });
 
-    internal override long? ReadOverCapacity(long contexts, long detailBytes) =>
+    public override long? ReadOverCapacity(long contexts, long detailBytes) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM (SELECT count(*) AS n,sum(size) AS bytes FROM focus_usage
@@ -65,10 +65,10 @@ internal sealed class SqliteWorkingMemoryMap(SqliteWriteContext db) : WorkingMem
             """,
             new { contexts, detailBytes });
 
-    internal override object? ReadSubjectCount() =>
+    public override object? ReadSubjectCount() =>
         db.Scalar("SELECT count(*) FROM working_memory WHERE level!='retired'");
 
-    internal override long? ReadVerifyReplacement(string id, long expected) =>
+    public override long? ReadVerifyReplacement(string id, long expected) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM working_memory WHERE id=@id AND revision=@expected AND
@@ -76,7 +76,7 @@ internal sealed class SqliteWorkingMemoryMap(SqliteWriteContext db) : WorkingMem
             """,
             new { id, expected });
 
-    internal override int InsertEnsureSubject(string id, string objective, string lastUse) =>
+    public override int InsertEnsureSubject(string id, string objective, string lastUse) =>
         db.Execute(
             """
             INSERT INTO working_memory(id, objective, revision, level, visits, last_use,
@@ -86,7 +86,7 @@ internal sealed class SqliteWorkingMemoryMap(SqliteWriteContext db) : WorkingMem
             """,
             new { id, objective, lastUse });
 
-    internal override int UpdateStoreRepresentation(string id, string level, string summary) =>
+    public override int UpdateStoreRepresentation(string id, string level, string summary) =>
         db.Execute(
             """
             UPDATE working_memory SET level=@level,cue=@summary,revision=revision+1 WHERE id=@id

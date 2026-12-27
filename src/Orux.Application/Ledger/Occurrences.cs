@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerExecutionRecords
+public sealed partial class LedgerExecutionRecords
 {
     internal void RecordOccurrenceSemantics(string run, string visit, string type, object data)
     {

@@ -1,6 +1,7 @@
 namespace Orux.Application.DocumentQueries;
 
-internal sealed record NextEmbeddingQuery(string Owner, string Model)
+/// <summary>Requests next embedding data.</summary>
+public sealed record NextEmbeddingQuery(string Owner, string Model)
     : IQuery<EmbeddingJob?>;
 
 internal sealed class NextEmbeddingHandler(

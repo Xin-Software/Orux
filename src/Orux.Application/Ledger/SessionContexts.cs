@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerSessions
+/// <summary>Provides ledger sessions operations.</summary>
+public sealed partial class LedgerSessions
 {
     // Snapshots copy references to immutable revisions. A missing baseline is
     // distinct from a reference to an explicit JSON null.

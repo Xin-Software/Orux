@@ -4,7 +4,8 @@ using Orux.Core;
 
 namespace Orux.Application.ConversationQueries;
 
-internal sealed record ContextHistoryQuery(
+/// <summary>Requests context history data.</summary>
+public sealed record ContextHistoryQuery(
     string Id,
     long After,
     bool Archive,

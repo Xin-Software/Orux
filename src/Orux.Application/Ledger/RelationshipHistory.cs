@@ -5,7 +5,7 @@ using static Orux.Application.Ledger.DiscoveryCycle;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class MemoryRecallIndex
+public sealed partial class MemoryRecallIndex
 {
     // Preserve the six-column receipt format so pinned workflows and rollback still work.
 

@@ -13,7 +13,9 @@ public sealed record WeeklyBudget(
     long? OperatingTokens = null,
     decimal? OperatingGbp = null)
 {
-    internal bool Operating => OperatingTokens != null || OperatingGbp != null;
+    /// <summary>Indicates whether operating applies.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Operating => OperatingTokens != null || OperatingGbp != null;
 
     /// <summary>Rejects ambiguous, unsupported or incomplete strict policies.</summary>
     public void Validate()

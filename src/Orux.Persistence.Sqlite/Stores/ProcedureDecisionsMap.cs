@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteProcedureDecisionsMap(SqliteWriteContext db) : ProcedureDecisionsMap
 {
 
-    internal override List<CommitProcedureRow> CommitProcedure(
+    public override List<CommitProcedureRow> CommitProcedure(
         string fileId,
         string version) =>
         db.Query<CommitProcedureRow>(
@@ -13,17 +13,17 @@ internal sealed class SqliteProcedureDecisionsMap(SqliteWriteContext db) : Proce
             """,
             new { fileId, version });
 
-    internal override object? GetFingerprintByRun(string run) =>
+    public override object? GetFingerprintByRun(string run) =>
         db.Scalar("SELECT fingerprint FROM procedure_decisions WHERE run=@run", new { run });
 
-    internal override long? ReadProcedureCommitted(string run) =>
+    public override long? ReadProcedureCommitted(string run) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM procedure_decisions WHERE run=@run AND decision IS NULL
             """,
             new { run });
 
-    internal override long? ReadPublishingProcedure(string run) =>
+    public override long? ReadPublishingProcedure(string run) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM procedure_decisions
@@ -31,7 +31,7 @@ internal sealed class SqliteProcedureDecisionsMap(SqliteWriteContext db) : Proce
             """,
             new { run });
 
-    internal override object? ReadStageProcedure(
+    public override object? ReadStageProcedure(
         string run,
         string fileId,
         string grant,
@@ -44,7 +44,7 @@ internal sealed class SqliteProcedureDecisionsMap(SqliteWriteContext db) : Proce
             """,
             new { run, fileId, grant, version });
 
-    internal override int InsertPrepareProcedure(
+    public override int InsertPrepareProcedure(
         string run,
         string workflow,
         string grantId,
@@ -60,6 +60,6 @@ internal sealed class SqliteProcedureDecisionsMap(SqliteWriteContext db) : Proce
             """,
             new { run, workflow, grantId, fingerprint, decision });
 
-    internal override int UpdateCommitProcedure(string run) =>
+    public override int UpdateCommitProcedure(string run) =>
         db.Execute("UPDATE procedure_decisions SET decision=NULL WHERE run=@run", new { run });
 }

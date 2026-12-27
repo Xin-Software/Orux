@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace Orux.Application.DocumentCommands;
 
-internal sealed record FinishEmbeddingCommand(
+/// <summary>Requests the finish embedding operation.</summary>
+public sealed record FinishEmbeddingCommand(
     EmbeddingJob Job,
     float[]? Vector)
     : ICommand<int>;

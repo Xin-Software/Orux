@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerBlockState
+/// <summary>Provides ledger block state operations.</summary>
+public sealed partial class LedgerBlockState
 {
     /// <summary>Cancels pending interactions and child invocations for an activity visit.</summary>
     public void CancelVisit(string run, string visit) =>

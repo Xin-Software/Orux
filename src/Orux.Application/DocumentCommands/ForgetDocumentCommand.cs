@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.DocumentCommands;
 
-internal sealed record ForgetDocumentCommand(
+/// <summary>Requests the forget document operation.</summary>
+public sealed record ForgetDocumentCommand(
     string Owner,
     string Id,
     long Revision)

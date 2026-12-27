@@ -1,6 +1,8 @@
 namespace Orux.Core.Storage;
 
-internal abstract class RecallAmbiguitiesMap
+/// <summary>Defines storage operations for recall ambiguities.</summary>
+public abstract class RecallAmbiguitiesMap
 {
-    internal abstract int InsertTraceRecall(string attempt, string root, string digest);
+    /// <summary>Inserts recall ambiguities data for trace recall.</summary>
+    public abstract int InsertTraceRecall(string attempt, string root, string digest);
 }

@@ -7,18 +7,25 @@ namespace Orux.Core;
 /// <summary>Stores workflow definitions and capabilities registered by the host.</summary>
 public sealed class Catalog
 {
-    internal sealed record LoadedWorkflow(
+    /// <summary>Carries loaded workflow data.</summary>
+    public sealed record LoadedWorkflow(
         string Id,
         string NativeJson,
         WorkflowDesign? Design,
         CallableWorkflow? Contract);
-    internal Func<string, LoadedWorkflow?> LoadRevision { get; set; } = _ => null;
-    internal Func<List<string>> CallableRevisions { get; set; } = () => [];
-    internal Func<string, CallableWorkflow?> ReadContract { get; set; } = _ => null;
-    internal Func<string, string, bool> IsPublished { get; set; } = (_, _) => false;
-    internal Dictionary<string, LoadedWorkflow> BuiltinDefinitions { get; } = new(
+    /// <summary>Gets or sets the load revision.</summary>
+    public Func<string, LoadedWorkflow?> LoadRevision { get; set; } = _ => null;
+    /// <summary>Gets or sets the callable revisions.</summary>
+    public Func<List<string>> CallableRevisions { get; set; } = () => [];
+    /// <summary>Gets or sets the read contract.</summary>
+    public Func<string, CallableWorkflow?> ReadContract { get; set; } = _ => null;
+    /// <summary>Gets or sets the is published.</summary>
+    public Func<string, string, bool> IsPublished { get; set; } = (_, _) => false;
+    /// <summary>Gets the builtin definitions.</summary>
+    public Dictionary<string, LoadedWorkflow> BuiltinDefinitions { get; } = new(
         StringComparer.Ordinal);
-    internal LoadedWorkflow? Revision(string? version)
+    /// <summary>Finds a workflow revision.</summary>
+    public LoadedWorkflow? Revision(string? version)
     {
         if (version == null)
             return null;
@@ -26,19 +33,24 @@ public sealed class Catalog
             ?? (version.StartsWith("local-", StringComparison.Ordinal)
                 ? LoadRevision(version) : null);
     }
-    internal bool Known(string version) => Revision(version) != null;
-    internal WorkflowDesign? DesignFor(string? version) => Revision(version)?.Design;
+    /// <summary>Checks whether the requested entry exists.</summary>
+    public bool Known(string version) => Revision(version) != null;
+    /// <summary>Finds the workflow design.</summary>
+    public WorkflowDesign? DesignFor(string? version) => Revision(version)?.Design;
 
     /// <summary>Returns whether the workflow version declares a typed data contract.</summary>
     public bool UsesTypedData(string version) => DesignFor(version)?.Data != null;
 
-    internal object? Entry(string? version) =>
+    /// <summary>Finds a catalog entry.</summary>
+    public object? Entry(string? version) =>
         DesignFor(version) is { } graph ? CatalogContracts.Entry(graph) : null;
 
-    internal Dictionary<string, BlockDescriptor> Activities { get; } = new(StringComparer.Ordinal);
+    /// <summary>Gets the activities.</summary>
+    public Dictionary<string, BlockDescriptor> Activities { get; } = new(StringComparer.Ordinal);
     internal Dictionary<string, BlockDescriptor> ActivityTypes { get; } = new(
         StringComparer.Ordinal);
-    internal void RegisterActivity(BlockDescriptor descriptor)
+    /// <summary>Registers activity.</summary>
+    public void RegisterActivity(BlockDescriptor descriptor)
     {
         if (!Activities.TryAdd(
             descriptor.Kind,
@@ -48,17 +60,21 @@ public sealed class Catalog
             throw new InvalidDataException($"Duplicate authorable activity {descriptor.Kind}");
     }
 
-    internal bool Grants(BlockDescriptor descriptor) => descriptor.GrantType == null ||
+    /// <summary>Checks the requested permission.</summary>
+    public bool Grants(BlockDescriptor descriptor) => descriptor.GrantType == null ||
         Resources.Any(r => r.Type == descriptor.GrantType && r.Id == descriptor.GrantId);
 
-    internal CatalogResources Access { get; } = new();
+    /// <summary>Gets the resource registry and access policy.</summary>
+    public CatalogResources Access { get; } = new();
 
-    internal bool Permits(string owner, string key) => Access.Permits(owner, key);
+    /// <summary>Checks the catalog policy.</summary>
+    public bool Permits(string owner, string key) => Access.Permits(owner, key);
 
-    internal readonly AsyncLocal<(string Run, string Block, string Visit)?> CurrentBlock = new();
+    /// <summary>Tracks the current run, block and visit across asynchronous calls.</summary>
+    public readonly AsyncLocal<(string Run, string Block, string Visit)?> CurrentBlock = new();
 
     /// <summary>Gets the named type revisions available to workflows.</summary>
-    public IReadOnlyList<TypeRevision> Types { get; internal set; } = [];
+    public IReadOnlyList<TypeRevision> Types { get; set; } = [];
     /// <summary>Gets the confidential values configured for this host.</summary>
     public ProtectedValues Secrets { get; } = new();
     /// <summary>Gets the store for execution previews.</summary>
@@ -91,7 +107,8 @@ public sealed class Catalog
     /// <summary>Gets the registered tool grants and historical callable bindings.</summary>
     public IEnumerable<string> ToolGrants => RegisteredGrants.Concat(
         HistoricalContracts().Select(c => c.Binding)).Order(StringComparer.Ordinal);
-    internal IEnumerable<string> ActiveToolGrants => RegisteredGrants.Concat(
+    /// <summary>Gets the active tool grants.</summary>
+    public IEnumerable<string> ActiveToolGrants => RegisteredGrants.Concat(
         ActiveContracts().Select(c => c.Binding)).Order(StringComparer.Ordinal);
     /// <summary>Registers a unique tool grant before policy is sealed.</summary>
     public void RegisterTool(string grant)
@@ -109,15 +126,17 @@ public sealed class Catalog
     }
 
     /// <summary>Gets the limits applied to workflow invocations.</summary>
-    public InvocationLimits CallLimits { get; internal set; } = new();
+    public InvocationLimits CallLimits { get; set; } = new();
     /// <summary>Gets callable workflows by binding, including historical revisions.</summary>
     public IReadOnlyDictionary<string, CallableWorkflow> Callables =>
         callables.Values.Concat(HistoricalContracts()).DistinctBy(
             c => c.Binding).ToDictionary(c => c.Binding);
     // A directory refresh can validate mutually referencing files before either is published.
-    internal volatile IReadOnlyDictionary<string, CallableWorkflow> PendingContracts =
+    /// <summary>Gets the pending contracts.</summary>
+    public volatile IReadOnlyDictionary<string, CallableWorkflow> PendingContracts =
         new Dictionary<string, CallableWorkflow>();
-    internal CallableWorkflow? ContractForVersion(string version) =>
+    /// <summary>Finds the contract for a workflow version.</summary>
+    public CallableWorkflow? ContractForVersion(string version) =>
         PendingContracts.GetValueOrDefault(version) ?? BuiltinDefinitions.GetValueOrDefault(
             version)?.Contract ?? (version.StartsWith(
             "local-",
@@ -171,7 +190,8 @@ public sealed class Catalog
         RegisterTool(item.Binding);
     }
 
-    internal void ValidateCallable(CallableWorkflow item)
+    /// <summary>Validates callable.</summary>
+    public void ValidateCallable(CallableWorkflow item)
     {
         CatalogContracts.Validate(item);
         if (callables.TryGetValue(
@@ -180,7 +200,8 @@ public sealed class Catalog
             throw new InvalidDataException("callable_conflict");
     }
 
-    internal bool Available(CallableWorkflow item)
+    /// <summary>Checks resource availability.</summary>
+    public bool Available(CallableWorkflow item)
     {
         if (ShowExamples && Builtins.GetValueOrDefault(item.Workflow) == item.Version)
             return true;
@@ -198,21 +219,25 @@ public sealed class Catalog
     /// <summary>Gets the execution limits for the current policy.</summary>
     public ExecutionLimits Limits { get; private set; } = new();
 
-    internal string RunPolicyRevision { get; private set; } = "";
+    /// <summary>Gets or sets the run policy revision.</summary>
+    public string RunPolicyRevision { get; private set; } = "";
     private string? policyEndpoint;
-    internal string RevisionWith(IEnumerable<Resource> execution) =>
+    /// <summary>Computes the revision with the supplied changes.</summary>
+    public string RevisionWith(IEnumerable<Resource> execution) =>
         CatalogContracts.Revision(
             Access.StaticResources.Where(r => r.Type != "provider").Concat(execution),
             policyEndpoint,
             Limits);
 
-    internal void PublishEnvironments(ExecutionResources next, string revision)
+    /// <summary>Publishes the available execution environments.</summary>
+    public void PublishEnvironments(ExecutionResources next, string revision)
     {
         Access.Execution = next;
         RunPolicyRevision = revision;
     }
 
-    internal void SealPolicy(string? endpoint, ExecutionLimits limits)
+    /// <summary>Prevents further changes to the policy.</summary>
+    public void SealPolicy(string? endpoint, ExecutionLimits limits)
     {
         sealedPolicy = true;
         policyEndpoint = endpoint;
@@ -220,10 +245,12 @@ public sealed class Catalog
         RunPolicyRevision = RevisionWith(Access.Execution.Entries.Values);
     }
 
-    internal Resource? ToolResource(string key) =>
+    /// <summary>Finds the resource for a tool.</summary>
+    public Resource? ToolResource(string key) =>
         Access.Find("tool", key);
 
-    internal string? ToolRevision(string key) =>
+    /// <summary>Finds the revision of a tool.</summary>
+    public string? ToolRevision(string key) =>
         TryCallable(key, out CallableWorkflow? callable)
             ? callable.Revision : ToolResource(key)?.Revision;
 
@@ -262,9 +289,12 @@ public sealed class Catalog
             r.Type + "/" + r.Id))
         .OrderByDescending(r => r.Type == "skill");
 
-    internal readonly ConcurrentDictionary<string, string> Active = new();
-    internal IReadOnlyDictionary<string, string> Builtins => definitions;
-    internal bool ShowExamples { get; set; } = true;
+    /// <summary>Maps published workflow identifiers to active revisions.</summary>
+    public readonly ConcurrentDictionary<string, string> Active = new();
+    /// <summary>Gets the builtins.</summary>
+    public IReadOnlyDictionary<string, string> Builtins => definitions;
+    /// <summary>Indicates whether show examples applies.</summary>
+    public bool ShowExamples { get; set; } = true;
     /// <summary>Returns whether a built-in workflow alias is registered.</summary>
     public bool Supports(string name) => definitions.ContainsKey(name);
     /// <summary>Gets the currently visible workflow names.</summary>
@@ -291,29 +321,39 @@ public sealed class Catalog
     }
 }
 
-internal sealed record ExecutionResources(
+/// <summary>Carries execution resources data.</summary>
+public sealed record ExecutionResources(
     Dictionary<(string Type, string Id), Resource> Entries,
     Dictionary<string, IRegisteredTool> Tools,
     HashSet<string> Grants)
 {
-    internal IRegisteredTool? ResolveTool(IEnumerable<IRegisteredTool> tools, string binding) =>
+    /// <summary>Resolves tool.</summary>
+    public IRegisteredTool? ResolveTool(IEnumerable<IRegisteredTool> tools, string binding) =>
         Tools.GetValueOrDefault(binding)
             ?? tools.SingleOrDefault(tool => tool.Binding == binding);
 
-    internal HashSet<string> Restricted { get; } =
+    /// <summary>Gets the restricted.</summary>
+    public HashSet<string> Restricted { get; } =
         Entries.Keys.Select(k => k.Type + "/" + k.Id).ToHashSet();
 }
 
-internal sealed class CatalogResources
+/// <summary>Tracks installed resources and the grants required for access.</summary>
+public sealed class CatalogResources
 {
     private volatile Dictionary<(string Type, string Id), Resource> entries = [];
-    internal IProviderLifecycle? Providers { get; set; }
-    internal IBrainCommands? BrainCommands { get; set; }
-    internal volatile ExecutionResources Execution = new([], [], []);
-    internal Action<Action<ExecutionResources>>? RefreshEnvironments { get; set; }
-    internal IEnumerable<Resource> StaticResources => entries.Values;
+    /// <summary>Gets or sets the providers.</summary>
+    public IProviderLifecycle? Providers { get; set; }
+    /// <summary>Gets or sets the brain commands.</summary>
+    public IBrainCommands? BrainCommands { get; set; }
+    /// <summary>Holds the current execution resources.</summary>
+    public volatile ExecutionResources Execution = new([], [], []);
+    /// <summary>Gets or sets the refresh environments.</summary>
+    public Action<Action<ExecutionResources>>? RefreshEnvironments { get; set; }
+    /// <summary>Gets the static resources.</summary>
+    public IEnumerable<Resource> StaticResources => entries.Values;
     internal IEnumerable<Resource> Registered => entries.Values.Concat(Execution.Entries.Values);
-    internal Resource? Find(string type, string id) =>
+    /// <summary>Finds a matching resource.</summary>
+    public Resource? Find(string type, string id) =>
         entries.GetValueOrDefault((type, id)) ?? Execution.Entries.GetValueOrDefault((type, id));
 
     internal bool Register(Resource resource, bool requiresExplicitGrant)
@@ -326,7 +366,8 @@ internal sealed class CatalogResources
         return true;
     }
 
-    internal void ReplaceProviders(IEnumerable<Resource> providers)
+    /// <summary>Replaces providers.</summary>
+    public void ReplaceProviders(IEnumerable<Resource> providers)
     {
         var next = entries.Where(pair => pair.Key.Type != "provider").ToDictionary();
         foreach (Resource provider in providers)
@@ -334,16 +375,19 @@ internal sealed class CatalogResources
         entries = next;
     }
 
-    internal string? Owner { get; private set; }
+    /// <summary>Gets or sets the owner.</summary>
+    public string? Owner { get; private set; }
     private HashSet<string>? resources;
 
-    internal void Configure(string owner, IReadOnlySet<string>? grants)
+    /// <summary>Applies the supplied configuration.</summary>
+    public void Configure(string owner, IReadOnlySet<string>? grants)
     {
         Owner = owner;
         resources = grants?.ToHashSet(StringComparer.Ordinal);
     }
 
-    internal IReadOnlySet<string>? For(string owner) =>
+    /// <summary>Returns the matching definition.</summary>
+    public IReadOnlySet<string>? For(string owner) =>
         Owner == null || owner == Owner ? resources : FrozenSet<string>.Empty;
 
     internal bool Permits(string owner, string key) =>
@@ -359,7 +403,8 @@ internal sealed class CatalogResources
     private readonly HashSet<string> explicitGrants = [];
 }
 
-internal static class CatalogContracts
+/// <summary>Resolves pinned workflow inputs and outputs.</summary>
+public static class CatalogContracts
 {
     internal static object Entry(WorkflowDesign graph) =>
         new
@@ -466,7 +511,8 @@ internal static class CatalogContracts
         return catalog.ToolResource(key)?.Capabilities as ToolDescriptor;
     }
 
-    internal static PinnedToolContract? PinTool(this Catalog catalog, WorkflowRow row)
+    /// <summary>Pins tool.</summary>
+    public static PinnedToolContract? PinTool(this Catalog catalog, WorkflowRow row)
     {
         if (catalog.SelectedTool(row) is not { } descriptor)
             return null;

@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.GrantCommands;
 
-internal sealed record CreateGrantCommand(string? Caller, Grant Requested)
+/// <summary>Requests the create grant operation.</summary>
+public sealed record CreateGrantCommand(string? Caller, Grant Requested)
     : ICommand<object>;
 
 internal sealed class CreateGrantHandler(

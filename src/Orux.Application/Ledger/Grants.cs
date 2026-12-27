@@ -7,11 +7,14 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 
 namespace Orux.Application.Ledger;
 
-internal sealed record CommandBinding(string WorkflowVersion, string EnvironmentId);
+/// <summary>Carries command binding data.</summary>
+public sealed record CommandBinding(string WorkflowVersion, string EnvironmentId);
 
-internal sealed record GrantScope(string Operation, string Resource);
+/// <summary>Carries grant scope data.</summary>
+public sealed record GrantScope(string Operation, string Resource);
 
-internal sealed record Grant(
+/// <summary>Carries grant data.</summary>
+public sealed record Grant(
     string Id,
     string? ParentId,
     long ExpiresAt,
@@ -22,12 +25,15 @@ internal sealed record Grant(
     bool Revoked,
     int Depth)
 {
+    /// <summary>Requests the  operation.</summary>
     public CommandBinding? Command { get; init; }
+    /// <summary>Indicates whether approve custom brain applies.</summary>
     public bool ApproveCustomBrain { get; init; }
+    /// <summary>Indicates whether active applies.</summary>
     public bool Active => !Revoked && ExpiresAt > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 }
 
-internal sealed partial class GrantAuthority
+public sealed partial class GrantAuthority
 {
     internal Grant VisibleGrant(string? caller, string? target)
     {

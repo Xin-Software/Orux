@@ -9,7 +9,7 @@ using static Orux.Application.Ledger.MemoryRecallIndex;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class ConversationAttention
+public sealed partial class ConversationAttention
 {
     internal sealed record Exchange(
         long Sequence,

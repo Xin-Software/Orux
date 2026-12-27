@@ -4,11 +4,13 @@ using static Orux.Application.Ledger.PersonalLearning;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class DiscoveryCycle
+/// <summary>Provides discovery cycle operations.</summary>
+public sealed partial class DiscoveryCycle
 {
     private const string DiscoveryPrefix = " discovery ";
 
-    internal static bool IsDiscovery(string id) =>
+    /// <summary>Checks whether the discovery cycle is discovery.</summary>
+    public static bool IsDiscovery(string id) =>
         id.StartsWith(DiscoveryPrefix, StringComparison.Ordinal);
 
     private static long DiscoveryTime => DateTimeOffset.UtcNow.ToUnixTimeSeconds();

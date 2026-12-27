@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerToolOperations
+public sealed partial class LedgerToolOperations
 {
     /// <summary>Stores tool output as an artifact associated with the local call.</summary>
     public string StoreToolArtifact(string run, string call, string text) =>

@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteTaskEventsMap(SqliteWriteContext db) : TaskEventsMap
 {
 
-    internal override List<ExperienceEffortRow> ExperienceEffort(
+    public override List<ExperienceEffortRow> ExperienceEffort(
         string? origin,
         string reviewPrefix,
         string reconsiderPrefix,
@@ -61,10 +61,10 @@ internal sealed class SqliteTaskEventsMap(SqliteWriteContext db) : TaskEventsMap
             """,
             new { origin, reviewPrefix, reconsiderPrefix, task });
 
-    internal override object? GetTaskByEvent(string eventId) =>
+    public override object? GetTaskByEvent(string eventId) =>
         db.Scalar("SELECT task FROM task_events WHERE event=@eventId", new { eventId });
 
-    internal override int InsertTrackTask(string eventArg, string task) =>
+    public override int InsertTrackTask(string eventArg, string task) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO task_events(event,task) VALUES(@eventArg,@task)

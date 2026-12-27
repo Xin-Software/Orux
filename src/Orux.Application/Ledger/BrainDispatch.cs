@@ -3,13 +3,28 @@ using static Orux.Application.Ledger.DiscoveryCycle;
 
 namespace Orux.Application.Ledger;
 
-internal sealed class BrainDispatch(
-    Catalog Catalog,
-    DiscoveryCycle Discovery,
-    LedgerSession writer,
-    BrainCycle BrainCycle)
+/// <summary>Provides brain dispatch operations.</summary>
+public sealed class BrainDispatch
 {
-    internal void AdvanceBrain(Action<Submission> admit)
+    private readonly Catalog Catalog;
+    private readonly DiscoveryCycle Discovery;
+    private readonly LedgerSession writer;
+    private readonly BrainCycle BrainCycle;
+
+    internal BrainDispatch(
+        Catalog Catalog,
+        DiscoveryCycle Discovery,
+        LedgerSession writer,
+        BrainCycle BrainCycle)
+    {
+        this.Catalog = Catalog;
+        this.Discovery = Discovery;
+        this.writer = writer;
+        this.BrainCycle = BrainCycle;
+    }
+
+    /// <summary>Advances the current brain activation.</summary>
+    public void AdvanceBrain(Action<Submission> admit)
     {
         Submission? input = null;
         try

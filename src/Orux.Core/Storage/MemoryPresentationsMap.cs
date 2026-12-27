@@ -1,31 +1,46 @@
 namespace Orux.Core.Storage;
 
-internal abstract class MemoryPresentationsMap
+/// <summary>Defines storage operations for memory presentations.</summary>
+public abstract class MemoryPresentationsMap
 {
-    internal sealed class DiscoveryViewRow
+    /// <summary>Projects discovery view data from memory presentations.</summary>
+    public sealed class DiscoveryViewRow
     {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
+        /// <summary>Gets the record identifier.</summary>
+        public string Id { get; init; } = null!;
+        /// <summary>Gets the revision.</summary>
+        public long Revision { get; init; }
     }
 
-    internal sealed class PresentRow
+    /// <summary>Projects present data from memory presentations.</summary>
+    public sealed class PresentRow
     {
-        internal int Count { get; init; }
-        internal int Bytes { get; init; }
+        /// <summary>Gets the count.</summary>
+        public int Count { get; init; }
+        /// <summary>Gets the bytes.</summary>
+        public int Bytes { get; init; }
     }
 
-    internal sealed class ProcedureEffortRow
+    /// <summary>Projects procedure effort data from memory presentations.</summary>
+    public sealed class ProcedureEffortRow
     {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal string Event { get; init; } = null!;
+        /// <summary>Gets the record identifier.</summary>
+        public string Id { get; init; } = null!;
+        /// <summary>Gets the revision.</summary>
+        public long Revision { get; init; }
+        /// <summary>Gets the event.</summary>
+        public string Event { get; init; } = null!;
     }
 
-    internal abstract List<DiscoveryViewRow> DiscoveryView(string run);
-    internal abstract List<PresentRow> Present(string run);
-    internal abstract List<ProcedureEffortRow> ProcedureEffort(
+    /// <summary>Returns discovery view for memory presentations.</summary>
+    public abstract List<DiscoveryViewRow> DiscoveryView(string run);
+    /// <summary>Returns present for memory presentations.</summary>
+    public abstract List<PresentRow> Present(string run);
+    /// <summary>Returns procedure effort for memory presentations.</summary>
+    public abstract List<ProcedureEffortRow> ProcedureEffort(
         string run,
         string procedureMemory,
         string profile);
-    internal abstract int InsertPresent(string run, string matchId, long revision, int bytes);
+    /// <summary>Inserts memory presentations data for present.</summary>
+    public abstract int InsertPresent(string run, string matchId, long revision, int bytes);
 }

@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerBlockState
+public sealed partial class LedgerBlockState
 {
     void ICheckpoints.Complete(string run, string visit, string body) =>
         _ = writer.Commands.Send<CompleteCommand, bool>(

@@ -2,7 +2,7 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed class SqliteRecallDeliveriesMap(SqliteWriteContext db) : RecallDeliveriesMap
 {
-    internal override int InsertTraceRecall(
+    public override int InsertTraceRecall(
         string attempt,
         string root,
         string digest,

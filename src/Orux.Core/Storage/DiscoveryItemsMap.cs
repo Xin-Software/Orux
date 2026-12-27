@@ -1,120 +1,207 @@
 namespace Orux.Core.Storage;
 
-internal abstract class DiscoveryItemsMap
+/// <summary>Defines storage operations for discovery items.</summary>
+public abstract class DiscoveryItemsMap
 {
-    internal sealed class DiscoveryBlockRow
+    /// <summary>Projects discovery block data from discovery items.</summary>
+    public sealed class DiscoveryBlockRow
     {
-        internal string? Route { get; init; }
-        internal string Thread { get; init; } = null!;
-        internal long Position { get; init; }
+        /// <summary>Gets the route.</summary>
+        public string? Route { get; init; }
+        /// <summary>Gets the thread.</summary>
+        public string Thread { get; init; } = null!;
+        /// <summary>Gets the position.</summary>
+        public long Position { get; init; }
     }
 
-    internal sealed class AssessmentsRow
+    /// <summary>Projects assessments data from discovery items.</summary>
+    public sealed class AssessmentsRow
     {
-        internal string? Priority { get; init; }
-        internal string? Decision { get; init; }
-        internal string Topic { get; init; } = null!;
-        internal string Motivation { get; init; } = null!;
-        internal int Origins { get; init; }
-        internal string Origin { get; init; } = null!;
+        /// <summary>Gets the priority.</summary>
+        public string? Priority { get; init; }
+        /// <summary>Gets the decision.</summary>
+        public string? Decision { get; init; }
+        /// <summary>Gets the topic.</summary>
+        public string Topic { get; init; } = null!;
+        /// <summary>Gets the motivation.</summary>
+        public string Motivation { get; init; } = null!;
+        /// <summary>Gets the origins.</summary>
+        public int Origins { get; init; }
+        /// <summary>Gets the origin.</summary>
+        public string Origin { get; init; } = null!;
     }
 
-    internal sealed class DiscoveryViewRow
+    /// <summary>Projects discovery view data from discovery items.</summary>
+    public sealed class DiscoveryViewRow
     {
-        internal string? Subject { get; init; }
-        internal string? Parent { get; init; }
-        internal string? Interest { get; init; }
-        internal string? Message { get; init; }
-        internal string? Reply { get; init; }
-        internal string? Run { get; init; }
-        internal string? Previous { get; init; }
-        internal string Id { get; init; } = null!;
-        internal string Origin { get; init; } = null!;
-        internal string Reason { get; init; } = null!;
-        internal string Reference { get; init; } = null!;
-        internal long Revision { get; init; }
+        /// <summary>Gets the subject.</summary>
+        public string? Subject { get; init; }
+        /// <summary>Gets the parent.</summary>
+        public string? Parent { get; init; }
+        /// <summary>Gets the interest.</summary>
+        public string? Interest { get; init; }
+        /// <summary>Gets the message.</summary>
+        public string? Message { get; init; }
+        /// <summary>Gets the reply.</summary>
+        public string? Reply { get; init; }
+        /// <summary>Gets the run.</summary>
+        public string? Run { get; init; }
+        /// <summary>Gets the previous.</summary>
+        public string? Previous { get; init; }
+        /// <summary>Gets the record identifier.</summary>
+        public string Id { get; init; } = null!;
+        /// <summary>Gets the origin.</summary>
+        public string Origin { get; init; } = null!;
+        /// <summary>Gets the reason.</summary>
+        public string Reason { get; init; } = null!;
+        /// <summary>Gets the reference.</summary>
+        public string Reference { get; init; } = null!;
+        /// <summary>Gets the revision.</summary>
+        public long Revision { get; init; }
     }
 
-    internal sealed class LinkTurnsRow
+    /// <summary>Projects link turns data from discovery items.</summary>
+    public sealed class LinkTurnsRow
     {
-        internal string? Route { get; init; }
-        internal string Thread { get; init; } = null!;
-        internal long Seq { get; init; }
-        internal string Message { get; init; } = null!;
+        /// <summary>Gets the route.</summary>
+        public string? Route { get; init; }
+        /// <summary>Gets the thread.</summary>
+        public string Thread { get; init; } = null!;
+        /// <summary>Gets the sequence number.</summary>
+        public long Seq { get; init; }
+        /// <summary>Gets the message.</summary>
+        public string Message { get; init; } = null!;
     }
 
-    internal sealed class DiscoveryStatusRow
+    /// <summary>Projects discovery status data from discovery items.</summary>
+    public sealed class DiscoveryStatusRow
     {
-        internal string? Subject { get; init; }
-        internal string? Reference { get; init; }
-        internal string? Parent { get; init; }
-        internal string? Run { get; init; }
-        internal string? Detail { get; init; }
-        internal string? Priority { get; init; }
-        internal string? Opportunity { get; init; }
-        internal string? Decision { get; init; }
-        internal string Id { get; init; } = null!;
-        internal string Origin { get; init; } = null!;
-        internal string Reason { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal string State { get; init; } = null!;
-        internal int Attempts { get; init; }
-        internal long Created { get; init; }
-        internal long Due { get; init; }
-        internal int Step { get; init; }
-        internal int Failures { get; init; }
+        /// <summary>Gets the subject.</summary>
+        public string? Subject { get; init; }
+        /// <summary>Gets the reference.</summary>
+        public string? Reference { get; init; }
+        /// <summary>Gets the parent.</summary>
+        public string? Parent { get; init; }
+        /// <summary>Gets the run.</summary>
+        public string? Run { get; init; }
+        /// <summary>Gets the detail.</summary>
+        public string? Detail { get; init; }
+        /// <summary>Gets the priority.</summary>
+        public string? Priority { get; init; }
+        /// <summary>Gets the opportunity.</summary>
+        public string? Opportunity { get; init; }
+        /// <summary>Gets the decision.</summary>
+        public string? Decision { get; init; }
+        /// <summary>Gets the record identifier.</summary>
+        public string Id { get; init; } = null!;
+        /// <summary>Gets the origin.</summary>
+        public string Origin { get; init; } = null!;
+        /// <summary>Gets the reason.</summary>
+        public string Reason { get; init; } = null!;
+        /// <summary>Gets the revision.</summary>
+        public long Revision { get; init; }
+        /// <summary>Gets the state.</summary>
+        public string State { get; init; } = null!;
+        /// <summary>Gets the attempts.</summary>
+        public int Attempts { get; init; }
+        /// <summary>Gets the created.</summary>
+        public long Created { get; init; }
+        /// <summary>Gets the due.</summary>
+        public long Due { get; init; }
+        /// <summary>Gets the step.</summary>
+        public int Step { get; init; }
+        /// <summary>Gets the failures.</summary>
+        public int Failures { get; init; }
     }
 
-    internal sealed class InvestigationCostsRow
+    /// <summary>Projects investigation costs data from discovery items.</summary>
+    public sealed class InvestigationCostsRow
     {
-        internal string Topic { get; init; } = null!;
-        internal long Tokens { get; init; }
-        internal long Unsettled { get; init; }
-        internal long InputTokens { get; init; }
-        internal long OutputTokens { get; init; }
+        /// <summary>Gets the topic.</summary>
+        public string Topic { get; init; } = null!;
+        /// <summary>Gets the tokens.</summary>
+        public long Tokens { get; init; }
+        /// <summary>Gets the unsettled.</summary>
+        public long Unsettled { get; init; }
+        /// <summary>Gets the input tokens.</summary>
+        public long InputTokens { get; init; }
+        /// <summary>Gets the output tokens.</summary>
+        public long OutputTokens { get; init; }
     }
 
-    internal sealed class OpportunitiesRow
+    /// <summary>Projects opportunities data from discovery items.</summary>
+    public sealed class OpportunitiesRow
     {
-        internal string Key { get; init; } = null!;
-        internal string Reply { get; init; } = null!;
+        /// <summary>Gets the key.</summary>
+        public string Key { get; init; } = null!;
+        /// <summary>Gets the reply.</summary>
+        public string Reply { get; init; } = null!;
     }
 
-    internal abstract List<AssessmentsRow> Assessments(string query);
-    internal abstract List<DiscoveryBlockRow> DiscoveryBlock(
+    /// <summary>Returns assessments for discovery items.</summary>
+    public abstract List<AssessmentsRow> Assessments(string query);
+    /// <summary>Returns discovery block for discovery items.</summary>
+    public abstract List<DiscoveryBlockRow> DiscoveryBlock(
         string? runId,
         int blockSize);
-    internal abstract List<DiscoveryStatusRow> DiscoveryStatus(long offset);
-    internal abstract List<DiscoveryViewRow> DiscoveryView(string? runId);
-    internal abstract object? GetIdByParent(string item);
-    internal abstract object? GetInterestById(string id);
-    internal abstract object? GetStepById(string id);
-    internal abstract List<InvestigationCostsRow> InvestigationCosts();
-    internal abstract List<LinkTurnsRow> LinkTurns(string? runId);
-    internal abstract List<OpportunitiesRow> Opportunities();
-    internal abstract long? ReadCheckTangent(string origin, string parent, string text);
-    internal abstract object? ReadCurrentObjective(string? runId);
-    internal abstract object? ReadDiscoveryOrigin(string id);
-    internal abstract long? ReadEligibleOpportunity(string id);
-    internal abstract object? ReadEligibleOpportunityId(bool allowReview, bool allowPrediction);
-    internal abstract object? ReadEvidenceRun(string? runId, string id);
-    internal abstract object? ReadExperimentReference(string? runId);
-    internal abstract object? ReadFinishManualExperiment(string first, string late);
-    internal abstract object? ReadNextDiscovery();
-    internal abstract object? ReadOfferDiscovery(
+    /// <summary>Returns discovery status for discovery items.</summary>
+    public abstract List<DiscoveryStatusRow> DiscoveryStatus(long offset);
+    /// <summary>Returns discovery view for discovery items.</summary>
+    public abstract List<DiscoveryViewRow> DiscoveryView(string? runId);
+    /// <summary>Gets id by parent.</summary>
+    public abstract object? GetIdByParent(string item);
+    /// <summary>Gets interest by identifier.</summary>
+    public abstract object? GetInterestById(string id);
+    /// <summary>Gets step by identifier.</summary>
+    public abstract object? GetStepById(string id);
+    /// <summary>Returns investigation costs for discovery items.</summary>
+    public abstract List<InvestigationCostsRow> InvestigationCosts();
+    /// <summary>Returns link turns for discovery items.</summary>
+    public abstract List<LinkTurnsRow> LinkTurns(string? runId);
+    /// <summary>Returns opportunities for discovery items.</summary>
+    public abstract List<OpportunitiesRow> Opportunities();
+    /// <summary>Reads discovery items data for check tangent.</summary>
+    public abstract long? ReadCheckTangent(string origin, string parent, string text);
+    /// <summary>Reads discovery items data for current objective.</summary>
+    public abstract object? ReadCurrentObjective(string? runId);
+    /// <summary>Reads discovery items data for discovery origin.</summary>
+    public abstract object? ReadDiscoveryOrigin(string id);
+    /// <summary>Reads discovery items data for eligible opportunity.</summary>
+    public abstract long? ReadEligibleOpportunity(string id);
+    /// <summary>Reads discovery items data for eligible opportunity identifier.</summary>
+    public abstract object? ReadEligibleOpportunityId(bool allowReview, bool allowPrediction);
+    /// <summary>Reads discovery items data for evidence run.</summary>
+    public abstract object? ReadEvidenceRun(string? runId, string id);
+    /// <summary>Reads discovery items data for experiment reference.</summary>
+    public abstract object? ReadExperimentReference(string? runId);
+    /// <summary>Reads discovery items data for finish manual experiment.</summary>
+    public abstract object? ReadFinishManualExperiment(string first, string late);
+    /// <summary>Reads discovery items data for next discovery.</summary>
+    public abstract object? ReadNextDiscovery();
+    /// <summary>Reads discovery items data for offer discovery.</summary>
+    public abstract object? ReadOfferDiscovery(
         string origin,
         string reason,
         string reference,
         long revision);
-    internal abstract long? ReadOfferDiscoveryState();
-    internal abstract object? ReadOriginProfile(string run);
-    internal abstract long? ReadPendingInvestigation(string origin);
-    internal abstract object? ReadQueueEpisode(string origin);
-    internal abstract object? ReadReconcileDiscovery(string runId);
-    internal abstract object? ReadReleaseDiscovery(string id);
-    internal abstract object? ReadRequestInterest(string parent, string? runId);
-    internal abstract object? ReadResourcePressure();
-    internal abstract int InsertOfferDiscovery(
+    /// <summary>Reads discovery items data for offer discovery state.</summary>
+    public abstract long? ReadOfferDiscoveryState();
+    /// <summary>Reads discovery items data for origin profile.</summary>
+    public abstract object? ReadOriginProfile(string run);
+    /// <summary>Reads discovery items data for pending investigation.</summary>
+    public abstract long? ReadPendingInvestigation(string origin);
+    /// <summary>Reads discovery items data for queue episode.</summary>
+    public abstract object? ReadQueueEpisode(string origin);
+    /// <summary>Reads discovery items data for reconcile discovery.</summary>
+    public abstract object? ReadReconcileDiscovery(string runId);
+    /// <summary>Reads discovery items data for release discovery.</summary>
+    public abstract object? ReadReleaseDiscovery(string id);
+    /// <summary>Reads discovery items data for request interest.</summary>
+    public abstract object? ReadRequestInterest(string parent, string? runId);
+    /// <summary>Reads discovery items data for resource pressure.</summary>
+    public abstract object? ReadResourcePressure();
+    /// <summary>Inserts discovery items data for offer discovery.</summary>
+    public abstract int InsertOfferDiscovery(
         string id,
         string origin,
         string reason,
@@ -124,21 +211,29 @@ internal abstract class DiscoveryItemsMap
         string? interest,
         long created,
         string state);
-    internal abstract int UpdateClaimDiscovery(string run, string id);
-    internal abstract int UpdateCompleteDiscovery(
+    /// <summary>Updates discovery items data for claim discovery.</summary>
+    public abstract int UpdateClaimDiscovery(string run, string id);
+    /// <summary>Updates discovery items data for complete discovery.</summary>
+    public abstract int UpdateCompleteDiscovery(
         string run,
         string state,
         string? detail,
         long? wake,
         long retryAt);
-    internal abstract int UpdateControlDiscovery(string? id);
-    internal abstract int UpdateControlDiscoveryState(string? id);
-    internal abstract int UpdateEligibleOpportunity(string id);
-    internal abstract int UpdateFailDiscovery(string id, string reason);
-    internal abstract int UpdateFinishManualExperiment(
+    /// <summary>Updates discovery items data for control discovery.</summary>
+    public abstract int UpdateControlDiscovery(string? id);
+    /// <summary>Updates discovery items data for control discovery state.</summary>
+    public abstract int UpdateControlDiscoveryState(string? id);
+    /// <summary>Updates discovery items data for eligible opportunity.</summary>
+    public abstract int UpdateEligibleOpportunity(string id);
+    /// <summary>Updates discovery items data for fail discovery.</summary>
+    public abstract int UpdateFailDiscovery(string id, string reason);
+    /// <summary>Updates discovery items data for finish manual experiment.</summary>
+    public abstract int UpdateFinishManualExperiment(
         string first,
         string late,
         string closed,
         string id);
-    internal abstract int UpdateRequestInterest(string id, string parent);
+    /// <summary>Updates discovery items data for request interest.</summary>
+    public abstract int UpdateRequestInterest(string id, string parent);
 }

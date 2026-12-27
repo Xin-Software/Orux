@@ -3,14 +3,14 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteMutationReceiptsMap(SqliteWriteContext db) : MutationReceiptsMap
 {
 
-    internal override List<PriorMutationRow> PriorMutation(string run, string visit) =>
+    public override List<PriorMutationRow> PriorMutation(string run, string visit) =>
         db.Query<PriorMutationRow>(
             """
             SELECT variable,value FROM mutation_receipts WHERE run=@run AND visit=@visit
             """,
             new { run, visit });
 
-    internal override int InsertAssignTypedVariable(
+    public override int InsertAssignTypedVariable(
         string run,
         string visit,
         string? variable,
@@ -22,7 +22,7 @@ internal sealed class SqliteMutationReceiptsMap(SqliteWriteContext db) : Mutatio
             """,
             new { run, visit, variable, value });
 
-    internal override int UpdateRetireContexts() =>
+    public override int UpdateRetireContexts() =>
         db.Execute(
             """
             UPDATE mutation_receipts SET value='' WHERE run IN retired_contexts;

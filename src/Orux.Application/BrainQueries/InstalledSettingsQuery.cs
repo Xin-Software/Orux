@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.BrainQueries;
 
-internal sealed record InstalledSettingsQuery()
+/// <summary>Requests installed settings data.</summary>
+public sealed record InstalledSettingsQuery()
     : IQuery<BrainSettings>;
 
 internal sealed class InstalledSettingsHandler(

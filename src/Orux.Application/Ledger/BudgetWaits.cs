@@ -4,7 +4,8 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerToolOperations
+/// <summary>Provides ledger tool operations operations.</summary>
+public sealed partial class LedgerToolOperations
 {
     // A provider refusal before dispatch is safe to reconsider. An ambiguous effect is not.
     internal bool AwaitAllowance(BrainReceipt pending, Run run)

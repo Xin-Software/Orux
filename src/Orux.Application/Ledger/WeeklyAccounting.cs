@@ -112,15 +112,17 @@ internal sealed partial class LedgerAccounting
     }
 }
 
-internal sealed partial class BudgetPolicy
+public sealed partial class BudgetPolicy
 {
     internal long WeeklyReset() => accounting.Period() + 604800;
     internal bool WeeklyAvailable() => writer.Queries.Get<WeeklyAvailableQuery, bool>(
         new WeeklyAvailableQuery()).Value;
-    internal object WeeklyUsage() => writer.Queries.Get<BudgetQuery, object>(
+    /// <summary>Returns usage for the week.</summary>
+    public object WeeklyUsage() => writer.Queries.Get<BudgetQuery, object>(
         new BudgetQuery()).Value;
 
-    internal object VerifyUsage(string attempt, long input, long output) =>
+    /// <summary>Checks the recorded usage.</summary>
+    public object VerifyUsage(string attempt, long input, long output) =>
         writer.Commands.Send<VerifyUsageCommand, object>(
             new VerifyUsageCommand(attempt, input, output)).Value;
 }

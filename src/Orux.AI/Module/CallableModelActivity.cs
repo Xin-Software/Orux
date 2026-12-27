@@ -51,7 +51,8 @@ public abstract partial class CallableModelActivity : DynamicModuleActivity
         await CompleteTurn(c, row, await RequestTurn(c, row, messages), round);
     }
 
-    internal override async ValueTask<OperationOutput> ExecuteOperation(
+    /// <inheritdoc />
+    protected override async ValueTask<OperationOutput> ExecuteOperation(
         ActivityExecutionContext c,
         string input)
     {
@@ -66,7 +67,8 @@ public abstract partial class CallableModelActivity : DynamicModuleActivity
         return new(output, "$model");
     }
 
-    internal override ValueTask CompleteOperation(
+    /// <inheritdoc />
+    protected override ValueTask CompleteOperation(
         ActivityExecutionContext c,
         OperationOutput output) =>
         output.Outcome == "$model"

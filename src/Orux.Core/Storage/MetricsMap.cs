@@ -1,16 +1,25 @@
 namespace Orux.Core.Storage;
 
-internal abstract class MetricsMap
+/// <summary>Defines storage operations for metrics.</summary>
+public abstract class MetricsMap
 {
-    internal sealed class MetricsRow
+    /// <summary>Projects metrics data from metrics.</summary>
+    public sealed class MetricsRow
     {
-        internal string Name { get; init; } = null!;
-        internal double Value { get; init; }
-        internal long Seq { get; init; }
+        /// <summary>Gets the name.</summary>
+        public string Name { get; init; } = null!;
+        /// <summary>Gets the value.</summary>
+        public double Value { get; init; }
+        /// <summary>Gets the sequence number.</summary>
+        public long Seq { get; init; }
     }
 
-    internal abstract object? CountRun(string run);
-    internal abstract List<MetricsRow> Metrics(string run);
-    internal abstract object? ReadRecordMetric(string run);
-    internal abstract int InsertRecordMetric(string run, string name, double value, long seq);
+    /// <summary>Counts run.</summary>
+    public abstract object? CountRun(string run);
+    /// <summary>Returns metrics for metrics.</summary>
+    public abstract List<MetricsRow> Metrics(string run);
+    /// <summary>Reads metrics data for record metric.</summary>
+    public abstract object? ReadRecordMetric(string run);
+    /// <summary>Inserts metrics data for record metric.</summary>
+    public abstract int InsertRecordMetric(string run, string name, double value, long seq);
 }

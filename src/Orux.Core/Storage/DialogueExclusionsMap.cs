@@ -1,6 +1,8 @@
 namespace Orux.Core.Storage;
 
-internal abstract class DialogueExclusionsMap
+/// <summary>Defines storage operations for dialogue exclusions.</summary>
+public abstract class DialogueExclusionsMap
 {
-    internal abstract int InsertAttend(string eventArg);
+    /// <summary>Inserts dialogue exclusions data for attend.</summary>
+    public abstract int InsertAttend(string eventArg);
 }

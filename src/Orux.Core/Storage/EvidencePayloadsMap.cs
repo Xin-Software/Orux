@@ -1,7 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class EvidencePayloadsMap
+/// <summary>Defines storage operations for evidence payloads.</summary>
+public abstract class EvidencePayloadsMap
 {
-    internal abstract object? ReadEvidencePayload(string run, byte[] digest, string body);
-    internal abstract object? ReadEvidencePayloadId(string run, byte[] digest, string body);
+    /// <summary>Reads evidence payloads data for evidence payload.</summary>
+    public abstract object? ReadEvidencePayload(string run, byte[] digest, string body);
+    /// <summary>Reads evidence payloads data for evidence payload identifier.</summary>
+    public abstract object? ReadEvidencePayloadId(string run, byte[] digest, string body);
 }

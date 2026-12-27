@@ -1,6 +1,7 @@
 namespace Orux.Application.BrainQueries;
 
-internal sealed record HasExplicitRouteQuery(string EventId)
+/// <summary>Requests has explicit route data.</summary>
+public sealed record HasExplicitRouteQuery(string EventId)
     : IQuery<bool>;
 
 internal sealed class HasExplicitRouteHandler(

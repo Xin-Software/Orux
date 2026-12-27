@@ -1,6 +1,8 @@
 namespace Orux.Core.Storage;
 
-internal abstract class RetiredContextsMap
+/// <summary>Defines storage operations for retired contexts.</summary>
+public abstract class RetiredContextsMap
 {
-    internal abstract int UpdateRetireContexts(string root);
+    /// <summary>Updates retired contexts data for retire contexts.</summary>
+    public abstract int UpdateRetireContexts(string root);
 }

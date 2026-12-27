@@ -10,7 +10,8 @@ namespace Orux.AI;
 /// <summary>Runs a custom model turn using the owning workflow context.</summary>
 public abstract partial class CustomModelActivity : DynamicModuleActivity
 {
-    internal override ValueTask<OperationOutput> ExecuteOperation(
+    /// <inheritdoc />
+    protected override ValueTask<OperationOutput> ExecuteOperation(
         ActivityExecutionContext c,
         string input) => CustomRequest.Execute(c, Row(c), input);
 
@@ -105,7 +106,8 @@ public abstract partial class CustomModelActivity : DynamicModuleActivity
         await StartOperation(c, row, input);
     }
 
-    internal override async ValueTask CompleteOperation(
+    /// <inheritdoc />
+    protected override async ValueTask CompleteOperation(
         ActivityExecutionContext c,
         OperationOutput output)
     {

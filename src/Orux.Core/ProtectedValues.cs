@@ -21,14 +21,16 @@ public sealed class ProtectedValues
         }
     }
 
-    internal string Redact(string value)
+    /// <summary>Removes sensitive values.</summary>
+    public string Redact(string value)
     {
         foreach (string secret in Values)
             value = value.Replace(secret, "[redacted]", StringComparison.Ordinal);
         return value;
     }
 
-    internal string Preview(string value)
+    /// <summary>Builds a preview.</summary>
+    public string Preview(string value)
     {
         // Never publish a suffix that may be the beginning of a credential split across chunks.
         int end = value.Length;
@@ -48,7 +50,8 @@ public sealed class ProtectedValues
     }
 
     // Redact decoded strings and keys before escaping them for display as JSON.
-    internal object? Redact(JsonElement value)
+    /// <summary>Removes sensitive values.</summary>
+    public object? Redact(JsonElement value)
     {
         switch (value.ValueKind)
         {

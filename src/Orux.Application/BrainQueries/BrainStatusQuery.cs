@@ -1,6 +1,7 @@
 namespace Orux.Application.BrainQueries;
 
-internal sealed record BrainStatusQuery()
+/// <summary>Requests brain status data.</summary>
+public sealed record BrainStatusQuery()
     : IQuery<object>;
 
 internal sealed class BrainStatusHandler(

@@ -1,13 +1,22 @@
 namespace Orux.Core.Storage;
 
-internal abstract class ContextsMap
+/// <summary>Defines storage operations for contexts.</summary>
+public abstract class ContextsMap
 {
-    internal abstract object? GetErrorById(string run);
-    internal abstract object? GetParentById(string source);
-    internal abstract long? HasId(string run);
-    internal abstract long? ReadStageCheckpoint(string run);
-    internal abstract int InsertAcquireContext(string id);
-    internal abstract int InsertDerive(string id, string parent);
-    internal abstract int UpdateDeclare(string run, string? error);
-    internal abstract int UpdateDerive(string id);
+    /// <summary>Gets error by identifier.</summary>
+    public abstract object? GetErrorById(string run);
+    /// <summary>Gets parent by identifier.</summary>
+    public abstract object? GetParentById(string source);
+    /// <summary>Checks for matching identifier records in contexts.</summary>
+    public abstract long? HasId(string run);
+    /// <summary>Reads contexts data for stage checkpoint.</summary>
+    public abstract long? ReadStageCheckpoint(string run);
+    /// <summary>Inserts contexts data for acquire context.</summary>
+    public abstract int InsertAcquireContext(string id);
+    /// <summary>Inserts contexts data for derive.</summary>
+    public abstract int InsertDerive(string id, string parent);
+    /// <summary>Updates contexts data for declare.</summary>
+    public abstract int UpdateDeclare(string run, string? error);
+    /// <summary>Updates contexts data for derive.</summary>
+    public abstract int UpdateDerive(string id);
 }

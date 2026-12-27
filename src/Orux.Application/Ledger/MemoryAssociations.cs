@@ -4,14 +4,17 @@ using static Orux.Application.Ledger.DocumentLibrary;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class MemoryRecallIndex
+public sealed partial class MemoryRecallIndex
 {
-    internal const string ProcedureMemory = "orux.procedure";
-    internal const string MemoryCue = "orux.cue";
+    /// <summary>Identifies procedure memory.</summary>
+    public const string ProcedureMemory = "orux.procedure";
+    /// <summary>Identifies memory cue.</summary>
+    public const string MemoryCue = "orux.cue";
 
     // Only the explicit association phrases activate a cue. A word in the rationale,
     // expected result or contrary evidence must not accidentally activate the procedure.
-    internal static DocumentDefinition CueDefinition(string name)
+    /// <summary>Returns the document definition for a cue.</summary>
+    public static DocumentDefinition CueDefinition(string name)
     {
         var text = new { type = "string" };
         string[] required = ["scope", "cue", "associations"];

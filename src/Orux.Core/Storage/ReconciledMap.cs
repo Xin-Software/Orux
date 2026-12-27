@@ -1,14 +1,21 @@
 namespace Orux.Core.Storage;
 
-internal abstract class ReconciledMap
+/// <summary>Defines storage operations for reconciled.</summary>
+public abstract class ReconciledMap
 {
-    internal sealed class MergeContextsRow
+    /// <summary>Projects merge contexts data from reconciled.</summary>
+    public sealed class MergeContextsRow
     {
-        internal string? Error { get; init; }
-        internal string Destination { get; init; } = null!;
+        /// <summary>Gets the error.</summary>
+        public string? Error { get; init; }
+        /// <summary>Gets the destination.</summary>
+        public string Destination { get; init; } = null!;
     }
 
-    internal abstract List<MergeContextsRow> MergeContexts(string source);
-    internal abstract long? ReadPublishContext(string root);
-    internal abstract int InsertMergeContexts(string source, string? error);
+    /// <summary>Returns merge contexts for reconciled.</summary>
+    public abstract List<MergeContextsRow> MergeContexts(string source);
+    /// <summary>Reads reconciled data for publish context.</summary>
+    public abstract long? ReadPublishContext(string root);
+    /// <summary>Inserts reconciled data for merge contexts.</summary>
+    public abstract int InsertMergeContexts(string source, string? error);
 }

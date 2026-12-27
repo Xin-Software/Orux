@@ -5,9 +5,10 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class ConversationAttention
+public sealed partial class ConversationAttention
 {
-    internal sealed record Observation(
+    /// <summary>Carries observation data.</summary>
+    public sealed record Observation(
         long Seq,
         string EventId,
         string Message,
@@ -16,7 +17,8 @@ internal sealed partial class ConversationAttention
         bool Archived,
         string RunId);
 
-    internal sealed record HistoryPage(
+    /// <summary>Carries history page data.</summary>
+    public sealed record HistoryPage(
         string Id,
         string Objective,
         long Revision,
@@ -38,7 +40,8 @@ internal sealed partial class ConversationAttention
     internal bool SelectedSubject(BrainReceipt item, string id) =>
         writer.Conversation.FocusPins.ReadSelectedSubject(item.EventId, id, item.RunId) != null;
 
-    internal object ManageFocus(BrainReceipt item, JsonObject request, bool retire)
+    /// <summary>Updates the current focus.</summary>
+    public object ManageFocus(BrainReceipt item, JsonObject request, bool retire)
     {
         string id = Fields.Key((string?)request["contextId"]);
         long expected = (long?)request["expectedRevision"]

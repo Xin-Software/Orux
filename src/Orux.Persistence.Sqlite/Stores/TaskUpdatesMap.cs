@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteTaskUpdatesMap(SqliteWriteContext db) : TaskUpdatesMap
 {
 
-    internal override object? ReadTrackTask(string task) =>
+    public override object? ReadTrackTask(string task) =>
         db.Scalar(
             """
             SELECT json_extract(record,'$.objective') FROM task_updates
@@ -11,7 +11,7 @@ internal sealed class SqliteTaskUpdatesMap(SqliteWriteContext db) : TaskUpdatesM
             """,
             new { task });
 
-    internal override List<TaskSamplesRow> TaskSamples(string tId) =>
+    public override List<TaskSamplesRow> TaskSamples(string tId) =>
         db.Query<TaskSamplesRow>(
             """
             WITH estimates AS (
@@ -26,7 +26,7 @@ internal sealed class SqliteTaskUpdatesMap(SqliteWriteContext db) : TaskUpdatesM
             """,
             new { tId });
 
-    internal override List<TaskObjectiveTaskSamplesRow> TaskSamplesTask(
+    public override List<TaskObjectiveTaskSamplesRow> TaskSamplesTask(
         string? task,
         string query) =>
         db.Query<TaskObjectiveTaskSamplesRow>(
@@ -42,7 +42,7 @@ internal sealed class SqliteTaskUpdatesMap(SqliteWriteContext db) : TaskUpdatesM
             """,
             new { task, query });
 
-    internal override int InsertTrackTask(
+    public override int InsertTrackTask(
         string task,
         string eventArg,
         string? run,

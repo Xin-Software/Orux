@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerRunLifecycle
+public sealed partial class LedgerRunLifecycle
 {
     /// <summary>Lists decisions that match the supplied filters.</summary>
     public List<Decision> Interactions(string owner, string? id = null, string? run = null) =>

@@ -1,6 +1,7 @@
 namespace Orux.Application.DocumentQueries;
 
-internal sealed record ReferencesQuery()
+/// <summary>Requests references data.</summary>
+public sealed record ReferencesQuery()
     : IQuery<object>;
 
 internal sealed class ReferencesHandler(

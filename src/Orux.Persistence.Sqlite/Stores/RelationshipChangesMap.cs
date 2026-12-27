@@ -2,10 +2,10 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed class SqliteRelationshipChangesMap(SqliteWriteContext db) : RelationshipChangesMap
 {
-    internal override object? CountItem(string item) =>
+    public override object? CountItem(string item) =>
         db.Scalar("SELECT count(*) FROM relationship_changes WHERE item=@item", new { item });
 
-    internal override int InsertChangeLink(
+    public override int InsertChangeLink(
         string item,
         long newer,
         long older,

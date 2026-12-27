@@ -1,6 +1,7 @@
 namespace Orux.Application.GrantCommands;
 
-internal sealed record CurrentGrantCommand(string? Caller) : ICommand<object>;
+/// <summary>Requests the current grant operation.</summary>
+public sealed record CurrentGrantCommand(string? Caller) : ICommand<object>;
 
 internal sealed class CurrentGrantHandler(GrantAuthority grants)
     : ICommandHandler<CurrentGrantCommand, object>

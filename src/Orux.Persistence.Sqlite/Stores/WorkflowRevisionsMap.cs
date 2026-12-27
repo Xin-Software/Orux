@@ -26,17 +26,17 @@ internal sealed class SqliteWorkflowRevisionsMap(SqliteWriteContext db) : Workfl
             """,
             new { pattern, alias }).AsList();
 
-    internal override List<string> CallableRevisions() =>
+    public override List<string> CallableRevisions() =>
         db.Query<string>(
             """
             SELECT version FROM workflow_revisions WHERE CASE WHEN json_valid(body) THEN
                 json_type(body,'$.design.callable') END = 'object'
             """);
 
-    internal override object? GetBodyByVersion(string version) =>
+    public override object? GetBodyByVersion(string version) =>
         db.Scalar("SELECT body FROM workflow_revisions WHERE version=@version", new { version });
 
-    internal override int RecordDefinition(string version, string fileId, string body) =>
+    public override int RecordDefinition(string version, string fileId, string body) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO workflow_revisions(version, id, body) VALUES(@version,@fileId,

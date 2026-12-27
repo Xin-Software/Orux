@@ -2,7 +2,8 @@ namespace Orux.Core;
 
 // Correlation only, never an admission or resource capability. The owner selects this
 // from a settled model response before dispatching a governed tool operation.
-internal sealed class ToolInvocationScope(string? approvalId) : IDisposable
+/// <summary>Correlates the current tool call with its approval.</summary>
+public sealed class ToolInvocationScope(string? approvalId) : IDisposable
 {
     private static readonly AsyncLocal<string?> current = new();
     private readonly string? prior = Set(approvalId);
@@ -12,6 +13,8 @@ internal sealed class ToolInvocationScope(string? approvalId) : IDisposable
         current.Value = value;
         return previous;
     }
-    internal static string? ApprovalId => current.Value;
+    /// <summary>Gets the approval identifier.</summary>
+    public static string? ApprovalId => current.Value;
+    /// <inheritdoc />
     public void Dispose() => current.Value = prior;
 }

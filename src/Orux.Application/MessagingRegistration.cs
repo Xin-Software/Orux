@@ -6,7 +6,8 @@ internal static class MessagingRegistration
 {
     internal static void AddMessaging(
         this IServiceCollection services,
-        System.Reflection.Assembly assembly)
+        System.Reflection.Assembly assembly,
+        bool administration = false)
     {
         services.AddSingleton<ICommandBus, CommandBus>();
         services.AddSingleton<IQueryBus, QueryBus>();
@@ -14,15 +15,18 @@ internal static class MessagingRegistration
         services.AddScoped<IEventSink>(sp => sp.GetRequiredService<EventSink>());
         services.AddScoped(typeof(ICommandMiddleware<,>), typeof(UnitOfWorkMiddleware<,>));
         services.AddScoped(typeof(ICommandMiddleware<,>), typeof(DispatchEventsMiddleware<,>));
-        services.AddHandlers(assembly);
+        services.AddHandlers(assembly, administration);
     }
 
     internal static void AddHandlers(
         this IServiceCollection services,
-        System.Reflection.Assembly assembly)
+        System.Reflection.Assembly assembly,
+        bool administration = false)
     {
         foreach (Type type in assembly.GetTypes())
-            if (type.IsClass && !type.IsAbstract && !type.ContainsGenericParameters)
+            if (type.IsClass && !type.IsAbstract && !type.ContainsGenericParameters
+                && (type.Namespace == typeof(Administration.AdministrationServices).Namespace)
+                    == administration)
                 Register(services, type);
     }
 

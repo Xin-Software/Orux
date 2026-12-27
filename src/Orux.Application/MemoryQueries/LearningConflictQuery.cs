@@ -3,7 +3,8 @@ using static Orux.Application.Ledger.MemoryRecallIndex;
 
 namespace Orux.Application.MemoryQueries;
 
-internal sealed record LearningConflictQuery(BrainReceipt Item, string Id)
+/// <summary>Requests learning conflict data.</summary>
+public sealed record LearningConflictQuery(BrainReceipt Item, string Id)
     : IQuery<object>;
 
 internal sealed class LearningConflictHandler(

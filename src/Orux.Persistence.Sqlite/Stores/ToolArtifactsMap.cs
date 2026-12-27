@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteToolArtifactsMap(SqliteWriteContext db) : ToolArtifactsMap
 {
 
-    internal override List<ArtifactPageRow> ArtifactPage(
+    public override List<ArtifactPageRow> ArtifactPage(
         string run,
         string id,
         long expires,
@@ -16,22 +16,22 @@ internal sealed class SqliteToolArtifactsMap(SqliteWriteContext db) : ToolArtifa
             """,
             new { run, id, expires, offset, limit });
 
-    internal override List<string> ArtifactText(string run, string call, long expires) =>
+    public override List<string> ArtifactText(string run, string call, long expires) =>
         db.Query<string>(
             """
             SELECT body FROM tool_artifacts WHERE run=@run AND id=@call AND expires>@expires
             """,
             new { run, call, expires });
 
-    internal override object? ReadStoreToolArtifact() =>
+    public override object? ReadStoreToolArtifact() =>
         db.Scalar("SELECT coalesce(sum(size),0) FROM tool_artifacts");
 
-    internal override object? ReadStoreToolArtifactCoalesce(string root) =>
+    public override object? ReadStoreToolArtifactCoalesce(string root) =>
         db.Scalar(
             "SELECT coalesce(sum(size),0) FROM tool_artifacts WHERE root=@root",
             new { root });
 
-    internal override List<ToolArtifactsRow> ToolArtifacts(string run, long expires) =>
+    public override List<ToolArtifactsRow> ToolArtifacts(string run, long expires) =>
         db.Query<ToolArtifactsRow>(
             """
             SELECT id,size,expires FROM tool_artifacts WHERE run=@run AND expires>@expires
@@ -39,10 +39,10 @@ internal sealed class SqliteToolArtifactsMap(SqliteWriteContext db) : ToolArtifa
             """,
             new { run, expires });
 
-    internal override int DeleteStoreToolArtifact(long now) =>
+    public override int DeleteStoreToolArtifact(long now) =>
         db.Execute("DELETE FROM tool_artifacts WHERE expires<=@now", new { now });
 
-    internal override int InsertStoreToolArtifact(
+    public override int InsertStoreToolArtifact(
         string call,
         string run,
         string root,

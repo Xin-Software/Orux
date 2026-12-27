@@ -9,7 +9,8 @@ public sealed record ContextSections(
     int? PreferredPercent = null,
     SectionShares? Shares = null)
 {
-    internal bool Valid()
+    /// <summary>Checks that every section limit is within bounds.</summary>
+    public bool Valid()
     {
         if (PreferredTokens is <= 0 || PreferredPercent is < 1 or > 100)
             return false;
@@ -17,7 +18,8 @@ public sealed record ContextSections(
             && (Shares == null || Shares.Valid());
     }
 
-    internal ContextSections Resolve(ContextSections? profile, int? window)
+    /// <summary>Resolves the supplied references.</summary>
+    public ContextSections Resolve(ContextSections? profile, int? window)
     {
         ContextSections size = PreferredTokens == null && PreferredPercent == null
             ? profile ?? this : this;

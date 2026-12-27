@@ -3,10 +3,20 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed class BeliefRevision(
-    LedgerSession writer,
-    Catalog Catalog)
+/// <summary>Provides belief revision operations.</summary>
+public sealed class BeliefRevision
 {
+    private readonly LedgerSession writer;
+    private readonly Catalog Catalog;
+
+    internal BeliefRevision(
+        LedgerSession writer,
+        Catalog Catalog)
+    {
+        this.writer = writer;
+        this.Catalog = Catalog;
+    }
+
     internal const string LearningPrefix = " consolidate ";
 
     internal static bool IsLearning(string id) =>
@@ -26,7 +36,8 @@ internal sealed class BeliefRevision(
         return ids;
     }
 
-    internal object Consolidate(string topic, JsonElement data)
+    /// <summary>Consolidates remembered evidence.</summary>
+    public object Consolidate(string topic, JsonElement data)
     {
         Catalog.Secrets.Reject(topic);
         string[] ids = EvidenceIds(data, "events");

@@ -7,7 +7,7 @@ using static Orux.Application.Ledger.MemoryRecallIndex;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class EffortHistory
+public sealed partial class EffortHistory
 {
     // A comparison is an explicit investigation. It can cross retirement boundaries,
     // but only retained operator episodes and personal discoveries are eligible.

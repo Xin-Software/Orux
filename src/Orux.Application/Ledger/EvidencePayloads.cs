@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerExecutionRecords
+public sealed partial class LedgerExecutionRecords
 {
     private const int SharedEvidenceBytes = 1024;
 

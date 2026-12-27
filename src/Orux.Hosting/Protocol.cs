@@ -590,7 +590,7 @@ internal sealed class RpcSession(
         {
             message = Error(id, error.Code, error.Message);
         }
-        catch (Microsoft.Data.Sqlite.SqliteException error) when (error.SqliteErrorCode == 13)
+        catch (Exception error) when (SqliteServices.IsFull(error))
         {
             message = Error(id, -32000, "storage_full");
         }

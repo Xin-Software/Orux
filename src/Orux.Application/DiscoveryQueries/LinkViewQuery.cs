@@ -4,7 +4,8 @@ using static Orux.Application.Ledger.MemoryRecallIndex;
 
 namespace Orux.Application.DiscoveryQueries;
 
-internal sealed record LinkViewQuery(BrainReceipt Item)
+/// <summary>Requests link view data.</summary>
+public sealed record LinkViewQuery(BrainReceipt Item)
     : IQuery<object?>;
 
 internal sealed class LinkViewHandler(

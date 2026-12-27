@@ -1,6 +1,8 @@
 namespace Orux.Core.Storage;
 
-internal abstract class MemoryChallengesMap
+/// <summary>Defines storage operations for memory challenges.</summary>
+public abstract class MemoryChallengesMap
 {
-    internal abstract int InsertIndexAssociations(string target, string source);
+    /// <summary>Inserts memory challenges data for index associations.</summary>
+    public abstract int InsertIndexAssociations(string target, string source);
 }

@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerToolOperations
+public sealed partial class LedgerToolOperations
 {
 
     // Part of Next's write transaction. No partial checkout survives a conflict.

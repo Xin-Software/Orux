@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteDocumentEdgesMap(SqliteWriteContext db) : DocumentEdgesMap
 {
 
-    internal override List<string> DocumentNeighbours(string seedId, long revision) =>
+    public override List<string> DocumentNeighbours(string seedId, long revision) =>
         db.Query<string>(
             """
             SELECT d.id FROM document_edges e JOIN documents d
@@ -17,7 +17,7 @@ internal sealed class SqliteDocumentEdgesMap(SqliteWriteContext db) : DocumentEd
             """,
             new { seedId, revision });
 
-    internal override List<ScopeLinksRow> ScopeLinks(string docId, long revision) =>
+    public override List<ScopeLinksRow> ScopeLinks(string docId, long revision) =>
         db.Query<ScopeLinksRow>(
             """
             SELECT e.kind,e.dst FROM document_edges e JOIN documents d ON d.id=e.dst

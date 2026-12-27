@@ -4,20 +4,33 @@ using System.Text.Json.Serialization;
 namespace Orux.Core;
 
 // Reserve these bindings even when their module or environment is disabled.
-internal static class BuiltInTools
+/// <summary>Provides built in tools operations.</summary>
+public static class BuiltInTools
 {
-    internal const string Shell = "shell";
-    internal const string ServiceName = "service_name";
-    internal const string ReadArtifact = "read_artifact";
-    internal const string StoreArtifact = "store_artifact";
-    internal const string ListFiles = "list_files";
-    internal const string ReadFile = "read_file";
-    internal const string WriteFile = "write_file";
-    internal const string WorkspaceList = "workspace_list";
-    internal const string WorkspaceRead = "workspace_read";
-    internal const string WorkspaceSearch = "workspace_search";
-    internal const string WorkspaceCreate = "workspace_create";
-    internal const string WorkspacePatch = "workspace_patch";
+    /// <summary>Identifies shell.</summary>
+    public const string Shell = "shell";
+    /// <summary>Identifies service name.</summary>
+    public const string ServiceName = "service_name";
+    /// <summary>Identifies read artifact.</summary>
+    public const string ReadArtifact = "read_artifact";
+    /// <summary>Identifies store artifact.</summary>
+    public const string StoreArtifact = "store_artifact";
+    /// <summary>Identifies list files.</summary>
+    public const string ListFiles = "list_files";
+    /// <summary>Identifies read file.</summary>
+    public const string ReadFile = "read_file";
+    /// <summary>Identifies write file.</summary>
+    public const string WriteFile = "write_file";
+    /// <summary>Identifies workspace list.</summary>
+    public const string WorkspaceList = "workspace_list";
+    /// <summary>Identifies workspace read.</summary>
+    public const string WorkspaceRead = "workspace_read";
+    /// <summary>Identifies workspace search.</summary>
+    public const string WorkspaceSearch = "workspace_search";
+    /// <summary>Identifies workspace create.</summary>
+    public const string WorkspaceCreate = "workspace_create";
+    /// <summary>Identifies workspace patch.</summary>
+    public const string WorkspacePatch = "workspace_patch";
 
     private static readonly HashSet<string> Bindings =
     [
@@ -25,7 +38,8 @@ internal static class BuiltInTools
         WorkspaceList, WorkspaceRead, WorkspaceSearch, WorkspaceCreate, WorkspacePatch,
     ];
 
-    internal static bool Reserved(string name) => Bindings.Contains(name);
+    /// <summary>Checks for a reserved name.</summary>
+    public static bool Reserved(string name) => Bindings.Contains(name);
 }
 
 /// <summary>Describes a registered tool and its execution contract.</summary>

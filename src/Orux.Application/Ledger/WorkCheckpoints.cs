@@ -2,9 +2,10 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerConversation
+public sealed partial class LedgerConversation
 {
-    internal object DraftCheckpoint(BrainReceipt item, string body, long expected)
+    /// <summary>Builds a draft checkpoint.</summary>
+    public object DraftCheckpoint(BrainReceipt item, string body, long expected)
     {
         if (!BrainInbox.IsOperatorEvent(item.EventId))
             throw new ApiError(403, "operator_required");

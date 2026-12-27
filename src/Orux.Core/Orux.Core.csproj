@@ -1,14 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <InternalsVisibleTo Include="Orux.Application" />
-    <!-- Ledger commands apply pinned catalog policies, protected-value redaction and cancellation. -->
-    <InternalsVisibleTo Include="Orux.Persistence.Sqlite" />
-    <!-- The native adapter maintains the pinned definition index and owns execution leases. -->
-    <!-- Workspace tools share the internal symlink and filesystem traversal checks. -->
-    <InternalsVisibleTo Include="Orux.AI" />
-    <InternalsVisibleTo Include="Orux.Tools" />
-    <!-- Bootstrap binds instance grants and seals the deployment policy before admission. -->
-    <InternalsVisibleTo Include="Orux.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <InternalsVisibleTo Include="Orux.Tests" />
   </ItemGroup>
 </Project>

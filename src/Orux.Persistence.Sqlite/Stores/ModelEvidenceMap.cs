@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteModelEvidenceMap(SqliteWriteContext db) : ModelEvidenceMap
 {
 
-    internal override List<ModelEvidenceRow> ModelEvidence(
+    public override List<ModelEvidenceRow> ModelEvidence(
         string attempt,
         string direction) =>
         db.Query<ModelEvidenceRow>(
@@ -13,7 +13,7 @@ internal sealed class SqliteModelEvidenceMap(SqliteWriteContext db) : ModelEvide
             """,
             new { attempt, direction });
 
-    internal override int InsertCaptureModelEvidence(
+    public override int InsertCaptureModelEvidence(
         string attempt,
         string direction,
         string availability,
@@ -25,7 +25,7 @@ internal sealed class SqliteModelEvidenceMap(SqliteWriteContext db) : ModelEvide
             """,
             new { attempt, direction, availability, body });
 
-    internal override int UpdateExpireEvidence(string run) =>
+    public override int UpdateExpireEvidence(string run) =>
         db.Execute(
             """
             UPDATE model_evidence SET availability='expired',parts=NULL WHERE attempt IN

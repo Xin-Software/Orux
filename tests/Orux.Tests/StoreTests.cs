@@ -77,7 +77,7 @@ public sealed class StoreTests : IDisposable
         expected.Add(nameof(RetiredContextsMap));
 
         const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance
-            | System.Reflection.BindingFlags.NonPublic;
+            | System.Reflection.BindingFlags.Public;
         string[] mappings = typeof(SqliteWriteContext).GetProperties(flags)
             .Select(property => property.PropertyType)
             .Where(type => type.Name.EndsWith("Store", StringComparison.Ordinal))

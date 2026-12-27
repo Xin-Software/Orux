@@ -2,7 +2,7 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerToolOperations
+public sealed partial class LedgerToolOperations
 {
     /// <summary>Returns the service name and records the call for the run.</summary>
     public string ServiceName(string run) => writer.Commands.Send<ServiceNameCommand, string>(

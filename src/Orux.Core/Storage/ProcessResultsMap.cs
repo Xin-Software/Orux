@@ -1,8 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class ProcessResultsMap
+/// <summary>Defines storage operations for process results.</summary>
+public abstract class ProcessResultsMap
 {
-    internal abstract int InsertSettleProcess(
+    /// <summary>Inserts process results data for settle process.</summary>
+    public abstract int InsertSettleProcess(
         string call,
         string environment,
         string? workspace,

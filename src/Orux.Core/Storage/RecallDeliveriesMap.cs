@@ -1,8 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class RecallDeliveriesMap
+/// <summary>Defines storage operations for recall deliveries.</summary>
+public abstract class RecallDeliveriesMap
 {
-    internal abstract int InsertTraceRecall(
+    /// <summary>Inserts recall deliveries data for trace recall.</summary>
+    public abstract int InsertTraceRecall(
         string attempt,
         string root,
         string digest,

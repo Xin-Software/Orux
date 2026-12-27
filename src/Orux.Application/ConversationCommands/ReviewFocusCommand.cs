@@ -2,7 +2,8 @@ using static Orux.Application.Ledger.ConversationAttention;
 
 namespace Orux.Application.ConversationCommands;
 
-internal sealed record ReviewFocusCommand(Replacement Replacement)
+/// <summary>Requests the review focus operation.</summary>
+public sealed record ReviewFocusCommand(Replacement Replacement)
     : ICommand<List<Focus>>;
 
 internal sealed class ReviewFocusHandler(ConversationAttention ledger)

@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.DocumentCommands;
 
-internal sealed record ApproveReferenceCommand(
+/// <summary>Requests the approve reference operation.</summary>
+public sealed record ApproveReferenceCommand(
     string Id,
     long Revision,
     bool Enabled)

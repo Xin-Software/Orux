@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.BrainCommands;
 
-internal sealed record RestoreBrainCommand(string Target)
+/// <summary>Requests the restore brain operation.</summary>
+public sealed record RestoreBrainCommand(string Target)
     : ICommand<int>;
 
 internal sealed class RestoreBrainHandler(

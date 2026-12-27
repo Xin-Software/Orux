@@ -1,6 +1,7 @@
 namespace Orux.Application.GrantQueries;
 
-internal sealed record GrantCurrentQuery(string? Id)
+/// <summary>Requests grant current data.</summary>
+public sealed record GrantCurrentQuery(string? Id)
     : IQuery<bool>;
 
 internal sealed class GrantCurrentHandler(

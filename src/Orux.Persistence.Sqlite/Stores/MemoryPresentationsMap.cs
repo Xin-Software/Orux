@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteMemoryPresentationsMap(SqliteWriteContext db) : MemoryPresentationsMap
 {
 
-    internal override List<DiscoveryViewRow> DiscoveryView(string run) =>
+    public override List<DiscoveryViewRow> DiscoveryView(string run) =>
         db.Query<DiscoveryViewRow>(
             """
             SELECT id,revision FROM memory_presentations WHERE run=@run
@@ -11,7 +11,7 @@ internal sealed class SqliteMemoryPresentationsMap(SqliteWriteContext db) : Memo
             """,
             new { run });
 
-    internal override List<PresentRow> Present(string run) =>
+    public override List<PresentRow> Present(string run) =>
         db.Query<PresentRow>(
             """
             SELECT count(*) AS Count, coalesce(sum(bytes),0) AS Bytes FROM
@@ -19,7 +19,7 @@ internal sealed class SqliteMemoryPresentationsMap(SqliteWriteContext db) : Memo
             """,
             new { run });
 
-    internal override List<ProcedureEffortRow> ProcedureEffort(
+    public override List<ProcedureEffortRow> ProcedureEffort(
         string run,
         string procedureMemory,
         string profile) =>
@@ -42,7 +42,7 @@ internal sealed class SqliteMemoryPresentationsMap(SqliteWriteContext db) : Memo
             """,
             new { run, procedureMemory, profile });
 
-    internal override int InsertPresent(string run, string matchId, long revision, int bytes) =>
+    public override int InsertPresent(string run, string matchId, long revision, int bytes) =>
         db.Execute(
             """
             INSERT INTO memory_presentations(run, id, revision, bytes) VALUES(@run,@matchId,

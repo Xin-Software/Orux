@@ -1,7 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class DocumentExactMap
+/// <summary>Defines storage operations for document exact.</summary>
+public abstract class DocumentExactMap
 {
-    internal abstract int DeleteReviseDocument(string? editId);
-    internal abstract int InsertIndexDocument(string id, string? value);
+    /// <summary>Deletes document exact data for revise document.</summary>
+    public abstract int DeleteReviseDocument(string? editId);
+    /// <summary>Inserts document exact data for index document.</summary>
+    public abstract int InsertIndexDocument(string id, string? value);
 }

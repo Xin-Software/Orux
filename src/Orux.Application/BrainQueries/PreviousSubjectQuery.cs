@@ -1,6 +1,7 @@
 namespace Orux.Application.BrainQueries;
 
-internal sealed record PreviousSubjectQuery(string Thread)
+/// <summary>Requests previous subject data.</summary>
+public sealed record PreviousSubjectQuery(string Thread)
     : IQuery<string?>;
 
 internal sealed class PreviousSubjectHandler(

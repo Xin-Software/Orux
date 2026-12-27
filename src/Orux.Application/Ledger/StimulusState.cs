@@ -1,6 +1,6 @@
 namespace Orux.Application.Ledger;
 
-internal sealed partial class ConversationAttention
+public sealed partial class ConversationAttention
 {
     // Only the scheduler owns a hold. A model may legitimately use any reason as a checkpoint.
 

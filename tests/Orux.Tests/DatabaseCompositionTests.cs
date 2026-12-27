@@ -68,7 +68,7 @@ public sealed class DatabaseCompositionTests
     {
         var services = new ServiceCollection();
         services.AddSingleton(database);
-        RecordServices.RegisterPersistence(services);
+        services.AddOruxApplication();
         return services.BuildServiceProvider();
     }
 }

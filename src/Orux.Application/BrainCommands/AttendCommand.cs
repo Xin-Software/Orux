@@ -3,7 +3,8 @@ using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.BrainCommands;
 
-internal sealed record AttendCommand(
+/// <summary>Requests the attend operation.</summary>
+public sealed record AttendCommand(
     BrainReceipt Item,
     int Limit,
     bool Retain,

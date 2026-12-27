@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.BrainCommands;
 
-internal sealed record CompactFocusCommand(string Id, long Expected)
+/// <summary>Requests the compact focus operation.</summary>
+public sealed record CompactFocusCommand(string Id, long Expected)
     : ICommand<List<Focus>>;
 
 internal sealed class CompactFocusHandler(ConversationAttention ledger)

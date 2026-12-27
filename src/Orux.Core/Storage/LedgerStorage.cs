@@ -1,57 +1,87 @@
 namespace Orux.Core.Storage;
 
-internal abstract class LedgerStorage
+/// <summary>Groups the storage contracts that share one transaction and change tracker.</summary>
+public abstract class LedgerStorage
 {
-    internal abstract BrainTables Brain { get; }
-    internal abstract CheckpointTables Checkpoint { get; }
-    internal abstract ContextTables Context { get; }
-    internal abstract ConversationTables Conversation { get; }
-    internal abstract DiscoveryTables Discovery { get; }
-    internal abstract DispatchTables Dispatch { get; }
-    internal abstract DocumentTables Document { get; }
-    internal abstract ExecutionTables Execution { get; }
-    internal abstract GrantTables Grant { get; }
-    internal abstract MemoryTables Memory { get; }
-    internal abstract PromiseTables Promise { get; }
-    internal abstract RelationshipTables Relationship { get; }
-    internal abstract SessionTables Session { get; }
-    internal abstract TaskTables Task { get; }
-    internal abstract UsageTables Usage { get; }
-    internal abstract WorkflowTables Workflow { get; }
-    internal abstract object Sync { get; }
-    internal abstract void Changed(string run);
-    internal abstract void AfterCommit(Action action);
-    internal abstract void Preview(Action action);
-    internal abstract object? PageCount { get; }
-    internal abstract object? FreePages { get; }
-    internal abstract object? PageSize { get; }
-    internal abstract object? MaxPages { get; }
+    /// <summary>Gets the brain.</summary>
+    public abstract BrainTables Brain { get; }
+    /// <summary>Gets the checkpoint.</summary>
+    public abstract CheckpointTables Checkpoint { get; }
+    /// <summary>Gets the context.</summary>
+    public abstract ContextTables Context { get; }
+    /// <summary>Gets the conversation.</summary>
+    public abstract ConversationTables Conversation { get; }
+    /// <summary>Gets the discovery.</summary>
+    public abstract DiscoveryTables Discovery { get; }
+    /// <summary>Gets the dispatch.</summary>
+    public abstract DispatchTables Dispatch { get; }
+    /// <summary>Gets the document.</summary>
+    public abstract DocumentTables Document { get; }
+    /// <summary>Gets the execution.</summary>
+    public abstract ExecutionTables Execution { get; }
+    /// <summary>Gets the grant.</summary>
+    public abstract GrantTables Grant { get; }
+    /// <summary>Gets the memory.</summary>
+    public abstract MemoryTables Memory { get; }
+    /// <summary>Gets the promise.</summary>
+    public abstract PromiseTables Promise { get; }
+    /// <summary>Gets the relationship.</summary>
+    public abstract RelationshipTables Relationship { get; }
+    /// <summary>Gets the session.</summary>
+    public abstract SessionTables Session { get; }
+    /// <summary>Gets the task.</summary>
+    public abstract TaskTables Task { get; }
+    /// <summary>Gets the usage.</summary>
+    public abstract UsageTables Usage { get; }
+    /// <summary>Gets the workflow.</summary>
+    public abstract WorkflowTables Workflow { get; }
+    /// <summary>Gets the sync.</summary>
+    public abstract object Sync { get; }
+    /// <summary>Returns changed for ledger storage.</summary>
+    public abstract void Changed(string run);
+    /// <summary>Returns after commit for ledger storage.</summary>
+    public abstract void AfterCommit(Action action);
+    /// <summary>Returns preview for ledger storage.</summary>
+    public abstract void Preview(Action action);
+    /// <summary>Gets the page count.</summary>
+    public abstract object? PageCount { get; }
+    /// <summary>Gets the free pages.</summary>
+    public abstract object? FreePages { get; }
+    /// <summary>Gets the page size.</summary>
+    public abstract object? PageSize { get; }
+    /// <summary>Gets the max pages.</summary>
+    public abstract object? MaxPages { get; }
 
     // Only direct parents project child status/result. Descendant interactions and inclusive
     // usage are separate projections and explicitly invalidate their ancestor subscribers.
-    internal void ChildProjectionChanged(string run)
+    /// <summary>Returns child projection changed for ledger storage.</summary>
+    public void ChildProjectionChanged(string run)
     {
         Changed(run);
         foreach (string parent in Execution.Invocations.ChildProjectionChanged(run))
             Changed(parent);
     }
-    internal void DescendantProjectionChanged(string run)
+    /// <summary>Returns descendant projection changed for ledger storage.</summary>
+    public void DescendantProjectionChanged(string run)
     {
         Changed(run);
         foreach (string ancestor in Execution.Invocations.DescendantProjectionChanged(run))
             Changed(ancestor);
     }
     // A session page can already be watching a later queued run.
-    internal void SessionQueueChanged(string run)
+    /// <summary>Returns session queue changed for ledger storage.</summary>
+    public void SessionQueueChanged(string run)
     {
         foreach (string waiting in Execution.Runs.SessionQueueChanged(run))
             Changed(waiting);
     }
 
-    internal string BudgetRoot(string run) =>
+    /// <summary>Returns budget root for ledger storage.</summary>
+    public string BudgetRoot(string run) =>
         Execution.Invocations.ReadBudgetRoot(run) as string ?? run;
 
-    internal void SharedCallBudgetChanged(string run)
+    /// <summary>Returns shared call budget changed for ledger storage.</summary>
+    public void SharedCallBudgetChanged(string run)
     {
         // execution/metrics exposes root-budget remaining calls even on sibling executions.
         string root = BudgetRoot(run);

@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class DocumentLibrary
+public sealed partial class DocumentLibrary
 {
     internal StoredDocument ReadDocument(string owner, string id, long? revision = null) =>
         writer.Queries.Get<ReadDocumentQuery, StoredDocument>(

@@ -1,6 +1,8 @@
 namespace Orux.Core.Storage;
 
-internal abstract class BudgetWaitsMap
+/// <summary>Defines storage operations for budget waits.</summary>
+public abstract class BudgetWaitsMap
 {
-    internal abstract int InsertAwaitAllowance(string run, string eventArg, long reset);
+    /// <summary>Inserts budget waits data for await allowance.</summary>
+    public abstract int InsertAwaitAllowance(string run, string eventArg, long reset);
 }

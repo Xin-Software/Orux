@@ -1,8 +1,12 @@
 namespace Orux.Core.Storage;
 
-internal abstract class CallbacksMap
+/// <summary>Defines storage operations for callbacks.</summary>
+public abstract class CallbacksMap
 {
-    internal abstract object? CountRun(string run);
-    internal abstract object? ReadWakeExternal(string id);
-    internal abstract int InsertWakeExternal(string eventArg, string run, string digest);
+    /// <summary>Counts run.</summary>
+    public abstract object? CountRun(string run);
+    /// <summary>Reads callbacks data for wake external.</summary>
+    public abstract object? ReadWakeExternal(string id);
+    /// <summary>Inserts callbacks data for wake external.</summary>
+    public abstract int InsertWakeExternal(string eventArg, string run, string digest);
 }

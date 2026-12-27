@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace Orux.Core;
 
-internal sealed record BrainDisposition(
+/// <summary>Carries brain disposition data.</summary>
+public sealed record BrainDisposition(
     string State,
     string? Reply = null,
     string? Reason = null,
@@ -12,7 +13,8 @@ internal sealed record BrainDisposition(
     Obligation[]? Obligations = null,
     string? Evaluation = null)
 {
-    internal static BrainDisposition Read(string value, DateTimeOffset? at = null)
+    /// <summary>Reads the current state.</summary>
+    public static BrainDisposition Read(string value, DateTimeOffset? at = null)
     {
         if (value.Length > 32768 || string.IsNullOrWhiteSpace(value))
             throw new ApiError(422, "invalid_brain_reply");

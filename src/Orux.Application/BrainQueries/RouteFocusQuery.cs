@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.BrainQueries;
 
-internal sealed record RouteFocusQuery(BrainReceipt Item)
+/// <summary>Requests route focus data.</summary>
+public sealed record RouteFocusQuery(BrainReceipt Item)
     : IQuery<(string Id, string Objective)>;
 
 internal sealed class RouteFocusHandler(

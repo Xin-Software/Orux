@@ -2,8 +2,20 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerConversation(LedgerSession writer, Catalog catalog)
+/// <summary>Provides ledger conversation operations.</summary>
+public sealed partial class LedgerConversation
 {
+    private readonly LedgerSession writer;
+    private readonly Catalog catalog;
+
+    internal LedgerConversation(
+        LedgerSession writer,
+        Catalog catalog)
+    {
+        this.writer = writer;
+        this.catalog = catalog;
+    }
+
     // Only an explicit route partitions dialogue. The current subject can change mid-turn.
     internal string? Route(string eventId) =>
         writer.Conversation.FocusPins.ReadRoute(eventId) as string;

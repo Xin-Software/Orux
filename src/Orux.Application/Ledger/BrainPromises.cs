@@ -1,6 +1,6 @@
 namespace Orux.Application.Ledger;
 
-internal sealed partial class BrainInbox
+public sealed partial class BrainInbox
 {
     internal const string ReviewPrefix = SubjectKeys.ReviewPrefix;
 

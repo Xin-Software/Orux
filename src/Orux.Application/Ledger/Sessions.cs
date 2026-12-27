@@ -4,7 +4,7 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerSessions
+public sealed partial class LedgerSessions
 {
     /// <summary>Creates a session with optional workspace and environment grants.</summary>
     public RunSession CreateSession(

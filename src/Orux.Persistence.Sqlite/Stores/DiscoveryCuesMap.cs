@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteDiscoveryCuesMap(SqliteWriteContext db) : DiscoveryCuesMap
 {
 
-    internal override List<PriorOpportunitiesRow> PriorOpportunities(string id) =>
+    public override List<PriorOpportunitiesRow> PriorOpportunities(string id) =>
         db.Query<PriorOpportunitiesRow>(
             """
             SELECT c.origin,c.reason, substr(b.reply,1,160) AS Reply,e.focus
@@ -12,7 +12,7 @@ internal sealed class SqliteDiscoveryCuesMap(SqliteWriteContext db) : DiscoveryC
             """,
             new { id });
 
-    internal override int InsertAttachOpportunities(string item, string run) =>
+    public override int InsertAttachOpportunities(string item, string run) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO discovery_cues(item,origin,reason)

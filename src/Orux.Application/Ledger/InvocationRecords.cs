@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerExecutionRecords
+public sealed partial class LedgerExecutionRecords
 {
     /// <summary>Pages through recorded model calls for the run.</summary>
     public RecordPage<ModelInvocationRecord> ModelInvocations(

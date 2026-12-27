@@ -1,7 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class ProviderSnapshotsMap
+/// <summary>Defines storage operations for provider snapshots.</summary>
+public abstract class ProviderSnapshotsMap
 {
-    internal abstract long? HasRun(string run);
-    internal abstract int InsertSaveProviderSnapshot(string run);
+    /// <summary>Checks for matching run records in provider snapshots.</summary>
+    public abstract long? HasRun(string run);
+    /// <summary>Inserts provider snapshots data for save provider snapshot.</summary>
+    public abstract int InsertSaveProviderSnapshot(string run);
 }

@@ -71,6 +71,8 @@ def project_checks(path, source):
         line = next((i for i, text in enumerate(source.splitlines(), 1)
                      if f"<{tag}" in text and (not name or name in text)), 1)
         location = f"{path}:{line}:1: error"
+        if tag == "InternalsVisibleTo" and name != "Orux.Tests" and path.parts[0] == "src":
+            yield f"{location} ARCH001: Share production contracts through public APIs."
         if tag in {"NoWarn", "WarningsNotAsErrors", "RunAnalyzers", "RunAnalyzersDuringBuild",
                    "EnableNETAnalyzers", "TreatWarningsAsErrors", "EnforceCodeStyleInBuild",
                    "GenerateDocumentationFile", "OruxLint", "CodeAnalysisRuleSet", "PackageVersion",

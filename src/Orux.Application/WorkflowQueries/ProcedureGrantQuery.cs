@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.WorkflowQueries;
 
-internal sealed record ProcedureGrantQuery(
+/// <summary>Requests procedure grant data.</summary>
+public sealed record ProcedureGrantQuery(
     string Run,
     string Id,
     bool Create)

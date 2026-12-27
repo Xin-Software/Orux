@@ -4,12 +4,13 @@ using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class EffortHistory
+public sealed partial class EffortHistory
 {
     // Membership applies to the whole stimulus, including work before the first estimate.
     // Only one objective owns its cost. A conversation and a subject may span many tasks.
 
-    internal object BrainTask(BrainReceipt item, JsonObject request)
+    /// <summary>Returns the current brain task.</summary>
+    public object BrainTask(BrainReceipt item, JsonObject request)
     {
         if (!IsOperatorEvent(item.EventId))
             throw new ApiError(403, "operator_required");

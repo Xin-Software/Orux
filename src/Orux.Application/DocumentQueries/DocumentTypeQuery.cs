@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.DocumentQueries;
 
-internal sealed record DocumentTypeQuery(
+/// <summary>Requests document type data.</summary>
+public sealed record DocumentTypeQuery(
     string Owner,
     string Name,
     long Version)

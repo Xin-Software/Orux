@@ -4,7 +4,7 @@ using static Orux.Application.Ledger.DiscoveryCycle;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class EffortHistory
+public sealed partial class EffortHistory
 {
     // Follow only the selected event's execution trees. A retry, review or investigation
     // may still be running. The post-failure count is a subset, not an additional charge.

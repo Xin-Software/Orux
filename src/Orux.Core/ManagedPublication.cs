@@ -1,13 +1,15 @@
 namespace Orux.Core;
 
-internal sealed record ManagedPublication(
+/// <summary>Carries managed publication data.</summary>
+public sealed record ManagedPublication(
     string Author,
     string Rationale,
     string Evidence,
     string? BrainRun,
     bool Create = false)
 {
-    internal static bool Pure(WorkflowDesign? graph) =>
+    /// <summary>Checks whether evaluation has side effects.</summary>
+    public static bool Pure(WorkflowDesign? graph) =>
         graph is { Callable.Grants.Length: 0 }
         && graph.Data?.Variables.Any(variable => variable.Scope != "run") != true
         && graph.Rows.All(Transformation);
@@ -24,10 +26,13 @@ internal sealed record ManagedPublication(
         && Transformations.Contains(row.Kind);
 }
 
-internal interface IManagedPublications
+/// <summary>Defines the contract for managed publications.</summary>
+public interface IManagedPublications
 {
+    /// <summary>Discards unpublished changes.</summary>
     void DiscardUnpublished();
 
+    /// <summary>Publishes the workflow draft.</summary>
     WorkflowDraft Publish(
         DefinitionFile file,
         WorkflowDraft draft,

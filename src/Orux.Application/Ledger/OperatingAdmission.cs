@@ -42,7 +42,7 @@ internal sealed partial class LedgerAccounting
     };
 }
 
-internal sealed partial class BudgetPolicy
+public sealed partial class BudgetPolicy
 {
     internal const string HeldReason = "operating_allowance_exhausted";
 

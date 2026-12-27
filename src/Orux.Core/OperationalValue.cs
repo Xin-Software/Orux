@@ -4,16 +4,21 @@ using System.Text.Json.Serialization;
 namespace Orux.Core;
 
 // Runtime-only cases. Schema export continues to describe the module's TInput/TResult.
-internal sealed record Successful<T>(T Value);
-internal sealed record FailureEvidence(string RunId, string VisitId);
-internal sealed record OperationalFailure(
+/// <summary>Carries successful data.</summary>
+public sealed record Successful<T>(T Value);
+/// <summary>Carries failure evidence data.</summary>
+public sealed record FailureEvidence(string RunId, string VisitId);
+/// <summary>Carries operational failure data.</summary>
+public sealed record OperationalFailure(
     string Code,
     string Message,
     FailureEvidence? Evidence = null);
-internal sealed record OperationalCancelled(string SourceId, FailureEvidence Evidence);
+/// <summary>Carries operational cancelled data.</summary>
+public sealed record OperationalCancelled(string SourceId, FailureEvidence Evidence);
 
+/// <summary>Returns the operational value.</summary>
 [JsonConverter(typeof(OperationalValueConverter))]
-internal union OperationalValue<T>(Successful<T>, OperationalFailure, OperationalCancelled);
+public union OperationalValue<T>(Successful<T>, OperationalFailure, OperationalCancelled);
 
 // Native union JSON is not a durable discriminator: an application object can have the
 // same shape as an operational case. Never infer the case from ordinary JSON properties.
@@ -153,20 +158,25 @@ internal static class FunctionalBinding
             };
 }
 
-internal sealed record OperationalInput(
+/// <summary>Carries operational input data.</summary>
+public sealed record OperationalInput(
     string Id,
     bool Required,
     OperationalValue<JsonElement>? Value);
-internal sealed record UnsuccessfulInput(string Id, OperationalValue<JsonElement> Value);
-internal sealed record BoundInputs(
+/// <summary>Carries unsuccessful input data.</summary>
+public sealed record UnsuccessfulInput(string Id, OperationalValue<JsonElement> Value);
+/// <summary>Carries bound inputs data.</summary>
+public sealed record BoundInputs(
     OperationalValue<IReadOnlyDictionary<string, JsonElement>> Value,
     UnsuccessfulInput[] Contributions);
 
-internal static class FunctionalInputs
+/// <summary>Provides functional inputs operations.</summary>
+public static class FunctionalInputs
 {
     // Stable identities, not arrival order, select among equivalent operational cases.
     // The complete unsuccessful set is retained for evidence by the execution adapter.
-    internal static BoundInputs Resolve(IEnumerable<OperationalInput> inputs)
+    /// <summary>Resolves the supplied references.</summary>
+    public static BoundInputs Resolve(IEnumerable<OperationalInput> inputs)
     {
         OperationalInput[] ordered = inputs.OrderBy(
             input => input.Id,

@@ -4,7 +4,8 @@ using Orux.Core;
 
 namespace Orux.Application.LearningCommands;
 
-internal sealed record CommitLearningCommand(
+/// <summary>Requests the commit learning operation.</summary>
+public sealed record CommitLearningCommand(
     BrainReceipt Item,
     Discovery[] Changes,
     Replacement? Replacement,

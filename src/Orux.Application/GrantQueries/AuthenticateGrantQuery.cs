@@ -3,7 +3,8 @@ using System.Text;
 
 namespace Orux.Application.GrantQueries;
 
-internal sealed record AuthenticateGrantQuery(string Bearer)
+/// <summary>Requests authenticate grant data.</summary>
+public sealed record AuthenticateGrantQuery(string Bearer)
     : IQuery<string?>;
 
 internal sealed class AuthenticateGrantHandler(

@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.WorkflowCommands;
 
-internal sealed record PrepareProcedureCommand(
+/// <summary>Requests the prepare procedure operation.</summary>
+public sealed record PrepareProcedureCommand(
     string Run,
     string Id,
     string Grant,

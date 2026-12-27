@@ -1,19 +1,29 @@
 namespace Orux.Core.Storage;
 
-internal abstract class BrainPermitsMap
+/// <summary>Defines storage operations for brain permits.</summary>
+public abstract class BrainPermitsMap
 {
-    internal sealed class PermitsRow
+    /// <summary>Projects permits data from brain permits.</summary>
+    public sealed class PermitsRow
     {
-        internal string? Environment { get; init; }
-        internal string? Revision { get; init; }
-        internal long? Expires { get; init; }
-        internal string Workflow { get; init; } = null!;
-        internal string Version { get; init; } = null!;
+        /// <summary>Gets the environment.</summary>
+        public string? Environment { get; init; }
+        /// <summary>Gets the revision.</summary>
+        public string? Revision { get; init; }
+        /// <summary>Gets the expires.</summary>
+        public long? Expires { get; init; }
+        /// <summary>Gets the workflow.</summary>
+        public string Workflow { get; init; } = null!;
+        /// <summary>Gets the version.</summary>
+        public string Version { get; init; } = null!;
     }
 
-    internal abstract List<PermitsRow> Permits(string brain, string? version, long offset);
-    internal abstract int DeletePermitTask(string brain, string workflow, string version);
-    internal abstract int InsertPermitTask(
+    /// <summary>Checks the recorded permission.</summary>
+    public abstract List<PermitsRow> Permits(string brain, string? version, long offset);
+    /// <summary>Deletes brain permits data for permit task.</summary>
+    public abstract int DeletePermitTask(string brain, string workflow, string version);
+    /// <summary>Inserts brain permits data for permit task.</summary>
+    public abstract int InsertPermitTask(
         string brain,
         string workflow,
         string version,

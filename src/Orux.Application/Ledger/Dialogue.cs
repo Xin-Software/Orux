@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class ConversationAttention
+public sealed partial class ConversationAttention
 {
     internal void RecordDialogue(BrainReceipt item, string version)
     {

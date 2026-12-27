@@ -3,7 +3,7 @@ using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class ConversationAttention
+public sealed partial class ConversationAttention
 {
     internal const string WorkflowPrefix = " workflow ";
 

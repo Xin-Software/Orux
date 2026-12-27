@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class EventIngressStore
+/// <summary>Provides event ingress store operations.</summary>
+public sealed partial class EventIngressStore
 {
     /// <summary>Records a changed checkpoint for a delegated run.</summary>
     public void ObserveCheckpoint(string run, string? checkpoint) =>

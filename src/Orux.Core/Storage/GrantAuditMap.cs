@@ -1,8 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class GrantAuditMap
+/// <summary>Defines storage operations for grant audit.</summary>
+public abstract class GrantAuditMap
 {
-    internal abstract int InsertAudit(
+    /// <summary>Inserts grant audit data for audit.</summary>
+    public abstract int InsertAudit(
         string created,
         string? caller,
         string operation,

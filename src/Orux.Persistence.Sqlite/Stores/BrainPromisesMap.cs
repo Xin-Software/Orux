@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteBrainPromisesMap(SqliteWriteContext db) : BrainPromisesMap
 {
 
-    internal override List<ActivePredictionsRow> ActivePredictions(
+    public override List<ActivePredictionsRow> ActivePredictions(
         string eventId,
         string conversationId,
         string? subject) =>
@@ -20,7 +20,7 @@ internal sealed class SqliteBrainPromisesMap(SqliteWriteContext db) : BrainPromi
             """,
             new { eventId, conversationId, subject });
 
-    internal override List<CallForecastsRow> CallForecasts(string run, string call) =>
+    public override List<CallForecastsRow> CallForecasts(string run, string call) =>
         db.Query<CallForecastsRow>(
             """
             SELECT p.id,created, json_extract(proposal,'$.prediction') AS Prediction,
@@ -34,13 +34,13 @@ internal sealed class SqliteBrainPromisesMap(SqliteWriteContext db) : BrainPromi
             """,
             new { run, call });
 
-    internal override object? GetEvaluationById(string id) =>
+    public override object? GetEvaluationById(string id) =>
         db.Scalar("SELECT evaluation FROM brain_promises WHERE id=@id", new { id });
 
-    internal override object? GetObservationById(string id) =>
+    public override object? GetObservationById(string id) =>
         db.Scalar("SELECT observation FROM brain_promises WHERE id=@id", new { id });
 
-    internal override List<OutstandingObligationsRow> OutstandingObligations(
+    public override List<OutstandingObligationsRow> OutstandingObligations(
         string? thread,
         int limit) =>
         db.Query<OutstandingObligationsRow>(
@@ -54,7 +54,7 @@ internal sealed class SqliteBrainPromisesMap(SqliteWriteContext db) : BrainPromi
             """,
             new { thread, limit });
 
-    internal override List<PromisesRow> Promises(
+    public override List<PromisesRow> Promises(
         string reviewPrefix,
         string? id,
         long offset,
@@ -78,7 +78,7 @@ internal sealed class SqliteBrainPromisesMap(SqliteWriteContext db) : BrainPromi
             """,
             new { reviewPrefix, id, offset, reconsiderPrefix, limit });
 
-    internal override List<QueueReviewsRow> QueueReviews(string now, string reviewPrefix) =>
+    public override List<QueueReviewsRow> QueueReviews(string now, string reviewPrefix) =>
         db.Query<QueueReviewsRow>(
             """
             SELECT p.id,p.thread, json_extract(p.proposal,'$.objective') AS Objective, CASE
@@ -110,7 +110,7 @@ internal sealed class SqliteBrainPromisesMap(SqliteWriteContext db) : BrainPromi
             """,
             new { now, reviewPrefix });
 
-    internal override long? ReadInsertPromise(string id, string proposal, string eventId) =>
+    public override long? ReadInsertPromise(string id, string proposal, string eventId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_promises p JOIN brain_origins o ON o.run=p.source
@@ -118,7 +118,7 @@ internal sealed class SqliteBrainPromisesMap(SqliteWriteContext db) : BrainPromi
             """,
             new { id, proposal, eventId });
 
-    internal override object? ReadOfferReview(string id) =>
+    public override object? ReadOfferReview(string id) =>
         db.Scalar(
             """
             SELECT o.event FROM brain_promises p JOIN brain_origins o ON p.source=o.run
@@ -126,23 +126,23 @@ internal sealed class SqliteBrainPromisesMap(SqliteWriteContext db) : BrainPromi
             """,
             new { id });
 
-    internal override object? ReadResourcePressure() =>
+    public override object? ReadResourcePressure() =>
         db.Scalar(
             """
             SELECT min(json_extract(proposal,'$.reviewAt')) FROM pending_obligations
             """);
 
-    internal override long ReadResourcePressureCount() =>
+    public override long ReadResourcePressureCount() =>
         db.Scalar<long>("SELECT count(*) FROM pending_obligations");
 
-    internal override object? ReadStimulusKind(string id) =>
+    public override object? ReadStimulusKind(string id) =>
         db.Scalar(
             """
             SELECT json_extract(proposal,'$.prediction') FROM brain_promises WHERE id=@id
             """,
             new { id });
 
-    internal override List<RelatedPredictionsRow> RelatedPredictions(string eventId) =>
+    public override List<RelatedPredictionsRow> RelatedPredictions(string eventId) =>
         db.Query<RelatedPredictionsRow>(
             """
             SELECT id, json_extract(proposal,'$.prediction') AS Prediction,
@@ -156,14 +156,14 @@ internal sealed class SqliteBrainPromisesMap(SqliteWriteContext db) : BrainPromi
             """,
             new { eventId });
 
-    internal override List<string> Responsibilities(string id) =>
+    public override List<string> Responsibilities(string id) =>
         db.Query<string>(
             """
             SELECT id FROM pending_obligations WHERE focus=@id ORDER BY seq LIMIT 16
             """,
             new { id });
 
-    internal override int InsertPromise(
+    public override int InsertPromise(
         string id,
         string thread,
         string? source,
@@ -176,7 +176,7 @@ internal sealed class SqliteBrainPromisesMap(SqliteWriteContext db) : BrainPromi
             """,
             new { id, thread, source, proposal, now });
 
-    internal override int UpdateConfirmDelivery(
+    public override int UpdateConfirmDelivery(
         string eventId,
         string closed,
         string id,
@@ -194,7 +194,7 @@ internal sealed class SqliteBrainPromisesMap(SqliteWriteContext db) : BrainPromi
             """,
             new { eventId, closed, id, conversationId, state });
 
-    internal override int UpdateEvaluatePrediction(string outcome, string evaluated, string id) =>
+    public override int UpdateEvaluatePrediction(string outcome, string evaluated, string id) =>
         db.Execute(
             """
             UPDATE brain_promises SET evaluation=@outcome,evaluated=@evaluated
@@ -204,14 +204,14 @@ internal sealed class SqliteBrainPromisesMap(SqliteWriteContext db) : BrainPromi
             """,
             new { outcome, evaluated, id });
 
-    internal override int UpdateQueueReview(string itemId) =>
+    public override int UpdateQueueReview(string itemId) =>
         db.Execute(
             """
             UPDATE brain_promises SET state='queued' WHERE id=@itemId AND state='open'
             """,
             new { itemId });
 
-    internal override int UpdateQueueReviewObservation(
+    public override int UpdateQueueReviewObservation(
         string observation,
         string now,
         string itemId) =>
@@ -221,7 +221,7 @@ internal sealed class SqliteBrainPromisesMap(SqliteWriteContext db) : BrainPromi
             """,
             new { observation, now, itemId });
 
-    internal override int UpdateReleasePromise(
+    public override int UpdateReleasePromise(
         string now,
         string id,
         string reviewEvent,

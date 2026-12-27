@@ -379,7 +379,7 @@ i++)
         registrations.AddSingleton(embeddings);
         registrations.AddSingleton(library);
         registrations.AddSingleton<DocumentRequests>();
-        RecordServices.RegisterPersistence(registrations);
+        registrations.AddOruxApplication();
         RecordServices.Register(registrations);
         using ServiceProvider provider = registrations.BuildServiceProvider();
         RecordOperations records = provider.GetRequiredService<RecordOperations>();

@@ -21,11 +21,6 @@ internal static class RecordServices
         services.AddSingleton<ProcedureChanges>();
     }
 
-    internal static void RegisterPersistence(IServiceCollection services)
-    {
-        services.AddOruxApplication();
-    }
-
     internal static void AddEmbeddings(
         IServiceCollection services,
         Catalog catalog,

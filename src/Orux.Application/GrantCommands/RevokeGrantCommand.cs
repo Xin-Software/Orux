@@ -1,6 +1,7 @@
 namespace Orux.Application.GrantCommands;
 
-internal sealed record RevokeGrantCommand(string? Caller, string? Target) : ICommand<Grant>;
+/// <summary>Requests the revoke grant operation.</summary>
+public sealed record RevokeGrantCommand(string? Caller, string? Target) : ICommand<Grant>;
 
 internal sealed class RevokeGrantHandler(GrantTables grantTables, GrantAuthority grants)
     : ICommandHandler<RevokeGrantCommand, Grant>

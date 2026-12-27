@@ -1,9 +1,12 @@
 namespace Orux.Core.Storage;
 
-internal abstract class RelationshipChangesMap
+/// <summary>Defines storage operations for relationship changes.</summary>
+public abstract class RelationshipChangesMap
 {
-    internal abstract object? CountItem(string item);
-    internal abstract int InsertChangeLink(
+    /// <summary>Counts item.</summary>
+    public abstract object? CountItem(string item);
+    /// <summary>Inserts relationship changes data for change link.</summary>
+    public abstract int InsertChangeLink(
         string item,
         long newer,
         long older,

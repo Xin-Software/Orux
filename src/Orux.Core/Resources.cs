@@ -5,9 +5,12 @@ using System.Text.RegularExpressions;
 
 namespace Orux.Core;
 
-internal interface IProviderLifecycle
+/// <summary>Defines the contract for provider lifecycle.</summary>
+public interface IProviderLifecycle
 {
+    /// <summary>Refreshes the current state.</summary>
     void Refresh();
+    /// <summary>Opens a publication scope.</summary>
     IDisposable BeginPublication();
 }
 
@@ -111,7 +114,8 @@ public sealed partial class Skills : IResourceProvider
             ? entry
             : throw new ApiError(404, "unknown_skill");
 
-    internal static void CheckPath(string path)
+    /// <summary>Checks path.</summary>
+    public static void CheckPath(string path)
     {
         for (string? current = Path.GetFullPath(path);
             current != null;

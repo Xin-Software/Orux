@@ -4,7 +4,8 @@ using static Orux.Application.Ledger.DiscoveryCycle;
 
 namespace Orux.Application.LearningQueries;
 
-internal sealed record ComparableEffortQuery(
+/// <summary>Requests comparable effort data.</summary>
+public sealed record ComparableEffortQuery(
     BrainReceipt Item,
     string Query,
     bool Search,

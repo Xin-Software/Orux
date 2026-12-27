@@ -177,7 +177,8 @@ public static class WorkflowValues
         Set(context, "working." + activity, new Successful<JsonElement>(value.Clone()));
     }
 
-    internal static OperationalLookup ReadOperational(
+    /// <summary>Reads operational.</summary>
+    public static OperationalLookup ReadOperational(
         ActivityExecutionContext context,
         OperationalFailure? error = null) => new View(
         context,

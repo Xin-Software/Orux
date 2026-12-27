@@ -1,8 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class DialogueSearchMap
+/// <summary>Defines storage operations for dialogue search.</summary>
+public abstract class DialogueSearchMap
 {
-    internal abstract List<DialogueTurnsMap.ExchangeRow> DialogueSeeds(
+    /// <summary>Returns dialogue seeds for dialogue search.</summary>
+    public abstract List<DialogueTurnsMap.ExchangeRow> DialogueSeeds(
         string thread,
         string? route,
         string phrase,

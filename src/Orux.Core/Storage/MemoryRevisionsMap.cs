@@ -1,7 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class MemoryRevisionsMap
+/// <summary>Defines storage operations for memory revisions.</summary>
+public abstract class MemoryRevisionsMap
 {
-    internal abstract int Delete(long id);
-    internal abstract int Insert(long memory, long revision, string text);
+    /// <summary>Returns delete for memory revisions.</summary>
+    public abstract int Delete(long id);
+    /// <summary>Returns insert for memory revisions.</summary>
+    public abstract int Insert(long memory, long revision, string text);
 }

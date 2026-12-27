@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed record Discovery(
+/// <summary>Carries discovery data.</summary>
+public sealed record Discovery(
     string Name,
     int Version,
     JsonElement Payload,
@@ -15,7 +16,8 @@ internal sealed record Discovery(
         Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     string[]? Sources = null);
 
-internal sealed record Replacement(
+/// <summary>Carries replacement data.</summary>
+public sealed record Replacement(
     string ContextId,
     long ExpectedRevision,
     string Level,

@@ -3,10 +3,10 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteSessionsMap(SqliteWriteContext db) : SessionsMap
 {
 
-    internal override long Count() =>
+    public override long Count() =>
         db.Scalar<long>("SELECT count(*) FROM sessions");
 
-    internal override List<SessionRow> Session(string owner, string id) =>
+    public override List<SessionRow> Session(string owner, string id) =>
         db.Query<SessionRow>(
             """
             SELECT s.id,s.workflow,s.revision,s.draft_version AS Version,s.title,
@@ -15,7 +15,7 @@ internal sealed class SqliteSessionsMap(SqliteWriteContext db) : SessionsMap
             """,
             new { owner, id });
 
-    internal override List<SessionRow> List(string owner, bool archived) =>
+    public override List<SessionRow> List(string owner, bool archived) =>
         db.Query<SessionRow>(
             """
             SELECT s.id,s.workflow,s.revision,s.draft_version AS Version,s.title,
@@ -34,7 +34,7 @@ internal sealed class SqliteSessionsMap(SqliteWriteContext db) : SessionsMap
             """,
             new { owner, archived });
 
-    internal override void Insert(NewSession session) =>
+    public override void Insert(NewSession session) =>
         db.Execute(
             """
             INSERT INTO sessions(id,owner,workflow,draft_version,workspace,workspace_revision,
@@ -44,21 +44,21 @@ internal sealed class SqliteSessionsMap(SqliteWriteContext db) : SessionsMap
             """,
             session);
 
-    internal override int UpdatePublishContext(string session) =>
+    public override int UpdatePublishContext(string session) =>
         db.Execute("UPDATE sessions SET revision=revision+1 WHERE id=@session", new { session });
 
-    internal override void SetLabel(string id, string? title, bool archived) =>
+    public override void SetLabel(string id, string? title, bool archived) =>
         db.Execute(
             "UPDATE sessions SET title=@title,archived=@archived WHERE id=@id",
             new { id, title, archived });
 
-    internal override void PinEnvironment(string id, string environment, string revision) =>
+    public override void PinEnvironment(string id, string environment, string revision) =>
         Pin(
             "UPDATE sessions SET environment=@environment,environment_revision=@revision " +
             "WHERE id=@id AND environment IS NULL",
             new { id, environment, revision });
 
-    internal override void MarkBrainSession(string id) =>
+    public override void MarkBrainSession(string id) =>
         Pin("UPDATE sessions SET is_brain=1 WHERE id=@id AND is_brain=0", new { id });
 
     private void Pin(string sql, object parameters)
@@ -67,30 +67,30 @@ internal sealed class SqliteSessionsMap(SqliteWriteContext db) : SessionsMap
             throw new InvalidDataException("Cannot pin a missing or previously pinned session.");
     }
 
-    internal override long? HasSession(string id) =>
+    public override long? HasSession(string id) =>
         db.Scalar<long?>("SELECT 1 FROM sessions WHERE id=@id AND is_brain=1", new { id });
 
-    internal override long? ReadProtectedWorkflow(string id) =>
+    public override long? ReadProtectedWorkflow(string id) =>
         db.Scalar<long?>(
             "SELECT 1 FROM sessions WHERE workflow=@id AND is_brain=1 LIMIT 1",
             new { id });
 
-    internal override string? GetEnvironmentBySession(string id) =>
+    public override string? GetEnvironmentBySession(string id) =>
         db.Scalar<string>("SELECT environment FROM sessions WHERE id=@id", new { id });
 
-    internal override string? GetRevisionBySession(string id) =>
+    public override string? GetRevisionBySession(string id) =>
         db.Scalar<string>("SELECT environment_revision FROM sessions WHERE id=@id", new { id });
 
-    internal override string? ReadObjectiveProgress(string run) =>
+    public override string? ReadObjectiveProgress(string run) =>
         db.Scalar<string>(
             "SELECT substr(environment,2) FROM sessions s " +
             "JOIN runs r ON s.id=r.session WHERE r.id=@run",
             new { run });
 
-    internal override string? ReadSessionProfile(string id) =>
+    public override string? ReadSessionProfile(string id) =>
         db.Scalar<string>("SELECT substr(environment,2) FROM sessions WHERE id=@id", new { id });
 
-    internal override List<string> Request(string session) =>
+    public override List<string> Request(string session) =>
         db.Query<string>(
             """
             SELECT 'session/'||@session UNION ALL SELECT 'workspace/'||workspace FROM

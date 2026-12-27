@@ -1,6 +1,7 @@
 namespace Orux.Core;
 
-internal sealed class WorkflowConnections(
+/// <summary>Provides workflow connections operations.</summary>
+public sealed class WorkflowConnections(
     WorkflowDesign graph,
     Catalog catalog,
     Dictionary<string, WorkflowRow> rows,
@@ -16,7 +17,8 @@ internal sealed class WorkflowConnections(
     // alternatives as exclusive, retaining the wider write-conflict check.
     private readonly Dictionary<string, List<HashSet<string>>> activations = [];
 
-    internal static IEnumerable<string> Validate(
+    /// <summary>Checks the supplied configuration.</summary>
+    public static IEnumerable<string> Validate(
         WorkflowDesign graph,
         Catalog catalog,
         Action<WorkflowRow, HashSet<string>>? inspect = null,

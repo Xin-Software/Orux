@@ -212,7 +212,7 @@ internal sealed partial class LedgerAccounting(
     }
 }
 
-internal sealed partial class LedgerExecutionRecords
+public sealed partial class LedgerExecutionRecords
 {
     /// <summary>Returns available request or response evidence for a model attempt.</summary>
     public ModelValueEvidence ModelEvidence(

@@ -5,7 +5,7 @@ using static Orux.Application.Ledger.MemoryRecallIndex;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class DiscoveryCycle
+public sealed partial class DiscoveryCycle
 {
     private bool ReviewRelationship(string origin) =>
         writer.Conversation.DialogueTurns.ReadReviewRelationship(origin)

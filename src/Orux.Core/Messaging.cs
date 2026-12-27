@@ -28,22 +28,12 @@ public sealed class Result<T>
         new(default, error ?? throw new ArgumentNullException(nameof(error)));
 }
 
-internal interface IUnitOfWork
+/// <summary>Commits accepted operations and rolls back rejections or exceptions.</summary>
+public interface IUnitOfWork
 {
+    /// <summary>Runs a synchronous command within a single transaction.</summary>
     Result<T> Execute<T>(
         Func<Result<T>> operation,
         CancellationToken cancellation,
         bool recoverable);
-}
-
-internal interface IRunStore
-{
-    Run? Prior(string owner, string key, string fingerprint);
-    void CheckAdmission(string owner, Submission input);
-    Run InsertRun(string owner, Submission input);
-}
-
-internal interface IObjectiveQueue
-{
-    void QueueObjective(Run run);
 }

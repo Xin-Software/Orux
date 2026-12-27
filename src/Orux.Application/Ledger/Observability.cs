@@ -1,6 +1,6 @@
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerExecutionRecords
+public sealed partial class LedgerExecutionRecords
 {
     /// <summary>Records an activity lifecycle event and its execution charges.</summary>
     public void RecordActivity(

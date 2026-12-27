@@ -5,7 +5,7 @@ using static Orux.Application.Ledger.WorkflowCalls;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerToolOperations
+public sealed partial class LedgerToolOperations
 {
     bool ICommandRequests.CanConnect(string run) =>
         writer.Queries.Get<CanConnectQuery, bool>(

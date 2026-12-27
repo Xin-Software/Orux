@@ -3,7 +3,8 @@ using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.RunQueries;
 
-internal sealed record ActivationQuery(string Run)
+/// <summary>Requests activation data.</summary>
+public sealed record ActivationQuery(string Run)
     : IQuery<(BrainReceipt Item, BrainSettings Settings, bool External)>;
 
 internal sealed class ActivationHandler(

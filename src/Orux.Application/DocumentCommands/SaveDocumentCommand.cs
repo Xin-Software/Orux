@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.DocumentCommands;
 
-internal sealed record SaveDocumentCommand(
+/// <summary>Requests the save document operation.</summary>
+public sealed record SaveDocumentCommand(
     string Owner,
     DocumentEdit Edit,
     bool Migrate,

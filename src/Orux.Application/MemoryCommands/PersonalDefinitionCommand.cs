@@ -4,7 +4,8 @@ using Orux.Core;
 
 namespace Orux.Application.MemoryCommands;
 
-internal sealed record PersonalDefinitionCommand(
+/// <summary>Requests the personal definition operation.</summary>
+public sealed record PersonalDefinitionCommand(
     BrainReceipt Item,
     string Operation,
     DocumentDefinition Definition)

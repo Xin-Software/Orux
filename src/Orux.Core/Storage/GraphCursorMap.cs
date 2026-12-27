@@ -1,7 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class GraphCursorMap
+/// <summary>Defines storage operations for graph cursor.</summary>
+public abstract class GraphCursorMap
 {
-    internal abstract object? ReadIndexDialogueLinks();
-    internal abstract int UpdateIndexDialogueLinks(long after);
+    /// <summary>Reads graph cursor data for index dialogue links.</summary>
+    public abstract object? ReadIndexDialogueLinks();
+    /// <summary>Updates graph cursor data for index dialogue links.</summary>
+    public abstract int UpdateIndexDialogueLinks(long after);
 }

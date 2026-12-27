@@ -1,6 +1,7 @@
 namespace Orux.Application.DiscoveryQueries;
 
-internal sealed record DiscoveryStatusQuery(long Offset)
+/// <summary>Requests discovery status data.</summary>
+public sealed record DiscoveryStatusQuery(long Offset)
     : IQuery<object>;
 
 internal sealed class DiscoveryStatusHandler(

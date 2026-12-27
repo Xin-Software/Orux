@@ -1,9 +1,14 @@
 namespace Orux.Core.Storage;
 
-internal abstract class WorkflowFilesMap
+/// <summary>Defines storage operations for workflow files.</summary>
+public abstract class WorkflowFilesMap
 {
-    internal abstract List<string> PublishedBodies();
-    internal abstract List<WorkflowFileReference> Files();
-    internal abstract int Remove(string id);
-    internal abstract int RecordDefinition(string fileId, string version, string path);
+    /// <summary>Returns published bodies for workflow files.</summary>
+    public abstract List<string> PublishedBodies();
+    /// <summary>Returns files for workflow files.</summary>
+    public abstract List<WorkflowFileReference> Files();
+    /// <summary>Returns remove for workflow files.</summary>
+    public abstract int Remove(string id);
+    /// <summary>Records definition.</summary>
+    public abstract int RecordDefinition(string fileId, string version, string path);
 }

@@ -1,6 +1,7 @@
 namespace Orux.Application.BrainCommands;
 
-internal sealed record DisableBrainCommand()
+/// <summary>Requests the disable brain operation.</summary>
+public sealed record DisableBrainCommand()
     : ICommand<int>;
 
 internal sealed class DisableBrainHandler(BrainStore brainStore)

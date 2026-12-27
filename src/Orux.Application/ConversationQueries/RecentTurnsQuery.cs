@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.ConversationQueries;
 
-internal sealed record RecentTurnsQuery(
+/// <summary>Requests recent turns data.</summary>
+public sealed record RecentTurnsQuery(
     BrainReceipt Item,
     int Limit,
     int Remaining)

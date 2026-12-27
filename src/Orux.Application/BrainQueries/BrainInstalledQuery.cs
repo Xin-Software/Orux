@@ -1,6 +1,7 @@
 namespace Orux.Application.BrainQueries;
 
-internal sealed record BrainInstalledQuery()
+/// <summary>Requests brain installed data.</summary>
+public sealed record BrainInstalledQuery()
     : IQuery<bool>;
 
 internal sealed class BrainInstalledHandler(

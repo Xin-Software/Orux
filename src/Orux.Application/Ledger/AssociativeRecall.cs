@@ -8,16 +8,20 @@ using static Orux.Application.Ledger.ReflectionEvidence;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class MemoryRecallIndex
+public sealed partial class MemoryRecallIndex
 {
-    internal sealed record Reminder(string Id, long Revision, string Scope, string Cue)
+    /// <summary>Carries reminder data.</summary>
+    public sealed record Reminder(string Id, long Revision, string Scope, string Cue)
     {
+        /// <summary>Gets the expectation.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Expectation { get; init; }
 
+        /// <summary>Gets the reconsider when.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ReconsiderWhen { get; init; }
 
+        /// <summary>Gets the cited experience.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public ExperienceSummary? CitedExperience { get; init; }
 
@@ -34,7 +38,8 @@ internal sealed partial class MemoryRecallIndex
     }
 
     // A presentation records selection only. It cannot authorise a revision or prove use.
-    internal List<Reminder> Reminders(BrainReceipt item, string situation, int available)
+    /// <summary>Lists reminders.</summary>
+    public List<Reminder> Reminders(BrainReceipt item, string situation, int available)
     {
         lock (writer.Sync)
         {

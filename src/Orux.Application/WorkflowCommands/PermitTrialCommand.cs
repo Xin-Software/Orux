@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.WorkflowCommands;
 
-internal sealed record PermitTrialCommand(
+/// <summary>Requests the permit trial operation.</summary>
+public sealed record PermitTrialCommand(
     string Parent,
     CallableWorkflow Target,
     string Grant,

@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.LearningCommands;
 
-internal sealed record ReviewBeliefCommand(
+/// <summary>Requests the review belief operation.</summary>
+public sealed record ReviewBeliefCommand(
     string Topic,
     string Id,
     string Decision)

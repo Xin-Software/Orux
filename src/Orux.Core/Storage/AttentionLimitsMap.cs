@@ -1,13 +1,19 @@
 namespace Orux.Core.Storage;
 
-internal abstract class AttentionLimitsMap
+/// <summary>Defines storage operations for attention limits.</summary>
+public abstract class AttentionLimitsMap
 {
-    internal sealed class LimitsForAttentionRow
+    /// <summary>Projects limits for attention data from attention limits.</summary>
+    public sealed class LimitsForAttentionRow
     {
-        internal long Contexts { get; init; }
-        internal long Bytes { get; init; }
+        /// <summary>Gets the contexts.</summary>
+        public long Contexts { get; init; }
+        /// <summary>Gets the bytes.</summary>
+        public long Bytes { get; init; }
     }
 
-    internal abstract List<LimitsForAttentionRow> LimitsForAttention();
-    internal abstract int UpdateLimitAttention(long contexts, long bytes);
+    /// <summary>Returns limits for attention for attention limits.</summary>
+    public abstract List<LimitsForAttentionRow> LimitsForAttention();
+    /// <summary>Updates attention limits data for limit attention.</summary>
+    public abstract int UpdateLimitAttention(long contexts, long bytes);
 }

@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.WorkflowQueries;
 
-internal sealed record AvailableProceduresQuery(string Run)
+/// <summary>Requests available procedures data.</summary>
+public sealed record AvailableProceduresQuery(string Run)
     : IQuery<object>;
 
 internal sealed class AvailableProceduresHandler(

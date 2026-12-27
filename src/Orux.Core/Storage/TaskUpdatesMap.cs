@@ -1,25 +1,38 @@
 namespace Orux.Core.Storage;
 
-internal abstract class TaskUpdatesMap
+/// <summary>Defines storage operations for task updates.</summary>
+public abstract class TaskUpdatesMap
 {
-    internal sealed class TaskSamplesRow
+    /// <summary>Projects task samples data from task updates.</summary>
+    public sealed class TaskSamplesRow
     {
-        internal long Seq { get; init; }
-        internal long Created { get; init; }
-        internal string Record { get; init; } = null!;
+        /// <summary>Gets the sequence number.</summary>
+        public long Seq { get; init; }
+        /// <summary>Gets the created.</summary>
+        public long Created { get; init; }
+        /// <summary>Gets the record.</summary>
+        public string Record { get; init; } = null!;
     }
 
-    internal sealed class TaskObjectiveTaskSamplesRow
+    /// <summary>Projects task objective task samples data from task updates.</summary>
+    public sealed class TaskObjectiveTaskSamplesRow
     {
-        internal string Task { get; init; } = null!;
-        internal string Objective { get; init; } = null!;
-        internal string State { get; init; } = null!;
+        /// <summary>Gets the task.</summary>
+        public string Task { get; init; } = null!;
+        /// <summary>Gets the objective.</summary>
+        public string Objective { get; init; } = null!;
+        /// <summary>Gets the state.</summary>
+        public string State { get; init; } = null!;
     }
 
-    internal abstract object? ReadTrackTask(string task);
-    internal abstract List<TaskSamplesRow> TaskSamples(string tId);
-    internal abstract List<TaskObjectiveTaskSamplesRow> TaskSamplesTask(
+    /// <summary>Reads task updates data for track task.</summary>
+    public abstract object? ReadTrackTask(string task);
+    /// <summary>Returns task samples for task updates.</summary>
+    public abstract List<TaskSamplesRow> TaskSamples(string tId);
+    /// <summary>Returns task samples task for task updates.</summary>
+    public abstract List<TaskObjectiveTaskSamplesRow> TaskSamplesTask(
         string? task,
         string query);
-    internal abstract int InsertTrackTask(string task, string eventArg, string? run, string record);
+    /// <summary>Provides insert track task operations.</summary>
+    public abstract int InsertTrackTask(string task, string eventArg, string? run, string record);
 }

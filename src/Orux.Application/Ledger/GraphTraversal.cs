@@ -3,7 +3,8 @@ using static Orux.Application.Ledger.ConversationAttention;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class MemoryRecallIndex
+/// <summary>Provides memory recall index operations.</summary>
+public sealed partial class MemoryRecallIndex
 {
     internal sealed record Relationship(string From, string Kind, string To, string Origin);
 

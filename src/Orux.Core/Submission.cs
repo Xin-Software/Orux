@@ -18,8 +18,12 @@ public sealed record Submission(
     string? SessionId,
     string Fingerprint)
 {
-    internal string? GrantId { get; init; }
-    internal string? BrainEvent { get; init; }
+    /// <summary>Gets the grant identifier.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? GrantId { get; init; }
+    /// <summary>Gets the brain event.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? BrainEvent { get; init; }
 
     /// <summary>Validates the request and resolves its workflow and revision.</summary>
     public static Submission Parse(
@@ -29,7 +33,8 @@ public sealed record Submission(
         IRunAdmission db,
         string owner) => ParseForGrant(data, key, db, owner, null, fallback);
 
-    internal static Submission ParseForGrant(
+    /// <summary>Parses a submission for grant validation.</summary>
+    public static Submission ParseForGrant(
         JsonElement data,
         string? key,
         IRunAdmission db,

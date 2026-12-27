@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.DocumentQueries;
 
-internal sealed record SearchDocumentsQuery(string Owner, FindDocuments Options)
+/// <summary>Requests search documents data.</summary>
+public sealed record SearchDocumentsQuery(string Owner, FindDocuments Options)
     : IQuery<DocumentMatches>;
 
 internal sealed class SearchDocumentsHandler(DocumentLibrary documents)

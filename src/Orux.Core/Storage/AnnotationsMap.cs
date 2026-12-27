@@ -1,15 +1,23 @@
 namespace Orux.Core.Storage;
 
-internal abstract class AnnotationsMap
+/// <summary>Defines storage operations for annotations.</summary>
+public abstract class AnnotationsMap
 {
-    internal sealed class AnnotationsRow
+    /// <summary>Projects annotations data from annotations.</summary>
+    public sealed class AnnotationsRow
     {
-        internal long Seq { get; init; }
-        internal string Actor { get; init; } = null!;
-        internal string Note { get; init; } = null!;
+        /// <summary>Gets the sequence number.</summary>
+        public long Seq { get; init; }
+        /// <summary>Gets the actor.</summary>
+        public string Actor { get; init; } = null!;
+        /// <summary>Gets the note.</summary>
+        public string Note { get; init; } = null!;
     }
 
-    internal abstract List<AnnotationsRow> Annotations(string run);
-    internal abstract object? ReadAnnotate(string run);
-    internal abstract int InsertAnnotate(string run, long seq, string actor, string note);
+    /// <summary>Returns annotations for annotations.</summary>
+    public abstract List<AnnotationsRow> Annotations(string run);
+    /// <summary>Reads annotations data for annotate.</summary>
+    public abstract object? ReadAnnotate(string run);
+    /// <summary>Inserts annotations data for annotate.</summary>
+    public abstract int InsertAnnotate(string run, long seq, string actor, string note);
 }

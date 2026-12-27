@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerExecutionRecords
+public sealed partial class LedgerExecutionRecords
 {
     /// <summary>Records a metric for the run after validating its name and value.</summary>
     public Metric RecordMetric(string owner, string run, string name, double value) =>

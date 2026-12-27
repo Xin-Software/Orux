@@ -8,16 +8,38 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 
 namespace Orux.Application.Ledger;
 
-internal sealed class BrainStimulus(
-    LedgerSession writer,
-    ConversationAttention Attention,
-    WorkflowCalls Calls,
-    DocumentLibrary Documents,
-    MemoryRecallIndex Memory,
-    Func<PromiseLedger> getCommitments,
-    BeliefRevision Beliefs,
-    PersonalLearning Personal)
+/// <summary>Provides brain stimulus operations.</summary>
+public sealed class BrainStimulus
 {
+    private readonly LedgerSession writer;
+    private readonly ConversationAttention Attention;
+    private readonly WorkflowCalls Calls;
+    private readonly DocumentLibrary Documents;
+    private readonly MemoryRecallIndex Memory;
+    private readonly Func<PromiseLedger> getCommitments;
+    private readonly BeliefRevision Beliefs;
+    private readonly PersonalLearning Personal;
+
+    internal BrainStimulus(
+        LedgerSession writer,
+        ConversationAttention Attention,
+        WorkflowCalls Calls,
+        DocumentLibrary Documents,
+        MemoryRecallIndex Memory,
+        Func<PromiseLedger> getCommitments,
+        BeliefRevision Beliefs,
+        PersonalLearning Personal)
+    {
+        this.writer = writer;
+        this.Attention = Attention;
+        this.Calls = Calls;
+        this.Documents = Documents;
+        this.Memory = Memory;
+        this.getCommitments = getCommitments;
+        this.Beliefs = Beliefs;
+        this.Personal = Personal;
+    }
+
     private PromiseLedger PromiseLedger => getCommitments();
 
     private object? CurrentWork(BrainReceipt item)
@@ -102,7 +124,8 @@ internal sealed class BrainStimulus(
             });
     }
 
-    internal (string, BrainEvidence[]) RecallStimulus(
+    /// <summary>Retrieves the stimulus.</summary>
+    public (string, BrainEvidence[]) RecallStimulus(
         BrainReceipt item,
         string query,
         DocumentMatches matches,

@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerRunLifecycle
+public sealed partial class LedgerRunLifecycle
 {
     /// <summary>Indicates whether the run still matches the current execution policy.</summary>
     public bool PolicyCurrent(Run run) =>

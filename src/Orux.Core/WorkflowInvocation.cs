@@ -192,24 +192,29 @@ public sealed record CallableWorkflow(
         o => o.Id == outcome)?.Schema
         ?? throw new InvalidDataException("Unknown callable terminal outcome."));
 
-    internal void ValidateResult(string? outcome, string value)
+    /// <summary>Validates result.</summary>
+    public void ValidateResult(string? outcome, string value)
     {
         OutcomeSchema(outcome).Validate(JsonSerializer.Deserialize<JsonElement>(value));
     }
 
-    internal object DecodeResult(string? outcome, string value)
+    /// <summary>Decodes the stored result.</summary>
+    public object DecodeResult(string? outcome, string value)
     {
         ValidateResult(outcome, value);
         return JsonSerializer.Deserialize<JsonElement>(value);
     }
 
-    internal object ModelResult(string? outcome, string value) =>
+    /// <summary>Returns the result for the model.</summary>
+    public object ModelResult(string? outcome, string value) =>
         JsonSerializer.SerializeToElement(new { outcome, value = DecodeResult(outcome, value) });
 
     /// <summary>The versioned binding used to select this callable workflow.</summary>
     [JsonIgnore]
     public string Binding => "workflow:" + Name + "@" + Version;
-    internal string Revision =>
+    /// <summary>Gets the revision.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Revision =>
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(this)));
 
     /// <summary>Loads and registers the configured callable workflows.</summary>
@@ -317,7 +322,9 @@ public sealed record Invocation(
     /// <summary>Indicates whether the child output failed validation.</summary>
     [JsonIgnore]
     public bool InvalidOutput { get; init; }
-    internal OperationalValue<JsonElement>? Operational { get; init; }
+    /// <summary>Gets the operational.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public OperationalValue<JsonElement>? Operational { get; init; }
     /// <summary>The terminal outcome reported by the child, if available.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Outcome { get; init; }

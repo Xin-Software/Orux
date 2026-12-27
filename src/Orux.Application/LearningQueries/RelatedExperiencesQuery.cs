@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.LearningQueries;
 
-internal sealed record RelatedExperiencesQuery(
+/// <summary>Requests related experiences data.</summary>
+public sealed record RelatedExperiencesQuery(
     BrainReceipt Item,
     JsonObject Request) : IQuery<object?>;
 

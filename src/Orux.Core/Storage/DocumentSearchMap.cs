@@ -1,7 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class DocumentSearchMap
+/// <summary>Defines storage operations for document search.</summary>
+public abstract class DocumentSearchMap
 {
-    internal abstract int DeleteForgetDocument(string id);
-    internal abstract int InsertIndexDocument(string id, string payload);
+    /// <summary>Deletes document search data for forget document.</summary>
+    public abstract int DeleteForgetDocument(string id);
+    /// <summary>Inserts document search data for index document.</summary>
+    public abstract int InsertIndexDocument(string id, string payload);
 }

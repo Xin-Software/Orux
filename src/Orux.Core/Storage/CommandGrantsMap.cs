@@ -1,8 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class CommandGrantsMap
+/// <summary>Defines storage operations for command grants.</summary>
+public abstract class CommandGrantsMap
 {
-    internal abstract int InsertBindCommand(
+    /// <summary>Requests the insert bind operation.</summary>
+    public abstract int InsertBindCommand(
         string grantId,
         string workflow,
         string environment,

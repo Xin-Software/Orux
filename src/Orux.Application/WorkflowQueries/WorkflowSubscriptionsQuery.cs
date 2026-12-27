@@ -1,6 +1,7 @@
 namespace Orux.Application.WorkflowQueries;
 
-internal sealed record WorkflowSubscriptionsQuery(string Thread)
+/// <summary>Requests workflow subscriptions data.</summary>
+public sealed record WorkflowSubscriptionsQuery(string Thread)
     : IQuery<object>;
 
 internal sealed class WorkflowSubscriptionsHandler(

@@ -1,3 +1,4 @@
+using Orux.Application.Administration;
 using Microsoft.Extensions.DependencyInjection;
 using Orux.Application;
 using Orux.Core;
@@ -155,6 +156,8 @@ public sealed class CommandPipelineTests
         using var db = new SqliteDatabase(":memory:");
         using ServiceProvider services = Register(db, new Probe());
         using IServiceScope scope = services.CreateScope();
+        using ServiceProvider offline = AdministrationScope.Open(null, () => { });
+        using IServiceScope admin = offline.CreateScope();
         foreach (Type request in typeof(AdmitRun).Assembly.GetTypes())
         {
             foreach (Type contract in request.GetInterfaces().Where(i => i.IsGenericType))
@@ -165,7 +168,11 @@ public sealed class CommandPipelineTests
                 Type handler = definition == typeof(ICommand<>)
                     ? typeof(ICommandHandler<,>) : typeof(IQueryHandler<,>);
                 Type type = handler.MakeGenericType(request, contract.GenericTypeArguments[0]);
-                object? instance = Assert.Single(scope.ServiceProvider.GetServices(type));
+                (IServiceScope owner, IServiceScope other) =
+                    request.Namespace == typeof(ReadLedgerStatus).Namespace
+                        ? (admin, scope) : (scope, admin);
+                Assert.Empty(other.ServiceProvider.GetServices(type));
+                object? instance = Assert.Single(owner.ServiceProvider.GetServices(type));
                 Assert.NotNull(instance);
                 Assert.Equal(request.Assembly, instance.GetType().Assembly);
                 Assert.Equal(typeof(object), instance.GetType().BaseType);

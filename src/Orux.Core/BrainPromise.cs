@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 
 namespace Orux.Core;
 
-internal sealed record BrainPromise(
+/// <summary>Carries brain promise data.</summary>
+public sealed record BrainPromise(
     string Objective,
     string Criteria,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -15,19 +16,25 @@ internal sealed record BrainPromise(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? Kind)
 {
-    internal sealed record ActionReference(string? CallId, string? Key, string Target);
+    /// <summary>Carries action reference data.</summary>
+    public sealed record ActionReference(string? CallId, string? Key, string Target);
 
+    /// <summary>Gets the action.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ActionReference? Action { get; init; }
 
-    internal sealed record ProcedureReference(string Id, long Revision);
+    /// <summary>Carries procedure reference data.</summary>
+    public sealed record ProcedureReference(string Id, long Revision);
 
+    /// <summary>Gets the procedure.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProcedureReference? Procedure { get; init; }
 
+    /// <summary>Gets the intention.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Intention { get; init; }
 
+    /// <summary>Gets the desired outcome.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? DesiredOutcome { get; init; }
 
@@ -45,7 +52,8 @@ internal sealed record BrainPromise(
         return new(Fields.Key(Fields.Text(value, "id", 128)), revision);
     }
 
-    internal static BrainPromise Forecast(JsonElement data, string? call, string? key)
+    /// <summary>Builds a forecast for the brain.</summary>
+    public static BrainPromise Forecast(JsonElement data, string? call, string? key)
     {
         Fields.Object(
             data,
@@ -89,7 +97,8 @@ internal sealed record BrainPromise(
         };
     }
 
-    internal static BrainPromise Read(JsonElement data, bool identified = false)
+    /// <summary>Reads the current state.</summary>
+    public static BrainPromise Read(JsonElement data, bool identified = false)
     {
         string[] fields =
         [
@@ -161,9 +170,11 @@ internal sealed record BrainPromise(
     }
 }
 
-internal sealed record Obligation(string Id, BrainPromise Proposal)
+/// <summary>Carries obligation data.</summary>
+public sealed record Obligation(string Id, BrainPromise Proposal)
 {
-    internal static Obligation[] Read(JsonElement items)
+    /// <summary>Reads the current state.</summary>
+    public static Obligation[] Read(JsonElement items)
     {
         if (items.ValueKind != JsonValueKind.Array || items.GetArrayLength() > 16)
             throw new ApiError(422, "invalid_obligations");

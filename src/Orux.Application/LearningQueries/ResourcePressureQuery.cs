@@ -1,6 +1,7 @@
 namespace Orux.Application.LearningQueries;
 
-internal sealed record ResourcePressureQuery()
+/// <summary>Requests resource pressure data.</summary>
+public sealed record ResourcePressureQuery()
     : IQuery<object>;
 
 internal sealed class ResourcePressureHandler(

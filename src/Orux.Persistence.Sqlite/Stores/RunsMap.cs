@@ -21,7 +21,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             $"SELECT 1 FROM runs WHERE {Unfinished} OR state='uncertain' LIMIT 1")
         != null;
 
-    internal override bool ProtectsProvider(string name)
+    public override bool ProtectsProvider(string name)
     {
         bool snapshots = db.Scalar(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='provider_snapshots'") != null;
@@ -35,7 +35,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             snapshots ? new { name } : null) != null;
     }
 
-    internal override List<AdmissionReceiptRow> AdmissionReceipt(string child, string parent) =>
+    public override List<AdmissionReceiptRow> AdmissionReceipt(string child, string parent) =>
         db.Query<AdmissionReceiptRow>(
             """
             SELECT c.session, p.session AS ParentSession,c.version FROM runs c JOIN runs p ON
@@ -43,7 +43,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { child, parent });
 
-    internal override List<CheckoutTreeRow> CheckoutTree(string root) =>
+    public override List<CheckoutTreeRow> CheckoutTree(string root) =>
         db.Query<CheckoutTreeRow>(
             """
             SELECT id,state, quiet AS Quiet, id IN (SELECT run
@@ -52,7 +52,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { root });
 
-    internal override List<RunRow> Claim(bool foreground, bool? discovery, bool allowStart) =>
+    public override List<RunRow> Claim(bool foreground, bool? discovery, bool allowStart) =>
         db.Query<RunRow>(
             """
             SELECT id,workflow,version,state,created,result,session, (SELECT value FROM
@@ -77,10 +77,10 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { foreground, discovery, allowStart });
 
-    internal override long Count() =>
+    public override long Count() =>
         db.Scalar<long>("SELECT count(*) FROM runs");
 
-    internal override List<CurrentWorkRow> CurrentWork(string run, string? id) =>
+    public override List<CurrentWorkRow> CurrentWork(string run, string? id) =>
         db.Query<CurrentWorkRow>(
             """
             SELECT state, EXISTS(
@@ -89,7 +89,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { run, id });
 
-    internal override List<RunRow> DueExternal(string due) =>
+    public override List<RunRow> DueExternal(string due) =>
         db.Query<RunRow>(
             """
             SELECT id,workflow,version,state,created,result,session, (SELECT value FROM
@@ -100,7 +100,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { due });
 
-    internal override List<ExecutionRow> Execution(string id) =>
+    public override List<ExecutionRow> Execution(string id) =>
         db.Query<ExecutionRow>(
             """
             SELECT r.updated, r.checkpoint_at AS CheckpointAt,i.parent,i.visit
@@ -108,7 +108,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { id });
 
-    internal override List<ExecutionsRow> Executions(
+    public override List<ExecutionsRow> Executions(
         string owner,
         long cursor,
         string? workflow,
@@ -123,7 +123,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { owner, cursor, workflow, status, pageLimit });
 
-    internal override List<ExpireExecutionsRow> ExpireExecutions(string cutoff) =>
+    public override List<ExpireExecutionsRow> ExpireExecutions(string cutoff) =>
         db.Query<ExpireExecutionsRow>(
             """
             SELECT id,state FROM runs WHERE coalesce((SELECT released FROM operating_holds
@@ -133,7 +133,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { cutoff });
 
-    internal override List<RunRow> Get(string id, string owner) =>
+    public override List<RunRow> Get(string id, string owner) =>
         db.Query<RunRow>(
             """
             SELECT id,workflow,version,state,created,result,session, (SELECT value FROM
@@ -142,31 +142,31 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { id, owner });
 
-    internal override object? GetOwnerById(string parent) =>
+    public override object? GetOwnerById(string parent) =>
         db.Scalar("SELECT owner FROM runs WHERE id=@parent", new { parent });
 
-    internal override object? GetPromptById(string run) =>
+    public override object? GetPromptById(string run) =>
         db.Scalar("SELECT prompt FROM runs WHERE id=@run", new { run });
 
-    internal override object? GetRecordRevisionById(string run) =>
+    public override object? GetRecordRevisionById(string run) =>
         db.Scalar("SELECT record_revision FROM runs WHERE id=@run", new { run });
 
-    internal override object? GetSessionById(string id) =>
+    public override object? GetSessionById(string id) =>
         db.Scalar("SELECT session FROM runs WHERE id=@id", new { id });
 
-    internal override object? GetStateById(string run) =>
+    public override object? GetStateById(string run) =>
         db.Scalar("SELECT state FROM runs WHERE id=@run", new { run });
 
-    internal override object? GetUpdatedById(string runId) =>
+    public override object? GetUpdatedById(string runId) =>
         db.Scalar("SELECT updated FROM runs WHERE id=@runId", new { runId });
 
-    internal override object? GetVersionById(string run) =>
+    public override object? GetVersionById(string run) =>
         db.Scalar("SELECT version FROM runs WHERE id=@run", new { run });
 
-    internal override object? GetWorkflowById(string run) =>
+    public override object? GetWorkflowById(string run) =>
         db.Scalar("SELECT workflow FROM runs WHERE id=@run", new { run });
 
-    internal override List<HistoryRow> History(string owner, string workflow, int limit) =>
+    public override List<HistoryRow> History(string owner, string workflow, int limit) =>
         db.Query<HistoryRow>(
             """
             SELECT id,state FROM runs WHERE owner=@owner AND workflow=@workflow ORDER BY
@@ -174,7 +174,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { owner, workflow, limit });
 
-    internal override List<RunRow> List(string owner) =>
+    public override List<RunRow> List(string owner) =>
         db.Query<RunRow>(
             """
             SELECT id,workflow,version,state,created,result,session, (SELECT value FROM
@@ -188,27 +188,27 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { owner });
 
-    internal override List<PriorRow> Prior(string owner, string key) =>
+    public override List<PriorRow> Prior(string owner, string key) =>
         db.Query<PriorRow>(
             "SELECT id,fingerprint FROM runs WHERE owner=@owner AND key=@key",
             new { owner, key });
 
-    internal override object? ReadCheckAdmission() =>
+    public override object? ReadCheckAdmission() =>
         db.Scalar(
             """
             SELECT count(*) FROM runs WHERE state IN ('queued','running','resuming','suspended',
                 'cancelling')
             """);
 
-    internal override object? ReadExecutions(string owner, string after) =>
+    public override object? ReadExecutions(string owner, string after) =>
         db.Scalar(
             "SELECT rowid FROM runs WHERE owner=@owner AND id=@after",
             new { owner, after });
 
-    internal override long? ReadGetUsage(string run, string owner) =>
+    public override long? ReadGetUsage(string run, string owner) =>
         db.Scalar<long?>("SELECT 1 FROM runs WHERE id=@run AND owner=@owner", new { run, owner });
 
-    internal override object? ReadIssue(string run) =>
+    public override object? ReadIssue(string run) =>
         db.Scalar(
             """
             SELECT version FROM runs WHERE id=@run
@@ -217,21 +217,21 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { run });
 
-    internal override object? ReadObjectiveProgress(string run) =>
+    public override object? ReadObjectiveProgress(string run) =>
         db.Scalar(
             """
             SELECT max(0,unixepoch()-unixepoch(created)) FROM runs WHERE id=@run
             """,
             new { run });
 
-    internal override object? ReadReceiveEvent(string run) =>
+    public override object? ReadReceiveEvent(string run) =>
         db.Scalar(
             """
             SELECT state FROM runs WHERE id=@run AND version='orux-wait-event-v2'
             """,
             new { run });
 
-    internal override object? ReadRemainingAge(string runId) =>
+    public override object? ReadRemainingAge(string runId) =>
         db.Scalar(
             """
             SELECT coalesce(h.released,r.created) FROM runs r
@@ -240,21 +240,21 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { runId });
 
-    internal override object? ReadRunCapacityReached() =>
+    public override object? ReadRunCapacityReached() =>
         db.Scalar(
             """
             SELECT count(*) FROM runs WHERE state NOT IN ('completed','failed','cancelled',
                 'interrupted','uncertain')
             """);
 
-    internal override long? ReadStatus(string root) =>
+    public override long? ReadStatus(string root) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM runs WHERE id=@root AND state IN ('queued','resuming','cancelling')
             """,
             new { root });
 
-    internal override object? ReadWorkspace(string run) =>
+    public override object? ReadWorkspace(string run) =>
         db.Scalar(
             """
             SELECT CASE WHEN r.workflow=s.workflow THEN r.session WHEN r.session IS NOT NULL
@@ -263,10 +263,10 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { run });
 
-    internal override long? FindSourceRun(string owner, string run) =>
+    public override long? FindSourceRun(string owner, string run) =>
         db.Scalar<long?>("SELECT 1 FROM runs WHERE owner=@owner AND id=@run", new { owner, run });
 
-    internal override List<RecordChangeRow> RecordChange(string run, string owner) =>
+    public override List<RecordChangeRow> RecordChange(string run, string owner) =>
         db.Query<RecordChangeRow>(
             """
             SELECT record_revision AS RecordRevision,state FROM runs WHERE id=@run AND
@@ -274,7 +274,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { run, owner });
 
-    internal override List<ResolveEnvironmentRow> ResolveEnvironment(string id) =>
+    public override List<ResolveEnvironmentRow> ResolveEnvironment(string id) =>
         db.Query<ResolveEnvironmentRow>(
             """
             SELECT e.id AS Session,e.environment,e.environment_revision AS Revision FROM runs r
@@ -283,7 +283,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { id });
 
-    internal override List<RunRow> RunningRecoveries() =>
+    public override List<RunRow> RunningRecoveries() =>
         db.Query<RunRow>(
             """
             SELECT id,workflow,version,state,created,result,session, (SELECT value FROM
@@ -291,7 +291,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
                 runs.state='completed') AS Outcome FROM runs WHERE state='running'
             """);
 
-    internal override List<SelectedWorkspaceRow> SelectedWorkspace(string id) =>
+    public override List<SelectedWorkspaceRow> SelectedWorkspace(string id) =>
         db.Query<SelectedWorkspaceRow>(
             """
             SELECT w.workspace,w.workspace_revision AS Revision,c.holder,w.environment
@@ -301,7 +301,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { id });
 
-    internal override List<string> SessionQueueChanged(string run) =>
+    public override List<string> SessionQueueChanged(string run) =>
         db.Query<string>(
             """
             SELECT id FROM runs WHERE session=(SELECT session FROM runs WHERE id=@run) AND
@@ -309,7 +309,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { run });
 
-    internal override List<RunRow> Suspended() =>
+    public override List<RunRow> Suspended() =>
         db.Query<RunRow>(
             """
             SELECT id,workflow,version,state,created,result,session, (SELECT value FROM
@@ -317,7 +317,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
                 runs.state='completed') AS Outcome FROM runs WHERE state='suspended'
             """);
 
-    internal override int InsertRun(
+    public override int InsertRun(
         string id,
         string owner,
         string inputKey,
@@ -349,30 +349,30 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
                 policy,
             });
 
-    internal override int UpdateAssignChildContext(string root, string session) =>
+    public override int UpdateAssignChildContext(string root, string session) =>
         db.Execute("UPDATE runs SET session=@session WHERE id=@root", new { root, session });
 
-    internal override int UpdateChange(string id, string state, string? result, string updated) =>
+    public override int UpdateChange(string id, string state, string? result, string updated) =>
         db.Execute(
             """
             UPDATE runs SET state=@state,result=@result,updated=@updated WHERE id=@id
             """,
             new { id, state, result, updated });
 
-    internal override int ReplaceCheckpoint(string run, string checkpointAt) =>
+    public override int ReplaceCheckpoint(string run, string checkpointAt) =>
         db.Execute(
             "UPDATE runs SET checkpoint_at=@checkpointAt WHERE id=@run",
             new { run, checkpointAt });
 
-    internal override int UpdateRecordRevision(string run) =>
+    public override int UpdateRecordRevision(string run) =>
         db.Execute(
             "UPDATE runs SET record_revision=record_revision+1 WHERE id=@run",
             new { run });
 
-    internal override string? GetRevisionByRun(string id) =>
+    public override string? GetRevisionByRun(string id) =>
         db.Scalar<string>("SELECT policy_revision FROM runs WHERE id=@id", new { id });
 
-    internal override int UpdateRecordEnvironments(string revision, string previous) =>
+    public override int UpdateRecordEnvironments(string revision, string previous) =>
         db.Execute(
             """
             UPDATE runs SET policy_revision=@revision WHERE policy_revision=@previous
@@ -381,10 +381,10 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { revision, previous });
 
-    internal override string? GetReasonByRun(string id) =>
+    public override string? GetReasonByRun(string id) =>
         db.Scalar<string>("SELECT run_reason FROM runs WHERE id=@id", new { id });
 
-    internal override string? CompletionReason(string id, string state) =>
+    public override string? CompletionReason(string id, string state) =>
         db.Scalar<string>(
             """
             SELECT run_reason FROM runs WHERE id=@id AND run_reason IS NOT NULL
@@ -393,52 +393,52 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { id, state });
 
-    internal override void ReplaceReason(string run, string reason) =>
+    public override void ReplaceReason(string run, string reason) =>
         db.Execute("UPDATE runs SET run_reason=@reason WHERE id=@run", new { run, reason });
 
-    internal override int TrySetReason(string run, string reason) =>
+    public override int TrySetReason(string run, string reason) =>
         db.Execute(
             "UPDATE runs SET run_reason=@reason WHERE id=@run AND run_reason IS NULL",
             new { run, reason });
 
-    internal override void ClearQuiet(string id) =>
+    public override void ClearQuiet(string id) =>
         db.Execute("UPDATE runs SET quiet=0 WHERE id=@id AND quiet=1", new { id });
 
-    internal override void MarkQuiet(string id) =>
+    public override void MarkQuiet(string id) =>
         db.Execute("UPDATE runs SET quiet=1 WHERE id=@id AND quiet=0", new { id });
 
-    internal override long ReadTreeActivityCharges(string ancestor) =>
+    public override long ReadTreeActivityCharges(string ancestor) =>
         db.Scalar<long>(
             "SELECT coalesce(sum(activation_count),0) FROM runs WHERE id IN " +
             "(SELECT child FROM run_lineage WHERE ancestor=@ancestor)",
             new { ancestor });
 
-    internal override void ChargeActivation(string id) =>
+    public override void ChargeActivation(string id) =>
         db.Execute(
             "UPDATE runs SET activation_count=coalesce(activation_count,0)+1 WHERE id=@id",
             new { id });
 
-    internal override long? HasExternalFailures(string id) =>
+    public override long? HasExternalFailures(string id) =>
         db.Scalar<long?>("SELECT 1 FROM runs WHERE id=@id AND external_failed=1", new { id });
 
-    internal override long? HasRemoteCancellations(string id) =>
+    public override long? HasRemoteCancellations(string id) =>
         db.Scalar<long?>("SELECT 1 FROM runs WHERE id=@id AND remote_cancelled=1", new { id });
 
-    internal override void MarkExternalFailure(string id) =>
+    public override void MarkExternalFailure(string id) =>
         db.Execute("UPDATE runs SET external_failed=1 WHERE id=@id", new { id });
 
-    internal override void MarkRemoteCancelled(string id) =>
+    public override void MarkRemoteCancelled(string id) =>
         db.Execute("UPDATE runs SET remote_cancelled=1 WHERE id=@id", new { id });
 
-    internal override string? GetCheckpointByRun(string id) =>
+    public override string? GetCheckpointByRun(string id) =>
         db.Scalar<string>("SELECT remote_checkpoint FROM runs WHERE id=@id", new { id });
 
-    internal override void SetRemoteCheckpoint(string id, string? checkpoint) =>
+    public override void SetRemoteCheckpoint(string id, string? checkpoint) =>
         db.Execute(
             "UPDATE runs SET remote_checkpoint=@checkpoint WHERE id=@id",
             new { id, checkpoint });
 
-    internal override List<PinnedLimits> ExecutionPressure(string id) =>
+    public override List<PinnedLimits> ExecutionPressure(string id) =>
         db.Query<PinnedLimits>(
             """
             SELECT call_limit AS Calls,tool_limit AS Tools,activity_limit AS Activities
@@ -446,7 +446,7 @@ internal sealed class SqliteRunsMap(SqliteWriteContext db) : RunsMap
             """,
             new { id });
 
-    internal override void PinExecutionLimits(string id, int calls, int tools, int activities) =>
+    public override void PinExecutionLimits(string id, int calls, int tools, int activities) =>
         db.Execute(
             "UPDATE runs SET call_limit=@calls,tool_limit=@tools,activity_limit=@activities " +
             "WHERE id=@id AND call_limit IS NULL",

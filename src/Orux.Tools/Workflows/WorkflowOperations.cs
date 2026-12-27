@@ -74,7 +74,8 @@ public partial class WorkflowBlock
         return recovered;
     }
 
-    internal static async ValueTask Propagate(
+    /// <summary>Propagates the outcome.</summary>
+    public static async ValueTask Propagate(
         ActivityExecutionContext c,
         WorkflowRow row,
         OperationalValue<JsonElement> value,
@@ -246,7 +247,8 @@ public partial class WorkflowBlock
         },
         new(context.ExecutionRunId(), context.Id));
 
-    internal static bool KnownOperational(Exception error) =>
+    /// <summary>Checks whether the operational outcome is recognised.</summary>
+    public static bool KnownOperational(Exception error) =>
         error.Data.Contains("orux.value") || error.Data["orux.diagnostic"] switch
         {
             "permission" or "tool_output" or "conversion" => true,

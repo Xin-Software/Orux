@@ -1,6 +1,7 @@
 namespace Orux.Application.LearningCommands;
 
-internal sealed record EvaluatePromiseCommand(string Id, string Outcome)
+/// <summary>Requests the evaluate promise operation.</summary>
+public sealed record EvaluatePromiseCommand(string Id, string Outcome)
     : ICommand<object>;
 
 internal sealed class EvaluatePromiseHandler(

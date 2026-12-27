@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.BrainCommands;
 
-internal sealed record LimitAttentionCommand(long Contexts, long Bytes)
+/// <summary>Requests the limit attention operation.</summary>
+public sealed record LimitAttentionCommand(long Contexts, long Bytes)
     : ICommand<AttentionLimit>;
 
 internal sealed class LimitAttentionHandler(

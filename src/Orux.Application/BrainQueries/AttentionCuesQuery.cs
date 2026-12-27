@@ -2,7 +2,8 @@ using static Orux.Application.Ledger.ConversationAttention;
 
 namespace Orux.Application.BrainQueries;
 
-internal sealed record AttentionCuesQuery(string? Previous)
+/// <summary>Requests attention cues data.</summary>
+public sealed record AttentionCuesQuery(string? Previous)
     : IQuery<object>;
 
 internal sealed class AttentionCuesHandler(

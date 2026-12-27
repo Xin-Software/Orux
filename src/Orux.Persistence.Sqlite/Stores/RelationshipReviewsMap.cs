@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteRelationshipReviewsMap(SqliteWriteContext db) : RelationshipReviewsMap
 {
 
-    internal override object? ReadLatestReview(long newer, long older) =>
+    public override object? ReadLatestReview(long newer, long older) =>
         db.Scalar(
             """
             SELECT coalesce(max(revision),0) FROM relationship_reviews
@@ -11,7 +11,7 @@ internal sealed class SqliteRelationshipReviewsMap(SqliteWriteContext db) : Rela
             """,
             new { newer, older });
 
-    internal override List<ReviewsRow> ReadReviews(
+    public override List<ReviewsRow> ReadReviews(
         long seq,
         long olderSeq,
         long before,
@@ -25,7 +25,7 @@ internal sealed class SqliteRelationshipReviewsMap(SqliteWriteContext db) : Rela
             """,
             new { seq, olderSeq, before, limit });
 
-    internal override List<ReplayLinkRow> ReplayLink(
+    public override List<ReplayLinkRow> ReplayLink(
         string item,
         long newer,
         long older) =>
@@ -37,7 +37,7 @@ internal sealed class SqliteRelationshipReviewsMap(SqliteWriteContext db) : Rela
             """,
             new { item, newer, older });
 
-    internal override int UpdateSaveAssessment(
+    public override int UpdateSaveAssessment(
         string item,
         long a,
         long b,

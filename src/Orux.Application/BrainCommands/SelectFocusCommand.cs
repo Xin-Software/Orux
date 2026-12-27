@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.BrainCommands;
 
-internal sealed record SelectFocusCommand(
+/// <summary>Requests the select focus operation.</summary>
+public sealed record SelectFocusCommand(
     BrainReceipt Item,
     string Id,
     string? Objective)

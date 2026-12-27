@@ -42,6 +42,14 @@ class ArchitectureTests(unittest.TestCase):
                 self.assertIn(module, message)
                 self.assertIn(dependency, message)
 
+    def test_assembly_friendship(self):
+        path = Path("src/Orux.Core/Orux.Core.csproj")
+        def errors(friend):
+            source = f'<Project><InternalsVisibleTo Include="{friend}" /></Project>'
+            return list(project_checks(path, source))
+        self.assertFalse(errors("Orux.Tests"))
+        self.assertIn("ARCH001", errors("Orux.Hosting")[0])
+
     def test_cycle(self):
         self.assertFalse(list(cycles({"A": ["B"], "B": []})))
         error, = cycles({"A": ["B"], "B": ["C"], "C": ["A"]})

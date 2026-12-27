@@ -1,6 +1,7 @@
 namespace Orux.Application.BrainQueries;
 
-internal sealed record FindSubjectsQuery(string Query, long Offset) : IQuery<object>;
+/// <summary>Requests find subjects data.</summary>
+public sealed record FindSubjectsQuery(string Query, long Offset) : IQuery<object>;
 
 internal sealed class FindSubjectsHandler(
     ConversationAttention ledger) : IQueryHandler<FindSubjectsQuery, object>

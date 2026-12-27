@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerBlockState
+public sealed partial class LedgerBlockState
 {
 
     /// <summary>Starts an activity visit and returns its occurrence number.</summary>

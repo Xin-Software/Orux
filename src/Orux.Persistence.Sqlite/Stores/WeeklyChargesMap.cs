@@ -3,10 +3,10 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteWeeklyChargesMap(SqliteWriteContext db) : WeeklyChargesMap
 {
 
-    internal override long? HasAttempt(string attempt) =>
+    public override long? HasAttempt(string attempt) =>
         db.Scalar<long?>("SELECT 1 FROM weekly_charges WHERE attempt=@attempt", new { attempt });
 
-    internal override long? ReadAuthorize(
+    public override long? ReadAuthorize(
         string? provider,
         string? model,
         string priceVersion,
@@ -20,7 +20,7 @@ internal sealed class SqliteWeeklyChargesMap(SqliteWriteContext db) : WeeklyChar
             """,
             new { provider, model, priceVersion, ri, ro });
 
-    internal override List<BalanceRow> ReadBalance(long period) =>
+    public override List<BalanceRow> ReadBalance(long period) =>
         db.Query<BalanceRow>(
             """
             WITH entries AS (
@@ -42,7 +42,7 @@ internal sealed class SqliteWeeklyChargesMap(SqliteWriteContext db) : WeeklyChar
             """,
             new { period });
 
-    internal override object? ReadBudget(long period, string started) =>
+    public override object? ReadBudget(long period, string started) =>
         db.Scalar(
             """
             SELECT count(*) FROM weekly_charges w JOIN attempts a ON a.id=w.attempt
@@ -50,10 +50,10 @@ internal sealed class SqliteWeeklyChargesMap(SqliteWriteContext db) : WeeklyChar
             """,
             new { period, started });
 
-    internal override object? ReadPeriod() =>
+    public override object? ReadPeriod() =>
         db.Scalar("SELECT max(period) FROM weekly_charges");
 
-    internal override long? ReadSettleReported(string attempt, long? input, long? output) =>
+    public override long? ReadSettleReported(string attempt, long? input, long? output) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM weekly_charges WHERE attempt=@attempt AND verified_input IS NOT NULL
@@ -61,7 +61,7 @@ internal sealed class SqliteWeeklyChargesMap(SqliteWriteContext db) : WeeklyChar
             """,
             new { attempt, input, output });
 
-    internal override int InsertReserveAttempt(
+    public override int InsertReserveAttempt(
         string attempt,
         long period,
         string? price,
@@ -74,7 +74,7 @@ internal sealed class SqliteWeeklyChargesMap(SqliteWriteContext db) : WeeklyChar
             """,
             new { attempt, period, price, ri, ro });
 
-    internal override int UpdateVerifyUsage(string attempt, long input, long output) =>
+    public override int UpdateVerifyUsage(string attempt, long input, long output) =>
         db.Execute(
             """
             UPDATE weekly_charges SET verified_input=@input,verified_output=@output

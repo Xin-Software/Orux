@@ -93,7 +93,8 @@ public sealed class OperationTokens(ActiveRunRegistry runs) : IDisposable
     }
 }
 
-internal sealed record OperationOutput(
+/// <summary>Carries the completed operation result across workflow resumption.</summary>
+public sealed record OperationOutput(
     string Value,
     string Outcome,
     string? InferenceBinding = null);
@@ -179,7 +180,8 @@ public sealed class AsyncOperationBlock : Activity
 /// <summary>Executes operations for an authored workflow row.</summary>
 public partial class WorkflowBlock
 {
-    internal virtual async ValueTask<OperationOutput> ExecuteOperation(
+    /// <summary>Runs a scheduled activity and returns its durable output.</summary>
+    protected internal virtual async ValueTask<OperationOutput> ExecuteOperation(
         ActivityExecutionContext context,
         string input)
     {
@@ -197,7 +199,8 @@ public partial class WorkflowBlock
         return new(output.Output, output.Outcome);
     }
 
-    internal async ValueTask StartOperation(
+    /// <summary>Schedules an activity with its serialised input.</summary>
+    protected internal async ValueTask StartOperation(
         ActivityExecutionContext context,
         WorkflowRow row,
         string input)
@@ -210,7 +213,8 @@ public partial class WorkflowBlock
         await context.ScheduleActivityAsync(new AsyncOperationBlock(), OperationCompleted);
     }
 
-    internal virtual ValueTask CompleteOperation(
+    /// <summary>Applies the recorded output when the workflow resumes.</summary>
+    protected internal virtual ValueTask CompleteOperation(
         ActivityExecutionContext context,
         OperationOutput output) =>
         Follow(context, Row(context), output.Value, [output.Outcome]);

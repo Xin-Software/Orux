@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteContextValuesMap(SqliteWriteContext db) : ContextValuesMap
 {
 
-    internal override List<CollectChangesRow> CollectChanges(
+    public override List<CollectChangesRow> CollectChanges(
         string source,
         string destination) =>
         db.Query<CollectChangesRow>(
@@ -17,7 +17,7 @@ internal sealed class SqliteContextValuesMap(SqliteWriteContext db) : ContextVal
             """,
             new { source, destination });
 
-    internal override object? ReadContext(string context, string name) =>
+    public override object? ReadContext(string context, string name) =>
         db.Scalar(
             """
             SELECT value FROM context_values JOIN revisions ON current=id WHERE
@@ -25,7 +25,7 @@ internal sealed class SqliteContextValuesMap(SqliteWriteContext db) : ContextVal
             """,
             new { context, name });
 
-    internal override object? ReadDeclare(string run, string? vKey) =>
+    public override object? ReadDeclare(string run, string? vKey) =>
         db.Scalar(
             """
             SELECT schema_text FROM context_values JOIN revisions ON current=id WHERE
@@ -33,10 +33,10 @@ internal sealed class SqliteContextValuesMap(SqliteWriteContext db) : ContextVal
             """,
             new { run, vKey });
 
-    internal override int DeleteDerive(string id) =>
+    public override int DeleteDerive(string id) =>
         db.Execute("DELETE FROM context_values WHERE context=@id", new { id });
 
-    internal override int InsertDerive(string context, string parent) =>
+    public override int InsertDerive(string context, string parent) =>
         db.Execute(
             """
             INSERT INTO context_values(context, name, baseline, current) SELECT @context,name,
@@ -44,7 +44,7 @@ internal sealed class SqliteContextValuesMap(SqliteWriteContext db) : ContextVal
             """,
             new { context, parent });
 
-    internal override int InsertMergeContexts(string context, string name, long current) =>
+    public override int InsertMergeContexts(string context, string name, long current) =>
         db.Execute(
             """
             INSERT INTO context_values(context,name,current) VALUES(@context,@name,@current)
@@ -52,7 +52,7 @@ internal sealed class SqliteContextValuesMap(SqliteWriteContext db) : ContextVal
             """,
             new { context, name, current });
 
-    internal override int InsertWriteContext(string context, string name) =>
+    public override int InsertWriteContext(string context, string name) =>
         db.Execute(
             """
             INSERT INTO context_values(context,name,current) VALUES(@context,@name,

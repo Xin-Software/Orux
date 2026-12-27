@@ -2,10 +2,19 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class DocumentLibrary(
-    LedgerSession writer,
-    Catalog Catalog)
+public sealed partial class DocumentLibrary
 {
+    private readonly LedgerSession writer;
+    private readonly Catalog Catalog;
+
+    internal DocumentLibrary(
+        LedgerSession writer,
+        Catalog Catalog)
+    {
+        this.writer = writer;
+        this.Catalog = Catalog;
+    }
+
     internal StoredDocument Personal(string id)
     {
         StoredDocument document = ReadDocument("local", id);

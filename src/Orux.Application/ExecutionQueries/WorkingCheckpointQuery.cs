@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.ExecutionQueries;
 
-internal sealed record WorkingCheckpointQuery(BrainReceipt Item)
+/// <summary>Requests working checkpoint data.</summary>
+public sealed record WorkingCheckpointQuery(BrainReceipt Item)
     : IQuery<object?>;
 
 internal sealed class WorkingCheckpointHandler(

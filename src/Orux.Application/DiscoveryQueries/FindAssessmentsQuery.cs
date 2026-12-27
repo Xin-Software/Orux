@@ -1,6 +1,7 @@
 namespace Orux.Application.DiscoveryQueries;
 
-internal sealed record FindAssessmentsQuery(string Query)
+/// <summary>Requests find assessments data.</summary>
+public sealed record FindAssessmentsQuery(string Query)
     : IQuery<object>;
 
 internal sealed class FindAssessmentsHandler(

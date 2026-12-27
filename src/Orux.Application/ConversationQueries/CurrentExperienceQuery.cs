@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.ConversationQueries;
 
-internal sealed record CurrentExperienceQuery(
+/// <summary>Requests current experience data.</summary>
+public sealed record CurrentExperienceQuery(
     BrainReceipt Item,
     HistoryPage Page)
     : IQuery<object?>;

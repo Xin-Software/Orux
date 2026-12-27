@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.WorkflowQueries;
 
-internal sealed record PublishedProcedureQuery(
+/// <summary>Requests published procedure data.</summary>
+public sealed record PublishedProcedureQuery(
     string Run,
     string Proposal)
     : IQuery<bool>;

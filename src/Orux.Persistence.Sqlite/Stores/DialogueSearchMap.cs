@@ -2,7 +2,7 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed class SqliteDialogueSearchMap(SqliteWriteContext db) : DialogueSearchMap
 {
-    internal override List<DialogueTurnsMap.ExchangeRow> DialogueSeeds(
+    public override List<DialogueTurnsMap.ExchangeRow> DialogueSeeds(
         string thread,
         string? route,
         string phrase,

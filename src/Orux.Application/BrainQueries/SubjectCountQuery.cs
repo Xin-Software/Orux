@@ -1,6 +1,7 @@
 namespace Orux.Application.BrainQueries;
 
-internal sealed record SubjectCountQuery()
+/// <summary>Requests subject count data.</summary>
+public sealed record SubjectCountQuery()
     : IQuery<long>;
 
 internal sealed class SubjectCountHandler(

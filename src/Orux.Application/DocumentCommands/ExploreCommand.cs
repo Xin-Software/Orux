@@ -6,7 +6,8 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 
 namespace Orux.Application.DocumentCommands;
 
-internal sealed record ExploreCommand(
+/// <summary>Requests the explore operation.</summary>
+public sealed record ExploreCommand(
     string Run,
     BrainReceipt Item,
     JsonObject Request)

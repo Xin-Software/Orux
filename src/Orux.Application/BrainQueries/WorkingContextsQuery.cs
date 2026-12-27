@@ -2,7 +2,8 @@ using static Orux.Application.Ledger.ConversationAttention;
 
 namespace Orux.Application.BrainQueries;
 
-internal sealed record WorkingContextsQuery(
+/// <summary>Requests working contexts data.</summary>
+public sealed record WorkingContextsQuery(
     long Offset = 0,
     long Limit = 64,
     string? Previous = null) : IQuery<List<Focus>>;

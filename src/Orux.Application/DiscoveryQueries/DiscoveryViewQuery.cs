@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.DiscoveryQueries;
 
-internal sealed record DiscoveryViewQuery(BrainReceipt Item) : IQuery<object>;
+/// <summary>Requests discovery view data.</summary>
+public sealed record DiscoveryViewQuery(BrainReceipt Item) : IQuery<object>;
 
 internal sealed class DiscoveryViewHandler(
     DiscoveryCycle ledger) : IQueryHandler<DiscoveryViewQuery, object>

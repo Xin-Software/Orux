@@ -2,15 +2,18 @@ using System.Text.Json;
 
 namespace Orux.Core;
 
-internal sealed record DocumentIndex(string[] Exact, string[] Semantic);
+/// <summary>Carries document index data.</summary>
+public sealed record DocumentIndex(string[] Exact, string[] Semantic);
 
-internal sealed record DocumentDefinition(
+/// <summary>Carries document definition data.</summary>
+public sealed record DocumentDefinition(
     string Name,
     int Version,
     JsonElement Schema,
     DocumentIndex? Index = null)
 {
-    internal ValueSchema Compile()
+    /// <summary>Compiles a value schema.</summary>
+    public ValueSchema Compile()
     {
         ValueSchema schema = ValueSchema.Compile(Schema);
         if (schema.Type != "object" || schema.Nullable || schema.ContainsContext)
@@ -42,9 +45,11 @@ internal sealed record DocumentDefinition(
     }
 }
 
-internal sealed record DocumentLink(string Kind, string Id);
+/// <summary>Carries document link data.</summary>
+public sealed record DocumentLink(string Kind, string Id);
 
-internal sealed record DocumentEdit(
+/// <summary>Carries document edit data.</summary>
+public sealed record DocumentEdit(
     string Name,
     int Version,
     string RunId,
@@ -54,7 +59,8 @@ internal sealed record DocumentEdit(
     DocumentLink[]? Links = null,
     bool Personal = false);
 
-internal sealed record SourceReference(
+/// <summary>Carries source reference data.</summary>
+public sealed record SourceReference(
     string Reference,
     string Id,
     long Revision,
@@ -62,7 +68,8 @@ internal sealed record SourceReference(
     string RetrievedAt,
     string Kind);
 
-internal sealed record StoredDocument(
+/// <summary>Carries stored document data.</summary>
+public sealed record StoredDocument(
     string Id,
     string RunId,
     long Revision,

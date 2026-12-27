@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.ConversationQueries;
 
-internal sealed record DialogueAttentionQuery(
+/// <summary>Requests dialogue attention data.</summary>
+public sealed record DialogueAttentionQuery(
     BrainReceipt Item,
     BrainSettings Settings) : IQuery<object?>;
 

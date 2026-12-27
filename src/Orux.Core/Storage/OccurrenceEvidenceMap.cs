@@ -1,20 +1,27 @@
 namespace Orux.Core.Storage;
 
-internal abstract class OccurrenceEvidenceMap
+/// <summary>Defines storage operations for occurrence evidence.</summary>
+public abstract class OccurrenceEvidenceMap
 {
-    internal sealed class EvidenceValueRow
+    /// <summary>Projects evidence value data from occurrence evidence.</summary>
+    public sealed class EvidenceValueRow
     {
-        internal string? Value { get; init; }
-        internal string Availability { get; init; } = null!;
-        internal string ResultCase { get; init; } = null!;
+        /// <summary>Gets the value.</summary>
+        public string? Value { get; init; }
+        /// <summary>Gets the availability.</summary>
+        public string Availability { get; init; } = null!;
+        /// <summary>Gets the result case.</summary>
+        public string ResultCase { get; init; } = null!;
     }
 
-    internal abstract List<EvidenceValueRow> EvidenceValue(
+    /// <summary>Returns evidence value for occurrence evidence.</summary>
+    public abstract List<EvidenceValueRow> EvidenceValue(
         string occurrence,
         string direction,
         string port,
         string run);
-    internal abstract int InsertWriteEvidence(
+    /// <summary>Inserts occurrence evidence data for write evidence.</summary>
+    public abstract int InsertWriteEvidence(
         string visit,
         string direction,
         string port,
@@ -22,5 +29,6 @@ internal abstract class OccurrenceEvidenceMap
         string? value,
         string resultCase,
         long? payloadId);
-    internal abstract int UpdateExpireEvidence(string run);
+    /// <summary>Updates occurrence evidence data for expire evidence.</summary>
+    public abstract int UpdateExpireEvidence(string run);
 }

@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.BrainCommands;
 
-internal sealed record ChangeProfileCommand(string Name)
+/// <summary>Requests the change profile operation.</summary>
+public sealed record ChangeProfileCommand(string Name)
     : ICommand<int>;
 
 internal sealed class ChangeProfileHandler(

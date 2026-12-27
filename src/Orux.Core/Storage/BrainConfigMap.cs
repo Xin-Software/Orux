@@ -1,7 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class BrainConfigMap
+/// <summary>Defines storage operations for brain config.</summary>
+public abstract class BrainConfigMap
 {
-    internal abstract object? ReadConfig();
-    internal abstract int InsertStoreBrain(string document);
+    /// <summary>Reads brain config data for config.</summary>
+    public abstract object? ReadConfig();
+    /// <summary>Inserts brain config data for store brain.</summary>
+    public abstract int InsertStoreBrain(string document);
 }

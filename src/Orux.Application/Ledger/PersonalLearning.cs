@@ -4,16 +4,36 @@ using static Orux.Application.Ledger.DiscoveryCycle;
 
 namespace Orux.Application.Ledger;
 
-internal sealed class PersonalLearning(
-    LedgerSession writer,
-    DiscoveryCycle Discovery,
-    DocumentLibrary Documents,
-    EffortHistory Effort,
-    ReferenceCollection ResearchQueries,
-    LearningChanges Changes)
+/// <summary>Provides personal learning operations.</summary>
+public sealed class PersonalLearning
 {
-    internal const string FindingType = "orux.discovery";
-    internal const string KnowledgeType = "orux.knowledge";
+    private readonly LedgerSession writer;
+    private readonly DiscoveryCycle Discovery;
+    private readonly DocumentLibrary Documents;
+    private readonly EffortHistory Effort;
+    private readonly ReferenceCollection ResearchQueries;
+    private readonly LearningChanges Changes;
+
+    internal PersonalLearning(
+        LedgerSession writer,
+        DiscoveryCycle Discovery,
+        DocumentLibrary Documents,
+        EffortHistory Effort,
+        ReferenceCollection ResearchQueries,
+        LearningChanges Changes)
+    {
+        this.writer = writer;
+        this.Discovery = Discovery;
+        this.Documents = Documents;
+        this.Effort = Effort;
+        this.ResearchQueries = ResearchQueries;
+        this.Changes = Changes;
+    }
+
+    /// <summary>Identifies finding type.</summary>
+    public const string FindingType = "orux.discovery";
+    /// <summary>Identifies knowledge type.</summary>
+    public const string KnowledgeType = "orux.knowledge";
 
     internal void RecordLearningReads(BrainReceipt item, IEnumerable<StoredDocument> documents)
     {

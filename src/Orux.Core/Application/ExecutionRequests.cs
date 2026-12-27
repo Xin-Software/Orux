@@ -1,10 +1,12 @@
 namespace Orux.Core;
 
-internal sealed record DocumentMatches(
+/// <summary>Carries document matches data.</summary>
+public sealed record DocumentMatches(
     IReadOnlyList<StoredDocument> Items,
     bool SemanticComplete);
 
-internal sealed record FindDocuments(
+/// <summary>Carries find documents data.</summary>
+public sealed record FindDocuments(
     string Text,
     bool Personal,
     string? Name,

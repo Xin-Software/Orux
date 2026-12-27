@@ -2,7 +2,7 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed class SqliteSessionProvidersMap(SqliteWriteContext db) : SessionProvidersMap
 {
-    internal override object? ReadRecordResource(string session, string resourceId) =>
+    public override object? ReadRecordResource(string session, string resourceId) =>
         db.Scalar(
             """
             SELECT revision FROM session_providers WHERE session=@session AND
@@ -10,7 +10,7 @@ internal sealed class SqliteSessionProvidersMap(SqliteWriteContext db) : Session
             """,
             new { session, resourceId });
 
-    internal override int InsertRecordResource(string session, string provider, string revision) =>
+    public override int InsertRecordResource(string session, string provider, string revision) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO session_providers(session, provider, revision)

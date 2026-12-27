@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteReconciledMap(SqliteWriteContext db) : ReconciledMap
 {
 
-    internal override List<MergeContextsRow> MergeContexts(string source) =>
+    public override List<MergeContextsRow> MergeContexts(string source) =>
         db.Query<MergeContextsRow>(
             """
             SELECT r.destination,r.error FROM reconciled r JOIN contexts c ON r.source=c.id AND
@@ -11,7 +11,7 @@ internal sealed class SqliteReconciledMap(SqliteWriteContext db) : ReconciledMap
             """,
             new { source });
 
-    internal override long? ReadPublishContext(string root) =>
+    public override long? ReadPublishContext(string root) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM reconciled r JOIN contexts c ON c.id=r.source AND c.period=r.period
@@ -19,7 +19,7 @@ internal sealed class SqliteReconciledMap(SqliteWriteContext db) : ReconciledMap
             """,
             new { root });
 
-    internal override int InsertMergeContexts(string source, string? error) =>
+    public override int InsertMergeContexts(string source, string? error) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO reconciled(source, period, destination, error) SELECT id,

@@ -142,7 +142,8 @@ public sealed record ChildSession(
         return !directory && !Selected("readOnly") && ReadOnlyVariable == null;
     }
 
-    internal ChildSession Resolve(JsonElement? metadata)
+    /// <summary>Resolves the supplied references.</summary>
+    public ChildSession Resolve(JsonElement? metadata)
     {
         if (Select == null && metadata == null)
             return this;
@@ -403,7 +404,8 @@ public sealed record WorkflowDesign(
     [property: JsonIgnore(
         Condition = JsonIgnoreCondition.WhenWritingNull)] string? Scheduling = null)
 {
-    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    /// <summary>Defines shared JSON serialization options.</summary>
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
     };
@@ -416,7 +418,8 @@ public sealed record WorkflowDesign(
     [System.Text.Json.Serialization.JsonIgnore]
     public WorkflowRow Entry => Rows.First(r => r.Id == Start);
 
-    internal static bool Identifier(string? id) =>
+    /// <summary>Checks the identifier syntax.</summary>
+    public static bool Identifier(string? id) =>
         id is { Length: > 0 and <= 64 }
         && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
@@ -444,7 +447,8 @@ public sealed record WorkflowDesign(
             _ => ["done"],
         };
 
-    internal WorkflowDesign PinTypes(Catalog catalog)
+    /// <summary>Pins types.</summary>
+    public WorkflowDesign PinTypes(Catalog catalog)
     {
         if (Data == null && LocalTypes == null && Callable?.Input?.Contract == null)
             return this;
@@ -543,13 +547,16 @@ public sealed record WorkflowDesign(
     /// <summary>Validates the workflow against the catalog and returns the errors.</summary>
     public string[] Check(Catalog catalog) => new WorkflowValidation(this, catalog).Check();
 
-    internal static bool ModelAllowed(ModelChoice m, string id) =>
+    /// <summary>Checks permission to use the model.</summary>
+    public static bool ModelAllowed(ModelChoice m, string id) =>
         m.Workflows.Contains(id)
         || (m.Id is "default" or "review" && m.Workflows.Contains("agent"));
 
-    internal const int DefinitionBytes = 32768;
+    /// <summary>Identifies definition bytes.</summary>
+    public const int DefinitionBytes = 32768;
 
-    internal void ValidatePins(Catalog catalog)
+    /// <summary>Validates pins.</summary>
+    public void ValidatePins(Catalog catalog)
     {
         // Only drafts may depend on a mutable catalogue alias. Published definitions
         // already have a content hash, so all their schemas must be self-contained.

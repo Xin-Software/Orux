@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class EffortHistory
+/// <summary>Provides effort history operations.</summary>
+public sealed partial class EffortHistory
 {
     internal void PinExecutionLimits(string run) =>
         writer.Execution.Runs.PinExecutionLimits(

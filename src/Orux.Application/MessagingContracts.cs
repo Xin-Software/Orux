@@ -1,3 +1,5 @@
+using Orux.Core;
+
 namespace Orux.Application;
 
 /// <summary>Identifies a state transition and its result type.</summary>
@@ -40,7 +42,8 @@ internal interface ICommandMiddleware<TCommand, T>
     Result<T> Handle(TCommand command, Func<Result<T>> next, CancellationToken cancellation);
 }
 
-internal readonly record struct Unit;
+/// <summary>Represents a successful operation with no return payload.</summary>
+public readonly record struct Unit;
 
 internal abstract record DomainEvent;
 
@@ -64,3 +67,21 @@ internal interface IEventSink
 }
 
 internal interface IRecoverableCommand;
+
+/// <summary>Validates and inserts idempotent root submissions.</summary>
+internal interface IRunStore
+{
+    /// <summary>Returns an earlier submission for the same idempotency key.</summary>
+    Run? Prior(string owner, string key, string fingerprint);
+    /// <summary>Checks admission.</summary>
+    void CheckAdmission(string owner, Submission input);
+    /// <summary>Inserts run.</summary>
+    Run InsertRun(string owner, Submission input);
+}
+
+/// <summary>Records objectives for newly admitted root runs.</summary>
+internal interface IObjectiveQueue
+{
+    /// <summary>Queues the objective for an admitted run.</summary>
+    void QueueObjective(Run run);
+}

@@ -1,29 +1,40 @@
 namespace Orux.Core.Storage;
 
-internal abstract class ProcedureDecisionsMap
+/// <summary>Defines storage operations for procedure decisions.</summary>
+public abstract class ProcedureDecisionsMap
 {
-    internal sealed class CommitProcedureRow
+    /// <summary>Projects commit procedure data from procedure decisions.</summary>
+    public sealed class CommitProcedureRow
     {
-        internal string Run { get; init; } = null!;
-        internal string Decision { get; init; } = null!;
+        /// <summary>Gets the run.</summary>
+        public string Run { get; init; } = null!;
+        /// <summary>Gets the decision.</summary>
+        public string Decision { get; init; } = null!;
     }
 
-    internal abstract List<CommitProcedureRow> CommitProcedure(
+    /// <summary>Returns commit procedure for procedure decisions.</summary>
+    public abstract List<CommitProcedureRow> CommitProcedure(
         string fileId,
         string version);
-    internal abstract object? GetFingerprintByRun(string run);
-    internal abstract long? ReadProcedureCommitted(string run);
-    internal abstract long? ReadPublishingProcedure(string run);
-    internal abstract object? ReadStageProcedure(
+    /// <summary>Gets fingerprint by run.</summary>
+    public abstract object? GetFingerprintByRun(string run);
+    /// <summary>Reads procedure decisions data for procedure committed.</summary>
+    public abstract long? ReadProcedureCommitted(string run);
+    /// <summary>Reads procedure decisions data for publishing procedure.</summary>
+    public abstract long? ReadPublishingProcedure(string run);
+    /// <summary>Reads procedure decisions data for stage procedure.</summary>
+    public abstract object? ReadStageProcedure(
         string run,
         string fileId,
         string grant,
         string version);
-    internal abstract int InsertPrepareProcedure(
+    /// <summary>Inserts procedure decisions data for prepare procedure.</summary>
+    public abstract int InsertPrepareProcedure(
         string run,
         string workflow,
         string grantId,
         string fingerprint,
         string decision);
-    internal abstract int UpdateCommitProcedure(string run);
+    /// <summary>Updates procedure decisions data for commit procedure.</summary>
+    public abstract int UpdateCommitProcedure(string run);
 }

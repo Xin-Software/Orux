@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.WorkflowCommands;
 
-internal sealed record SubscribeWorkflowCommand(
+/// <summary>Requests the subscribe workflow operation.</summary>
+public sealed record SubscribeWorkflowCommand(
     string Run,
     string? Thread)
     : ICommand<object>;

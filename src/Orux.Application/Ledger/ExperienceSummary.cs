@@ -1,10 +1,11 @@
 using static Orux.Application.Ledger.MemoryRecallIndex;
 namespace Orux.Application.Ledger;
 
-internal sealed partial class EffortHistory
+public sealed partial class EffortHistory
 {
     // A source event can contain several commands. Never infer use from a presentation.
-    internal sealed record ExperienceSummary(
+    /// <summary>Carries experience summary data.</summary>
+    public sealed record ExperienceSummary(
         int Experiences,
         long Commands,
         double? CommandSuccessRate,

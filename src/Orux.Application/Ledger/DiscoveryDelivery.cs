@@ -5,7 +5,7 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class DiscoveryCycle
+public sealed partial class DiscoveryCycle
 {
     // A claim and its protected execution are committed by the same admission transaction.
     internal Submission? NextDiscovery()

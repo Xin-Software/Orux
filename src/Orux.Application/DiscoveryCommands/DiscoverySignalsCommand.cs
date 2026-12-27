@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.DiscoveryCommands;
 
-internal sealed record DiscoverySignalsCommand(BrainReceipt Item)
+/// <summary>Requests the discovery signals operation.</summary>
+public sealed record DiscoverySignalsCommand(BrainReceipt Item)
     : ICommand<object>;
 
 internal sealed class DiscoverySignalsHandler(

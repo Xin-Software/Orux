@@ -2,13 +2,13 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed class SqliteWorkDraftsMap(SqliteWriteContext db) : WorkDraftsMap
 {
-    internal override object? GetExpectedByRun(string? runId) =>
+    public override object? GetExpectedByRun(string? runId) =>
         db.Scalar("SELECT expected FROM work_drafts WHERE run=@runId", new { runId });
 
-    internal override int DeleteCommitCheckpoint(string? runId) =>
+    public override int DeleteCommitCheckpoint(string? runId) =>
         db.Execute("DELETE FROM work_drafts WHERE run=@runId", new { runId });
 
-    internal override int InsertDraftCheckpoint(
+    public override int InsertDraftCheckpoint(
         string? runId,
         string body,
         string eventId,

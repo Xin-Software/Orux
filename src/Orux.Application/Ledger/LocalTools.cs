@@ -3,7 +3,7 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerToolOperations
+public sealed partial class LedgerToolOperations
 {
     internal bool OperationAdmitted(string run) => Calls.InvocationPolicyCurrent(run) &&
         OperationScope.CanAdmit(

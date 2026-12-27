@@ -37,7 +37,9 @@ public sealed record BlockDescriptor(
     JsonElement? OutputSchema = null)
 {
     // Only modules that support isolated activations may run in a shared coordinator.
-    internal bool SupportsIsolation { get; init; }
+    /// <summary>Indicates whether supports isolation applies.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SupportsIsolation { get; init; }
 
     /// <summary>Returns the activity descriptors registered in the catalog.</summary>
     public static IEnumerable<BlockDescriptor> Available(Catalog catalog) =>
@@ -61,9 +63,12 @@ public sealed record ActivityField(
     string? ResourceType = null)
 {
     // New optional settings must not change the native encoding of existing revisions.
-    internal bool OmitWhenUnset { get; init; }
+    /// <summary>Indicates whether omit when unset applies.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool OmitWhenUnset { get; init; }
 
-    internal bool Included(WorkflowRow row) =>
+    /// <summary>Checks membership in the selection.</summary>
+    public bool Included(WorkflowRow row) =>
         !OmitWhenUnset || row.Configuration?.ContainsKey(Name) == true;
 
     /// <summary>Checks whether a JSON value matches the field type and its limits.</summary>

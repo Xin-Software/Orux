@@ -1,7 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class PreferencesMap
+/// <summary>Defines storage operations for preferences.</summary>
+public abstract class PreferencesMap
 {
-    internal abstract object? GetWorkflowByOwner(string owner);
-    internal abstract int InsertSetDefault(string owner, string? workflow);
+    /// <summary>Gets workflow by owner.</summary>
+    public abstract object? GetWorkflowByOwner(string owner);
+    /// <summary>Inserts preferences data for set default.</summary>
+    public abstract int InsertSetDefault(string owner, string? workflow);
 }

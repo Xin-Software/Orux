@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteDiscoveryMembersMap(SqliteWriteContext db) : DiscoveryMembersMap
 {
 
-    internal override List<DiscoveryViewRow> DiscoveryView(
+    public override List<DiscoveryViewRow> DiscoveryView(
         string sourceId,
         string origin) =>
         db.Query<DiscoveryViewRow>(
@@ -14,15 +14,15 @@ internal sealed class SqliteDiscoveryMembersMap(SqliteWriteContext db) : Discove
             """,
             new { sourceId, origin });
 
-    internal override long? HasEvent(string origin) =>
+    public override long? HasEvent(string origin) =>
         db.Scalar<long?>("SELECT 1 FROM discovery_members WHERE event=@origin", new { origin });
 
-    internal override long? ReadDiscoveryMember(string item, string eventId) =>
+    public override long? ReadDiscoveryMember(string item, string eventId) =>
         db.Scalar<long?>(
             "SELECT 1 FROM discovery_members WHERE item=@item AND event=@eventId",
             new { item, eventId });
 
-    internal override int InsertQueueEpisode(string eventArg, string item) =>
+    public override int InsertQueueEpisode(string eventArg, string item) =>
         db.Execute(
             "INSERT INTO discovery_members(event, item) VALUES(@eventArg,@item)",
             new { eventArg, item });

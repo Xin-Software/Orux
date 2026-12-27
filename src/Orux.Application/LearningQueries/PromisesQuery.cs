@@ -3,7 +3,8 @@ using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.LearningQueries;
 
-internal sealed record PromisesQuery(string? Id, long Offset, int Limit)
+/// <summary>Requests promises data.</summary>
+public sealed record PromisesQuery(string? Id, long Offset, int Limit)
     : IQuery<object[]>;
 
 internal sealed class PromisesHandler(

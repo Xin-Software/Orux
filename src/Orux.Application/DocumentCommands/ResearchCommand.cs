@@ -4,7 +4,8 @@ using static Orux.Application.Ledger.ConversationAttention;
 
 namespace Orux.Application.DocumentCommands;
 
-internal sealed record ResearchCommand(
+/// <summary>Requests the research operation.</summary>
+public sealed record ResearchCommand(
     string Run,
     BrainReceipt Item,
     string Interpretation)

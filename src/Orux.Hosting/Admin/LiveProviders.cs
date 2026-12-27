@@ -1,7 +1,7 @@
+using Orux.Application;
+using Orux.Application.Administration;
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
 using Orux.Core;
-using Orux.Persistence.Sqlite;
 using Orux.Workflows;
 
 namespace Orux.Hosting;
@@ -75,79 +75,18 @@ internal sealed class LiveProviders(
     }
 }
 
-internal sealed class ProviderConflict(int exitCode, string message) : Exception(message)
-{
-    internal int ExitCode => exitCode;
-}
-
 internal static class ProviderRemoval
 {
     internal static void Remove(InstallPaths paths, string name, bool confirmed, Action save)
     {
         using FileStream publication = LiveProviders.PublicationLock(paths);
         string ledger = Path.Combine(paths.Data, "orux.db");
-        if (!File.Exists(ledger))
-        {
-            using FileStream offline = HostStorage.Lock(paths.Data);
-            if (File.Exists(ledger))
-                throw new InvalidDataException("Server state changed. Retry removal.");
-            save();
-            return;
-        }
-
-        using var db = new SqliteConnection(
-            new SqliteConnectionStringBuilder
-            {
-                DataSource = ledger,
-                Mode = SqliteOpenMode.ReadWrite,
-                Pooling = false,
-            }.ToString());
-        db.Open();
-        SqliteDatabase.CheckSchema(db, Protocol.Owner);
-        var writer = new SqliteWriteContext(db);
-        // Admission takes the same SQLite write reservation before reading the configuration.
-        writer.Write(
-            () =>
-            {
-                CheckRuns(writer, name);
-                CheckPublished(writer, name, confirmed);
-                save();
-                return 0;
-            });
-    }
-
-    private static void CheckRuns(SqliteWriteContext writer, string name)
-    {
-        if (writer.Execution.Runs.ProtectsProvider(name))
-            throw new ProviderConflict(3, "An unfinished run protects this provider.");
-    }
-
-    private static void CheckPublished(SqliteWriteContext writer, string name, bool confirmed)
-    {
-        bool dynamicSelection = false;
-        foreach (string body in writer.Workflow.WorkflowFiles.PublishedBodies())
-        {
-            using var document = JsonDocument.Parse(body);
-            WorkflowDesign design = document.RootElement.GetProperty("design")
-                .Deserialize<WorkflowDesign>(WorkflowDesign.Json)!;
-            foreach (WorkflowRow row in design.Rows)
-            {
-                ValueBinding? binding = row.InferenceSettings?.GetValueOrDefault("provider");
-                if (binding is { Kind: not "literal" })
-                {
-                    dynamicSelection = true;
-                    continue;
-                }
-                string? provider = binding?.Value.GetString() ?? row.Provider;
-                if (provider == name)
-                    throw new ProviderConflict(2, "A published workflow uses this provider.");
-                dynamicSelection |= provider?.Contains("{{", StringComparison.Ordinal) == true;
-            }
-        }
-        if (dynamicSelection && !confirmed)
-            throw new ProviderConflict(
-                4,
-                "A published workflow selects its provider dynamically. "
-                    + "It may fail after removal. Add --allow-dynamic to confirm.");
+        bool existing = File.Exists(ledger);
+        using FileStream? offline = existing ? null : HostStorage.Lock(paths.Data);
+        if (!existing && File.Exists(ledger))
+            throw new InvalidDataException("Server state changed. Retry removal.");
+        using ServiceProvider services = AdministrationScope.Open(existing ? ledger : null, save);
+        _ = services.GetRequiredService<ICommandBus>()
+            .Send<RemoveProvider, bool>(new(name, confirmed)).Value;
     }
 }

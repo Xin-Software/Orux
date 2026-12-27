@@ -2,7 +2,8 @@ using static Orux.Application.Ledger.ConversationAttention;
 
 namespace Orux.Application.BrainQueries;
 
-internal sealed record LimitsForAttentionQuery()
+/// <summary>Requests limits for attention data.</summary>
+public sealed record LimitsForAttentionQuery()
     : IQuery<AttentionLimit>;
 
 internal sealed class LimitsForAttentionHandler(

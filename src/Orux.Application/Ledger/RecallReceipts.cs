@@ -5,9 +5,10 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class MemoryRecallIndex
+public sealed partial class MemoryRecallIndex
 {
-    internal void RecordRecall(BrainReceipt item, string result, BrainEvidence[] sources)
+    /// <summary>Records recall.</summary>
+    public void RecordRecall(BrainReceipt item, string result, BrainEvidence[] sources)
     {
         if (Catalog.CurrentBlock.Value is not { } block || item.RunId == null)
             throw new InvalidOperationException("missing_recall_activity");

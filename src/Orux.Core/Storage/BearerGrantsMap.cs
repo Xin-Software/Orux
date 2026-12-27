@@ -1,34 +1,55 @@
 namespace Orux.Core.Storage;
 
-internal abstract class BearerGrantsMap
+/// <summary>Defines storage operations for bearer grants.</summary>
+public abstract class BearerGrantsMap
 {
-    internal sealed class GrantRow
+    /// <summary>Projects grant data from bearer grants.</summary>
+    public sealed class GrantRow
     {
-        internal string? Parent { get; init; }
-        internal string? Version { get; init; }
-        internal string? Workflow { get; init; }
-        internal string Id { get; init; } = null!;
-        internal long Expires { get; init; }
-        internal bool Issue { get; init; }
-        internal string Scopes { get; init; } = null!;
-        internal int Remaining { get; init; }
-        internal bool Revoked { get; init; }
-        internal int Depth { get; init; }
-        internal bool ApproveCustomBrain { get; init; }
-        internal string Environment { get; init; } = null!;
+        /// <summary>Gets the parent.</summary>
+        public string? Parent { get; init; }
+        /// <summary>Gets the version.</summary>
+        public string? Version { get; init; }
+        /// <summary>Gets the workflow.</summary>
+        public string? Workflow { get; init; }
+        /// <summary>Gets the record identifier.</summary>
+        public string Id { get; init; } = null!;
+        /// <summary>Gets the expires.</summary>
+        public long Expires { get; init; }
+        /// <summary>Indicates whether issue applies.</summary>
+        public bool Issue { get; init; }
+        /// <summary>Gets the scopes.</summary>
+        public string Scopes { get; init; } = null!;
+        /// <summary>Gets the remaining.</summary>
+        public int Remaining { get; init; }
+        /// <summary>Indicates whether revoked applies.</summary>
+        public bool Revoked { get; init; }
+        /// <summary>Gets the depth.</summary>
+        public int Depth { get; init; }
+        /// <summary>Indicates whether approve custom brain applies.</summary>
+        public bool ApproveCustomBrain { get; init; }
+        /// <summary>Gets the environment.</summary>
+        public string Environment { get; init; } = null!;
     }
 
-    internal abstract List<GrantRow> ActiveGrant(string id);
-    internal abstract List<GrantRow> CommandParent(
+    /// <summary>Returns active grant for bearer grants.</summary>
+    public abstract List<GrantRow> ActiveGrant(string id);
+    /// <summary>Returns command parent for bearer grants.</summary>
+    public abstract List<GrantRow> CommandParent(
         string version,
         string environment,
         string revision,
         long expires);
-    internal abstract List<GrantRow> ManageGrant(string? caller, string? target);
-    internal abstract List<GrantRow> ManageGrantId(string? caller);
-    internal abstract object? ReadAuthenticateGrant(byte[] digest, long expires);
-    internal abstract long? ReadGrantCurrent(string id, long expires);
-    internal abstract int InsertStoreGrant(
+    /// <summary>Returns manage grant for bearer grants.</summary>
+    public abstract List<GrantRow> ManageGrant(string? caller, string? target);
+    /// <summary>Returns manage grant identifier for bearer grants.</summary>
+    public abstract List<GrantRow> ManageGrantId(string? caller);
+    /// <summary>Reads bearer grants data for authenticate grant.</summary>
+    public abstract object? ReadAuthenticateGrant(byte[] digest, long expires);
+    /// <summary>Reads bearer grants data for grant current.</summary>
+    public abstract long? ReadGrantCurrent(string id, long expires);
+    /// <summary>Inserts bearer grants data for store grant.</summary>
+    public abstract int InsertStoreGrant(
         string grantId,
         string? parent,
         byte[]? digest,
@@ -38,6 +59,8 @@ internal abstract class BearerGrantsMap
         string? version,
         int remaining,
         int depth);
-    internal abstract int UpdateChargeGrant(string grantId);
-    internal abstract int UpdateManageGrant(string? target);
+    /// <summary>Updates bearer grants data for charge grant.</summary>
+    public abstract int UpdateChargeGrant(string grantId);
+    /// <summary>Updates bearer grants data for manage grant.</summary>
+    public abstract int UpdateManageGrant(string? target);
 }

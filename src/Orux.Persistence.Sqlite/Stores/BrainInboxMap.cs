@@ -14,7 +14,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             max(priority,1),(seq-1)/4,priority,seq LIMIT 1
         """;
 
-    internal override List<ReceiptRow> Activation(string run) =>
+    public override List<ReceiptRow> Activation(string run) =>
         db.Query<ReceiptRow>(
             """
             SELECT event,thread,message,state,run,reply, CASE WHEN state='queued' AND
@@ -25,7 +25,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { run });
 
-    internal override List<ReceiptRow> BrainHistory(string thread, string? eventId) =>
+    public override List<ReceiptRow> BrainHistory(string thread, string? eventId) =>
         db.Query<ReceiptRow>(
             """
             SELECT event,thread,message,state,run,reply, CASE WHEN state='queued' AND
@@ -38,7 +38,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { thread, eventId });
 
-    internal override List<BrainStatusRow> BrainStatus() =>
+    public override List<BrainStatusRow> BrainStatus() =>
         db.Query<BrainStatusRow>(
             """
             SELECT thread, substr(message,1,72) AS Message, min(seq) AS Sequence FROM
@@ -48,7 +48,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             WHERE i.thread=brain_inbox.thread) DESC LIMIT 100
             """);
 
-    internal override List<DiscoveryProgressRow> DiscoveryProgress(string item) =>
+    public override List<DiscoveryProgressRow> DiscoveryProgress(string item) =>
         db.Query<DiscoveryProgressRow>(
             """
             SELECT l.id,l.revision FROM brain_inbox b
@@ -58,16 +58,16 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { item });
 
-    internal override object? GetAttemptsByEvent(string id) =>
+    public override object? GetAttemptsByEvent(string id) =>
         db.Scalar("SELECT attempts FROM brain_inbox WHERE event=@id", new { id });
 
-    internal override object? GetRememberByEvent(string id) =>
+    public override object? GetRememberByEvent(string id) =>
         db.Scalar("SELECT remember FROM brain_inbox WHERE event=@id", new { id });
 
-    internal override object? GetThreadByEvent(string? brainEvent) =>
+    public override object? GetThreadByEvent(string? brainEvent) =>
         db.Scalar("SELECT thread FROM brain_inbox WHERE event=@brainEvent", new { brainEvent });
 
-    internal override IEnumerable<IntegrationStimulusRow> IntegrationStimulus(
+    public override IEnumerable<IntegrationStimulusRow> IntegrationStimulus(
         string conversationId,
         int limit) =>
         db.Stream<IntegrationStimulusRow>(
@@ -77,7 +77,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { conversationId, limit });
 
-    internal override List<ReceiptRow> NextBrainActivation() =>
+    public override List<ReceiptRow> NextBrainActivation() =>
         db.Query<ReceiptRow>(
             $"""
             SELECT event,thread,message,state,run,reply, CASE WHEN state='queued' AND
@@ -85,7 +85,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
                 sources FROM brain_inbox WHERE event=({NextQueuedEvent})
             """);
 
-    internal override List<ReceiptRow> NextBrainActivationEvent() =>
+    public override List<ReceiptRow> NextBrainActivationEvent() =>
         db.Query<ReceiptRow>(
             """
             SELECT event,thread,message,state,run,reply, CASE WHEN state='queued' AND
@@ -97,7 +97,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             ORDER BY state DESC,seq LIMIT 1
             """);
 
-    internal override long? ReadCanCompareEffort(string? runId, string eventId) =>
+    public override long? ReadCanCompareEffort(string? runId, string eventId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox WHERE run=@runId AND event=@eventId
@@ -105,7 +105,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { runId, eventId });
 
-    internal override long? ReadCheckSource(string grant) =>
+    public override long? ReadCheckSource(string grant) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox WHERE state IN ('queued','running','deferred')
@@ -113,7 +113,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { grant });
 
-    internal override long? ReadCheckSourceThread(string conversationId, string text) =>
+    public override long? ReadCheckSourceThread(string conversationId, string text) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox WHERE thread=@conversationId AND message=@text
@@ -121,7 +121,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { conversationId, text });
 
-    internal override object? ReadCommandProfile(string run) =>
+    public override object? ReadCommandProfile(string run) =>
         db.Scalar(
             """
             SELECT substr(e.environment,2) FROM brain_inbox b JOIN runs r ON r.id=b.run
@@ -130,14 +130,14 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { run });
 
-    internal override object? ReadEffortFor(string run) =>
+    public override object? ReadEffortFor(string run) =>
         db.Scalar(
             """
             SELECT event FROM brain_inbox WHERE run=@run AND state IN ('running','discovering')
             """,
             new { run });
 
-    internal override object? ReadHeldWork() =>
+    public override object? ReadHeldWork() =>
         db.Scalar(
             """
             SELECT count(*) FROM brain_inbox WHERE state='queued'
@@ -145,13 +145,13 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
                 AND operating_held=1
             """);
 
-    internal override object? ReadHeldWorkCount() =>
+    public override object? ReadHeldWorkCount() =>
         db.Scalar(
             """
             SELECT count(*) FROM brain_inbox WHERE state='queued' AND operating_held=1
             """);
 
-    internal override object? ReadImprovementEvidence(string reference) =>
+    public override object? ReadImprovementEvidence(string reference) =>
         db.Scalar(
             """
             SELECT reply FROM brain_inbox
@@ -159,7 +159,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { reference });
 
-    internal override long? ReadInstructionsFor(string run) =>
+    public override long? ReadInstructionsFor(string run) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox
@@ -167,7 +167,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { run });
 
-    internal override long? ReadLastWorking(string sessionId) =>
+    public override long? ReadLastWorking(string sessionId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox b JOIN runs r ON r.id=b.run
@@ -175,7 +175,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { sessionId });
 
-    internal override object? ReadProcedureAuthority(string run, string sessionId) =>
+    public override object? ReadProcedureAuthority(string run, string sessionId) =>
         db.Scalar(
             """
             SELECT b.event FROM brain_inbox b JOIN runs r ON r.id=b.run
@@ -183,7 +183,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { run, sessionId });
 
-    internal override object? ReadRecordRecall(string runId) =>
+    public override object? ReadRecordRecall(string runId) =>
         db.Scalar(
             """
             SELECT sources FROM brain_inbox WHERE run=@runId AND state IN ('running',
@@ -191,7 +191,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { runId });
 
-    internal override long? ReadRefreshStimuli(bool hold) =>
+    public override long? ReadRefreshStimuli(bool hold) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox WHERE state='queued' AND operating_held IS NOT (@hold AND
@@ -201,42 +201,42 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { hold });
 
-    internal override long? ReadRefreshStimuliState() =>
+    public override long? ReadRefreshStimuliState() =>
         db.Scalar<long?>("SELECT 1 FROM brain_inbox WHERE state='queued' LIMIT 1");
 
-    internal override object? ReadRejectBrainEvent() =>
+    public override object? ReadRejectBrainEvent() =>
         db.Scalar(NextQueuedEvent);
 
-    internal override object? ReadRejectBrainEventEvent() =>
+    public override object? ReadRejectBrainEventEvent() =>
         db.Scalar("SELECT event FROM brain_inbox WHERE state='running' LIMIT 1");
 
-    internal override long? ReadRequestInterest(string origin, string? runId) =>
+    public override long? ReadRequestInterest(string origin, string? runId) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox WHERE event=@origin AND state='running' AND run IS @runId
             """,
             new { origin, runId });
 
-    internal override object? ReadResourcePressure() =>
+    public override object? ReadResourcePressure() =>
         db.Scalar(
             """
             SELECT count(*) FROM brain_inbox WHERE state='queued' AND instr(event,' ')=0
             """);
 
-    internal override object? ReadResourcePressureCount() =>
+    public override object? ReadResourcePressureCount() =>
         db.Scalar(
             """
             SELECT count(*) FROM brain_inbox WHERE state IN ('queued','deferred')
             """);
 
-    internal override long? ReadWakeDeferred(string now) =>
+    public override long? ReadWakeDeferred(string now) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM brain_inbox WHERE state='deferred' AND wake<=@now LIMIT 1
             """,
             new { now });
 
-    internal override List<ReceiptRow> ReceiveBrainMessage(string eventId) =>
+    public override List<ReceiptRow> ReceiveBrainMessage(string eventId) =>
         db.Query<ReceiptRow>(
             """
             SELECT event,thread,message,state,run,reply, CASE WHEN state='queued' AND
@@ -245,7 +245,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { eventId });
 
-    internal override List<RecentWorkRow> RecentWork(string current, string profile) =>
+    public override List<RecentWorkRow> RecentWork(string current, string profile) =>
         db.Query<RecentWorkRow>(
             """
             SELECT b.event, substr(b.message,1,1024) AS Message FROM brain_inbox b JOIN runs r
@@ -258,7 +258,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { current, profile });
 
-    internal override List<ReceiptRow> RecordPromise(string eventArg) =>
+    public override List<ReceiptRow> RecordPromise(string eventArg) =>
         db.Query<ReceiptRow>(
             """
             SELECT event,thread,message,state,run,reply, CASE WHEN state='queued' AND
@@ -267,7 +267,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { eventArg });
 
-    internal override int InsertConsolidate(string eventArg, string message, string created) =>
+    public override int InsertConsolidate(string eventArg, string message, string created) =>
         db.Execute(
             """
             INSERT INTO brain_inbox(event,thread,message,remember,created)
@@ -275,7 +275,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { eventArg, message, created });
 
-    internal override int InsertQueueReview(
+    public override int InsertQueueReview(
         string eventArg,
         string thread,
         string message,
@@ -287,7 +287,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { eventArg, thread, message, created });
 
-    internal override int InsertReceiveBrainMessage(
+    public override int InsertReceiveBrainMessage(
         string eventArg,
         string thread,
         string message,
@@ -300,7 +300,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { eventArg, thread, message, remember, created });
 
-    internal override int UpdateAttachActivation(string run, string? brainEvent) =>
+    public override int UpdateAttachActivation(string run, string? brainEvent) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='running',run=@run,sources='[]',attempts=attempts+1
@@ -308,7 +308,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { run, brainEvent });
 
-    internal override int UpdateAwaitAllowance(string runId, string wake) =>
+    public override int UpdateAwaitAllowance(string runId, string wake) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='deferred',reason='weekly_budget_exhausted',
@@ -316,14 +316,14 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { runId, wake });
 
-    internal override int UpdateCapacityChanged() =>
+    public override int UpdateCapacityChanged() =>
         db.Execute(
             """
             UPDATE brain_inbox SET reason='capacity_changed'
             WHERE state='deferred' AND reason='attention_capacity' AND wake IS NULL
             """);
 
-    internal override int UpdateClaimDiscovery(
+    public override int UpdateClaimDiscovery(
         string run,
         string item,
         string? brainEvent,
@@ -340,7 +340,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { run, item, brainEvent, now });
 
-    internal override int UpdateCloseExperiment(string reference, string? reply, string? reason) =>
+    public override int UpdateCloseExperiment(string reference, string? reply, string? reason) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='handled',reply=@reply,reason=@reason WHERE
@@ -348,7 +348,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { reference, reply, reason });
 
-    internal override int UpdateCommitDisposition(
+    public override int UpdateCommitDisposition(
         string state,
         string? reply,
         string? reason,
@@ -361,7 +361,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { state, reply, reason, wake, eventId });
 
-    internal override int UpdateCompleteDiscovery(string run, string state) =>
+    public override int UpdateCompleteDiscovery(string run, string state) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='considered' WHERE run=@run;
@@ -373,7 +373,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { run, state });
 
-    internal override int UpdateNotifySubscribers(string run, string now) =>
+    public override int UpdateNotifySubscribers(string run, string now) =>
         db.Execute(
             """
             WITH subscribers AS (SELECT s.run,s.thread FROM workflow_subscriptions s
@@ -394,17 +394,17 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { run, now });
 
-    internal override int UpdateQueueExperiment(string reference) =>
+    public override int UpdateQueueExperiment(string reference) =>
         db.Execute(
             "UPDATE brain_inbox SET state='background' WHERE event=@reference",
             new { reference });
 
-    internal override int UpdateRecordRecall(string runId, string sources) =>
+    public override int UpdateRecordRecall(string runId, string sources) =>
         db.Execute(
             "UPDATE brain_inbox SET sources=@sources WHERE run=@runId",
             new { runId, sources });
 
-    internal override int UpdateRefreshStimuli(bool hold) =>
+    public override int UpdateRefreshStimuli(bool hold) =>
         db.Execute(
             """
             UPDATE brain_inbox SET operating_held=1-operating_held WHERE state='queued' AND
@@ -413,7 +413,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { hold });
 
-    internal override int UpdateRejectBrainEvent(string state, string reason, string id) =>
+    public override int UpdateRejectBrainEvent(string state, string reason, string id) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state=@state,reason=@reason WHERE event=@id
@@ -422,7 +422,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { state, reason, id });
 
-    internal override int UpdateReleasePromise(string review, string reconsider) =>
+    public override int UpdateReleasePromise(string review, string reconsider) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='ignored',reason='released'
@@ -433,7 +433,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { review, reconsider });
 
-    internal override int UpdateRetryReview(string id, string reason, string wake) =>
+    public override int UpdateRetryReview(string id, string reason, string wake) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='deferred',reason=@reason,wake=@wake
@@ -441,12 +441,12 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { id, reason, wake });
 
-    internal override int UpdateSaveCandidate(string id, string reply) =>
+    public override int UpdateSaveCandidate(string id, string reply) =>
         db.Execute(
             "UPDATE brain_inbox SET state='handled',reply=@reply WHERE event=@id",
             new { id, reply });
 
-    internal override int UpdateSettleDecision(string eventId, string runId) =>
+    public override int UpdateSettleDecision(string eventId, string runId) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='deferred',reason='attention_capacity'
@@ -454,7 +454,7 @@ internal sealed class SqliteBrainInboxMap(SqliteWriteContext db) : BrainInboxMap
             """,
             new { eventId, runId });
 
-    internal override int UpdateWakeDeferred(string now) =>
+    public override int UpdateWakeDeferred(string now) =>
         db.Execute(
             """
             UPDATE brain_inbox SET state='queued',run=NULL,wake=NULL WHERE state='deferred' AND

@@ -1,11 +1,16 @@
 namespace Orux.Core.Storage;
 
-internal abstract class InboxMap
+/// <summary>Defines storage operations for inbox.</summary>
+public abstract class InboxMap
 {
-    internal abstract object? GetEventByRun(string run);
-    internal abstract object? GetValueByRun(string run);
-    internal abstract object? ReadReceiveEvent(string id);
-    internal abstract int InsertReceiveEvent(
+    /// <summary>Gets event by run.</summary>
+    public abstract object? GetEventByRun(string run);
+    /// <summary>Gets value by run.</summary>
+    public abstract object? GetValueByRun(string run);
+    /// <summary>Reads inbox data for receive event.</summary>
+    public abstract object? ReadReceiveEvent(string id);
+    /// <summary>Inserts inbox data for receive event.</summary>
+    public abstract int InsertReceiveEvent(
         string eventArg,
         string run,
         string value,

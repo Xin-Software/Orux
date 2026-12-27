@@ -3,7 +3,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class MemoryRecallIndex
+public sealed partial class MemoryRecallIndex
 {
     internal sealed record Candidate(
         string Category,

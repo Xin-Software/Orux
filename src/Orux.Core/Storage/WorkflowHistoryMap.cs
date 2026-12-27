@@ -1,8 +1,12 @@
 namespace Orux.Core.Storage;
 
-internal abstract class WorkflowHistoryMap
+/// <summary>Defines storage operations for workflow history.</summary>
+public abstract class WorkflowHistoryMap
 {
-    internal abstract List<string> HistoryVersions(string id);
-    internal abstract long? IsPublished(string id, string version);
-    internal abstract int RecordDefinition(string fileId, string version, string published);
+    /// <summary>Returns history versions for workflow history.</summary>
+    public abstract List<string> HistoryVersions(string id);
+    /// <summary>Checks whether the workflow history is published.</summary>
+    public abstract long? IsPublished(string id, string version);
+    /// <summary>Records definition.</summary>
+    public abstract int RecordDefinition(string fileId, string version, string published);
 }

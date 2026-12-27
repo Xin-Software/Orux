@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.BrainCommands;
 
-internal sealed record ConfigureBrainCommand(
+/// <summary>Requests the configure brain operation.</summary>
+public sealed record ConfigureBrainCommand(
     BrainSettings Settings,
     string Workflow,
     string Version,

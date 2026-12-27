@@ -1,7 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class ResourceScopesMap
+/// <summary>Defines storage operations for resource scopes.</summary>
+public abstract class ResourceScopesMap
 {
-    internal abstract object? ReadScope(string run, string block);
-    internal abstract int InsertSaveScope(string run, string block, string grants);
+    /// <summary>Reads resource scopes data for scope.</summary>
+    public abstract object? ReadScope(string run, string block);
+    /// <summary>Inserts resource scopes data for save scope.</summary>
+    public abstract int InsertSaveScope(string run, string block, string grants);
 }

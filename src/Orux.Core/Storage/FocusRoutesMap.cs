@@ -1,6 +1,8 @@
 namespace Orux.Core.Storage;
 
-internal abstract class FocusRoutesMap
+/// <summary>Defines storage operations for focus routes.</summary>
+public abstract class FocusRoutesMap
 {
-    internal abstract int InsertFocusConversation(string thread, string focus, string objective);
+    /// <summary>Inserts focus routes data for focus conversation.</summary>
+    public abstract int InsertFocusConversation(string thread, string focus, string objective);
 }

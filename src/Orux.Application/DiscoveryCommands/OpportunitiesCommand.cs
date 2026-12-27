@@ -4,7 +4,8 @@ using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.DiscoveryCommands;
 
-internal sealed record OpportunitiesCommand(BrainReceipt Item)
+/// <summary>Requests the opportunities operation.</summary>
+public sealed record OpportunitiesCommand(BrainReceipt Item)
     : ICommand<object?>;
 
 internal sealed class OpportunitiesHandler(

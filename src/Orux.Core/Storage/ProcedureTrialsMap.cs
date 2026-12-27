@@ -1,17 +1,23 @@
 namespace Orux.Core.Storage;
 
-internal abstract class ProcedureTrialsMap
+/// <summary>Defines storage operations for procedure trials.</summary>
+public abstract class ProcedureTrialsMap
 {
-    internal sealed class CallableAvailableRow
+    /// <summary>Projects callable available data from procedure trials.</summary>
+    public sealed class CallableAvailableRow
     {
-        internal string GrantId { get; init; } = null!;
-        internal bool Creation { get; init; }
+        /// <summary>Gets the grant identifier.</summary>
+        public string GrantId { get; init; } = null!;
+        /// <summary>Indicates whether creation applies.</summary>
+        public bool Creation { get; init; }
     }
 
-    internal abstract List<CallableAvailableRow> CallableAvailable(
+    /// <summary>Returns callable available for procedure trials.</summary>
+    public abstract List<CallableAvailableRow> CallableAvailable(
         string parent,
         string binding);
-    internal abstract int InsertPermitTrial(
+    /// <summary>Inserts procedure trials data for permit trial.</summary>
+    public abstract int InsertPermitTrial(
         string parent,
         string binding,
         string grantId,

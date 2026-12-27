@@ -3,24 +3,35 @@ using System.Runtime.CompilerServices;
 namespace Orux.Core;
 
 // Published graphs are immutable. Cache the analysis for the lifetime of each revision.
-internal sealed class ControlFlow
+/// <summary>Provides control flow operations.</summary>
+public sealed class ControlFlow
 {
-    internal Dictionary<string, string> ContextPaths { get; } = [];
-    internal Dictionary<string, string[]> Forks { get; } = [];
-    internal Dictionary<string, string> Convergences { get; } = [];
-    internal const string Exit = "$finish";
+    /// <summary>Gets the context paths.</summary>
+    public Dictionary<string, string> ContextPaths { get; } = [];
+    /// <summary>Gets the forks.</summary>
+    public Dictionary<string, string[]> Forks { get; } = [];
+    /// <summary>Gets the convergences.</summary>
+    public Dictionary<string, string> Convergences { get; } = [];
+    /// <summary>Identifies exit.</summary>
+    public const string Exit = "$finish";
     private static readonly ConditionalWeakTable<WorkflowDesign, ControlFlow> Plans = new();
-    internal static ControlFlow For(WorkflowDesign graph) =>
+    /// <summary>Returns the matching definition.</summary>
+    public static ControlFlow For(WorkflowDesign graph) =>
         Plans.GetValue(graph, static design => new(design));
 
-    internal HashSet<string> RequiresSettlement { get; } = [];
-    internal Dictionary<string, WorkflowRoute> Derived { get; } = [];
-    internal Dictionary<string, string[]> Forward { get; }
-    internal Dictionary<string, string[]> Predecessors { get; }
+    /// <summary>Gets the requires settlement.</summary>
+    public HashSet<string> RequiresSettlement { get; } = [];
+    /// <summary>Gets the derived.</summary>
+    public Dictionary<string, WorkflowRoute> Derived { get; } = [];
+    /// <summary>Gets the forward.</summary>
+    public Dictionary<string, string[]> Forward { get; }
+    /// <summary>Gets the predecessors.</summary>
+    public Dictionary<string, string[]> Predecessors { get; }
     internal List<string> Order { get; } = [];
     internal Dictionary<string, HashSet<string>> Guaranteed { get; } = [];
 
-    internal IEnumerable<WorkflowRoute> Routes(WorkflowRow row) =>
+    /// <summary>Lists the matching workflow routes.</summary>
+    public IEnumerable<WorkflowRoute> Routes(WorkflowRow row) =>
         Derived.TryGetValue(row.Id, out WorkflowRoute? route)
             ? row.Routes.Append(route)
             : row.Routes;

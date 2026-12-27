@@ -3,7 +3,8 @@ using Orux.Core;
 
 namespace Orux.Application.DocumentQueries;
 
-internal sealed record ReadDocumentQuery(
+/// <summary>Requests read document data.</summary>
+public sealed record ReadDocumentQuery(
     string Owner,
     string Id,
     long? Revision)

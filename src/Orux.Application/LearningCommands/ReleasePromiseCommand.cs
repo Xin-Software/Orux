@@ -4,7 +4,8 @@ using static Orux.Application.Ledger.LedgerRunLifecycle;
 
 namespace Orux.Application.LearningCommands;
 
-internal sealed record ReleasePromiseCommand(string Id)
+/// <summary>Requests the release promise operation.</summary>
+public sealed record ReleasePromiseCommand(string Id)
     : ICommand<object>;
 
 internal sealed class ReleasePromiseHandler(

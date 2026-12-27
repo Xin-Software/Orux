@@ -1,6 +1,6 @@
 namespace Orux.Application.Ledger;
 
-internal sealed partial class EventIngressStore
+public sealed partial class EventIngressStore
 {
     /// <summary>Records a callback and makes the delegated run due for dispatch.</summary>
     public void WakeExternal(string id, string run, string digest) =>

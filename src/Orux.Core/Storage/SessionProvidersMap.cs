@@ -1,7 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class SessionProvidersMap
+/// <summary>Defines storage operations for session providers.</summary>
+public abstract class SessionProvidersMap
 {
-    internal abstract object? ReadRecordResource(string session, string resourceId);
-    internal abstract int InsertRecordResource(string session, string provider, string revision);
+    /// <summary>Reads session providers data for record resource.</summary>
+    public abstract object? ReadRecordResource(string session, string resourceId);
+    /// <summary>Inserts session providers data for record resource.</summary>
+    public abstract int InsertRecordResource(string session, string provider, string revision);
 }

@@ -3,10 +3,10 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteApprovedReferencesMap(SqliteWriteContext db) : ApprovedReferencesMap
 {
 
-    internal override long Count() =>
+    public override long Count() =>
         db.Scalar<long>("SELECT count(*) FROM approved_references");
 
-    internal override List<ExploreRow> Explore(
+    public override List<ExploreRow> Explore(
         string terms,
         int offset,
         string marker) =>
@@ -23,7 +23,7 @@ internal sealed class SqliteApprovedReferencesMap(SqliteWriteContext db) : Appro
             """,
             new { terms, offset, marker });
 
-    internal override long? ReadResearch() =>
+    public override long? ReadResearch() =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM approved_references a JOIN documents d USING(id,revision)
@@ -31,7 +31,7 @@ internal sealed class SqliteApprovedReferencesMap(SqliteWriteContext db) : Appro
                 LIMIT 1
             """);
 
-    internal override List<ReferencesRow> References() =>
+    public override List<ReferencesRow> References() =>
         db.Query<ReferencesRow>(
             """
             SELECT d.id,d.revision FROM approved_references a JOIN documents d USING(id,
@@ -40,7 +40,7 @@ internal sealed class SqliteApprovedReferencesMap(SqliteWriteContext db) : Appro
                 ORDER BY d.id
             """);
 
-    internal override List<ResearchSourcesRow> ResearchSources(
+    public override List<ResearchSourcesRow> ResearchSources(
         string run,
         string root) =>
         db.Query<ResearchSourcesRow>(
@@ -53,12 +53,12 @@ internal sealed class SqliteApprovedReferencesMap(SqliteWriteContext db) : Appro
             """,
             new { run, root });
 
-    internal override int DeleteApproveReference(string id, long revision) =>
+    public override int DeleteApproveReference(string id, long revision) =>
         db.Execute(
             "DELETE FROM approved_references WHERE id=@id AND revision=@revision",
             new { id, revision });
 
-    internal override int DeleteCheckCollectionSize() =>
+    public override int DeleteCheckCollectionSize() =>
         db.Execute(
             """
             DELETE FROM approved_references WHERE NOT EXISTS (
@@ -66,7 +66,7 @@ internal sealed class SqliteApprovedReferencesMap(SqliteWriteContext db) : Appro
                 AND d.revision=approved_references.revision)
             """);
 
-    internal override int InsertApproveReference(string id, long revision) =>
+    public override int InsertApproveReference(string id, long revision) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO approved_references(id, revision) VALUES(@id,@revision)

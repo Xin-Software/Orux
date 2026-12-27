@@ -3,10 +3,20 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class BrainInbox(
-    LedgerSession writer,
-    Catalog Catalog)
+/// <summary>Provides brain inbox operations.</summary>
+public sealed partial class BrainInbox
 {
+    private readonly LedgerSession writer;
+    private readonly Catalog Catalog;
+
+    internal BrainInbox(
+        LedgerSession writer,
+        Catalog Catalog)
+    {
+        this.writer = writer;
+        this.Catalog = Catalog;
+    }
+
     internal static BrainReceipt Receipt(BrainInboxMap.ReceiptRow row) =>
         new(
             row.Event,
@@ -22,9 +32,11 @@ internal sealed partial class BrainInbox(
         eventId.StartsWith('@') && eventId.IndexOf(' ') is > 0 and var end
             ? eventId[1..end] : null;
 
-    internal static bool IsOperatorEvent(string eventId) => !eventId.Contains(' ');
+    /// <summary>Checks whether the brain inbox is operator event.</summary>
+    public static bool IsOperatorEvent(string eventId) => !eventId.Contains(' ');
 
-    internal BrainReceipt ReceiveBrainMessage(BrainMessage message, string? grant = null)
+    /// <summary>Records an incoming brain message.</summary>
+    public BrainReceipt ReceiveBrainMessage(BrainMessage message, string? grant = null)
     {
         Catalog.Secrets.Reject(message.Text);
         return writer.Commands.Send<ReceiveBrainMessageCommand, BrainReceipt>(

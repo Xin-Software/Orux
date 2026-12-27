@@ -4,7 +4,8 @@ using static Orux.Application.Ledger.MemoryRecallIndex;
 
 namespace Orux.Application.LearningQueries;
 
-internal sealed record ProcedureEffortQuery(BrainReceipt Item)
+/// <summary>Requests procedure effort data.</summary>
+public sealed record ProcedureEffortQuery(BrainReceipt Item)
     : IQuery<object[]>;
 
 internal sealed class ProcedureEffortHandler(

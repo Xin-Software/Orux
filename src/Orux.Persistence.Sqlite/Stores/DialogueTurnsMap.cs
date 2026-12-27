@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTurnsMap
 {
 
-    internal override List<ActivateDialogueRow> ActivateDialogue(
+    public override List<ActivateDialogueRow> ActivateDialogue(
         string thread,
         string? route,
         long seq) =>
@@ -20,7 +20,7 @@ internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTu
             """,
             new { thread, route, seq });
 
-    internal override List<ExchangeRow> DialogueSeedsSeq(
+    public override List<ExchangeRow> DialogueSeedsSeq(
         string thread,
         string? route,
         string eventArg) =>
@@ -35,7 +35,7 @@ internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTu
             """,
             new { thread, route, eventArg });
 
-    internal override List<ExchangeRow> FollowingTurn(
+    public override List<ExchangeRow> FollowingTurn(
         string thread,
         string? route,
         long after) =>
@@ -50,7 +50,7 @@ internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTu
             """,
             new { thread, route, after });
 
-    internal override List<IndexDialogueLinksRow> IndexDialogueLinks(long after) =>
+    public override List<IndexDialogueLinksRow> IndexDialogueLinks(long after) =>
         db.Query<IndexDialogueLinksRow>(
             """
             SELECT d.seq,d.thread,d.route,b.message FROM dialogue_turns d
@@ -58,7 +58,7 @@ internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTu
             """,
             new { after });
 
-    internal override List<LinkTurnsRow> LinkTurns(
+    public override List<LinkTurnsRow> LinkTurns(
         string thread,
         string? route,
         long seq,
@@ -94,7 +94,7 @@ internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTu
             """,
             new { thread, route, seq, limit, relatedSeq });
 
-    internal override List<ExchangeRow> Neighbours(string thread, string? route, long seq) =>
+    public override List<ExchangeRow> Neighbours(string thread, string? route, long seq) =>
         db.Query<ExchangeRow>(
             """
             SELECT d.seq,d.event,b.run,b.message,b.reply, 0 AS Match,l.kind,l.origin
@@ -109,7 +109,7 @@ internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTu
             """,
             new { thread, route, seq });
 
-    internal override long? ReadRelationshipHistory(string thread, string? route, string id) =>
+    public override long? ReadRelationshipHistory(string thread, string? route, string id) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM dialogue_turns d JOIN brain_inbox b USING(event)
@@ -120,7 +120,7 @@ internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTu
             """,
             new { thread, route, id });
 
-    internal override long? ReadReviewRelationship(string origin) =>
+    public override long? ReadReviewRelationship(string origin) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM dialogue_turns d JOIN exchange_links l ON l.newer=d.seq
@@ -128,7 +128,7 @@ internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTu
             """,
             new { origin });
 
-    internal override IEnumerable<RecentTurnsRow> RecentTurns(
+    public override IEnumerable<RecentTurnsRow> RecentTurns(
         string conversationId,
         string? route,
         int limit) =>
@@ -147,7 +147,7 @@ internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTu
             """,
             new { conversationId, route, limit });
 
-    internal override List<RelationshipHistoryRow> RelationshipHistory(
+    public override List<RelationshipHistoryRow> RelationshipHistory(
         string newer,
         string older) =>
         db.Query<RelationshipHistoryRow>(
@@ -159,7 +159,7 @@ internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTu
             """,
             new { newer, older });
 
-    internal override List<SuggestCorrectionRow> SuggestCorrection(
+    public override List<SuggestCorrectionRow> SuggestCorrection(
         string thread,
         string? route,
         long seq) =>
@@ -173,7 +173,7 @@ internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTu
             """,
             new { thread, route, seq });
 
-    internal override int InsertRecordDialogue(string eventId, string thread) =>
+    public override int InsertRecordDialogue(string eventId, string thread) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO dialogue_turns(event,thread,route)
@@ -183,7 +183,7 @@ internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTu
             """,
             new { eventId, thread });
 
-    internal override List<ExtractBlockRow> ExtractBlock(
+    public override List<ExtractBlockRow> ExtractBlock(
         string thread,
         string? route,
         long start,
@@ -204,7 +204,7 @@ internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTu
             """,
             new { thread, route, start, nextPosition, middle, end });
 
-    internal override object? ReadBlocks(string thread, string? route) =>
+    public override object? ReadBlocks(string thread, string? route) =>
         db.Scalar(
             """
             SELECT coalesce(max(position),0) FROM dialogue_turns
@@ -212,7 +212,7 @@ internal sealed class SqliteDialogueTurnsMap(SqliteWriteContext db) : DialogueTu
             """,
             new { thread, route });
 
-    internal override long? ReadClosedBlock(string origin, int blockSize) =>
+    public override long? ReadClosedBlock(string origin, int blockSize) =>
         db.Scalar<long?>(
             """
             SELECT 1 FROM dialogue_turns d

@@ -11,13 +11,13 @@ internal sealed class SqliteCheckoutsMap(SqliteWriteContext db) : CheckoutsMap
         && connection.ExecuteScalar<long?>("SELECT 1 FROM checkouts WHERE holder IS NOT NULL")
             != null;
 
-    internal override long? HasHolder(string root) =>
+    public override long? HasHolder(string root) =>
         db.Scalar<long?>("SELECT 1 FROM checkouts WHERE holder=@root", new { root });
 
-    internal override List<string> InitializeCheckouts() =>
+    public override List<string> InitializeCheckouts() =>
         db.Query<string>("SELECT DISTINCT holder FROM checkouts WHERE holder IS NOT NULL");
 
-    internal override object? ReadBlockingRun(string owner, string session) =>
+    public override object? ReadBlockingRun(string owner, string session) =>
         db.Scalar(
             """
             SELECT r.id FROM checkouts c JOIN runs r ON r.id=c.holder
@@ -26,12 +26,12 @@ internal sealed class SqliteCheckoutsMap(SqliteWriteContext db) : CheckoutsMap
             """,
             new { owner, session });
 
-    internal override int InsertRequest(string resource) =>
+    public override int InsertRequest(string resource) =>
         db.Execute(
             "INSERT OR IGNORE INTO checkouts(resource) VALUES(@resource)",
             new { resource });
 
-    internal override int UpdateAcquire(string root, string request) =>
+    public override int UpdateAcquire(string root, string request) =>
         db.Execute(
             """
             UPDATE checkouts SET holder=CASE WHEN resource LIKE 'session/%' THEN @root
@@ -40,10 +40,10 @@ internal sealed class SqliteCheckoutsMap(SqliteWriteContext db) : CheckoutsMap
             """,
             new { root, request });
 
-    internal override int UpdateRelease(string root) =>
+    public override int UpdateRelease(string root) =>
         db.Execute("UPDATE checkouts SET holder=NULL WHERE holder=@root", new { root });
 
-    internal override int UpdateReleaseChild(string key, string root) =>
+    public override int UpdateReleaseChild(string key, string root) =>
         db.Execute(
             """
             UPDATE checkouts SET holder=NULL WHERE resource=@key AND holder=@root

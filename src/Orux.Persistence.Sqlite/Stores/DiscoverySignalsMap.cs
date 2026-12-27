@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteDiscoverySignalsMap(SqliteWriteContext db) : DiscoverySignalsMap
 {
 
-    internal override List<DiscoverySignalsRow> DiscoverySignals() =>
+    public override List<DiscoverySignalsRow> DiscoverySignals() =>
         db.Query<DiscoverySignalsRow>(
             """
             SELECT s.item,s.document,s.revision,s.relevance FROM discovery_signals s
@@ -11,10 +11,10 @@ internal sealed class SqliteDiscoverySignalsMap(SqliteWriteContext db) : Discove
             WHERE s.seen IS NULL ORDER BY s.rowid LIMIT 3
             """);
 
-    internal override long? HasItem(string item) =>
+    public override long? HasItem(string item) =>
         db.Scalar<long?>("SELECT 1 FROM discovery_signals WHERE item=@item", new { item });
 
-    internal override int InsertSignal(
+    public override int InsertSignal(
         string item,
         string document,
         long revision,
@@ -26,7 +26,7 @@ internal sealed class SqliteDiscoverySignalsMap(SqliteWriteContext db) : Discove
             """,
             new { item, document, revision, relevance });
 
-    internal override int UpdateOfferExperience(string eventId, string? runId) =>
+    public override int UpdateOfferExperience(string eventId, string? runId) =>
         db.Execute(
             """
             UPDATE discovery_signals SET seen=@eventId

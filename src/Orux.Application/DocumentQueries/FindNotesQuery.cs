@@ -2,7 +2,8 @@ using Orux.Core;
 
 namespace Orux.Application.DocumentQueries;
 
-internal sealed record FindNotesQuery(
+/// <summary>Requests find notes data.</summary>
+public sealed record FindNotesQuery(
     GrantCaller? Grant,
     FindMemories Query)
     : IQuery<MemoryPage>;

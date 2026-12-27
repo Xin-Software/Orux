@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteToolApprovalsMap(SqliteWriteContext db) : ToolApprovalsMap
 {
 
-    internal override object? ReadToolInvocations(string run, string after) =>
+    public override object? ReadToolInvocations(string run, string after) =>
         db.Scalar(
             """
             WITH tools AS (
@@ -25,7 +25,7 @@ internal sealed class SqliteToolApprovalsMap(SqliteWriteContext db) : ToolApprov
             """,
             new { run, after });
 
-    internal override List<ToolInvocationRow> ToolInvocations(
+    public override List<ToolInvocationRow> ToolInvocations(
         string run,
         string? after,
         string? start,
@@ -59,14 +59,14 @@ internal sealed class SqliteToolApprovalsMap(SqliteWriteContext db) : ToolApprov
             """,
             new { run, after, start, pageLimit });
 
-    internal override int InsertStageToolApproval(string visit, string digest) =>
+    public override int InsertStageToolApproval(string visit, string digest) =>
         db.Execute(
             """
             INSERT INTO tool_approvals(visit, digest, call) VALUES(@visit,@digest,NULL)
             """,
             new { visit, digest });
 
-    internal override int UpdateConsumeToolApproval(
+    public override int UpdateConsumeToolApproval(
         string call,
         string digest,
         string id,

@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace Orux.Application.ResourceQueries;
 
-internal sealed record BrainResourcesQuery(JsonElement Request) : IQuery<object>;
+/// <summary>Requests brain resources data.</summary>
+public sealed record BrainResourcesQuery(JsonElement Request) : IQuery<object>;
 
 internal sealed class BrainResourcesHandler(
     ResourceAccounting ledger) : IQueryHandler<BrainResourcesQuery, object>

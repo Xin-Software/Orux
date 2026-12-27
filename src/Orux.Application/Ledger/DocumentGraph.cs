@@ -4,7 +4,8 @@ using static Orux.Application.Ledger.MemoryRecallIndex;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class DocumentLibrary
+/// <summary>Provides document library operations.</summary>
+public sealed partial class DocumentLibrary
 {
 
     private List<StoredDocument> DocumentNeighbours(StoredDocument seed)

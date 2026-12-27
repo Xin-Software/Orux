@@ -1,16 +1,23 @@
 namespace Orux.Core.Storage;
 
-internal abstract class WorkCheckpointsMap
+/// <summary>Defines storage operations for work checkpoints.</summary>
+public abstract class WorkCheckpointsMap
 {
-    internal sealed class CurrentCheckpointRow
+    /// <summary>Projects current checkpoint data from work checkpoints.</summary>
+    public sealed class CurrentCheckpointRow
     {
-        internal string Event { get; init; } = null!;
-        internal string Body { get; init; } = null!;
-        internal long Position { get; init; }
+        /// <summary>Gets the event.</summary>
+        public string Event { get; init; } = null!;
+        /// <summary>Gets the body.</summary>
+        public string Body { get; init; } = null!;
+        /// <summary>Gets the position.</summary>
+        public long Position { get; init; }
     }
 
-    internal abstract List<CurrentCheckpointRow> CurrentCheckpoint(
+    /// <summary>Returns current checkpoint for work checkpoints.</summary>
+    public abstract List<CurrentCheckpointRow> CurrentCheckpoint(
         string conversationId,
         string? route);
-    internal abstract int InsertSaveCheckpoint(string eventId);
+    /// <summary>Inserts work checkpoints data for save checkpoint.</summary>
+    public abstract int InsertSaveCheckpoint(string eventId);
 }

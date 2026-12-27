@@ -1,7 +1,7 @@
-using Orux.Persistence.Sqlite;
+using Orux.Application;
+using Orux.Application.Administration;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
 using Orux.Core;
 using Orux.Workflows;
 using Tomlyn;
@@ -402,15 +402,9 @@ internal static class ServiceStatus
             if (PrivateFiles.Check(paths.Data, true) && File.Exists(ledger))
             {
                 Skills.CheckPath(ledger);
-                using var db = new SqliteConnection(
-                    new SqliteConnectionStringBuilder
-                    {
-                        DataSource = ledger,
-                        Mode = SqliteOpenMode.ReadOnly,
-                        Pooling = false,
-                    }.ToString());
-                db.Open();
-                RunsMap.Status counts = SqliteRunsMap.ReadStatusCounts(db);
+                using ServiceProvider services = AdministrationScope.Open(ledger);
+                LedgerStatus counts = services.GetRequiredService<IQueryBus>()
+                    .Get<ReadLedgerStatus, LedgerStatus>(new()).Value;
                 report["Published workflows"] = counts.Published;
                 report["Active executions"] = counts.Active;
                 report["Pending interactions"] = counts.Pending;
@@ -471,19 +465,9 @@ internal static class ServiceDiagnostics
     internal static void CheckDatabase(string file)
     {
         Skills.CheckPath(file);
-        using var db = new SqliteConnection(
-            new SqliteConnectionStringBuilder
-            {
-                DataSource = file,
-                Mode = SqliteOpenMode.ReadOnly,
-                Pooling = false,
-            }.ToString());
-        db.Open();
-        if (!SqliteDatabase.IntegrityCheck(db))
-            throw new InvalidDataException(
-                "SQLite integrity check failed. Restore a verified backup.");
-        if (Path.GetFileName(file) == "orux.db")
-            Orux.Persistence.Sqlite.SqliteDatabase.CheckSchema(db, Protocol.Owner);
+        using ServiceProvider services = AdministrationScope.Open(file);
+        string? owner = Path.GetFileName(file) == "orux.db" ? Protocol.Owner : null;
+        _ = services.GetRequiredService<IQueryBus>().Get<VerifyDatabase, bool>(new(owner)).Value;
     }
 }
 

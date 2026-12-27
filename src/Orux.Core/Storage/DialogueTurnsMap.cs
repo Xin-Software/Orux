@@ -1,112 +1,168 @@
 namespace Orux.Core.Storage;
 
-internal abstract class DialogueTurnsMap
+/// <summary>Defines storage operations for dialogue turns.</summary>
+public abstract class DialogueTurnsMap
 {
-    internal sealed class ActivateDialogueRow
+    /// <summary>Projects activate dialogue data from dialogue turns.</summary>
+    public sealed class ActivateDialogueRow
     {
-        internal long Seq { get; init; }
-        internal string Event { get; init; } = null!;
-        internal string Message { get; init; } = null!;
-        internal bool Linked { get; init; }
+        /// <summary>Gets the sequence number.</summary>
+        public long Seq { get; init; }
+        /// <summary>Gets the event.</summary>
+        public string Event { get; init; } = null!;
+        /// <summary>Gets the message.</summary>
+        public string Message { get; init; } = null!;
+        /// <summary>Indicates whether linked applies.</summary>
+        public bool Linked { get; init; }
     }
 
-    internal sealed class ExchangeRow
+    /// <summary>Projects exchange data from dialogue turns.</summary>
+    public sealed class ExchangeRow
     {
-        internal long Seq { get; init; }
-        internal string Event { get; init; } = null!;
-        internal string Run { get; init; } = null!;
-        internal string Message { get; init; } = null!;
-        internal string Reply { get; init; } = null!;
-        internal bool Match { get; init; }
-        internal string Kind { get; init; } = null!;
-        internal string Origin { get; init; } = null!;
+        /// <summary>Gets the sequence number.</summary>
+        public long Seq { get; init; }
+        /// <summary>Gets the event.</summary>
+        public string Event { get; init; } = null!;
+        /// <summary>Gets the run.</summary>
+        public string Run { get; init; } = null!;
+        /// <summary>Gets the message.</summary>
+        public string Message { get; init; } = null!;
+        /// <summary>Gets the reply.</summary>
+        public string Reply { get; init; } = null!;
+        /// <summary>Indicates whether match applies.</summary>
+        public bool Match { get; init; }
+        /// <summary>Gets the kind.</summary>
+        public string Kind { get; init; } = null!;
+        /// <summary>Gets the origin.</summary>
+        public string Origin { get; init; } = null!;
     }
 
-    internal sealed class RecentTurnsRow
+    /// <summary>Projects recent turns data from dialogue turns.</summary>
+    public sealed class RecentTurnsRow
     {
-        internal string Event { get; init; } = null!;
-        internal string Message { get; init; } = null!;
-        internal string Reply { get; init; } = null!;
+        /// <summary>Gets the event.</summary>
+        public string Event { get; init; } = null!;
+        /// <summary>Gets the message.</summary>
+        public string Message { get; init; } = null!;
+        /// <summary>Gets the reply.</summary>
+        public string Reply { get; init; } = null!;
     }
 
-    internal sealed class RelationshipHistoryRow
+    /// <summary>Projects relationship history data from dialogue turns.</summary>
+    public sealed class RelationshipHistoryRow
     {
-        internal string? Route { get; init; }
-        internal long Seq { get; init; }
-        internal long RelatedSeq { get; init; }
-        internal string Thread { get; init; } = null!;
+        /// <summary>Gets the route.</summary>
+        public string? Route { get; init; }
+        /// <summary>Gets the sequence number.</summary>
+        public long Seq { get; init; }
+        /// <summary>Gets the related seq.</summary>
+        public long RelatedSeq { get; init; }
+        /// <summary>Gets the thread.</summary>
+        public string Thread { get; init; } = null!;
     }
 
-    internal sealed class LinkTurnsRow
+    /// <summary>Projects link turns data from dialogue turns.</summary>
+    public sealed class LinkTurnsRow
     {
-        internal string? Reply { get; init; }
-        internal long Seq { get; init; }
-        internal string Event { get; init; } = null!;
-        internal string Message { get; init; } = null!;
+        /// <summary>Gets the reply.</summary>
+        public string? Reply { get; init; }
+        /// <summary>Gets the sequence number.</summary>
+        public long Seq { get; init; }
+        /// <summary>Gets the event.</summary>
+        public string Event { get; init; } = null!;
+        /// <summary>Gets the message.</summary>
+        public string Message { get; init; } = null!;
     }
 
-    internal sealed class SuggestCorrectionRow
+    /// <summary>Projects suggest correction data from dialogue turns.</summary>
+    public sealed class SuggestCorrectionRow
     {
-        internal long Seq { get; init; }
-        internal string Message { get; init; } = null!;
+        /// <summary>Gets the sequence number.</summary>
+        public long Seq { get; init; }
+        /// <summary>Gets the message.</summary>
+        public string Message { get; init; } = null!;
     }
 
-    internal sealed class IndexDialogueLinksRow
+    /// <summary>Projects index dialogue links data from dialogue turns.</summary>
+    public sealed class IndexDialogueLinksRow
     {
-        internal string? Route { get; init; }
-        internal long Seq { get; init; }
-        internal string Thread { get; init; } = null!;
-        internal string Message { get; init; } = null!;
+        /// <summary>Gets the route.</summary>
+        public string? Route { get; init; }
+        /// <summary>Gets the sequence number.</summary>
+        public long Seq { get; init; }
+        /// <summary>Gets the thread.</summary>
+        public string Thread { get; init; } = null!;
+        /// <summary>Gets the message.</summary>
+        public string Message { get; init; } = null!;
     }
 
-    internal abstract List<ActivateDialogueRow> ActivateDialogue(
+    /// <summary>Returns activate dialogue for dialogue turns.</summary>
+    public abstract List<ActivateDialogueRow> ActivateDialogue(
         string thread,
         string? route,
         long seq);
-    internal abstract List<ExchangeRow> DialogueSeedsSeq(
+    /// <summary>Returns dialogue seeds seq for dialogue turns.</summary>
+    public abstract List<ExchangeRow> DialogueSeedsSeq(
         string thread,
         string? route,
         string eventArg);
-    internal abstract List<ExchangeRow> FollowingTurn(
+    /// <summary>Returns following turn for dialogue turns.</summary>
+    public abstract List<ExchangeRow> FollowingTurn(
         string thread,
         string? route,
         long after);
-    internal abstract List<IndexDialogueLinksRow> IndexDialogueLinks(long after);
-    internal abstract List<LinkTurnsRow> LinkTurns(
+    /// <summary>Returns index dialogue links for dialogue turns.</summary>
+    public abstract List<IndexDialogueLinksRow> IndexDialogueLinks(long after);
+    /// <summary>Returns link turns for dialogue turns.</summary>
+    public abstract List<LinkTurnsRow> LinkTurns(
         string thread,
         string? route,
         long seq,
         int limit,
         long? relatedSeq);
-    internal abstract List<ExchangeRow> Neighbours(string thread, string? route, long seq);
-    internal abstract long? ReadRelationshipHistory(string thread, string? route, string id);
-    internal abstract long? ReadReviewRelationship(string origin);
-    internal abstract IEnumerable<RecentTurnsRow> RecentTurns(
+    /// <summary>Returns neighbours for dialogue turns.</summary>
+    public abstract List<ExchangeRow> Neighbours(string thread, string? route, long seq);
+    /// <summary>Reads dialogue turns data for relationship history.</summary>
+    public abstract long? ReadRelationshipHistory(string thread, string? route, string id);
+    /// <summary>Reads dialogue turns data for review relationship.</summary>
+    public abstract long? ReadReviewRelationship(string origin);
+    /// <summary>Returns recent turns for dialogue turns.</summary>
+    public abstract IEnumerable<RecentTurnsRow> RecentTurns(
         string conversationId,
         string? route,
         int limit);
-    internal abstract List<RelationshipHistoryRow> RelationshipHistory(
+    /// <summary>Returns relationship history for dialogue turns.</summary>
+    public abstract List<RelationshipHistoryRow> RelationshipHistory(
         string newer,
         string older);
-    internal abstract List<SuggestCorrectionRow> SuggestCorrection(
+    /// <summary>Returns suggest correction for dialogue turns.</summary>
+    public abstract List<SuggestCorrectionRow> SuggestCorrection(
         string thread,
         string? route,
         long seq);
-    internal abstract int InsertRecordDialogue(string eventId, string thread);
-    internal sealed class ExtractBlockRow
+    /// <summary>Inserts dialogue turns data for record dialogue.</summary>
+    public abstract int InsertRecordDialogue(string eventId, string thread);
+    /// <summary>Projects extract block data from dialogue turns.</summary>
+    public sealed class ExtractBlockRow
     {
-        internal string Event { get; init; } = null!;
-        internal string Message { get; init; } = null!;
-        internal string Reply { get; init; } = null!;
+        /// <summary>Gets the event.</summary>
+        public string Event { get; init; } = null!;
+        /// <summary>Gets the message.</summary>
+        public string Message { get; init; } = null!;
+        /// <summary>Gets the reply.</summary>
+        public string Reply { get; init; } = null!;
     }
 
-    internal abstract List<ExtractBlockRow> ExtractBlock(
+    /// <summary>Returns extract block for dialogue turns.</summary>
+    public abstract List<ExtractBlockRow> ExtractBlock(
         string thread,
         string? route,
         long start,
         long nextPosition,
         long middle,
         long end);
-    internal abstract object? ReadBlocks(string thread, string? route);
-    internal abstract long? ReadClosedBlock(string origin, int blockSize);
+    /// <summary>Reads dialogue turns data for blocks.</summary>
+    public abstract object? ReadBlocks(string thread, string? route);
+    /// <summary>Reads dialogue turns data for closed block.</summary>
+    public abstract long? ReadClosedBlock(string origin, int blockSize);
 }

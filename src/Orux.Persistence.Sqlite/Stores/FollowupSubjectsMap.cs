@@ -3,7 +3,7 @@ namespace Orux.Persistence.Sqlite;
 internal sealed class SqliteFollowupSubjectsMap(SqliteWriteContext db) : FollowupSubjectsMap
 {
 
-    internal override List<OriginRow> Origin(string key, string thread) =>
+    public override List<OriginRow> Origin(string key, string thread) =>
         db.Query<OriginRow>(
             """
             SELECT o.event,s.source,s.focus,s.objective,s.archived FROM followup_subjects s
@@ -12,7 +12,7 @@ internal sealed class SqliteFollowupSubjectsMap(SqliteWriteContext db) : Followu
             """,
             new { key, thread });
 
-    internal override int InsertCaptureSubject(string work, string run) =>
+    public override int InsertCaptureSubject(string work, string run) =>
         db.Execute(
             """
             INSERT OR IGNORE INTO followup_subjects(work,source,focus,objective,archived)

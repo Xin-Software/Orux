@@ -1,6 +1,6 @@
-using Orux.Persistence.Sqlite;
+using Orux.Application;
+using Orux.Application.Administration;
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
 using Orux.Tools;
 
 namespace Orux.Hosting;
@@ -130,18 +130,8 @@ internal static partial class Administration
         string db = Path.Combine(data, "orux.db");
         if (File.Exists(db))
         {
-            using var connection = new SqliteConnection(
-                new SqliteConnectionStringBuilder
-                {
-                    DataSource = db,
-                    Mode = SqliteOpenMode.ReadOnly,
-                }.ToString());
-            connection.Open();
-            if (SqliteCheckoutsMap.HasHolder(connection))
-                throw new InvalidDataException("An execution still owns checkout.");
-            if (SqliteRunsMap.RequiresDrain(connection))
-                throw new InvalidDataException(
-                    "Drain active and resolve uncertain runs before changing resource policy.");
+            using ServiceProvider services = AdministrationScope.Open(db);
+            _ = services.GetRequiredService<IQueryBus>().Get<RequireIdleLedger, bool>(new()).Value;
         }
     }
 

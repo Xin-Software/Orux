@@ -7,21 +7,26 @@ public sealed class ActiveRunRegistry
 {
     private readonly ConcurrentDictionary<(string Run, string Occurrence), Lease> registrations =
         new();
-    internal Lease Register(
+    /// <summary>Tracks a dispatch until the caller disposes its lease.</summary>
+    public Lease Register(
         string run,
         CancellationToken host,
         TimeSpan? remaining,
         bool interruptible = true) => new(this, run, "dispatch", host, remaining, interruptible);
 
-    internal Lease RegisterOperation(string run, string visit, CancellationToken host) =>
+    /// <summary>Tracks a visit until the caller disposes its lease.</summary>
+    public Lease RegisterOperation(string run, string visit, CancellationToken host) =>
         new(this, run, visit, host, null, true);
 
-    internal event Action? CancellationSettled;
+    /// <summary>Signals when a cancelled operation releases its lease.</summary>
+    public event Action? CancellationSettled;
 
-    internal bool HasOperation(string run) =>
+    /// <summary>Checks for an active operation.</summary>
+    public bool HasOperation(string run) =>
         registrations.Any(p => p.Key.Run == run && p.Key.Occurrence != "dispatch");
 
-    internal void Signal(string run)
+    /// <summary>Requests cancellation of every active operation in the run.</summary>
+    public void Signal(string run)
     {
         foreach (((string Run, string Occurrence) key, Lease? active) in registrations)
         {
@@ -30,13 +35,16 @@ public sealed class ActiveRunRegistry
         }
     }
 
-    internal sealed class Lease : IDisposable
+    /// <summary>Links a tracked operation to host cancellation and its deadline.</summary>
+    public sealed class Lease : IDisposable
     {
         private readonly ActiveRunRegistry registry;
         private readonly CancellationTokenSource source;
         private readonly bool interruptible;
         private readonly (string Run, string Occurrence) id;
+        /// <summary>Gets the linked cancellation token.</summary>
         public CancellationToken Token => source.Token;
+        /// <summary>Registers an operation with the supplied cancellation policy.</summary>
         public Lease(
             ActiveRunRegistry registry,
             string run,
@@ -73,6 +81,7 @@ public sealed class ActiveRunRegistry
             }
         }
 
+        /// <inheritdoc />
         public void Dispose()
         {
             registry.registrations.TryRemove(id, out _);

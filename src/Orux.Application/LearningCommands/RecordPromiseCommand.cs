@@ -3,7 +3,8 @@ using static Orux.Application.Ledger.BrainInbox;
 
 namespace Orux.Application.LearningCommands;
 
-internal sealed record RecordPromiseCommand(
+/// <summary>Requests the record promise operation.</summary>
+public sealed record RecordPromiseCommand(
     string Id,
     BrainPromise Promise,
     string? SourceEventId)

@@ -4,7 +4,8 @@ using static Orux.Application.Ledger.ReflectionEvidence;
 
 namespace Orux.Application.ResourceQueries;
 
-internal sealed record BudgetProgressQuery(BrainReceipt Item)
+/// <summary>Requests budget progress data.</summary>
+public sealed record BudgetProgressQuery(BrainReceipt Item)
     : IQuery<object?>;
 
 internal sealed class BudgetProgressHandler(

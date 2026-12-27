@@ -1,26 +1,41 @@
 namespace Orux.Core.Storage;
 
-internal abstract class WorkflowSubscriptionsMap
+/// <summary>Defines storage operations for workflow subscriptions.</summary>
+public abstract class WorkflowSubscriptionsMap
 {
-    internal sealed class OutstandingWorkRow
+    /// <summary>Projects outstanding work data from workflow subscriptions.</summary>
+    public sealed class OutstandingWorkRow
     {
-        internal string Id { get; init; } = null!;
-        internal string State { get; init; } = null!;
+        /// <summary>Gets the record identifier.</summary>
+        public string Id { get; init; } = null!;
+        /// <summary>Gets the state.</summary>
+        public string State { get; init; } = null!;
     }
 
-    internal sealed class WorkflowSubscriptionsRow
+    /// <summary>Projects workflow subscriptions data from workflow subscriptions.</summary>
+    public sealed class WorkflowSubscriptionsRow
     {
-        internal string Id { get; init; } = null!;
-        internal string State { get; init; } = null!;
-        internal string Parent { get; init; } = null!;
-        internal string Session { get; init; } = null!;
-        internal string Version { get; init; } = null!;
+        /// <summary>Gets the record identifier.</summary>
+        public string Id { get; init; } = null!;
+        /// <summary>Gets the state.</summary>
+        public string State { get; init; } = null!;
+        /// <summary>Gets the parent.</summary>
+        public string Parent { get; init; } = null!;
+        /// <summary>Gets the session.</summary>
+        public string Session { get; init; } = null!;
+        /// <summary>Gets the version.</summary>
+        public string Version { get; init; } = null!;
     }
 
-    internal abstract List<OutstandingWorkRow> OutstandingWork(string thread);
-    internal abstract object? ReadNotifySubscribers(string run);
-    internal abstract List<WorkflowSubscriptionsRow> WorkflowSubscriptions(
+    /// <summary>Returns outstanding work for workflow subscriptions.</summary>
+    public abstract List<OutstandingWorkRow> OutstandingWork(string thread);
+    /// <summary>Reads workflow subscriptions data for notify subscribers.</summary>
+    public abstract object? ReadNotifySubscribers(string run);
+    /// <summary>Returns workflow subscriptions for workflow subscriptions.</summary>
+    public abstract List<WorkflowSubscriptionsRow> WorkflowSubscriptions(
         string thread);
-    internal abstract int InsertSubscribeInitiator(string run, string eventId);
-    internal abstract int InsertSubscribeWorkflow(string run, string thread);
+    /// <summary>Inserts workflow subscriptions data for subscribe initiator.</summary>
+    public abstract int InsertSubscribeInitiator(string run, string eventId);
+    /// <summary>Inserts workflow subscriptions data for subscribe workflow.</summary>
+    public abstract int InsertSubscribeWorkflow(string run, string thread);
 }

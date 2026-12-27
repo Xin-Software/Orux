@@ -4,7 +4,8 @@ using static Orux.Application.Ledger.ConversationAttention;
 
 namespace Orux.Application.LearningQueries;
 
-internal sealed record ReflectionEvidenceQuery(
+/// <summary>Requests reflection evidence data.</summary>
+public sealed record ReflectionEvidenceQuery(
     HistoryPage Page,
     BrainReceipt? Current)
     : IQuery<object>;

@@ -1,6 +1,7 @@
 namespace Orux.Application.GrantCommands;
 
-internal sealed record ListGrantsCommand(string? Caller) : ICommand<List<Grant>>;
+/// <summary>Requests the list grants operation.</summary>
+public sealed record ListGrantsCommand(string? Caller) : ICommand<List<Grant>>;
 
 internal sealed class ListGrantsHandler(GrantTables grantTables, GrantAuthority grants)
     : ICommandHandler<ListGrantsCommand, List<Grant>>

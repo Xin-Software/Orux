@@ -5,7 +5,7 @@ namespace Orux.Application.Ledger;
 
 internal sealed record DocumentFilter(string Owner, bool Personal, string? Name = null);
 
-internal sealed partial class DocumentLibrary
+public sealed partial class DocumentLibrary
 {
     internal DocumentMatches SearchDocuments(
         DocumentFilter filter,

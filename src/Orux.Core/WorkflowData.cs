@@ -4,7 +4,8 @@ using System.Text.Json.Serialization;
 
 namespace Orux.Core;
 
-internal delegate OperationalValue<JsonElement>? OperationalLookup(string identity);
+/// <summary>Looks up an operational value.</summary>
+public delegate OperationalValue<JsonElement>? OperationalLookup(string identity);
 
 /// <summary>Declares a typed variable used by a workflow.</summary>
 /// <param name="Name">The variable name.</param>
@@ -22,7 +23,9 @@ public sealed record WorkflowVariable(
     string? Description = null,
     string? DisplayName = null)
 {
-    internal string Key => (Scope == "session" ? "vars.session." : "vars.") + Name;
+    /// <summary>Gets the key.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Key => (Scope == "session" ? "vars.session." : "vars.") + Name;
 }
 
 /// <summary>Describes the typed variables declared by a workflow.</summary>
@@ -481,11 +484,13 @@ index++)
     }
 }
 
-internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
+/// <summary>Provides typed workflow operations.</summary>
+public sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
 {
     internal static ValueSchema Primitive(string type) => ValueSchema.Compile(
         JsonSerializer.SerializeToElement(new { type }));
-    internal static readonly IReadOnlyDictionary<string, ValueSchema> Settings =
+    /// <summary>Gets the settings.</summary>
+    public static readonly IReadOnlyDictionary<string, ValueSchema> Settings =
         new Dictionary<string, ValueSchema>
         {
             ["skills"] = ResourceList(),
@@ -502,14 +507,16 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
     private static ValueSchema ResourceList() => ValueSchema.Compile(
         JsonSerializer.SerializeToElement(
         new { type = "array", items = new { type = "string" }, maxItems = 16 }));
-    internal WorkflowRow ConfigureOperational(
+    /// <summary>Configures operational outcomes for this row.</summary>
+    public WorkflowRow ConfigureOperational(
         WorkflowRow row,
         OperationalLookup values) => Configure(
         row,
         binding => ResolveValue(
         binding,
         values));
-    internal JsonElement ResolveValue(ValueBinding binding, OperationalLookup values) =>
+    /// <summary>Resolves value.</summary>
+    public JsonElement ResolveValue(ValueBinding binding, OperationalLookup values) =>
         ResolveOperational(
             binding,
             values) is Successful<JsonElement> success ? success.Value
@@ -556,7 +563,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
 
     private static ValueSchema Range(string type, int minimum, int maximum) =>
         ValueSchema.Compile(JsonSerializer.SerializeToElement(new { type, minimum, maximum }));
-    internal static readonly ValueSchema Failure = ValueSchema.Compile(
+    /// <summary>Defines the failure schema.</summary>
+    public static readonly ValueSchema Failure = ValueSchema.Compile(
         JsonSerializer.SerializeToElement(
         new
         {
@@ -581,9 +589,11 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
             additionalProperties = false
         }));
 
-    internal static string PortKey(WorkflowRow row, string outcome) => $"ports.{row.Id}.{outcome}";
+    /// <summary>Builds a key for the port.</summary>
+    public static string PortKey(WorkflowRow row, string outcome) => $"ports.{row.Id}.{outcome}";
 
-    internal bool ProjectsCallableOutcomes(WorkflowRow row) =>
+    /// <summary>Checks whether the row projects callable outcomes.</summary>
+    public bool ProjectsCallableOutcomes(WorkflowRow row) =>
         row.Kind == "Intelligent Dispatch" || CallableOutcomes(row) != null;
 
     private WorkflowOutcome[]? CallableOutcomes(WorkflowRow row)
@@ -593,7 +603,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
             return target.Outcomes;
         return null;
     }
-    internal bool IndependentOutputs(
+    /// <summary>Checks whether outputs can be evaluated independently.</summary>
+    public bool IndependentOutputs(
         WorkflowRow row) => row.Kind is "Choice" or "Race" || ProjectsCallableOutcomes(
         row);
 
@@ -601,7 +612,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
         WorkflowRow row) =>
              row.Kind == "Return" && graph.Callable?.Outcomes != null && row.Outcome == null;
 
-    internal WorkflowOutcome[] DeclaredOutcomes(WorkflowRow row)
+    /// <summary>Lists the declared workflow outcomes.</summary>
+    public WorkflowOutcome[] DeclaredOutcomes(WorkflowRow row)
     {
         if (OperationalReturn(row))
             return [];
@@ -672,7 +684,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
         path.Remove(row.Id);
     }
 
-    internal (WorkflowRow Row, WorkflowRoute Route)[] RaceInputs(WorkflowRow race) => graph.Rows
+    /// <summary>Lists the inputs to the race.</summary>
+    public (WorkflowRow Row, WorkflowRoute Route)[] RaceInputs(WorkflowRow race) => graph.Rows
         .SelectMany(
             row => row.Routes.Where(route => route.To == race.Id).Select(route =>
                  (row, route))).ToArray();
@@ -681,14 +694,17 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
         WorkflowRow row) => row.ResponseSchema is { } schema ? ValueSchema.Compile(
         schema) : Primitive("string");
 
-    internal static JsonElement Add(JsonElement left, JsonElement right, string type) =>
+    /// <summary>Adds the supplied value.</summary>
+    public static JsonElement Add(JsonElement left, JsonElement right, string type) =>
         WorkflowArithmetic.Add(left, right, type);
 
-    internal ValueSchema ReturnContract(WorkflowRow row) => ValueSchema.Compile(
+    /// <summary>Returns the schema for the return value.</summary>
+    public ValueSchema ReturnContract(WorkflowRow row) => ValueSchema.Compile(
         graph.Callable?.Outcomes?.SingleOrDefault(o => o.Id == row.Outcome)?.Schema
         ?? throw new InvalidDataException("Select a declared terminal outcome for Return."));
 
-    internal ValueSchema Output(WorkflowRow row, string outcome)
+    /// <summary>Returns the output schema.</summary>
+    public ValueSchema Output(WorkflowRow row, string outcome)
     {
         if (outcome == "failed")
             return Failure;
@@ -702,10 +718,12 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
                 "Declare a type and literal value for each Choice option.")) : Output(row);
     }
 
-    internal Dictionary<string, JsonElement> OutputContracts(WorkflowRow row) =>
+    /// <summary>Returns the declared output contracts.</summary>
+    public Dictionary<string, JsonElement> OutputContracts(WorkflowRow row) =>
         DeclaredOutcomes(row).ToDictionary(o => o.Id, o => o.Schema);
 
-    internal static string[] Operators(ValueSchema left)
+    /// <summary>Lists supported operators.</summary>
+    public static string[] Operators(ValueSchema left)
     {
         var ops = new List<string>();
         if (left.Type is not ("object" or "array"))
@@ -717,7 +735,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
         return ops.ToArray();
     }
 
-    internal static ValueSchema Comparison(ValueSchema left)
+    /// <summary>Returns the comparison schema.</summary>
+    public static ValueSchema Comparison(ValueSchema left)
     {
         string type = left.Type is "integer" or "number" ? "number" : left.Type;
         return left.Nullable && type != "null" ? ValueSchema.Compile(
@@ -728,12 +747,14 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
             })) : Primitive(type);
     }
 
-    internal WorkflowVariable Variable(WorkflowRow row) => graph.Data!.Variables.SingleOrDefault(
+    /// <summary>Finds the workflow variable.</summary>
+    public WorkflowVariable Variable(WorkflowRow row) => graph.Data!.Variables.SingleOrDefault(
         v => v.Name == row.Variable &&
         v.Scope == (row.VariableScope ?? "run"))
             ?? throw new InvalidDataException("Unknown declared variable.");
 
-    internal ValueSchema Output(WorkflowRow row)
+    /// <summary>Returns the output schema.</summary>
+    public ValueSchema Output(WorkflowRow row)
     {
         if (row.Kind == "Race" || ProjectsCallableOutcomes(row))
             throw new InvalidDataException(
@@ -816,7 +837,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
         return (variable.Key, ValueSchema.Compile(variable.Schema), parts[count..]);
     }
 
-    internal ValueSchema SourceSchema(string source)
+    /// <summary>Returns the source schema.</summary>
+    public ValueSchema SourceSchema(string source)
     {
         (string _, ValueSchema? schema, string[]? path) = Source(source);
         foreach (string part in path)
@@ -838,7 +860,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
             out OperationalValue<JsonElement> value) ? value : (OperationalValue<JsonElement>
                 ?)null);
 
-    internal IEnumerable<UnsuccessfulInput> OperationalSources(
+    /// <summary>Lists sources of unsuccessful inputs.</summary>
+    public IEnumerable<UnsuccessfulInput> OperationalSources(
         ValueBinding binding,
         OperationalLookup values)
         => new OperationalSourcesReader(this, values).Read(binding);
@@ -852,7 +875,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
             out OperationalValue<JsonElement> value) ? value : (OperationalValue<JsonElement>?)null,
             observe);
 
-    internal OperationalValue<JsonElement> ResolveOperational(
+    /// <summary>Resolves operational.</summary>
+    public OperationalValue<JsonElement> ResolveOperational(
         ValueBinding binding,
         OperationalLookup values,
         Action<string, OperationalValue<JsonElement>>? observe = null) =>
@@ -886,7 +910,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
             row,
             available,
             unconditional).Check();
-    internal static HashSet<string> OnOutcome(
+    /// <summary>Selects the routes for an outcome.</summary>
+    public static HashSet<string> OnOutcome(
         WorkflowRow row,
         string outcome,
         HashSet<string> before)
@@ -921,7 +946,8 @@ internal sealed class TypedWorkflow(WorkflowDesign graph, Catalog catalog)
         return next;
     }
 
-    internal ValueSchema? Input(WorkflowRow row)
+    /// <summary>Finds the input schema.</summary>
+    public ValueSchema? Input(WorkflowRow row)
     {
         if (OperationalReturn(row))
             return null;

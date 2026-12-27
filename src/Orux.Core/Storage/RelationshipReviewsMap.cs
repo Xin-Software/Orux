@@ -1,38 +1,57 @@
 namespace Orux.Core.Storage;
 
-internal abstract class RelationshipReviewsMap
+/// <summary>Defines storage operations for relationship reviews.</summary>
+public abstract class RelationshipReviewsMap
 {
-    internal sealed class ReplayLinkRow
+    /// <summary>Projects replay link data from relationship reviews.</summary>
+    public sealed class ReplayLinkRow
     {
-        internal int? Confidence { get; init; }
-        internal string Previous { get; init; } = null!;
-        internal string Kind { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal string Basis { get; init; } = null!;
-        internal string Evidence { get; init; } = null!;
+        /// <summary>Gets the confidence.</summary>
+        public int? Confidence { get; init; }
+        /// <summary>Gets the previous.</summary>
+        public string Previous { get; init; } = null!;
+        /// <summary>Gets the kind.</summary>
+        public string Kind { get; init; } = null!;
+        /// <summary>Gets the revision.</summary>
+        public long Revision { get; init; }
+        /// <summary>Gets the basis.</summary>
+        public string Basis { get; init; } = null!;
+        /// <summary>Gets the evidence.</summary>
+        public string Evidence { get; init; } = null!;
     }
 
-    internal sealed class ReviewsRow
+    /// <summary>Projects reviews data from relationship reviews.</summary>
+    public sealed class ReviewsRow
     {
-        internal string? Basis { get; init; }
-        internal int? Confidence { get; init; }
-        internal string? Evidence { get; init; }
-        internal long Revision { get; init; }
-        internal string Previous { get; init; } = null!;
-        internal string Kind { get; init; } = null!;
+        /// <summary>Gets the basis.</summary>
+        public string? Basis { get; init; }
+        /// <summary>Gets the confidence.</summary>
+        public int? Confidence { get; init; }
+        /// <summary>Gets the evidence.</summary>
+        public string? Evidence { get; init; }
+        /// <summary>Gets the revision.</summary>
+        public long Revision { get; init; }
+        /// <summary>Gets the previous.</summary>
+        public string Previous { get; init; } = null!;
+        /// <summary>Gets the kind.</summary>
+        public string Kind { get; init; } = null!;
     }
 
-    internal abstract object? ReadLatestReview(long newer, long older);
-    internal abstract List<ReviewsRow> ReadReviews(
+    /// <summary>Reads relationship reviews data for latest review.</summary>
+    public abstract object? ReadLatestReview(long newer, long older);
+    /// <summary>Reads relationship reviews data for reviews.</summary>
+    public abstract List<ReviewsRow> ReadReviews(
         long seq,
         long olderSeq,
         long before,
         int limit);
-    internal abstract List<ReplayLinkRow> ReplayLink(
+    /// <summary>Returns replay link for relationship reviews.</summary>
+    public abstract List<ReplayLinkRow> ReplayLink(
         string item,
         long newer,
         long older);
-    internal abstract int UpdateSaveAssessment(
+    /// <summary>Updates relationship reviews data for save assessment.</summary>
+    public abstract int UpdateSaveAssessment(
         string item,
         long a,
         long b,

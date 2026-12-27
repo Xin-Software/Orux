@@ -1,8 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class DocumentVersionsMap
+/// <summary>Defines storage operations for document versions.</summary>
+public abstract class DocumentVersionsMap
 {
-    internal abstract int InsertWriteDocument(
+    /// <summary>Inserts document versions data for write document.</summary>
+    public abstract int InsertWriteDocument(
         string id,
         long revision,
         int version,

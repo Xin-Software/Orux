@@ -2,9 +2,16 @@ using static Orux.Application.Ledger.EffortHistory;
 
 namespace Orux.Application.Ledger;
 
-internal enum GraphMode { Direct, Expand }
+/// <summary>Selects direct matches or traversal through related memories.</summary>
+public enum GraphMode
+{
+    /// <summary>Returns direct matches only.</summary>
+    Direct,
+    /// <summary>Includes memories reached through relationships.</summary>
+    Expand,
+}
 
-internal sealed partial class MemoryRecallIndex
+public sealed partial class MemoryRecallIndex
 {
     // Source rows are the nodes. Keep only derived adjacency, never another transcript.
 

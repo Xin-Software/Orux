@@ -5,7 +5,8 @@ using static Orux.Application.Ledger.MemoryRecallIndex;
 
 namespace Orux.Application.DiscoveryCommands;
 
-internal sealed record RelateCommand(
+/// <summary>Requests the relate operation.</summary>
+public sealed record RelateCommand(
     BrainReceipt Item,
     JsonObject Request,
     bool Assessed)

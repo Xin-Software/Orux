@@ -1,7 +1,10 @@
 namespace Orux.Core.Storage;
 
-internal abstract class WorkspaceUsageMap
+/// <summary>Defines storage operations for workspace usage.</summary>
+public abstract class WorkspaceUsageMap
 {
-    internal abstract int InsertReserveWorkspaceWrite(string workspace);
-    internal abstract int UpdateReserveWorkspaceWrite(string workspace, int bytes);
+    /// <summary>Inserts workspace usage data for reserve workspace write.</summary>
+    public abstract int InsertReserveWorkspaceWrite(string workspace);
+    /// <summary>Updates workspace usage data for reserve workspace write.</summary>
+    public abstract int UpdateReserveWorkspaceWrite(string workspace, int bytes);
 }

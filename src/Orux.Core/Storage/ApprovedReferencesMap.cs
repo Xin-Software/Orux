@@ -1,41 +1,64 @@
 namespace Orux.Core.Storage;
 
-internal abstract class ApprovedReferencesMap
+/// <summary>Defines storage operations for approved references.</summary>
+public abstract class ApprovedReferencesMap
 {
-    internal sealed class ResearchSourcesRow
+    /// <summary>Projects research sources data from approved references.</summary>
+    public sealed class ResearchSourcesRow
     {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal int Version { get; init; }
-        internal string Retrieved { get; init; } = null!;
+        /// <summary>Gets the record identifier.</summary>
+        public string Id { get; init; } = null!;
+        /// <summary>Gets the revision.</summary>
+        public long Revision { get; init; }
+        /// <summary>Gets the version.</summary>
+        public int Version { get; init; }
+        /// <summary>Gets the retrieved.</summary>
+        public string Retrieved { get; init; } = null!;
     }
 
-    internal sealed class ExploreRow
+    /// <summary>Projects explore data from approved references.</summary>
+    public sealed class ExploreRow
     {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
-        internal int Version { get; init; }
-        internal string Excerpt { get; init; } = null!;
-        internal bool Truncated { get; init; }
+        /// <summary>Gets the record identifier.</summary>
+        public string Id { get; init; } = null!;
+        /// <summary>Gets the revision.</summary>
+        public long Revision { get; init; }
+        /// <summary>Gets the version.</summary>
+        public int Version { get; init; }
+        /// <summary>Gets the excerpt.</summary>
+        public string Excerpt { get; init; } = null!;
+        /// <summary>Indicates whether truncated applies.</summary>
+        public bool Truncated { get; init; }
     }
 
-    internal sealed class ReferencesRow
+    /// <summary>Projects references data from approved references.</summary>
+    public sealed class ReferencesRow
     {
-        internal string Id { get; init; } = null!;
-        internal long Revision { get; init; }
+        /// <summary>Gets the record identifier.</summary>
+        public string Id { get; init; } = null!;
+        /// <summary>Gets the revision.</summary>
+        public long Revision { get; init; }
     }
 
-    internal abstract long Count();
-    internal abstract List<ExploreRow> Explore(
+    /// <summary>Returns count for approved references.</summary>
+    public abstract long Count();
+    /// <summary>Returns explore for approved references.</summary>
+    public abstract List<ExploreRow> Explore(
         string terms,
         int offset,
         string marker);
-    internal abstract long? ReadResearch();
-    internal abstract List<ReferencesRow> References();
-    internal abstract List<ResearchSourcesRow> ResearchSources(
+    /// <summary>Reads approved references data for research.</summary>
+    public abstract long? ReadResearch();
+    /// <summary>Returns references for approved references.</summary>
+    public abstract List<ReferencesRow> References();
+    /// <summary>Returns research sources for approved references.</summary>
+    public abstract List<ResearchSourcesRow> ResearchSources(
         string run,
         string root);
-    internal abstract int DeleteApproveReference(string id, long revision);
-    internal abstract int DeleteCheckCollectionSize();
-    internal abstract int InsertApproveReference(string id, long revision);
+    /// <summary>Deletes approved references data for approve reference.</summary>
+    public abstract int DeleteApproveReference(string id, long revision);
+    /// <summary>Deletes approved references data for check collection size.</summary>
+    public abstract int DeleteCheckCollectionSize();
+    /// <summary>Inserts approved references data for approve reference.</summary>
+    public abstract int InsertApproveReference(string id, long revision);
 }

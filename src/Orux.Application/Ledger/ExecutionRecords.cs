@@ -2,7 +2,7 @@ using Orux.Core;
 
 namespace Orux.Application.Ledger;
 
-internal sealed partial class LedgerExecutionRecords
+public sealed partial class LedgerExecutionRecords
 {
     /// <summary>Gets the current record revision and state for a run owned by the caller.</summary>
     public ExecutionRecordChange RecordChange(string owner, string run) =>

@@ -49,7 +49,8 @@ public sealed class ValueSchema
     private readonly decimal minimum, maximum;
     private readonly int maxLength, maxItems;
 
-    internal static InvalidDataException Error(string path, string message) =>
+    /// <summary>Creates a validation error.</summary>
+    public static InvalidDataException Error(string path, string message) =>
         new($"{path} · {message}") { Data = { ["orux.value"] = true } };
 
     private static readonly Dictionary<string, ValueSchema> cache = new(StringComparer.Ordinal);
@@ -334,7 +335,8 @@ public sealed class ValueSchema
         return null;
     }
 
-    internal static bool Numeric(JsonElement value, out decimal result)
+    /// <summary>Checks for a numeric value.</summary>
+    public static bool Numeric(JsonElement value, out decimal result)
     {
         result = 0;
         if (value.ValueKind != JsonValueKind.Number || !value.TryGetDecimal(out result))
@@ -495,7 +497,8 @@ public sealed class ValueSchema
         return contextBytes;
     }
 
-    internal static void ValidateLogicalJson(JsonElement value) => ValidateExtra(value, "$", 0);
+    /// <summary>Validates logical JSON.</summary>
+    public static void ValidateLogicalJson(JsonElement value) => ValidateExtra(value, "$", 0);
 
     private static void ValidateExtra(JsonElement value, string path, int depth)
     {

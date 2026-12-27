@@ -2,7 +2,7 @@ namespace Orux.Persistence.Sqlite;
 
 internal sealed class SqliteGrantRunsMap(SqliteWriteContext db) : GrantRunsMap
 {
-    internal override object? ReadRunGrantCurrent(string run) =>
+    public override object? ReadRunGrantCurrent(string run) =>
         db.Scalar(
             """
             SELECT grant_id FROM grant_runs
@@ -10,7 +10,7 @@ internal sealed class SqliteGrantRunsMap(SqliteWriteContext db) : GrantRunsMap
             """,
             new { run });
 
-    internal override int InsertAdmitCalls(string run, string parent) =>
+    public override int InsertAdmitCalls(string run, string parent) =>
         db.Execute(
             """
             INSERT INTO grant_runs(run, grant_id) SELECT @run,grant_id FROM grant_runs WHERE
@@ -18,7 +18,7 @@ internal sealed class SqliteGrantRunsMap(SqliteWriteContext db) : GrantRunsMap
             """,
             new { run, parent });
 
-    internal override int InsertBindGrant(string run, string grantId) =>
+    public override int InsertBindGrant(string run, string grantId) =>
         db.Execute(
             "INSERT INTO grant_runs(run, grant_id) VALUES(@run,@grantId)",
             new { run, grantId });
