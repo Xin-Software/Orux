@@ -4,6 +4,10 @@ Read these rules before changing C# code. Run `python3 scripts/lint.py` from the
 Use Git, Python 3.10 or later and the .NET SDK from `global.json`.
 Pull requests and pushes to main run the same command.
 
+The [Xin.Libs lint profile](https://github.com/Xin-Software/Xin.Libs/tree/main/lint) owns the shared analyzer settings.
+From the parent directory, run `python3 Xin.Libs/lint/sync.py Orux` to check for drift.
+Use `--write` to refresh the local copies after a shared change.
+
 ## Mandatory checks
 
 - Treat warnings as errors, except for the advisory measurements below.

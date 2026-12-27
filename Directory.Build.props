@@ -9,6 +9,10 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup Condition="'$(OruxLint)' == 'true' Or '$(DesignTimeBuild)' == 'true'">
+    <CompilerVisibleProperty Include="OruxRoot" />
+  </ItemGroup>
+  <!-- BEGIN Xin.Libs/lint -->
   <PropertyGroup Condition="'$(OruxLint)' == 'true'">
     <!-- Keep lint compilation separate from the binaries used by application tests. -->
     <IntermediateOutputPath>obj/lint/</IntermediateOutputPath>
@@ -30,7 +34,6 @@
     <Analyzer Include="$(PkgSonarAnalyzer_CSharp)/analyzers/SonarAnalyzer.CSharp.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(OruxLint)' == 'true' Or '$(DesignTimeBuild)' == 'true'">
-    <CompilerVisibleProperty Include="OruxRoot" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)lint/Orux.Lint.csproj"
                       Condition="'$(MSBuildProjectName)' != 'Orux.Lint'"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
@@ -51,4 +54,5 @@
       <Analyzer Remove="@(Analyzer)" Condition="'%(Analyzer.Filename)' == 'SonarAnalyzer.CSharp'" />
     </ItemGroup>
   </Target>
+  <!-- END Xin.Libs/lint -->
 </Project>
