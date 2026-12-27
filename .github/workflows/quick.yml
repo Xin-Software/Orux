@@ -1,5 +1,7 @@
 name: Quick scripted checks
 on:
+  push:
+    branches: [experiment/cqrs]
   workflow_dispatch:
 permissions:
   contents: read
